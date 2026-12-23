@@ -54,11 +54,15 @@ pub(crate) enum Latest {
 /// pass there (`Paired::relay_for_link`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum LetsIn {
-    /// It took the pass, or goes by no list of the network's; or it has
-    /// yet to say, and is told the pass.
+    /// It took the pass, or goes by no list of the network's.
     Yes,
+    /// It has yet to say, and is told the pass.
+    Unsaid,
     /// It has yet to say, and is told no such pass.
     Unlikely,
+    /// It is told nothing, of a network too large for it, and so never
+    /// says: one of no list may let it in still.
+    Untold,
     /// It is known to lack the pass.
     No,
 }
@@ -361,10 +365,12 @@ impl Paired {
             }
             // One dropped, or left out for room, is on no list to wait for.
             let now = self.vouches();
-            if now.too_large().is_some() || !now.passes.contains(&pass) {
+            let untold = now.too_large().is_some();
+            if untold || !now.passes.contains(&pass) {
                 let lets_in = match &*told.borrow() {
                     Latest::NoList(of) if *of == at => LetsIn::Yes,
                     last if last.lacks(&at, &pass) => LetsIn::No,
+                    _ if untold => LetsIn::Untold,
                     _ => LetsIn::Unlikely,
                 };
                 return Some((at, lets_in));
@@ -378,7 +384,7 @@ impl Paired {
             });
             tokio::select! {
                 biased;
-                _ = tokio::time::sleep_until(by) => return Some((at, LetsIn::Yes)),
+                _ = tokio::time::sleep_until(by) => return Some((at, LetsIn::Unsaid)),
                 changed = named.changed() => if changed.is_err() {
                     return Some((at, LetsIn::Yes));
                 },
@@ -861,6 +867,15 @@ mod tests {
         told.send_replace(Latest::Pending);
         let read = arc.relay_for_link(pass, Instant::now());
         let unsaid = timeout(soon, read).await.unwrap();
-        assert_eq!(unsaid, Some((at, LetsIn::Unlikely)));
+        assert_eq!(unsaid, Some((at.clone(), LetsIn::Unlikely)));
+        // Told nothing of a network too large for it, it never says.
+        for n in 11..15 {
+            let add = crate::tests::add(&URL_SAFE_NO_PAD.encode([n; 32]), "Phone");
+            arc.add_as(add, None, arc.0.owner).unwrap();
+        }
+        assert!(arc.vouches().too_large().is_some());
+        let read = arc.relay_for_link(pass, Instant::now());
+        let never = timeout(soon, read).await.unwrap();
+        assert_eq!(never, Some((at, LetsIn::Untold)));
     }
 }

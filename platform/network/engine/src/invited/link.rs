@@ -30,11 +30,13 @@ impl NetworkModule {
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let relay_refuses = matches!(relay, Some((_, LetsIn::No)));
-        let links = handed(relay, doors).into_iter().map(link).collect();
+        let (links, relay_silent) = handed(relay, doors);
+        let links = links.into_iter().map(link).collect();
         Ok(Link {
             secret,
             links,
             relay_refuses,
+            relay_silent,
         })
     }
 }
@@ -42,13 +44,15 @@ impl NetworkModule {
 /// Where an invitation's links go, the first the one a Person is handed:
 /// the relay, but the door on the tailnet where the relay lacks this
 /// invitation's pass, or most likely does (`Paired::relay_for_link`, #5168).
-fn handed(relay: Option<(String, LetsIn)>, mut doors: Vec<String>) -> Vec<String> {
-    match relay {
-        Some((relay, LetsIn::Yes)) => doors.insert(0, relay),
-        Some((relay, LetsIn::Unlikely | LetsIn::No)) => doors.push(relay),
-        None => {}
-    }
-    doors
+/// With them, whether the first is the relay's and it has yet to say (#5222).
+fn handed(relay: Option<(String, LetsIn)>, mut links: Vec<String>) -> (Vec<String>, bool) {
+    let Some((relay, lets_in)) = relay else {
+        return (links, false);
+    };
+    let first = links.is_empty() || matches!(lets_in, LetsIn::Yes | LetsIn::Unsaid);
+    let silent = first && matches!(lets_in, LetsIn::Unsaid | LetsIn::Unlikely);
+    links.insert(if first { 0 } else { links.len() }, relay);
+    (links, silent)
 }
 
 impl Paired {
@@ -246,7 +250,7 @@ mod tests {
                 "first list pending"
             );
             let link = timeout(link_by, read).await.unwrap().unwrap();
-            assert!(!link.relay_refuses, "it has not said");
+            assert!(!link.relay_refuses && link.relay_silent, "it has not said");
         }
         let told = &paired.0.invitations.told;
         told.send_replace(vouched::Latest::Taken(
@@ -257,7 +261,9 @@ mod tests {
         // for a machine that serves no door to hand instead (#5174).
         let refuses = async |id: &str, maker: PersonId| {
             let read = timeout(soon, network.link(id, maker)).await.unwrap();
-            read.unwrap().relay_refuses
+            let link = read.unwrap();
+            assert!(!link.relay_silent, "it has said");
+            link.relay_refuses
         };
         for (id, maker) in [(&id, owner), (&role, owner), (&theirs, guest)] {
             assert!(!refuses(id, maker).await, "it took each pass");
@@ -298,7 +304,7 @@ mod tests {
             let pass = (paired.read_open(id, maker, |one| (one.pass, one.until))).unwrap();
             let now = tokio::time::Instant::now();
             let relay = paired.relay_for_link(pass, now).await;
-            handed(relay, vec![door.to_owned()]).remove(0)
+            handed(relay, vec![door.to_owned()]).0.remove(0)
         };
         let all = async |at: &str, why: &str| {
             for (id, maker) in [(&mine, owner), (&theirs, guest), (&role, owner)] {
@@ -324,6 +330,20 @@ mod tests {
         all(banda, "takes no list").await;
         set.send_replace(Some(own.to_owned()));
         all(own, "keeps its own list").await;
-        assert_eq!(handed(None, vec![door.to_owned()]), [door], "no relay");
+        assert_eq!(handed(None, vec![door.to_owned()]).0, [door], "no relay");
+    }
+
+    /// #5222: the dialog reads the link again while its relay is silent,
+    /// so silence is said only of a link that goes through the relay.
+    #[test]
+    fn a_silent_relay_is_said_where_its_link_is_the_one_handed() {
+        let at = |lets_in| Some(("https://relay.banda.so".to_owned(), lets_in));
+        let door = || vec!["https://arc.t.ts.net".to_owned()];
+        assert!(handed(at(LetsIn::Unsaid), door()).1, "told, no word yet");
+        assert!(!handed(at(LetsIn::Unlikely), door()).1, "the door's first");
+        assert!(handed(at(LetsIn::Unlikely), Vec::new()).1, "no door");
+        assert!(!handed(at(LetsIn::Yes), Vec::new()).1);
+        assert!(!handed(at(LetsIn::No), Vec::new()).1);
+        assert!(!handed(None, door()).1);
     }
 }

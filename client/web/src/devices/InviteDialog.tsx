@@ -32,6 +32,7 @@ import { Spinner } from "@banda/ui/components/spinner"
 import { Segment, Segments } from "@banda/ui/components/segments"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { problem } from "@banda/ui/lib/words"
+import { sameData } from "@banda/core"
 import { clock } from "@banda/core/react"
 import { TriangleAlertIcon } from "lucide-react"
 import { failedWords, SERVE_DOOR } from "../settings/machines"
@@ -81,6 +82,11 @@ function noWayInWords(machine: string, person?: string, own?: boolean) {
       : "over a tailnet you share"
   return `${device} cannot open this link over the internet. ${turn}, then make a new link: that one opens ${opens}.`
 }
+
+/** What the dialog says of a link while the relay it goes by has yet to
+ * say whether it lets in a new device, for `person` or of one's own. */
+const unheardWords = (person?: string) =>
+  `Banda is still checking whether ${person === undefined ? "a new device" : `${person}'s device`} can open this link over the internet.`
 
 export function InviteDialog({
   at,
@@ -230,6 +236,33 @@ export function InviteDialog({
     return () => clearInterval(timer)
   }, [engine, made, offer, own])
 
+  // The relay had not said yet as the link was read: it is read again till
+  // it has, as its word can change which link is handed (#5222).
+  const unheard = made?.invitation.relay_silent
+  const unsaid = unheard && !out ? made : undefined
+  useEffect(() => {
+    const id = unsaid?.invitation.id
+    if (!unsaid || id === undefined) return
+    let reading = false
+    const read = async () => {
+      if (reading) return
+      reading = true
+      try {
+        const link = await engine.call("network.invitation", { id })
+        const invitation = { ...unsaid.invitation, ...link }
+        if (sameData(invitation, unsaid.invitation)) return
+        setStands((now) => (now === unsaid ? { ...unsaid, invitation } : now))
+      } catch {
+        // Asked again, one refused too: the machine's word for one it
+        // forgot is the same while a device uses it (#5281).
+      } finally {
+        reading = false
+      }
+    }
+    const timer = setInterval(() => void read(), LOOK_EVERY)
+    return () => clearInterval(timer)
+  }, [engine, unsaid])
+
   const links = made?.invitation.links ?? []
   const link = links[0]
   // A link at a relay opens nothing in a browser yet (ADR 0177): Banda
@@ -239,7 +272,7 @@ export function InviteDialog({
   // The relay lets no new device in by its link, and no door is served to
   // go by instead: said as it is made (#5174).
   const noWayIn = made?.invitation.relay_refuses && links.length === 1
-  const relayed = noWayIn || (link !== undefined && atRelay(link))
+  const relayed = noWayIn || unheard || (link !== undefined && atRelay(link))
   // Until a browser reaches a machine through its relay (slice 5, #2569),
   // the code a phone opens carries the door on the tailnet where it
   // serves one: the same secret, another road.
@@ -311,7 +344,7 @@ export function InviteDialog({
                   ? "Give the link to the Person, for Banda on their device: Settings → Machines → Add a machine. It lets one device in, with no one asked, as a Person new here."
                   : "The Person points their device's camera at the code, or opens the link on it. It lets one device in, with no one asked, as a Person new here."
                 : relayed
-                  ? `Paste the link in Banda on the device: Settings → Machines → Add a machine. It ${noWayIn ? "" : "reaches the machine from any network, and "}lets one device in, with no one asked. It gets all you can do there.`
+                  ? `Paste the link in Banda on the device: Settings → Machines → Add a machine. It ${noWayIn || unheard ? "" : "reaches the machine from any network, and "}lets one device in, with no one asked. It gets all you can do there.`
                   : "Point the device's camera at the code, or open the link on it. It lets one device in, with no one asked. It gets all you can do there."}
           </DialogDescription>
         </DialogHeader>
@@ -400,6 +433,11 @@ export function InviteDialog({
         {noWayIn && (
           <p className="text-meta text-warning">
             {noWayInWords(at.name, offer?.name, own)}
+          </p>
+        )}
+        {unsaid && (
+          <p role="status" className="text-meta text-muted-foreground">
+            {unheardWords(offer?.name)}
           </p>
         )}
         {stands.state === "joined" && offer && (

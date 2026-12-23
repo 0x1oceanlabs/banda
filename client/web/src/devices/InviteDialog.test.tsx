@@ -90,8 +90,8 @@ function machine(devices: PairedDevice[], invite?: Made | Refused) {
     if (method === "network.invitation") {
       if (!invite || invite instanceof Refused || params?.id !== invite.id)
         throw new Refused({ code: "not_found", message: "No invitation." })
-      const { secret, links, relay_refuses } = invite
-      return { secret, links, relay_refuses }
+      const { secret, links, relay_refuses, relay_silent } = invite
+      return { secret, links, relay_refuses, relay_silent }
     }
     return {
       host_key: "host",
@@ -118,6 +118,16 @@ async function shown(node: React.ReactNode) {
   return root
 }
 
+/** An invitation of the Mac's to arc, good for five minutes. */
+const madeWith = (link: Omit<Link, "secret">): Made => ({
+  secret: "s".repeat(43),
+  host_key: "h".repeat(43),
+  id: "invited",
+  until: Date.now() + 5 * 60_000,
+  by: MAC.id,
+  ...link,
+})
+
 /** The dialog of a device's invitation to arc, whose links are those of
  * `link`, as a window that knows `relay` for arc's draws it. */
 async function invited(
@@ -125,14 +135,7 @@ async function invited(
   relay: string | undefined,
   own = false
 ) {
-  const arc = machine([MAC], {
-    secret: "s".repeat(43),
-    host_key: "h".repeat(43),
-    id: "invited",
-    until: Date.now() + 5 * 60_000,
-    by: MAC.id,
-    ...link,
-  })
+  const arc = machine([MAC], madeWith(link))
   await shown(
     <InviteDialog
       at={{ engine: arc.engine, name: "arc" }}
@@ -485,6 +488,106 @@ test("a link the relay refuses, of a machine that serves no door, warns as it is
     expect(said).not.toContain(cannot)
     expect(said).toContain(any)
   }
+})
+
+test("while the relay has not said whether it lets a new device in, the dialog says so, and what it answers once it has (#5222)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  const relay = "https://relay.banda.so"
+  const relayLink = `${relay}/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const unheard =
+    "Banda is still checking whether a new device can open this link over the internet."
+  const any = "It reaches the machine from any network"
+  /** What the dialog says once the relay spoke, and the link is `then`. */
+  const spoke = async (then: Omit<Link, "secret">) => {
+    await clear()
+    const invite = madeWith({ links: [relayLink], relay_silent: true })
+    const arc = machine([MAC], invite)
+    await shown(
+      <InviteDialog
+        at={{ engine: arc.engine, name: "arc" }}
+        others={[]}
+        relay={relay}
+        onClose={() => {}}
+      />
+    )
+    const dialog = document.querySelector("[data-invite]")!
+    await tick(2000)
+    expect(dialog.textContent).toContain(unheard)
+    expect(dialog.textContent).not.toContain(any)
+    expect(dialog.textContent).toContain("Paste the link in Banda on the")
+    Object.assign(invite, { relay_silent: false, ...then })
+    await tick(2000)
+    expect(dialog.textContent).not.toContain(unheard)
+    return dialog.textContent
+  }
+  expect(await spoke({ links: [relayLink] })).toContain(any)
+  expect(await spoke({ links: [relayLink], relay_refuses: true })).toContain(
+    "A new device cannot open this link over the internet."
+  )
+  // Where a door is served, its link is the one to hand then.
+  const handed = await spoke({ links: [LINK, relayLink], relay_refuses: true })
+  expect(handed).toContain(LINK)
+  expect(handed).not.toContain(relayLink)
+})
+
+test("while the relay is silent a door heard late is handed, and what the relay said once stays (#5222)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const invite = madeWith({ links: [relayLink], relay_silent: true })
+  const arc = machine([MAC], invite)
+  await shown(
+    <InviteDialog
+      at={{ engine: arc.engine, name: "arc" }}
+      others={[]}
+      relay="https://relay.banda.so"
+      onClose={() => {}}
+    />
+  )
+  const said = () => document.querySelector("[data-invite]")!.textContent
+  await tick(0)
+  expect(said()).toContain(relayLink)
+  // As the engine orders them till the relay says it lacks the pass.
+  invite.links = [relayLink, LINK]
+  await tick(2000)
+  expect(said()).toContain("The code is for a phone on your tailnet.")
+  Object.assign(invite, {
+    links: [LINK, relayLink],
+    relay_silent: false,
+    relay_refuses: true,
+  })
+  await tick(2000)
+  expect(said()).toContain(LINK)
+  expect(said()).not.toContain("cannot open this link")
+  // The machine loses its relay again: the link handed is still the one.
+  Object.assign(invite, { relay_silent: true, relay_refuses: false })
+  await tick(6000)
+  expect(said()).toContain(LINK)
+  expect(said()).not.toContain("Banda is still checking")
+})
+
+test("a link whose time ran out while the relay was silent is checked no more, nor said to be (#5222)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  const relay = "https://relay.banda.so"
+  const links = [`${relay}/#${"h".repeat(43)}.${"s".repeat(43)}`]
+  const soon = {
+    ...madeWith({ links, relay_silent: true }),
+    until: Date.now() + 1500,
+  }
+  await shown(
+    <InviteDialog
+      at={{ engine: machine([MAC], soon).engine, name: "arc" }}
+      others={[]}
+      relay={relay}
+      onClose={() => {}}
+    />
+  )
+  const said = () => document.querySelector("[data-invite]")!.textContent
+  await tick(0)
+  expect(said()).toContain("Banda is still checking")
+  await tick(2000)
+  expect(said()).toContain("Its time ran out.")
+  expect(said()).not.toContain("Banda is still checking")
+  expect(said()).not.toContain("reaches the machine from any network")
 })
 
 test("an invitation for a member asks their role and name first, draws the tailnet's code beside a relay's link, watches every invitation it made, and keeps one it could not cancel (ADR 0179, decision 15)", async () => {
