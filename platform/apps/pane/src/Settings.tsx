@@ -102,7 +102,9 @@ function InstalledApps({ engine, there }: SectionProps) {
                 <>
                   <p>{`${app.version} · ${fromOf(app)}${app.runs ? "" : " · this Banda does not run this version"}`}</p>
                   {/* An engine from before it says none. */}
-                  {tellsOf(app.tells ?? []) && <p>{tellsOf(app.tells)}</p>}
+                  {tellsOf(app.tells ?? []) && (
+                    <p className="truncate">{tellsOf(app.tells)}</p>
+                  )}
                 </>
               }
             >
@@ -302,7 +304,7 @@ export function declaresOf(
 export function tellsOf(tells: string[]): string | undefined {
   if (tells.length === 0) return undefined
   const more = tells.length - 2
-  return `Tells Agents: ${[
+  return `Agents can hear: ${[
     ...tells.slice(0, 2),
     ...(more > 0 ? [`And ${more} more.`] : []),
   ].join(" ")}`
