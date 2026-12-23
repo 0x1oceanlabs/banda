@@ -99,7 +99,7 @@ jobs:
           if [[ -n $twice ]]; then
             next=$(printf '%04d' $((10#$(tail -1 <<<"$taken") + 1)))
             for number in $twice; do
-              echo "::error file=docs/adr::Two ADRs are numbered $number: give the newer one $next, the first free number, and its links with it."
+              echo "::error file=docs/adr::Two ADRs are numbered $number: give the newer one $next, the first number free on main if no open PR has it, and its links with it."
             done
             exit 1
           fi
