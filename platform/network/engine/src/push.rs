@@ -611,7 +611,7 @@ pub(crate) mod tests {
 
     /// A push service that takes the connection and never answers is given
     /// up, and the device takes pushes still (#3113).
-    #[tokio::test(start_paused = true)]
+    #[tokio::test]
     async fn a_push_service_that_never_answers_is_given_up() {
         let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let endpoint = format!("https://{}/1", silent.local_addr().unwrap());
@@ -627,10 +627,17 @@ pub(crate) mod tests {
             calls: None,
             at: None,
         };
-        let sent = tokio::time::timeout(ANSWERS_WITHIN * 2, pushes.push(device, &pushed)).await;
-        let refused = sent.expect("it was given up").unwrap_err();
+        let sent = tokio::time::timeout(ANSWERS_WITHIN * 2, pushes.push(device, &pushed));
+        tokio::pin!(sent);
+        // The clock is stopped only once the service has the connection: one
+        // stopped before gives up at once, and macOS then has none to accept.
+        let _held = tokio::select! {
+            taken = silent.accept() => taken.expect("it was connected to"),
+            early = &mut sent => panic!("it ended with no connection: {early:?}"),
+        };
+        tokio::time::pause();
+        let refused = sent.await.expect("it was given up").unwrap_err();
         assert!(refused.message.contains("in time"), "{refused}");
-        silent.accept().await.expect("it was connected to");
         assert!(pushes.has(device));
     }
 
