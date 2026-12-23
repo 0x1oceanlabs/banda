@@ -3,7 +3,7 @@
  * Claude Code adapter calls it once `build.mjs` has bundled it in the
  * SDK's place: here over a stand-in of the SDK.
  */
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, expect, test, vi } from "vitest"
@@ -90,7 +90,7 @@ test("a session resumed from the store is resumed in the account's own folder, w
   ).toEqual({ agentType: "x" })
 })
 
-test("a session not in the store yet comes into it from the account's folder, and the longer copy stays", async () => {
+test("a session not in the store yet comes into it from the account's folder, and a copy that ran ahead stays", async () => {
   const folder = await mkdtemp(join(tmpdir(), "banda-sessions-"))
   const account = await mkdtemp(join(tmpdir(), "banda-account-"))
   const session = "2bf9c91d-1e0c-41ca-a408-b8cd95a8f4ef"
@@ -120,6 +120,57 @@ test("a session not in the store yet comes into it from the account's folder, an
   expect(await readFile(`${there}.jsonl`, "utf8")).toBe(
     '{"type":"user"}\n{"type":"assistant"}\n'
   )
+})
+
+test("a session that went on elsewhere is resumed with its turns there, however long the copy the account kept", async () => {
+  const folder = await mkdtemp(join(tmpdir(), "banda-sessions-"))
+  const account = await mkdtemp(join(tmpdir(), "banda-account-"))
+  const session = "3bf9c91d-1e0c-41ca-a408-b8cd95a8f4ef"
+  const kept = join(folder, `${session}.jsonl`)
+  const there = join(account, "projects", "-p", `${session}.jsonl`)
+  const said = (uuid: string) =>
+    JSON.stringify({ parentUuid: "e0", uuid, type: "user" }) + "\n"
+  // What Claude Code writes on its disk and gives no store, and the lines
+  // it closes with, have no ID.
+  const own = JSON.stringify({ type: "api-request", body: "x".repeat(999) })
+  const closing = '{"type":"cost-state"}\n'
+  await mkdir(join(folder, "keys", "-p"), { recursive: true })
+  await writeFile(join(folder, "keys", "-p", session), "")
+  await mkdir(join(account, "projects", "-p"), { recursive: true })
+  const { query } = await shim({
+    BANDA_CLAUDE_SESSIONS: folder,
+    CLAUDE_CONFIG_DIR: account,
+  })
+  const resumed = async (store: string, disk: string) => {
+    await writeFile(kept, store)
+    await writeFile(there, disk)
+    query({ prompt: "hi", options: { resume: session } })
+    return readFile(there, "utf8")
+  }
+  const disk = `${said("e1")}${own}\n${closing}`
+  // The next turn ran on another machine, or on another account.
+  const on = said("e1") + said("e2")
+  expect(await resumed(on, disk)).toBe(on)
+  // Nothing was said elsewhere, or the last appends are on their way.
+  expect(await resumed(said("e1"), disk)).toBe(disk)
+  const ahead = `${said("e1")}${own}\n${said("e2")}`
+  expect(await resumed(said("e1") + closing, ahead)).toBe(ahead)
+  // A side chat opened during the turn wrote over what the turn had said.
+  const whole = said("e1") + said("e2") + said("e3")
+  expect(await resumed(whole, said("e1") + said("e3"))).toBe(whole)
+  // A line cut short keeps nothing from going on.
+  const cut = said("e1") + said("e2") + '{"parentUuid":"e2","uu'
+  expect(await resumed(cut, disk)).toBe(on)
+  // Each has what the other lacks: nothing is lost, and the
+  // store's goes on.
+  const [b, c] = ["b", "c"].map(
+    (uuid) => JSON.stringify({ uuid, text: "a\u2028\u0431" }) + "\n"
+  )
+  const split = said("e1") + b
+  expect(await resumed(split, said("e1") + own + "\n" + c)).toBe(c + split)
+  expect(await readdir(join(account, "projects", "-p"))).toHaveLength(1)
+  const torn = said("e1") + said("e2").slice(0, -9)
+  expect(await resumed(on, torn)).toBe(on)
 })
 
 test("without it, the SDK is as it was", async () => {

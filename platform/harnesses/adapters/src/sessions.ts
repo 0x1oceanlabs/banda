@@ -19,12 +19,16 @@
 // SDK made on disk, comes in on its first read (`bringIn`). A fork needs
 // its source on the account's own disk, which `onDisk` writes.
 
+import { constants } from "node:buffer"
+import { randomUUID } from "node:crypto"
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
-  statSync,
+  renameSync,
+  rmSync,
   writeFileSync,
 } from "node:fs"
 import {
@@ -231,8 +235,8 @@ export async function copySession(
 
 /** Writes session `sessionId` from `store` into the account's own folder
  * `config`, where Claude Code keeps it (`projects/<project key>/`): the
- * SDK forks only a session on disk. The store's copy goes over the
- * account's, which misses the turns other accounts ran. Answers whether
+ * SDK forks only a session on disk. The store's copy goes over an
+ * account's that misses the turns other accounts ran ([`newer`]). Answers whether
  * it is on disk now. */
 export async function onDisk(
   store: FolderStore,
@@ -249,11 +253,7 @@ export async function onDisk(
   const path = join(folder, `${id(sessionId)}.jsonl`)
   const entries = await store.load({ projectKey, sessionId })
   if (entries === null) return false
-  await mkdir(folder, { recursive: true })
-  await writeFile(
-    path,
-    entries.map((entry) => JSON.stringify(entry) + "\n").join("")
-  )
+  newer(path, Buffer.from(jsonl(entries)))
   return true
 }
 
@@ -261,15 +261,65 @@ export async function onDisk(
 const jsonl = (entries: Entry[]) =>
   entries.map((entry) => JSON.stringify(entry) + "\n").join("")
 
-/** The size of a file, or -1 where there is none. */
-const size = (path: string) => (existsSync(path) ? statSync(path).size : -1)
+/** The whole lines of a transcript: one cut short at its end, as by a
+ * full disk, is no entry. */
+const whole = (text: string) => text.slice(0, text.lastIndexOf("\n") + 1)
 
-/** Writes `text` to `path` unless what is there is as long: the longer
- * copy has every turn, as both only grow. */
-const longer = (path: string, text: string | Buffer) => {
-  if (Buffer.byteLength(text) <= size(path)) return
+/** The IDs in a transcript's entries, read off its text: it can be tens
+ * of MB, and is looked at before each resume. */
+const ids = (text: string) =>
+  new Set(Array.from(whole(text).matchAll(/"uuid":"([^"]+)"/g), (id) => id[1]))
+
+/** `text`, and before it the entries only `there` has: Claude Code goes
+ * on from the end, so from what `text` ends with. */
+const both = (text: string, said: Set<string>, there: string) => {
+  const only = whole(there)
+    .split(/(?<=\n)/)
+    .filter((line) => Array.from(ids(line)).some((id) => !said.has(id)))
+  return Buffer.concat(
+    [only.join(""), whole(text)].map((part) => Buffer.from(part, "latin1"))
+  )
+}
+
+/** Puts `bytes` at `path`, beside its place first: a full disk must not
+ * cut the one there. Another process may do the same, and on Windows one
+ * may hold the file open. */
+const put = (path: string, bytes: Buffer) => {
   mkdirSync(dirname(path), { recursive: true })
-  writeFileSync(path, text)
+  const beside = `${path}.${randomUUID()}.new`
+  try {
+    writeFileSync(beside, bytes, { mode: 0o600 })
+    try {
+      renameSync(beside, path)
+    } catch {
+      copyFileSync(beside, path)
+    }
+  } finally {
+    rmSync(beside, { force: true })
+  }
+}
+
+/** Brings the transcript at `path` up to `from`, unless what is there has
+ * every entry of it, by their IDs. Not by length: Claude Code's own copy
+ * has lines the store never gets, and closing lines after its Thread left
+ * (#5255). Not by the last entry: copies with a hole before it are on
+ * people's disks. No entry is lost where each has some the other lacks.
+ * With no IDs, or too long for Node to read as text, the longer stays.
+ *
+ * Text is read a byte a character: what is looked for is ASCII, and the
+ * rest is written as it was. */
+const newer = (path: string, from: Buffer) => {
+  const there = existsSync(path) ? readFileSync(path) : Buffer.alloc(0)
+  if (Math.max(from.length, there.length) <= constants.MAX_STRING_LENGTH) {
+    const [text, old] = [from.toString("latin1"), there.toString("latin1")]
+    const [said, kept] = [ids(text), ids(old)]
+    if (said.size > 0) {
+      if (!Array.from(said).every((id) => kept.has(id)))
+        put(path, both(text, said, old))
+      return
+    }
+  }
+  if (from.length > there.length) put(path, from)
 }
 
 /** The subagents' transcripts under `folder`, as subpaths. */
@@ -290,8 +340,8 @@ const subpaths = (folder: string) =>
  * too, as the SDK writes one it resumes. A session not in the store yet,
  * a fork or one from before Banda kept them, comes into it from the
  * account's folder first, as the SDK would bring it in. Of two copies,
- * the longer stays: the account's may be ahead while the store's last
- * appends are on their way. */
+ * [`newer`] says which stays: the account's may be ahead while the
+ * store's last appends are on their way. */
 export function onDiskNow(root: string, sessionId: string, config: string) {
   const projects = join(config, "projects")
   const keys = join(root, "keys")
@@ -307,7 +357,7 @@ export function onDiskNow(root: string, sessionId: string, config: string) {
       : undefined
     if (key === undefined) return
     const folder = join(projects, key)
-    longer(main, readFileSync(join(folder, `${sessionId}.jsonl`)))
+    newer(main, readFileSync(join(folder, `${sessionId}.jsonl`)))
     for (const subpath of subpaths(join(folder, sessionId))) {
       const at = join(folder, sessionId, subpath)
       const meta = join(`${at}.meta.json`)
@@ -322,7 +372,10 @@ export function onDiskNow(root: string, sessionId: string, config: string) {
             ]
           : []),
       ]
-      longer(join(root, sessionId, `${segment(subpath)}.jsonl`), jsonl(entries))
+      newer(
+        join(root, sessionId, `${segment(subpath)}.jsonl`),
+        Buffer.from(jsonl(entries))
+      )
     }
     mkdirSync(join(keys, segment(key)), { recursive: true })
     writeFileSync(join(keys, segment(key), sessionId), "")
@@ -336,7 +389,7 @@ export function onDiskNow(root: string, sessionId: string, config: string) {
   for (const key of known) {
     const folder = join(projects, key.replaceAll("%2E", "."))
     if (existsSync(main))
-      longer(join(folder, `${sessionId}.jsonl`), readFileSync(main))
+      newer(join(folder, `${sessionId}.jsonl`), readFileSync(main))
     for (const subpath of stored) {
       if (subpath.split(/[\\/]/).some((part) => part === ".." || part === ""))
         continue
@@ -345,7 +398,7 @@ export function onDiskNow(root: string, sessionId: string, config: string) {
       )
       const at = join(folder, sessionId, subpath)
       const said = entries.filter((entry) => entry.type !== "agent_metadata")
-      if (said.length > 0) longer(`${at}.jsonl`, jsonl(said))
+      if (said.length > 0) newer(`${at}.jsonl`, Buffer.from(jsonl(said)))
       const meta = entries.findLast((entry) => entry.type === "agent_metadata")
       if (meta) {
         const rest: Record<string, unknown> = { ...meta }
