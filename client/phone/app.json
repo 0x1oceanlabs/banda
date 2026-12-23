@@ -7,7 +7,18 @@
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Banda uses the camera to scan an invitation on your computer.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ]
+    ],
     "android": {
+      "blockedPermissions": ["android.permission.RECORD_AUDIO"],
       "package": "so.banda.phone",
       "adaptiveIcon": {
         "backgroundImage": "./assets/background.png",

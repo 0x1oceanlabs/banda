@@ -570,6 +570,10 @@ PR.
     the last row stops the stream and drops the list.
   - The words of a row, its title, its about and its options, are the
     Rust doc comments the schema carries, never typed here again.
+- In Settings → Machines → Devices, `devices/InviteDialog.tsx` shows the relay QR
+  for a phone when the engine offers the relay first and has answered.
+  With a tailnet door too, Browser switches the code and link together
+  on the same invitation. Member invitations keep their browser code.
 
 - **The page is one build for Banda, Banda Dev and a checkout** (ADR
   0141, decision 5). What a browser or a phone sees of which Banda it is

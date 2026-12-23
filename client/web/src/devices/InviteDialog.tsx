@@ -273,18 +273,39 @@ export function InviteDialog({
   // go by instead: said as it is made (#5174).
   const noWayIn = made?.invitation.relay_refuses && links.length === 1
   const relayed = noWayIn || unheard || (link !== undefined && atRelay(link))
-  // Until a browser reaches a machine through its relay (slice 5, #2569),
-  // the code a phone opens carries the door on the tailnet where it
-  // serves one: the same secret, another road.
-  const scanned = (relayed && links.find((one) => !atRelay(one))) || link
+  // The engine chooses the first usable link. Only offer the app when
+  // that link is the relay's. A member's invitation and a relay still
+  // being checked keep the browser code where there is one.
+  const [browser, setBrowser] = useState(false)
+  const door = relayed ? links.find((one) => !atRelay(one)) : undefined
+  const app =
+    !member &&
+    !unheard &&
+    !made?.invitation.relay_refuses &&
+    link !== undefined &&
+    link.startsWith("https://") &&
+    atRelay(link)
+  const both = app && door !== undefined
+  const showBrowser = both && browser
+  const shown = showBrowser ? door : link
+  const scanned = app ? shown : (door ?? link)
   // The engine puts the door's link first where the relay lacks the
   // invitation's pass (#5168).
   const note =
-    !relayed && links.some(atRelay)
+    showBrowser || (!relayed && links.some(atRelay))
       ? `The code and the link open only on a device that shares a tailnet with ${at.name}.`
       : scanned !== link
         ? "The code is for a phone on your tailnet."
         : undefined
+  const forDevice = () => {
+    if (!relayed || showBrowser)
+      return "Point the device's camera at the code, or open the link on it. It lets one device in, with no one asked. It gets all you can do there."
+    const how = app
+      ? "On your phone, open Banda and choose Scan QR code. On a computer, paste the link in Banda under Settings → Machines → Add a machine."
+      : "Paste the link in Banda on the device: Settings → Machines → Add a machine."
+    const reach = app ? "reaches the machine from any network, and " : ""
+    return `${how} It ${reach}lets one device in, with no one asked. It gets all you can do there.`
+  }
   const called = person.trim()
   const yourName = yours.trim()
   const ready = called !== "" && (!nameYourself || yourName !== "")
@@ -343,9 +364,7 @@ export function InviteDialog({
                 ? relayed
                   ? "Give the link to the Person, for Banda on their device: Settings → Machines → Add a machine. It lets one device in, with no one asked, as a Person new here."
                   : "The Person points their device's camera at the code, or opens the link on it. It lets one device in, with no one asked, as a Person new here."
-                : relayed
-                  ? `Paste the link in Banda on the device: Settings → Machines → Add a machine. It ${noWayIn || unheard ? "" : "reaches the machine from any network, and "}lets one device in, with no one asked. It gets all you can do there.`
-                  : "Point the device's camera at the code, or open the link on it. It lets one device in, with no one asked. It gets all you can do there."}
+                : forDevice()}
           </DialogDescription>
         </DialogHeader>
         {stands.state === "choosing" && (
@@ -410,10 +429,20 @@ export function InviteDialog({
             {stands.why}
           </p>
         )}
-        {link && stands.state === "made" && (
+        {both && (
+          <Segments aria-label="Open invitation with">
+            <Segment checked={!browser} onClick={() => setBrowser(false)}>
+              Banda app
+            </Segment>
+            <Segment checked={browser} onClick={() => setBrowser(true)}>
+              Browser
+            </Segment>
+          </Segments>
+        )}
+        {shown && stands.state === "made" && (
           <div className="flex items-center gap-4">
             <QrCode
-              text={scanned ?? link}
+              text={scanned ?? shown}
               label={`An invitation to ${at.name}, as a QR code`}
               className={
                 out ? "size-32 shrink-0 opacity-30" : "size-32 shrink-0"
@@ -421,9 +450,13 @@ export function InviteDialog({
             />
             <div className="flex min-w-0 flex-col items-start gap-1.5">
               <span className="font-mono text-meta break-all text-muted-foreground">
-                {link}
+                {shown}
               </span>
-              <CopyButton text={link} label="Copy link" />
+              <CopyButton
+                key={showBrowser ? "browser" : "app"}
+                text={shown}
+                label="Copy link"
+              />
               {note && (
                 <span className="text-meta text-muted-foreground">{note}</span>
               )}

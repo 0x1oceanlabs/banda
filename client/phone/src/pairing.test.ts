@@ -10,6 +10,7 @@ import {
   kept,
   owner,
   pair,
+  scanned,
   type Paired,
 } from "./pairing"
 import { type Fake, fakeNative, keyPair } from "./testing"
@@ -306,4 +307,27 @@ test("an unreadable or unsaved legacy draft spends no invitation", async () => {
   expect(next.scoped).toBe(true)
   expect(drafts(native, owner(old)).of("new")).toBe("private")
   expect(drafts(native, owner(next)).of("new")).toBe("")
+})
+
+test("the first QR frame fixes the address being confirmed without dialling", () => {
+  const key = keyPair().key
+  const text = `https://relay.example/#${key}.${SECRET}`
+  const visit = { camera: true } as const
+  const first = scanned(visit, visit, text)
+  expect(first).toEqual({ text, relay: "https://relay.example" })
+  expect(scanned(first, visit, text.replace("relay.", "other."))).toBe(first)
+  const next = { camera: true } as const
+  for (const current of ["start", "paste", "invalid", next] as const)
+    expect(scanned(current, visit, text)).toBe(current)
+  for (const other of [
+    "not an invitation",
+    "https://relay.example/",
+    text.slice(0, -1),
+    text.replace("https:", "http:"),
+    text.replace("relay.", "user@relay."),
+    text.replace("/#", "/other/../#"),
+    text + "\n",
+  ]) {
+    expect(scanned(visit, visit, other)).toBe("invalid")
+  }
 })

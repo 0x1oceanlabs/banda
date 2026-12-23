@@ -131,7 +131,21 @@ export function machineLines(
 export const pairSaid = {
   title: "Banda",
   what: "Your Agents work on your computers. This phone follows them, answers them and starts new work.",
-  how: "On your machine, open Banda's Settings, Devices, and make an invitation. Paste its link here.",
+  how: "In Banda on your computer, go to Settings → Machines → Devices and choose Invite a device…",
+  start: "Pair this phone",
+  scan: "Scan QR code",
+  aim: "Scan a Banda invitation",
+  paste: "Paste a link instead",
+  pasteTitle: "Paste a link",
+  switch: "Switch machines?",
+  confirm: "Only pair with a code you opened on your own computer.",
+  replace: "This replaces your current pairing only if the new one succeeds.",
+  denied:
+    "Allow camera access in Settings to scan, or paste the invitation link.",
+  unavailable:
+    "The camera is unavailable. Try again or paste the invitation link.",
+  wrongCode:
+    "Scan the QR code for the Banda app in Settings → Machines → Devices.",
   link: "Invitation link",
   pair: "Pair",
   pairing: "Pairing…",
