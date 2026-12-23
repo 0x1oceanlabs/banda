@@ -2,9 +2,6 @@
 import type { ProjectId } from "../ProjectId";
 import type { ThreadId } from "./ThreadId";
 
-/**
- * What `wait` is asked.
- */
 export type WaitAsk = { 
 /**
  * The Task, as `tasks` lists it.
@@ -15,7 +12,7 @@ thread?: ThreadId,
  */
 project?: ProjectId | null, 
 /**
- * Or a moment: `09:00`, `2026-12-14 09:00` (local time), or RFC 3339.
+ * Or a moment: `09:00`, `2026-12-14 09:00` (local), or RFC 3339.
  */
 at?: string, 
 /**
@@ -27,15 +24,15 @@ after?: string,
  */
 every?: string, 
 /**
- * Or an App's event, `basket.wanted@1`, as `describe_app` has it.
+ * Or an App's event, `basket.wanted@1`.
  */
 fact?: string, 
 /**
- * Only the `fact`s of this subject.
+ * Only of this subject.
  */
 subject?: string, 
 /**
- * Ends your times, or your wait on `fact`.
+ * Ends your times, or `fact`'s wait.
  */
 off?: boolean, 
 /**
@@ -43,6 +40,6 @@ off?: boolean,
  */
 on?: string, 
 /**
- * What you'll do then, told back: one line, 200 chars at most.
+ * What you'll do then, told back: a line, 200 chars at most.
  */
 to?: string, };
