@@ -121,8 +121,9 @@ The App's events are declared in it too:
   or changes its type under the same major is refused.
 - An Agent that never saw your App reads what happened in it from its
   events (`describe_app`, then `follow`, each a tool or a command of
-  `banda`): say in `payload` what changed, as the item's name, and not
-  only how many there are.
+  `banda`; the command takes `--project "$BANDA_PROJECT"`): say in
+  `payload` what changed, as the item's name, and not only how many
+  there are.
 
 ### migrations
 
