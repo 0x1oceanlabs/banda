@@ -6,6 +6,7 @@ import type { ProjectId } from "@banda/contract"
 import { BROWSER_FILE } from "@banda/contract/browser"
 import { aboutOf } from "@banda/contract/settings"
 import { defineModule, scoped, takes, zoomActions } from "@banda/ui/module"
+import { isLinux } from "@banda/ui/lib/keys"
 import { paneOf } from "@banda/ui/pane"
 import { GlobeIcon } from "lucide-react"
 import { searchNow } from "./address"
@@ -107,6 +108,13 @@ export const browser = defineModule({
       },
     ],
     about: aboutOf(BROWSER_FILE.name),
+    // Only there was Chromium seen to fetch one (#5226).
+    onSystem: isLinux
+      ? {
+          spelling:
+            "The dictionary for your system's language comes from Google.",
+        }
+      : undefined,
     Foot: BrowserFoot,
   },
   // A tab an extension opens goes to the browser the Person was in last

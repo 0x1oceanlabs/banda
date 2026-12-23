@@ -32,6 +32,13 @@
       "x-person": true,
       "x-class": "device"
     },
+    "spelling": {
+      "title": "Check spelling",
+      "description": "Whether misspelled words are underlined, in pages and in what you\nwrite in Banda. On when left out.",
+      "type": "boolean",
+      "x-person": true,
+      "x-class": "device"
+    },
     "agents": {
       "description": "What Agents may do in the browser.",
       "$ref": "#/$defs/AgentsSettings",

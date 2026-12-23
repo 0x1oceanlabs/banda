@@ -119,6 +119,10 @@ pub struct BrowserSettings {
     /// EasyList, EasyPrivacy and uBlock Origin's lists. On when left out.
     #[schemars(title = "Block ads and trackers", extend("x-person" = true))]
     pub blocker: Option<bool>,
+    /// Whether misspelled words are underlined, in pages and in what you
+    /// write in Banda. On when left out.
+    #[schemars(title = "Check spelling", extend("x-person" = true))]
+    pub spelling: Option<bool>,
     /// What Agents may do in the browser.
     pub agents: Option<AgentsSettings>,
 }
@@ -134,6 +138,8 @@ pub struct Browser {
     pub pinned: Vec<String>,
     /// Whether ads and trackers are blocked.
     pub blocker: bool,
+    /// Whether misspelled words are underlined.
+    pub spelling: bool,
     /// What the Person said of each site for every Agent, by site.
     pub sites: BTreeMap<String, SiteRule>,
     pub tools: bool,
@@ -154,6 +160,7 @@ impl OneFile for BrowserSettings {
             search: Some(Spanned::new(0..0, SEARCH.to_owned())),
             pinned: Some(Vec::new()),
             blocker: Some(true),
+            spelling: Some(true),
             agents: Some(AgentsSettings {
                 enabled: Some(true),
                 screenshots: Some(false),
@@ -169,6 +176,7 @@ impl OneFile for BrowserSettings {
             search: self.search.or(under.search),
             pinned: self.pinned.or(under.pinned),
             blocker: self.blocker.or(under.blocker),
+            spelling: self.spelling.or(under.spelling),
             agents: match (self.agents, under.agents) {
                 (Some(mine), Some(base)) => Some(AgentsSettings {
                     enabled: mine.enabled.or(base.enabled),
@@ -190,6 +198,7 @@ impl OneFile for BrowserSettings {
                 .map_or_else(|| SEARCH.to_owned(), Spanned::into_inner),
             pinned: self.pinned.unwrap_or_default(),
             blocker: self.blocker.unwrap_or(true),
+            spelling: self.spelling.unwrap_or(true),
             sites: agents.sites.unwrap_or_default(),
             tools: agents.enabled.unwrap_or(true),
             screenshots: agents.screenshots.unwrap_or(false),
@@ -287,6 +296,7 @@ mod tests {
         assert_eq!(browser.tabs, Tabs::Row);
         assert_eq!(browser.search, SEARCH);
         assert!(browser.blocker);
+        assert!(browser.spelling);
         assert!(problems.is_empty());
     }
 
@@ -300,9 +310,10 @@ mod tests {
     #[test]
     fn the_file_chooses_the_tabs_and_the_search() {
         let (browser, problems) = resolved(Some(
-            "tabs = \"left\"\nsearch = \"https://kagi.com/search?q=%s\"\npinned = [\"abc\"]\nblocker = false\n",
+            "tabs = \"left\"\nsearch = \"https://kagi.com/search?q=%s\"\npinned = [\"abc\"]\nblocker = false\nspelling = false\n",
         ));
         assert!(!browser.blocker);
+        assert!(!browser.spelling);
         assert!(browser.sites.is_empty());
         assert_eq!(browser.tabs, Tabs::Left);
         assert_eq!(browser.pinned, vec!["abc".to_owned()]);
