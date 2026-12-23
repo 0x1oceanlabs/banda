@@ -299,7 +299,7 @@ function Harness({
         <AccountLine
           key={entry.id}
           entry={entry}
-          common={window}
+          group={section}
           machines={origins?.get(entry.id)}
           twice={names.filter((name) => name === entry.name).length > 1}
           now={now}

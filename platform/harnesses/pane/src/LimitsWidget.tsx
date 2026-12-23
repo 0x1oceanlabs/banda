@@ -298,7 +298,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
                 <Fragment key={entry.id}>
                   <AccountLine
                     entry={entry}
-                    common={group.window}
+                    group={group}
                     machines={machines.length ? all.origins.get(entry.id) : []}
                     twice={
                       group.accounts.filter((a) => a.name === entry.name)

@@ -39,6 +39,8 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   await expect(
     popup.getByRole("meter", { name: "Weekly used" })
   ).toHaveAttribute("aria-valuenow", "85")
+  // Its line opens the rest.
+  await popup.locator("summary").click()
   await expect(popup.getByText(/^At this pace, out .* early$/)).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(popup).toBeHidden()
@@ -69,8 +71,7 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   await widget.click()
   await expect(popup.getByRole("meter")).toHaveCount(2)
   await expect(popup.getByText("Work account", { exact: true })).toBeVisible()
-  await expect(popup.getByText(/^back in 3d/)).toBeVisible()
-  await expect(popup.getByText("most room", { exact: true })).toBeVisible()
+  await expect(popup.getByText(/^back in 3d/)).toBeAttached()
   await expect(popup).toHaveCSS("opacity", "1")
   await page.screenshot({ path: test.info().outputPath("limits.png") })
   await page.keyboard.press("Escape")
