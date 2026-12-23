@@ -676,9 +676,10 @@ test("Usage counts a copied journal once and both continuations, with the same t
   // 110k here + 165k there, with 55k in common.
   await expect(total).toHaveText("220k")
   await expect(codex.getByText("220k", { exact: true })).toHaveCount(2)
-  // No Task of Banda's ran them. The copy counts on one machine.
+  // No Task of Banda's ran them, so there is none to tell. The copy
+  // counts on one machine.
   const where = usage.getByRole("region", { name: "Where it went" })
-  await expect(where.getByText("Outside Banda")).toBeVisible()
+  await expect(where.getByRole("radio", { name: "Task" })).toHaveCount(0)
   await where.getByRole("radio", { name: "Machine" }).click()
   await expect(where.getByText("arc", { exact: true })).toBeVisible()
   await usage.getByRole("radio", { name: "24h" }).click()
