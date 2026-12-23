@@ -433,16 +433,19 @@ fn part(bucket: &str, kind: &str, folder: &Path) -> Part {
     let hears = match needs.get("listens") {
         None => Vec::new(),
         Some(toml::Value::Table(listens)) => (listens.iter())
-            .map(|(listener, heard)| {
+            .filter_map(|(listener, heard)| {
                 let from = heard.get("from").and_then(toml::Value::as_str);
                 let kinds = heard.get("kinds").and_then(toml::Value::as_array);
                 let named = kinds.is_some_and(|kinds| {
                     !kinds.is_empty() && kinds.iter().all(toml::Value::is_str)
                 });
-                match from {
-                    Some(from) if named && from != name => from.to_owned(),
+                let published = heard.get("published").and_then(toml::Value::as_bool);
+                match (from, published) {
+                    // What any App publishes, known only as it runs (ADR 0217).
+                    (None, Some(true)) if kinds.is_none() => None,
+                    (Some(from), None) if named && from != name => Some(from.to_owned()),
                     _ => panic!(
-                        "{shown}: [needs.listens.{listener}] says from, another part's id, and kinds, its facts'"
+                        "{shown}: [needs.listens.{listener}] says from, another part's id, and kinds, its facts', or published = true alone"
                     ),
                 }
             })
