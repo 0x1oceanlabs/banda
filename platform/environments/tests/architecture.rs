@@ -56,10 +56,11 @@ const ON_THE_HOST: [(&str, usize); 30] = [
     // look and take for the engine (ADR 0131, decision 2).
     ("platform/updates/engine/src/lib.rs", 1),
     // Starts banda-update as its own systemd unit or launchd job beside the
-    // engine's, with systemctl, systemd-run or launchctl, resets the
-    // engine's unit that gave up, and stops and starts the engine's copy
-    // before again where the new one did not start (ADR 0131, decision 2).
-    ("platform/updates/engine/src/daemon.rs", 7),
+    // engine's, with systemctl, systemd-run or launchctl, and asks them
+    // whether it is there still; resets the engine's unit that gave up, and
+    // stops and starts the engine's copy before again where the new one did
+    // not start (ADR 0131, decision 2).
+    ("platform/updates/engine/src/daemon.rs", 6),
     // Asks the host's tailscale where it serves this machine's door, which
     // only this machine knows, for a window to hand that address to a device
     // it lets in (ADR 0124, decision 4), and the system which process
