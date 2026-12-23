@@ -174,34 +174,33 @@ PR.
   moves onto it once nothing runs. An engine older than ADR 0137 refuses
   `updates.app`: its app still takes its version and installs it at the
   quit, and its row has no Update for the app until that engine moved.
-- **The page only draws** (ADR 0137, decision 5;
-  `client/web/src/bar/update`). It reads each machine's `updates.state`
-  and draws one row a machine, this machine's with its app's part in it.
-  From the Person's Update to the new window that row says what it does,
-  with no button: Installing, then Restarting. Update is one call,
-  `updates.restart`; where it would stop Agents the page asks first, and
-  "Update when they finish" is `wait`, which the engine holds (`held`),
-  so a window that loads again still shows it. While it drains for them
-  (`drains_until`), the bar's icon is a clock, the head says "Restarting
-  once 2 Agents finish · at most 8 min", and the row "Waits", with
-  Restart now, which is `force` (#2886). "Check now" is
+- **The page only draws** (ADR 0137, decision 5; ADR 0218;
+  `client/web/src/bar/update`). It reads each machine's `updates.state`,
+  this machine's with its app's part in it, and says them all in one
+  head (`headOf`, `machines.ts`): the bar's icon and its hover, the
+  popover's line, a quiet one under it, and its one button. Under the
+  line each machine has its name and a sign; a machine alone has no row.
+  Update is `updates.restart` with `wait` on every machine that asks for
+  it: it stops no Agent, and the engine holds it (`held`), so a window
+  that loads again still shows it. While machines wait for Agents the
+  icon is a clock, the line says "1763 waits for 2 Agents", for how long
+  new turns wait too (`drains_until`), and the button stops them, which
+  is `force`. While it downloads or installs a bar stands in the
+  button's place. What is ready comes before what failed, so one machine
+  that cannot keeps no Update from the others. "Check now" is
   `updates.check` on each machine. That Banda updated a window shows
-  once, and keeps for itself that it did. It says only what it knows
-  (`machines.ts`): a machine is "Up to date" on the newest version any
-  machine found, else its row names the version it runs and the one that
-  is out; this machine stopped says "Stopped", and nothing of what its
-  engine last said; "Checked" is the oldest last look of the machines
-  reached, so it is true of each. The widget stays on the bar in Banda
-  and Banda Dev with nothing to say, so "Check now" is at hand; a
-  machine that takes no updates, or has not looked yet, is not said to
-  be up to date. A version is said by its number
-  (`numberOf` of `@banda/contract/version`), after this Banda's name in
-  the head, "Banda Dev 1763 is ready"; under it a quiet line has its day
-  and its first two PRs, each a link, and how many more, where a machine
-  said them (`knownOf`); a row's hover has the days, "1751 · 28 Nov →
-  1763 · today". Once every row is up to date the line under says which
-  version that is. A build from a checkout says "Banda Local" and no
-  number.
+  once, and keeps for itself that it did. It says only what it knows: a
+  machine is up to date on the newest version any machine found, else
+  its row names the version it runs; this machine stopped says so, and
+  nothing of what its engine last said; "checked" is the oldest last
+  look of the machines reached, so it is true of each. The widget stays
+  on the bar in Banda and Banda Dev with nothing to say, so "Check now"
+  is at hand; a machine that takes no updates, or has not looked yet, is
+  not said to be up to date. A version is said by its number (`numberOf`
+  of `@banda/contract/version`), after this Banda's name in the line,
+  "Banda Dev 1763 is ready"; a row's hover has the days, "1751 · 28 Nov →
+  1763 · today". A build from a checkout says "Banda Local" and no
+  number. Settings → Machines updates one machine by the same calls.
 - **Windows' installer shows Banda's card, not NSIS's windows**
   (`client/desktop/setup`, `banda-setup.exe`; ADR 0090). The
   installer, electron-builder's one-click NSIS, starts the card from its

@@ -1116,7 +1116,6 @@ const LAYOUT_MOTION = [
   "client/ui/src/components/trace.tsx: transition-[height]",
   "client/ui/src/styles/globals.css: @keyframes update-in",
   "client/ui/src/styles/globals.css: @keyframes update-out",
-  "client/web/src/bar/update/Update.tsx: transition-[width]",
   "client/web/src/window/Peek.tsx: transition-[width,height]",
 ]
 

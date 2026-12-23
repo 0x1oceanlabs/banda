@@ -1,10 +1,10 @@
 /**
- * What the update widget says of each machine (ADR 0131, decision 1):
- * one row each, one word at its right, at most one act, and a second line
- * only when the Person needs a why. This machine's row holds this
- * window's app too, as its engine says it (`app`, ADR 0137): one Update
- * does both. Pure, so plain tests cover it;
- * Update.tsx draws it, and Settings → Machines draws the same line.
+ * What the update widget says (ADR 0218): a head over every machine, one
+ * line and one button for them all (`headOf`), and a row each with a mark
+ * (`rowOf`). This machine's row holds this window's app too, as its
+ * engine says it (`app`, ADR 0137): one Update does both. Pure, so plain
+ * tests cover it; Update.tsx draws it, and Settings → Machines draws a
+ * row's line.
  */
 import type { MachineIcon } from "@banda/contract/machines"
 import type { AppUpdate, UpdateState, Waits } from "@banda/contract/updates"
@@ -64,14 +64,14 @@ export type RowKind =
   /** It takes nothing by itself. */
   | "off"
 
-/** What a row's one button does. */
+/** What a row can be asked. */
 export type Act =
   /** Takes what is ready: this window's app, and the machine's engine. */
   | "update"
   /** Looks again: after a failure. */
   | "retry"
-  /** Stops the Agents a held Update drains for, and restarts now. */
-  | "restart"
+  /** Stops the Agents it waits for, and updates now. */
+  | "stop"
 
 /** A machine's row. */
 export type Row = {
@@ -80,16 +80,17 @@ export type Row = {
   from?: string
   /** The version it goes to, short, while one is on its way or ready. */
   to?: string
-  /** The one word at its right; none where its button stands. */
+  /** What it is, in a word or two. */
   status?: string
-  /** The line under its name, only when it needs one. */
+  /** Why, in a line, where it needs one. */
   why?: string
-  /** What the popover's head says under its title while the Person's
-   * Update drains: "Restarting once 2 Agents finish · new turns wait 8 min". */
-  restarting?: string
-  /** What went wrong, as the program said it, behind Details. */
+  /** The Agents its update waits for. */
+  turns?: number
+  /** For how many minutes new turns wait there, as the engine drains. */
+  drains?: number
+  /** What went wrong, as the program said it. */
   details?: string
-  /** Its one button. */
+  /** What the Person can ask of it. */
   act?: Act
   /** A download's share, 0 to 1, and its words: `31 of 68 MB`. */
   share?: number
@@ -122,10 +123,13 @@ export function rowOf(
   const held = said?.chosen !== undefined && said.app?.phase === "ready"
   const app = machine.host === undefined && !held ? said?.app : undefined
   const row = app ? withApp(engine, app, said?.with_app) : engine
+  if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
-  return said?.held && (row.kind === "ready" || row.kind === "waits")
-    ? heldRow(row, turns ?? said.waits?.turns ?? 0, said.waits, now)
-    : row
+  if (said?.held)
+    return heldRow(row, turns ?? said.waits?.turns ?? 0, said.waits, now)
+  // What its Update would wait for: the Agents the restart stops.
+  const stops = said?.with_app ? turns : row.engine ? said?.waits?.turns : 0
+  return row.act === "update" && stops ? { ...row, turns: stops } : row
 }
 
 function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
@@ -172,6 +176,7 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       to,
       status: waitingWord(waits, now),
       why: waitWords(waits, now),
+      ...stopOf(waits?.turns ?? 0),
     }
   }
   if (said.failed)
@@ -227,11 +232,15 @@ export function updatingRow(
   }
 }
 
-/** `row` once the Person said to update when the Agents there finish.
- * While the engine drains for them (`drains` until, ADR 0086, decision
- * 6), new turns wait; it cuts none when that is over, lets new turns
- * start and tries again later (ADR 0215). Restart now stops them at once
- * all the while (mock A, #2886). */
+/** What a row that waits for `turns` Agents adds: how many, and that the
+ * Person can stop them. */
+const stopOf = (turns: number): Pick<Row, "turns" | "act"> =>
+  turns > 0 ? { turns, act: "stop" } : {}
+
+/** `row` once the Person said Update and Agents work there. While the
+ * engine drains for them (`drains_until`, ADR 0086, decision 6), new
+ * turns wait; it cuts none when that is over, lets new turns start and
+ * tries again later (ADR 0215). */
 function heldRow(
   row: Row,
   counted: number,
@@ -243,26 +252,17 @@ function heldRow(
   const drains = said?.drains_until
   const turns = Math.max(counted, said?.turns ?? 0)
   const waits = { turns, terminals: 0, person: false }
-  if (turns > 0 && drains !== undefined && drains > now) {
-    const agents = turns === 1 ? "the Agent" : `the ${turns} Agents`
-    const minutes = Math.max(1, Math.ceil((drains - now) / MINUTE))
-    return {
-      kind: "waits",
-      from: row.from,
-      to: row.to,
-      status: "Waits",
-      why: `Restart now stops ${agents}, and Banda goes on with ${turns === 1 ? "its turn" : "their turns"} once.`,
-      act: "restart",
-      restarting: `Restarting once ${turns === 1 ? "its Agent finishes" : `${turns} Agents finish`} · new turns wait ${minutes} min`,
-    }
-  }
+  const draining = turns > 0 && drains !== undefined && drains > now
   return {
     kind: "waits",
     from: row.from,
     to: row.to,
-    status: turns > 0 ? waitingWord(waits, 0) : "After its Agents",
+    status: turns > 0 ? waitingWord(waits, 0) : "Its Agents",
     why: waitWords(waits, 0) ?? "Updates by itself once they finish.",
-    ...(turns > 0 && { act: "restart" as const }),
+    ...stopOf(turns),
+    ...(draining && {
+      drains: Math.max(1, Math.ceil((drains - now) / MINUTE)),
+    }),
   }
 }
 
@@ -335,12 +335,14 @@ function withApp(engine: Row, app: AppUpdate, stops = false): Row {
   }
 }
 
+/** `1 Agent`, `2 Agents`. */
+const agents = (turns: number) => (turns === 1 ? "1 Agent" : `${turns} Agents`)
+
 /** The word at a waiting row's right: what holds it. */
 function waitingWord(waits: Waits | undefined, now: number): string {
   const turns = waits?.turns ?? 0
-  if (turns === 1) return "After 1 Agent"
-  if (turns > 1) return `After ${turns} Agents`
-  if ((waits?.terminals ?? 0) > 0) return "After terminals"
+  if (turns > 0) return agents(turns)
+  if ((waits?.terminals ?? 0) > 0) return "Terminals"
   if (waits?.typed_until !== undefined && waits.typed_until > now) return "Soon"
   return "Updating"
 }
@@ -407,99 +409,18 @@ function sizeOf(down: number, size: number): string | undefined {
   return `${mb(down).toFixed(digits)} of ${mb(size).toFixed(digits)} MB`
 }
 
-/** What the bar's icon shows over every row: the worst first. No pill,
- * no words but its hover. */
-export type Worst =
-  | { kind: "failed"; name: string }
-  | { kind: "updated"; version: string }
-  | { kind: "ready"; version?: string }
-  | { kind: "downloading"; share: number; version?: string }
-  /** The Person said Update, and it installs or restarts. */
-  | { kind: "updating"; version?: string }
-  /** The Person's Update waits for the Agents, and new turns wait for
-   * it: the head's line. */
-  | { kind: "waits"; restarting: string }
-  | { kind: "looking" }
-  /** Nothing is on its way; `title`, where not every machine is known to
-   * be up to date, is what the hover says in place of that. */
-  | { kind: "quiet"; title?: string }
-
-/** The row whose Person's Update drains for the Agents, if one does. */
-const drainingOf = <R extends { row: Row }>(rows: readonly R[]) =>
-  rows.find(({ row }) => row.restarting !== undefined)
-
-/** The bar's icon over `rows`, with this window's `app`; `checking`
- * while the look the Person asked for runs. */
-export function worstOf(
-  app: AppUpdate | undefined,
-  rows: readonly { machine: MachineUpdates; row: Row }[],
-  checking = false
-): Worst {
-  const failed = rows.find(({ row }) => row.kind === "failed")
-  if (failed) return { kind: "failed", name: failed.machine.name }
-  if (app?.phase === "updated")
-    return { kind: "updated", version: numberOf(app.running) }
-  const updating = rows.find(({ row }) => row.kind === "updating")
-  if (updating) return { kind: "updating", version: updating.row.to }
-  const restarting = drainingOf(rows)?.row.restarting
-  if (restarting) return { kind: "waits", restarting }
-  const ready = rows.find(
-    ({ row }) => row.kind === "ready" || row.kind === "waits"
-  )
-  if (ready) return { kind: "ready", version: ready.row.to }
-  const taking = rows.find(({ row }) => row.kind === "taking")
-  if (taking)
-    return {
-      kind: "downloading",
-      share: taking.row.share ?? 0,
-      version: taking.row.to,
-    }
-  if (checking) return { kind: "looking" }
-  // Nothing is on its way, yet not every machine is known to be up to
-  // date: the hover says that much, never a bare "Banda", the logo's name.
-  const here = rows.find(({ machine }) => machine.host === undefined)
-  if (here?.row.kind === "away")
-    return {
-      kind: "quiet",
-      title: here.machine.stopped
-        ? "Banda is stopped on this machine"
-        : "Banda's updates",
-    }
-  if (here?.row.kind === "off")
-    return { kind: "quiet", title: `${nameOf(app)}'s updates are off` }
-  const newest = newestOf(
-    app,
-    rows.map(({ machine }) => machine)
-  )
-  // One that said nothing yet names no version below it.
-  const below = rows.some(
-    ({ row }) => row.kind === "behind" && row.why !== undefined
-  )
-  if (newest && below)
-    return { kind: "quiet", title: `${saidOf(nameOf(app), newest)} is out` }
-  if (here?.machine.said && unlooked(here.machine.said))
-    return { kind: "quiet", title: "Not checked for updates yet" }
-  return { kind: "quiet" }
-}
-
 /** This Banda's name, as this window's app says it: `Banda Dev`. */
 export const nameOf = (app: AppUpdate | undefined): string =>
   app?.name ?? "Banda"
 
-/** What the title and the bar's hover say once every machine runs the
- * newest, of the Banda named `name`. */
-export const upToDate = (name: string) => `${name} is up to date`
-
 /** What the machines know of the versions they name, each by its number
- * as a row says it: the day of its commit, and the PRs its release
- * holds, as the engine read them in the release's notes. */
+ * as a row says it: the day of its commit. */
 export type Known = {
   /** This Banda's name: `Banda Dev`. */
   name: string
   /** The reader's day, as `2026-12-01`. */
   today: string
   days: ReadonlyMap<string, string>
-  prs: ReadonlyMap<string, readonly number[]>
 }
 
 /** What `machines` know at `now`: a machine knows the day of the version
@@ -510,15 +431,12 @@ export function knownOf(
   now: number
 ): Known {
   const days = new Map<string, string>()
-  const prs = new Map<string, readonly number[]>()
   for (const { said } of machines) {
     if (said?.built) days.set(numberOf(said.running), said.built)
-    if (!said?.newest || !said.notes) continue
-    const newest = numberOf(said.newest)
-    if (said.notes.day) days.set(newest, said.notes.day)
-    if (said.notes.prs?.length) prs.set(newest, said.notes.prs)
+    if (said?.newest && said.notes?.day)
+      days.set(numberOf(said.newest), said.notes.day)
   }
-  return { name: nameOf(app), today: todayOf(now), days, prs }
+  return { name: nameOf(app), today: todayOf(now), days }
 }
 
 /** The day of the version a row names by `number`, as a Person reads
@@ -541,58 +459,247 @@ export function hoverOf(row: Row, known: Known): string | undefined {
   return row.to ? `${from} → ${withDay(row.to, known)}` : from
 }
 
-/** The popover's head: its title, and under it a quiet line where one
- * helps, with the PRs the version it names holds. */
-export type Head = { title: string; say?: string; prs?: readonly number[] }
+/** A machine with its row. */
+export type Listed = { machine: MachineUpdates; row: Row }
+
+/** What the widget shows over every machine: the bar's icon and its
+ * hover, and the popover's head and its one button. */
+export type Head = {
+  look:
+    | "updating"
+    | "ready"
+    | "failed"
+    | "updated"
+    /** It waits for the Agents. */
+    | "waits"
+    | "downloading"
+    /** The look the Person asked for runs. */
+    | "looking"
+    /** Every machine reached runs the newest. */
+    | "ok"
+    /** Nothing is on its way, and it is not known to be up to date. */
+    | "quiet"
+  title: string
+  /** The quiet line under it. */
+  say?: string
+  /** What went wrong, as the program said it: the line's hover. */
+  details?: string
+  /** What the button does: to `on`, or to every machine for a look. None
+   * while it downloads or installs. */
+  act?: Act | "check" | "copy"
+  on: readonly Listed[]
+  /** A download's share, 0 to 1. */
+  share?: number
+  /** The command that updates this window's app, for `copy`. */
+  command?: string
+}
+
+/** A row's why as the head's line: one sentence alone ends with no stop. */
+const lineOf = (why: string | undefined) =>
+  why?.includes(". ") ? why : why?.replace(/\.$/, "")
+
+/** `arc`, `arc and m1pro`, `3 machines`. */
+const namesOf = (rows: readonly Listed[]): string =>
+  rows.length > 2
+    ? `${rows.length} machines`
+    : rows.map(({ machine }) => machine.name).join(" and ")
+
+/** The Agents the updates of `rows` wait for. */
+const turnsOf = (rows: readonly Listed[]) =>
+  rows.reduce((turns, { row }) => turns + (row.turns ?? 0), 0)
+
+/** The head over `rows` (mock 2026-12-23, variant B): what the Person can
+ * do first. One that failed does not stand before what is ready on
+ * another, or it would keep its Update from them; its row says it. */
+export function headOf(
+  rows: readonly Listed[],
+  app: AppUpdate | undefined,
+  now: number,
+  checking = false
+): Head {
+  const machines = rows.map(({ machine }) => machine)
+  const known = knownOf(app, machines, now)
+  const { name } = known
+  const of = (...kinds: RowKind[]) =>
+    rows.filter(({ row }) => kinds.includes(row.kind))
+  const looked = lookedWords(lookedOf(machines), now)
+  const check = { act: "check", on: [] } as const
+  /** `Banda 1763`, or its name alone for what no release names. */
+  const named = (to: string | undefined) => (to ? `${name} ${to}` : name)
+
+  const updating = of("updating")
+  if (updating[0]) {
+    const { to } = updating[0].row
+    const restarts = updating.some(({ machine }) => machine.host === undefined)
+    return {
+      look: "updating",
+      title: to ? `Updating to ${to}` : `Updating ${name}`,
+      say:
+        restarts || rows.length === 1
+          ? "Banda restarts by itself in a moment"
+          : `${of("ok").length} of ${rows.length} machines done`,
+      on: [],
+    }
+  }
+
+  const asked = of("ready").filter(({ row }) => row.act === "update")
+  if (asked[0]) {
+    const { to } = asked[0].row
+    const turns = turnsOf(asked)
+    const day = to && dayIn(to, known)
+    return {
+      look: "ready",
+      title: `${named(to)} is ready`,
+      say:
+        turns > 0
+          ? `Updates once ${agents(turns)} ${turns === 1 ? "finishes" : "finish"}`
+          : rows.length === 1
+            ? day && `Out ${day}`
+            : asked.length === rows.length
+              ? rows.length === 2
+                ? "Updates both machines"
+                : `Updates all ${rows.length} machines`
+              : `Updates ${namesOf(asked)}`,
+      act: "update",
+      on: asked,
+    }
+  }
+  const out = of("ready")[0]
+  if (out)
+    return {
+      look: "ready",
+      title: `${named(out.row.to)} is ready`,
+      say: lineOf(out.row.why),
+      ...(out.row.command
+        ? { act: "copy", on: [], command: out.row.command }
+        : check),
+    }
+
+  const failed = of("failed")
+  if (failed[0])
+    return {
+      look: "failed",
+      title: `Couldn't update ${failed[0].machine.name}`,
+      say: lineOf(failed[0].row.why),
+      details: failed[0].row.details,
+      act: "retry",
+      on: failed,
+    }
+  if (app?.phase === "updated")
+    return {
+      look: "updated",
+      title: `Updated to ${numberOf(app.running)}`,
+      say: looked,
+      ...check,
+    }
+
+  const waiting = of("waits")
+  const held = waiting.filter(({ row }) => row.act === "stop")
+  if (held[0]) {
+    const turns = turnsOf(held)
+    const finish = turns === 1 ? "it finishes" : "they finish"
+    const drains = Math.max(0, ...held.map(({ row }) => row.drains ?? 0))
+    return {
+      look: "waits",
+      title: `${held[0].row.to ?? name} waits for ${agents(turns)}`,
+      say: drains
+        ? `Once ${finish} · new turns wait ${drains} min`
+        : `Updates by itself once ${finish}`,
+      act: "stop",
+      on: held,
+    }
+  }
+  if (waiting[0])
+    return {
+      look: "ready",
+      title: `${named(waiting[0].row.to)} is ready`,
+      say: lineOf(waiting[0].row.why) ?? "Updates by itself in a moment",
+      ...check,
+    }
+
+  const taking = of("taking")[0]
+  if (taking)
+    return {
+      look: "downloading",
+      title: `Downloading ${taking.row.to ?? name}`,
+      say: taking.row.size,
+      share: taking.row.share ?? 0,
+      on: [],
+    }
+  if (checking)
+    return { look: "looking", title: "Checking for updates…", on: [] }
+  return { ...restOf(rows, app, known, looked), ...check }
+}
+
+/** The head while nothing is on its way: up to date only where every
+ * machine reached is known to be. */
+function restOf(
+  rows: readonly Listed[],
+  app: AppUpdate | undefined,
+  known: Known,
+  looked: string
+): Pick<Head, "look" | "title" | "say"> {
+  const { name } = known
+  const here = rows.find(({ machine }) => machine.host === undefined)
+  if (here?.row.kind === "away")
+    return {
+      look: "quiet",
+      title: here.machine.stopped
+        ? `${name} is stopped on this machine`
+        : `${name}'s updates`,
+    }
+  if (here?.row.kind === "off")
+    return {
+      look: "quiet",
+      title: `${name}'s updates are off`,
+      say: lineOf(here.row.why),
+    }
+  const newest = newestOf(
+    app,
+    rows.map(({ machine }) => machine)
+  )
+  const title = newest ? saidOf(name, newest) : name
+  // One that said nothing yet names no version below it.
+  const below = rows.filter(
+    ({ row }) => row.kind === "behind" && row.why !== undefined
+  )
+  if (below[0])
+    return {
+      look: "quiet",
+      title: `${title} is out`,
+      say:
+        below.length === 1
+          ? `${below[0].machine.name} runs ${below[0].row.from ?? "an older one"}`
+          : `${namesOf(below)} run an older one`,
+    }
+  if (here?.machine.said && unlooked(here.machine.said))
+    return { look: "quiet", title: "Not checked for updates yet" }
+  const away = rows.filter(({ row }) => row.kind === "away")
+  const odd = rows.find(({ row }) => row.kind !== "away" && row.kind !== "ok")
+  if (odd) return { look: "quiet", title, say: lineOf(odd.row.why) ?? looked }
+  // Banda Local runs no version a release names.
+  const number = newest === undefined ? undefined : shortOf(newest)
+  const also =
+    away.length > 0
+      ? `${namesOf(away)} ${away.length === 1 ? "is" : "are"} away`
+      : looked.toLowerCase()
+  return {
+    look: "ok",
+    title: `${name} is up to date`,
+    say: number ? `${number} · ${also}` : undefined,
+  }
+}
+
+/** The bar's hover: the head's title, and how far a download is. */
+export const hoverHead = (head: Head): string =>
+  head.share === undefined
+    ? head.title
+    : `${head.title} · ${Math.round(head.share * 100)}%`
 
 /** Whether the bar shows the widget at all: with something to say, or
  * always where the app updates itself, so Check now is at hand. */
-export const shownOn = (worst: Worst, app: AppUpdate | undefined): boolean =>
-  worst.kind !== "quiet" || app?.always === true
-
-/** The popover's head over `rows` (mock 2026-12-01, variant A): a version
- * ready is in the title, its day and PRs under it; once every machine is
- * up to date, the line under says which version that is. */
-export function titleOf(
-  rows: readonly { machine: MachineUpdates; row: Row }[],
-  newest: string | undefined,
-  known: Known
-): Head {
-  const { name } = known
-  const failed = rows.find(({ row }) => row.kind === "failed")
-  if (failed) return { title: `Couldn't update ${failed.machine.name}` }
-  const updating = rows.find(({ row }) => row.kind === "updating")
-  if (updating?.row.to) return { title: `Updating to ${updating.row.to}` }
-  const taking = rows.find(({ row }) => row.kind === "taking")
-  if (taking?.row.to) return { title: `Downloading ${taking.row.to}` }
-  const ready =
-    drainingOf(rows) ??
-    rows.find(({ row }) => row.kind === "ready" || row.kind === "waits")
-  if (ready?.row.to)
-    return {
-      title: `${name} ${ready.row.to} is ready`,
-      say: ready.row.restarting ?? dayIn(ready.row.to, known),
-      prs: known.prs.get(ready.row.to),
-    }
-  const reached = rows.filter(({ row }) => row.kind !== "away")
-  // This machine out of reach is not known to be up to date.
-  const here = rows.find(({ machine }) => machine.host === undefined)
-  if (
-    here?.row.kind !== "away" &&
-    reached.every(({ row }) => row.kind === "ok")
-  ) {
-    // Banda Local runs no version a release names.
-    const number = newest === undefined ? undefined : shortOf(newest)
-    if (number === undefined || reached.length !== rows.length)
-      return { title: upToDate(name) }
-    return {
-      title: upToDate(name),
-      say: withDay(number, known),
-      prs: known.prs.get(number),
-    }
-  }
-  return { title: newest ? saidOf(name, newest) : name }
-}
+export const shownOn = (head: Head, app: AppUpdate | undefined): boolean =>
+  (head.look !== "quiet" && head.look !== "ok") || app?.always === true
 
 /** The newest version any machine found on its channel, one away too:
  * what it found is still out. Before any look, the version this window's

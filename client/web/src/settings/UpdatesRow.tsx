@@ -22,7 +22,7 @@ import { MINUTE } from "@banda/ui/lib/words"
 import type { Named } from "@banda/contract/machines"
 import { useHeard } from "../bar/update/heard"
 import { rowOf, TAKES } from "../bar/update/machines"
-import { useUpdateThere } from "../bar/update/Update"
+import { stopWords, useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { withRefused } from "./machine-settings"
 
@@ -88,8 +88,18 @@ export function UpdatesRow({
     >
       <span className="flex items-center gap-1.5">
         {row.act === "update" && live && (
-          <Button size="sm" onClick={() => restart.ask(machine, row)}>
+          <Button size="sm" onClick={() => restart.update(machine, row)}>
             Update
+          </Button>
+        )}
+        {row.act === "stop" && live && (
+          <Button
+            variant="outline"
+            size="sm"
+            title={stopWords([{ row }]).about}
+            onClick={() => restart.stop(machine, row)}
+          >
+            {stopWords([{ row }]).name}
           </Button>
         )}
         {refused ? (
@@ -123,7 +133,6 @@ export function UpdatesRow({
           </Select>
         )}
       </span>
-      {restart.dialog}
     </RowFrame>
   )
 }
