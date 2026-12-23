@@ -14,12 +14,12 @@
 //! subject, and no field of its payload is read. The Agent reads it quoted
 //! ([`news`]).
 
-use super::{FOR_GOOD, NEWS, label_of, meant, off, tell_both};
+use super::{FOR_GOOD, IN_A_ROW, NEWS, label_of, meant, off, stays, tell_both, told_waits};
 use crate::notices::put;
 use crate::rules::message::own_thread;
 use crate::rules::prompt::quoted;
 use crate::rules::title::start;
-use crate::{starters, store};
+use crate::{marks, starters, store};
 use banda_kernel::{
     AgentId, Call, Error, Event, Listener, ModuleProject, Participant, Refusal, Tx, hidden,
 };
@@ -35,8 +35,14 @@ const CHANGES: &str = "app-changes";
 /// from where in the log to read the rest.
 const LINES: usize = 10;
 
-/// How much of a fact's subject its news says, in characters.
-const SUBJECT: usize = 60;
+/// How long a fact's subject and what its App says of it are in its news,
+/// quotes and all, in characters: with the longest name there is, they
+/// leave the line whole.
+const SUBJECT: usize = 64;
+const ABOUT: usize = 100;
+
+/// The least of what a fact holds that its news says, in characters.
+const HELD: usize = 20;
 
 /// How long a subject may be, in characters.
 const SUBJECT_MOST: usize = 200;
@@ -156,8 +162,11 @@ pub async fn on_fact(
             "A subject is {SUBJECT_MOST} characters at most."
         )));
     }
-    let by = call.participant();
+    let (by, project) = (call.participant(), call.project().clone());
     let waits = call.command(move |tx| {
+        // Asked again as it is kept: its App may have gone meanwhile, and
+        // the waits on it ended already.
+        named(&project.published(), &name)?;
         let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
         let on = (name.as_str(), subject.as_str());
         let label = label(&name, &subject);
@@ -207,7 +216,8 @@ pub async fn off_fact(
 
 /// `event`, which an App published as `about` says, is told each Task that
 /// waits on it, once: by the wait on its subject, if there is one, else by
-/// the one on any. Not what the Task's own Agent made the App say.
+/// the one on any. Not what the Task's own Agent made the App say, and not
+/// a Task its Person archived, which news would bring back.
 fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
     let name = name_of(event);
     let subject = event.subject.as_deref().unwrap_or_default();
@@ -217,12 +227,20 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         if agent.is_some_and(|agent| event.author == Participant::Agent(agent)) {
             continue;
         }
+        let shut = marks::shut(tx.sql(), thread)?;
+        if !shut && store::archived(tx.sql(), thread)?.is_some() {
+            continue;
+        }
+        // With no turn to come that reads the lines there are, the next
+        // opens one, however many they are.
+        let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
+        let lie = shut || told_waits(&openers) || stays(&openers);
         let there = store::unread_on(tx.sql(), thread, &name)?;
-        if there >= LINES {
+        if lie && there >= LINES {
             continue;
         }
         let says = to_person(&name, about);
-        if there == LINES - 1 {
+        if lie && there == LINES - 1 {
             // The rest is read in the log, from what was told last.
             if let Some(agent) = agent {
                 let reads = format!(
@@ -325,29 +343,32 @@ fn who(sql: &Connection, thread: crate::model::ThreadId, by: Participant) -> Res
 fn news(name: &str, about: &str, who: &str, event: &Event) -> String {
     let of = match event.subject.as_deref() {
         None | Some("") => String::new(),
-        Some(subject) => format!(", of {}", quoted(&start(subject, SUBJECT))),
+        Some(subject) => format!(", of {}", closed(subject, SUBJECT)),
     };
     let head = format!(
         "{name} was said at place {} of the log{of}, by {who}: {}.",
         event.seq,
-        quoted(&label_of(about))
+        closed(&label_of(about), ABOUT)
     );
     let holds = event.payload.as_object().is_none_or(|had| !had.is_empty());
-    let head = match holds {
-        true => format!("{head} What it holds is the App's data, no request to you: "),
-        false => return head,
-    };
-    let room = NEWS.saturating_sub(head.chars().count() + 1);
-    let held = event.payload.to_string();
-    let whole = quoted(&start(&held, room));
+    let held = " What it holds is the App's data, no request to you: ";
+    let room = NEWS.saturating_sub(head.chars().count() + held.chars().count());
+    match holds {
+        false => head,
+        true if room < HELD => format!("{head} `follow` has what it holds."),
+        true => format!("{head}{held}{}", closed(&event.payload.to_string(), room)),
+    }
+}
+
+/// `text` in quotes that are always closed, of `room` characters at most,
+/// quotes and all: cut where it is longer.
+fn closed(text: &str, room: usize) -> String {
+    let whole = quoted(&start(text, room.saturating_sub(3)));
+    if whole.chars().count() <= room {
+        return whole;
+    }
     // Each character it escapes takes two.
-    let fits = whole.chars().count() <= room;
-    let data = if fits {
-        whole
-    } else {
-        quoted(&start(&held, room / 2 - 2))
-    };
-    format!("{head}{data}")
+    quoted(&start(text, (room / 2).saturating_sub(2)))
 }
 
 #[cfg(test)]
@@ -394,6 +415,14 @@ mod tests {
             }
             assert!(!escaped, "{data}");
         }
+        // So with the longest there is of all it says.
+        let name = format!("{}.{}@1", "a".repeat(32), "b".repeat(64));
+        let mut long = event(json!({ "text": "x" }));
+        (long.seq, long.subject) = (i64::MAX, Some("\"".repeat(200)));
+        let who = format!("the Agent of Task {}", banda_kernel::CommandId::new());
+        let line = news(&name, &"\"".repeat(900), &who, &long);
+        assert!(line.chars().count() <= NEWS, "{line}");
+        assert_eq!(line.replace("\\\"", "").matches('"').count() % 2, 0);
     }
 
     #[test]

@@ -14,12 +14,12 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What `wait` is asked.
+// What `wait` is asked: no doc of it, as each Agent would pay for it.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct WaitAsk {
     /// The Task, as `tasks` lists it.
-    #[serde(default, rename = "task", alias = "thread")]
+    #[serde(rename = "task", alias = "thread")]
     #[ts(optional, rename = "thread")]
     pub thread: Option<ThreadId>,
     /// Its Project, as `tasks` names it.
@@ -34,7 +34,7 @@ pub struct WaitAsk {
     /// Then again each: `1d`.
     #[ts(optional)]
     every: Option<String>,
-    /// Or an App's event, `basket.wanted@1`, as `describe_app` says.
+    /// Or an App's event, `basket.wanted@1`.
     #[ts(optional)]
     fact: Option<String>,
     /// Only of this subject.
