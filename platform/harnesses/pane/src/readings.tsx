@@ -116,17 +116,14 @@ function unavailable<T>(machine: Machine, live?: Live<T>) {
 
 /** The entries that are one login on their machine: what each spent is
  * one account's. By the entry whose limits they are. */
-export function sameOf(limits: readonly Limits[]): Map<string, string[]> {
+function sameOf(limits: readonly Limits[]): Map<string, string[]> {
   return new Map(limits.map((l) => [l.harness, [l.harness, ...(l.also ?? [])]]))
 }
 
 /** Never combine the same local ID across machines. One login on several
- * is one line, and `same` keeps the entries it stands for. The bar keeps
- * what a machine said before it went `away`; the page does not. */
-export function limitsAcross(
-  seen: Seen<LimitsReading>[],
-  away: "leave" | "keep" = "leave"
-) {
+ * is one line, and `same` keeps the entries it stands for. A machine that
+ * is away counts by the reading it still has here, if any. */
+export function limitsAcross(seen: Seen<LimitsReading>[]) {
   const list: AccountList = { at: 0, accounts: [], harnesses: [] }
   const missing: string[] = []
   const origins = new Map<string, string[]>()
@@ -137,7 +134,6 @@ export function limitsAcross(
   const byMachine = seen.map(({ machine, reading }) => {
     const why = unavailable(machine, reading?.limits)
     if (why) missing.push(why)
-    if (machine.away && away === "leave") return []
     if (reading?.limits.state !== "ready") return []
     const { view } = reading.limits
     first ??= view
@@ -305,18 +301,26 @@ export function useReadings(
       )
   )
   const own = meters.get(engine)
-  const limits = across
-    ? limitsAcross(readingsOf(targets, meters))
-    : {
-        live: own?.limits ?? { state: "loading" as const },
-        list: own?.list,
-        same: sameOf(
-          own?.limits.state === "ready" ? own.limits.view.limits : []
-        ),
-        origins: undefined,
-        warnings: undefined,
-        missing: [],
-      }
+  const limits = useMemo(
+    () =>
+      across
+        ? limitsAcross(
+            readingsOf(targets, meters).map((one) =>
+              one.machine.away ? { machine: one.machine } : one
+            )
+          )
+        : {
+            live: own?.limits ?? { state: "loading" as const },
+            list: own?.list,
+            same: sameOf(
+              own?.limits.state === "ready" ? own.limits.view.limits : []
+            ),
+            origins: undefined,
+            warnings: undefined,
+            missing: [],
+          },
+    [across, targets, meters, own]
+  )
   const one = journals.get(engine)
   const usage: Live<Counted> = !across
     ? ((one?.period === period ? one?.journal : undefined) ?? {
@@ -325,22 +329,25 @@ export function useReadings(
     : joined?.usage
       ? { state: "ready", view: joined.usage }
       : { state: "loading" }
-  const named =
-    usage.state === "ready" ? entriesOf(usage.view) : new Set<string>()
-  /** The machine each entry the page names is on. */
-  const homes = new Map<string, Machine>()
-  const accounts = seen.flatMap(({ machine, reading }) => {
-    const key = (id: string) => (across ? idOn(machine, id) : id)
-    const journal = reading?.journal
-    if (journal?.state !== "ready") return []
-    return accountsOf(meters.get(machine.engine)?.list, entriesOf(journal.view))
-      .map((a) => ({ ...a, id: key(a.id) }))
-      .filter((a) => named.has(a.id))
-      .map((a) => {
-        homes.set(a.id, machine)
-        return a
-      })
-  })
+  const view = usage.state === "ready" ? usage.view : undefined
+  const { homes, accounts } = useMemo(() => {
+    const named = view && entriesOf(view)
+    /** The machine each entry the page names is on. */
+    const homes = new Map<string, Machine>()
+    const accounts = seen.flatMap(({ machine, reading }) => {
+      const journal = reading?.journal
+      if (journal?.state !== "ready") return []
+      const { list } = meters.get(machine.engine) ?? {}
+      return accountsOf(list, entriesOf(journal.view))
+        .map((a) => ({ ...a, id: across ? idOn(machine, a.id) : a.id }))
+        .filter((a) => named?.has(a.id))
+        .map((a) => {
+          homes.set(a.id, machine)
+          return a
+        })
+    })
+    return { homes, accounts }
+  }, [view, seen, meters, across])
   return {
     observers,
     limits,

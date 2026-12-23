@@ -9,6 +9,7 @@ import { useSlot } from "@banda/ui/slots"
 import type { Engine } from "@banda/contract"
 import { type ReactNode, useState } from "react"
 import type { Machine } from "./across"
+import { percent } from "./limits"
 import { type By, type Part, type pageOf, folded, whereOf } from "./usage"
 
 /** How many lines it shows before the rest are one. */
@@ -47,12 +48,11 @@ export function Where({
     measure,
     (row) => homes.get(row.harness)?.name ?? ""
   )
-  const { shown, rest, outside }: ReturnType<typeof folded> =
-    all === by ? { shown: parts } : folded(parts, MOST)
-  const line = ({ key, name, row, total, value, share }: Part) => {
+  const { shown, rest, outside } = folded(parts, all === by ? Infinity : MOST)
+  const line = ({ key, name, row, total, share }: Part) => {
     const engine = homes.get(row.harness)?.engine
     return (
-      <Row key={key} share={share} amount={say(total, value)}>
+      <Row key={key} share={share} amount={say(total)}>
         {name ??
           (row.task && engine && <TaskTitle engine={engine} task={row.task} />)}
       </Row>
@@ -75,7 +75,7 @@ export function Where({
       </div>
       {shown.map(line)}
       {rest && (
-        <Row share={rest.share} amount={say(rest.total, rest.value)}>
+        <Row share={rest.share} amount={say(rest.total)}>
           <button
             type="button"
             onClick={() => setAll(by)}
@@ -108,13 +108,12 @@ function Row({
   amount: string
   children: ReactNode
 }) {
-  const percent = Math.round(share * 100)
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 pt-2 tabular-nums">
       <span className="min-w-0 truncate">{children}</span>
       <span>{amount}</span>
       <span className="w-9 text-right text-meta text-muted-foreground">
-        {share > 0 && percent === 0 ? "<1" : percent}%
+        {percent(share * 100)}
       </span>
       <span className="relative col-span-3 mt-2 h-0.5 rounded-full bg-foreground/8">
         <span

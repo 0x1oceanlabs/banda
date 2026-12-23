@@ -40,7 +40,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
+import { outOf, useLimitsLive } from "@banda/ui/hooks/use-starts-on"
 import { AccountLine, Fact } from "./AccountLine"
 import { lastOf, localOf, machinesOf, ofId } from "./across"
 import { Dot } from "./parts"
@@ -50,10 +50,10 @@ import {
   COST,
   colourOf,
   daysOf,
+  costWords,
   distinct,
-  dollars,
+  spentBy,
   lastDayWords,
-  totalOf,
   unpriced,
 } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
@@ -66,10 +66,9 @@ import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { useSlot } from "@banda/ui/slots"
 import type { Engine } from "@banda/contract"
 import { GaugeIcon } from "lucide-react"
-import { Fragment, useCallback, useEffect, useState } from "react"
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import {
   type Room,
-  fullestOf,
   limitGroups,
   readAge,
   readAtOf,
@@ -114,9 +113,6 @@ function Theirs({
  * So for each other machine the Window shows. */
 export function LimitsWidget({ engine, machines }: WidgetProps) {
   const run = useRun()
-  // Beside a spent account, what the modules say waits on it: Threads'
-  // "Move all" (ADR 0078, decision 7).
-  const fills = useSlot("limits.account")
   const hereAway =
     useMachines()?.find((m) => m.host === undefined)?.state === "away"
   const [round, setRound] = useState(0)
@@ -138,33 +134,6 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   )
   const [open, setOpen] = useState(false)
   const [error, setError] = useState<string>()
-  const [last, setLast] = useState<{
-    engine: Engine
-    machines: readonly WidgetMachine[]
-    hereAway: boolean
-    day?: Counted
-    week?: Counted
-  }>()
-  const used =
-    last?.engine === engine &&
-    last.machines === machines &&
-    last.hereAway === hereAway
-      ? last
-      : undefined
-  useEffect(() => {
-    if (!open) return
-    let stopped = false
-    const over = (period: "24h" | "7d") =>
-      lastOf(period, engine, machines, Date.now(), hereAway).catch(
-        () => undefined
-      )
-    void Promise.all([over("24h"), over("7d")]).then(([day, week]) => {
-      if (!stopped) setLast({ engine, machines, hereAway, day, week })
-    })
-    return () => {
-      stopped = true
-    }
-  }, [engine, machines, open, now, hereAway])
   // The look written in harnesses.toml, from wherever: the engine reads the
   // file as it answers, so read again.
   const written = useLook(writtenIn, undefined)
@@ -203,30 +172,17 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
       return { machine, reading: view && ready(view) }
     }
   )
-  const all = limitsAcross(seen, "keep")
+  const all = limitsAcross(seen)
   const limits = all.live.state === "ready" ? all.live.view.limits : []
   const share = shareOf(limits, now)
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
-  const groups = limitGroups(undefined, limits, now, localOf)
-  const week = used?.week && distinct(used.week.rows)
-  const spent = (id: string) => {
-    // With one machine its rows keep the IDs of the machine.
-    const ids = new Set(
-      (all.same.get(id) ?? [id]).map((one) =>
-        machines.length ? one : localOf(one)
-      )
-    )
-    const rows = week?.filter((row) => ids.has(row.harness) && !row.outside)
-    return rows && totalOf(rows)
-  }
   const card = (
     <Popover
       open={open}
       onOpenChange={(opening) => {
         setOpen(opening)
         if (!opening) return
-        setLast(undefined)
         setError(undefined)
         if (!hereAway)
           void engine
@@ -270,101 +226,14 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
       </PopoverTrigger>
       <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
-        {/* The sums and the way to the page stay in sight. */}
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {groups.map((group) => (
-            <section
-              key={group.id}
-              aria-label={group.title}
-              className="border-t border-border px-4 py-3 first-of-type:border-t-0"
-            >
-              <h3 className="mb-1 flex items-baseline gap-2">
-                <Dot colour={colourOf(group.id)} />
-                <span className="truncate font-medium">{group.title}</span>
-                <span className="truncate text-meta text-muted-foreground">
-                  {group.plan}
-                </span>
-                <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-                  {group.window}
-                </span>
-              </h3>
-              {group.accounts.map((entry) => {
-                const [machine, local] = ofId(entry.id)
-                const other = machines.find((m) => m.name === machine)
-                const away = other ? other.away : hereAway
-                const out =
-                  !!entry.limits?.windows.length &&
-                  fullestOf(entry.limits, now) >= 100
-                const total = spent(entry.id)
-                return (
-                  <Fragment key={entry.id}>
-                    <AccountLine
-                      entry={entry}
-                      group={group}
-                      machines={
-                        machines.length ? all.origins.get(entry.id) : []
-                      }
-                      twice={
-                        group.accounts.filter((a) => a.name === entry.name)
-                          .length > 1
-                      }
-                      away={away}
-                      now={now}
-                      warn={all.warnings.get(entry.id) ?? warn}
-                      more={
-                        <>
-                          {!!total?.requests && (
-                            <Fact name="Last 7 days">
-                              {unpriced(total)
-                                ? "Unpriced"
-                                : dollars(total.cost_usd)}
-                              {total.unpriced > 0 &&
-                                !unpriced(total) &&
-                                " · Partial"}
-                            </Fact>
-                          )}
-                          {away && (
-                            <Fact name="Machine away">
-                              {other?.asOf === undefined
-                                ? "last known limits"
-                                : `as of ${clock(other.asOf, now)}`}
-                            </Fact>
-                          )}
-                        </>
-                      }
-                    />
-                    {/* What waits on it is this machine's to move. */}
-                    {out &&
-                      !other &&
-                      !hereAway &&
-                      fills.map(({ id, Fill }) => (
-                        <Fill
-                          key={id}
-                          engine={engine}
-                          account={local}
-                          limits={live.view.limits}
-                          now={now}
-                        />
-                      ))}
-                  </Fragment>
-                )
-              })}
-            </section>
-          ))}
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="border-t border-border px-4 py-2 text-meta text-muted-foreground"
-          >
-            {error}
-          </p>
-        )}
-        <Foot
-          read={readAtOf(limits)}
-          day={used?.day}
-          week={used?.week}
+        <Card
+          engine={engine}
+          machines={machines}
+          hereAway={hereAway}
+          own={live.view}
+          all={all}
           now={now}
+          error={error}
           onUsage={() => {
             setOpen(false)
             run("harnesses.usage")
@@ -383,6 +252,165 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
     <>
       {followed}
       {card}
+    </>
+  )
+}
+
+/** What the popover shows, there only while it is open: what the days
+ * counted goes with it. */
+function Card({
+  engine,
+  machines,
+  hereAway,
+  own,
+  all,
+  now,
+  error,
+  onUsage,
+}: {
+  engine: Engine
+  machines: readonly WidgetMachine[]
+  hereAway: boolean
+  /** This machine's limits, and every machine's. */
+  own: LimitsNow
+  all: ReturnType<typeof limitsAcross>
+  now: number
+  error: string | undefined
+  onUsage: () => void
+}) {
+  // Beside a spent account, what the modules say waits on it: Threads'
+  // "Move all" (ADR 0078, decision 7).
+  const fills = useSlot("limits.account")
+  const [last, setLast] = useState<{
+    engine: Engine
+    machines: readonly WidgetMachine[]
+    hereAway: boolean
+    day?: Counted
+    week?: Counted
+  }>()
+  const used =
+    last?.engine === engine &&
+    last.machines === machines &&
+    last.hereAway === hereAway
+      ? last
+      : undefined
+  useEffect(() => {
+    let stopped = false
+    const over = (period: "24h" | "7d") =>
+      lastOf(period, engine, machines, Date.now(), hereAway).catch(
+        () => undefined
+      )
+    void Promise.all([over("24h"), over("7d")]).then(([day, week]) => {
+      if (!stopped) setLast({ engine, machines, hereAway, day, week })
+    })
+    return () => {
+      stopped = true
+    }
+  }, [engine, machines, now, hereAway])
+  const limits = all.live.state === "ready" ? all.live.view.limits : []
+  const groups = limitGroups(undefined, limits, now, localOf)
+  const week = used?.week
+  const spentOf = useMemo(() => week && spentBy(distinct(week.rows)), [week])
+  // With one machine its rows keep the IDs of the machine.
+  const spent = (id: string) =>
+    spentOf?.(
+      (all.same.get(id) ?? [id]).map((one) =>
+        machines.length ? one : localOf(one)
+      )
+    )
+  return (
+    <>
+      {/* The sums and the way to the page stay in sight. */}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        {groups.map((group) => (
+          <section
+            key={group.id}
+            aria-label={group.title}
+            className="border-t border-border px-4 py-3 first-of-type:border-t-0"
+          >
+            <h3 className="mb-1 flex items-baseline gap-2">
+              <Dot colour={colourOf(group.id)} />
+              <span className="truncate font-medium">{group.title}</span>
+              <span className="truncate text-meta text-muted-foreground">
+                {group.plan}
+              </span>
+              <span className="ml-auto shrink-0 text-meta text-muted-foreground">
+                {group.window}
+              </span>
+            </h3>
+            {group.accounts.map((entry) => {
+              const [machine, local] = ofId(entry.id)
+              const other = machines.find((m) => m.name === machine)
+              const away = other ? other.away : hereAway
+              const out = outOf(entry.limits, now)
+              const total = spent(entry.id)
+              return (
+                <Fragment key={entry.id}>
+                  <AccountLine
+                    entry={entry}
+                    group={group}
+                    machines={machines.length ? all.origins.get(entry.id) : []}
+                    twice={
+                      group.accounts.filter((a) => a.name === entry.name)
+                        .length > 1
+                    }
+                    away={away}
+                    now={now}
+                    warn={all.warnings.get(entry.id) ?? own.warn}
+                    more={
+                      <>
+                        {!!total?.requests && (
+                          <Fact name="Last 7 days">
+                            {costWords(total)}
+                            {total.unpriced > 0 &&
+                              !unpriced(total) &&
+                              " · Partial"}
+                          </Fact>
+                        )}
+                        {away && (
+                          <Fact name="Machine away">
+                            {other?.asOf === undefined
+                              ? "last known limits"
+                              : `as of ${clock(other.asOf, now)}`}
+                          </Fact>
+                        )}
+                      </>
+                    }
+                  />
+                  {/* What waits on it is this machine's to move. */}
+                  {out &&
+                    !other &&
+                    !hereAway &&
+                    fills.map(({ id, Fill }) => (
+                      <Fill
+                        key={id}
+                        engine={engine}
+                        account={local}
+                        limits={own.limits}
+                        now={now}
+                      />
+                    ))}
+                </Fragment>
+              )
+            })}
+          </section>
+        ))}
+      </div>
+      {error && (
+        <p
+          role="alert"
+          className="border-t border-border px-4 py-2 text-meta text-muted-foreground"
+        >
+          {error}
+        </p>
+      )}
+      <Foot
+        read={readAtOf(limits)}
+        day={used?.day}
+        week={used?.week}
+        now={now}
+        onUsage={onUsage}
+      />
     </>
   )
 }
@@ -441,9 +469,9 @@ export function Look({
 
 /** What each of the last 7 days cost: how the days compare, not how much. */
 function Days({ usage }: { usage: Counted }) {
-  const all = { id: "", key: "all", name: "", colour: "" }
-  const rows = distinct(usage.rows).map((row) => ({ ...row, harness: "" }))
-  const days = daysOf(rows, [all], COST, usage.since, usage.until)
+  const rows = distinct(usage.rows)
+  const keys = new Map(rows.map((row) => [row.harness, "all"]))
+  const days = daysOf(rows, keys, COST, usage.since, usage.until)
   const most = Math.max(...days.map((day) => day.all ?? 0))
   if (!most) return null
   return (

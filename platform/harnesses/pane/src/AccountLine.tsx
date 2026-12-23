@@ -46,8 +46,9 @@ export function AccountLine({
   away?: boolean
   now: number
   warn: number
-  /** What it spent, in a column of its own on the page. */
-  spent?: string
+  /** What it spent, in a column of its own on the page: a value, or a
+   * word in place of one. */
+  spent?: { amount: string; valued: boolean }
   /** More of its lines, after the limits. */
   more?: ReactNode
 }) {
@@ -117,10 +118,10 @@ export function AccountLine({
           <span
             className={cn(
               "w-16 shrink-0 text-right @md/usage:w-20",
-              /^\D*$/.test(spent) && "text-meta text-muted-foreground"
+              !spent.valued && "text-meta text-muted-foreground"
             )}
           >
-            {spent}
+            {spent.amount}
           </span>
         )}
       </summary>
@@ -160,6 +161,7 @@ export function AccountLine({
             {limits.failed.why} · {when(limits.failed.at)}
           </p>
         )}
+        {/* Whole, where the line above cuts it. */}
         {!limits && missing && <p>{missing}</p>}
       </div>
     </details>

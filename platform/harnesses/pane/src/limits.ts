@@ -200,7 +200,7 @@ const BEFORE_TITLE: Readonly<Record<string, string>> = {
 }
 
 /** The Harness's name, as its machine says it: `Claude Code`. */
-export function harnessName(limits: Limits): string {
+function harnessName(limits: Limits): string {
   return limits.title ?? BEFORE_TITLE[harnessOf(limits)] ?? limits.name
 }
 
@@ -359,9 +359,7 @@ export function tooltipOf(limits: readonly Limits[], now: number): string {
           const back = backWords(l, now)
           return `${name}out${back === "out" ? "" : `, ${back}`}${failed}`
         }
-        const fullest = l.windows.reduce((a, b) =>
-          usedOf(b, now) > usedOf(a, now) ? b : a
-        )
+        const fullest = fullestWindow(l, now)!
         const amount = percent(usedOf(fullest, now))
         const pending = awaiting(fullest, now) ? " (awaiting read)" : ""
         return `${name}${fullest.label} ${amount}${pending}${failed}`

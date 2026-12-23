@@ -120,13 +120,13 @@ test("two accounts of the same name on one machine are told apart by their IDs",
   expect(accounts.map((a) => a.name)).toEqual(["Work · one", "Work · two"])
 })
 
-const series = [
-  { id: "claude", key: "a0", name: "Claude Code", colour: "" },
-  { id: "codex", key: "a1", name: "Codex", colour: "" },
-]
+const keys = new Map([
+  ["claude", "a0"],
+  ["codex", "a1"],
+])
 
 test("the days are each Harness's values, an empty day too", () => {
-  expect(daysOf(rows, series, COST, 10 * DAY + 5, 13 * DAY)).toEqual([
+  expect(daysOf(rows, keys, COST, 10 * DAY + 5, 13 * DAY)).toEqual([
     { day: 10 * DAY, a0: 2, a1: 0 },
     { day: 11 * DAY, a0: 0, a1: 0 },
     { day: 12 * DAY, a0: 0, a1: 0.5 },
@@ -534,7 +534,7 @@ test("where it went is by Task, the largest first, the rest as one and what ran 
   expect(parts.at(-1)!.share).toBeCloseTo(50 / 119)
   const { shown, rest, outside } = folded(parts, 2)
   expect(shown.map((p) => p.key)).toEqual(["a", "d"])
-  expect(rest).toMatchObject({ count: 3, value: 26 })
+  expect(rest).toMatchObject({ count: 3, total: { cost_usd: 26 } })
   expect(outside?.name).toBe("Outside Banda")
   // One that moved is named where it is now.
   const moved = {
@@ -544,7 +544,10 @@ test("where it went is by Task, the largest first, the rest as one and what ran 
   const [there] = whereOf([...all, moved], "task", COST, () => "arc")
   expect(there!.row.task?.project).toBe("q")
   // One line more is no reason to fold.
-  expect(folded(parts, 4)).toEqual({ shown: parts })
+  expect(folded(parts, 4)).toEqual({
+    shown: parts.slice(0, -1),
+    outside: parts.at(-1),
+  })
   expect(whereOf(all, "machine", COST, () => "arc")).toHaveLength(1)
 })
 
@@ -558,8 +561,8 @@ test("a day with only unpriced requests is a gap, unlike a quiet day or an expli
     row(12, "claude", "free", total(0, 100)),
   ]
   for (const rows of [some, [...some].reverse()]) {
-    const days = daysOf(rows, series, COST, 10 * DAY, 14 * DAY)
+    const days = daysOf(rows, keys, COST, 10 * DAY, 14 * DAY)
     expect(days.map((day) => day.a0)).toEqual([2, null, 0, 0])
-    expect(daysOf(rows, series, TOKENS, 10 * DAY, 14 * DAY)[1]?.a0).toBe(110)
+    expect(daysOf(rows, keys, TOKENS, 10 * DAY, 14 * DAY)[1]?.a0).toBe(110)
   }
 })
