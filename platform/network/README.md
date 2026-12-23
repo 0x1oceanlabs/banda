@@ -158,7 +158,14 @@ from it once, and puts that file aside as `devices.moved`. A device
 reaches the network's other machines by `network.machines`: each member
 that says a door or a relay, at the first door it says in the log, as
 the device it is here, with nobody handing it. A device asks for itself alone; a program
-on the machine, which is no device, names the one it asks for. What a
+on the machine, which is no device, names the one it asks for, and is
+told more: each machine's `row`, the name of the row of this machine's
+`hosts.toml` it is, and the machines only a row's ssh reaches, with no
+door and no relay (#5301; `engine/src/bringing/whose.rs`). A row is the
+machine it proved by the ssh it has now; where that proved none, the one
+at the row's door, else the one handed by its name. The list is
+said again as `hosts.toml` changes, and goes by the rows last read while
+it does not read. What a
 device was handed besides
 (`network.hand`), in `handed.json`, is for machines from before the
 network and members that say no road: a member that says one is said

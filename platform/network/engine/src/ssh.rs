@@ -40,6 +40,8 @@ use tokio::process::{Child, ChildStderr, Command};
 use tokio::sync::watch;
 use tokio::time::Instant;
 
+pub(crate) mod followed;
+
 /// The names a Banda is found by at another machine.
 #[derive(Clone, Copy, Debug)]
 pub struct Banda {
@@ -76,13 +78,22 @@ pub struct Row {
 }
 
 /// One machine of `hosts.toml`, as the file has it: one joined at its
-/// door has no `ssh` (ADR 0152, decision 2).
-#[derive(Deserialize)]
+/// door or through its relay has no `ssh` (ADR 0152, decision 2).
+#[derive(Clone, Debug, PartialEq, Deserialize)]
 pub(crate) struct Listed {
     pub(crate) name: String,
     pub(crate) ssh: Option<String>,
     pub(crate) door: Option<String>,
+    /// None too where it is no text: one odd row, which the window leaves
+    /// out, keeps no other from being read.
+    #[serde(default, deserialize_with = "text_or_none")]
+    pub(crate) relay: Option<String>,
     banda: Option<String>,
+}
+
+fn text_or_none<'de, D: serde::Deserializer<'de>>(said: D) -> Result<Option<String>, D::Error> {
+    let said = toml::Value::deserialize(said)?;
+    Ok(said.as_str().map(str::to_owned))
 }
 
 #[derive(Deserialize)]
@@ -1022,6 +1033,16 @@ mod tests {
 
     fn fixture() -> Fixture {
         serde_json::from_str(include_str!("../fixtures/ssh.json")).unwrap()
+    }
+
+    #[test]
+    fn a_relay_that_is_no_text_is_none_and_keeps_no_other_row_from_being_read() {
+        let odd = "[[hosts]]\nname = \"odd\"\nrelay = [\"https://relay.example.net\"]\n";
+        let arc =
+            "[[hosts]]\nname = \"arc\"\nssh = \"arc\"\nrelay = \"https://relay.example.net\"\n";
+        let rows = rows_in(&format!("{odd}{arc}")).unwrap();
+        assert_eq!(rows[0].relay, None);
+        assert_eq!(rows[1].relay.as_deref(), Some("https://relay.example.net"));
     }
 
     #[test]

@@ -1176,6 +1176,51 @@ async fn a_window_brings_a_machine_by_ssh_and_is_held_there_while_it_is_heard() 
     assert_eq!(paired_by_ssh(&here), 2);
 }
 
+/// #5301: which row of `hosts.toml` a machine is, is this engine's word to
+/// a program here, now and as the file is changed by hand; a device at the
+/// door hears of no row, and of no machine only ssh reaches.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_program_here_is_told_which_row_a_machine_is_and_a_device_is_not() {
+    let arc = Engine::start();
+    let (here, seed) = an_engine_beside(&arc);
+    let device = here.banda(&["devices", "list"])["ok"]["devices"][0]["id"].clone();
+    let whose = json!({ "device": device });
+    let hears = Hearing::of(&here, "network.machines", &whose, Duration::from_secs(60));
+    let ask = json!({ "name": "arc", "seed": URL_SAFE_NO_PAD.encode(seed) });
+    let brings = Hearing::of(&here, "network.bring", &ask, Duration::from_secs(60));
+    brings.until("live");
+    let said = hears.hear(|word| word[0]["row"] == "arc");
+    assert_eq!(said[0]["host_key"], arc.host_key(), "{said}");
+    assert_eq!(said[0].get("door"), None, "{said}");
+
+    let key = Ed25519KeyPair::from_seed_unchecked(&seed).unwrap();
+    let (mut socket, _) = come_in(here.door(), &device, &key).await;
+    let own = json!({ "type": "stream", "id": 1, "method": "network.machines" });
+    called(&mut socket, own).await;
+    let told = next(&mut socket).await.to_string();
+    assert!(!told.contains(arc.host_key()), "{told}");
+
+    // Handed with a door too, and its row written anew by hand, at that
+    // door and by another name.
+    let door = "https://arc.invalid";
+    let machine = json!({
+        "name": "arc", "host_key": arc.host_key(), "device": said[0]["device"], "door": door,
+    });
+    let hand = json!({ "device": device, "machines": [machine] });
+    here.banda(&["call", "network.hand", "--params", &hand.to_string()]);
+    hears.hear(|word| word[0]["row"] == "arc" && word[0]["door"] == door);
+    let told = next(&mut socket).await.to_string();
+    assert!(told.contains(arc.host_key()), "{told}");
+    assert!(!told.contains("\"row\""), "{told}");
+    let row = format!("[[hosts]]\nname = \"attic\"\ndoor = \"{door}\"\n");
+    let hosts = here.dir.path().join("config/hosts.toml");
+    std::fs::write(&hosts, row).unwrap();
+    hears.hear(|word| word[0]["row"] == "attic");
+    std::fs::write(&hosts, "").unwrap();
+    hears.hear(|word| word[0]["door"] == door && word[0].get("row").is_none());
+}
+
 /// #3352: a machine only ssh reaches is made one network with this one on
 /// the session its hold keeps, as any other road's: both know each other,
 /// and the window is held there after it as a device of that network.

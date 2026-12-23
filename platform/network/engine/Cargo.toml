@@ -21,6 +21,7 @@ banda-system = { path = "../../../kernel/system" }
 base64.workspace = true
 bech32.workspace = true
 bip39.workspace = true
+dunce.workspace = true
 futures.workspace = true
 # The door by the host key, through a relay (ADR 0177, decision 2).
 iroh.workspace = true

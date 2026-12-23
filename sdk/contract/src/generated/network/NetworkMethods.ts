@@ -356,7 +356,9 @@ unhand: CommandMethod<Unhand, PairedDevice>,
  * those it was handed besides (`network.hand`). Where it reaches
  * each, and as which device. A program on the machine, as the
  * window's own, names the device it asks for, and hears none
- * where it names none; a device asks for itself alone.
+ * where it names none; a device asks for itself alone. To a
+ * program each says its row of `hosts.toml` too (`row`), and one
+ * only a row's ssh reaches is there, with no door and no relay.
  */
 machines: StreamMethod<Reaching, Array<Reached>>, 
 /**
