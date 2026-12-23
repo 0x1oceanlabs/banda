@@ -198,13 +198,18 @@ pub fn person_message(sql: &Connection, message: ItemId) -> Result<Option<Body>,
     Ok(None)
 }
 
-/// Which entry each turn begun since `since` ran on, Thread by Thread, in
-/// order, and whether the Thread is a fork. A turn from before turns named
-/// their account ran on its Thread's.
-pub fn ran_since(
-    sql: &Connection,
-    since: i64,
-) -> Result<Vec<(ThreadId, String, i64, bool)>, Error> {
+/// What a turn ran on: its Thread, whether that is a fork, the entry and
+/// when it began.
+pub struct RanOn {
+    pub thread: ThreadId,
+    pub forked: bool,
+    pub account: String,
+    pub since: i64,
+}
+
+/// What each turn begun since `since` ran on, Thread by Thread, in order.
+/// A turn from before turns named their account ran on its Thread's.
+pub fn ran_since(sql: &Connection, since: i64) -> Result<Vec<RanOn>, Error> {
     let mut statement = sql.prepare(
         "SELECT t.thread, COALESCE(t.harness, h.harness) AS ran, t.started_at,
                 h.forked_from IS NOT NULL
@@ -213,7 +218,12 @@ pub fn ran_since(
          ORDER BY t.thread, t.started_at",
     )?;
     let rows = statement.query_map(params![since], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+        Ok(RanOn {
+            thread: row.get(0)?,
+            account: row.get(1)?,
+            since: row.get(2)?,
+            forked: row.get(3)?,
+        })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

@@ -23,17 +23,21 @@ pub(super) struct Codex {
     latest: Option<i64>,
 }
 
+/// The session whose sub-agent this one is, as its spawn names it.
+fn spawned_by(payload: &Value) -> Option<&str> {
+    payload
+        .pointer("/source/subagent/thread_spawn/parent_thread_id")?
+        .as_str()
+}
+
 impl Codex {
     /// Takes whose sub-agent the session is from its first line.
     pub fn rooted(&mut self, value: &Value) {
         let payload = &value["payload"];
         // Older Codex names the parent alone.
-        let named = [
-            &payload["session_id"],
-            &payload["parent_thread_id"],
-            &payload["source"]["subagent"]["thread_spawn"]["parent_thread_id"],
-        ];
+        let named = [&payload["session_id"], &payload["parent_thread_id"]];
         self.root = (named.into_iter().filter_map(Value::as_str))
+            .chain(spawned_by(payload))
             .find(|root| *root != self.session)
             .map(str::to_owned);
     }
@@ -45,11 +49,7 @@ impl Codex {
     pub fn read(&mut self, value: &Value, offset: u64) -> Option<Record> {
         let payload = &value["payload"];
         if value["type"] == "session_meta" && self.session.is_empty() {
-            if payload["forked_from_id"].is_string()
-                || payload
-                    .pointer("/source/subagent/thread_spawn/parent_thread_id")
-                    .is_some_and(Value::is_string)
-            {
+            if payload["forked_from_id"].is_string() || spawned_by(payload).is_some() {
                 self.fork_at = value["timestamp"].as_str().and_then(super::timestamp);
             }
             self.session = payload["id"]

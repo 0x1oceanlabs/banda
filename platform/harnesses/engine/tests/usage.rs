@@ -47,23 +47,30 @@ fn setup(root: &Path, read: bool) {
     std::fs::write(root.join("harnesses.toml"), text).unwrap();
 }
 async fn open(root: &Path, owner: PersonId) -> Arc<Kernel> {
-    Kernel::builder(root.join("projects"), root.join("data"), owner)
+    open_with(root, owner).await.0
+}
+/// With the list its parts tell Usage by what they ran.
+async fn open_with(root: &Path, owner: PersonId) -> (Arc<Kernel>, Harnesses) {
+    let harnesses = Harnesses::load(&root.join("harnesses.toml")).unwrap();
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
         .machine(root.join("machine"))
-        .module(HarnessesModule::new(
-            Harnesses::load(&root.join("harnesses.toml")).unwrap(),
-        ))
+        .module(HarnessesModule::new(harnesses.clone()))
         .open()
         .await
-        .unwrap()
+        .unwrap();
+    (kernel, harnesses)
 }
 async fn usage(kernel: &Kernel, owner: PersonId, read: bool) -> Value {
+    ask(kernel, owner, json!({"read":read})).await
+}
+async fn ask(kernel: &Kernel, owner: PersonId, args: Value) -> Value {
     kernel
         .call(
             Participant::Person(owner),
             "harnesses.usage",
             None,
             None,
-            json!({"read":read}),
+            args,
         )
         .await
         .unwrap()
@@ -484,13 +491,7 @@ async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
     let root = root.path();
     setup(root, true);
     let owner = PersonId::new();
-    let harnesses = Harnesses::load(&root.join("harnesses.toml")).unwrap();
-    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
-        .machine(root.join("machine"))
-        .module(HarnessesModule::new(harnesses.clone()))
-        .open()
-        .await
-        .unwrap();
+    let (kernel, harnesses) = open_with(root, owner).await;
     // Inside one hour, so the ledger tells the two sides of the change.
     let hour = (banda_kernel::now_ms() / 3_600_000 - 2) * 3_600_000;
     let at = |minute: i64| hour + minute * 60_000;
@@ -540,18 +541,7 @@ async fn a_shared_folders_usage_is_the_accounts_and_tasks_that_ran_it() {
         rows.sort();
         rows
     };
-    let ask = async |args: Value| {
-        kernel
-            .call(
-                Participant::Person(owner),
-                "harnesses.usage",
-                None,
-                None,
-                args,
-            )
-            .await
-            .unwrap()
-    };
+    let ask = async |args: Value| ask(&kernel, owner, args).await;
     let row = |harness: &str, task: &str, outside, input| {
         (harness.to_owned(), task.to_owned(), outside, input)
     };
@@ -627,14 +617,8 @@ async fn a_session_copied_into_another_accounts_folder_counts_once() {
         second.to_str().unwrap(),
     );
     std::fs::write(&toml, format!("{before}id=\"alias\"{alias}")).unwrap();
-    let harnesses = Harnesses::load(&toml).unwrap();
     let owner = PersonId::new();
-    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
-        .machine(root.join("machine"))
-        .module(HarnessesModule::new(harnesses.clone()))
-        .open()
-        .await
-        .unwrap();
+    let (kernel, harnesses) = open_with(root, owner).await;
     let now = banda_kernel::now_ms() - 20_000;
     let first = root.join("claude/projects/p/one.jsonl");
     let copy = second.join("projects/p/one.jsonl");

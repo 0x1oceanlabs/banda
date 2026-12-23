@@ -508,11 +508,14 @@ pub(super) async fn prune(project: &ModuleProject, cutoff: i64) -> Result<(), Er
             tx.sql()
                 .execute("DELETE FROM harnesses_usage_ledger WHERE time<?1", [cutoff])?;
             // The hour the cutoff is in goes whole, once all of it is past.
-            tx.sql().execute(
+            let gone = tx.sql().execute(
                 "DELETE FROM harnesses_usage_hours WHERE hour<=?1",
                 [cutoff - HOUR],
             )?;
-            runs::prune(tx.sql(), cutoff)
+            if gone > 0 {
+                runs::prune(tx.sql(), cutoff)?;
+            }
+            Ok(())
         })
         .await
 }
@@ -585,7 +588,9 @@ pub(super) fn view(
     let names: BTreeMap<&str, &Source> = sources.iter().map(|s| (s.id.as_str(), s)).collect();
     let mut all = Sum::default();
     let mut by: BTreeMap<Group, Sum> = BTreeMap::new();
-    let mut count = |entry: &Entry, run: Option<&Run>, record: bool| {
+    // The records apart are only of the sessions asked for.
+    let record = matches!(apart, By::Session(keys) if !keys.is_empty());
+    let mut count = |entry: &Entry, run: Option<&Run>| {
         let (harness, outside) = match (run, names.get(&*entry.source)) {
             (Some(run), _) => (&run.account, false),
             (None, Some(source)) => (&source.entries[0].0, source.entries.len() > 1),
@@ -608,16 +613,16 @@ pub(super) fn view(
         all.add(entry);
         by.entry(group).or_default().add(entry);
     };
-    let mut known = Known::new(sql);
+    let known = Known::read(sql)?;
     // What the ledger alone can tell: of one session or all, from when to
-    // when, and whether by record.
-    let mut looks: Vec<(Option<Vec<u8>>, i64, i64, bool)> = Vec::new();
+    // when.
+    let mut looks: Vec<(Option<Vec<u8>>, i64, i64)> = Vec::new();
     match apart {
-        By::Session(keys) if !keys.is_empty() => {
+        By::Session(keys) if record => {
             let keys: HashSet<&String> = keys.iter().collect();
             looks.extend(keys.into_iter().map(|key| {
                 let session = URL_SAFE_NO_PAD.decode(key).unwrap_or_default();
-                (Some(session), since, until, true)
+                (Some(session), since, until)
             }));
         }
         _ => {
@@ -626,28 +631,29 @@ pub(super) fn view(
             let first = (since + HOUR - 1).div_euclid(HOUR) * HOUR;
             let last = until.div_euclid(HOUR) * HOUR;
             if first < last {
-                looks.extend([(None, since, first, false), (None, last, until, false)]);
+                looks.extend([(None, since, first), (None, last, until)]);
             } else {
-                looks.push((None, since, until, false));
+                looks.push((None, since, until));
             }
             hours(sql, first, last, |entry| {
-                let (hour, runs) = (entry.time, known.of(&entry.session)?);
-                if runs.change(hour, hour + HOUR) {
-                    let look = (Some(entry.session), hour, hour + HOUR, false);
+                let (hour, runs) = (entry.time, known.of(&entry.session));
+                if runs.is_some_and(|runs| runs.change(hour, hour + HOUR)) {
+                    let look = (Some(entry.session), hour, hour + HOUR);
                     // One hour is a row for each source and model.
                     if looks.last() != Some(&look) {
                         looks.push(look);
                     }
                 } else {
-                    count(&entry, runs.at(hour), false);
+                    count(&entry, runs.and_then(|runs| runs.at(hour)));
                 }
                 Ok(())
             })?;
         }
     }
-    for (session, from, to, record) in looks.into_iter().filter(|(_, from, to, _)| from < to) {
+    for (session, from, to) in looks.into_iter().filter(|(_, from, to)| from < to) {
         ledger(sql, session.as_deref(), from, to, |entry| {
-            count(&entry, known.of(&entry.session)?.at(entry.time), record);
+            let runs = known.of(&entry.session);
+            count(&entry, runs.and_then(|runs| runs.at(entry.time)));
             Ok(())
         })?;
     }
@@ -687,6 +693,16 @@ pub(super) fn view(
     Ok((all.finish(), rows, reads))
 }
 
+/// A store with every table and nothing in it.
+#[cfg(test)]
+pub(super) fn emptied() -> Connection {
+    let sql = Connection::open_in_memory().unwrap();
+    for step in [TABLES, REREAD_CODEX, HOURS, runs::RUNS] {
+        sql.execute_batch(step).unwrap();
+    }
+    sql
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,13 +722,6 @@ mod tests {
             cache_write_long: 0,
         }
     }
-    fn store() -> Connection {
-        let sql = Connection::open_in_memory().unwrap();
-        for step in [TABLES, REREAD_CODEX, HOURS, runs::RUNS] {
-            sql.execute_batch(step).unwrap();
-        }
-        sql
-    }
     fn source() -> Source {
         Source {
             id: "claude:/j".into(),
@@ -728,7 +737,7 @@ mod tests {
     /// reading goes on from where it stood.
     #[test]
     fn records_kept_before_the_hours_are_carried_with_their_cursors() {
-        let sql = store();
+        let sql = emptied();
         sql.execute(
             "INSERT INTO harnesses_usage_journals(source,path,cursor) VALUES('claude:/j','/a','kept')",
             [],
@@ -777,7 +786,7 @@ mod tests {
     /// or a copy that lacks its first line, is one request at one time.
     #[test]
     fn a_message_over_midnight_counts_once_at_its_fullest() {
-        let sql = store();
+        let sql = emptied();
         let (before, after) = ("2026-12-01T23:59:59Z", "2026-12-02T00:00:02Z");
         let first = timestamp("2026-12-01T00:00:00Z").unwrap();
         for (path, at, input) in [("/a", before, 1), ("/a", after, 500), ("/b", after, 500)] {
@@ -799,7 +808,7 @@ mod tests {
     /// its ends, whatever the hours hold.
     #[test]
     fn an_interval_counts_the_same_from_the_hours_as_from_the_ledger() {
-        let sql = store();
+        let sql = emptied();
         let first = timestamp("2026-12-01T00:00:00Z").unwrap();
         let mut batch = Batch::default();
         for id in 0..300 {

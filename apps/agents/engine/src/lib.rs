@@ -2859,7 +2859,7 @@ impl Module for Agents {
             let live = self.live.clone();
             tokio::spawn(live.let_go_as_accounts_change(project.id(), heard));
         }
-        effects::ran::say(&project, &self.harnesses).await?;
+        effects::ran::say(&project, &self.harnesses);
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
         // A main Arc here meets one another machine elected apart (#3206).

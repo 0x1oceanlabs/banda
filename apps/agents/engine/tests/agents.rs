@@ -653,15 +653,19 @@ fn usage_is_the_accounts_and_the_tasks_whose_turns_ran_the_session() {
     let agents = || Agents::new(Harnesses::new(vec![account("one"), account("two")]));
     let counted = async |world: &World, task: &Value| {
         let asked = json!({ "by_task": true, "read": true });
-        let usage = world
-            .call_in(None, world.person(), "harnesses.usage", asked)
-            .await
-            .unwrap();
-        let rows = usage["rows"].as_array().unwrap();
-        assert_eq!(rows.len(), 1, "{usage}");
-        assert_eq!(rows[0]["harness"], "two");
         let whose = json!({ "project": world.project, "id": task });
-        assert_eq!(rows[0]["task"], whose);
+        let right = async || loop {
+            let ask = world.call_in(None, world.person(), "harnesses.usage", asked.clone());
+            let usage = ask.await.unwrap();
+            let rows = usage["rows"].as_array().unwrap();
+            assert_eq!(rows.len(), 1, "{usage}");
+            if rows[0]["harness"] == "two" && rows[0]["task"] == whose {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        };
+        let told = tokio::time::timeout(Duration::from_secs(20), right()).await;
+        told.expect("Usage was not told whose the session is");
     };
     across_a_restart_with(
         root,
@@ -695,7 +699,7 @@ fn usage_is_the_accounts_and_the_tasks_whose_turns_ran_the_session() {
             assert_eq!(forgot.unwrap(), 1);
         },
         async |world, task| {
-            // A Project's turns are told as it opens.
+            // A Project's turns are told once it opened.
             world.threads().await;
             counted(world, &task).await;
         },

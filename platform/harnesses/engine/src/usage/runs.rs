@@ -9,7 +9,6 @@ use crate::kinds::Kind;
 use banda_kernel::{Error, ModuleProject, ProjectId};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::HashMap;
-use std::rc::Rc;
 
 /// A run says who has the session from then on, and is written only where
 /// that changes. A sub-agent's session of its own is its root's, or its
@@ -72,12 +71,11 @@ pub(super) async fn keep(
 fn providers(harnesses: &[Harness], account: &str) -> Vec<&'static str> {
     let entry = harnesses.iter().find(|h| h.id == account);
     match entry.and_then(Kind::of) {
-        Some(kind) => vec![kind.row().id],
+        Some(kind) => vec![kind.id()],
         None => Kind::ALL
             .into_iter()
-            .map(Kind::row)
-            .filter(|row| row.journals.is_some())
-            .map(|row| row.id)
+            .filter(|kind| kind.row().journals.is_some())
+            .map(Kind::id)
             .collect(),
     }
 }
@@ -133,8 +131,10 @@ pub(super) struct Run {
 }
 
 /// One session's runs, in order.
-#[derive(Clone)]
-pub(super) struct Runs(Rc<[Run]>);
+pub(super) struct Runs(Vec<Run>);
+
+/// A session's digest.
+type Key = Vec<u8>;
 
 impl Runs {
     /// Whose the session was at `at`. What came before the first run
@@ -151,59 +151,44 @@ impl Runs {
     }
 }
 
-/// The runs of the sessions a view meets, each read once.
-pub(super) struct Known<'a> {
-    sql: &'a Connection,
-    read: HashMap<Vec<u8>, Runs>,
+/// Every run and root there is, for a view to look its sessions up in.
+pub(super) struct Known {
+    runs: HashMap<Key, Runs>,
+    roots: HashMap<Key, Key>,
 }
 
-impl<'a> Known<'a> {
-    pub fn new(sql: &'a Connection) -> Self {
-        let read = HashMap::new();
-        Self { sql, read }
+impl Known {
+    pub fn read(sql: &Connection) -> Result<Self, Error> {
+        let mut runs: HashMap<Key, Vec<Run>> = HashMap::new();
+        let mut statement = sql.prepare_cached(
+            "SELECT session,since,account,project,task FROM harnesses_usage_runs
+             ORDER BY session,since",
+        )?;
+        let mut rows = statement.query([])?;
+        while let Some(r) = rows.next()? {
+            runs.entry(r.get(0)?).or_default().push(Run {
+                since: r.get(1)?,
+                account: r.get(2)?,
+                project: r.get(3)?,
+                task: r.get(4)?,
+            });
+        }
+        let roots = sql
+            .prepare_cached("SELECT session,root FROM harnesses_usage_roots")?
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<Result<_, _>>()?;
+        let runs = runs.into_iter().map(|(key, runs)| (key, Runs(runs)));
+        let runs = runs.collect();
+        Ok(Self { runs, roots })
     }
 
-    pub fn of(&mut self, session: &[u8]) -> Result<Runs, Error> {
-        if let Some(runs) = self.read.get(session) {
-            return Ok(runs.clone());
-        }
-        let mut runs = self.runs(session)?;
-        let mut above = session.to_owned();
-        // Older Codex names the parent alone: up from one to the next.
-        for _ in 0..DEEPEST {
-            if !runs.is_empty() {
-                break;
-            }
-            let root: Option<Vec<u8>> = self
-                .sql
-                .prepare_cached("SELECT root FROM harnesses_usage_roots WHERE session=?1")?
-                .query_row([&above], |r| r.get(0))
-                .optional()?;
-            let Some(root) = root else { break };
-            runs = self.runs(&root)?;
-            above = root;
-        }
-        let runs = Runs(runs.into());
-        self.read.insert(session.to_owned(), runs.clone());
-        Ok(runs)
-    }
-
-    fn runs(&self, session: &[u8]) -> Result<Vec<Run>, Error> {
-        Ok(self
-            .sql
-            .prepare_cached(
-                "SELECT since,account,project,task FROM harnesses_usage_runs
-                 WHERE session=?1 ORDER BY since",
-            )?
-            .query_map([session], |r| {
-                Ok(Run {
-                    since: r.get(0)?,
-                    account: r.get(1)?,
-                    project: r.get(2)?,
-                    task: r.get(3)?,
-                })
-            })?
-            .collect::<Result<_, _>>()?)
+    /// A session's runs, or those of the one it is a sub-agent's of. Older
+    /// Codex names the parent alone: up from one to the next.
+    pub fn of(&self, session: &[u8]) -> Option<&Runs> {
+        let up = |at: &&[u8]| self.roots.get(*at).map(Vec::as_slice);
+        std::iter::successors(Some(session), up)
+            .take(DEEPEST)
+            .find_map(|at| self.runs.get(at))
     }
 }
 
@@ -211,23 +196,10 @@ impl<'a> Known<'a> {
 mod tests {
     use super::*;
 
-    fn store() -> Connection {
-        let sql = Connection::open_in_memory().unwrap();
-        for step in [
-            super::super::TABLES,
-            super::super::REREAD_CODEX,
-            super::super::HOURS,
-            RUNS,
-        ] {
-            sql.execute_batch(step).unwrap();
-        }
-        sql
-    }
-
     /// Older Codex names a sub-agent's parent alone, not the root above.
     #[test]
     fn a_sub_agents_sub_agent_is_its_roots_and_a_ring_ends() {
-        let sql = store();
+        let sql = super::super::store::emptied();
         let ran = Ran {
             account: "work".into(),
             session: "top".into(),
@@ -245,9 +217,9 @@ mod tests {
         ] {
             root(&sql, sub, above).unwrap();
         }
-        let mut known = Known::new(&sql);
+        let known = Known::read(&sql).unwrap();
         let runs = known.of(b"low").unwrap();
         assert_eq!(runs.at(9).unwrap().account, "work");
-        assert!(known.of(b"one").unwrap().at(9).is_none());
+        assert!(known.of(b"one").is_none());
     }
 }
