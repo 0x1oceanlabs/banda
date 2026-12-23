@@ -11,7 +11,7 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE, fullDate } from "@banda/ui/lib/words"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { GaugeIcon } from "lucide-react"
-import { lazy, Suspense } from "react"
+import { lazy, Suspense, useMemo } from "react"
 import { AccountLine, Fact } from "./AccountLine"
 import { type Machine, localOf } from "./across"
 import { limitGroups, readAge } from "./limits"
@@ -88,13 +88,20 @@ function UsagePane({
   const meters = limits.live.state === "ready" ? limits.live.view : undefined
   const counted =
     usage.state === "ready" && usage.view.reading ? usage.view : undefined
-  const groups = limitGroups(
-    limits.list,
-    meters?.limits ?? [],
-    now,
-    limits.origins && localOf
+  const groups = useMemo(
+    () =>
+      limitGroups(
+        limits.list,
+        meters?.limits ?? [],
+        now,
+        limits.origins && localOf
+      ),
+    [limits, meters, now]
   )
-  const page = pageOf(counted, groups, accounts, limits.same, kind)
+  const page = useMemo(
+    () => pageOf(counted, groups, accounts, limits.same, kind),
+    [counted, groups, accounts, limits, kind]
+  )
   const { sections } = page
   return (
     <div className="@container/usage flex h-full min-h-0 flex-col">
@@ -300,7 +307,7 @@ function Harness({
         </span>
         <span className="ml-auto font-medium tabular-nums">{amount}</span>
       </h2>
-      {lines.map(({ entry, total, amount }) => (
+      {lines.map(({ entry, total, ...spent }) => (
         <AccountLine
           key={entry.id}
           entry={entry}
@@ -309,7 +316,7 @@ function Harness({
           twice={names.filter((name) => name === entry.name).length > 1}
           now={now}
           warn={warnings?.get(entry.id) ?? warn}
-          spent={amount}
+          spent={spent}
           more={
             total.requests > 0 && (
               <Fact name="Counted">

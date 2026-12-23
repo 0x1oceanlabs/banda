@@ -33,7 +33,9 @@ export type Account = {
 /** The entries an answer is of: those whose journals are read, then any
  * whose usage it still has, as one turned off or gone. */
 export function entriesOf(usage: UsageNow): Set<string> {
-  return new Set([...usage.reads, ...usage.rows].map((one) => one.harness))
+  const found = new Set(usage.reads.map((read) => read.harness))
+  for (const row of usage.rows) found.add(row.harness)
+  return found
 }
 
 /**
@@ -139,6 +141,30 @@ export function totalOf(rows: readonly { total: Sum }[]): Sum {
   return rows.reduce((sum, row) => plus(sum, row.total), ZERO)
 }
 
+/** What each entry spent of `rows`, once each, and what ran outside Banda
+ * in the folder it shares: the sum over the entries that are one login. */
+export function spentBy(rows: readonly UsageRow[]) {
+  const by = new Map<string, { own: Sum; outside: Sum }>()
+  for (const { harness, outside, total } of rows) {
+    let sums = by.get(harness)
+    if (!sums) by.set(harness, (sums = { own: ZERO, outside: ZERO }))
+    const side = outside ? "outside" : "own"
+    sums[side] = plus(sums[side], total)
+  }
+  return (ids: Iterable<string>, side: "own" | "outside" = "own"): Sum => {
+    let sum = ZERO
+    for (const id of new Set(ids)) {
+      const sums = by.get(id)
+      if (sums) sum = plus(sum, sums[side])
+    }
+    return sum
+  }
+}
+
+/** A sum's cost in words. */
+export const costWords = (sum: Sum): string =>
+  unpriced(sum) ? "Unpriced" : dollars(sum.cost_usd)
+
 /** How much of what was read came from the cache; none before any read. */
 export function hitRate(tokens: UsageTokens): number | undefined {
   const read = tokens.input + tokens.cache_read
@@ -156,12 +182,12 @@ export type Day = { day: number } & { [key: string]: number | null }
 export const dayOf = (at: number): number => Math.floor(at / DAY) * DAY
 
 /**
- * Each UTC day from `since` to `until`, an empty one too, with the value
- * of each of `series`, whose ID `rows` name.
+ * Each UTC day from `since` to `until`, an empty one too, with the values
+ * of its rows under the key `keys` has for their entry.
  */
 export function daysOf(
   rows: readonly UsageRow[],
-  series: readonly Series[],
+  keys: ReadonlyMap<string, string>,
   measure: Measure,
   since: number,
   until: number
@@ -173,7 +199,6 @@ export function daysOf(
     days.push(empty)
     at.set(day, empty)
   }
-  const keys = new Map(series.map((s) => [s.id, s.key]))
   for (const row of rows) {
     const day = at.get(row.day)
     const key = keys.get(row.harness)
@@ -183,8 +208,9 @@ export function daysOf(
     if (measure === COST && unpriced(row.total)) day[key] ??= null
     else day[key] = (day[key] ?? 0) + measure(row.total)
   }
+  const every = new Set(keys.values())
   for (const day of days) {
-    for (const { key } of series) {
+    for (const key of every) {
       if (!(key in day)) day[key] = 0
     }
   }
@@ -292,7 +318,8 @@ export function counterFor(
     if (!before || !usage.reading) return usage
     // A previous interval can be unavailable even when the current one
     // succeeded. Losing a comparison must not hide a machine's usage.
-    const previous = await call({ ...before, ...grouping }).catch(
+    // One machine's is only summed, so it needs no Tasks.
+    const previous = await call({ ...before, ...(across && grouping) }).catch(
       () => undefined
     )
     return { ...usage, before: previous }
@@ -325,16 +352,12 @@ export function comparison(usage: Counted, total: Sum, measure: Measure) {
 
 /** A line of a Harness's section: an account of `limitGroups`, or one
  * that spent and is off or gone. */
-export type Line = { entry: Entry; total: Sum; amount: string }
-
-/** A Harness on the page: its accounts, and what they spent. */
-export type Section = Omit<Group, "accounts"> & {
-  colour: string
-  lines: Line[]
-  /** What ran outside Banda, in a folder several accounts share. */
-  outside?: string
-  /** None while nothing is counted of it. */
-  amount?: string
+export type Line = {
+  entry: Entry
+  total: Sum
+  amount: string
+  /** Whether `amount` is a value, not a word in place of one. */
+  valued: boolean
 }
 
 /** The colour of a Harness, the same on the page and in the bar's popover
@@ -372,8 +395,7 @@ export function pageOf(
   const cost = kind === "cost"
   const measure = cost ? COST : TOKENS
   const write = cost ? dollars : count
-  const say = (total: Pick<Sum, "requests" | "unpriced">, value: number) =>
-    cost && unpriced(total) ? "Unpriced" : write(value)
+  const say = (sum: Sum) => (cost ? costWords(sum) : count(TOKENS(sum)))
   // Prompts come in rows of their own, with no request.
   const counted = usage ? distinct(usage.rows) : []
   const rows = counted.filter((r) => r.total.requests)
@@ -390,6 +412,7 @@ export function pageOf(
   const placed = new Set(
     all.flatMap((g) => g.accounts.flatMap((a) => idsOf(a.id)))
   )
+  const spentOf = spentBy(counted)
   const spent = new Set(rows.map((row) => row.harness))
   for (const account of accounts) {
     if (placed.has(account.id) || !spent.has(account.id)) continue
@@ -406,50 +429,52 @@ export function pageOf(
       })
   }
 
-  const section = new Map<string, string>()
-  const every = all.map((group): Section => {
+  const every = all.map((group) => {
     const lines = group.accounts.map((entry): Line => {
-      const ids = new Set(idsOf(entry.id))
-      for (const id of ids) section.set(id, group.id)
-      const total = totalOf(
-        counted.filter((row) => ids.has(row.harness) && !row.outside)
-      )
-      const unread = issues.some((r) => ids.has(r.harness))
-      const counts = total.requests > 0 || [...ids].some((id) => reads.has(id))
-      const amount = !usage
+      const ids = idsOf(entry.id)
+      const total = spentOf(ids)
+      const unread = issues.some((r) => ids.includes(r.harness))
+      const counts = total.requests > 0 || ids.some((id) => reads.has(id))
+      const word = !usage
         ? ""
         : !counts
           ? "not counted"
           : !total.requests && unread
             ? "—"
-            : say(total, measure(total))
-      return { entry, total, amount }
+            : cost && unpriced(total)
+              ? "Unpriced"
+              : undefined
+      return {
+        entry,
+        total,
+        amount: word ?? say(total),
+        valued: word === undefined,
+      }
     })
-    const its = rows.filter((row) => section.get(row.harness) === group.id)
-    const outside = totalOf(its.filter((row) => row.outside))
-    const sum = totalOf(its)
+    const ids = group.accounts.flatMap((a) => idsOf(a.id))
+    const outside = spentOf(ids, "outside")
+    const sum = plus(spentOf(ids), outside)
     return {
       ...group,
+      ids,
       colour: colourOf(group.id),
       lines,
-      ...(outside.requests && { outside: say(outside, measure(outside)) }),
-      ...(sum.requests && { amount: say(sum, measure(sum)) }),
+      charted: sum.requests > 0 && !(cost && unpriced(sum)),
+      ...(outside.requests && { outside: say(outside) }),
+      ...(sum.requests && { amount: say(sum) }),
     }
   })
   // One with no limit and no count has nothing to say: last.
-  const says = (s: Section) =>
+  const says = (s: (typeof every)[number]) =>
     s.amount !== undefined ||
     s.lines.some(({ entry }) => entry.limits?.windows.length)
   const sections = [...every.filter(says), ...every.filter((s) => !says(s))]
-  const series = sections.flatMap(({ id, title, colour, amount }, at) =>
-    amount === undefined || amount === "Unpriced"
-      ? []
-      : [{ id, key: `h${at}`, name: title, colour }]
-  )
-  const bySection = rows.map((row) => ({
-    ...row,
-    harness: section.get(row.harness) ?? row.harness,
-  }))
+  const keys = new Map<string, string>()
+  const series = sections.flatMap(({ id, ids, title, colour, charted }, at) => {
+    if (!charted) return []
+    for (const one of ids) keys.set(one, `h${at}`)
+    return [{ id, key: `h${at}`, name: title, colour }]
+  })
   return {
     sections,
     rows,
@@ -458,16 +483,14 @@ export function pageOf(
     measure,
     say,
     write,
-    amount: say(total, measure(total)),
+    amount: say(total),
     delta: usage && comparison(usage, total, measure),
     partial:
       !!usage?.missing?.length ||
       issues.length > 0 ||
       (cost && total.unpriced > 0),
     series,
-    days: usage
-      ? daysOf(bySection, series, measure, usage.since, usage.until)
-      : [],
+    days: usage ? daysOf(rows, keys, measure, usage.since, usage.until) : [],
   }
 }
 
@@ -484,6 +507,9 @@ export type Part = {
   value: number
   share: number
 }
+
+/** No Task has this ID. */
+const OUTSIDE = ""
 
 /** Where it went, the largest first, and what ran outside Banda last. */
 export function whereOf(
@@ -523,31 +549,21 @@ export function whereOf(
       a.key.localeCompare(b.key)
   )
 }
-/** No Task has this ID. */
-export const OUTSIDE = ""
-
 /** The first `most` lines, and the rest as one; what ran outside Banda
- * keeps its own. One more line is shown rather than folded alone. */
-export function folded(
-  parts: readonly Part[],
-  most: number
-): {
-  shown: readonly Part[]
-  rest?: { count: number; total: Sum; value: number; share: number }
-  outside?: Part
-} {
+ * apart. One more line is shown rather than folded alone. */
+export function folded(parts: readonly Part[], most: number) {
   const inside = parts.filter((p) => p.key !== OUTSIDE)
-  if (inside.length <= most + 1) return { shown: parts }
+  const outside = parts.find((p) => p.key === OUTSIDE)
+  if (inside.length <= most + 1) return { shown: inside, outside }
   const rest = inside.slice(most)
   return {
     shown: inside.slice(0, most),
     rest: {
       count: rest.length,
       total: totalOf(rest),
-      value: rest.reduce((sum, p) => sum + p.value, 0),
       share: rest.reduce((sum, p) => sum + p.share, 0),
     },
-    outside: parts.find((p) => p.key === OUTSIDE),
+    outside,
   }
 }
 
