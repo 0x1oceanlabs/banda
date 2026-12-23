@@ -419,14 +419,16 @@ impl Paired {
 
     /// A session at `machine`'s door, as the device it knows there, by
     /// `seed`'s key, over the line this machine's ssh holds there on
-    /// loopback `port` (`ssh::Line`): or why none.
+    /// loopback `port` (`ssh::Line`): or why none, and whether another ID
+    /// there may do, as for [`Paired::go_as`]: the door refused this very
+    /// one, or a member's log is yet to confirm it, with no `last` word.
     pub(crate) async fn line_as(
         &self,
         doors: &dyn Hello,
         machine: &Machine,
         seed: &Seed,
         port: u16,
-    ) -> Result<Box<dyn Welcomed>, Gone> {
+    ) -> Result<Box<dyn Welcomed>, (Gone, bool)> {
         let mut by = self.as_device(doors, machine, seed);
         // A login can learn the new ID before this member has its log.
         by.catching_up = self.awaiting_log(machine).then_some(self);
@@ -434,13 +436,14 @@ impl Paired {
         let roads = [(Road::Ssh, at.as_str())];
         let went = first_road(&roads, &mut by);
         // The line is there: only the door has to answer.
-        match timeout(DOOR_WITHIN, went).await {
-            Ok(went) => went.map(|(_, welcomed)| welcomed),
-            Err(_) => Err(Gone::Away {
+        let went = timeout(DOOR_WITHIN, went).await.unwrap_or_else(|_| {
+            Err(Gone::Away {
                 why: "its door took too long".to_owned(),
                 last: None,
-            }),
-        }
+            })
+        });
+        went.map(|(_, welcomed)| welcomed)
+            .map_err(|gone| (gone, by.unknown))
     }
 
     /// The device of `seed`'s key goes to the machine of `host_key`, by

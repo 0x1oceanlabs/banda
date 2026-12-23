@@ -2,7 +2,7 @@
 //! a window brings (`bringing.rs`): when ssh goes, beside the hold's other
 //! roads (`holding.rs`), and what a go of it comes to.
 
-use crate::bringing::{Not, SSH_FIRST, Waits, row_of};
+use crate::bringing::{Brought, Not, SSH_FIRST, Waits, row_of};
 use crate::going::{Gone, HELD_LONG, Hello, Left, Reach, Welcomed};
 use crate::holding::Held;
 use crate::ssh::{Line, Signs};
@@ -56,11 +56,13 @@ impl Wanted {
 /// The door answered over the ssh forward. Both answers end the go.
 pub(crate) enum Came {
     Live {
+        /// The ID its door let this device in as.
+        device: DeviceId,
         line: Line,
         session: Box<dyn Welcomed>,
     },
     Revoked {
-        /// The device ssh's row said hello as, and when.
+        /// The ID ssh said hello as first, and when its door was asked.
         device: DeviceId,
         asked: Instant,
         why: String,
@@ -97,6 +99,8 @@ pub(crate) struct ByRow {
     due: Option<Instant>,
     /// Whether `due` is only the others' time before it.
     others_first: bool,
+    /// The ID a window had handed as the last go started.
+    handed: Option<DeviceId>,
 }
 
 /// A go by ssh on its way, ended as it drops.
@@ -122,6 +126,7 @@ impl ByRow {
         let Wanted {
             asks, starts, port, ..
         } = *wanted.borrow();
+        let handed = handed_now(&paired, &seed, &host_key);
         Self {
             paired,
             doors,
@@ -140,6 +145,7 @@ impl ByRow {
             waits: Waits::default(),
             due: Some(Instant::now() + OTHERS_FIRST),
             others_first: true,
+            handed,
         }
     }
 
@@ -174,6 +180,21 @@ impl ByRow {
     /// Whether the Person asked to go there now since this was last asked.
     pub(crate) fn asked(&mut self) -> bool {
         std::mem::take(&mut self.asked)
+    }
+
+    /// The hold goes anew: where another ID was handed since ssh's last go
+    /// started, ssh goes beside it too, though it sleeps or waits long
+    /// since its door or the login refused the last one (#5208).
+    pub(crate) fn goes_again(&mut self) {
+        if self.going.is_none() && self.handed_now() != self.handed {
+            let soon = Instant::now() + OTHERS_FIRST;
+            self.others_first = true;
+            self.due = Some(self.due.map_or(soon, |due| due.min(soon)));
+        }
+    }
+
+    fn handed_now(&self) -> Option<DeviceId> {
+        handed_now(&self.paired, &self.seed, &self.host_key)
     }
 
     /// The door and the relay came to nothing: ssh waits for them no more,
@@ -257,6 +278,7 @@ impl ByRow {
     /// after it.
     #[cfg(test)]
     pub(crate) fn comes(&mut self, came: Came) {
+        self.handed = self.handed_now();
         let task = tokio::spawn(std::future::ready(Ok(came)));
         let link = watch::channel(None).1;
         self.others_first = false;
@@ -316,6 +338,11 @@ impl ByRow {
     /// Starts a go by ssh, beside whatever the hold does.
     fn goes(&mut self) {
         self.others_first = false;
+        let handed = self.handed_now();
+        // An ID handed since is no more the one the door refused: it is
+        // said first, and the login pairs anew only where it is too.
+        self.pairs &= handed == self.handed;
+        self.handed = handed;
         let line = self.line.take().map(Way::Line);
         // Not for a go that starts it.
         let port = self.port.take().filter(|_| !self.start && !self.pairs);
@@ -359,6 +386,12 @@ impl ByRow {
         self.word = Some(not.held());
         None
     }
+}
+
+/// The ID a window handed `seed`'s device for the machine of `host_key`.
+fn handed_now(paired: &Paired, seed: &Seed, host_key: &str) -> Option<DeviceId> {
+    let handed = paired.handed_to(&seed.secret().public(), host_key);
+    handed.map(|one| one.device)
 }
 
 /// Waits until what is asked of ssh changes; for ever where no window can
@@ -418,68 +451,129 @@ impl Go {
             Way::Line(line) => line,
             Way::Port(port) => (row.line(here, port, &signs).await).map_err(Not::Away)?,
         };
+        let mut ids = paired.ids_there(&seed.secret().public(), &brought.host_key);
+        // The one the login gave comes after them, said alone; so does the
+        // row's own, where its record went meanwhile.
+        let mut from = 0;
+        if anew || ids.is_empty() {
+            from = ids.len();
+            ids.push(brought.device);
+        }
         let mut session = loop {
-            let machine = brought.machine();
-            let asked = Instant::now();
-            let hello = paired.line_as(self.doors.as_ref(), &machine, seed, line.port);
-            let gone = match hello.await {
+            let no = match self.welcomed(&mut brought, &ids[from..], line.port).await {
                 Ok(session) => break session,
-                Err(gone) => gone,
+                Err(no) => no,
             };
-            // Removed there since, or known there by another id, as once
-            // the two became one network (#3352): paired once more, as
-            // the login may.
-            let unknown = match &gone {
-                Gone::Refused(_) => true,
-                Gone::Away { last, .. } => {
-                    (last.as_ref()).is_some_and(|said| said.code == Code::Forbidden)
-                }
-            };
-            if unknown && !std::mem::replace(&mut anew, true) {
+            // Paired once more, as the login may.
+            let mut why = None;
+            if !matches!(no, Unwelcome::Away(_)) && !std::mem::replace(&mut anew, true) {
                 let host_key = self.host_key.clone();
-                brought = match paired.pairs_there(here, &row, host_key, seed, &signs).await {
-                    Ok(new) => new,
+                match paired.pairs_there(here, &row, host_key, seed, &signs).await {
+                    Ok(new) => {
+                        from = ids.len();
+                        ids.push(new.device);
+                        brought = new;
+                        continue;
+                    }
                     // Keep the login's instructions, including how to
                     // restore a CLI. Only a signed goodbye confirms
-                    // removal, never a conflict from devices add.
-                    Err(not) if matches!(gone, Gone::Refused(_)) => {
-                        return Ok(Came::Revoked {
-                            device: machine.device,
-                            asked,
-                            why: not.why(),
-                        });
-                    }
-                    Err(not) => return Err(not),
-                };
-                continue;
-            }
-            match gone {
-                Gone::Refused(refusal) => {
-                    return Ok(Came::Revoked {
-                        device: machine.device,
-                        asked,
-                        why: refusal.message,
-                    });
-                }
-                Gone::Away { why, .. } => {
-                    tracing::info!(machine = self.name, why, "no welcome through ssh");
-                    return Err(Not::Away(
-                        "its door did not answer through the forward".to_owned(),
-                    ));
+                    // removal, never a conflict from devices add; where it
+                    // signed that of one ID alone, a login that only failed
+                    // is asked again.
+                    Err(not) => match &no {
+                        Unwelcome::Removed { each, .. }
+                            if *each || matches!(not, Not::Refused(_)) =>
+                        {
+                            why = Some(not.why());
+                        }
+                        _ => return Err(not),
+                    },
                 }
             }
+            let no = match no {
+                Unwelcome::Removed { asked, said, .. } => {
+                    let (device, why) = (ids[from], why.unwrap_or(said));
+                    return Ok(Came::Revoked { device, asked, why });
+                }
+                Unwelcome::Unknown(no) | Unwelcome::Away(no) => no,
+            };
+            tracing::info!(machine = self.name, why = no, "no welcome through ssh");
+            return Err(Not::Away(
+                "its door did not answer through the forward".to_owned(),
+            ));
         };
+        paired.known_as(&seed.public_text(), &brought.machine(), &ids);
         paired
             .learn_roads(session.as_mut(), &brought.host_key)
             .await;
-        Ok(Came::Live { line, session })
+        Ok(Came::Live {
+            device: brought.device,
+            line,
+            session,
+        })
     }
+
+    /// The session of the first of `ids` that the door on loopback `port`
+    /// takes, which `row` names from then on; or why none.
+    async fn welcomed(
+        &self,
+        row: &mut Brought,
+        ids: &[DeviceId],
+        port: u16,
+    ) -> Result<Box<dyn Welcomed>, Unwelcome> {
+        let (mut unknown, mut each) = (true, true);
+        let (mut removed, mut last) = (None, String::new());
+        for id in ids {
+            row.device = *id;
+            let (machine, asked) = (row.machine(), Instant::now());
+            let hello = (self.paired).line_as(self.doors.as_ref(), &machine, &self.seed, port);
+            let (gone, refused) = match hello.await {
+                Ok(session) => return Ok(session),
+                Err(gone) => gone,
+            };
+            // A member's log that is yet to confirm an ID its door took,
+            // with no word of refusal, is waited for: no login makes it come.
+            unknown &= refused && !matches!(gone, Gone::Away { last: None, .. });
+            match gone {
+                Gone::Refused(refusal) => {
+                    removed.get_or_insert((asked, refusal.message));
+                }
+                Gone::Away { why, .. } => (each, last) = (false, why),
+            }
+            if !refused {
+                break;
+            }
+        }
+        Err(match removed {
+            _ if !unknown => Unwelcome::Away(last),
+            Some((asked, said)) => Unwelcome::Removed { asked, said, each },
+            None => Unwelcome::Unknown(last),
+        })
+    }
+}
+
+/// Why the door took no hello over the forward, by any ID there.
+#[derive(Debug, PartialEq)]
+enum Unwelcome {
+    /// It did not say so of each: asked again.
+    Away(String),
+    /// It knows none of them any more, or knows this device by another ID,
+    /// as once the two became one network (#3352).
+    Unknown(String),
+    /// It knows none of them, and signed that one was removed: when it was
+    /// asked, its words, and whether it signed so of `each`.
+    Removed {
+        asked: Instant,
+        said: String,
+        each: bool,
+    },
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::bringing::REFUSED_WAITS;
+    use crate::holding::tests::Roads;
 
     /// The last road of a hold, for which row `arc` was asked `starts`
     /// times to be started; no ssh runs here, as this engine starts none.
@@ -521,6 +615,109 @@ mod tests {
         ) -> Result<Box<dyn Welcomed>, Option<Refusal>> {
             Err(None)
         }
+    }
+
+    /// The login refused to pair it, which is asked again in ten minutes:
+    /// an ID handed meanwhile is gone by soon, and said before the login
+    /// is asked again.
+    #[tokio::test(start_paused = true)]
+    async fn an_id_handed_while_ssh_waits_long_is_gone_by_soon() {
+        let (_dir, paired, seed, window) = crate::bringing::tests::at_arc();
+        let row = paired.brought("arc", &seed).unwrap();
+        let wants = watch::channel(asks(0)).1;
+        let host_key = row.host_key.clone();
+        let mut ssh = ByRow::new(paired.clone(), Arc::new(NoDoors), host_key, seed, wants);
+        ssh.others_ended(true);
+        assert!(ssh.ended(Err(Not::Refused("no".to_owned()))).is_none());
+        let long = Instant::now() + REFUSED_WAITS;
+        ssh.goes_again();
+        assert_eq!((ssh.due, ssh.pairs), (Some(long), true));
+        let handed = crate::Machine {
+            device: DeviceId::new(),
+            door: Some("https://arc.example.ts.net".to_owned()),
+            ..row.machine()
+        };
+        let owner = crate::invited::Owner::machine();
+        paired.hand(owner, window, vec![handed]).unwrap();
+        ssh.goes_again();
+        assert_eq!(ssh.due, Some(Instant::now() + OTHERS_FIRST));
+        ssh.goes();
+        assert!(!ssh.pairs);
+        ssh.rests();
+    }
+
+    /// Over the forward as at the door: where the first ID is refused the
+    /// other is said, and what a door signed as removed is kept (#5208).
+    #[tokio::test(start_paused = true)]
+    async fn ssh_says_hello_by_each_id_there_until_the_door_takes_one() {
+        let removed = || Refusal::new(Code::Revoked, "Removed here.");
+        let stranger = || Refusal::forbidden("Not paired here.");
+        let busy = || Refusal::app_unavailable("Not now.");
+        let (_dir, paired, seed, _) = crate::bringing::tests::at_arc();
+        let row = paired.brought("arc", &seed).unwrap();
+        let ids = [DeviceId::new(), DeviceId::new()];
+        let signed = |each| Unwelcome::Removed {
+            asked: Instant::now(),
+            said: "Removed here.".to_owned(),
+            each,
+        };
+        let unknown = || Unwelcome::Unknown("Not paired here.".to_owned());
+        let away = || Unwelcome::Away("Not now.".to_owned());
+        // What the door says, the ID it took or the last said, and why it
+        // took none.
+        for (says, by, no) in [
+            (vec![], 0, None),
+            (vec![removed()], 1, None),
+            (vec![stranger()], 1, None),
+            (vec![removed(), removed()], 1, Some(signed(true))),
+            (vec![removed(), stranger()], 1, Some(signed(false))),
+            (vec![stranger(), removed()], 1, Some(signed(false))),
+            (vec![stranger(), stranger()], 1, Some(unknown())),
+            // The other may be the one: asked again, not paired anew.
+            (vec![removed(), busy()], 1, Some(away())),
+            (vec![busy()], 0, Some(away())),
+        ] {
+            let door = Arc::new(Roads::says(says));
+            let (mut row, go) = (row.clone(), go(&paired, &seed, door.clone()));
+            let went = go.welcomed(&mut row, &ids, 9).await.err();
+            assert_eq!((row.device, went), (ids[by], no));
+            assert_eq!(*door.comers.lock().unwrap(), ids[..=by]);
+        }
+    }
+
+    fn go(paired: &Paired, seed: &Seed, doors: Arc<dyn Hello>) -> Go {
+        Go {
+            paired: paired.clone(),
+            doors,
+            host_key: paired.brought("arc", seed).unwrap().host_key,
+            seed: seed.clone(),
+            name: "arc".to_owned(),
+            start: false,
+            pairs: false,
+            heard: None,
+        }
+    }
+
+    /// A member's door took an ID that its log is yet to confirm: that is
+    /// waited for, whatever the door says of the other.
+    #[tokio::test(start_paused = true)]
+    async fn an_id_a_member_s_log_is_yet_to_confirm_is_waited_for_not_paired_anew() {
+        use crate::joining::tests::{machine, pair};
+        let (_dir, paired, seed) = crate::bringing::tests::here(crate::bringing::tests::ARC);
+        let (_other, arc) = machine();
+        crate::bringing::tests::adopt(&paired, &seed, arc.host_key_text());
+        pair(&paired, &arc);
+        let mut row = paired.brought("arc", &seed).unwrap();
+        let ids = [row.device, DeviceId::new()];
+        let removed = Refusal::new(Code::Revoked, "Removed here.");
+        let door = Arc::new(Roads::takes_then_says(
+            serde_json::json!(arc.entries()),
+            removed,
+        ));
+        let go = go(&paired, &seed, door.clone());
+        let no = go.welcomed(&mut row, &ids, 9).await.err().unwrap();
+        assert!(matches!(no, Unwelcome::Away(_)));
+        assert_eq!(*door.comers.lock().unwrap(), ids);
     }
 
     fn away(why: &str) -> Held {

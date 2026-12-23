@@ -391,6 +391,89 @@ impl crate::Paired {
         Ok(let_go)
     }
 
+    /// The IDs the device of the public key `by` may have at the machine
+    /// of `host_key`, in the order a road says hello by them until its door
+    /// takes one ([`Paired::known_as`]): what ssh heard and what a window
+    /// handed (#5208). That machine makes them by its clock, so the later
+    /// comes first; a member's may be made at any machine of the network,
+    /// and there ssh's own does.
+    pub(crate) fn ids_there(&self, by: &PublicKey, host_key: &str) -> Vec<DeviceId> {
+        let key = URL_SAFE_NO_PAD.encode(by.as_bytes());
+        let heard = self.brought_as(host_key, &key);
+        let both = [heard, self.handed_to(by, host_key)];
+        let mut ids: Vec<_> = both.into_iter().flatten().map(|one| one.device).collect();
+        if !self.is_other(host_key) {
+            ids.sort_by(|one, two| two.cmp(one));
+        }
+        ids.dedup();
+        ids
+    }
+
+    /// The machine of `host_key` as a window handed it to its device of
+    /// the public key `by`.
+    pub(crate) fn handed_to(&self, by: &PublicKey, host_key: &str) -> Option<Machine> {
+        let here = self.paired_by(&URL_SAFE_NO_PAD.encode(by.as_bytes()))?;
+        (here.machines.into_iter()).find(|m| m.host_key == host_key)
+    }
+
+    /// The door of `now` let the device of `key` in as this one, by any
+    /// road: the row that brought it and what a window handed go by it
+    /// from now on, but not where a later one was handed that the door did
+    /// not refuse in that go (`refused`): it came as the hello was on its
+    /// way. A member's log speaks for what was handed of it.
+    pub(crate) fn known_as(&self, key: &str, now: &Machine, refused: &[DeviceId]) {
+        let row = self.brought_anew(key, now);
+        let handed = match self.is_other(&now.host_key) {
+            true => Ok(()),
+            false => self.handed_anew(key, now, refused),
+        };
+        if let Err(no) = row.and(handed) {
+            tracing::warn!(
+                why = no.message,
+                "the ID it let this device in as is not kept"
+            );
+        }
+    }
+
+    /// `machine` of the record as its door let this device in, as `device`.
+    /// An ID handed as that hello was on its way was let in by no door: the
+    /// record names it, and the session is not the record's then. A
+    /// member's log speaks for its ID.
+    pub(crate) fn let_in_as(&self, machine: Machine, device: DeviceId) -> Machine {
+        match self.is_other(&machine.host_key) {
+            true => machine,
+            false => Machine { device, ..machine },
+        }
+    }
+
+    /// The door of `now` let the device of `key` in as this one: what a
+    /// window handed of it names no other from now on, in this run also
+    /// where it cannot be written.
+    fn handed_anew(&self, key: &str, now: &Machine, refused: &[DeviceId]) -> Result<(), Refusal> {
+        let other = |one: &Machine| {
+            one.host_key == now.host_key
+                && (one.device < now.device
+                    || (one.device > now.device && refused.contains(&one.device)))
+        };
+        let had = |one: &PairedDevice| {
+            crate::invited::paired_by(one, key) && one.machines.iter().any(other)
+        };
+        if !self.0.known.lock().unwrap().iter().any(had) {
+            return Ok(());
+        }
+        let _changing = self.0.changing.lock().unwrap();
+        let mut known = self.0.known.lock().unwrap().clone();
+        for one in known.iter_mut().filter(|one| had(one)) {
+            for handed in one.machines.iter_mut().filter(|one| other(one)) {
+                handed.device = now.device;
+            }
+        }
+        let written = self.write_handed(&known).map_err(crate::internal);
+        *self.0.known.lock().unwrap() = known;
+        self.0.kept.send_modify(|kept| *kept += 1);
+        written
+    }
+
     /// Writes what each device in `known` was handed, whole.
     pub(crate) fn write_handed(&self, known: &[PairedDevice]) -> std::io::Result<()> {
         keep(&self.0.handed_file, rows(known))
@@ -475,13 +558,13 @@ impl crate::Paired {
             if !device.brings(&row.key) || row.host_key == here || !seen.insert(&row.host_key) {
                 continue;
             }
-            // A hand from before a new pairing still names the machine
-            // and its roads, but ssh just heard which device it is there.
+            // A window and ssh may each have heard which device it is
+            // there: the later one first, as ssh does (`ids_there`).
             let had = more[..handed]
                 .iter_mut()
                 .find(|one| one.host_key == row.host_key);
             if let Some(had) = had {
-                had.device = row.device;
+                had.device = had.device.max(row.device);
             } else if says.contains_key(&row.host_key) {
                 more.push(row.machine());
             }

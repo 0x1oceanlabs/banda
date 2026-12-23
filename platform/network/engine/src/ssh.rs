@@ -660,6 +660,13 @@ impl Line {
         Line { port, ended }
     }
 
+    /// A line that stands with no ssh, for a test of what goes by one.
+    #[cfg(test)]
+    pub(crate) fn stands(port: u16) -> Line {
+        let ended = tokio::spawn(std::future::pending());
+        Line { port, ended }
+    }
+
     /// Waits until its ssh ends: the code it ended with.
     pub(crate) async fn ends(&mut self) -> i32 {
         ((&mut self.ended).await.ok().flatten()).unwrap_or(-1)
