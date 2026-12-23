@@ -381,12 +381,24 @@ test("two machines of one name are two hosts, one handed twice is one, and one b
     ["arc", "a"],
     ["arc 2", "b"],
   ])
-  // Each keeps its key, whatever its place in the list (#5219).
-  const later = keyedMachines([machine("c"), machine("b"), machine("a")], by)
-  expect([...later].map(([key, one]) => [key, one.host_key])).toEqual([
+  // Each keeps its key, whatever its place in the list, with no door for
+  // now, or as none is handed for a moment (#5219).
+  const named = new Map()
+  const keys = (list: Parameters<typeof keyedMachines>[0]) =>
+    [...keyedMachines(list, named)].map(([key, one]) => [key, one.host_key])
+  const [a, b, c] = [machine("a"), machine("b"), machine("c")]
+  const first = keys([a, b])
+  expect(keys([c, b, a])).toEqual([["arc 3", "c"], ...first.toReversed()])
+  expect(keys([])).toEqual([])
+  expect(keys([{ ...a, door: undefined }, c, b])).toEqual([
     ["arc 3", "c"],
     ["arc 2", "b"],
-    ["arc", "a"],
+  ])
+  expect(keys([b, a])).toEqual(first.toReversed())
+  // One that goes frees its own, and one renamed takes its new name.
+  expect(keys([{ ...b, name: "box" }, c])).toEqual([
+    ["box", "b"],
+    ["arc", "c"],
   ])
 })
 
@@ -401,7 +413,7 @@ test("two machines of one name keep their keys as the page is loaded again, hand
   const page = () => browserDevice(mine, () => "wss://here.example.ts.net/ws")
   const at = async (device: ReturnType<typeof page>, name: string) =>
     (await device.hosts.engine(name)).url
-  // As a page from before kept them: with no key.
+  // As a page from before kept them: with no names.
   mine.held.set("machines", [arc("a"), arc("b")])
   const first = page()
   expect(await at(first, "arc 2")).toBe("wss://b.example.ts.net/ws")
