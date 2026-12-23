@@ -945,3 +945,202 @@ test("a member's invitation opened by a device whose ID the machine knows by ano
   expect(dialog.textContent).not.toContain("try again")
   expect(button("Done")).toBeDefined()
 })
+
+test("a member's invitation whose dialog was closed is opened again while it is good, with what became of it, beside a way to invite someone else (#2771)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  let made = 0
+  const command = vi.fn(async (method: string) =>
+    method === "network.invite"
+      ? {
+          secret: "s".repeat(43),
+          host_key: "h".repeat(43),
+          id: `invitation-${++made}`,
+          until: Date.now() + 60_000,
+          links: [`${LINK}${made}`],
+        }
+      : null
+  )
+  const claimed: object[] = []
+  const devices: PairedDevice[] = []
+  const invited: Used[] = []
+  const forgot = new Set<string>()
+  const call = vi.fn(async (method: string, params: { id?: string }) => {
+    if (method === "members.known") return { name: "Ann" }
+    if (method !== "network.invitation")
+      return { devices, invited, claimed: [...claimed], doors: [] }
+    const { id = "" } = params
+    if (forgot.has(id) || invited.some((one) => one.invitation === id))
+      throw new Refused({ code: "not_found", message: "Make a new one." })
+    return { links: [`${LINK}${id.split("-")[1]}`] }
+  })
+  const engine = { command, call } as unknown as Engine
+  const open = async (at = engine, member = true) => {
+    await clear()
+    await shown(
+      <InviteDialog
+        at={{ engine: at, name: "team" }}
+        others={[]}
+        member={member}
+        onClose={() => {}}
+      />
+    )
+    await tick(0)
+  }
+  const said = () => document.querySelector("[data-invite]")!.textContent
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === name
+    )
+  const press = async (name: string) => {
+    await act(async () => button(name)!.click())
+    await tick(0)
+  }
+  const invite = async (name: string) => {
+    await act(async () => {
+      const field = document.querySelector("[data-invite] input")!
+      Object.getOwnPropertyDescriptor(
+        HTMLInputElement.prototype,
+        "value"
+      )!.set!.call(field, name)
+      field.dispatchEvent(new Event("input", { bubbles: true }))
+    })
+    await press("Make a link")
+  }
+  await open()
+  await invite("Ann")
+  expect(button("Invite someone else")).toBeUndefined()
+
+  // Closed, and opened again: the same one, and no other is made.
+  await open()
+  expect(said()).toContain("Invite Ann as member")
+  expect(said()).toContain(`${LINK}1`)
+  expect(button("Invite someone else")).toBeDefined()
+  expect(made).toBe(1)
+  // Another machine's dialog has none, and a device's is its own.
+  await open({ command, call } as unknown as Engine)
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+
+  // A device's, cancelled on that machine, leaves the member's.
+  await open(engine, false)
+  await press("Cancel the invitation")
+  await open()
+  expect(said()).toContain(`${LINK}1`)
+
+  // Refused while it was closed: the question shows as it opens, and the
+  // admin's answer stays with it.
+  claimed.push({ invitation: "invitation-1", person: "p" })
+  await open()
+  expect(said()).toContain("A device was not let in, and waits for you.")
+  expect(button("Invite someone else")).toBeDefined()
+  await tick(1000)
+  // Closed before the machine answered, it is known still.
+  act(() => button("Let in as Ann")!.click())
+  await clear()
+  await tick(0)
+  claimed.splice(0)
+  await open()
+  expect(said()).toContain("Ask Ann to try again.")
+
+  // Someone else's is asked for anew; left there, the first waits still.
+  await press("Invite someone else")
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+  await open()
+  expect(said()).toContain(`${LINK}1`)
+
+  // And so it does where the other could not be made.
+  command.mockImplementationOnce(async () => {
+    throw new Refused({ code: "conflict", message: "Too many." })
+  })
+  await press("Invite someone else")
+  await invite("Bob")
+  expect(said()).toContain("Too many.")
+  await open()
+  expect(said()).toContain(`${LINK}1`)
+
+  // Ann's device is not taken for the one invited after her.
+  await press("Invite someone else")
+  await invite("Bob")
+  devices.push({ ...PHONE, id: "hers" as PairedDevice["id"] })
+  invited.push({
+    invitation: "invitation-1",
+    device: "hers" as PairedDevice["id"],
+  })
+  await tick(2000)
+  expect(said()).toContain("Invite Bob as member")
+  expect(said()).toContain(`${LINK}${made}`)
+
+  // Let in while it was closed: said once, and the next begins anew.
+  invited.push({
+    invitation: `invitation-${made}`,
+    device: "his" as PairedDevice["id"],
+  })
+  devices.push({ ...PHONE, id: "his" as PairedDevice["id"] })
+  await open()
+  expect(said()).toContain("Bob joined team as member.")
+  await open()
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+
+  // One the machine forgot as it started again, one whose device was
+  // removed since, one dropped and one out of time are opened no more.
+  await invite("Eve")
+  const eves = `invitation-${made}`
+  forgot.add(eves)
+  await open()
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+  // It says the same while a device comes in by it: asked again, it knows.
+  forgot.delete(eves)
+  await open()
+  expect(said()).toContain("Invite Eve as member")
+  // Shown at once, before the machine answers, which another asked for
+  // meanwhile does not wait for either.
+  let answers = () => {}
+  call.mockImplementationOnce(
+    () => new Promise((done) => (answers = () => done({ links: ["late"] })))
+  )
+  await open()
+  expect(said()).toContain("Invite Eve as member")
+  expect(said()).toContain(LINK)
+  await press("Invite someone else")
+  await act(async () => answers())
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+  forgot.add(eves)
+  call.mockImplementationOnce(async () => {
+    throw new Error("The connection is down.")
+  })
+  await open()
+  expect(said()).toContain("Invite Eve as member")
+  await open()
+  await invite("Flo")
+  const gone = "gone" as PairedDevice["id"]
+  devices.push({ ...PHONE, id: gone, removed_at: 3 })
+  invited.push({ invitation: `invitation-${made}`, device: gone })
+  await open()
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+  // Nor is that device taken for the next one's.
+  await invite("Gus")
+  const comes = "comes" as PairedDevice["id"]
+  devices.push({ ...PHONE, id: comes })
+  invited.push({ invitation: `invitation-${made}`, device: comes })
+  await tick(2000)
+  expect(said()).toContain("Gus joined team as member.")
+  await open()
+  await invite("Cy")
+  await press("Cancel the invitation")
+  await open()
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+  // Closed while its link was being made, it waits all the same.
+  let answer = () => {}
+  const mocked = command.getMockImplementation()!
+  command.mockImplementationOnce(async (method) => {
+    await new Promise<void>((done) => (answer = done))
+    return mocked(method)
+  })
+  await invite("Di")
+  await clear()
+  await act(async () => answer())
+  await open()
+  expect(said()).toContain("Invite Di as member")
+  await tick(61_000)
+  await open()
+  expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+})

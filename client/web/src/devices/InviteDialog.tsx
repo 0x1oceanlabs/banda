@@ -13,11 +13,28 @@
  * and their name; then an invitation with them, which brings a Person new
  * to `at`, on `at` alone. Where the machine knows that Person's ID by
  * another Banda, the admin says here whether to let them in (`Claimed`,
- * #5175). Either is dropped by "Cancel the invitation".
+ * #5175). Closed while a member's is good, it opens on that one again.
+ * Either is dropped by "Cancel the invitation".
  */
-import { type KeyboardEvent, useEffect, useRef, useState } from "react"
-import { MEMBER_NAME_MOST, type Role } from "@banda/contract"
-import type { Invitation, Link, PairedDevice } from "@banda/contract/network"
+import {
+  type KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
+import {
+  type Engine,
+  MEMBER_NAME_MOST,
+  Refused,
+  type Role,
+} from "@banda/contract"
+import type {
+  Invitation,
+  Link,
+  Listed,
+  PairedDevice,
+} from "@banda/contract/network"
 import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import {
@@ -79,6 +96,42 @@ type Stands =
  * others will see them by. */
 type Offer = { role: Role; name: string }
 
+/** A member's invitation this window made, by its id, as it was made. */
+type Waiting = {
+  id: string
+  stands: Extract<Stands, { state: "made" }>
+  offer: Offer
+  /** An admin let the device it was refused for in by it. */
+  letIn: boolean
+}
+
+/** The last one made on each machine, for as long as it may be good: the
+ * dialog opens on it again, so an admin who closed it reads what became
+ * of the link they sent. The machine says whether it is. */
+const lastMade = new WeakMap<Engine, Waiting>()
+
+const stillGood = (engine: Engine) => {
+  const last = lastMade.get(engine)
+  return last && last.stands.invitation.until > Date.now() ? last : undefined
+}
+
+/** The one kept on `engine`, where it is the invitation `id`: another's
+ * end or answer is not its. */
+const keptAs = (engine: Engine, id?: string) => {
+  const kept = lastMade.get(engine)
+  return kept?.id === id ? kept : undefined
+}
+
+/** The device one of the invitations `ids` let in, by what the machine
+ * `listed`: none where it was removed since. */
+const cameBy = (
+  { devices, invited }: Pick<Listed, "devices" | "invited">,
+  ids: ReadonlySet<string>
+) => {
+  const came = invited?.find((one) => ids.has(one.invitation))
+  return devices.find((one) => one.id === came?.device && !one.removed_at)
+}
+
 /** What the dialog warns of a link that lets no new device in, for
  * `person`, a member, or a device of one's own. `own`: its maker is no
  * admin of `machine`, so cannot turn the switch. That may be on with no
@@ -128,9 +181,12 @@ export function InviteDialog({
   /** Closed: `joined` says a device came in, for the list to read again. */
   onClose: (joined: boolean) => void
 }) {
-  const [stands, setStands] = useState<Stands>({
-    state: member ? "choosing" : "making",
-  })
+  const { engine } = at
+  // The member's invitation it opens on, made before and good still.
+  const [before] = useState(() => (member ? stillGood(engine) : undefined))
+  const [stands, setStands] = useState<Stands>(
+    before?.stands ?? { state: member ? "choosing" : "making" }
+  )
   // The member's role and name, as the Person sets them, and as the
   // invitations made since offer them.
   const [role, setRole] = useState<Role>("member")
@@ -138,10 +194,12 @@ export function InviteDialog({
   const [yours, setYours] = useState("")
   // Why the machine did not take the owner's name: it is asked again.
   const [unnamed, setUnnamed] = useState<string>()
-  const [offer, setOffer] = useState<Offer>()
+  const [offer, setOffer] = useState<Offer | undefined>(before?.offer)
   // Why the last press, to cancel it or to let a device in, was refused:
   // the invitation stays, to try again.
   const [failed, setFailed] = useState<string>()
+  // The invitation is being cancelled.
+  const [dropping, setDropping] = useState(false)
   const [where, setWhere] = useState<Reach>("every")
   const said = useBesides(at, others)
   // Which invitation this is: one whose time ran out is made anew.
@@ -153,19 +211,62 @@ export function InviteDialog({
   useEffect(() => {
     latest.current = { at, others, where, said }
   })
-  const { engine } = at
   // The invitations this dialog made, by what the machine tells them by.
-  const ids = useRef(new Set<string>())
+  const ids = useRef(new Set(before && [before.id]))
   // The invitation shown now where a device was refused by it for the
   // admin to decide, and by which of them they let that device in.
   const [claim, setClaim] = useState<Claim & { since: number }>()
-  const [letIn, setLetIn] = useState<Record<string, LetIn>>({})
+  const [letIn, setLetIn] = useState<Record<string, LetIn>>(
+    before?.letIn ? { [before.id]: "yes" } : {}
+  )
   // The device let in on the others, once, whatever runs again meanwhile.
   const spreading = useRef<string>(undefined)
 
+  // Asks for another Person's invitation: one made here before is not it.
+  const chooseAnew = useCallback(() => {
+    ids.current.clear()
+    setFailed(undefined)
+    setOffer(undefined)
+    setPerson("")
+    setStands({ state: "choosing" })
+  }, [])
+
+  // Asks the machine for the one made before, with its links as they are
+  // now. Till it answers, and where it does not, the dialog shows it as it
+  // was. "not_found" is said of one it forgot, and of one a device is
+  // coming in by (#5281): another is asked for, and this one is looked for
+  // again the next time the dialog opens.
+  const unread = stands === before?.stands ? before : undefined
   useEffect(() => {
-    // A member's waits for their role and name.
-    if (member && !offer) return
+    if (!unread) return
+    let on = true
+    const { id, stands } = unread
+    const read = async () => {
+      const link = await engine
+        .call("network.invitation", { id })
+        .catch(async (error: unknown) => {
+          if (!(error instanceof Refused && error.refusal.code === "not_found"))
+            throw error
+          const listed = await engine.call("network.list", {})
+          // Its device came in: the look below says who.
+          if (cameBy(listed, new Set([id]))) throw error
+          return undefined
+        })
+      if (!on || spreading.current !== undefined) return
+      if (!link) return chooseAnew()
+      const invitation = { ...stands.invitation, ...link }
+      if (!sameData(invitation, stands.invitation))
+        setStands({ ...stands, invitation })
+    }
+    void read().catch(() => {})
+    return () => {
+      on = false
+    }
+  }, [engine, unread, chooseAnew])
+
+  useEffect(() => {
+    // A member's is made by a press alone.
+    if (member && nth === 0) return
     let on = true
     void (async () => {
       try {
@@ -186,7 +287,11 @@ export function InviteDialog({
             ? { secret: said.secret, links: said.links }
             : await engine.call("network.invitation", byId).catch(dropped)
         const invitation = { ...made, ...link }
-        if (on) setStands({ state: "made", invitation, at: Date.now() })
+        const stands = { state: "made", invitation, at: Date.now() } as const
+        // Closed meanwhile too, a member's waits for the next opening.
+        if (offer && made.id !== undefined)
+          lastMade.set(engine, { id: made.id, stands, offer, letIn: false })
+        if (on) setStands(stands)
       } catch (error) {
         if (on) setStands({ state: "refused", why: problem(error) })
       }
@@ -229,17 +334,18 @@ export function InviteDialog({
       // another invitation of this window's let in is not it. The ones
       // this dialog made before count too, as the machine may hold one
       // good that this device's clock says is out.
-      const came = invited?.find((one) => ids.current.has(one.invitation))
-      const device = devices.find((one) =>
+      const device =
         made.invitation.id === undefined
           ? // An engine from before it said so: whoever this device invited.
-            one.invited && one.added_by === made.invitation.by
-          : one.id === came?.device && !one.removed_at
-      )
+            devices.find(
+              (one) => one.invited && one.added_by === made.invitation.by
+            )
+          : cameBy({ devices, invited }, ids.current)
       if (!device || spreading.current !== undefined) return
       spreading.current = device.id
       // A member comes in on this machine alone, as themselves.
       if (offer) {
+        if (keptAs(engine, made.invitation.id)) lastMade.delete(engine)
         setStands({
           state: "joined",
           device,
@@ -265,9 +371,12 @@ export function InviteDialog({
             : `By the invitation you made at ${clock(made.at)}.`,
       })
     }
-    const timer = setInterval(() => void look().catch(() => {}), LOOK_EVERY)
+    const looks = () => void look().catch(() => {})
+    // One made before may have let its device in since.
+    if (made === before?.stands) looks()
+    const timer = setInterval(looks, LOOK_EVERY)
     return () => clearInterval(timer)
-  }, [engine, made, offer, own])
+  }, [engine, made, offer, own, before])
 
   // The relay had not said yet as the link was read: it is read again till
   // it has, as its word can change which link is handed (#5222).
@@ -383,6 +492,9 @@ export function InviteDialog({
       await engine.command("members.free", { person })
       await engine.command("network.let_in", { id: invitation, person })
       said("yes")
+      // The dialog may be closed by now.
+      const kept = keptAs(engine, invitation)
+      if (kept) lastMade.set(engine, { ...kept, letIn: true })
     } catch (error) {
       setFailed(failedWords(error))
       said(undefined)
@@ -398,9 +510,16 @@ export function InviteDialog({
   const cancel = () => {
     if (id === undefined) return
     setFailed(undefined)
+    setDropping(true)
     engine.command("network.uninvite", { id }).then(
-      () => onClose(false),
-      (error: unknown) => setFailed(failedWords(error))
+      () => {
+        if (keptAs(engine, id)) lastMade.delete(engine)
+        onClose(false)
+      },
+      (error: unknown) => {
+        setDropping(false)
+        setFailed(failedWords(error))
+      }
     )
   }
   const trust = trustWords(role, at.name)
@@ -550,6 +669,16 @@ export function InviteDialog({
               </span>
             )}
           </p>
+        )}
+        {before && nth === 0 && waiting && (
+          <Button
+            variant="link"
+            className="justify-self-start px-0"
+            disabled={dropping || lets === "asking"}
+            onClick={chooseAnew}
+          >
+            Invite someone else
+          </Button>
         )}
         {failed && (
           <p role="alert" className="text-meta text-destructive">
