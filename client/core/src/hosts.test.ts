@@ -32,6 +32,7 @@ import {
 } from "./hosts"
 import { inWindow, isPlaced } from "./directory"
 import { HERE } from "./pane"
+import { waitsFor } from "./queue"
 import type { Args } from "./run"
 import { clock } from "./time"
 import {
@@ -984,6 +985,116 @@ test("arc told away while it was stale, and woken, shows live as it opens", asyn
   expect(engine.status.state).toBe("open")
   expect(arc().stale).toBeUndefined()
   expect(arc().state).toEqual(live)
+  engine.close()
+})
+
+test("arc live again shows away until its engine is open, so what waits for it has no moment that takes none (#5341)", async () => {
+  const { tell, engine, arc } = await arcHeard()
+  const waits = () => waitsFor(arc(), engine.status.state)
+  // Both ways back: told so by the desktop, and heard by its own engine.
+  tell([away])
+  tell([live])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(engine.status.state).toBe("connecting")
+  expect(arc()).toMatchObject({ state: away, away: at1402, stale: true })
+  expect(waits()).toBe(true)
+  Socket.opened.at(-1)!.say(opened)
+  expect(arc()).toEqual({
+    name: "arc",
+    named: { name: "arc", icon: "desktop" },
+    state: live,
+    projects: [project("r1")],
+  })
+  expect(waits()).toBe(false)
+
+  // A connection lost while it stays live is no way back from away.
+  Socket.opened.at(-1)!.close()
+  expect(engine.status.state).toBe("lost")
+  tell([live])
+  expect(arc().state).toEqual(live)
+  engine.close()
+})
+
+test("arc live again shows by where it is now, and is away no longer than its engine's first go", async () => {
+  const { tell, engine, arc } = await arcHeard()
+  tell([away])
+  tell([{ ...live, ssh: "new", hostKey: "key" }])
+  await vi.advanceTimersByTimeAsync(0)
+  expect(arc().state).toEqual({ ...away, ssh: "new", hostKey: "key" })
+  Socket.opened.at(-1)!.close()
+  expect(engine.status.state).toBe("lost")
+  expect(arc()).toMatchObject({ state: { state: "live", ssh: "new" } })
+  expect(heldWords("arc", arc(), "lost", keyNamed)).toBe("Connecting to arc…")
+  // The next goes say so still, and no other is made for it.
+  const made = Socket.opened.length
+  await vi.advanceTimersByTimeAsync(250)
+  expect(Socket.opened).toHaveLength(made + 1)
+  expect(arc().state.state).toBe("live")
+  engine.close()
+})
+
+test("Try again on arc shown away on its way back begins a silent go again", async () => {
+  const { hosts, tell, engine, arc } = await arcHeard()
+  tell([away])
+  tell([live])
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(arc().state).toEqual(away)
+  const made = Socket.opened.length
+  hosts.start("arc")
+  await vi.advanceTimersByTimeAsync(0)
+  expect(Socket.opened).toHaveLength(made + 1)
+  Socket.opened.at(-1)!.say(opened)
+  expect(arc().state).toEqual(live)
+  engine.close()
+})
+
+test("arc stopped, then live, is starting until its engine is open, and not stopped still", async () => {
+  const { tell, engine, arc } = await arcHeard()
+  // What it is known by stays: its Remove lets go of it by its host key.
+  const known = { hostKey: "key", handed: true, relay: "relay" } as const
+  tell([{ name: "arc", ssh: "old", state: "stopped" }])
+  tell([{ name: "arc", ssh: "old", state: "connecting" }])
+  tell([{ ...live, ...known }])
+  await vi.advanceTimersByTimeAsync(0)
+  const starting = { name: "arc", ssh: "arc", ...known, state: "connecting" }
+  expect(arc().state).toEqual(starting)
+  expect(arc().away).toBe(at1402)
+  Socket.opened.at(-1)!.say(opened)
+  expect(arc().state).toEqual({ ...live, ...known })
+  engine.close()
+})
+
+test("arc silent, told live by another road, is tried there at once, not after its wait", async () => {
+  const { tell, engine, arc } = await arcHeard()
+  tell([{ ...live, route: "relay" }])
+  await vi.advanceTimersByTimeAsync(45_000)
+  // Its next connections end at once: each try waits longer.
+  for (const wait of [250, 500, 1_000]) {
+    await vi.advanceTimersByTimeAsync(wait)
+    Socket.opened.at(-1)!.close()
+  }
+  expect(arc().stale).toBe(true)
+  expect(engine.status).toEqual({ state: "lost", retryIn: 2_000 })
+  tell([{ ...live, route: "tailnet" }])
+  expect(engine.status.state).toBe("connecting")
+  engine.close()
+})
+
+test("arc live again whose engine refuses this window shows so, in its words, and is not tried again by itself", async () => {
+  const { hosts, tell, engine, arc } = await arcHeard()
+  tell([away])
+  tell([live])
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened.at(-1)!.say({
+    type: "goodbye",
+    reason: { code: "invalid", message: "no" },
+  })
+  expect(engine.status.state).toBe("refused")
+  expect(arc().state).toEqual(live)
+  expect(heldWords("arc", arc(), "refused", keyNamed)).toBe(
+    "arc refused this window"
+  )
+  expect(hosts.engine("arc")).toBe(engine)
   engine.close()
 })
 

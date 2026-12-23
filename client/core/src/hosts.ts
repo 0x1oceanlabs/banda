@@ -29,7 +29,7 @@ import {
 } from "@banda/contract"
 import type { Named, Power } from "@banda/contract/machines"
 import { type Build, isKnown } from "./builds"
-import type { HostState, NotLetIn } from "./device"
+import { entryOf, type HostState, type NotLetIn } from "./device"
 import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
@@ -205,8 +205,9 @@ export type Shown = {
    * loss, until it is live again or says otherwise; and away while its
    * engine answers nothing (`stale`). */
   state: HostState
-  /** Its engine answers nothing, though the desktop says it is live (ADR
-   * 0082, decision 11): it shows away, as one the desktop says is. */
+  /** Its engine answers nothing, or is not open again yet after it was
+   * out of reach, though the desktop says it is live (ADR 0082, decision
+   * 11): it shows away, as one the desktop says is. */
   stale?: true
   /** Since when the Window does not reach it, in ms since the epoch: away,
    * stopped, or starting again after either. Its rows stand still as they
@@ -241,6 +242,11 @@ const rows = (listed: readonly ProjectSummary[]): ProjectSummary[] => [
 ]
 
 const live = (shown: Shown) => shown.state.state === "live"
+
+/** Whether an engine is on its first go since it was away: neither open,
+ * refused, nor lost again yet. */
+const dialing = ({ state }: Status) =>
+  state === "away" || state === "connecting"
 
 /** Whether the Window shows a host's rows: while it is live, and as they
  * were while it does not reach it (`Shown.away`): away, stopped, or
@@ -286,8 +292,8 @@ export function shownOf(
       }
     }
     case "connecting":
-      if (was?.state.state === "stopped") return { ...was, state: now }
-      if (was?.away !== undefined) return was
+      if (was?.state.state === "away") return was
+      if (was?.away !== undefined) return { ...was, state: now }
       return { name, named, state: now, projects: NONE }
     default:
       return { name, named, state: now, projects: NONE }
@@ -652,7 +658,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       this.#judgeHere()
     }
     const hosts = told.filter((one) => one.name !== HERE)
-    const previous = this.#told
+    const before = new Map(this.#told.map((one) => [one.name, one]))
     this.#told = told
     const was = new Map(this.get().map((one) => [one.name, one]))
     const now = hosts
@@ -666,10 +672,11 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       // a new one.
       if (!live(one) || this.#engines.get(one.name)?.status.state !== "refused")
         continue
-      // Another host's welcome does not change this admission.
+      // One on its way back was refused just now: its words stay. And
+      // another host's welcome does not change this admission.
       if (
-        this.#device.byAdmission &&
-        previous.some((host) => host.name === one.name && host.state === "live")
+        was.get(one.name)?.stale ||
+        (this.#device.byAdmission && before.get(one.name)?.state === "live")
       )
         continue
       this.#engines.delete(one.name)
@@ -678,12 +685,14 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     this.#hearPowers()
     for (const [name, engine] of this.#engines) {
       const told = hosts.find((host) => host.name === name)
-      const before = was.get(name)?.state
+      const last = before.get(name)
+      // One that answered nothing tries at once too, though told live still.
+      const silent = engine.stale && was.get(name)?.stale
       if (told?.state !== "live") engine.away(this.#unreachable(name))
-      else if (before?.state !== "live") engine.wake()
+      else if (last?.state !== "live" || silent) engine.wake()
       // Live still, by another road (its relay to its door): the page
       // goes there too, as main reaches it there now.
-      else if (before.route && told.route && before.route !== told.route)
+      else if (last.route && told.route && last.route !== told.route)
         engine.anew()
     }
     this.#sendWaiting()
@@ -734,24 +743,33 @@ export class KeptHosts implements Readable<readonly Shown[]> {
     }
   }
 
+  /** Whether the desktop says host `name` is live, however it shows. */
+  #toldLive(name: string): boolean {
+    return this.#told.some((one) => one.name === name && one.state === "live")
+  }
+
   /** Host `told` as the Window shows it at `at`, after `was`: as the
-   * desktop tells it, but away while its engine answers nothing. */
+   * desktop tells it, but away while its engine answers nothing. On its
+   * way back it is away still, or starting after a stop, until its
+   * engine's first go ends: a message for one away then waits
+   * (`waitsFor`) or goes, and no moment between takes none (#5341). */
   #shownNow(was: Shown | undefined, told: HostState, at: number): Shown {
     const engine = this.#engines.get(told.name)
     const heard = engine?.heard
-    if (told.state !== "live" || !engine?.stale)
-      return shownOf(was, told, at, this.seen, heard)
-    const { name, ssh, door, banda } = told
-    const why = notAnswered(was?.named ?? this.seen(name), heard)
-    const away: HostState = {
-      name,
-      ...(ssh !== undefined && { ssh }),
-      ...(door !== undefined && { door }),
-      ...(banda !== undefined && { banda }),
-      state: "away",
-      why,
+    const show = (now: HostState) => shownOf(was, now, at, this.seen, heard)
+    if (told.state !== "live" || !engine) return show(told)
+    const entry = entryOf(told)
+    if (engine.stale) {
+      const why = notAnswered(was?.named ?? this.seen(told.name), heard)
+      return { ...show({ ...entry, state: "away", why }), stale: true }
     }
-    return { ...shownOf(was, away, at, this.seen, heard), stale: true }
+    if (was?.away === undefined || live(was) || !dialing(engine.status))
+      return show(told)
+    const now: HostState =
+      was.state.state === "away"
+        ? { ...entry, state: "away", why: was.state.why }
+        : { ...entry, state: "connecting" }
+    return { ...show(now), stale: true }
   }
 
   /** Takes host `name`'s Projects, as its engine listed them, while the
@@ -813,7 +831,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       !this.#device.byAdmission ||
       this.#engines.get(name) !== engine ||
       !canConfirmAdmission(engine.status) ||
-      !this.#told.some((host) => host.name === name && host.state === "live")
+      !this.#toldLive(name)
     )
       return
     this.#engines.delete(name)
@@ -858,6 +876,9 @@ export class KeptHosts implements Readable<readonly Shown[]> {
       this.#relay(engine, name)
       this.#names.follow(engine, name, (named) => this.#named(name, named))
       engine.watch((status) => {
+        // Shown out of reach until this go ended (`#shownNow`).
+        if (!dialing(status) && !made.stale && this.shown(name)?.stale)
+          this.take(this.#told)
         // Its session ended as revoked while the host is live: this device
         // is another there now, as after that machine joined a network
         // (ADR 0164), and the desktop pairs it anew. Asked once until it
@@ -867,11 +888,7 @@ export class KeptHosts implements Readable<readonly Shown[]> {
           if (!repairing && status.refusal.code !== "revoked") return
           if (this.#device.pair)
             console.warn(`banda: window refused ${log.refused(status.refusal)}`)
-          if (
-            repairing ||
-            this.#told.find((host) => host.name === name)?.state !== "live"
-          )
-            return
+          if (repairing || !this.#toldLive(name)) return
           this.#repairing.add(name)
           void this.#device.pair?.(name)
         }
@@ -889,9 +906,6 @@ export class KeptHosts implements Readable<readonly Shown[]> {
           if (told?.state === "live" && told.build === null)
             this.take(this.#told)
         }
-        // Told away while it was stale, and woken: it opens with no word
-        // that it answers again (`Engine.watchStale`).
-        if (this.shown(name)?.stale) this.take(this.#told)
         if (status.machine) this.#scope(name, status.machine)
         this.#sendWaiting()
       })
@@ -1039,10 +1053,12 @@ export class KeptHosts implements Readable<readonly Shown[]> {
 
   /** Starts host `name`'s engine again there. This machine's own
    * (`HERE`), stopped, connects again once the device was told to start
-   * it. */
+   * it. One live to the device, which has no more to do for it, but shown
+   * away, is asked at once whether it answers, a silent go begun again. */
   start(name: string): void {
     const told = this.#device.start?.(name)
     if (name === HERE) void Promise.resolve(told).then(() => this.#here?.wake())
+    else if (this.#toldLive(name)) this.#engines.get(name)?.check()
   }
 
   /** Takes what host `name` says it is called and drawn by now. */
