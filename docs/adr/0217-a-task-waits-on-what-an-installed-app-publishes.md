@@ -6,11 +6,21 @@ date: 2026-12-23
 # A Task waits on what an installed App publishes
 
 This serves [what we build](../what-we-build.md), principle 3 (everything
-is an App) and story 2 (an Agent writes an App). On 2026-12-23 Roma was
-asked which Apps may wake a Task by their events and chose «Любая
-установленная App» (any installed App), under which stood: «При установке
-видно, о чём она сообщает агентам. Лишних вопросов нет» (an install shows
-what it tells Agents; no further question).
+is an App) and story 2 (an Agent writes an App). Roma answered a Question
+on 2026-12-23:
+
+> **Какие Apps могут будить твои Tasks своими событиями?** (Which Apps may
+> wake your Tasks by their events?)
+>
+> Offered: «Любая установленная App», «Только те, что я разрешил», «Пока
+> никакие» (any installed App; only those I allowed; none yet).
+>
+> Answered: **«Любая установленная App»**, under which stood: «При
+> установке видно, о чём она сообщает агентам. Лишних вопросов нет» (an
+> install shows what it tells Agents; no further question).
+
+That decides who may be heard. Roma was not asked how, nor about the lists
+of the kernel that rise: those are this page's, for Roma to accept.
 
 It makes one exception to
 [ADR 0082](0082-parts-talk-in-four-kinds-of-message-and-every-hop-checks-access.md),
@@ -57,14 +67,22 @@ under the same major (#5315). Nothing hears one.
 
 ## What the kernel gains
 
-Accepting this is the word these lists ask for, and no more than this:
+| List | Now | At most | What it is |
+|---|---|---|---|
+| `kernel-module-project-methods` | 49 | 50 | a part asks its Project which facts an App here publishes |
+| `kernel-pub-items`, `kernel/src/listens` | 3 | 6 | the type that answers it, and its fields |
 
-| List | Now | At most |
-|---|---|---|
-| `kernel-module-project-methods`, what a part may ask of its Project | 49 | 50: which facts an App here publishes |
-| `kernel-pub-items`, `kernel/src/listens` | 3 | 6: the type that answers it |
+Both are the kernel's, and no rule of `agents`:
+
+- **The first,** as only the kernel knows which Apps run in a Project.
+  `agents` asks it to refuse a wait that could never end, and to say what
+  the App does publish.
+- **The second,** as the kernel alone hands facts to listeners. Were the
+  check in `agents`, it would be handed every App's private facts first,
+  and the border would be its word.
 
 `kernel-module-methods`, what every part must be able to answer, stays.
+Accepting this page is the word for these two rises, and for no more.
 
 ## Consequences
 
