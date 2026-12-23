@@ -361,7 +361,10 @@ function AddApp({
   const canGo = !busy && (looked ? !lacks : git !== "")
   const verb = looked?.installed ? "Update" : "Add"
   return (
-    <DialogContent showCloseButton={false}>
+    <DialogContent
+      showCloseButton={false}
+      className="max-h-[85vh] overflow-y-auto"
+    >
       <DialogHeader>
         <DialogTitle>
           {looked ? `${verb} ${looked.name}` : "Add an App"}

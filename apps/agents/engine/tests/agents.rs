@@ -3028,6 +3028,44 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
     });
 }
 
+/// A fact brings no Task back from the Archive (ADR 0217). A Task closed for
+/// everyone keeps ten lines of it, and wakes at the next once it is
+/// reopened, though no turn waits to read them.
+#[tokio::test]
+async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, registry) = (PersonId::new(), banda_kernel::Registry::new());
+    let kernel = (Basket(Basket::WANTED).open((root.path(), owner), &registry)).await;
+    let world = World::in_a_project(kernel, owner, "fake").await;
+    let (task, view) = world.finish(None, "hello").await;
+    let asked = json!({ "fact": "basket.wanted" });
+    (world.call(agent_of(&view), "agents.wait", asked).await).unwrap();
+    let says = async |times: usize| {
+        for _ in 0..times {
+            let told = world.call(world.person(), "basket.say", json!({ "subject": "item" }));
+            told.await.unwrap();
+        }
+    };
+    let puts = async |method: &str, ask: Value| {
+        world.call(world.person(), method, ask).await.unwrap();
+    };
+    puts("agents.archive", json!({ "thread": task })).await;
+    says(2).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let view = world.thread(&task).await;
+    assert!(agent_reads(&view).is_empty() && view.turns.len() == 1);
+
+    world.another_wrote(root.path(), &task);
+    puts("agents.archive", json!({ "thread": task, "close": true })).await;
+    says(12).await;
+    let view = world.until(&task, |v| agent_reads(v).len() == 10).await;
+    assert_eq!(view.turns.len(), 1, "a closed Task runs nothing");
+    puts("agents.unarchive", json!({ "thread": task })).await;
+    says(1).await;
+    let view = go_on(&world, &task, 2).await;
+    assert_eq!(agent_reads(&view).len(), 11);
+}
+
 /// A wait's words come back in the news of its end, in its Task alone
 /// (#3446): of a time as it comes, of a Task as its turn ends or answers
 /// the Task that asked it. Another Task that waits on the same with no
