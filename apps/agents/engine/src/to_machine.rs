@@ -107,7 +107,7 @@ impl Carried {
     fn stage(&mut self, data: &Path, into: &Path) -> io::Result<()> {
         for tab in &mut self.tabs {
             let arc = to_project::arc(tab.thread, &tab.rows);
-            to_project::copy_all(data, into, &tab.files, arc)?;
+            to_project::copy_all(data, into, &tab.files, arc, &HashSet::new())?;
             // A missing journal is handed over as history instead (ADR 0150).
             if let (Some(file), Some(at)) = (&tab.journal, &tab.files.journal) {
                 let to = into.join(JOURNALS).join(at);
@@ -697,11 +697,12 @@ pub async fn unpack(
     // file there, even when the previous acknowledgement was lost.
     if !retry {
         let data = here.data().to_owned();
+        let had = here.read(to_project::had).await?;
         arriving = blocking(move || {
             if copied.is_dir() {
                 for tab in arriving.iter().rev() {
                     let arc = to_project::arc(tab.thread, &tab.rows);
-                    to_project::copy_all(&copied, &data, &tab.files, arc)?;
+                    to_project::copy_all(&copied, &data, &tab.files, arc, &had)?;
                 }
             }
             Ok(arriving)

@@ -58,6 +58,7 @@ use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, 
 use banda_system::host::pieces;
 use rusqlite::Connection;
 use serde::Deserialize;
+use std::collections::HashSet;
 use std::io;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
@@ -137,12 +138,12 @@ pub async fn move_task(
     }
     // A copy that went on there refuses the whole move before any file
     // is copied. A crash between arrival and departure can be retried.
-    let arriving = there
+    let (arriving, had) = there
         .read(move |sql| {
             for (member, rows, _, note) in &arriving {
                 already(sql, *member, rows, note.as_deref())?;
             }
-            Ok(arriving)
+            Ok((arriving, had(sql)?))
         })
         .await?;
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
@@ -150,7 +151,7 @@ pub async fn move_task(
         pieces::sweep(&moves(&to));
         // The Arc's Memory is replaced last, after all plain copies.
         for (files, arc) in files.into_iter().rev() {
-            copy_all(&from, &to, &files, arc)?;
+            copy_all(&from, &to, &files, arc, &had)?;
         }
         Ok(())
     });
@@ -335,8 +336,14 @@ fn source_sessions(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, 
     let Some(task) = store::sides::of(sql, thread)? else {
         return Ok(Vec::new());
     };
-    let now = store::evidence::<Evidence>(sql, task)?;
-    let earlier = store::sessions::<Evidence>(sql, task)?;
+    sessions_of(sql, task)
+}
+
+/// The session a Thread has, and those it had on other Harnesses: not one
+/// it has yet to fork, which is its source's.
+fn sessions_of(sql: &Connection, thread: ThreadId) -> Result<Vec<Evidence>, Error> {
+    let now = store::evidence::<Evidence>(sql, thread)?;
+    let earlier = store::sessions::<Evidence>(sql, thread)?;
     Ok(now
         .into_iter()
         .chain(earlier.into_values())
@@ -397,15 +404,79 @@ fn copy_files(from: &Path, to: &Path, files: &Files) -> io::Result<()> {
             .collect::<io::Result<_>>()?,
         _ => Vec::new(),
     };
-    let plain = |session: &&String| banda_kernel::plain_name(session) == Some(session.as_str());
-    for session in files.sessions.iter().filter(plain) {
-        paths.push(sessions.join(format!("{session}.jsonl")));
-        paths.push(sessions.join(session));
+    for session in &files.sessions {
+        let Some(its) = transcripts(session) else {
+            continue;
+        };
+        paths.extend(its);
         for key in &keys {
             paths.push(sessions.join("keys").join(key).join(session));
         }
     }
     banda_system::host::copy_beneath(from, to, &paths).map_err(|(error, _)| error)
+}
+
+/// Where a Claude Code `session` is beneath a Project's data: its
+/// transcript, and its sub-agents'. None for an ID that is no plain name.
+fn transcripts(session: &str) -> Option<[PathBuf; 2]> {
+    let session = banda_kernel::plain_name(session).filter(|plain| *plain == session)?;
+    let sessions = claude_sessions(Path::new(""));
+    Some([format!("{session}.jsonl"), session.to_owned()].map(|name| sessions.join(name)))
+}
+
+/// The sessions the Threads of this Project have, and had on another
+/// Harness: their files here are theirs to go on with ([`set_aside`]). One
+/// a fork has yet to begin from is not its own: the copy that comes back
+/// has all it had as the Thread left.
+pub(crate) fn had(sql: &Connection) -> Result<HashSet<String>, Error> {
+    let mut all = HashSet::new();
+    for (thread, _) in store::every_thread(sql)? {
+        let its = sessions_of(sql, thread)?;
+        all.extend(its.iter().map(|e| e.session().to_owned()));
+    }
+    Ok(all)
+}
+
+/// Makes room in the Project's data `to` for the sessions of `files` that
+/// come back from `from`: a transcript there, or its sub-agents', that went
+/// another way, of a session no Thread there `had`, goes into a folder of
+/// its own beneath `moves/`, to the sweep. Claude Code writes its closing
+/// lines into one once its Thread was packed (#5255). What goes is told in
+/// `aside`: its place, and where it is.
+fn set_aside(
+    from: &Path,
+    to: &Path,
+    files: &Files,
+    had: &HashSet<String>,
+    aside: &mut Vec<(PathBuf, PathBuf)>,
+) -> io::Result<()> {
+    let copy = |paths: &[PathBuf]| {
+        banda_system::host::copy_beneath(from, to, paths).map_err(|(error, _)| error)
+    };
+    let there = |path: &PathBuf| std::fs::symlink_metadata(to.join(path)).is_ok();
+    let into = Uuid::new_v4();
+    let left = files.sessions.iter().filter(|one| !had.contains(*one));
+    for paths in left.filter_map(|session| transcripts(session)) {
+        // Where no transcript comes, as a link does not, the old one stays.
+        let came = std::fs::symlink_metadata(from.join(&paths[0]));
+        if !came.is_ok_and(|file| file.is_file()) {
+            continue;
+        }
+        for path in paths.into_iter().filter(there) {
+            match copy(std::slice::from_ref(&path)) {
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
+                    // Its folders are plain ones, or the copy had not got
+                    // this far.
+                    let name = path.file_name().unwrap_or_default();
+                    let (place, into) = (to.join(&path), made(to, into)?.join(name));
+                    banda_system::host::move_folder(&place, &into)?;
+                    aside.push((place, into));
+                }
+                copied => copied?,
+            }
+        }
+    }
+    Ok(())
 }
 
 /// `thread`, when its `rows` say it is an Arc: what keeps a Memory.
@@ -416,14 +487,29 @@ pub(crate) fn arc(thread: ThreadId, rows: &ThreadRows) -> Option<ThreadId> {
 /// Copies all a Thread takes along from `from` to `to`, two Projects'
 /// data: its `files` ([`copy_files`]), and an `arc`'s Memory
 /// ([`memory::take`]). What that takes the place of goes into a folder of
-/// its own beneath `moves/`, as the move's is gone before ([`pieces::sweep`]).
+/// its own beneath `moves/`, as the move's is gone before ([`pieces::sweep`]),
+/// and so does what the sessions take the place of in a Project whose
+/// Threads `had` theirs ([`set_aside`]): back again, where the copy fails.
 pub(crate) fn copy_all(
     from: &Path,
     to: &Path,
     files: &Files,
     arc: Option<ThreadId>,
+    had: &HashSet<String>,
 ) -> io::Result<()> {
-    copy_files(from, to, files).map_err(apart)?;
+    let mut aside = Vec::new();
+    let copied =
+        set_aside(from, to, files, had, &mut aside).and_then(|()| copy_files(from, to, files));
+    if let Err(error) = copied {
+        for (place, before) in aside {
+            // A folder may have come in part; a file is replaced.
+            let _ = banda_system::host::remove_all(&place);
+            if let Err(error) = banda_system::host::rename(&before, &place) {
+                tracing::warn!(%error, "a session set aside could not be put back");
+            }
+        }
+        return Err(apart(error));
+    }
     let Some(arc) = arc else { return Ok(()) };
     memory::take(from, to, arc, || made(to, Uuid::new_v4()))
 }
@@ -649,6 +735,52 @@ mod tests {
         let refused = copy_files(here.path(), there.path(), &files).unwrap_err();
         let refused = Refusal::from(refusal(apart(refused)));
         assert_eq!(refused.code, banda_kernel::Code::Conflict, "{refused:?}");
+        // While a Thread there has the session, it stays so, and nothing
+        // else of the Thread's comes.
+        let comes = |files: &Files, had: &[&str]| {
+            let had = had.iter().map(|&session| session.to_owned()).collect();
+            copy_all(here.path(), there.path(), files, None, &had)
+        };
+        write(sessions.join("s0.jsonl"), "{}");
+        let mut both = files.clone();
+        both.sessions.insert(0, "s0".to_owned());
+        let refused = Refusal::from(refusal(comes(&both, &["s1"]).unwrap_err()));
+        assert_eq!(refused.code, banda_kernel::Code::Conflict, "{refused:?}");
+        assert_eq!(read(moved.join("s1.jsonl")), "[]");
+        assert!(!moved.join("s0.jsonl").exists());
+        // It is back where it was when another file refuses the move, its
+        // sub-agents' too.
+        write(moved.join("s1/agent-1.jsonl"), "[]");
+        write(Images::of(there.path()).path(image), "another");
+        comes(&files, &[]).unwrap_err();
+        assert_eq!(read(moved.join("s1.jsonl")), "[]");
+        assert_eq!(read(moved.join("s1/agent-1.jsonl")), "[]");
+        write(Images::of(there.path()).path(image), "png");
+        std::fs::remove_dir_all(moves(there.path())).unwrap();
+        // Left by the Thread that comes back, it makes room, and is kept
+        // to the sweep.
+        comes(&files, &[]).unwrap();
+        assert_eq!(read(moved.join("s1.jsonl")), "{}");
+        assert_eq!(read(moved.join("s1/agent-1.jsonl")), "{}");
+        let kept = std::fs::read_dir(moves(there.path())).unwrap();
+        let kept: Vec<_> = kept.map(|one| one.unwrap().path()).collect();
+        assert_eq!(kept.len(), 1, "{kept:?}");
+        assert_eq!(read(kept[0].join("s1.jsonl")), "[]");
+        assert_eq!(read(kept[0].join("s1/agent-1.jsonl")), "[]");
+        // One that only went on from the copy that comes stays, and where
+        // only its sub-agents' went another way, only they go.
+        write(moved.join("s1.jsonl"), "{}\n{\"more\":1}");
+        write(moved.join("s1/agent-1.jsonl"), "[]");
+        comes(&files, &[]).unwrap();
+        assert_eq!(read(moved.join("s1.jsonl")), "{}\n{\"more\":1}");
+        assert_eq!(read(moved.join("s1/agent-1.jsonl")), "{}");
+        // All stays where the transcript did not come, whatever its
+        // sub-agents' say.
+        std::fs::remove_file(sessions.join("s1.jsonl")).unwrap();
+        write(moved.join("s1/agent-1.jsonl"), "[]");
+        comes(&files, &[]).unwrap_err();
+        assert_eq!(read(moved.join("s1.jsonl")), "{}\n{\"more\":1}");
+        assert_eq!(read(moved.join("s1/agent-1.jsonl")), "[]");
     }
 
     /// A move cut short is made again, as an unpack of the same artefact.
@@ -668,18 +800,39 @@ mod tests {
             kept: Vec::new(),
             journal: None,
         };
-        copy_all(here.path(), there.path(), &files, None).unwrap();
+        copy_all(here.path(), there.path(), &files, None, &HashSet::new()).unwrap();
         let index = || std::fs::read_to_string(folder(there.path()).join("MEMORY.md")).unwrap();
         assert_eq!(index(), "an earlier stay", "a plain Task's move");
 
-        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        copy_all(
+            here.path(),
+            there.path(),
+            &files,
+            Some(arc),
+            &HashSet::new(),
+        )
+        .unwrap();
         // Cut: a part of it came.
         std::fs::write(folder(there.path()).join("MEMORY.md"), "n").unwrap();
-        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        copy_all(
+            here.path(),
+            there.path(),
+            &files,
+            Some(arc),
+            &HashSet::new(),
+        )
+        .unwrap();
         assert_eq!(index(), "now");
         assert!(!moves(there.path()).exists());
         // Again, with nothing written there since: that one went on.
-        copy_all(here.path(), there.path(), &files, Some(arc)).unwrap();
+        copy_all(
+            here.path(),
+            there.path(),
+            &files,
+            Some(arc),
+            &HashSet::new(),
+        )
+        .unwrap();
         assert_eq!(index(), "now");
         let kept = memory::earlier(there.path(), arc);
         let kept = kept
