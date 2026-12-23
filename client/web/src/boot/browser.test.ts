@@ -299,6 +299,7 @@ test("a browser keeps the machines it was handed, and reaches each at its own do
   stop()
   await device.forget()
   expect(mine.held.has("machines")).toBe(false)
+  expect(mine.held.has("names")).toBe(false)
   await expect(device.hosts.engine("M1PRO")).rejects.toThrow("not let in")
 })
 
@@ -609,6 +610,7 @@ test("an invitation of another machine than the one paired at this address asks 
     hostKey: at.host.key,
   })
   expect(mine.held.has("machines")).toBe(false)
+  expect(mine.held.has("names")).toBe(false)
   // One of the machine it paired with keeps the pairing.
   const same = kept()
   same.held.set("door", { device: "d", hostKey: "k" })
