@@ -39,7 +39,7 @@ const LINES: usize = 10;
 /// quotes and all, in characters: with the longest name there is, they
 /// leave the line whole.
 const SUBJECT: usize = 64;
-const ABOUT: usize = 100;
+const ABOUT: usize = 80;
 
 /// The least of what a fact holds that its news says, in characters.
 const HELD: usize = 20;
