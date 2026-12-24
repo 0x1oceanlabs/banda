@@ -219,12 +219,22 @@ test("the first message waits for the selected Question's parent to load", async
   await vi.waitFor(() => expect(open).toHaveBeenCalledTimes(1))
   const tab = { ...props, args: threadArgs({ thread: "s" }) }
   const pending = sideOf(tab, undefined)
-  expect(pending.blocked()).toContain("load")
+  expect(pending.forComposer(undefined, true)).toMatchObject({
+    held: expect.stringContaining("load"),
+    discussion: { id: "q", loading: true },
+  })
+  expect(pending.forComposer("Connecting…", true)).toMatchObject({
+    held: "Connecting…",
+    discussion: { id: "q", loading: false },
+  })
   expect(await pending.writing(send)("explain", [], false, told)).toBe(false)
   expect(told).toHaveBeenCalledWith(expect.stringContaining("load"))
   expect(send).not.toHaveBeenCalled()
   const ready = sideOf(tab, { sideOf: "t" })
-  expect(ready.blocked()).toBeUndefined()
+  expect(ready.forComposer(undefined, false)).toMatchObject({
+    held: undefined,
+    discussion: { id: "q", loading: false },
+  })
   expect(await ready.writing(send)("explain", [], false, told)).toBe(true)
   expect(send).toHaveBeenCalledTimes(1)
 })

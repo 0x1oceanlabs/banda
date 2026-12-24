@@ -25,7 +25,13 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
-import { EllipsisIcon, PlusIcon } from "lucide-react"
+import {
+  CircleAlertIcon,
+  ClockIcon,
+  CornerDownRightIcon,
+  EllipsisIcon,
+  PlusIcon,
+} from "lucide-react"
 import { COMPOSER } from "../scopes"
 import { AttachmentList, type Attachments } from "./Attachments"
 import { CommentList } from "./CommentList"
@@ -75,6 +81,7 @@ export function Composer({
   machine,
   arc,
   held,
+  discussion,
   whenBack,
   plan,
   focused,
@@ -120,6 +127,8 @@ export function Composer({
   /** Why Send waits, while the machine cannot be reached: Enter and the
    * button send nothing, and what is written stays. */
   held?: string
+  /** The Question a side chat opened for, including before its first read. */
+  discussion?: { id: string; loading: boolean }
   /** While the message would wait for the machine instead, Send's
    * tooltip at a time: the button reads "Send when back", and it and Enter
    * send it to wait. */
@@ -240,14 +249,30 @@ export function Composer({
   )
   const ready = sendable({ written, over, busy: busy || images.busy, held })
   const keyFor = useKeyLabel()
+  const sendKey = keyFor("agents.composer.send")
+  // Remember a missed press, never a request to send on load (#5402).
+  const [early, setEarly] = useState<{ question: string; message: string }>()
+  if (
+    early &&
+    (early.question !== discussion?.id || early.message !== message || !written)
+  )
+    setEarly(undefined)
   const runs = escStops ? working : undefined
   // The turn Esc stopped, so a held or second Esc asks no more.
   const stopped = useRef<string>(undefined)
   // The new window has one button and no sign beside it: the chat's last
   // line says what Esc does (#2742, row 60).
   const stopKey = keyFor("agents.composer.stop")
-  const send = async (steer: boolean) => {
-    if (!ready) return
+  const send = async (steer: boolean, pressed?: KeyboardEvent) => {
+    // A repeat is still the same press, even if an edit or a change
+    // of Question cleared the hint while the key was down.
+    if (pressed?.repeat) return
+    if (!ready) {
+      if (held && discussion && written && over <= 0)
+        setEarly({ question: discussion.id, message })
+      return
+    }
+    if (early) setEarly(undefined)
     const aside = sideWords(text, commands)
     if (aside !== undefined && onSide) {
       // Never into the Task's own chat: what goes along is put there.
@@ -295,12 +320,12 @@ export function Composer({
   const scope = useScope(
     COMPOSER,
     {
-      "agents.composer.send": () => {
-        void send(steers(enter, false))
+      "agents.composer.send": (_, pressed) => {
+        void send(steers(enter, false), pressed)
         return true
       },
-      "agents.composer.send-other": () => {
-        void send(steers(enter, true))
+      "agents.composer.send-other": (_, pressed) => {
+        void send(steers(enter, true), pressed)
         return true
       },
       "agents.composer.newline": () => {
@@ -357,6 +382,31 @@ export function Composer({
         aria-hidden
         className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[14rem]/thread:hidden"
       />
+      {early && (
+        <p
+          role="status"
+          className="flex items-center gap-1.5 px-1 text-meta text-muted-foreground"
+        >
+          {whenBack || (!ready && !discussion?.loading) ? (
+            <>
+              <CircleAlertIcon className="size-3.5 shrink-0" /> Not sent. Your
+              draft is still here.
+            </>
+          ) : !ready ? (
+            <>
+              <ClockIcon className="size-3.5 shrink-0" /> Not sent. Side chat is
+              loading…
+            </>
+          ) : (
+            <>
+              <CornerDownRightIcon className="size-3.5 shrink-0" />
+              {sendKey
+                ? `Ready. Press ${sendKey} to send.`
+                : "Ready. Use the send button."}
+            </>
+          )}
+        </p>
+      )}
       {images.problem && (
         <p role="alert" className="px-1 text-meta text-destructive">
           {images.problem}
@@ -518,7 +568,7 @@ export function Composer({
             stopTitle={keyFor("agents.composer.stop", "Stop")}
             plain={{
               stop: runs && stopKey,
-              send: keyFor("agents.composer.send"),
+              send: sendKey,
               other: keyFor("agents.composer.send-other"),
             }}
             onSend={(steer) => void send(steer)}

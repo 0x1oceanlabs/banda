@@ -83,6 +83,12 @@ the key opens the tab. `thread/side.ts` hands the quote to
 it once, as Quote does, with the caret below it. An existing draft stays
 in the box. The phone's own box takes it through `writes` (#5336).
 
+Opening Side chat from a Question holds Send until the chat knows its
+Task (`thread/side.ts`). An early send key leaves the draft in the box.
+`Composer` says it did not go and, once ready, shows the current send key
+(#5402). It needs a fresh press. Editing the message or switching Questions
+clears the hint. Nothing is queued on load.
+
 A Question that fits in the chat takes the Pane's answer keys only
 when the whole card is in view. For one taller than the chat its foot
 and at least half the view suffice. Enter in an empty Message box with

@@ -619,7 +619,8 @@ test("a draft that arrives under a sub-agent screen leaves it in front", async (
 async function delayReplies(window: Window) {
   await addWork(window)
   const { page } = window
-  type Method = "agents.tasks" | "agents.send" | "agents.side_chat"
+  type Method =
+    "agents.task" | "agents.tasks" | "agents.send" | "agents.side_chat"
   let delay: Method | undefined
   let hideAnswer = false
   const replies: (() => void)[] = []
@@ -765,6 +766,10 @@ async function sendFirst(side: Locator, words: string) {
 /** Open the live Harness form in the first turn and discuss its Question. */
 async function discussColour(window: Window, words = "choose") {
   const { card } = await cardTask(window, words)
+  return openColour(card)
+}
+
+async function openColour(card: Locator) {
   const question = card.getByRole("group", {
     name: "Which colour?",
     exact: true,
@@ -774,6 +779,53 @@ async function discussColour(window: Window, words = "choose") {
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
   return { card, question, side, box }
 }
+
+test("early Enter explains the wait and needs a fresh press after the Question loads", async () => {
+  window = await startWindow()
+  const { replies, hold, release } = await delayReplies(window)
+  const { card } = await cardTask(window, "choose")
+  await expect(
+    card.getByRole("group", { name: "Which colour?", exact: true })
+  ).toBeVisible()
+  hold("agents.task")
+  const { side, box, question } = await openColour(card)
+  const send = side.getByRole("button", { name: "Send", exact: true })
+  const wait = side.getByText("Not sent. Side chat is loading…")
+  const ready = side.getByText(/^Ready\. Press .+ to send\.$/)
+  await box.fill("remember blue")
+  await expect(send).toBeDisabled()
+  await expect(wait).toHaveCount(0)
+  await box.press("Enter")
+  await expect(wait).toBeVisible()
+  await expect(box).toHaveText("remember blue")
+  await box.fill("remember red")
+  await expect(wait).toHaveCount(0)
+
+  // Keep the key down across the first read. Auto-repeat is not a new Send.
+  await window.page.keyboard.down("Enter")
+  await expect(wait).toBeVisible()
+  await expect.poll(() => replies.length).toBeGreaterThan(0)
+  release()
+  await expect(ready).toBeVisible()
+  await expect(send).toBeEnabled()
+  await window.page.keyboard.down("Enter")
+  await expect(box).toHaveText("remember red")
+  await expect(ready).toBeVisible()
+  // An edit clears the hint but does not turn a repeat into permission
+  // to send the new text.
+  await box.fill("remember green")
+  await expect(ready).toHaveCount(0)
+  await window.page.keyboard.down("Enter")
+  await window.page.keyboard.up("Enter")
+  await expect(box).toHaveText("remember green")
+  await sendFirst(side, "what did you read")
+  await expect(box).toHaveText("")
+  await expect(side.getByText(/Which colour.*Like the sea/)).toBeVisible()
+  await expect(question).toBeVisible()
+  const task = threadNamed(window, "choose")!.id
+  const { thread } = call(window, "agents.side_chat", { thread: task })
+  expect(call(window, "agents.task", { thread }).turns).toHaveLength(1)
+})
 
 test("a first-turn Harness form takes the side chat's words and still waits for the Person", async () => {
   window = await startWindow()
