@@ -490,11 +490,10 @@ wake: CommandMethod<WakeAsk, null>,
 /**
  * Waits for another Task, of this Project or, with `project`,
  * another of your Person's on any machine: as its turn ends or it
- * goes, Banda tells you in a turn of yours, once, with its last
- * reply's start if your Person trusted its Project; call again for
- * the next. End your turn; never poll. `goes_on`: its turn goes on
- * now. Or a time (`at`, `after`, `every`). Or a `fact` an App says:
- * told at each, until `off` with it. Nothing asked: your waits.
+ * goes, Banda wakes you once, with its last reply's start if its
+ * Project is trusted. End your turn; never poll. `goes_on`: its
+ * turn goes on now. Or a time. Or a `fact` an App says: told at
+ * each, until `off` with it. Nothing asked: your waits.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**
