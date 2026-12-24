@@ -3028,7 +3028,8 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
     });
 }
 
-/// A fact brings no Task back from the Archive (ADR 0217). A Task closed for
+/// A fact brings no Task back from the Archive (ADR 0217): one quiet line
+/// waits there, that there was more, and one as its wait ends. A Task closed for
 /// everyone keeps ten lines of it, and wakes at the next once it is
 /// reopened, though no turn waits to read them; and the line of its wait's
 /// end.
@@ -3052,9 +3053,16 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     };
     puts("agents.archive", json!({ "thread": task })).await;
     says(2).await;
+    let view = world.until(&task, |v| !agent_reads(v).is_empty()).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
-    let view = world.thread(&task).await;
-    assert!(agent_reads(&view).is_empty() && view.turns.len() == 1);
+    assert!(agent_reads(&view)[0].contains("`follow` has the rest, after place "));
+    let quiet = async |lines: usize, turns: usize| {
+        let view = world.thread(&task).await;
+        assert_eq!((agent_reads(&view).len(), view.turns.len()), (lines, turns));
+        let archived = world.listed(&task).await.archived;
+        assert!(archived.is_some(), "it stays in the Archive");
+    };
+    quiet(1, 1).await;
 
     world.another_wrote(root.path(), &task);
     puts("agents.archive", json!({ "thread": task, "close": true })).await;
@@ -3068,13 +3076,28 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
 
     // Closed as its App changes what it says, it reads so once reopened.
     puts("agents.archive", json!({ "thread": task, "close": true })).await;
-    let next = Basket("[publishes]\n\"wanted@2\" = \"The same, and who.\"\n");
-    registry.add(next, Basket::app("2")).await.unwrap();
-    let installed = world.call_in(None, world.person(), "apps.say", json!({}));
-    installed.await.unwrap();
+    let changes = async |publishes: &'static str, version: &str| {
+        let app = Basket::app(version);
+        registry.add(Basket(publishes), app).await.unwrap();
+        let installed = world.call_in(None, world.person(), "apps.say", json!({}));
+        installed.await.unwrap();
+    };
+    changes("[publishes]\n\"wanted@2\" = \"The same, and who.\"\n", "2").await;
     let view = world.until(&task, |v| agent_reads(v).len() == 12).await;
     assert!(agent_reads(&view)[11].starts_with("basket.wanted@1 is published here no more"));
     assert_eq!(view.turns.len(), 2, "a closed Task runs nothing");
+
+    // Archived as it changes again, it keeps the line and stays there.
+    puts("agents.unarchive", json!({ "thread": task })).await;
+    let asked = json!({ "fact": "basket.wanted", "to": "buy it" });
+    (world.call(agent_of(&view), "agents.wait", asked).await).unwrap();
+    puts("agents.archive", json!({ "thread": task })).await;
+    changes("[publishes]\n\"wanted@3\" = \"The same again.\"\n", "3").await;
+    let view = world.until(&task, |v| agent_reads(v).len() == 13).await;
+    let read = &agent_reads(&view)[12];
+    assert!(read.starts_with("basket.wanted@2 is published here no more"));
+    assert!(read.ends_with(" You meant to: buy it."), "{read}");
+    quiet(13, 2).await;
 }
 
 /// A wait's words come back in the news of its end, in its Task alone
