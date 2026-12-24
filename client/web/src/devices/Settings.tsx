@@ -39,10 +39,16 @@ import type { SectionProps } from "@banda/ui/settings"
 import { clock } from "@banda/core/react"
 import { MonitorUpIcon, PlusIcon } from "lucide-react"
 import { youMay } from "../settings/roles"
-import { hearAsking, named, type Reached } from "./asking"
+import { hearAsking, type Reached } from "./asking"
 import { InviteDialog } from "./InviteDialog"
 import { Recovery } from "./Recovery"
-import { devicesOf, pairedWords, remove, removeOwn } from "./paired"
+import {
+  devicesOf,
+  missedWords,
+  pairedWords,
+  remove,
+  removeOwn,
+} from "./paired"
 import { type Stand, turnOff, turnOn, useStand } from "./push"
 import { KIND_ICONS, useReached } from "./reached"
 import { type Reach, reachOf, useBesides, Where } from "./Where"
@@ -435,10 +441,10 @@ function RemoveDevice({
       }
       const also = reachOf(where, others, said)
       const { missed } = await remove(at.engine, device, also)
-      if (missed.length > 0)
-        toast(`${device.name} still reaches ${named(missed)}`, {
-          description: "Remove it there once this window reaches it.",
-        })
+      if (missed.length > 0) {
+        const { title, description } = missedWords(device.name, missed)
+        toast(title, { description })
+      }
       onClose(true)
     }, "Remove")
   return (
