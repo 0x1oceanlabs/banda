@@ -1343,11 +1343,16 @@ impl Devices for Paired {
         Paired::unpaired(self, device);
     }
 
-    fn members(&self, members: &BTreeSet<PersonId>, roots: &BTreeMap<PersonId, Option<String>>) {
+    fn members(
+        &self,
+        members: &BTreeMap<PersonId, PersonId>,
+        roots: &BTreeMap<PersonId, Option<String>>,
+    ) {
         *self.0.persons.lock().unwrap() = Persons {
             members: members.clone(),
             roots: roots.clone(),
         };
+        let members = &members.keys().copied().collect();
         if let Err(refusal) = self.members_now(members) {
             tracing::warn!(
                 ?refusal,

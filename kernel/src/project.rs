@@ -449,6 +449,8 @@ impl Project {
             peers,
             back_from,
         } = engine;
+        // The machine's scope alone reaches every Project.
+        let of_machine = projects.is_some();
         let folder = manifest.folder.clone();
         if !folder.is_dir() {
             return Err(Refusal::not_found(format!(
@@ -473,9 +475,7 @@ impl Project {
         }
         // The window stands on the machine's modules, so its scope opens
         // with all of them or not at all, before any of them is told.
-        if projects.is_some()
-            && let Some(off) = store.off().first()
-        {
+        if of_machine && let Some(off) = store.off().first() {
             let words = format!("{} did not start. {}", off.module, off.words());
             return Err(Refusal::conflict(words).into());
         }
@@ -513,6 +513,11 @@ impl Project {
         // What the last boot left is the engine's to pick up, whoever's
         // call opened the Project (ADR 0190).
         let picked_up = async {
+            // Before any module of the machine opens: one may ask who a
+            // Person is (#5272).
+            if of_machine {
+                project.members.read_from(&project).await?;
+            }
             let recovering = Instant::now();
             outbox::recover(&project).await?;
             times.recovered = recovering.elapsed();

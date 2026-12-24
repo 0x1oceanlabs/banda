@@ -955,7 +955,11 @@ mod tests {
         // Taken out, her phrase goes, here and on disk; what was sealed to
         // it opens by its words still.
         let unkept = again.member_phrase(bo, false).unwrap();
-        Devices::members(&again, &BTreeSet::from([owner, cy]), &BTreeMap::new());
+        Devices::members(
+            &again,
+            &BTreeMap::from([(owner, owner), (cy, cy)]),
+            &BTreeMap::new(),
+        );
         assert_eq!(
             again.member_keeps(bo, unkept.recipient).unwrap_err().code,
             Code::Conflict

@@ -31,6 +31,7 @@ pub struct KernelBuilder {
     passes: Option<PathBuf>,
     pass_term: std::time::Duration,
     named: Option<watch::Receiver<Named>>,
+    also_named: Vec<PersonId>,
     power: Option<PowerStreams>,
     apps: Vec<App>,
     registry: Option<Registry>,
@@ -134,6 +135,15 @@ impl KernelBuilder {
         self
     }
 
+    /// The owner's other names as this start finds them, the network's own
+    /// first ([`Devices::whose_network`](crate::devices::Devices::whose_network)):
+    /// so each module that opens knows the owner by them, before the door
+    /// starts and takes each change (#5272).
+    pub fn also_named(mut self, names: Vec<PersonId>) -> Self {
+        self.also_named = names;
+        self
+    }
+
     /// What opens each `machine.power` stream a client hears: this host's
     /// battery and why it is held awake, now and then as they change (ADR
     /// 0097). The module that reads them reads only while one is heard.
@@ -225,6 +235,7 @@ impl KernelBuilder {
         let ids: Arc<[Option<crate::ProjectId>]> = found.iter().map(named).collect();
         peers.tried(&ids, 0);
         let members = Arc::new(access::Members::of(self.owner).named_by(self.named.clone()));
+        members.also_named(self.also_named);
         let window = Arc::new(Window::of(members.clone()));
         let machine = if of_machine.is_empty() {
             None
@@ -298,11 +309,6 @@ impl KernelBuilder {
         });
         if let Some(registry) = &self.registry {
             registry.bind(&kernel);
-        }
-        // Who the members are, before any call is answered: after the
-        // registry is bound, so the machine's modules start as before.
-        if let Some(machine) = &kernel.machine {
-            kernel.members.read_from(machine).await?;
         }
         // The Projects here when the fence came: their trust is said once,
         // for the store, and never for one found later.
@@ -395,6 +401,7 @@ impl Kernel {
             passes: None,
             pass_term: passes::TERM,
             named: None,
+            also_named: Vec::new(),
             power: None,
             apps: Vec::new(),
             registry: None,

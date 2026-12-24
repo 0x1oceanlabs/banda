@@ -319,17 +319,20 @@ The kernel holds only what every module needs, and it names no module.
   A machine that joined the Person's network keeps the PersonId it
   minted, its owner, and `Members` keeps decision 8's table of names:
   the network's Person, and the ID they go by on each machine of it, as
-  the log this machine keeps itself says them (`Devices::whose_network`,
-  taken as the door starts and as they change), are other names of the
-  owner. So the Agents of a Project another of their machines began stand
-  as theirs once it is moved here (#5215), and a module asks of a Person
-  its rows name with `ModuleProject::known`, which says whether they
-  are the owner, and whether they are a member now. `Members::named` is the
+  the log this machine keeps itself says them
+  (`Devices::whose_network`), are other names of the owner. The engine
+  hands over those it starts with (`KernelBuilder::also_named`), so a
+  module that opens knows them (#5272), and the door takes each change.
+  So the Agents of a Project another of their machines began stand as
+  theirs once it is moved here (#5215), and a module asks of a Person
+  its rows name with `ModuleProject::known`, which says whether they are
+  the owner, and whether they are a member now. `Members::named` is the
   one place that says whom a name names, and `role_of` and a module's
   `Call::person` read a Person through it; the door tells the devices'
-  port every name of a member (`Devices::members`). A member's own ID is
-  always theirs, a former member's too but the network's own, only the
-  owner has other names, and nothing on disk is rewritten (decision 19).
+  port every name of a member and whom it names (`Devices::members`). A
+  member's own ID is always theirs, a former member's too but the
+  network's own, only the owner has other names, and nothing on disk is
+  rewritten (decision 19).
   What is a Person's own, as their Quiet (ADR 0181, decision 5), a
   module asks of `Call::own(right)` (`Members::own_to`): a Person's, by that
   name; an Agent's Person's, the Person it stands as as `allows` reads

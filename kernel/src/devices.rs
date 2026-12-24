@@ -86,7 +86,7 @@ use futures::future::BoxFuture;
 use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::sync::{oneshot, watch};
@@ -215,14 +215,19 @@ pub trait Devices: Send + Sync + 'static {
     /// invitation it came by may bring none in now. What the port
     /// kept for it goes, and the invitation it used waits again.
     fn unpaired(&self, _device: DeviceId) {}
-    /// This machine's members now, by every name that names one, as the
-    /// door starts and each time they change: the devices the port keeps
-    /// as anyone else's are removed, and the invitations they made let in
-    /// no one. With them every ID this machine knows a Person by, a
-    /// member's now or before, and the root of the network that brought
-    /// them, none where none did: a network a device brings that names one
-    /// by another root is refused (#2771).
-    fn members(&self, _members: &BTreeSet<PersonId>, _roots: &BTreeMap<PersonId, Option<String>>) {}
+    /// This machine's members now: every name that names one, with the member
+    /// it names, as the door starts and each time they change. The devices
+    /// the port keeps as anyone else's are removed, and the invitations they
+    /// made let in no one. With them every ID this machine knows a Person by,
+    /// a member's now or before, and the root of the network that brought
+    /// them, none where none did: a network a device brings that names one by
+    /// another root is refused (#2771).
+    fn members(
+        &self,
+        _members: &BTreeMap<PersonId, PersonId>,
+        _roots: &BTreeMap<PersonId, Option<String>>,
+    ) {
+    }
     /// Every ID the Person of the network this machine is in goes by on
     /// a machine of it, the network's own first, as the log it keeps
     /// itself says them, now and as they change (ADR 0179, decisions 8 and
@@ -579,8 +584,8 @@ pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<Stri
         engine: engine.into(),
         unproved: Arc::default(),
     });
-    // The owner's other names hold before anything is served; the task
-    // takes each change after.
+    // What the owner's other names became since the kernel was built holds
+    // before anything is served; the task takes each change after.
     let mut network = door.devices.whose_network();
     (door.kernel.members).also_named(network.borrow_and_update().clone());
     let mut changes = door.kernel.members.changes();

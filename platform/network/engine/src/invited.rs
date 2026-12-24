@@ -985,6 +985,17 @@ mod tests {
         assert!(named(None, Some("Lena")).is_err());
     }
 
+    /// Tells `paired` who the members are, as the door does: its owner, and
+    /// `others`, each name with the member it names.
+    fn told_members(
+        paired: &Paired,
+        others: impl IntoIterator<Item = (PersonId, PersonId)>,
+        roots: &BTreeMap<PersonId, Option<String>>,
+    ) {
+        let members = std::iter::once((paired.0.owner, paired.0.owner)).chain(others);
+        banda_kernel::devices::Devices::members(paired, &members.collect(), roots);
+    }
+
     /// A network of `person`'s own, begun by a machine of theirs, with the
     /// device of `byte`'s key in it, as that machine vouches for it at the
     /// door of `door` on the connection `asking` names; and its root.
@@ -1035,9 +1046,8 @@ mod tests {
         let ann = PersonId::new();
         // The machine knows Ann's ID by `root`, as a member's or not.
         let knows = |member: bool, root: Option<String>| {
-            let members = [owner].into_iter().chain(member.then_some(ann)).collect();
             let roots = BTreeMap::from([(ann, root)]);
-            banda_kernel::devices::Devices::members(&paired, &members, &roots);
+            told_members(&paired, member.then_some((ann, ann)), &roots);
         };
 
         // Her own network: she is its Person, by its root.
@@ -1135,9 +1145,8 @@ mod tests {
             asked.answer.await.unwrap()
         };
         let knows = |member: bool| {
-            let members = [owner].into_iter().chain(member.then_some(ann)).collect();
             let roots = [(ann, Some("her first".to_owned())), (owner, None)].into();
-            banda_kernel::devices::Devices::members(&paired, &members, &roots);
+            told_members(&paired, member.then_some((ann, ann)), &roots);
         };
         let refused = |came: Result<Came, Refusal>| {
             assert_eq!(came.unwrap_err().message, network::NETWORK_UNREAD)
@@ -1172,6 +1181,18 @@ mod tests {
         refused(comes(3, &elsewhere, &owners).await);
         assert_eq!(claimed(), [(id.clone(), ann), (another.clone(), ann)]);
         assert!(lets_in(owner).is_err(), "another than waits");
+
+        // Nor is a name the kernel says is the owner's.
+        let phone = PersonId::new();
+        let roots = [
+            (ann, Some("her first".to_owned())),
+            (owner, None),
+            (phone, None),
+        ];
+        told_members(&paired, [(phone, owner)], &roots.into());
+        let (theirs, _) = her_network(phone, 6, &paired);
+        refused(comes(6, &elsewhere, &theirs).await);
+        assert_eq!(claimed().len(), 2, "both wait as before");
 
         knows(true);
         let taken = lets_in(ann).unwrap_err();
@@ -1227,6 +1248,31 @@ mod tests {
         );
     }
 
+    /// #5272: a member whose ID the owner goes by on another machine is
+    /// that member here, as the kernel says, so their Banda set up anew
+    /// waits for an admin as any member's does.
+    #[tokio::test]
+    async fn a_member_with_an_id_of_the_owners_elsewhere_waits_for_an_admin() {
+        use crate::tests::{asking, holding};
+        let state = tempfile::tempdir().unwrap();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let paired = Paired::open(state.path(), owner).unwrap();
+        tell_changed(&paired.0.owners, vec![owner, ann]);
+        let roots = [(ann, Some("her first".to_owned())), (owner, None)].into();
+        told_members(&paired, [(ann, ann)], &roots);
+        let role = Some(Role::Member);
+        let (id, secret, _) = (paired.invite(None, owner, role, Some("Ann".into()))).unwrap();
+        let (hers, _) = her_network(ann, 1, &paired);
+        let asked = paired.ask(holding(asking(1, "Laptop", "AAAA-0001"), &secret));
+        let asked = asked.unwrap();
+        asked.network.unwrap().send(Some(hers)).unwrap();
+        let refused = asked.answer.await.unwrap().unwrap_err();
+        assert_eq!(refused.message, network::NETWORK_UNREAD);
+        let claimed = paired.claimed().into_iter();
+        let claimed: Vec<_> = claimed.map(|one| (one.invitation, one.person)).collect();
+        assert_eq!(claimed, [(id, ann)]);
+    }
+
     /// While a network waits for an admin, what other devices bring counts,
     /// another of that network's too: the third spends the invitation, and
     /// what the waiting one asks again does not.
@@ -1237,9 +1283,8 @@ mod tests {
         let state = tempfile::tempdir().unwrap();
         let (owner, ann) = (PersonId::new(), PersonId::new());
         let paired = Paired::open(state.path(), owner).unwrap();
-        let members = [owner].into();
         let roots = [(ann, Some("her first".to_owned())), (owner, None)].into();
-        banda_kernel::devices::Devices::members(&paired, &members, &roots);
+        told_members(&paired, None, &roots);
         let role = Some(Role::Member);
         let (id, secret, _) = (paired.invite(None, owner, role, Some("Ann".into()))).unwrap();
         let (hers, laptop) = her_machine(ann, 1);
@@ -1266,8 +1311,7 @@ mod tests {
         // that device that waits now, and asks as often as it likes.
         paired.let_in(LetIn { id, person: ann }).unwrap();
         let knows = |member: bool| {
-            let members = [owner].into_iter().chain(member.then_some(ann)).collect();
-            banda_kernel::devices::Devices::members(&paired, &members, &roots);
+            told_members(&paired, member.then_some((ann, ann)), &roots);
         };
         knows(true);
         for _ in 0..3 {

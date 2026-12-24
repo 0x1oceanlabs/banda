@@ -544,15 +544,17 @@ impl Members {
             .clone()
     }
 
-    /// Every name that names a member: their own IDs, and the names the
-    /// table points to them by.
-    pub(crate) fn every_name(&self) -> std::collections::BTreeSet<PersonId> {
+    /// Every name that names a member, their own IDs and the names the
+    /// table points to them by, each with the member it names.
+    pub(crate) fn every_name(&self) -> BTreeMap<PersonId, PersonId> {
         let mut names: std::collections::BTreeSet<_> = self.read().keys().copied().collect();
         if names.contains(&self.owner) {
             let others = self.owners_names().into_iter();
             names.extend(others.filter(|name| self.is_owner(*name)));
         }
-        names
+        (names.into_iter())
+            .map(|name| (name, self.named(name)))
+            .collect()
     }
 
     /// Every ID this machine knows a Person by, a member now or before,
@@ -571,7 +573,8 @@ impl Members {
     /// the ID they go by on each machine of it, as the log it keeps itself
     /// says them, as the owner's (ADR 0179, decisions 8 and 19); none, for
     /// a machine in no network, leaves the owner theirs alone. Only the
-    /// door's port says them: no name a caller gives becomes one.
+    /// engine as it starts and the door's port after say them, by that log:
+    /// no name a caller gives becomes one.
     pub(crate) fn also_named(&self, names: Vec<PersonId>) {
         *(self.names.write()).unwrap_or_else(|poisoned| poisoned.into_inner()) = names;
         // Who hears the members hears their names anew.
@@ -1348,14 +1351,17 @@ mod tests {
         // It names no member of its own, and names the owner.
         assert_eq!(members.every().len(), 2);
         assert_eq!(members.named(network), owner);
-        assert_eq!(members.every_name(), [owner, network, ann].into());
+        assert_eq!(
+            members.every_name(),
+            [(owner, owner), (network, owner), (ann, ann)].into()
+        );
 
         // A network whose Person is a member here names that member
         // alone: no member stands as the owner by it.
         members.also_named(vec![ann]);
         assert_eq!(members.named(ann), ann);
         assert!(may(Participant::Person(ann), Right::Write).is_err());
-        assert_eq!(members.every_name(), [owner, ann].into());
+        assert_eq!(members.every_name(), [(owner, owner), (ann, ann)].into());
         // And out of a network, the owner is theirs alone again.
         members.also_named(Vec::new());
         assert!(may(Participant::Person(network), Right::Read).is_err());
@@ -1393,7 +1399,7 @@ mod tests {
             assert_eq!(members.named(one), one);
             assert!(!members.is_owner(one));
         }
-        let names = [owner, network, there, ann];
+        let names = [(owner, owner), (network, owner), (there, owner), (ann, ann)];
         assert_eq!(members.every_name(), names.into());
         assert_eq!(members.owner_as_named(), network);
         // The network's own is the owner's, whoever had it before.

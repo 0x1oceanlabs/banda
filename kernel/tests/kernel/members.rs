@@ -1038,3 +1038,96 @@ async fn a_kernel_calls_future_fits_the_stack_of_windows() {
     let size = std::mem::size_of_val(&call);
     assert!(size <= 6_000, "a call's future holds {size} bytes");
 }
+
+/// What [`ModuleProject::known`] says of a Person.
+type Known = Option<(bool, bool)>;
+
+/// Asks who each of `of` is as its scope opens: a Project, or the machine.
+#[derive(Clone)]
+struct Knows {
+    scope: Scope,
+    of: Vec<PersonId>,
+    said: Arc<Mutex<Vec<Known>>>,
+}
+
+#[async_trait::async_trait]
+impl Module for Knows {
+    fn name(&self) -> &'static str {
+        match self.scope {
+            Scope::Machine => "greets",
+            Scope::Project => "knows",
+        }
+    }
+
+    fn scope(&self) -> Scope {
+        self.scope
+    }
+
+    fn migrations(&self) -> &'static [&'static str] {
+        &[]
+    }
+
+    fn right(&self, _: &str) -> Option<Right> {
+        None
+    }
+
+    fn kind(&self, _: &str) -> Option<Kind> {
+        None
+    }
+
+    async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        let said = self.of.iter().map(|person| project.known(*person));
+        *self.said.lock().unwrap() = said.collect();
+        Ok(())
+    }
+
+    async fn call(&self, _: Call, method: &str, _: Value) -> Result<Value, Refusal> {
+        unreachable!("{method}")
+    }
+}
+
+/// The names the engine hands over as it starts are the owner's as each
+/// module opens, the machine's too, with no door yet (#5272): the network's
+/// own, whoever had it here before, and theirs on another machine; not one
+/// a member had.
+#[tokio::test]
+async fn a_module_that_opens_knows_the_owner_by_the_names_the_engine_starts_with() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, network, there, left) = (
+        PersonId::new(),
+        PersonId::new(),
+        PersonId::new(),
+        PersonId::new(),
+    );
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let knows = |scope| Knows {
+        scope,
+        of: vec![owner, network, there, left],
+        said: Default::default(),
+    };
+    let each = [knows(Scope::Machine), knows(Scope::Project)];
+    let open = |names: Vec<PersonId>| {
+        Kernel::builder(root.path(), &data, owner)
+            .module(each[0].clone())
+            .module(each[1].clone())
+            .machine(&machine)
+            .also_named(names)
+            .open()
+    };
+    let kernel = open(Vec::new()).await.unwrap();
+    create(&kernel, owner, "Work").await;
+    let_go(kernel, &data, &[&machine]).await;
+    for person in [network, left] {
+        write_role(&machine, owner, person, json!("member"));
+        write_role(&machine, owner, person, json!(null));
+    }
+    let said = || [0, 1].map(|at| std::mem::take(&mut *each[at].said.lock().unwrap()));
+    let (owners, none_now) = (Some((true, true)), Some((false, false)));
+    let kernel = open(Vec::new()).await.unwrap();
+    let alone = [owners, none_now, None, none_now].to_vec();
+    assert_eq!(said(), [alone.clone(), alone]);
+    let_go(kernel, &data, &[&machine]).await;
+    let _kernel = open(vec![network, there, left]).await.unwrap();
+    let named = [owners, owners, owners, none_now].to_vec();
+    assert_eq!(said(), [named.clone(), named]);
+}
