@@ -1551,6 +1551,23 @@ async fn an_agent_gives_a_page_files_of_its_folder_alone() {
     gone(&given).await;
 }
 
+/// A Person's input the engine gives up on is cancelled in the driver, so
+/// a page that was busy gets no file of it later (#5454).
+#[tokio::test]
+async fn a_person_s_input_given_up_on_is_cancelled_in_the_driver() {
+    let machine = Machine::new().await;
+    let tab = machine.opened_by(AgentId::new()).await;
+    let mut watch = machine.watch(tab).await.unwrap();
+    told(&mut watch).await.unwrap();
+    let files = json!([{ "kind": "files", "chooser": "hang" }]);
+    let acts = json!({ "tab": tab, "watch": machine.watch_id(), "inputs": files });
+    tokio::select! {
+        _ = machine.person("browser.input", acts) => panic!("it answers never"),
+        () = async { _ = machine.asked_times("input", 1).await } => {}
+    }
+    assert_eq!(machine.cancelled("input").await["tab"], tab);
+}
+
 /// A piece of a file of the Person's device, as the window gives it.
 fn piece(tab: u64, job: &str, name: &str, at: usize, bytes: &[u8]) -> Value {
     use base64::Engine as _;

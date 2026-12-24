@@ -320,7 +320,9 @@ PR.
     `screenshot`, `act` or `wait_for` ends there in the tab's turn: the
     Person's own calls wait for none, a load stops, and an act not done
     yet clicks or types nothing (#2023). A Person's call runs on, as in
-    their own browser. A watch's `state` says `stopped` and
+    their own browser, but for a file or an answer to a dialog or a file
+    chooser in their `browser.input`: given up on, it goes to the page no
+    more (#5454). A watch's `state` says `stopped` and
     `handed`, and the `question` to answer for a site. One who only looks, a viewer, watches an
     Agent's tab live and never one handed to a Person: `tabs` and
     `following` leave it out for them, their watch of it ends as it is

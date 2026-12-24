@@ -112,7 +112,7 @@ export function held(
   answer(id: string, accept: boolean, text?: string): Promise<void>
   /** Answers the file chooser `id` with `files`, paths of this machine,
    * or cancels it with none. */
-  choose(id: string, files: readonly string[]): Promise<void>
+  choose(id: string, files: readonly string[], cut?: AbortSignal): Promise<void>
   /** Gives `files`, paths of this machine, to the file chooser the page
    * opens once `press` says its press is `sent`, for an Agent (#4998): no
    * Person sees that one. One that opens before, or of a Person's act
@@ -351,7 +351,7 @@ export function held(
     // What it refuses before the field holds the files, it says as
     // `conflict`, `invalid` or `not_found`, and the engine takes back
     // those given the tab then (#4214); after, `may_have_run`.
-    choose: async (id, files) => {
+    choose: async (id, files, cut) => {
       const conflict = (message: string) =>
         new Refusal({ code: "conflict", message })
       const open = () => {
@@ -380,6 +380,7 @@ export function held(
       })
       if ("dialog" in asked)
         throw conflict("The page waits for its dialog: answer that first.")
+      cut?.throwIfAborted()
       // Answered once: the chooser goes as the answer does.
       const was = open()
       unchoose()

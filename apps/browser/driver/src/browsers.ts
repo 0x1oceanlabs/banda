@@ -1075,9 +1075,9 @@ export function browsers(options: Options, log = console.error): Calls {
    * page runs on for the acts after it (#3502). One answered already,
    * by an Agent or on another device, is refused in their words. Or
    * they answer its file chooser with files of this machine (#3559). */
-  const answered = async (tab: Tab, answer: Answer) => {
+  const answered = async (tab: Tab, answer: Answer, cut?: AbortSignal) => {
     if (answer.kind === "files")
-      return tab.dialogs.choose(answer.chooser, answer.files ?? [])
+      return tab.dialogs.choose(answer.chooser, answer.files ?? [], cut)
     const { dialog, accept, text } = answer
     return tab.dialogs.answer(dialog, accept, text).catch((error: unknown) => {
       throw error instanceof Refusal && error.code === "conflict"
@@ -1125,14 +1125,24 @@ export function browsers(options: Options, log = console.error): Calls {
    * in order. The page is laid out for that watch first, when it is for
    * another: for the one who acted last. A dialog the page opens stops
    * it, and the acts left with it; one that answers it is done as the
-   * Agent's answer is. */
-  const put = async (tab: Tab, watch: number, inputs: Input[]) => {
+   * Agent's answer is. Once the engine gave the call up (`cut`), the page
+   * gets no answer and no file of it, nor what came after that in the same
+   * call: the Person heard it failed, and may have chosen anew. Their
+   * presses and keys go on, as in their own browser: a page left without a
+   * release would hold on to its press (#5454). */
+  const put = async (
+    tab: Tab,
+    watch: number,
+    inputs: Input[],
+    cut?: AbortSignal
+  ) => {
     // An answer to what the page waits for first: it is no act in the
     // page, which is not laid out anew for it.
     while (inputs[0] && answers(inputs[0])) {
       const [answer, ...rest] = inputs
       const theirs = byPerson(tab)
-      await answered(tab, answer)
+      cut?.throwIfAborted()
+      await answered(tab, answer, cut)
       noted(tab, theirs)
       inputs = rest
     }
@@ -1158,7 +1168,7 @@ export function browsers(options: Options, log = console.error): Calls {
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       if (activates(input)) acting(tab, watch)
       const done = await unlessDialog(tab.dialogs, () =>
-        dispatch(session, input)
+        dispatch(session, input, cut)
       )
       // A busy page hears it late.
       if (activates(input)) noted(tab, true)
@@ -1368,7 +1378,7 @@ export function browsers(options: Options, log = console.error): Calls {
           throw new Refusal({
             message: `The watch ${watch} is none of tab ${tab.id}'s.`,
           })
-        return inHand(tab, () => put(tab, watch, inputs))
+        return inHand(tab, () => put(tab, watch, inputs, cut))
       }
       case "watched": {
         // A watch that ended has no frame to ack.

@@ -33,6 +33,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, test } from "vitest"
 import { browsers, type Calls, type Kept, type Options } from "./browsers"
 import type { Fields } from "./decode"
 import { UNPASTED } from "./input"
+import { Refusal } from "./refusal"
 import type { Watching } from "./watch"
 import { serve } from "./lines"
 
@@ -2655,6 +2656,78 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await answer()
     await says("Cancelled")
     expect(await tree(calls, tab)).not.toContain("Files more.txt")
+  }, 60_000)
+
+  test("a file or an answer given up on while the page was busy goes to it no more, and a press does (#5454)", async () => {
+    fresh()
+    const calls = driver()
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/uploads")
+    const plan = join(folder, "plan.txt")
+    writeFileSync(plan, "a plan")
+    const { tree: read } = await snapshot(calls, tab)
+    const says = (text: string) =>
+      until(async () => (await tree(calls, tab)).includes(text))
+    const press = (named: string) =>
+      act(calls, tab, { action: "click", ref: refOf(read, named) })
+    const chooser = () => seen.state(1)?.chooser
+    // What the engine does once it gave a call up, as one that is late.
+    const gaveUp = (...inputs: Input[]) => {
+      const cut = new AbortController()
+      const params = { tab, watch: 1, inputs }
+      const answer = calls.call("input", params, cut.signal).catch(String)
+      cut.abort(new Refusal({ message: "Given up." }))
+      return answer
+    }
+    await seen.watch(tab, 1)
+    await put(calls, tab, 1, ...click(20, 10))
+    await until(() => !!chooser())
+    const { id } = chooser()!
+    // The page is busy with their press as they give the file.
+    await press('button "Stuck"')
+    await sleep(500)
+    const pressed = put(calls, tab, 1, ...click(400, 700))
+    const given = gaveUp({ kind: "files", chooser: id, files: [plan] })
+    const dropped = gaveUp({ kind: "drop", x: 20, y: 10, files: [plan] })
+    // "Late", which opens a chooser: another than the one they answer.
+    const opens = gaveUp(...click(150, 320))
+    expect(await given).toContain("Given up.")
+    expect(await dropped).toContain("Given up.")
+    await pressed
+    expect(await opens).toBeNull()
+    await says("Cancels 1")
+    expect(await tree(calls, tab)).not.toContain("Files")
+    // The chooser waits on, for what they choose now.
+    expect(chooser()?.id).toBe(id)
+    await put(calls, tab, 1, { kind: "files", chooser: id, files: [] })
+    await says("Cancels 2")
+
+    // So with files on their way to the page as it got busy.
+    await press('button "Stuck"')
+    await sleep(500)
+    const late = new AbortController()
+    const params = {
+      tab,
+      watch: 1,
+      inputs: [{ kind: "drop", x: 20, y: 10, files: [plan] }],
+    }
+    const drops = calls.call("input", params, late.signal).catch(String)
+    await sleep(500)
+    late.abort(new Refusal({ message: "Given up." }))
+    expect(await drops).toContain("Given up.")
+    expect(await tree(calls, tab)).not.toContain("Files")
+    await put(calls, tab, 1, { kind: "drop", x: 20, y: 10, files: [plan] })
+    await says("Files plan.txt a plan")
+
+    // So with a dialog: what they answer after is what is done.
+    await press('button "Tell"')
+    await until(() => !!seen.state(1)?.dialog)
+    const { dialog } = seen.state(1)!
+    const answer: Input = { kind: "dialog", dialog: dialog!.id, accept: true }
+    expect(await gaveUp(answer)).toContain("Given up.")
+    expect(seen.state(1)?.dialog).toEqual(dialog)
+    await put(calls, tab, 1, answer)
+    await until(() => !seen.state(1)?.dialog)
   }, 60_000)
 
   test("the machine's files the Person drops on a page reach it there, as a drop of its own system's (#3610)", async () => {

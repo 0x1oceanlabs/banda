@@ -270,8 +270,13 @@ export const answers = (input: Input): input is Answer =>
 /** What the Person does in the page itself. */
 export type InPage = Exclude<Input, Answer>
 
-/** Does `input` in the page of `session`. */
-export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
+/** Does `input` in the page of `session`. Once `cut`, it gives the page no
+ * file it has not yet (#5454). */
+export function dispatch(
+  session: CDPSession,
+  input: InPage,
+  cut?: AbortSignal
+): Promise<unknown> {
   switch (input.kind) {
     case "pointer":
       return session.send("Input.dispatchMouseEvent", {
@@ -321,9 +326,9 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
         selectionEnd: input.end,
       })
     case "drop":
-      return dropped(session, input)
+      return dropped(session, input, cut)
     case "paste":
-      return pasted(session, input.files ?? [])
+      return pasted(session, input.files ?? [], cut)
     case "touch":
       return session.send("Input.dispatchTouchEvent", {
         type: TOUCH[input.what],
@@ -337,7 +342,8 @@ export function dispatch(session: CDPSession, input: InPage): Promise<unknown> {
  * Person's (#3610). */
 async function dropped(
   session: CDPSession,
-  { x, y, files = [] }: Extract<Input, { kind: "drop" }>
+  { x, y, files = [] }: Extract<Input, { kind: "drop" }>,
+  cut?: AbortSignal
 ): Promise<void> {
   await onMachine(files)
   // As a system's drag of files offers them: to copy, link or move.
@@ -347,6 +353,7 @@ async function dropped(
   try {
     await drag("dragEnter")
     await drag("dragOver")
+    cut?.throwIfAborted()
     await drag("drop")
   } catch (error) {
     // No drag is left open in the page: it ends as one called off.
@@ -366,7 +373,11 @@ export const UNPASTED =
  * the page took them if it read them or called off the paste's own work.
  * A focus in another site's frame is that frame's: the paste goes to the
  * frame's element in this page. */
-async function pasted(session: CDPSession, files: string[]): Promise<void> {
+async function pasted(
+  session: CDPSession,
+  files: string[],
+  cut?: AbortSignal
+): Promise<void> {
   await onMachine(files)
   const { result } = await session.send("Runtime.evaluate", {
     expression: `(() => {
@@ -381,6 +392,7 @@ async function pasted(session: CDPSession, files: string[]): Promise<void> {
   const objectId = result.objectId!
   try {
     await session.send("DOM.setFileInputFiles", { files, objectId })
+    cut?.throwIfAborted()
     const { result: taken } = await session.send("Runtime.callFunctionOn", {
       objectId,
       returnByValue: true,
