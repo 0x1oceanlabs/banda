@@ -292,7 +292,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
             &meant,
             Some((label.as_str(), Vec::new())),
         )?;
-        store::move_place(tx.sql(), thread, (&name, &wait.subject), event.seq)?;
+        store::move_place(tx.sql(), thread, (&name, subject), event.seq)?;
     }
     Ok(())
 }
