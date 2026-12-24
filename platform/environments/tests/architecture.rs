@@ -25,8 +25,9 @@ use std::path::{Path, PathBuf};
 /// command it is given, and ACP's agent that starts its own. Counted where
 /// a program starts, not where its command is made: a command one place
 /// makes, as git's bookkeeping (`banda_git_cli::bookkeeping`), starts in
-/// each file that runs it.
-const STARTS: [&str; 7] = [
+/// each file that runs it. A program on a terminal starts on `pts`, the
+/// end of the terminal that is its own.
+const STARTS: [&str; 9] = [
     ".spawn()",
     ".output()",
     ".status()",
@@ -34,6 +35,8 @@ const STARTS: [&str; 7] = [
     "CommandExt::exec(",
     "Started::spawn(",
     "AcpAgent",
+    "pty_process::open",
+    ".spawn(pts)",
 ];
 
 /// What else has a `status()`, which starts nothing: an HTTP answer's, and
@@ -301,18 +304,24 @@ fn whole(code: &str, at: usize) -> bool {
     !before.is_some_and(|c| c.is_alphanumeric() || c == '_')
 }
 
-/// Each place `code` starts a process: one of [`STARTS`]. A method's call
-/// follows whatever it is called on; a path or a type is a name of its own.
-fn starts(code: &str) -> Vec<&'static str> {
+/// Each place `code` starts a process, and where: one of [`STARTS`]. A
+/// method's call follows whatever it is called on; a path or a type is a
+/// name of its own.
+fn places(code: &str) -> Vec<(usize, &'static str)> {
     let mut found = Vec::new();
     for start in STARTS {
         let places = (code.match_indices(start)).filter(|(at, _)| {
             let called = start.starts_with('.');
             (called || whole(code, *at)) && !(start == ".status()" && status_of(code, *at))
         });
-        found.extend(places.map(|_| start));
+        found.extend(places.map(|(at, _)| (at, start)));
     }
     found
+}
+
+/// What starts a process in `code`, each as [`places`] finds it.
+fn starts(code: &str) -> Vec<&'static str> {
+    (places(code).into_iter()).map(|(_, start)| start).collect()
 }
 
 /// Whether the `.status()` at `at` in `code` reads one of [`STATUS_OF`].
@@ -320,6 +329,37 @@ fn status_of(code: &str, at: usize) -> bool {
     STATUS_OF
         .iter()
         .any(|name| (code[..at].strip_suffix(name)).is_some_and(|before| whole(code, before.len())))
+}
+
+/// Whether what is at `place` in `code` is in the parentheses of a call of
+/// `starting`, however deep.
+fn at_the_door(code: &str, place: usize) -> bool {
+    let mut closed = 0_usize;
+    for (at, c) in code[..place].char_indices().rev() {
+        match c {
+            ')' => closed += 1,
+            '(' if closed > 0 => closed -= 1,
+            '(' if (code[..at].strip_suffix("starting"))
+                .is_some_and(|before| whole(code, before.len())) =>
+            {
+                return true;
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+/// Each start in `code`, a source's code with its strings blanked, on the
+/// wrong side of the one door, `banda_system::host::starting`: outside it,
+/// or a `Started::spawn(` in it, which goes through it itself and would wait
+/// for itself. An `exec` takes this process's place, and starts none beside.
+fn past_the_door(code: &str) -> Vec<&'static str> {
+    (places(code).into_iter())
+        .filter(|(_, start)| !start.contains("exec("))
+        .filter(|&(at, start)| at_the_door(code, at) == (start == "Started::spawn("))
+        .map(|(_, start)| start)
+        .collect()
 }
 
 /// Whether `code` imports a command under another name, which this check
@@ -401,6 +441,28 @@ fn only_an_environment_starts_a_projects_program() {
              one on the host for Banda's own books is named in ON_THE_HOST, with why, and that \
              list only falls",
             started.len()
+        );
+    }
+}
+
+/// No two programs start at once on macOS, where one would take a copy of
+/// a pipe made for the other and hold its end up (#5351): each start of the
+/// engine's, `banda-environments`' too, is in `starting(…)`.
+#[test]
+fn each_program_starts_through_the_one_door() {
+    let root = repository();
+    for file in sources() {
+        let code = std::fs::read_to_string(root.join(&file)).unwrap();
+        // Few hold any, and cutting them all takes long.
+        if places(&code).is_empty() {
+            continue;
+        }
+        let past = past_the_door(&cut::plain(&code).join("\n"));
+        assert!(
+            past.is_empty(),
+            "{file} starts a program past the one door ({past:?}): start it in \
+             `banda_system::host::starting(|| …)` and wait for it outside. `Started::spawn` goes \
+             through it itself, and stands in none"
         );
     }
 }
@@ -517,6 +579,24 @@ fn the_check_reads_rust_as_it_is_written() {
     assert_eq!(starts(&running(declared)).len(), 1);
     let gated = "#[cfg(test)]\nfn helper() {}\nfn b() { y.spawn(); }\n";
     assert_eq!(starts(&running(gated)).len(), 1);
+
+    assert_eq!(past_the_door("git.output().await?"), [".output()"]);
+    assert!(past_the_door("host::starting(|| git.output()).await?").is_empty());
+    let deep = "starting(|| {\n(git.args([a(), b]))\n.spawn()\n})?.wait()";
+    assert!(past_the_door(deep).is_empty(), "however deep");
+    let after = "starting(|| a.spawn()).map(f);\nb.spawn()?;";
+    assert_eq!(past_the_door(after), [".spawn()"], "past its end");
+    assert_eq!(past_the_door("restarting(|| a.spawn())"), [".spawn()"]);
+    assert!(past_the_door("Started::spawn(git)?").is_empty());
+    let twice = "starting(|| Started::spawn(git))?";
+    assert_eq!(
+        past_the_door(twice),
+        ["Started::spawn("],
+        "waits for itself"
+    );
+    assert_eq!(past_the_door("command.spawn(pts)"), [".spawn(pts)"]);
+    assert!(past_the_door("response.status().is_success()").is_empty());
+    assert!(past_the_door("CommandExt::exec(&mut again)").is_empty());
 
     assert!(renames_a_command("use tokio::process::Command as Cmd;"));
     assert!(renames_a_command(

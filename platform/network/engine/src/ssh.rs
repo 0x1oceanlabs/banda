@@ -878,7 +878,7 @@ fn started(sits: &Sits) -> Command {
 
 /// The one place an ssh of Banda's starts, or why it did not.
 fn spawned(mut ssh: Command) -> Result<Child, String> {
-    ssh.spawn()
+    banda_system::host::starting(|| ssh.spawn())
         .map_err(|error| format!("ssh did not start: {error}"))
 }
 

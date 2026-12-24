@@ -54,10 +54,11 @@ impl Process {
         // Which of its steps refused, process-wrap's error does not say: it
         // makes the process, puts it in its Job Object and resumes it, and
         // each may answer "Access is denied" (#2548).
-        let child = steps::named(|| wrapped.spawn()).map_err(|(error, at)| {
-            tracing::warn!(%error, at, ?program, ?folder, "a program did not start");
-            error
-        })?;
+        let child =
+            crate::host::starting(|| steps::named(|| wrapped.spawn())).map_err(|(error, at)| {
+                tracing::warn!(%error, at, ?program, ?folder, "a program did not start");
+                error
+            })?;
         Ok(Process { child })
     }
 

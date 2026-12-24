@@ -119,7 +119,7 @@ async fn filed(gh: &Path, issue: &Issue) -> Option<String> {
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
-    let mut child = command.spawn().ok()?;
+    let mut child = banda_system::host::starting(|| command.spawn()).ok()?;
     let mut stdin = child.stdin.take()?;
     let body = issue.body.clone();
     // The body is written while `gh` runs, within its wait: a `gh` that

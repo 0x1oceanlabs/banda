@@ -123,12 +123,9 @@ async fn check_ignore(dir: &Path, names: &[&str]) -> Option<std::collections::Ha
         input.extend_from_slice(name.as_bytes());
         input.push(0);
     }
-    let mut git = crate::git_in(dir, ["check-ignore", "-z", "--stdin"])
-        .await?
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .spawn()
-        .ok()?;
+    let mut git = crate::git_in(dir, ["check-ignore", "-z", "--stdin"]).await?;
+    git.stdin(Stdio::piped()).stdout(Stdio::piped());
+    let mut git = banda_system::host::starting(|| git.spawn()).ok()?;
     let mut stdin = git.stdin.take()?;
     // Written beside the read, so a full pipe keeps neither waiting.
     let writing = tokio::spawn(async move {

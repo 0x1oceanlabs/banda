@@ -1609,7 +1609,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
 // list: system-pub-items
 const SYSTEM_PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/system/src/gh", 5),
-    ("kernel/system/src/host", 66),
+    ("kernel/system/src/host", 65),
     ("kernel/system/src/https", 2),
     ("kernel/system/src/lib", 14),
     ("kernel/system/src/processes", 6),

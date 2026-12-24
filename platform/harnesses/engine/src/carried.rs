@@ -233,10 +233,13 @@ fn version_of(node: &Path) -> Option<String> {
     asked
         .arg("--version")
         .stdin(Stdio::null())
+        .stdout(Stdio::piped())
         .stderr(Stdio::null());
     banda_system::host::hide(&mut asked);
     for _ in 0..3 {
-        match asked.output() {
+        match banda_system::host::starting(|| asked.spawn())
+            .and_then(std::process::Child::wait_with_output)
+        {
             // A program written a moment ago may still be open in a process
             // another thread is starting, as a test's is.
             Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy => {

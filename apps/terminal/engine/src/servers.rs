@@ -512,12 +512,14 @@ mod system {
     }
 
     async fn ask(program: &str, args: &[&str]) -> Option<String> {
-        let asked = tokio::process::Command::new(program)
-            .args(args)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .kill_on_drop(true)
-            .output();
+        let asked = banda_system::host::starting(|| {
+            tokio::process::Command::new(program)
+                .args(args)
+                .stdin(Stdio::null())
+                .stderr(Stdio::null())
+                .kill_on_drop(true)
+                .output()
+        });
         let said = tokio::time::timeout(ASKING, asked).await.ok()?.ok()?;
         Some(String::from_utf8_lossy(&said.stdout).into_owned())
     }

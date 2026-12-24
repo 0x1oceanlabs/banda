@@ -173,7 +173,10 @@ async fn put_back(serves: &Serves, moved: &guard::Moved, unit: Option<&str>, ans
         run.arg(command)
             .stdin(std::process::Stdio::null())
             .kill_on_drop(true);
-        tokio::time::timeout(Duration::from_secs(60), run.status())
+        tokio::time::timeout(
+            Duration::from_secs(60),
+            banda_system::host::starting(|| run.status()),
+        )
     };
     if !answers {
         let stopped = banda("stop").await;
@@ -183,10 +186,12 @@ async fn put_back(serves: &Serves, moved: &guard::Moved, unit: Option<&str>, ans
     if cfg!(target_os = "linux")
         && let Some(unit) = unit
     {
-        let _ = tokio::process::Command::new("systemctl")
-            .args(["--user", "reset-failed", unit])
-            .status()
-            .await;
+        let _ = banda_system::host::starting(|| {
+            tokio::process::Command::new("systemctl")
+                .args(["--user", "reset-failed", unit])
+                .status()
+        })
+        .await;
     }
     let started = banda("start").await;
     match started {
@@ -238,7 +243,7 @@ fn quiet(name: &str, said: &[&str]) -> tokio::process::Command {
 
 /// Runs what takes away a service that ran, if there is one.
 async fn clear(name: &str, said: &[&str]) {
-    let _ = quiet(name, said).status().await;
+    let _ = banda_system::host::starting(|| quiet(name, said).status()).await;
 }
 
 /// Starts `banda-update run` at `program` as the service `service` for
@@ -270,7 +275,7 @@ pub async fn start(program: &Path, banda: &Banda, service: &Service) -> bool {
             .arg(format!("--unit={}", service.name))
             .args(["--property=Restart=always", "--property=RestartSec=30"])
             .args(&args);
-        run.status().await
+        banda_system::host::starting(|| run.status()).await
     } else if cfg!(target_os = "macos") {
         clear("launchctl", &["remove", &service.name]).await;
         // launchd keeps no journal of a job: its stderr goes beside the
@@ -279,7 +284,7 @@ pub async fn start(program: &Path, banda: &Banda, service: &Service) -> bool {
         run.arg(service.state.join("logs").join("update.stderr.log"))
             .arg("--")
             .args(args.drain(..));
-        run.status().await
+        banda_system::host::starting(|| run.status()).await
     } else {
         return false;
     };
@@ -315,7 +320,7 @@ pub async fn runs(service: &Service) -> bool {
         ask.args(["--user", "show", "--property=ActiveState", "--value", &unit]);
         ask
     };
-    let said = ask.kill_on_drop(true).output();
+    let said = banda_system::host::starting(|| ask.kill_on_drop(true).output());
     match tokio::time::timeout(Duration::from_secs(10), said).await {
         Ok(Ok(said)) if cfg!(target_os = "macos") => said.status.code() != Some(NO_SUCH_JOB),
         Ok(Ok(said)) => !matches!(

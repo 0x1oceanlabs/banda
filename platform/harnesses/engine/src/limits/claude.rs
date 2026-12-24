@@ -277,12 +277,14 @@ fn system_user() -> Option<String> {
 /// Banda read it.
 async fn keychain(service: &str) -> Option<String> {
     let account = account(std::env::var("USER").ok(), system_user);
-    let asked = tokio::process::Command::new("/usr/bin/security")
-        .args(["find-generic-password", "-a", &account, "-s", service, "-w"])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .kill_on_drop(true)
-        .output();
+    let asked = banda_system::host::starting(|| {
+        tokio::process::Command::new("/usr/bin/security")
+            .args(["find-generic-password", "-a", &account, "-s", service, "-w"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .kill_on_drop(true)
+            .output()
+    });
     let said = tokio::time::timeout(ANSWERING, asked).await.ok()?.ok()?;
     let secret = String::from_utf8_lossy(&said.stdout).trim().to_owned();
     (said.status.success() && !secret.is_empty()).then_some(secret)

@@ -38,7 +38,7 @@ impl Process {
     /// Starts `command` as the leader of a process group of its own,
     /// killed once let go of.
     pub(super) fn spawn(mut command: Command) -> io::Result<Process> {
-        let child = command.process_group(0).kill_on_drop(true).spawn()?;
+        let child = crate::host::starting(|| command.process_group(0).kill_on_drop(true).spawn())?;
         Ok(Process::of(Kid::Own(child), false))
     }
 

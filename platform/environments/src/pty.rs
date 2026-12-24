@@ -25,7 +25,7 @@ pub(crate) fn start_bare(program: &Program, size: PtySize) -> io::Result<(Starte
 
 #[cfg(unix)]
 fn started(program: &Program, size: PtySize, bare: bool) -> io::Result<(Started, Pty)> {
-    let (pty, pts) = pty_process::open().map_err(plain)?;
+    let (pty, pts) = banda_system::host::starting(pty_process::open).map_err(plain)?;
     let control = Control(rustix::io::fcntl_dupfd_cloexec(&pty, 0)?);
     control.resize(size)?;
     let mut command = pty_process::Command::new(&program.program).args(&program.args);
@@ -38,7 +38,8 @@ fn started(program: &Program, size: PtySize, bare: bool) -> io::Result<(Started,
     for name in &program.unset {
         command = command.env_remove(name);
     }
-    let child = command.envs(&program.env).spawn(pts).map_err(plain)?;
+    let child =
+        banda_system::host::starting(|| command.envs(&program.env).spawn(pts)).map_err(plain)?;
     let (output, input) = pty.into_split();
     let pty = Pty {
         output: Box::new(output),

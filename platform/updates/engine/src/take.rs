@@ -175,12 +175,14 @@ async fn check(folder: &Path, version: &str) -> Result<(), String> {
     let program = folder.join("banda");
     let run = async {
         loop {
-            let ran = tokio::process::Command::new(&program)
-                .arg("--version")
-                .stdin(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .output()
-                .await;
+            let ran = banda_system::host::starting(|| {
+                tokio::process::Command::new(&program)
+                    .arg("--version")
+                    .stdin(std::process::Stdio::null())
+                    .kill_on_drop(true)
+                    .output()
+            })
+            .await;
             // A program just written is busy while a process that was
             // started as it was written still holds it open, for a moment:
             // run again, until `SAYING` is over (#1642, #1816).
