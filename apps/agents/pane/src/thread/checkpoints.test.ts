@@ -22,9 +22,11 @@ const files = folder
 /** The state without its places in the log: the engine's view stands where
  * the whole Project's log stood, the Pane's where its Thread's last fact did,
  * and where each pointer last heard its Question move (#4096), which a view
- * read anew has no use for: its cards read as they are drawn. */
+ * read anew has no use for: its cards read as they are drawn. Nor its turns'
+ * places, which only a view says: one that came by its event has none. */
 function placeless(state: ThreadState): ThreadState {
-  return { ...state, at: 0, moved: undefined }
+  const turns = state.turns.map((turn) => ({ ...turn, place: undefined }))
+  return { ...state, turns, at: 0, moved: undefined }
 }
 
 test.skipIf(folder === undefined)("the engine wrote checkpoints", () => {

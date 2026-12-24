@@ -350,6 +350,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
         "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
             opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY rowid",
     )?;
+    let mut places = 0..;
     let rows = statement.query_map(params![thread], |row| {
         let opener = word_of::<Opener>(row, 9)?;
         let failure: Option<String> = row.get(4)?;
@@ -362,6 +363,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             id: row.get(0)?,
             message: row.get(1)?,
             state: word_of(row, 2)?,
+            place: places.next(),
             reason: row.get(3)?,
             failure: failure
                 .map(|text| serde_json::from_str(&text).map_err(|e| unreadable(4, e)))

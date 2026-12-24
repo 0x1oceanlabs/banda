@@ -133,6 +133,13 @@ pub struct TurnView {
     /// The message that asked for it.
     pub message: ItemId,
     pub state: TurnState,
+    /// Where it stands among its Task's turns, which are in the order they
+    /// run: after each of a lesser one. It is counted in its Task, so it
+    /// stays as the Task moves. A window that joins the turns of pages goes
+    /// by it (#5462); an engine from before says none.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<u32>,
     /// Why it ended, in plain words, when that is worth saying.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]

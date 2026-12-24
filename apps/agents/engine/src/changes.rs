@@ -315,6 +315,7 @@ mod tests {
             id: TurnId::new(),
             message,
             state: TurnState::Done,
+            place: None,
             reason: None,
             failure: None,
             started: None,
