@@ -427,7 +427,7 @@ impl Kernel {
         // An Agent whose Task is for one who is no member here may read
         // nothing here: no Project answers it, and none is missed.
         if let Some(agent) = carried.author
-            && self.members.judge(agent, &carried.persons).is_err()
+            && self.members.takes(agent, &carried).is_err()
         {
             return Ok(Vec::new());
         }
@@ -514,12 +514,13 @@ impl Kernel {
         // machine named them (ADR 0166, decision 6, amended 2026-12-22),
         // before its rights there are read.
         let judged = match author {
-            crate::Participant::Agent(agent) => self.members.judge(agent, &carried.persons),
+            crate::Participant::Agent(agent) => self.members.takes(agent, &carried),
             _ => Ok(()),
         };
         let coming = Coming {
             from: carried.from,
             machine: Some(machine),
+            began: self.members.said_to_begin(&carried),
             // A machine of the network brings it, which is not capped.
             at_most_member: false,
             module: module.name(),

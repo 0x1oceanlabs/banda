@@ -77,8 +77,9 @@ pub enum Arrives {
     FromProjects,
     /// As [`Arrives::FromProjects`], news the module itself carries, which
     /// tells the Agent it goes as nothing: an answer to one that asked, the
-    /// end of a wait, a wake, or the read of whom to wake. It goes to another machine whoever that
-    /// Agent's Task is for, as the one there asked for it.
+    /// end of a wait, a wake, or the read of whom to wake. It goes to
+    /// another machine whoever that Agent's Task is for, as the one there
+    /// asked for it; that read is for who began the Task alone (#5302).
     NewsFromProjects,
     /// Another machine's own, as it says one in its own name by the host
     /// key its door proved, and with no Person's rights (ADR 0182): the
@@ -335,6 +336,9 @@ pub struct Wall {
 struct Delivered {
     project: ProjectId,
     machine: Option<DeviceId>,
+    /// Who began its Agent's Task, a member here or one who was, as that
+    /// machine says (`Members::said_to_begin`).
+    began: Option<PersonId>,
 }
 
 /// One allowed call to a module's method: who makes it, in which Project, and
@@ -412,10 +416,19 @@ impl Call {
 
     /// The call, a command or a read carried from `project`, another
     /// Project of this machine or, with `machine`, of another machine of
-    /// the Person's network.
-    pub(crate) fn delivered(self, project: ProjectId, machine: Option<DeviceId>) -> Self {
+    /// the Person's network, which says who `began` its Agent's Task.
+    pub(crate) fn delivered(
+        self,
+        project: ProjectId,
+        machine: Option<DeviceId>,
+        began: Option<PersonId>,
+    ) -> Self {
         Self {
-            from: Some(Delivered { project, machine }),
+            from: Some(Delivered {
+                project,
+                machine,
+                began,
+            }),
             ..self
         }
     }
@@ -515,10 +528,20 @@ impl Call {
 
     /// The Person whose own the call acts on, as a Person's Quiet, to do
     /// what `right` names: its Person's, or its Agent's Person's, where an
-    /// Agent may do it there (`access::Members::own_to`).
+    /// Agent may do it there (`access::Members::own_to`). An Agent of
+    /// another machine reads the own of who that machine says began its Task
+    /// (#5302), and no one's once they were removed; with one member here,
+    /// that member's where it names one this machine never had.
     pub async fn own(&self, right: Right) -> Result<PersonId, Refusal> {
         let trusts = self.participant.agent().is_some() && self.trusts().await;
-        (self.project.project.members()).own_to(&self.participant, right, trusts)
+        let members = self.project.project.members();
+        match self.from.and_then(|from| from.began) {
+            Some(began) if !members.has(began) => Err(members.no_member()),
+            Some(began) if right == Right::Read => {
+                (members.allows(&self.participant, right, trusts)).map(|()| began)
+            }
+            _ => members.own_to(&self.participant, right, trusts),
+        }
     }
 
     /// Refused unless the call acts as this machine's owner, to do what

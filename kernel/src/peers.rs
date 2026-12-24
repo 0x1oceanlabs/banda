@@ -298,13 +298,18 @@ impl ModuleProject {
     /// is for ([`Members::persons_of`]), for the machine it reaches to
     /// judge them (ADR 0166, decision 6, amended 2026-12-22), and is
     /// refused where who began it is not known; as `busy`, to be tried
-    /// again, where whom it is for could not be read. News the module
-    /// sends of its own ([`Arrives::NewsFromProjects`]), an answer, an
-    /// end, a wake or a read of whom to wake, goes whoever its Task is
-    /// for, naming none, as it did before: so to a Banda that judges no
-    /// Persons too. It is read
-    /// here at each use, as an effect goes with no call of its Agent's
-    /// before it.
+    /// again, where whom it is for could not be read. It is read here at
+    /// each use, as an effect goes with no call of its Agent's before it.
+    ///
+    /// News the module sends of its own ([`Arrives::NewsFromProjects`])
+    /// goes whoever its Task is for. An answer, an end or a wake names none
+    /// to judge: so to a Banda that judges no Persons too. The read of whom
+    /// to wake names a member who began the Task to judge, so a Banda that
+    /// judges none is not asked it; where who began it is not known it asks
+    /// no machine, as `busy`.
+    ///
+    /// The owner's own word and news say who began the Task
+    /// ([`Carried::began`], #5302).
     ///
     /// [`Members::crosses`]: crate::access::Members::crosses
     /// [`Members::persons_of`]: crate::access::Members::persons_of
@@ -318,29 +323,26 @@ impl ModuleProject {
             return Ok(None);
         };
         let from = self.id();
-        let carried = |author, persons| {
-            Ok(Some((
-                road,
-                Carried {
-                    from,
-                    author,
-                    persons,
-                },
-            )))
+        let carried = |author, persons, began| {
+            let carried = Carried {
+                from,
+                author,
+                persons,
+                began,
+            };
+            Ok(Some((road, carried)))
         };
         let agent = match author {
             Participant::Person(_) => return Ok(None),
-            Participant::Machine(_) => return carried(None, Vec::new()),
+            Participant::Machine(_) => return carried(None, Vec::new(), None),
             Participant::Agent(agent) => agent,
         };
-        // An answer, an end, a wake and a read of whom to wake go as they
-        // are, naming none, and ask nothing.
-        let news = |module: Arc<dyn Module>| module.arrives(method) == Arrives::NewsFromProjects;
-        if self.itself().is_ok_and(news) {
-            return carried(Some(agent), Vec::new());
-        }
         let members = self.project.members();
-        let learned = match self.starters() {
+        let news = (self.itself().ok())
+            .filter(|module| module.arrives(method) == Arrives::NewsFromProjects);
+        // News says who began the Task alone, which stays as it is known.
+        let known = news.is_some() && members.acting_for(agent).is_some();
+        let learned = match self.starters().filter(|_| !known) {
             Some(starters) => {
                 let asked = self.project.module(starters.module());
                 // With one member too, as this Agent's may be one no more.
@@ -348,14 +350,25 @@ impl ModuleProject {
             }
             None => true,
         };
+        if let Some(news) = news {
+            let began = members.began(agent);
+            // An answer, an end and a wake go whether that was read or not.
+            let asks = news.kind(method) == Some(Kind::Call);
+            if asks && (!learned || began.is_none()) {
+                return Err(crate::access::unread());
+            }
+            let judged = (began.iter()).filter(|began| asks && !members.is_owner(began.person));
+            let persons = judged.cloned().collect();
+            return carried(Some(agent), persons, began);
+        }
         if !learned {
             return Err(crate::access::unread());
         }
         let Err(refused) = members.crosses(agent) else {
-            return carried(Some(agent), Vec::new());
+            return carried(Some(agent), Vec::new(), members.began(agent));
         };
         match members.persons_of(agent) {
-            Some(persons) => carried(Some(agent), persons),
+            Some(persons) => carried(Some(agent), persons, None),
             None => Err(refused),
         }
     }
@@ -371,12 +384,7 @@ impl ModuleProject {
     /// member now may have been one as the rows were written. It says no more
     /// than the members' facts do.
     pub fn known(&self, person: PersonId) -> Option<(bool, bool)> {
-        let members = self.project.members();
-        // The owner first: a name of theirs learned meanwhile makes no owner
-        // who is no member.
-        let owner = members.is_owner(person);
-        let member = owner || members.has(person);
-        (member || members.knows(person)).then_some((owner, member))
+        self.project.members().stood(person)
     }
 
     /// Asks `method`, a call of this module named without its prefix, of

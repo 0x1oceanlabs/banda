@@ -1482,6 +1482,14 @@ async fn threads_on_one_harness_share_its_process() {
     assert_eq!(process, same, "in one process");
 }
 
+/// Ends `run`, which had the machines `arc` and `mac` open, and waits until
+/// each lets go ([`let_go`]).
+fn both_let_go(run: tokio::runtime::Runtime, arc: &Path, mac: &Path) {
+    run.shutdown_timeout(Duration::from_secs(5));
+    let_go(arc);
+    let_go(mac);
+}
+
 /// Waits until no Project under `root` is still held: the kernel lets go
 /// of a Project's lock a moment after its runtime ends, and one opened
 /// over the same folder before that is refused as open in another
@@ -28284,9 +28292,9 @@ fn began_by(sql: &rusqlite::Connection, task: &Value, who: &Participant) {
     assert_eq!(began.unwrap(), 1);
 }
 
-/// A Task wakes the Arcs on the owner's other machines, which take its Agent
-/// for the owner's, where the owner began it, whoever wrote in it since, and
-/// none of them where Ann began it.
+/// A Task wakes the owner's Arcs on their other machines where the owner
+/// began it, whoever wrote in it since, and none of them where Ann, who is
+/// no member there, began it.
 #[tokio::test]
 async fn an_arc_on_another_machine_hears_of_the_owners_tasks_and_of_no_other_persons() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -29210,9 +29218,7 @@ fn of_two_main_arcs_the_lower_id_stays_and_the_other_machine_turns_its_back() {
             newer,
         )
     });
-    first.shutdown_timeout(Duration::from_secs(5));
-    let_go(arc.path());
-    let_go(mac.path());
+    both_let_go(first, arc.path(), mac.path());
     // As two elections at once leave them: each machine's Arc is main.
     for (root, project) in [(arc.path(), kept.1), (mac.path(), kept.2)] {
         let store = root.join(".data/projects").join(project.to_string());
@@ -29380,8 +29386,7 @@ fn reads_on(name: &str) -> Agents {
 }
 
 /// #5212: a member's main Arc is never turned back by the owner's older
-/// main one on another machine, which knows the owner alone and takes who
-/// asks for theirs.
+/// main one on another machine, which knows the owner alone.
 #[tokio::test]
 async fn a_members_main_arc_stays_beside_the_owners_on_another_machine() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -29436,14 +29441,18 @@ async fn the_owners_arc_of_a_moved_project_is_turned_back_before_it_learns_their
     let (on_arc, on_mac, _, _) = two_machines_with(arc.path(), mac.path(), reads_on).await;
     let within = Duration::from_secs(30);
     let (older, _) = on_mac.finish(None, "the owner's").await;
-    let (moved, _) = on_arc.finish(None, "began there").await;
+    // By the other ID before its first turn ends, so arc knows it as nobody
+    // else's. The Project reads whom its rows name as it opens and as a Task
+    // arrives, so it learns none here.
+    let (sql, there) = (store_of(arc.path()), PersonId::new());
+    let sent = on_arc.send(None, "slow please, began there").await;
+    let moved = sent["task"].clone();
+    began_by(&sql, &moved, &Participant::Person(there));
+    on_arc.ended(&sent).await;
     make_arc(&on_mac, &older, None).await;
     on_mac.until_within(within, &older, |v| v.thread.main).await;
 
-    // Main by its row, and by the other ID. The Project reads whom its rows
-    // name as it opens and as a Task arrives, so it learns none here.
-    let (sql, there) = (store_of(arc.path()), PersonId::new());
-    began_by(&sql, &moved, &Participant::Person(there));
+    // Main by its row.
     main_by_row(&sql, &moved);
     tokio::time::sleep(Duration::from_secs(1)).await;
     assert!(
@@ -29618,11 +29627,7 @@ async fn again(
 fn an_arc_catches_up_once_as_its_engine_starts_with_what_each_machine_held() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let runtime = || tokio::runtime::Runtime::new().unwrap();
-    let restart = |run: tokio::runtime::Runtime| {
-        run.shutdown_timeout(Duration::from_secs(5));
-        let_go(arc.path());
-        let_go(mac.path());
-    };
+    let restart = |run| both_let_go(run, arc.path(), mac.path());
     // The Mac's Arc hears every Project. A Task of the Mac comes to its
     // turn and wakes it; one of arc's comes to its turn as the road is
     // away, and no wake reaches it.
@@ -29675,6 +29680,131 @@ fn an_arc_catches_up_once_as_its_engine_starts_with_what_each_machine_held() {
         let (_on_arc, home) = again(arc.path(), mac.path(), &kept, false).await;
         tokio::time::sleep(Duration::from_secs(3)).await;
         assert_eq!(caught_up(&home.thread(&arc_task).await).len(), 1);
+    });
+}
+
+/// #5302: on machines the owner shares with Ann, each has one main Arc over
+/// both, woken by their Tasks on either and by no other's; and as one starts
+/// again, each Arc is told of its own Person's Task that came to its turn on
+/// the other meanwhile. Ann removed from one, her Arc there is told of
+/// nothing more, live or as it starts, and her other Arc of what it alone
+/// was to hear.
+#[test]
+fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let restart = |run| both_let_go(run, arc.path(), mac.path());
+    let first = runtime();
+    let kept = first.block_on(async {
+        let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+        (on_arc.owner, on_arc.project, on_mac.project)
+    });
+    restart(first);
+    let (owner, ann) = (kept.0, PersonId::new());
+    let role = |machine: &Path, role: Value| {
+        roles::write_role(&machine.join(".machine"), owner, ann, role);
+    };
+    role(arc.path(), json!("member"));
+    role(mac.path(), json!("member"));
+
+    let persons = [owner, ann].map(Participant::Person);
+    let ended = async |world: &World, who, text: &str| {
+        let sent = world.write(who, None, text).await.unwrap();
+        world.ended(&sent).await;
+        sent["task"].clone()
+    };
+    let second = runtime();
+    let arcs = second.block_on(async {
+        let (on_arc, on_mac) = again(arc.path(), mac.path(), &kept, false).await;
+        let mut arcs = Vec::new();
+        for who in persons {
+            let older = ended(&on_arc, who, "older").await;
+            let newer = ended(&on_mac, who, "newer").await;
+            for (world, task) in [(&on_arc, &older), (&on_mac, &newer)] {
+                arc_by(world, who, world.project, task, true).await.unwrap();
+                on_arc.until(&older, |v| v.thread.main).await;
+            }
+            arcs.push((older, newer));
+        }
+        for (at, who) in persons.into_iter().enumerate() {
+            for world in [&on_arc, &on_mac] {
+                let task = ended(world, who, "of theirs").await;
+                let ((older, newer), others) = (&arcs[at], &arcs[1 - at]);
+                on_arc.until(older, |v| woken_for(v, &task) == 1).await;
+                on_mac.until(newer, |v| woken_for(v, &task) == 1).await;
+                assert_eq!(woken_for(&on_arc.thread(&others.0).await, &task), 0);
+                assert_eq!(woken_for(&on_mac.thread(&others.1).await, &task), 0);
+            }
+        }
+        for (older, newer) in &arcs {
+            assert!(main_arc(&on_arc, older).await);
+            assert!(!main_arc(&on_mac, newer).await, "one main over both");
+        }
+        arcs
+    });
+    restart(second);
+
+    // One of each comes to its turn on arc, the Mac away.
+    let apart = async || {
+        let (on_arc, on_mac) = again(arc.path(), mac.path(), &kept, true).await;
+        for who in persons {
+            ended(&on_arc, who, "while apart").await;
+        }
+        drop(on_mac);
+    };
+    let told = async |on_mac: &World, newer: &Value| {
+        let view = on_mac.thread(newer).await;
+        let told = caught_up(&view);
+        assert!(
+            told.iter()
+                .all(|said| said.contains("1 of your Person's Tasks")),
+            "{told:?}"
+        );
+        told.len()
+    };
+    let third = runtime();
+    third.block_on(apart());
+    restart(third);
+    let fourth = runtime();
+    fourth.block_on(async {
+        let (on_arc, on_mac) = again(arc.path(), mac.path(), &kept, false).await;
+        for (_, newer) in &arcs {
+            on_mac.until(newer, |v| !caught_up(v).is_empty()).await;
+            assert_eq!(told(&on_mac, newer).await, 1);
+        }
+
+        // Her Arc on the Mac names arc's Project, so it alone hears of it,
+        // until she is a member of the Mac no more, and is of arc still.
+        let (her, (older, newer)) = (persons[1], &arcs[1]);
+        let names = json!({ "task": newer, "arc": true, "hears": [on_arc.project] });
+        arc_asked(&on_mac, her, on_mac.project, names)
+            .await
+            .unwrap();
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        let heard = ended(&on_arc, her, "for the one that names it").await;
+        on_mac.until(newer, |v| woken_for(v, &heard) == 1).await;
+        assert_eq!(woken_for(&on_arc.thread(older).await, &heard), 0);
+        let remove = json!({ "person": ann });
+        let removed = on_mac.call_in(None, on_mac.person(), "members.remove", remove);
+        removed.await.unwrap();
+        let passed = ended(&on_arc, her, "for the other in its place").await;
+        on_arc.until(older, |v| woken_for(v, &passed) == 1).await;
+        assert_eq!(woken_for(&on_mac.thread(newer).await, &passed), 0);
+    });
+    restart(fourth);
+
+    let fifth = runtime();
+    fifth.block_on(apart());
+    restart(fifth);
+    let sixth = runtime();
+    sixth.block_on(async {
+        let (_on_arc, on_mac) = again(arc.path(), mac.path(), &kept, false).await;
+        let [(_, owners), (_, anns)] = &arcs[..] else {
+            panic!("two Persons")
+        };
+        on_mac.until(owners, |v| caught_up(v).len() == 2).await;
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        assert_eq!(told(&on_mac, anns).await, 1, "nothing more");
     });
 }
 

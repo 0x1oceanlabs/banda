@@ -40,9 +40,10 @@ use catch_up::{catch_up, catch_ups, read_elsewhere};
 use crate::counts;
 use crate::model::{ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadList, TurnId};
 use crate::sending::{self, ArcSettings};
+use crate::starters::Gone;
 use crate::{elsewhere, plans, starters, store, waits};
 use banda_kernel::{
-    AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
+    AgentId, Call, Code, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
     Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered, now_ms,
 };
 use rusqlite::{Connection, params};
@@ -80,9 +81,10 @@ pub const CATCH_UP_WAITS: Retry =
 /// How long the Arcs read stay the ones a fact goes to.
 const FRESH: Duration = Duration::from_secs(10 * 60);
 
-/// How long they stay where a Project did not answer. A machine away is
-/// read again with the ten minutes: no wake reaches it meanwhile, and
-/// those that hear every Project are woken instead.
+/// How long they stay where a Project did not answer, or none was asked as
+/// whom the Task is for went unread. A machine away is read again with the
+/// ten minutes: no wake reaches it meanwhile, and those that hear every
+/// Project are woken instead.
 const AGAIN: Duration = Duration::from_secs(60);
 
 /// How long an Arc keeps that it was told of a Task that stands so no
@@ -285,13 +287,14 @@ pub async fn run(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
+    gone: &Gone,
     rule: ArcSettings,
     holds: bool,
 ) -> Outcome {
     match effect.kind.as_str() {
-        limits::WARN => limits::carry(project, effect, known, rule).await,
-        CATCH_UP => catch_up(project, effect, known, rule, holds).await,
-        WAKE => carry(project, effect, known, rule).await,
+        limits::WARN => limits::carry(project, effect, known, gone, rule).await,
+        CATCH_UP => catch_up(project, effect, known, gone, rule, holds).await,
+        WAKE => carry(project, effect, known, gone, rule).await,
         other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
 }
@@ -641,8 +644,8 @@ impl Known {
 
     /// `person`'s Arcs, read from `project` as `agent` once those read
     /// stand no more: this Project's, and those of every other open
-    /// Project, here and on the owner's other machines, each answering
-    /// for its own Person ([`starters::arcs_elsewhere`]).
+    /// Project, here and on the network's other machines, each answering
+    /// for that Person ([`starters::arcs_elsewhere`]).
     async fn of(&self, project: &ModuleProject, agent: AgentId, person: PersonId) -> Vec<ArcOf> {
         let began = {
             let known = self.0.lock().unwrap();
@@ -656,7 +659,7 @@ impl Known {
         let here = arcs(project, person).await;
         let whole = here.is_ok();
         let mut all = here.unwrap_or_default();
-        let (elsewhere, answered, _) = starters::arcs_elsewhere(project, agent, person).await;
+        let (elsewhere, answered, _) = starters::arcs_elsewhere(project, agent).await;
         all.extend(elsewhere);
         all.retain(|arc| !arc.asleep);
         let stands = if whole && answered { FRESH } else { AGAIN };
@@ -700,6 +703,7 @@ async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
+    gone: &Gone,
     rule: ArcSettings,
 ) -> Outcome {
     let Ok(Woke {
@@ -735,21 +739,26 @@ async fn carry(
         told: told.clone().filter(|_| project.trusted()),
     };
     let whose = (agent, person);
-    to_arcs(&project, known, whose, (Some(task), home), wake, rule).await
+    to_arcs(&project, known, gone, whose, (Some(task), home), wake, rule).await
 }
 
 /// Carries a fact of `project` to the Arcs of `person` it picks, as `wake`
 /// says it to each, for `agent`, whose Task it is of; never to `task`,
-/// and with `home`, to none of another Project. Retried where what this
-/// Project takes from others went unread.
+/// and with `home`, to none of another Project. None for one who
+/// was removed from this machine. Retried where what this Project takes
+/// from others went unread.
 async fn to_arcs<W: Wake>(
     project: &ModuleProject,
     known: &Known,
+    gone: &Gone,
     (agent, person): (AgentId, PersonId),
     (task, home): (Option<ThreadId>, bool),
     wake: impl Fn(ThreadId) -> W,
     rule: ArcSettings,
 ) -> Outcome {
+    if let Err(ends) = gone.still_here(project, person).await {
+        return ends;
+    }
     let mut arcs = known.of(project, agent, person).await;
     // An Arc of a Project whose words this one holds or refuses by name
     // hears none of its facts (#3518).
@@ -771,7 +780,9 @@ async fn to_arcs<W: Wake>(
     Outcome::Done
 }
 
-/// Wakes `wake`'s Arc, of Project `to`: whether its machine was reached.
+/// Wakes `wake`'s Arc, of Project `to`: whether its machine was reached
+/// and took it: one that forbids it, as `person` is a member there no more
+/// ([`wake`]), did not.
 /// One of this Project is woken here, for `person`. A refusal that is
 /// final, as of an engine that does not know the command, or a wake
 /// held for an older one, reached it and is let be.
@@ -798,7 +809,7 @@ async fn wake_one<W: Wake>(
         Ok(_) | Err(Undelivered::Held(_)) => true,
         Err(Undelivered::Refused(refused)) => {
             tracing::debug!(%refused, project = %to, "an Arc was not woken");
-            refused.code.is_final()
+            refused.code.is_final() && refused.code != Code::Forbidden
         }
     }
 }
@@ -818,11 +829,9 @@ pub async fn wake<W: Wake>(call: Call, wake: W, rule: ArcSettings) -> Result<(),
     let Some(from) = call.delivered_from() else {
         return Ok(());
     };
-    // The Task's Person, as this machine names them: one it does not
-    // know wakes nothing.
-    let Ok(person) = call.own(Right::Read).await else {
-        return Ok(());
-    };
+    // The Task's Person, as this machine names them: refused for one it
+    // does not know, so their other Arcs are woken in its place.
+    let person = call.own(Right::Read).await?;
     let trusted = call.project().trusted();
     call.command(move |tx| {
         if elsewhere::named(tx.sql(), from)? {

@@ -1353,6 +1353,7 @@ impl ModuleProject {
         let coming = Coming {
             from,
             machine: None,
+            began: None,
             at_most_member: self.at_most_member,
             module: self.module,
             method,

@@ -2784,9 +2784,10 @@ impl Module for Agents {
             points::MOVED => points::carry_pointing(project, &effect, "pointed_moved").await,
             sent::SAID => sent::carry_said(project, &effect).await,
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
-                wakes::run(project, &effect, &self.arcs, self.arc(), self.holds()).await
+                let (known, gone) = (&self.arcs, &starters::Gone::new(&self.carries));
+                wakes::run(project, &effect, known, gone, self.arc(), self.holds()).await
             }
-            arcs::ELECT => arcs::elect(project, &effect).await,
+            arcs::ELECT => arcs::elect(project, &starters::Gone::new(&self.carries), &effect).await,
             memory::LOG => memory::carry(project, &effect).await,
             queued::ASK => queued::carry(project, &effect).await,
             leaving::PACKS => leaving::pack(&self.harnesses, &project, &effect).await,
@@ -2868,7 +2869,8 @@ impl Module for Agents {
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
         // A main Arc here meets one another machine elected apart (#3206).
-        tokio::spawn(arcs::read_on(project.downgrade(), self.reads_on));
+        let gone = starters::Gone::new(&self.carries);
+        tokio::spawn(arcs::read_on(project.downgrade(), gone, self.reads_on));
         Ok(())
     }
 

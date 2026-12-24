@@ -101,7 +101,7 @@ impl Members {
     }
 
     /// The Person `agent` acts for, once known.
-    pub(super) fn acting_for(&self, agent: AgentId) -> Option<PersonId> {
+    pub(crate) fn acting_for(&self, agent: AgentId) -> Option<PersonId> {
         self.read_acting().get(&agent)?.started
     }
 

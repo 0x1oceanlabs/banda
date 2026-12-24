@@ -64,18 +64,19 @@ pub enum Hears {
 }
 
 /// What `read` gathered, decoded; whether each Project that was asked
-/// answered, and whether each machine was reached: so too where this one
-/// keeps its Agent from the others, but not where that is still to be read.
+/// answered, not so where none was as whom the Agent's Task is for went
+/// unread; and whether each machine was reached: so too where this one
+/// keeps its Agent from the others.
 pub fn gathered<T: DeserializeOwned>(read: ReadEverywhere) -> (Vec<T>, bool, bool) {
-    let reached = match &read.elsewhere {
-        Ok(elsewhere) => elsewhere.iter().all(|one| one.read.is_some()),
-        Err(refused) => refused.code != Code::Busy,
+    let (reached, asked) = match &read.elsewhere {
+        Ok(elsewhere) => (elsewhere.iter().all(|one| one.read.is_some()), true),
+        Err(refused) => (true, refused.code != Code::Busy),
     };
     let mut answers = read.here;
     for one in read.elsewhere.into_iter().flatten() {
         answers.extend(one.read.unwrap_or_default());
     }
-    let (mut all, mut answered) = (Vec::new(), true);
+    let (mut all, mut answered) = (Vec::new(), asked);
     for answer in answers {
         match decode::<Vec<T>>(answer) {
             Ok(found) => all.extend(found),

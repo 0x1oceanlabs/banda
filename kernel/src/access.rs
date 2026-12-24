@@ -607,6 +607,19 @@ impl Members {
             .contains_key(&person)
     }
 
+    /// Whether `person` is the owner and whether they are a member now, as
+    /// [`ModuleProject::known`](crate::ModuleProject::known) says it: none
+    /// for one this machine never had.
+    pub(crate) fn stood(&self, person: PersonId) -> Option<(bool, bool)> {
+        // The owner first: a name of theirs learned meanwhile makes no owner
+        // who is no member.
+        let owner = self.is_owner(person);
+        // Before who is a member: one who joins between was not removed.
+        let knows = self.knows(person);
+        let member = owner || self.has(person);
+        (member || knows).then_some((owner, member))
+    }
+
     /// Changes what the facts say of the members beside their roles, in
     /// place.
     pub(crate) fn change_about(
@@ -709,11 +722,19 @@ pub struct Carried {
     /// ([`Members::judge`]), so it goes only to a machine that speaks
     /// [`NAMES_PERSONS`](crate::devices::NAMES_PERSONS), and one that names
     /// a root to one that speaks [`ROOTS`](crate::devices::ROOTS). None
-    /// for the owner's own, for news, and from an engine from before it:
-    /// the receiver reads that Agent as one whose Person it does not know.
+    /// for the owner's own, for news but what asks, and from an engine from
+    /// before it: the receiver reads that Agent as one whose Person it does
+    /// not know.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<away::NamedPerson>>", optional)]
     pub(crate) persons: Vec<away::Named>,
+    /// Who began the Agent's Task, by the name the network knows them by, on
+    /// the owner's own word and on news (#5302). It only says whose own the
+    /// Agent reads ([`Call::own`](crate::Call::own)): it gives no right, and an engine
+    /// from before it passes over it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(as = "Option<away::NamedPerson>", optional)]
+    pub(crate) began: Option<away::Named>,
 }
 
 impl Carried {
@@ -960,6 +981,7 @@ mod tests {
             from: ProjectId::new(),
             author: Some(AgentId::new()),
             persons: bare(&[ann, bob]),
+            began: None,
         };
         let said = serde_json::to_value(&carried).unwrap();
         assert_eq!(said["persons"], serde_json::json!([ann, bob]));
@@ -974,6 +996,108 @@ mod tests {
         assert_eq!(said["persons"], serde_json::json!([ann, rooted]));
         assert_eq!(serde_json::from_value::<Carried>(said).unwrap(), carried);
         assert_eq!(carried.speaks(), crate::devices::ROOTS);
+    }
+
+    /// Who began a Task the word names no Persons of goes beside them
+    /// (#5302): an engine from before, which judges Persons or not, reads
+    /// that word as one that names none, and none newer is asked for. One
+    /// that says none, as such an engine's, is read as before.
+    #[test]
+    fn who_began_a_task_is_said_to_an_engine_from_before_as_nothing() {
+        #[derive(Debug, PartialEq, serde::Deserialize)]
+        struct Before {
+            from: ProjectId,
+            author: Option<AgentId>,
+            #[serde(default)]
+            persons: Vec<PersonId>,
+        }
+        let (owner, from, author) = (PersonId::new(), ProjectId::new(), Some(AgentId::new()));
+        let mut carried = Carried {
+            from,
+            author,
+            persons: Vec::new(),
+            began: bare(&[owner]).pop(),
+        };
+        let said = serde_json::to_value(&carried).unwrap();
+        assert_eq!(said["began"], serde_json::json!(owner));
+        let before: Before = serde_json::from_value(said.clone()).unwrap();
+        let none = Before {
+            from,
+            author,
+            persons: Vec::new(),
+        };
+        assert_eq!(before, none);
+        assert_eq!(serde_json::from_value::<Carried>(said).unwrap(), carried);
+        assert_eq!(carried.speaks(), crate::devices::PROTOCOLS.min);
+
+        let said = serde_json::json!({ "from": from, "author": author });
+        carried.began = None;
+        assert_eq!(serde_json::from_value::<Carried>(said).unwrap(), carried);
+    }
+
+    /// Who began another machine's Agent's Task, as that machine says it
+    /// beside no Persons (#5302), is a member here or no one, and changes
+    /// nothing the Agent may do: it keeps the role of one whose Person is
+    /// not known, has no Person's own for its own, and is refused nothing
+    /// for one who is no member here. On a machine of one member it is that
+    /// one's, as before.
+    #[test]
+    fn who_began_another_machine_s_task_is_a_member_and_gives_no_right() {
+        let (owner, ann, network) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let word = |persons: &[PersonId], began: Option<PersonId>| Carried {
+            from: ProjectId::new(),
+            author: Some(AgentId::new()),
+            persons: bare(persons),
+            began: began.and_then(|person| bare(&[person]).pop()),
+        };
+        let hears = |members: &Members, word: &Carried| {
+            let agent = word.author.unwrap();
+            members.takes(agent, word).map(|()| agent)
+        };
+        let own = |members: &Members, agent, right| {
+            (members.own_to(&Participant::Agent(agent), right, true))
+                .map_err(|refused| refused.code)
+        };
+        let may = |members: &Members, agent, right| {
+            members.allows(&Participant::Agent(agent), right, true)
+        };
+        let team = Members::of(owner);
+        team.read_as([(owner, Role::Admin), (ann, Role::Viewer)].into());
+        team.also_named(vec![network]);
+        let unsaid = hears(&team, &word(&[], None)).unwrap();
+        let cases = [
+            (None, None),
+            (Some(PersonId::new()), None),
+            (Some(network), Some(owner)),
+            (Some(ann), Some(ann)),
+        ];
+        for (began, member) in cases {
+            // News that asks names them too, for an engine from before.
+            let named: Vec<PersonId> = member.into_iter().collect();
+            for persons in [&[][..], &named] {
+                let word = word(persons, began);
+                assert_eq!(team.said_to_begin(&word), member);
+                if began.is_none() {
+                    continue;
+                }
+                let agent = hears(&team, &word).unwrap();
+                let as_unsaid = |right| may(&team, agent, right) == may(&team, unsaid, right);
+                assert!(RIGHTS.into_iter().all(as_unsaid));
+                for right in [Right::Read, Right::Write] {
+                    assert_eq!(own(&team, agent, right), Err(Code::Forbidden));
+                }
+            }
+        }
+        let stranger = PersonId::new();
+        assert!(hears(&team, &word(&[stranger], Some(stranger))).is_err());
+
+        // The owner alone: as one that says none, to change too.
+        let alone = Members::of(owner);
+        for began in [None, Some(owner), Some(ann)] {
+            let agent = hears(&alone, &word(&[], began)).unwrap();
+            assert_eq!(own(&alone, agent, Right::Write), Ok(owner));
+            assert_eq!(may(&alone, agent, Right::Administer), Ok(()));
+        }
     }
 
     /// Every right there is.

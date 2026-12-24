@@ -101,7 +101,7 @@ pub struct New {
 /// Refused a call not carried from that Project, in a Project not
 /// trusted, and as [`may_start`] says, before a Copy is made for it; also
 /// where that Person is not known, as on a machine of more than one
-/// member, whose carried word names no one yet.
+/// member: who began the Agent's Task is said there for reads alone.
 pub async fn starts_for(call: &Call, asked: &Asked) -> Result<PersonId, Refusal> {
     from_elsewhere(call, Some(asked.asker.place.project))?;
     let here = call.project();

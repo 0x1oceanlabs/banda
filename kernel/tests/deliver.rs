@@ -23,7 +23,8 @@ use roles::{write_member, write_role};
 /// command `id`, or with `ask` asks the call `at` of `to` alone; `take` keeps what arrives, with where it came from and
 /// the Project it is walled in, and `news` the same as news; `keep` takes nothing from elsewhere.
 /// `count`, a call, says where it runs, and `who` as whom, as `whom` does
-/// as news, the read of whom to wake; `neighbours`, the other Projects;
+/// as news, the read of whom to wake; `whose` and `to_wake`, the same two,
+/// say whose own the caller reads; `neighbours`, the other Projects;
 /// `gather` reads `at` in every other Project, here and on the other
 /// machines. As the engine starts, `starting` says which Project reads
 /// `count` everywhere as it opens, and which opens slowly.
@@ -32,6 +33,8 @@ struct Mail {
     taken: Arc<Mutex<Vec<Value>>>,
     starting: Arc<Mutex<Starting>>,
     tasks: Arc<Mutex<Tasks>>,
+    /// Whose own the Agent of each `news` it took reads.
+    news: Arc<Mutex<Vec<Option<PersonId>>>>,
 }
 
 /// Whom each Agent's Task is for: who began it, then who wrote in it, an
@@ -92,7 +95,8 @@ impl Module for Mail {
     fn right(&self, method: &str) -> Option<Right> {
         match method {
             "send" | "take" | "news" | "keep" | "stood" | "peek" => Some(Right::Write),
-            "count" | "neighbours" | "gather" | "who" | "whom" => Some(Right::Read),
+            "count" | "neighbours" | "gather" | "who" | "whom" | "whose" | "changes"
+            | "to_wake" => Some(Right::Read),
             _ => None,
         }
     }
@@ -100,15 +104,18 @@ impl Module for Mail {
     fn kind(&self, method: &str) -> Option<Kind> {
         match method {
             "send" | "take" | "news" | "keep" | "stood" => Some(Kind::Command),
-            "count" | "neighbours" | "gather" | "who" | "whom" | "peek" => Some(Kind::Call),
+            "count" | "neighbours" | "gather" | "who" | "whom" | "whose" | "changes"
+            | "to_wake" | "peek" => Some(Kind::Call),
             _ => None,
         }
     }
 
     fn arrives(&self, method: &str) -> banda_kernel::Arrives {
         match method {
-            "take" | "count" | "who" | "peek" => banda_kernel::Arrives::FromProjects,
-            "news" | "whom" => banda_kernel::Arrives::NewsFromProjects,
+            "take" | "count" | "who" | "whose" | "changes" | "peek" => {
+                banda_kernel::Arrives::FromProjects
+            }
+            "news" | "whom" | "to_wake" => banda_kernel::Arrives::NewsFromProjects,
             "stood" => banda_kernel::Arrives::FromMachines,
             _ => banda_kernel::Arrives::Not,
         }
@@ -170,10 +177,14 @@ impl Module for Mail {
                         let read = call.project().read_everywhere(&at, author, params).await;
                         Ok(if machines {
                             let (asked, shut) = match read.elsewhere {
-                                Ok(asked) => (asked.len(), None),
-                                Err(shut) => (0, Some(shut.code)),
+                                Ok(asked) => (asked, None),
+                                Err(shut) => (Vec::new(), Some(shut.code)),
                             };
-                            json!({ "here": read.here, "elsewhere": asked, "shut": shut })
+                            let said: Vec<_> = asked.iter().map(|one| &one.read).collect();
+                            let asked = asked.len();
+                            json!({
+                                "here": read.here, "elsewhere": asked, "said": said, "shut": shut,
+                            })
                         } else if whole {
                             read_here(read)
                         } else {
@@ -185,6 +196,8 @@ impl Module for Mail {
             "count" => Ok(json!({ "here": call.project().id(), "from": call.delivered_from() })),
             "neighbours" => Ok(json!(call.project().neighbours().await)),
             "who" | "whom" | "peek" => Ok(json!(call.participant())),
+            "whose" | "to_wake" => Ok(json!(call.own(Right::Read).await.ok())),
+            "changes" => Ok(json!(call.own(Right::Write).await.ok())),
             "gather" => {
                 let at = params["at"].as_str().unwrap_or("count").to_owned();
                 let read = (call.project()).read_everywhere(&at, call.participant(), Value::Null);
@@ -203,6 +216,10 @@ impl Module for Mail {
                     "here": call.project().id(),
                     "author": call.participant(),
                 });
+                if method == "news" {
+                    let whose = call.own(Right::Read).await.ok();
+                    self.news.lock().unwrap().push(whose);
+                }
                 self.taken.lock().unwrap().push(taken.clone());
                 Ok(json!(self.taken.lock().unwrap().len()))
             }
@@ -809,9 +826,9 @@ async fn a_command_for_a_project_of_another_machine_goes_by_the_road_and_its_ans
 /// each judges by its own members: where one of them is no member, it is
 /// refused there (ADR 0179, decision 10; ADR 0166, decision 6, amended
 /// 2026-12-22). One whose Task's beginner is not known reaches none of
-/// them. News goes back whoever's it is, the read of whom to wake too,
-/// naming none, and whom it acts for is read as it goes, with no call of
-/// the Agent's before it.
+/// them. News goes back whoever's it is, and the read of whom to wake is
+/// for who began the Task alone, where that is known (#5302); whom it acts
+/// for is read as it goes, with no call of the Agent's before it.
 #[tokio::test]
 async fn only_an_agent_of_the_owner_s_own_task_reaches_the_owner_s_other_machines() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
@@ -885,9 +902,12 @@ async fn only_an_agent_of_the_owner_s_own_task_reaches_the_owner_s_other_machine
         assert!(read["shut"].is_null(), "{read}");
         let news = send(&on_arc, agent, &here, take(there.id, "news")).await;
         assert!(news.is_ok(), "{news:?}");
-        // Whom to wake is read as before, naming none.
+        // Whom to wake is read for the owner, who began the one, whoever
+        // wrote in it; for Ann there is no one there to read for.
         let read = whom(&on_arc, here.id, agent).await;
-        assert_eq!(read, Ok(json!([Participant::Agent(agent)])));
+        let there = [json!(Participant::Agent(agent))];
+        let there = if agent == shared { &there[..] } else { &[] };
+        assert_eq!(read, Ok(json!(there)));
     }
     let refused = [
         (nameless, Code::Forbidden),
@@ -917,12 +937,11 @@ async fn only_an_agent_of_the_owner_s_own_task_reaches_the_owner_s_other_machine
         // A Project no machine has is refused in the same words.
         let nowhere = send(&on_arc, agent, &here, take(ProjectId::new(), "take")).await;
         assert_eq!(nowhere.unwrap_err(), refused);
-        // What one there asked for goes back to it, and whom to wake is
-        // read so too.
+        // What one there asked for goes back to it. Whom to wake is asked
+        // of no other machine, as who began the Task is not known.
         let news = send(&on_arc, agent, &here, take(there.id, "news")).await;
         assert!(news.is_ok(), "{news:?}");
-        let read = whom(&on_arc, here.id, agent).await;
-        assert_eq!(read, Ok(json!([Participant::Agent(agent)])));
+        assert_eq!(whom(&on_arc, here.id, agent).await, Ok(json!([])));
     }
     assert_eq!(
         mail_mac.taken.lock().unwrap().len(),
@@ -967,8 +986,7 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
     let who = json!({ "to": there.id, "at": "who", "ask": true });
     let as_agent = |agent| json!(Participant::Agent(agent));
 
-    // A viewer there: her Agent reads, and changes nothing. The read of
-    // whom to wake names none.
+    // A viewer there: her Agent reads, and changes nothing.
     for agent in [anns, shared] {
         let refused = send(&on_arc, agent, &here, take()).await.unwrap_err();
         assert_eq!(
@@ -1018,7 +1036,7 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
     assert_eq!(refused.unwrap_err().message, NO_MEMBER);
 
     // A Mac whose Banda judges no Persons: only the owner's own is
-    // brought, and the read of whom to wake, which names none.
+    // brought, and the read of whom to wake for a Task the owner began.
     let_go(on_arc, arc.path()).await;
     let on_arc = open(arc.path(), owner, &mail_arc).await;
     reaching(
@@ -1031,12 +1049,161 @@ async fn an_agent_of_a_member_of_both_machines_goes_between_them_as_she_stands_t
         let refused = send(&on_arc, agent, &here, take()).await.unwrap_err();
         assert_eq!(refused.message, OLDER);
         let read = whom(&on_arc, here.id, agent).await;
-        assert_eq!(read, Ok(json!([as_agent(agent)])));
+        let there = if agent == shared {
+            vec![as_agent(agent)]
+        } else {
+            Vec::new()
+        };
+        assert_eq!(read, Ok(json!(there)));
     }
     let went = send(&on_arc, owners, &here, take()).await;
     assert!(went.is_ok(), "{went:?}");
     let read = whom(&on_arc, here.id, owners).await;
     assert_eq!(read, Ok(json!([as_agent(owners)])));
+}
+
+/// A machine of more members answers another's Agent for the Person who
+/// began its Task (#5302): the owner too, whose Agent's word names no
+/// Persons to judge, and in the read of whom to wake and in news whoever
+/// else wrote in it. A word that does not say who began it, as an engine's
+/// from before, is answered as before: for the owner on a machine of one
+/// member, for no one on one of more.
+#[tokio::test]
+async fn a_machine_of_more_members_answers_an_agent_for_who_began_its_task() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (owner, ann, bob) = (PersonId::new(), PersonId::new(), PersonId::new());
+    let (mail_arc, mail_mac) = (Mail::default(), Mail::default());
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let here = create(&on_arc, owner, "here").await;
+    let there = create(&on_mac, owner, "there").await;
+    let word = async |on_mac: &Arc<Kernel>, agent: AgentId, began: Option<PersonId>, method| {
+        let road = Road {
+            to: on_mac.clone(),
+            owner,
+            nowhere: ProjectId::new(),
+            as_device: banda_kernel::DeviceId::new(),
+            brought: Default::default(),
+            speaks: NEWEST,
+        };
+        let mut word = serde_json::to_value(carried(here.id, agent, &[])).unwrap();
+        if let Some(began) = began {
+            word["began"] = json!(began);
+        }
+        let word = serde_json::from_value(word).unwrap();
+        road.door(method, None, None, word, Value::Null).await
+    };
+    // Said by no engine from before: read as before.
+    let unsaid =
+        async |on_mac: &Arc<Kernel>, method| word(on_mac, AgentId::new(), None, method).await;
+    for method in ["mail.whose", "mail.to_wake"] {
+        assert_eq!(unsaid(&on_mac, method).await, Ok(json!([owner])));
+    }
+
+    // Ann is a member of both, Bob of arc alone.
+    let_go(on_arc, arc.path()).await;
+    let_go(on_mac, mac.path()).await;
+    let member = || json!("member");
+    write_role(&arc.path().join("machine"), owner, ann, member());
+    write_role(&arc.path().join("machine"), owner, bob, member());
+    write_role(&mac.path().join("machine"), owner, ann, member());
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    reaching(&on_arc, &on_mac, owner, NEWEST);
+    for method in ["mail.whose", "mail.to_wake"] {
+        assert_eq!(unsaid(&on_mac, method).await, Ok(json!([null])));
+    }
+    // It answers each word for whom that word says, whatever one before it
+    // said, and lets the Agent change no Person's own.
+    let agent = AgentId::new();
+    for began in [Some(ann), None, Some(owner), Some(bob), Some(ann)] {
+        let whose = began.filter(|began| *began != bob);
+        assert_eq!(
+            word(&on_mac, agent, began, "mail.whose").await,
+            Ok(json!([whose])),
+            "{began:?}"
+        );
+        let changes = word(&on_mac, agent, began, "mail.changes").await;
+        assert_eq!(changes, Ok(json!([null])), "{began:?}");
+    }
+    let one = |persons: Option<Vec<PersonId>>| {
+        let agent = AgentId::new();
+        let persons = persons.map(|persons| persons.into_iter().map(Some).collect());
+        mail_arc.tasks.lock().unwrap().insert(agent, persons);
+        agent
+    };
+    let read = async |on_arc: &Kernel, agent, at: &str| {
+        let params = json!({ "to": there.id, "at": at, "machines": true });
+        let read = send(on_arc, agent, &here, params).await.unwrap();
+        (read["said"].clone(), read["shut"].clone())
+    };
+    let news = async |on_arc: &Kernel, agent| {
+        let news = json!({ "to": there.id, "id": CommandId::new(), "at": "news", "text": "x" });
+        send(on_arc, agent, &here, news).await.unwrap();
+        *mail_mac.news.lock().unwrap().last().unwrap()
+    };
+    let said = |whose: &[PersonId]| (json!([whose]), Value::Null);
+    let tasks = [
+        // Who it is for; whom each read answers for; whom news is of.
+        (vec![owner], Some(owner), Some(owner)),
+        (vec![owner, ann], Some(owner), Some(owner)),
+        (vec![ann], Some(ann), Some(ann)),
+        (vec![ann, owner], Some(ann), Some(ann)),
+        // Bob is no member of the Mac.
+        (vec![owner, bob], None, Some(owner)),
+        (vec![ann, bob], None, Some(ann)),
+        (vec![bob], None, None),
+    ];
+    for (persons, whose, began) in tasks {
+        let agent = one(Some(persons.clone()));
+        let (whose, began) = (whose.as_slice().to_vec(), began.as_slice().to_vec());
+        assert_eq!(
+            read(&on_arc, agent, "whose").await,
+            said(&whose),
+            "{persons:?}"
+        );
+        // One of its own each, as one read tells the Mac of the next.
+        let agent = one(Some(persons.clone()));
+        assert_eq!(
+            read(&on_arc, agent, "to_wake").await,
+            said(&began),
+            "{persons:?}"
+        );
+        let agent = one(Some(persons.clone()));
+        assert_eq!(
+            news(&on_arc, agent).await,
+            began.first().copied(),
+            "{persons:?}"
+        );
+    }
+    // Whom it is for could not be read: asked again, for no one meanwhile.
+    let unread = one(None);
+    let shut = (json!([]), json!("busy"));
+    assert_eq!(read(&on_arc, unread, "to_wake").await, shut);
+    assert_eq!(news(&on_arc, unread).await, None, "news goes all the same");
+
+    // A viewer there: the read of whom to wake takes no news from her.
+    let_go(on_arc, arc.path()).await;
+    let_go(on_mac, mac.path()).await;
+    write_role(&mac.path().join("machine"), owner, ann, json!("viewer"));
+    let on_mac = open(mac.path(), owner, &mail_mac).await;
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    reaching(&on_arc, &on_mac, owner, NEWEST);
+    let anns = one(Some(vec![ann]));
+    assert_eq!(read(&on_arc, anns, "to_wake").await, said(&[ann]));
+    assert_eq!(news(&on_arc, anns).await, Some(ann));
+
+    // A Mac whose Banda is from before all this is asked for the owner as
+    // ever, and gives no answer for Ann, which is no empty one.
+    let_go(on_arc, arc.path()).await;
+    let on_arc = open(arc.path(), owner, &mail_arc).await;
+    let oldest = banda_kernel::devices::PROTOCOLS.min;
+    reaching(&on_arc, &on_mac, owner, oldest);
+    let owners = one(Some(vec![owner]));
+    assert_eq!(read(&on_arc, owners, "to_wake").await, said(&[owner]));
+    let anns = one(Some(vec![ann]));
+    let none = (json!([null]), Value::Null);
+    assert_eq!(read(&on_arc, anns, "to_wake").await, none);
 }
 
 /// What a machine says of an Agent whose Task is for a Person who is no
