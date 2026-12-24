@@ -83,6 +83,7 @@ export function Composer({
   held,
   discussion,
   whenBack,
+  ownHeld,
   plan,
   focused,
   busy,
@@ -133,6 +134,9 @@ export function Composer({
    * tooltip at a time: the button reads "Send when back", and it and Enter
    * send it to wait. */
   whenBack?: (now: number) => string
+  /** While a message would wait for the machine: says that one of the
+   * window's own commands, by its word, does not, and it stays written. */
+  ownHeld?: (word: string) => void
   /** Whether plan mode is on, where the Harness has one: Shift+Tab
    * switches it. */
   plan?: boolean
@@ -221,6 +225,7 @@ export function Composer({
     findFiles,
     onPlanMode,
     onSide,
+    ownHeld,
   })
   const known = useMemo(
     () => ({ ...knownOf(commands, skills), subagents: about }),
@@ -275,6 +280,7 @@ export function Composer({
     if (early) setEarly(undefined)
     const aside = sideWords(text, commands)
     if (aside !== undefined && onSide) {
+      if (ownHeld) return ownHeld("/side")
       // Never into the Task's own chat: what goes along is put there.
       if (images.adding.length > 0 || comments.length > 0)
         return void toast("Open the side chat first, then attach it there")
@@ -288,6 +294,7 @@ export function Composer({
         ? ownCommand(text, commands)
         : undefined
     if (mode !== undefined) {
+      if (ownHeld) return ownHeld(text.trim())
       onPlanMode(mode)
       setText("")
       return

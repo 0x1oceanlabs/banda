@@ -111,21 +111,23 @@ export {
 export {
   type Back,
   type BackListener,
-  type DeviceStorage,
-  inMemory,
   KEEP,
   KEEPS,
   type NewWait,
-  onDevice,
   type Queue,
   type Sender,
-  type StorageEvents,
   type Wait,
   Waiting,
-  type WaitingStorage,
   waitsFor,
   type Why,
 } from "./queue"
+export {
+  type DeviceStorage,
+  inMemory,
+  onDevice,
+  type StorageEvents,
+  type WaitingStorage,
+} from "./waiting-storage"
 export type { Args, Run } from "./run"
 export { type Readable, sameData, sameEach, Store } from "./store"
 export { clock, dayOf, WEEK } from "./time"

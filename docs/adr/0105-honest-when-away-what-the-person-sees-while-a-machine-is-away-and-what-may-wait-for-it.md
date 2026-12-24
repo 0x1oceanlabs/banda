@@ -113,6 +113,10 @@ Each as recommended, over the mock in Roma's
     field says "arc is away. Yours goes when it is back." Where arc is
     stopped or on another build it says why and "Yours waits for it.":
     the build's default, passed by central on 2026-12-16, not Roma's._
+    _Amended 2026-12-24 by Roma ("A. Отправляет, сообщение ждёт.", #5363):
+    while the machine connects or starts, Enter takes the message too, and
+    it waits as one for a machine that is away does. The empty field then
+    says "Your message waits for it.", where it said "Yours"._
   - _Other:_ a "Send when back" link beside a Send that stays off: two
     controls, and Enter does nothing. Or only away waits, since a
     stopped machine or another build does not come back by itself.

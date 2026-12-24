@@ -65,6 +65,17 @@ export function sideWords(
   return found ? (found[1] ?? "") : undefined
 }
 
+/** Whether it is one of the window's own commands, not the Harness's. */
+export const isOwn = (command: Suggested): boolean =>
+  command.planMode !== undefined || command.side === true
+
+/** The window's own command a message is, as `/plan`, by its words alone:
+ * for a Thread whose commands are not known yet. */
+export function ownWord(text: string): string | undefined {
+  if (ownCommand(text, OWN) !== undefined) return text.trim()
+  return sideWords(text) === undefined ? undefined : "/side"
+}
+
 /** The commands, or skills, that fit a word: by name exactly, then names
  * that start with it, then names and descriptions that hold it. */
 export function matching<Named extends { name: string; description: string }>(
@@ -99,9 +110,7 @@ const CLEAR = "clear"
  * them. Until its Harness says commands of its own, none is known, nor a
  * slip. */
 export function knownOf(commands: Suggested[], skills: Skill[]): Known {
-  const own = commands.filter(
-    (command) => command.planMode === undefined && !command.side
-  )
+  const own = commands.filter((command) => !isOwn(command))
   return {
     commands: own.some((command) => command.name !== CLEAR)
       ? new Set(own.map((command) => command.name))

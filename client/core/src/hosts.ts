@@ -34,7 +34,8 @@ import { type DirectoryMemory, inWindow, type Placed } from "./directory"
 import { HERE, paneHost, type PaneState, withHost } from "./pane"
 import { clock, tickingClock } from "./time"
 import { openProjects, shownProjects } from "./projects"
-import { inMemory, Waiting, type WaitingStorage } from "./queue"
+import { Waiting } from "./queue"
+import { inMemory, type WaitingStorage } from "./waiting-storage"
 import { RemovedProjects } from "./removed"
 import { type Readable, sameData, sameEach, Store } from "./store"
 import { cleanPower, hearPower } from "./power"
@@ -734,13 +735,17 @@ export class KeptHosts implements Readable<readonly Shown[]> {
    * the main window sends. */
   #sendWaiting(): void {
     if (!this.waiting.drains) return
-    for (const key of new Set(this.waiting.get().map((wait) => wait.host))) {
-      const shown = this.shown(key)
-      if (!shown || !live(shown)) continue
-      const engine = this.engine(key)
-      if (engine.status.state === "open" && !engine.stale)
-        this.waiting.send(key, engine)
-    }
+    // After what the window asked its engine before, as a mode: that waits
+    // for the engine to open too, and is let go as it opens.
+    queueMicrotask(() => {
+      for (const key of new Set(this.waiting.get().map((wait) => wait.host))) {
+        const shown = this.shown(key)
+        if (!shown || !live(shown)) continue
+        const engine = this.engine(key)
+        if (engine.status.state === "open" && !engine.stale)
+          this.waiting.send(key, engine)
+      }
+    })
   }
 
   /** Whether the desktop says host `name` is live, however it shows. */

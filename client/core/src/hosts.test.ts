@@ -990,7 +990,7 @@ test("arc told away while it was stale, and woken, shows live as it opens", asyn
 
 test("arc live again shows away until its engine is open, so what waits for it has no moment that takes none (#5341)", async () => {
   const { tell, engine, arc } = await arcHeard()
-  const waits = () => waitsFor(arc(), engine.status.state)
+  const waits = () => waitsFor(arc(), engine.status.state, true)
   // Both ways back: told so by the desktop, and heard by its own engine.
   tell([away])
   tell([live])

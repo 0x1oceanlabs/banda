@@ -35,7 +35,7 @@ export function placeholder(
  * only where it `comesBack` by itself, not stopped or on another build;
  * where its chat's line says why already, an Arc's (`lined`, #3911), the
  * second alone; or
- * Send `held` with nothing to wait in, as while it connects, why; a
+ * Send `held` with nothing to wait in, as a new Thread's, why; a
  * Question, the Agent's own, which a message declines, or another's; or a
  * plan; and to a new `arc`, what its first message is for. None while
  * nothing does.
@@ -67,7 +67,7 @@ export function whileWaiting(
   if (unreached !== undefined)
     return comesBack && lined
       ? "Yours goes when it is back."
-      : `${unreached.replace(/\.$/, "")}. Yours ${comesBack ? "goes when it is back" : "waits for it"}.`
+      : `${unreached.replace(/\.$/, "")}. ${comesBack ? "Yours goes when it is back" : "Your message waits for it"}.`
   if (held !== undefined) return held
   if (asking === "other") return `Answer above, or write to ${name}`
   if (asking === "own") return "Answer above, or write to say no"

@@ -11,7 +11,7 @@ import type {
   Typing,
 } from "@banda/ui/components/prompt-editor"
 import { type FindFiles, useFileMenu } from "./FileMenu"
-import type { Suggested } from "./slash"
+import { isOwn, type Suggested } from "./slash"
 import { useSkillMenu, useSlashMenu } from "./SlashMenu"
 
 export function useSuggestions({
@@ -23,6 +23,7 @@ export function useSuggestions({
   findFiles,
   onPlanMode,
   onSide,
+  ownHeld,
 }: {
   field: React.RefObject<PromptEditorHandle | null>
   text: string
@@ -35,6 +36,8 @@ export function useSuggestions({
   onPlanMode: (on: boolean) => void
   /** Opens the Task's side chat, for the window's own `/side`. */
   onSide?: (words: string) => void
+  /** Says why the window's own commands cannot go now, by one's word. */
+  ownHeld?: (word: string) => void
 }) {
   // The word being typed that asks for suggestions: `/`, `@` or `$`.
   const [typing, setTyping] = useState<Typing>()
@@ -46,6 +49,7 @@ export function useSuggestions({
     commands,
     name,
     onPick: (command) => {
+      if (ownHeld && isOwn(command)) return ownHeld(`/${command.name}`)
       if (command.side) {
         field.current?.complete("")
         onSide?.("")

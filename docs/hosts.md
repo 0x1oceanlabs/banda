@@ -21,10 +21,11 @@ starts a new Thread on it with are refused the same way, and wait in
 that Thread's composer for you to send.
 
 A message to a started Thread waits for its machine (ADR 0105). While
-that machine is away, stopped or on another build, Send reads "Send when back", its tooltip says until when ("Sends once arc is
-back, until 14:42 ↵"), and Enter does the same. In the new window the
-empty message box says it instead: "arc is away. Yours goes when it is
-back." The message waits at the
+that machine is away, stopped, on another build or connecting, Send reads
+"Send when back", its tooltip says until when ("Sends once arc is back,
+until 14:42 ↵"), and Enter does the same. In the new window the empty
+message box says it instead: "arc is away. Yours goes when it is back.",
+or "Connecting to arc. Your message waits for it." The message waits at the
 end of the Thread, dim, as "Waits for arc · until 14:42", with Edit and
 Cancel, and the pill counts it: "arc is away · 2 min · 1 waiting". It
 waits 10 minutes from when you pressed Send: "until 14:42", or a right

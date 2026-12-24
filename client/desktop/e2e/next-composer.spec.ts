@@ -5,7 +5,13 @@
  * narrow, in the dark and the light.
  */
 import { join } from "node:path"
-import { expect, type Locator, test } from "@playwright/test"
+import {
+  expect,
+  type Locator,
+  type Page,
+  test,
+  type WebSocketRoute,
+} from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   cardTask,
@@ -208,10 +214,11 @@ test("after Up, Escape and Enter give the Message box the next words (#4501)", a
   await expect(composer).toHaveText("Next")
 })
 
-test("while the Task's machine is away the field says so and the message waits for it by the same button (#3808)", async () => {
-  // A silent link is ended in up to 45 s at a door, two of the page's own
-  // pings unanswered (`PING`), and comes back after.
-  test.setTimeout(180_000)
+/** What the empty field says of arc's Task while arc takes a message. */
+const TO_ARC = "Write to Fake AI on arc. @ files, / commands, $ skills"
+
+/** The new window with a Task of arc's open, and its composer. */
+async function onArc() {
   arc = newArc()
   stopArc = await arc.start()
   const there = join(arc.code.arc, "banda")
@@ -230,16 +237,55 @@ test("while the Task's machine is away the field says so and the message waits f
   await expect(task).toBeVisible()
   await task.click()
   const card = page.locator("[data-next-card]")
-  const { box, button, says } = composerOf(card)
-  await says("Write to Fake AI on arc. @ files, / commands, $ skills")
+  return { page, card, ...composerOf(card) }
+}
 
-  arc.blackhole(true)
+/** From the page's next load, `cut` ends its connections to arc and holds
+ * each new one before arc's welcome, as a slow road does, until the
+ * returned function lets them go. */
+async function slowly(page: Page) {
+  let hold = false
+  const ofArc = new Set<WebSocketRoute>()
+  const held: (() => void)[] = []
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    engine.onMessage((message) => {
+      const { type, named } = JSON.parse(String(message)) as {
+        type?: string
+        named?: { name?: string }
+      }
+      const welcome = type === "welcome" && named?.name === "arc"
+      if (welcome) ofArc.add(socket)
+      if (welcome && hold) held.push(() => socket.send(message))
+      else socket.send(message)
+    })
+  })
+  return {
+    cut: async () => {
+      hold = true
+      for (const socket of ofArc) await socket.close()
+      return () => {
+        hold = false
+        for (const send of held.splice(0)) send()
+      }
+    },
+  }
+}
+
+test("while the Task's machine is away the field says so and the message waits for it by the same button (#3808)", async () => {
+  // A silent link is ended in up to 45 s at a door, two of the page's own
+  // pings unanswered (`PING`), and comes back after.
+  test.setTimeout(180_000)
+  const { card, box, button, says } = await onArc()
+  await says(TO_ARC)
+
+  arc!.blackhole(true)
   await expect(box).toHaveAttribute(
     "aria-placeholder",
     "arc is away. Yours goes when it is back.",
     { timeout: 60_000 }
   )
-  await pictures(window, "next-composer-away")
+  await pictures(window!, "next-composer-away")
   await box.fill("back again")
   const send = button("Send when back")
   await expect(send).toHaveText("")
@@ -251,9 +297,59 @@ test("while the Task's machine is away the field says so and the message waits f
   await expect(card.getByText("back again")).toBeVisible()
   await expect(box).toHaveText("")
 
-  arc.blackhole(false)
+  arc!.blackhole(false)
   await expect(card.getByText("You said: back again")).toBeVisible({
     timeout: 90_000,
   })
-  await says("Write to Fake AI on arc. @ files, / commands, $ skills")
+  await says(TO_ARC)
+})
+
+test("while the Task's machine connects, Enter takes the message, and it goes by itself, once (#5363)", async () => {
+  test.setTimeout(120_000)
+  const { page, card, box, button, says } = await onArc()
+  const road = await slowly(page)
+  await page.reload()
+  await says(TO_ARC)
+  const release = await road.cut()
+  await says("Connecting to arc. Your message waits for it.")
+  // A mode picked now would go beside the message: it goes now or not.
+  await button("Mode: Manual").click()
+  await page.getByRole("menuitemradio", { name: /Bypass permissions/ }).click()
+  await expect(
+    page.getByText("Connecting to arc: the change was not sent.")
+  ).toBeVisible()
+  await expect(button("Mode: Manual")).toBeVisible()
+  // Nor does a question for the side chat wait: its words stay.
+  await box.fill("/side why did this fail?")
+  await box.press("Enter")
+  await expect(
+    page.getByText("/side cannot go yet. Send it once arc is back.")
+  ).toBeVisible()
+  await expect(box).toHaveText("/side why did this fail?")
+  // Nor one picked in the list.
+  await box.fill("/plan")
+  await expect(box).toHaveAttribute("aria-haspopup", "listbox")
+  await box.press("Enter")
+  await expect(
+    page.getByText("/plan cannot go yet. Send it once arc is back.")
+  ).toBeVisible()
+  await expect(box).toHaveText("/plan")
+  await box.fill("and once more")
+  await expect(button("Send when back")).toBeEnabled()
+  await box.press("Enter")
+  await expect(box).toHaveText("")
+  const waits = card.getByRole("list", { name: "Waiting for arc" })
+  await expect(waits).toContainText("and once more")
+  await expect(waits).toContainText(/Waits for arc · until \S+/)
+  await expect(waits.getByRole("button", { name: "Edit" })).toBeVisible()
+  await expect(waits.getByRole("button", { name: "Cancel" })).toBeVisible()
+  await pictures(window!, "next-composer-connecting")
+
+  release()
+  await expect(card.getByText("You said: and once more")).toBeVisible({
+    timeout: 30_000,
+  })
+  await expect(waits).toHaveCount(0)
+  await expect(card.getByText("You said: and once more")).toHaveCount(1)
+  await says(TO_ARC)
 })

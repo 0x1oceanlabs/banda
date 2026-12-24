@@ -59,7 +59,8 @@ import { visualOpener } from "../visual/VisualPane"
 import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
-import { ARC_HELD, FIRST_ARC } from "./new-arc"
+import { holdsOf } from "./holds"
+import { FIRST_ARC } from "./new-arc"
 import { Start } from "./Start"
 import { stepped } from "./moves"
 import { ModeMenu, modeAsks, TrustLine } from "../settings/ThreadSettings"
@@ -77,12 +78,7 @@ import {
   useSeenNamed,
   useStatus,
 } from "@banda/ui/hooks/use-status"
-import {
-  heldWords,
-  unreachedWords,
-  useMachineOf,
-  waitedName,
-} from "@banda/core/react"
+import { unreachedWords, useMachineOf, waitedName } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { movedArgs } from "../composer/NewThread"
 import { WorksIn } from "../composer/WorksIn"
@@ -180,23 +176,18 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     acted,
     unsent,
     whenBack,
+    ownHeld,
     waitsHere,
     whenBackActions,
     newArc,
   } = session
   const writers = useWriters(engine, project, thread, live)
   const closed = writers.closed !== undefined
-  // On this machine too, while its own engine is out of reach (ADR 0124);
-  // and a new Arc's, till it has a Project to hear.
-  const held =
-    (at && heldWords(at.key, at.shown, status, seenNamed)) ??
-    (newArc && !newArc.hears && !args.first ? ARC_HELD : undefined)
-  // What holds Send, its composer's and its place's, but "Send when back".
-  const holds = closed
-    ? "Reopen this Task to write in it."
-    : whenBack === undefined
-      ? held
-      : undefined
+  const { held, holds } = holdsOf(at, status, {
+    noProject: newArc !== undefined && !newArc.hears && !args.first,
+    closed,
+    waits: whenBack !== undefined,
+  })
   // Who it writes to and how (ADR 0114), in one place.
   const choice = useChoice({
     engine,
@@ -870,6 +861,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             machine={on}
             {...side.forComposer(holds, live.state === "loading")}
             whenBack={whenBack}
+            ownHeld={ownHeld}
             thread={draft}
             history={history}
             placeholder={whileWaiting(name, {
