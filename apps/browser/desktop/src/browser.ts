@@ -19,7 +19,15 @@ import { readIcon } from "@banda/browser-driver"
 import type { JsonValue } from "@banda/contract"
 import { BROWSER_FILE, type Tabs as Where } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
-import { Context, Effect, FiberSet, Layer, Schema, Stream } from "effect"
+import {
+  Context,
+  Effect,
+  FiberSet,
+  Layer,
+  Schedule,
+  Schema,
+  Stream,
+} from "effect"
 import {
   app,
   BrowserWindow,
@@ -125,7 +133,13 @@ export class Browser extends Context.Service<
         look.changes.pipe(
           Stream.map((now) => fileOf(now.files, BROWSER_FILE).blocker),
           Stream.changes,
-          Stream.runForEach((on) => Effect.promise(() => blocker.set(on)))
+          Stream.runForEach((on) => Effect.sync(() => blocker.set(on)))
+        )
+      )
+      // Each hour, no oftener: where one list keeps failing, all are fetched.
+      yield* Effect.forkScoped(
+        Effect.sync(() => blocker.refresh()).pipe(
+          Effect.repeat(Schedule.spaced("1 hour"))
         )
       )
       // The spelling too, which stays as it is while the file does not read.

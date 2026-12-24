@@ -8,9 +8,9 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { FiltersEngine } from "@ghostery/adblocker"
+import { adsAndTrackingLists, FiltersEngine } from "@ghostery/adblocker"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { lists } from "./blocker"
+import { keptLists } from "./lists"
 
 let folder: string
 let kept: string
@@ -25,6 +25,16 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
+/** The lists kept in `kept`, fetched by `fetcher`. */
+const lists = (fetcher: typeof fetch, came?: () => void) =>
+  keptLists({
+    kept,
+    read: (bytes) => FiltersEngine.deserialize(bytes),
+    build: (got) => FiltersEngine.fromLists(got, adsAndTrackingLists),
+    log,
+    came,
+    fetcher,
+  })
 const engine = () => FiltersEngine.parse("||ads.example^\n")
 /** Lists a day and an hour old. */
 const old = () => {
@@ -49,7 +59,7 @@ const silent = () => vi.fn(() => new Promise<Response>(() => {}))
 test("lists under a day old are read, and nothing is fetched", async () => {
   writeFileSync(kept, engine().serialize())
   const fetched = answers()
-  const kepts = lists(kept, log, fetched)
+  const kepts = lists(fetched)
   await kepts.ready()
   expect(kepts.now()).not.toBeNull()
   expect(fetched).not.toHaveBeenCalled()
@@ -58,7 +68,7 @@ test("lists under a day old are read, and nothing is fetched", async () => {
 test("old lists are used at once, and fetched behind", async () => {
   old()
   const fetched = silent()
-  const kepts = lists(kept, log, fetched)
+  const kepts = lists(fetched)
   await kepts.ready()
   expect(kepts.now()).not.toBeNull()
   expect(fetched).toHaveBeenCalled()
@@ -66,11 +76,11 @@ test("old lists are used at once, and fetched behind", async () => {
 
 test("a file that is no lists is fetched again, and kept whole", async () => {
   writeFileSync(kept, "half a file")
-  const kepts = lists(kept, log, answers())
+  const kepts = lists(answers())
   await kepts.ready()
   expect(kepts.now()).not.toBeNull()
   await vi.waitFor(async () => {
-    const again = lists(kept, log, silent())
+    const again = lists(silent())
     await again.ready()
     expect(again.now()).not.toBeNull()
   })
@@ -79,7 +89,7 @@ test("a file that is no lists is fetched again, and kept whole", async () => {
 test("a server's error page is no list, and the next page after a while asks again", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })
   const answer = errs()
-  const kepts = lists(kept, log, answer)
+  const kepts = lists(answer)
   await kepts.ready()
   await vi.waitFor(() => expect(log).toHaveBeenCalled(), 10_000)
   expect(kepts.now()).toBeNull()
@@ -95,7 +105,7 @@ test("a server's error page is no list, and the next page after a while asks aga
 }, 20_000)
 
 test("with no lists and no answer, the pages wait once, together", async () => {
-  const kepts = lists(kept, log, silent())
+  const kepts = lists(silent())
   const start = Date.now()
   await Promise.all([kepts.ready(), kepts.ready()])
   await kepts.ready()
@@ -105,7 +115,7 @@ test("with no lists and no answer, the pages wait once, together", async () => {
 
 test("a list Ghostery dropped leaves the rest", async () => {
   const all = answers()
-  const kepts = lists(kept, log, async (url) =>
+  const kepts = lists(async (url) =>
     String(url).includes("easyprivacy")
       ? new Response("404: Not Found", { status: 404 })
       : all(url)
@@ -116,11 +126,7 @@ test("a list Ghostery dropped leaves the rest", async () => {
 
 test("most lists gone are no lists: the ones kept stay", async () => {
   old()
-  const kepts = lists(
-    kept,
-    log,
-    vi.fn(async () => new Response("", { status: 404 }))
-  )
+  const kepts = lists(vi.fn(async () => new Response("", { status: 404 })))
   await kepts.ready()
   const were = kepts.now()
   await vi.waitFor(
@@ -130,3 +136,13 @@ test("most lists gone are no lists: the ones kept stay", async () => {
   )
   expect(kepts.now()).toBe(were)
 }, 20_000)
+
+test("its holder is told the lists kept, then the ones fetched", async () => {
+  old()
+  const told: unknown[] = []
+  const kepts = lists(answers(), () => told.push(kepts.now()))
+  await kepts.ready()
+  await vi.waitFor(() => expect(told).toHaveLength(2))
+  expect(told[0]).not.toBe(told[1])
+  expect(told).not.toContain(null)
+})
