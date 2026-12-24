@@ -232,16 +232,19 @@ struct Elect {
     started: bool,
 }
 
+/// Whether an Arc is here, as `starters::arcs` reads them: one cheap read,
+/// where a [`pass`] reads each Arc's Agent.
+fn holds_arc(sql: &Connection) -> Result<bool, Error> {
+    let holds = "SELECT EXISTS (SELECT 1 FROM agents_threads
+                  WHERE kind = 'arc' AND archived IS NULL)";
+    Ok(sql.query_row(holds, params![], |row| row.get(0))?)
+}
+
 /// Queues an election of this Project's Arcs' Persons' main Arc, where
 /// it has an Arc. Its key is its time: one still retrying from before a
 /// restart does not hold it back.
 pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
-    let arcs: bool = tx.sql().query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_threads WHERE kind = 'arc' AND archived IS NULL)",
-        params![],
-        |row| row.get(0),
-    )?;
-    if arcs {
+    if holds_arc(tx.sql())? {
         let key = format!("{ELECT}:{}", tx.now());
         tx.enqueue(ELECT, &key, &Elect { started })?;
     }
@@ -264,7 +267,7 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// and each Project turns back its own others: so a Project reads once
 /// more after it elected, an election that did not hear every machine
 /// reads again its hour long while one is main here, and [`read_on`]
-/// reads after that.
+/// reads after that, electing where none is main any more.
 pub async fn elect(project: ModuleProject, gone: &Gone, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
@@ -286,11 +289,11 @@ pub async fn elect(project: ModuleProject, gone: &Gone, effect: &Effect) -> Outc
     }
 }
 
-/// How often a Project that holds a main Arc reads the others ([`read_on`]).
+/// How often a Project that holds an Arc reads the others ([`read_on`]).
 pub(crate) const READ_ON: Duration = Duration::from_secs(600);
 
 impl crate::Agents {
-    /// Reads on for a main Arc every `reads_on`, instead of ten minutes:
+    /// Reads on for the main Arcs every `reads_on`, instead of ten minutes:
     /// a test's clock.
     pub fn reads_on_every(self, reads_on: Duration) -> Self {
         Self { reads_on, ..self }
@@ -298,26 +301,21 @@ impl crate::Agents {
 }
 
 /// Reads on as long as `project` is open: `every` ([`READ_ON`]), where it
-/// is trusted and holds a main Arc, it turns its own back, as an election
-/// does, once it reads a lower one elsewhere. Two main ones that machines
-/// elected apart so meet within `every` of their machines meeting
-/// (#3206), whichever was main longer; a turn-back not written is tried
-/// at the next.
+/// is trusted and holds an Arc, it turns its own main one back, as an
+/// election does, once it reads a lower one elsewhere. Two main ones that
+/// machines elected apart so meet within `every` of their machines meeting
+/// (#3206), whichever was main longer. And it elects where every machine
+/// answered and none is main any more (#5412), as once its Person was
+/// removed from the machine theirs is on. What is not written is tried at
+/// the next.
 pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
-    // Whether a main Arc is here, as `starters::arcs` reads them: one
-    // cheap read, where a pass reads each Arc's Agent.
-    let holds = |sql: &Connection| -> Result<bool, Error> {
-        let holds = "SELECT EXISTS (SELECT 1 FROM agents_threads
-                      WHERE kind = 'arc' AND main AND archived IS NULL)";
-        Ok(sql.query_row(holds, params![], |row| row.get(0))?)
-    };
     loop {
         tokio::time::sleep(every).await;
         let Some(open) = project.upgrade() else {
             return;
         };
         let read_on = async {
-            if open.trusted() && open.read(holds).await? {
+            if open.trusted() && open.read(holds_arc).await? {
                 pass(&open, &gone, Pass::ReadsOn).await?;
             }
             Ok::<_, Error>(())
@@ -333,8 +331,8 @@ enum Pass {
     /// An election's: whether it may elect among those that answered
     /// ([`ELECT_EARLY`]).
     Elects { partly: bool },
-    /// [`read_on`]'s: of the Persons with a main Arc here alone, and it
-    /// elects none.
+    /// [`read_on`]'s: it elects only once every machine answered, as one
+    /// away may hold the main Arc.
     ReadsOn,
 }
 
@@ -345,7 +343,7 @@ impl Pass {
     fn may(&self, whole: bool) -> (bool, bool) {
         match self {
             Pass::Elects { partly } => (whole || *partly, !whole),
-            Pass::ReadsOn => (false, false),
+            Pass::ReadsOn => (whole, false),
         }
     }
 }
@@ -361,9 +359,6 @@ async fn pass(project: &ModuleProject, gone: &Gone, how: Pass) -> Result<bool, E
         let Some(&(_, agent)) = arcs.first() else {
             continue;
         };
-        if matches!(how, Pass::ReadsOn) && mains.is_empty() {
-            continue;
-        }
         let left = gone.is(project, person).await;
         if !matches!(left, Ok(false)) {
             // Not sure yet: it reads again.
@@ -556,11 +551,12 @@ mod tests {
         let decided = decide(&[newer], &[newer], &[listed(older, true)], true, false);
         assert_eq!(decided, (vec![(newer, false)], false));
         // It heals only where a machine did not answer, at a start or not
-        // (#3186); reading on, it elects none.
+        // (#3186); reading on, it elects once all answered (#5412).
         assert_eq!(Pass::Elects { partly: false }.may(true), (true, false));
         assert_eq!(Pass::Elects { partly: false }.may(false), (false, true));
         assert_eq!(Pass::Elects { partly: true }.may(false), (true, true));
         assert_eq!(Pass::ReadsOn.may(false), (false, false));
+        assert_eq!(Pass::ReadsOn.may(true), (true, false));
     }
 
     #[test]
