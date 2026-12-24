@@ -77,6 +77,9 @@ async fn told(mut heard: Listener) {
         };
         let about = project.published().remove(&name_of(&event));
         let about = about.unwrap_or_default();
+        // Held no longer: a write that is tried again goes on until the
+        // Project closes.
+        drop(project);
         let posted = heard.react(event, move |tx, event| said(tx, event, &about));
         if let Err(error) = posted.await {
             tracing::warn!(%error, "what an App said was told to no Task");
@@ -93,7 +96,12 @@ async fn changed(mut heard: Listener) {
         let Some(project) = heard.project() else {
             return;
         };
-        let ended = heard.once(&event, move |tx| gone(tx, &project.published()));
+        // Not held as it is tried again, which goes on until it closes.
+        let project = project.downgrade();
+        let ended = heard.once(&event, move |tx| {
+            let project = project.upgrade().ok_or(Error::Closed)?;
+            gone(tx, &project.published())
+        });
         if let Err(error) = ended.await {
             tracing::warn!(%error, "the waits on an App that went did not end");
             return;
@@ -179,8 +187,9 @@ pub async fn on_fact(
     waits.await
 }
 
-/// `agent`'s own Task waits on the fact `asked`, of `subject` or any, or on
-/// what its waits call so, no more. One it does not wait on is refused, with what it does.
+/// `agent`'s own Task waits on the fact `asked`, of `subject` or any, no
+/// more, or on all its waits call so. One it does not wait on is refused,
+/// with what it does.
 pub async fn off_fact(
     call: &Call,
     agent: AgentId,
@@ -197,7 +206,8 @@ pub async fn off_fact(
             let fact = on.source.rsplit_once('@').map(|(fact, _)| fact);
             fact.is_some_and(|fact| {
                 let named = on.source == asked || fact == asked;
-                on.label == asked || named && on.subject == subject
+                let called = on.label == asked && subject.is_empty();
+                called || named && on.subject == subject
             })
         })?;
         if ended.is_empty() {
