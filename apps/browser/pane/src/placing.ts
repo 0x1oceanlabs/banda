@@ -11,16 +11,16 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { Beside, WindowApi } from "@banda/ui/module"
-import { paneOf, type PaneState } from "@banda/ui/pane"
-import { browserPane } from "./BrowserPane"
+import type { PaneState } from "@banda/ui/pane"
 import {
   frontHolder,
   type Holder,
   holderOf,
   holdersOf,
   watchHolders,
-} from "./pages"
+} from "./holders"
 import {
+  BROWSER,
   type BrowserArgs,
   browserAt,
   browserWatching,
@@ -38,8 +38,7 @@ function browsersIn(
   project?: ProjectId
 ): Holder[] {
   return (panes ?? []).flatMap((pane) => {
-    const tab =
-      pane.kind === browserPane.kind && readArgs(pane.args as KeptArgs).tabs[0]
+    const tab = pane.kind === BROWSER && readArgs(pane.args as KeptArgs).tabs[0]
     const holder = tab && holderOf(tab.id)
     return holder && (!project || holder.project === project) ? [holder] : []
   })
@@ -118,7 +117,7 @@ function place(
   }
   const first = fresh.tabs[0]?.id
   if (where && first) coming(window, where.key, first)
-  window.open(paneOf(browserPane, fresh), project ?? at?.project, {
+  window.open({ kind: BROWSER, args: fresh }, project ?? at?.project, {
     focus: own,
     ...(agent ? { beside: agent } : {}),
   })

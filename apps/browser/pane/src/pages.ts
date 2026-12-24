@@ -15,7 +15,7 @@
  * that window has the page until the Pane is back (#4802).
  */
 import type { Dialog } from "@banda/contract/browser"
-import { newId, type ProjectId } from "@banda/contract"
+import { newId } from "@banda/contract"
 import { followMoves } from "@banda/ui/lib/frames"
 import { type Tile, tileOf } from "@banda/ui/lib/tile"
 import { HELD_BY, paneLayer } from "@banda/ui/pane"
@@ -28,6 +28,7 @@ import {
   type Swiped,
   type Wait,
 } from "./desktop"
+import { frontHolder, holderOf } from "./holders"
 import { browserHost, hearNews } from "./host"
 import type { Does } from "./keys"
 import { type BrowserArgs, type TabKey, withTabBack } from "./tabs"
@@ -649,41 +650,6 @@ export function pageAt(id: string): Page | undefined {
   return pages.get(id)
 }
 
-/** Where and as what a Pane opens a tab: beside the tab `from` when a
- * page of its tabs opened it, behind it when in the `background`. */
-export type Opening = {
-  from?: string
-  background?: boolean
-  /** The ID the tab takes, as an extension was told it already (#4554). */
-  id?: string
-}
-
-/** What a browser Pane does with its tabs when a page or an extension
- * asks, or a machine's tab is to be watched. */
-export type Holder = {
-  /** The Project of its Pane. */
-  project: ProjectId
-  /** Opens a tab at `url`, as `how` says; the tab's ID. */
-  open: (url: string, how?: Opening) => string
-  /** Shows the machine's tab `machine`, last seen at `url`: the tab that
-   * watches it, or a new one (ADR 0132, decision 6). */
-  watch: (machine: number, url?: string) => void
-  show: (id: string) => void
-  close: (id: string) => void
-  /** Shows the local file `path` the tab `id` downloads in Banda, where
-   * something does, and the tab goes back to what it showed; whether it
-   * did. */
-  file: (path: string, id: string) => boolean
-  /** The tab `id` goes back to what it showed, as an address it was given
-   * showed nothing in it (#2763, #3366). */
-  back: (id: string) => void
-  /** Its tabs now, and which one shows. */
-  args: () => BrowserArgs
-  /** Gives its Pane the focus, where a workspace shows it: on a phone,
-   * which shows one Pane, that brings it to the front. */
-  front: () => void
-}
-
 /** `url` as Chromium asks for it, to compare: without its fragment,
  * which is never sent; as it is, where it is no address. */
 function addressKey(url: string): string {
@@ -696,9 +662,6 @@ function addressKey(url: string): string {
   }
 }
 
-/** The tabs a browser Pane holds now, by their pages' IDs. */
-const held = new Map<string, Holder>()
-
 /** Where a page that no browser Pane holds sends the pages it opens, by
  * its ID: an App's site, which is no tab (`SitePane`). */
 const opening = new Map<string, (url: string) => void>()
@@ -710,71 +673,6 @@ export function opensTo(id: string, open: (url: string) => void): () => void {
   return () => {
     if (opening.get(id) === open) opening.delete(id)
   }
-}
-
-/**
- * Keeps the pages of `ids` while a Pane holds them, shown or not, and
- * hands it what they open; returns how to let go. The window lets a
- * Pane's old args go once it drew the new ones, so the pages of tabs it
- * still holds stay.
- */
-export function hold(ids: readonly string[], holder: Holder): () => void {
-  for (const id of ids) held.set(id, holder)
-  holdersChanged()
-  return () => {
-    for (const id of ids) if (held.get(id) === holder) held.delete(id)
-    holdersChanged()
-  }
-}
-
-const holdersHeard = new Set<() => void>()
-
-/** Calls `listener` as a browser Pane comes, goes, or shows another of
- * its tabs; returns how to stop. */
-export function watchHolders(listener: () => void): () => void {
-  holdersHeard.add(listener)
-  return () => void holdersHeard.delete(listener)
-}
-
-/** A browser Pane came, went, or shows another tab: a Pane says the
- * last itself, as it is drawn so. */
-export function holdersChanged(): void {
-  for (const listener of [...holdersHeard]) listener()
-}
-
-/** The browser Panes of `project` that hold a tab now, the one the
- * Person was in last first. */
-export function holdersOf(project: ProjectId): Holder[] {
-  const holding = [...new Set(held.values())].filter(
-    (holder) => holder.project === project
-  )
-  const front = fronts.findLast((holder) => holding.includes(holder))
-  return front
-    ? [front, ...holding.filter((holder) => holder !== front)]
-    : holding
-}
-
-/** The browser Pane that holds the tab of `id`, if one does. */
-export function holderOf(id: string): Holder | undefined {
-  return held.get(id)
-}
-
-/** The browser Panes the Person was in, the last one last. */
-let fronts: Holder[] = []
-
-/** `holder`'s Pane has the focus. */
-export function toFront(holder: Holder): void {
-  const holding = new Set(held.values())
-  fronts = [...fronts.filter((h) => h !== holder && holding.has(h)), holder]
-}
-
-/** The browser Pane of `project`, or of any Project, the Person was in last,
- * else the last that holds a tab; none without one. */
-export function frontHolder(project?: ProjectId): Holder | undefined {
-  const holding = new Set(held.values())
-  const fits = (h: Holder) =>
-    holding.has(h) && (!project || h.project === project)
-  return fronts.findLast(fits) ?? [...holding].findLast(fits)
 }
 
 /** Opens a tab at `url` for an extension, where it goes; the tab's ID,
@@ -817,7 +715,7 @@ function create(request: string, url: string): void {
  */
 export function drop(id: string): void {
   const page = pages.get(id)
-  if (!page || page.shown || held.has(id)) return
+  if (!page || page.shown || holderOf(id)) return
   page.destroy()
   pages.delete(id)
   changed()
@@ -916,7 +814,7 @@ function hear(news: PageNews): void {
     early.set(news.from, [...(early.get(news.from) ?? []), news])
     return
   }
-  const holder = held.get(page.id)
+  const holder = holderOf(page.id)
   if (news.kind === "dialog") page.dialoged(news.dialog)
   else if (news.kind === "icon") page.iconed(news.icon)
   else if (news.kind === "driven") page.drive(news.driven)

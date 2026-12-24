@@ -36,6 +36,10 @@ export const runningThere = ({ tabs }: BrowserArgs): string[] =>
     machine === undefined || over.has(id) ? [] : [`${machine}`]
   )
 
+/** The browser Pane's kind (`BrowserPane.tsx`), by name: who places a tab
+ * asks for one with nothing of what draws it. */
+export const BROWSER = "browser.browser"
+
 /** A browser Pane's tabs, and which one it shows. */
 export type BrowserArgs = { tabs: Tab[]; shown: number }
 

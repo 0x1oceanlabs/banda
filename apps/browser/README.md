@@ -420,10 +420,13 @@ PR.
     page of the Person's (`PersonPage.tsx`) or a machine's tab
     (`MachineTab.tsx`). `BrowserPane.tsx` keeps the tabs and is the one
     place that knows both halves: it hands the shell the body and what
-    it shows of the Person's pages. The shell and `MachineTab.tsx`, and
-    what they load, take no value of `./pages`, `./host`, `./desktop` or
-    `electron`: `pane/src/architecture.test.ts` walks their imports, and
-    its list (`browser-machine-reach`) is empty. Both bodies read the window's
+    it shows of the Person's pages. Which Pane holds a tab, and which the
+    Person was in last, is `holders.ts`'s, which the pages and
+    `placing.ts` ask. `Shell.tsx`, `MachineTab.tsx` and `DockedTabs.tsx`,
+    and what they load, take no value of `./pages`, `./host`,
+    `./desktop` or `electron`: `pane/src/architecture.test.ts` walks
+    their imports, and its list (`browser-machine-reach`) is empty. Both
+    bodies read the window's
     lists of Tasks (`threads.ts`); what those mean to the Person's
     pages, as a turn's end that ends a drive, is `page-threads.ts`'s.
   - Each of a Task's machine tabs is docked on its

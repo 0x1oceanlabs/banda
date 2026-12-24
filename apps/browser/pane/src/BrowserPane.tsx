@@ -17,6 +17,7 @@ import { definePane, type PaneProps } from "@banda/ui/pane"
 import { GlobeIcon } from "lucide-react"
 import { Downloads } from "./Downloads"
 import { WEB_STORE } from "./Extensions"
+import { hold, type Holder, holdersChanged, toFront } from "./holders"
 import { browserHost, usePageKeys } from "./host"
 import { useCovered } from "./keyboard"
 import { LEND } from "./keys"
@@ -25,14 +26,10 @@ import { useMachineTab } from "./MachineTab"
 import { said } from "./MachineView"
 import {
   drop,
-  type Holder,
-  hold,
-  holdersChanged,
   pageAt,
   pageOf,
   pagesVersion,
   tabBack,
-  toFront,
   watchPages,
 } from "./pages"
 import { stopIn, usePersonPage } from "./PersonPage"
@@ -64,6 +61,7 @@ import { isOpen, threadOf } from "./threads"
 import { openedTab } from "./watching"
 
 export const browserPane = definePane<KeptArgs>({
+  // `BROWSER` (tabs.ts), written out: the page's checks read it here.
   kind: "browser.browser",
   name: "Browser",
   title: (kept) => {
