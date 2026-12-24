@@ -2,7 +2,7 @@ import type { ProjectId } from "@banda/contract"
 import type { WindowApi } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
-import { hold, type Holder, type Opening } from "./pages"
+import { hold, type Holder, type Opening } from "./holders"
 import {
   forgetWaits,
   hearBeside,
