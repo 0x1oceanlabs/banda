@@ -342,6 +342,9 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
     />
   )
   await tick(0)
+  // It says no id either: the invitation is good all the same.
+  expect(document.body.textContent).toContain("not used yet")
+  expect(document.body.textContent).not.toContain("in any more")
   await tick(2000)
   expect(document.body.textContent).toContain("Its time ran out.")
   // A device that came at its last moment is still let in: it looks on.
@@ -1143,4 +1146,126 @@ test("a member's invitation whose dialog was closed is opened again while it is 
   await tick(61_000)
   await open()
   expect(document.querySelector("[data-invite=choosing]")).not.toBeNull()
+})
+
+test("an invitation the machine says lets no one in any more shows so, with a new one to make, and one a device is using now or an older engine keeps does not (#5281)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  let made = 0
+  const command = vi.fn<(method: string, sent?: object) => Promise<unknown>>(
+    async (method) =>
+      method === "network.invite"
+        ? {
+            secret: "s".repeat(43),
+            host_key: "h".repeat(43),
+            id: `invitation-${++made}`,
+            until: Date.now() + 60_000,
+            links: [`${LINK}${made}`],
+          }
+        : null
+  )
+  let waits: string[] | undefined
+  let invited: object[] = []
+  const claimed: object[] = []
+  let answers = Promise.resolve()
+  const call = vi.fn(async (method: string) => {
+    if (method === "members.known") return { name: "Ann" }
+    // In use, or gone: the machine says the same.
+    if (method === "network.invitation")
+      throw new Refused({ code: "not_found", message: "Make a new one." })
+    const says = { devices: [], invited, claimed: [...claimed], waits }
+    await answers
+    return { ...says, doors: [] }
+  })
+  const engine = { command, call } as unknown as Engine
+  const open = async (member: boolean) => {
+    await clear()
+    await shown(
+      <InviteDialog
+        at={{ engine, name: "team" }}
+        others={[]}
+        member={member}
+        onClose={() => {}}
+      />
+    )
+    await tick(0)
+  }
+  const said = () => document.querySelector("[data-invite]")!.textContent
+  const button = (name: string) =>
+    [...document.querySelectorAll("button")].find(
+      (one) => one.textContent === name
+    )
+  const press = async (name: string) => {
+    await act(async () => button(name)!.click())
+    await tick(0)
+  }
+  const gone =
+    "This invitation lets no one in any more. If Ann is not in yet, make a new one and give them the new link."
+  await open(true)
+  await act(async () => {
+    const field = document.querySelector("[data-invite] input")!
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value"
+    )!.set!.call(field, "Ann")
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await press("Make a link")
+  // An older engine says nothing of it.
+  await tick(2000)
+  expect(said()).not.toContain(gone)
+  waits = ["invitation-1"]
+  await tick(2000)
+  expect(said()).toContain("not used yet")
+
+  // Opened again while a device uses it: it is shown as it was.
+  await open(true)
+  expect(said()).toContain(`${LINK}1`)
+  expect(button("Cancel the invitation")).toBeDefined()
+
+  // Nor is one gone by which a device came in as the machine read them.
+  waits = []
+  invited = [{ invitation: "invitation-1", device: "d" }]
+  await tick(2000)
+  expect(said()).not.toContain(gone)
+
+  invited = []
+  await tick(2000)
+  expect(said()).toContain(gone)
+  expect(said()).not.toContain("not used yet")
+  expect(button("Cancel the invitation")).toBeUndefined()
+  // And as it is opened again, with the role and name it had.
+  await open(true)
+  expect(said()).toContain(gone)
+  expect(button("Invite someone else")).toBeDefined()
+  waits = ["invitation-2"]
+  await press("Make a new one")
+  await tick(2000)
+  expect(command).toHaveBeenLastCalledWith("network.invite", {
+    role: "member",
+    name: "Ann",
+  })
+  expect(said()).not.toContain(gone)
+  expect(said()).toContain(`${LINK}2`)
+
+  // Let in by an admin. A look that began before says nothing after; where
+  // the machine asks again, so does the dialog.
+  claimed.push({ invitation: "invitation-2", person: "p" })
+  await tick(3000)
+  let answer = () => {}
+  answers = new Promise((done) => (answer = done))
+  await tick(2000)
+  await press("Let in as Ann")
+  await act(async () => answer())
+  await tick(0)
+  expect(said()).toContain("Ask Ann to try again.")
+  await tick(3000)
+  expect(said()).toContain("A device was not let in, and waits for you.")
+  expect(button("Let in as Ann")).toBeDefined()
+
+  // One for a device of one's own.
+  await open(false)
+  await tick(2000)
+  expect(said()).toContain(
+    "This invitation lets no device in any more. Make a new one."
+  )
 })

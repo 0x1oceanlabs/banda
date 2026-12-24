@@ -271,8 +271,12 @@ dialog, frees the ID (`members.free`) and lets that network in
 freed ID comes in by no other invitation.
 However a network is refused, the device hears one sentence that names
 no one, and the third refused spends the invitation. One that
-waits for an admin is none of the three; another such before it is let in
-spends the invitation, as nobody could tell the two apart. A device that
+waits for an admin is none of the three, however often its device asks,
+and nothing it brings is read till then; it counts by another device's
+key. Another such before it is let in spends the invitation, as nobody
+could tell the two apart. One let in whose ID a member has by the time it
+comes, or that the kernel does not take in, waits for an admin again; one
+whose device only lost its connection stays let in. A device that
 brings none, a browser or a phone, comes in as a Person new here, by an
 ID the module makes, as before. The desktop's window brings its own by an
 invitation's link (`ask`'s `brings`, `sdk/contract/src/door.ts`): its
@@ -301,6 +305,10 @@ stands as the Person who expected it (`person` in its record).
 `network.list` says which device each invitation let in (`invited`, by
 the invitation's `id`), while the machine still keeps it: the window
 that made one reads there who came by it, never guessing by who made it.
+`waits` names the invitations that may let one in still, `network.mine`'s
+those the caller made: an invitation in neither list lets no one in any
+more, whatever ended it, and the window says so (#5281). An engine from
+before it says no `waits`, and the window then says nothing of it.
 
 Where `serve-door` in machine.toml says so, the module serves this
 machine's door on the tailnet with `tailscale serve`, on its channel's

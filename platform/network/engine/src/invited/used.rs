@@ -14,6 +14,28 @@ pub struct Used {
     pub device: DeviceId,
 }
 
+impl Paired {
+    /// Of the invitations `keep` holds for: those that may let a device in
+    /// still, each by its `id`, one a device is using now too, as it may
+    /// not come in by it; and those that let one in, each while the machine
+    /// keeps it ([`Invited::kept`]). Read at once: one that is good is in
+    /// one of them.
+    pub(crate) fn uses(&self, keep: impl Fn(&Holds) -> bool) -> (Vec<String>, Vec<Used>) {
+        let now = now_ms();
+        let (mut waits, mut used) = (Vec::new(), Vec::new());
+        let invitations = self.0.invitations.lock().unwrap();
+        for one in invitations.iter().filter(|one| keep(&one.holds)) {
+            let invitation = one.id.clone();
+            match one.device {
+                Some(device) => used.push(Used { invitation, device }),
+                None if one.waits(now) => waits.push(invitation),
+                None => {}
+            }
+        }
+        (waits, used)
+    }
+}
+
 impl Invited {
     /// By when the answer to its device goes: a dial's time before the relay
     /// forgets the pass that carries it.

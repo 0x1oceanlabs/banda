@@ -36,6 +36,13 @@ invited?: Array<Used>,
  */
 claimed?: Array<Claimed>, 
 /**
+ * The invitations of this machine that may let a device in still, by
+ * `id`: one in neither these nor `invited` lets no one in any more,
+ * as its time is out, it was dropped or spent, or the engine started
+ * again (#5281). None from an engine before it said so.
+ */
+waits?: Array<string>, 
+/**
  * Where this machine's door is served beyond loopback now, as
  * `https://arc.example.ts.net`: none where nothing serves it.
  */
