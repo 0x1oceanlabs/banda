@@ -409,15 +409,16 @@ PR.
     tab has the machine's icon, its address the machine's name. The Pane
     opens for another machine's Project while all its tabs are that
     machine's.
-    The Pane is one shell, `BrowserPane.tsx`, around the shown tab's
-    body: a page of the Person's (`PersonPage.tsx`) or a machine's tab
-    (`MachineTab.tsx`). `MachineTab.tsx`, and what it loads, takes no
-    value of `./pages`, `./host`, `./desktop` or `electron`:
-    `pane/src/architecture.test.ts` walks its imports, and its list
-    (`browser-machine-reach`) is empty. Both bodies read the window's
+    The Pane is one shell, `Shell.tsx`, around the shown tab's body: a
+    page of the Person's (`PersonPage.tsx`) or a machine's tab
+    (`MachineTab.tsx`). `BrowserPane.tsx` keeps the tabs and is the one
+    place that knows both halves: it hands the shell the body and what
+    it shows of the Person's pages. The shell and `MachineTab.tsx`, and
+    what they load, take no value of `./pages`, `./host`, `./desktop` or
+    `electron`: `pane/src/architecture.test.ts` walks their imports, and
+    its list (`browser-machine-reach`) is empty. Both bodies read the window's
     lists of Tasks (`threads.ts`); what those mean to the Person's
     pages, as a turn's end that ends a drive, is `page-threads.ts`'s.
-    The shell still loads both bodies.
   - Each of a Task's machine tabs is docked on its
     composer (#2030, part b): the browser's part of Threads' Slot
     `thread.docked` (`DockedTabs.tsx`, `docked-tabs.ts`). A tab is a Task's
