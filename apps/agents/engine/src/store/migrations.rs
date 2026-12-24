@@ -676,10 +676,12 @@ CREATE TABLE agents_owner_names (
 -- `store/latest.rs`). Who saw one saw what came before it: their mark
 -- names the latest of those that ran, or each would count as unread. One
 -- that came after it stays unseen. One stopped before a turn's start was
--- kept ran if it has entries: it gets one, as its list says it.
+-- kept ran if it has entries: it gets one, as its list says it. A Question
+-- is none: Banda's own are written in a Task's latest turn.
 UPDATE agents_turns SET started_at = created_at
     WHERE state = 'stopped' AND started_at IS NULL
-      AND EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id);
+      AND EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id
+          AND json_extract(i.body, '$.kind') <> 'question');
 UPDATE agents_views SET seen = COALESCE((
         SELECT t.id FROM agents_turns t JOIN agents_turns x ON x.id = agents_views.seen
         WHERE t.thread = agents_views.thread AND t.rowid < x.rowid
