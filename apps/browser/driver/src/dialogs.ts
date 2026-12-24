@@ -33,6 +33,10 @@ export type Heard = Dialogs & {
 /** How long a page may take to open a file chooser once an Agent pressed
  * its upload button. */
 const OPENING = 5_000
+/** How long a page has to say what its file field takes: less than the
+ * engine waits for a Person's input (`LISTING`, lib.rs), so files they
+ * hear were not given go to no page later. */
+const FIELD = 5_000
 
 /** What cancels a page's file chooser in its input, as a Person's
  * Cancel does. */
@@ -69,12 +73,35 @@ export const waitsFor = (dialog: Dialog, how = "Answer it first.") =>
     message: `The page waits for dialog ${dialog.id}. ${how}`,
   })
 
+/** `work`, unless the page opens one of `dialogs` first: a dialog stops
+ * its page, and what waits on the page with it, so the dialog is then
+ * the answer. */
+export async function unlessDialog<A>(
+  dialogs: Dialogs,
+  work: () => Promise<A>
+): Promise<{ done: A } | { dialog: Dialog }> {
+  const now = dialogs.current()
+  if (now) return { dialog: now }
+  const watch = dialogs.watch()
+  try {
+    const working = work().then((done) => ({ done }))
+    working.catch(() => {})
+    return await Promise.race([
+      working,
+      watch.opened.then((dialog) => ({ dialog })),
+    ])
+  } finally {
+    watch.stop()
+  }
+}
+
 /** The dialogs of `page`, held for an answer as Playwright tells of
  * them: it dismisses one that nothing listens for. Its file chooser, as
  * `session` tells of it, waits for files while a Person watches it
  * (`hold`), a new one in its place, or goes to the Agent that gives it
  * files (`give`); else it is cancelled as it opens. `byPerson` says
- * whether one that opens now is of a Person's act. */
+ * whether one that opens now is of a Person's act: while they answer
+ * one, no other opens, as beside a system's own (#5425). */
 export function held(
   page: Page,
   session: () => Promise<CDPSession>,
@@ -138,6 +165,16 @@ export function held(
     hearing.add(heard)
     return () => void hearing.delete(heard)
   }
+  const dialogs: Dialogs = {
+    current: () => pending?.dialog ?? null,
+    watch: () => {
+      let stop = () => {}
+      const opened = new Promise<Dialog>((resolve) => {
+        stop = changed((dialog) => dialog && resolve(dialog))
+      })
+      return { opened, stop }
+    },
+  }
   const tell = () => {
     for (const heard of hearing) heard(pending?.dialog ?? null)
   }
@@ -163,7 +200,11 @@ export function held(
   const cancel = async (open: Open) => void (await inField(open, CANCEL))
   /** Whether its field takes a folder, and drops a file it is set. */
   const ofFolder = (open: Open) =>
-    inField(open, "function () { return this.webkitdirectory }")
+    inField(open, "function () { return this.webkitdirectory }").catch(() => {
+      // One whose field is gone waits for no files any more.
+      if (choosing === open) unchoose()
+      throw gone("conflict")
+    })
   /** Whether the page's choosers are held for an answer now. */
   let hears = false
   /** Hears of the page's choosers on its session, from the
@@ -191,6 +232,15 @@ export function held(
         return
       }
       const was = choosing
+      // Theirs stays, also where the page took its field out since: sites
+      // make one for a press, remove it as it opens and read it still.
+      if (was?.theirs) {
+        if (was.node !== open.node || was.frame !== open.frame)
+          return void cancel(open).catch(() => {})
+        // The field they answer, opened again: it may take others now.
+        was.chooser = { ...was.chooser, multiple: chooser.multiple }
+        return tell()
+      }
       unchoose()
       const cleared = was && cancel(was).catch(() => {})
       if (given) {
@@ -231,12 +281,19 @@ export function held(
     })
     hears = hear
   }
-  /** Refuses more `files` than `chooser` takes. */
-  const fits = (files: readonly string[], chooser: Chooser) => {
-    if (files.length > 1 && !chooser.multiple)
+  /** Refuses `files` that `open` does not take: more than one, or any
+   * where it takes a folder. */
+  const fits = async (files: readonly string[], open: Open) => {
+    const folder = await ofFolder(open)
+    if (files.length > 1 && !open.chooser.multiple)
       throw new Refusal({
         code: "invalid",
         message: "The page takes one file there.",
+      })
+    if (folder)
+      throw new Refusal({
+        code: "invalid",
+        message: "The page takes a folder there, not files.",
       })
   }
   const gone = (code: "conflict" | "may_have_run") =>
@@ -280,15 +337,8 @@ export function held(
   // A page that closed took its dialog with it.
   page.on("close", () => (pending = choosing = undefined))
   return {
-    current: () => pending?.dialog ?? null,
+    ...dialogs,
     chooser: () => choosing?.chooser ?? null,
-    watch: () => {
-      let stop = () => {}
-      const opened = new Promise<Dialog>((resolve) => {
-        stop = changed((dialog) => dialog && resolve(dialog))
-      })
-      return { opened, stop }
-    },
     changed,
     answer: async (id, accept, text) => {
       const refusal = unanswerable(pending?.dialog ?? null, id, accept, text)
@@ -302,22 +352,37 @@ export function held(
     // `conflict`, `invalid` or `not_found`, and the engine takes back
     // those given the tab then (#4214); after, `may_have_run`.
     choose: async (id, files) => {
+      const conflict = (message: string) =>
+        new Refusal({ code: "conflict", message })
       const open = () => {
         if (choosing?.chooser.id === id) return choosing
-        throw new Refusal({
-          code: "conflict",
-          message: "The page's file chooser was answered already.",
-        })
+        throw conflict("The page's file chooser was answered already.")
       }
-      fits(files, open().chooser)
+      if (!files.length) {
+        const cancelled = cancel(open()).catch(() => {
+          throw gone("conflict")
+        })
+        unchoose()
+        cancelled.catch(() => {})
+        // One a dialog stops hears of it as it goes on.
+        await unlessDialog(dialogs, () => cancelled)
+        return
+      }
+      open()
       await onMachine(files)
+      const late = AbortSignal.timeout(FIELD)
+      const asked = await unlessDialog(dialogs, () =>
+        raced(fits(files, open()), late)
+      ).catch((error: unknown) => {
+        throw error === late.reason
+          ? conflict("The page is busy: give it the files again in a while.")
+          : error
+      })
+      if ("dialog" in asked)
+        throw conflict("The page waits for its dialog: answer that first.")
       // Answered once: the chooser goes as the answer does.
       const was = open()
       unchoose()
-      if (!files.length)
-        return await cancel(was).catch(() => {
-          throw gone("conflict")
-        })
       await set(was, files)
     },
     // An Agent's acts in a tab come one after another: one gives at once.
@@ -349,12 +414,7 @@ export function held(
         over.abort()
         if (!open) return
         try {
-          fits(files, open.chooser)
-          if (await ofFolder(open))
-            throw new Refusal({
-              code: "invalid",
-              message: "The page takes a folder there, not files.",
-            })
+          await fits(files, open)
           cut.throwIfAborted()
         } catch (error) {
           await cancel(open).catch(() => {})

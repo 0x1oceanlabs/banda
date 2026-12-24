@@ -11,7 +11,6 @@ import { basename, extname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import type {
   Act,
-  Dialog,
   Driving,
   Input,
   ReadTab,
@@ -41,7 +40,7 @@ import {
   viewerOf,
   waitOf,
 } from "./decode"
-import { held, waitsFor } from "./dialogs"
+import { held, unlessDialog, waitsFor } from "./dialogs"
 import { iconAt } from "./icons"
 import { act, type Pointing, raced, timedOut, waitFor } from "./hands"
 import {
@@ -691,28 +690,6 @@ export function browsers(options: Options, log = console.error): Calls {
     return { ...now, ...(await placeOf(tab)) }
   }
 
-  /** `work`, unless the tab's page opens a dialog first: a dialog stops
-   * its page, and what waits on the page with it, so the dialog is then
-   * the answer. */
-  const unlessDialog = async <A>(
-    tab: Tab,
-    work: () => Promise<A>
-  ): Promise<{ done: A } | { dialog: Dialog }> => {
-    const now = tab.dialogs.current()
-    if (now) return { dialog: now }
-    const watch = tab.dialogs.watch()
-    try {
-      const working = work().then((done) => ({ done }))
-      working.catch(() => {})
-      return await Promise.race([
-        working,
-        watch.opened.then((dialog) => ({ dialog })),
-      ])
-    } finally {
-      watch.stop()
-    }
-  }
-
   const open = async (params: Fields): Promise<Shown> => {
     const folder = resolve(text(params, "profile"))
     const downloads = resolve(text(params, "downloads"))
@@ -778,7 +755,9 @@ export function browsers(options: Options, log = console.error): Calls {
     }
     page.on("framenavigated", lands)
     try {
-      await unlessDialog(tab, () => go(page, { tab: tab.id, to }, history(tab)))
+      await unlessDialog(tab.dialogs, () =>
+        go(page, { tab: tab.id, to }, history(tab))
+      )
     } catch (error) {
       // What left the page as it was is refused: the page says the rest.
       if (!(error instanceof Unopened && error.shows)) throw error
@@ -791,7 +770,7 @@ export function browsers(options: Options, log = console.error): Calls {
 
   const snapshot = async (tab: Tab): Promise<ReadTab> => {
     const { page } = tab
-    const reading = await unlessDialog(tab, () => read(page))
+    const reading = await unlessDialog(tab.dialogs, () => read(page))
     const place = await placeOf(tab)
     if ("done" in reading) {
       tab.tree = reading.done.tree
@@ -848,7 +827,7 @@ export function browsers(options: Options, log = console.error): Calls {
       await sleep(SETTLING)
       if (page.isClosed()) throw noTab(tab.id)
       // The page runs again, unless its answer opened another dialog.
-      const state = await unlessDialog(tab, () =>
+      const state = await unlessDialog(tab.dialogs, () =>
         page.evaluate(() => document.readyState).catch(() => "loading")
       )
       return {
@@ -939,7 +918,7 @@ export function browsers(options: Options, log = console.error): Calls {
   const waited = async (tab: Tab, wait: ReturnType<typeof waitOf>) => {
     const pending = tab.dialogs.current()
     if (pending) throw waitsFor(pending)
-    await unlessDialog(tab, () => waitFor(tab.page, wait))
+    await unlessDialog(tab.dialogs, () => waitFor(tab.page, wait))
     return left(tab)
   }
 
@@ -1049,7 +1028,7 @@ export function browsers(options: Options, log = console.error): Calls {
   const said = async <A>(tab: Tab, expression: string) => {
     try {
       const session = await tab.session()
-      const reading = await unlessDialog(tab, () =>
+      const reading = await unlessDialog(tab.dialogs, () =>
         Promise.race([
           session.send("Runtime.evaluate", { expression, returnByValue: true }),
           sleep(SAYING).then(() => undefined),
@@ -1169,7 +1148,9 @@ export function browsers(options: Options, log = console.error): Calls {
       if (answers(input)) break
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       if (activates(input)) acting(tab, watch)
-      const done = await unlessDialog(tab, () => dispatch(session, input))
+      const done = await unlessDialog(tab.dialogs, () =>
+        dispatch(session, input)
+      )
       // A busy page hears it late.
       if (activates(input)) noted(tab, true)
       if ("dialog" in done) break
