@@ -511,7 +511,8 @@ impl ThreadRows {
     /// [`store::ended_turn`] says: any that ran, then the newest.
     fn views_as(&mut self, person: banda_kernel::PersonId) {
         use rusqlite::types::Value;
-        let unran = self.never_ran().unwrap_or_default();
+        let order = self.in_order().unwrap_or_default();
+        let place = |turn: &Value| order.iter().position(|id| id == turn);
         let Some(views) = self.views() else { return };
         let (Some(whose), Some(seen)) = (views.at("person"), views.at("seen")) else {
             return;
@@ -520,15 +521,7 @@ impl ThreadRows {
         let Some(mut one) = rows.next() else { return };
         for row in rows {
             for (column, value) in row.into_iter().enumerate() {
-                // A seen names a turn, a UUIDv7: the newest is the greatest.
-                let newer = column == seen
-                    && match (&value, &one[seen]) {
-                        (Value::Text(new), Value::Text(old)) => {
-                            let ran = |turn| !unran.contains(turn);
-                            (ran(&value), new) > (ran(&one[seen]), old)
-                        }
-                        _ => false,
-                    };
+                let newer = column == seen && place(&value) > place(&one[seen]);
                 if newer || one[column] == Value::Null {
                     one[column] = value;
                 }
@@ -538,16 +531,17 @@ impl ThreadRows {
         views.rows.push(one);
     }
 
-    /// The IDs of the turns in these rows that were stopped as they waited.
-    fn never_ran(&self) -> Option<Vec<rusqlite::types::Value>> {
+    /// The IDs of the turns in these rows, in that order: those stopped as
+    /// they waited, then those that ran.
+    fn in_order(&self) -> Option<Vec<rusqlite::types::Value>> {
         use rusqlite::types::Value;
         let turns = self.0.iter().find(|table| table.table == "agents_turns")?;
         let (id, state) = (turns.at("id")?, turns.at("state")?);
         let started = turns.at("started_at")?;
         let stopped = Value::Text(store::stopped_word());
-        let unran =
-            (turns.rows.iter()).filter(|row| row[state] == stopped && row[started] == Value::Null);
-        Some(unran.map(|row| row[id].clone()).collect())
+        let mut rows: Vec<_> = turns.rows.iter().collect();
+        rows.sort_by_key(|row| row[state] != stopped || row[started] != Value::Null);
+        Some(rows.into_iter().map(|row| row[id].clone()).collect())
     }
 
     /// These rows, come `from` another machine to this one, `here`, each
@@ -1100,7 +1094,15 @@ mod tests {
                 rows,
             }])
         };
-        let came = rows(vec![
+        let turn = |id: uuid::Uuid, state, started| vec![text(id.to_string()), state, started];
+        let turns = |rows| TableRows {
+            table: "agents_turns",
+            columns: ["id", "state", "started_at"].map(str::to_owned).to_vec(),
+            rows,
+        };
+        let done = |id| turn(id, text("done".to_owned()), Value::Integer(1));
+        let ran = turns(vec![done(older), done(newer)]);
+        let mut came = rows(vec![
             vec![
                 thread.clone(),
                 text(there.to_string()),
@@ -1118,6 +1120,7 @@ mod tests {
                 Value::Integer(7),
             ],
         ]);
+        came.0.push(ran.clone());
         let moved = came.persons_as(Participant::Person(here)).unwrap();
         let one = vec![
             thread,
@@ -1127,18 +1130,10 @@ mod tests {
             Value::Integer(5),
             Value::Integer(7),
         ];
-        assert_eq!(moved, rows(vec![one]));
+        let mut kept = rows(vec![one]);
+        kept.0.push(ran);
+        assert_eq!(moved, kept);
 
-        // One stopped as it waited is before any that ran (#5355).
-        let turn = |id: uuid::Uuid, state, started| vec![text(id.to_string()), state, started];
-        let turns = TableRows {
-            table: "agents_turns",
-            columns: ["id", "state", "started_at"].map(str::to_owned).to_vec(),
-            rows: vec![
-                turn(older, text("done".to_owned()), Value::Integer(1)),
-                turn(newer, text(store::stopped_word()), Value::Null),
-            ],
-        };
         let mark = |seen: uuid::Uuid| {
             let person = text(PersonId::new().to_string());
             let none = || Value::Null;
@@ -1151,9 +1146,16 @@ mod tests {
                 none(),
             ]
         };
-        for marks in [[older, newer], [newer, older]] {
+        // One stopped as it waited is before any that ran (#5355), and one
+        // that waited while another was tried again is after that (#5456).
+        let stopped = turn(newer, text(store::stopped_word()), Value::Null);
+        let orders = [[done(older), stopped], [done(newer), done(older)]].map(Vec::from);
+        for (order, marks) in orders
+            .iter()
+            .flat_map(|order| [[older, newer], [newer, older]].map(|marks| (order.clone(), marks)))
+        {
             let mut came = rows(marks.map(mark).to_vec());
-            came.0.push(turns.clone());
+            came.0.push(turns(order));
             let moved = came.persons_as(Participant::Person(here)).unwrap();
             assert_eq!(moved.0[0].rows[0][2], text(older.to_string()));
         }

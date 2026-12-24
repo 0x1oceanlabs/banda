@@ -713,4 +713,10 @@ WITH RECURSIVE began (task, parent, kind, id) AS (
 UPDATE agents_threads SET person = up.id FROM up
     WHERE up.task = agents_threads.id AND up.kind = 'person';
 "#,
+    r#"
+-- A Task's turns stand by their rows, not by a clock (#5128): SQLite ends
+-- each entry of an index with the row's, so this one reads them in order,
+-- as `agents_turns_by_thread` does by the clock.
+CREATE INDEX agents_turns_in_order ON agents_turns (thread);
+"#,
 ];

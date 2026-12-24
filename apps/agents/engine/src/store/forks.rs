@@ -61,10 +61,10 @@ pub(super) fn copy_turns(
     let new_crews: HashMap<CrewId, CrewId> =
         crews.iter().map(|(id, ..)| (*id, CrewId::new())).collect();
     // Its own items to the last of `through`'s, but for a later turn's, as
-    // a message queued while it ran; and its lanes' and Crews' items and
-    // the Questions they asked, which may come after and end nothing. An
-    // anchor, a Question a lane or a Crew asked, a message that tells of a
-    // Question's answer, or a reply, names its copy.
+    // a message queued while it ran, which names no turn; and its lanes' and
+    // Crews' items and the Questions they asked, which may come after and end
+    // nothing. An anchor, a Question a lane or a Crew asked, a message that
+    // tells of a Question's answer, or a reply, names its copy.
     let mut listed = sql.prepare(
         "SELECT id, turn, author, sub,
                 CASE WHEN json_extract(body, '$.kind') IN ('subagent', 'crew')
@@ -74,6 +74,9 @@ pub(super) fn copy_turns(
                        OR json_extract(body, '$.replies') IS NOT NULL THEN body END,
                 COALESCE(crew, json_extract(body, '$.crew'))
          FROM agents_items WHERE thread = ?1
+         AND (turn IS NOT NULL OR id NOT IN (
+              SELECT message FROM agents_turns WHERE thread = ?1 GROUP BY message
+              HAVING MIN(rowid) > (SELECT rowid FROM agents_turns WHERE id = ?2)))
          AND (sub IS NOT NULL OR json_extract(body, '$.sub') IS NOT NULL
               OR crew IS NOT NULL OR json_extract(body, '$.crew') IS NOT NULL
               OR rowid <= (SELECT MAX(rowid) FROM agents_items

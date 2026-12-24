@@ -65,7 +65,8 @@ pub use turns::{
     on_its_way, ongoing_threads, openers, person_joined, person_message, queued, queued_word,
     ran_before, ran_since, run_on, running, set_changed_lines, set_note, set_restarted,
     set_stopping, set_turn, set_turn_settings, starts_last, stopped_word, told_since, turn,
-    turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_for,
+    turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
+    waiting_for,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, hidden, later, laters, marks_of, seen, unread};
@@ -827,12 +828,12 @@ mod tests {
             assert!(read.contains("agents_items_questions"), "{read}");
         }
         let read = plan(LATEST_MESSAGE, &[&"t", &"by_itself", &"told"]);
-        assert!(read.contains("agents_turns_by_thread"), "{read}");
+        assert!(read.contains("agents_turns_in_order"), "{read}");
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
         // An Arc's unread, by its turns, then their items alone.
         let read = plan(&views::unread_query(), &[&"t", &"p"]);
-        assert!(read.contains("agents_turns_by_thread"), "{read}");
+        assert!(read.contains("agents_turns_in_order"), "{read}");
         assert!(read.contains("agents_items_by_turn"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
     }
@@ -1763,6 +1764,50 @@ mod tests {
         set_turn(&sql, second, TurnState::Stopped, None, None, 9).unwrap();
         set_changed_lines(&sql, second, None).unwrap();
         assert_eq!(listed(thread.id).changed_lines, None, "it changed none");
+    }
+
+    /// The turns stand as they run (#5456): so a fork at one takes
+    /// none that waits behind it.
+    #[test]
+    fn what_waits_stands_behind_a_turn_tried_again_once_that_one_begins() {
+        let kept = kept();
+        let sql = &kept.sql;
+        let set = |turn, state| set_turn(sql, turn, state, None, None, 5).unwrap();
+        let order = |thread| -> Vec<TurnId> {
+            let turns = turns(sql, thread).unwrap();
+            turns.iter().map(|turn| turn.id).collect()
+        };
+        let begins = |id| waiting_behind(sql, &turn(sql, id).unwrap().unwrap()).unwrap();
+        let [failed, one, two, again, last] =
+            ["go", "one", "two", "go", "last"].map(|text| kept.asked(text).0);
+        kept.put(Some(again), reply("Done."), None);
+        set(failed, TurnState::Failed);
+        for waits in [one, two, again, last] {
+            set(waits, TurnState::Queued);
+        }
+        assert_eq!(order(kept.thread), [failed, one, two, again, last]);
+        begins(again);
+        set(again, TurnState::Done);
+        let stand = [failed, again, one, two, last];
+        assert_eq!(order(kept.thread), stand);
+        begins(one);
+        assert_eq!(order(kept.thread), stand, "none waits before it");
+
+        // One that waited was sent into the turn as it ran.
+        let (now, message) = kept.asked("now this");
+        set(now, TurnState::Withdrawn);
+        set_item_turn(sql, message, Some(again)).unwrap();
+        let (to, agent) = (ThreadId::new(), AgentId::new());
+        kept.thread_of(to, agent);
+        copy_turns(sql, (kept.thread, kept.agent), again, (to, agent)).unwrap();
+        assert_eq!(order(to).len(), 2);
+        let copied = "SELECT COUNT(*) FROM agents_items WHERE thread = ?1";
+        let copied = sql.query_row(copied, params![to], |row| row.get::<_, u32>(0));
+        assert_eq!(
+            copied.unwrap(),
+            4,
+            "three messages and a reply, none that waits"
+        );
     }
 
     #[test]
