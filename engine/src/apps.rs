@@ -107,6 +107,9 @@ pub struct HostContext<'a> {
     /// What the terminal part's terminals call for, which it says as it is
     /// built and each Person's inbox hears (P4-5b).
     pub calls: &'a banda_terminal::HeardCalls,
+    /// Each Project's pull requests, which the pulls part keeps there and
+    /// each Person's inbox hears (#5294).
+    pub pulls: &'a banda_pulls::HeardPulls,
     /// The Node this host runs what Banda carries on, when it has one:
     /// the adapters, an App's worker and the browser's driver.
     pub node: Option<&'a banda_system::host::Node>,
@@ -354,8 +357,8 @@ mod build {
         Git::new()
     }
 
-    pub fn pulls(_: &HostContext<'_>) -> Pulls {
-        Pulls::new()
+    pub fn pulls(host: &HostContext<'_>) -> Pulls {
+        Pulls::new().heard_by(host.pulls)
     }
 
     pub fn terminal(host: &HostContext<'_>) -> Terminals {
@@ -567,6 +570,7 @@ pub(crate) fn on_a_test_host<R>(with: impl FnOnce(&HostContext<'_>) -> R) -> R {
         inboxes: &banda_calls::Inboxes::default(),
         doings: &banda_agents::HeardDoings::default(),
         calls: &banda_terminal::HeardCalls::default(),
+        pulls: &banda_pulls::HeardPulls::default(),
         node: None,
         lays: &banda_agents::laying::LaysOut::new(),
         carries: &banda_agents::moving::Carries::new(),

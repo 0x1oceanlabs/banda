@@ -3170,7 +3170,7 @@ test("a check that reads every drawing file says how long it may take, as READS_
  * falls.
  */
 // list: web-inbox-watches
-const INBOX_WATCHES = ["browser", "pulls"]
+const INBOX_WATCHES = ["browser"]
 
 test("only the listed modules read each Project themselves, beside the machine's inbox", () => {
   const reading = modules

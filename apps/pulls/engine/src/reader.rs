@@ -194,8 +194,8 @@ impl Live {
         }
     }
 
-    /// The list now, and again each time it changes. It reads while one of
-    /// these is held.
+    /// The list now, and again each time it changes, more than by when
+    /// GitHub was read. It reads while one of these is held.
     pub fn stream(self: &Arc<Self>) -> Stream {
         let mut listed = self.listed.subscribe();
         self.read_on();
@@ -206,7 +206,7 @@ impl Live {
             loop {
                 let now = listed.borrow_and_update().clone();
                 if let Some(now) = now
-                    && told.as_deref() != Some(&*now)
+                    && !told.as_deref().is_some_and(|told| same(told, &now))
                 {
                     let Ok(said) = serde_json::to_value(&*now) else {
                         return;
@@ -438,6 +438,24 @@ impl Live {
         listed.synced_at = state.synced_at;
         Ok(listed)
     }
+}
+
+/// Whether two lists say the same but for when GitHub was read, which
+/// moves with each read, each minute.
+fn same(a: &Listed, b: &Listed) -> bool {
+    let unread = |listed: &Listed| {
+        let mut listed = listed.clone();
+        listed.synced_at = None;
+        for snapshot in listed
+            .pulls
+            .iter_mut()
+            .filter_map(|it| it.snapshot.as_mut())
+        {
+            snapshot.synced_at = 0;
+        }
+        listed
+    };
+    unread(a) == unread(b)
 }
 
 /// Rests until `next`, an hour with none, or until it is poked: true then.
@@ -810,5 +828,20 @@ mod tests {
         assert_eq!(listed.pulls[1].threads, ["a", "b"]);
         assert_eq!(listed.pulls[1].turn, Some(Turn::Agent));
         assert_eq!(listed.pulls[0].turn, Some(Turn::Person));
+
+        // Read again a minute later with nothing changed, it is the same
+        // list to who follows it; with its checks passing, another.
+        let again = |checks| {
+            let mut read = read(State::Open, now + 60_000, now);
+            read.checks = Some(checks);
+            let mut known = known.clone();
+            known.insert(pull(1), read);
+            Listed {
+                synced_at: Some(now + 60_000),
+                ..list(&rows, &known, &HashSet::new(), now)
+            }
+        };
+        assert!(same(&listed, &again(Checks::Failing)));
+        assert!(!same(&listed, &again(Checks::Passing)));
     }
 }

@@ -7,7 +7,7 @@ use banda_kernel::{AgentId, EventFilter};
 use banda_kernel::{
     Call, CommandId, Kernel, Kind, Module, Participant, PersonId, ProjectId, Refusal, Right, Scope,
 };
-use banda_pulls::Pulls;
+use banda_pulls::{HeardPulls, Pulls};
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -97,21 +97,24 @@ struct World {
     #[cfg(unix)]
     gh: PathBuf,
     _root: tempfile::TempDir,
+    /// Its pull requests as a Person's inbox hears them.
+    heard: HeardPulls,
 }
 
 /// The engine on the data under `root`, with pulls reading through `gh`.
-async fn engine(root: &Path, owner: PersonId, gh: PathBuf) -> Arc<Kernel> {
-    open(root, owner, gh).await.unwrap()
+async fn engine(root: &Path, owner: PersonId, gh: PathBuf, heard: &HeardPulls) -> Arc<Kernel> {
+    open(root, owner, gh, heard).await.unwrap()
 }
 
 async fn open(
     root: &Path,
     owner: PersonId,
     gh: PathBuf,
+    heard: &HeardPulls,
 ) -> Result<Arc<Kernel>, banda_kernel::Error> {
     Kernel::builder(root.join("projects"), root.join(".data"), owner)
         .machine(root.join(".data/machine"))
-        .module(Pulls::new().gh(gh))
+        .module(Pulls::new().gh(gh).heard_by(heard))
         .module(Agents)
         .module(Desk)
         .open()
@@ -171,7 +174,8 @@ impl World {
         let root = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
         let gh = gh(root.path());
-        let kernel = engine(root.path(), owner, gh.clone()).await;
+        let heard = HeardPulls::default();
+        let kernel = engine(root.path(), owner, gh.clone(), &heard).await;
         let made = kernel
             .call(
                 Participant::Person(owner),
@@ -205,6 +209,7 @@ impl World {
             project,
             #[cfg(unix)]
             gh,
+            heard,
             _root: root,
         }
     }
@@ -234,9 +239,16 @@ impl World {
         // (#4614): the engine opens its Project again once the child has.
         let mut refused = None;
         for _ in 0..500 {
-            match open(self._root.path(), self.owner, self.gh.clone()).await {
+            let heard = HeardPulls::default();
+            match open(self._root.path(), self.owner, self.gh.clone(), &heard).await {
                 Ok(kernel) => match kernel.project(self.project).await {
-                    Ok(_) => return World { kernel, ..self },
+                    Ok(_) => {
+                        return World {
+                            kernel,
+                            heard,
+                            ..self
+                        };
+                    }
                     Err(refusal) => refused = Some(refusal.to_string()),
                 },
                 Err(error) => refused = Some(error.to_string()),
@@ -700,6 +712,46 @@ async fn a_removed_project_closes_and_its_watch_ends() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("the removed Project stayed open, and its data with it");
+}
+
+/// A Person's inbox hears a Project's pull requests in the engine's own
+/// process as `pulls.watch` says them, a link made meanwhile too; none
+/// before the part is built, or of a Project that is not open, and its
+/// stream ends with its Project.
+#[tokio::test]
+async fn an_inbox_hears_a_projects_pull_requests_as_its_watch_says_them() {
+    let unbuilt = HeardPulls::default();
+    assert!(unbuilt.hear(ProjectId::new()).is_none(), "not built yet");
+    let world = World::new(|root| root.join("no-gh-here")).await;
+    assert!(world.heard.hear(ProjectId::new()).is_none(), "no such one");
+    let mut inbox = world.heard.hear(world.project).expect("it is open");
+    let soon = Duration::from_secs(5);
+    let first = tokio::time::timeout(soon, inbox.recv()).await.unwrap();
+    assert_eq!(first.unwrap()["pulls"], json!([]));
+    let link = json!({ "pull": "https://github.com/o/r/pull/9", "thread": "t1" });
+    let linked = world.call(world.person(), "pulls.link", link).await;
+    linked.unwrap();
+    let says_it = async {
+        loop {
+            let said = inbox.recv().await.unwrap();
+            if said["pulls"][0]["number"] == 9 {
+                break said;
+            }
+        }
+    };
+    let said = tokio::time::timeout(soon, says_it).await.unwrap();
+    let (by, project) = (world.person(), Some(world.project));
+    let watch = world.kernel.stream(by, "pulls.watch", project, json!({}));
+    let mut watch = watch.await.unwrap();
+    let watched = tokio::time::timeout(soon, watch.recv()).await.unwrap();
+    assert_eq!(watched.unwrap()["pulls"], said["pulls"]);
+
+    let (command, remove) = (CommandId::new(), json!({ "project": world.project }));
+    let removed = (world.kernel).call(by, "projects.remove", None, Some(command), remove);
+    removed.await.unwrap();
+    let ends = async { while inbox.recv().await.is_some() {} };
+    tokio::time::timeout(soon, ends).await.unwrap();
+    assert!(world.heard.hear(world.project).is_none(), "it is gone");
 }
 
 #[tokio::test]

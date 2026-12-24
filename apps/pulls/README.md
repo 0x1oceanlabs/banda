@@ -56,6 +56,12 @@ opens its Pane. Folded, the section keeps the single number and status
 or counts open pull requests and those with failing checks. One merged
 or closed leaves it after a day, as it leaves the list. The section and
 the sidebar read the same Task item, so GitHub is asked nothing more.
+That item comes in the machine's one stream (`calls.inbox`, #5294), as
+the engine hands it what `pulls.watch` says (`HeardPulls`): each
+Project's list whole, after its Tasks', and GitHub is read while a
+window holds that stream. An engine whose inbox does not carry them has
+the window follow `pulls.watch` in each Project (`PullsWatch.tsx`),
+until #4968.
 `pane/src/items.ts` groups the links by Task. `pane/src/details.ts` gives
 the head and each row their words. A folded section builds only its head.
 

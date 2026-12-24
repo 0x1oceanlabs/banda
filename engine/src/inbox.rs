@@ -13,23 +13,25 @@
 //! kernel tells them alone, never shows in it, not even as a row said
 //! again (#4967).
 //!
-//! What each Project's Tasks do and what its terminals call for are what
-//! those Apps say of it in `agents.doing` and `terminal.calls`, heard as
-//! they hand it in (`Handed`): the first for the Projects whose list the
-//! Person read, the second for each the engine lists for them, as none
-//! while they may not run programs here.
+//! What each Project's Tasks do, the pull requests they link and what its
+//! terminals call for are what those Apps say of it in `agents.doing`,
+//! `pulls.watch` and `terminal.calls`, heard as they hand it in
+//! (`Handed`): the first two for the Projects whose list the Person read,
+//! the third for each the engine lists for them, as none while they may
+//! not run programs here.
 
 use crate::calling::Heard;
 use crate::status::Lists;
 use banda_agents::HeardDoings;
 use banda_calls::{Inbox, Reader};
 use banda_kernel::{Event, EventFilter, Kernel, Participant, PersonId, ProjectId, Stream, now_ms};
+use banda_pulls::HeardPulls;
 use banda_terminal::HeardCalls;
 use serde_json::{Map, Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
-use tokio::task::JoinHandle;
+use tokio::task::{AbortHandle, JoinSet};
 
 /// How many pieces wait for a window that does not read them: one further
 /// behind has its stream end, and reads it whole again.
@@ -41,42 +43,31 @@ const AGENTS: &str = "agents";
 /// The App whose terminals' calls it says, each Project's whole.
 const TERMINAL: &str = "terminal";
 
+/// The App whose pull requests it says, each Project's whole.
+const PULLS: &str = "pulls";
+
+/// Every App whose lists it says.
+const SAYS: [&str; 3] = [AGENTS, TERMINAL, PULLS];
+
 /// What the Apps hand in for each Project, as they are built.
 #[derive(Clone)]
 pub(crate) struct Handed {
     pub(crate) doings: HeardDoings,
     pub(crate) calls: HeardCalls,
+    pub(crate) pulls: HeardPulls,
 }
 
 impl Handed {
-    /// What `module` says of `project` as it changes, each piece as a
-    /// frame of the stream, and what it says instead to one who may not
-    /// run programs here, where it says only to one who may: what a
+    /// What `module` says of `project` as it changes, and what it says
+    /// instead to one who may not run programs here, where it says only to one who may: what a
     /// terminal calls for is what a program printed (`terminal.calls`
     /// asks `Run`). None before its part is built.
-    fn hear(
-        &self,
-        module: &'static str,
-        project: ProjectId,
-    ) -> Option<(Stream, Framed, Option<Value>)> {
+    fn hear(&self, module: &str, project: ProjectId) -> Option<(Stream, Option<Value>)> {
         match module {
-            AGENTS => Some((
-                self.doings.hear(project)?,
-                |project, piece| Inbox::Doing {
-                    project,
-                    module: AGENTS.to_owned(),
-                    piece,
-                },
-                None,
-            )),
+            AGENTS => Some((self.doings.hear(project)?, None)),
+            PULLS => Some((self.pulls.hear(project)?, None)),
             TERMINAL => Some((
                 self.calls.hear(project)?,
-                |project, list| Inbox::Listed {
-                    project,
-                    module: TERMINAL.to_owned(),
-                    list,
-                    takes: takes(),
-                },
                 Some(json!(banda_terminal::model::Calls {
                     terminals: Vec::new()
                 })),
@@ -89,11 +80,31 @@ impl Handed {
 /// Which Apps' lists the stream says, on each list and on `whole`: a
 /// window takes the others' from their own Watches.
 fn takes() -> Option<Vec<String>> {
-    Some(vec![AGENTS.to_owned(), TERMINAL.to_owned()])
+    Some(SAYS.map(str::to_owned).to_vec())
 }
 
-/// How a piece an App says of a Project becomes a frame.
-type Framed = fn(ProjectId, Value) -> Inbox;
+/// A piece `module` says of a Project as a frame: what its Tasks do now,
+/// where the agents part says it, else its list.
+fn framed(project: ProjectId, module: &str, piece: Value) -> Inbox {
+    match module {
+        AGENTS => Inbox::Doing {
+            project,
+            module: module.to_owned(),
+            piece,
+        },
+        _ => whole_list(project, module, piece),
+    }
+}
+
+/// A Project's list of `module`'s, whole.
+fn whole_list(project: ProjectId, module: &str, list: Value) -> Inbox {
+    Inbox::Listed {
+        project,
+        module: module.to_owned(),
+        list,
+        takes: takes(),
+    }
+}
 
 /// `reader`'s stream, which ends as they let go of it.
 pub(crate) fn open(kernel: Arc<Kernel>, handed: Handed, reader: Reader) -> Stream {
@@ -124,7 +135,12 @@ async fn follow(
     };
     let ran = reader.runs().await;
     let mut said: HashMap<ProjectId, Said> = HashMap::new();
-    let mut doing: HashMap<(ProjectId, &'static str), JoinHandle<()>> = HashMap::new();
+    // What hears each App's stream of a Project: all end as this does.
+    let mut hears: JoinSet<()> = JoinSet::new();
+    let mut doing: HashMap<(ProjectId, &'static str), AbortHandle> = HashMap::new();
+    // The Projects where the pulls part is off: each was said to have none,
+    // so a window lets go of what it kept of one from before.
+    let mut off: BTreeSet<ProjectId> = BTreeSet::new();
     let mut whole = false;
     loop {
         heard.catch_up(&mut lists).await;
@@ -142,15 +158,16 @@ async fn follow(
             .collect();
         if !gone.is_empty() {
             said.retain(|project, _| !gone.contains(project));
+            off.retain(|project| !gone.contains(project));
             // What hears a Project that went has ended before it is said
             // gone, so nothing it heard comes after.
             let ended: Vec<_> = doing
                 .extract_if(|(project, _), _| gone.contains(project))
                 .map(|(_, hears)| hears)
                 .collect();
-            for hears in ended {
-                hears.abort();
-                let _ = hears.await;
+            ended.iter().for_each(AbortHandle::abort);
+            while ended.iter().any(|hears| !hears.is_finished()) {
+                hears.join_next().await;
             }
             pieces.extend(gone.iter().map(|&project| Inbox::Gone { project }));
         }
@@ -159,12 +176,7 @@ async fn follow(
                 Some(was) => pieces.extend(was.moved(project, list)),
                 None => {
                     said.insert(project, Said::of(&list));
-                    pieces.push(Inbox::Listed {
-                        project,
-                        module: AGENTS.to_owned(),
-                        list,
-                        takes: takes(),
-                    });
+                    pieces.push(whole_list(project, AGENTS, list));
                 }
             }
         }
@@ -178,41 +190,59 @@ async fn follow(
         }
         for piece in pieces {
             if says.send(json!(piece)).await.is_err() {
-                return stop(doing);
+                return;
             }
         }
-        // What a Project's work does is said after its list, which it goes
-        // with, and heard again where it ended: only a Project whose list
-        // this Person read, what they may read. What its terminals call for
-        // is heard for each Project the engine lists for them, as a window
-        // would ask `terminal.calls` of each, its Tasks read or not.
-        let hears: Vec<(ProjectId, &'static str)> = (said.keys().map(|&project| (project, AGENTS)))
-            .chain(lists.listed().iter().map(|&project| (project, TERMINAL)))
+        // What a Project's work does and its pull requests are said after
+        // its list, which they go with, and heard again where they ended:
+        // only a Project whose list this Person read, what they may read.
+        // What its terminals call for is heard for each Project the engine
+        // lists for them, as a window would ask `terminal.calls` of each,
+        // its Tasks read or not.
+        let says_of: Vec<(ProjectId, &'static str)> = (SAYS.into_iter())
+            .flat_map(|module| {
+                let projects: Vec<ProjectId> = match module {
+                    TERMINAL => lists.listed().iter().copied().collect(),
+                    _ => said.keys().copied().collect(),
+                };
+                projects.into_iter().map(move |project| (project, module))
+            })
             .collect();
-        for (project, module) in hears {
+        for (project, module) in says_of {
             if doing
                 .get(&(project, module))
                 .is_some_and(|hears| !hears.is_finished())
             {
                 continue;
             }
-            if let Some((pieces, framed, none)) = apps.hear(module, project) {
+            if let Some((pieces, none)) = apps.hear(module, project) {
+                if module == PULLS {
+                    off.remove(&project);
+                }
                 let asks = none.map(|none| (reader.clone(), none));
-                let hears = hear(pieces, project, framed, asks, says.clone());
-                doing.insert((project, module), tokio::spawn(hears));
+                let one = hear(pieces, project, module, asks, says.clone());
+                doing.insert((project, module), hears.spawn(one));
+            } else if module == PULLS && off.insert(project) {
+                let none = json!(banda_pulls::model::Listed::default());
+                if (says.send(json!(whole_list(project, PULLS, none))).await).is_err() {
+                    return;
+                }
             }
         }
         let ms = now_ms();
         let moved = tokio::select! {
             moved = heard.moved() => Some(moved),
             () = lists.looks_next(ms) => None,
-            () = says.closed() => return stop(doing),
+            // A stream an App said ended, as a Project's pull requests do
+            // with it: one opened again under its ID is heard anew.
+            Some(_) = hears.join_next() => None,
+            () = says.closed() => return,
             // The stream ends, and what it said is said anew as the window
             // opens it again. Where it fell behind, only if their right
             // moved: what a terminal calls for asks it itself.
             behind = changes(&mut roles, reader.person) => {
                 if !behind || reader.runs().await != ran {
-                    return stop(doing);
+                    return;
                 }
                 None
             }
@@ -221,12 +251,6 @@ async fn follow(
             heard.gather(moved, &mut lists).await;
         }
     }
-}
-
-/// Ends what tells what each Project's work does and its terminals call
-/// for.
-fn stop(doing: HashMap<(ProjectId, &'static str), JoinHandle<()>>) {
-    doing.into_values().for_each(|doing| doing.abort());
 }
 
 /// Returns as a fact of `person`'s role on this machine comes, false, or
@@ -249,14 +273,14 @@ async fn changes(roles: &mut Option<broadcast::Receiver<Arc<Event>>>, person: Pe
     std::future::pending().await
 }
 
-/// Says each piece `project`'s App says, as `framed` makes it a frame,
+/// Says each piece `module` says of `project`, as [`framed`] makes it one,
 /// until it ends or `says` closes. Where it `asks` whether its reader may
 /// run programs here, it says its none to one who may not, as it goes,
 /// once while it stays none.
 async fn hear(
     mut pieces: Stream,
     project: ProjectId,
-    framed: Framed,
+    module: &'static str,
     asks: Option<(Arc<Reader>, Value)>,
     says: mpsc::Sender<serde_json::Value>,
 ) {
@@ -272,7 +296,11 @@ async fn hear(
             }
             said_none = !may;
         }
-        if says.send(json!(framed(project, piece))).await.is_err() {
+        if says
+            .send(json!(framed(project, module, piece)))
+            .await
+            .is_err()
+        {
             return;
         }
     }
