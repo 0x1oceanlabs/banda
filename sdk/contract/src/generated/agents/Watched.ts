@@ -18,4 +18,9 @@ watch?: RemoteWatch,
  * (#4952). By the asking machine's clock alone, as the two need not
  * agree. An older Banda reads none, and only registers.
  */
-asked_ago?: number, };
+asked_ago?: number, 
+/**
+ * When it was asked, by the same clock. Used within one machine, as
+ * `asked_ago` leaves out the time on its way (#5389).
+ */
+asked_at?: number, };

@@ -53,6 +53,11 @@ pub struct Watched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     asked_ago: Option<i64>,
+    /// When it was asked, by the same clock. Used within one machine, as
+    /// `asked_ago` leaves out the time on its way (#5389).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    asked_at: Option<i64>,
 }
 
 /// What `watched` answers. An older engine gives only `goes_on`.
@@ -122,6 +127,7 @@ pub async fn register(
         trusted: here.trusted(),
         watch: Some(watch),
         asked_ago: asked.map(ago),
+        asked_at: asked,
     };
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
     let agent = Participant::Agent(agent);
@@ -155,6 +161,7 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> 
         trusted,
         watch,
         asked_ago,
+        asked_at,
     } = watched;
     from_elsewhere(&call, Some(watcher.project))?;
     if watch.is_some_and(|w| w.number <= 0) {
@@ -181,7 +188,10 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> 
         let set = store::keep_watcher(tx.sql(), thread, watcher, watch)?;
         // One that stood already missed no turn: it would have ended it.
         if let (true, Some(watch), Some(ago)) = (set, watch, asked_ago) {
-            let asked = tx.now().saturating_sub(ago.max(0));
+            let asked = match asked_at {
+                Some(at) if !far => at,
+                _ => tx.now().saturating_sub(ago.max(0)),
+            };
             waits::ended_meanwhile(tx, thread, (watcher, watch), (asked, far))?;
         }
         Ok(Watching {
