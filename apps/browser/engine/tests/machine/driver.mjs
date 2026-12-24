@@ -166,6 +166,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       // A chooser "answered" was answered already, before it held a
       // file; one "gone" lost its field, which may hold them.
       const [first] = params.inputs
+      // One of a page too busy to answer.
+      if (first.chooser === "hang") return
       const refused =
         first.kind === "files" &&
         {

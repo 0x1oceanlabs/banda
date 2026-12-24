@@ -4,10 +4,10 @@
  * `{"id", "ok"}` or `{"id", "refused": {"code", "message"}}`, by the
  * engine's own codes. Requests are answered as each is done, not in the
  * order they came. An Agent's request the engine gave up on, late or
- * let go of, it cancels by a line of its own, `{"cancel": id}`: the call
- * ends where it can, and its answer is said all the same (#2023). What a watch of a
- * tab is told is a line with no `id`,
- * `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
+ * let go of, it cancels by a line of its own, `{"cancel": id}`, and a
+ * Person's `input` (#5454): the call ends where it can, and its answer is
+ * said all the same (#2023). What a watch of a tab is told is a line with
+ * no `id`, `{"watch", "event"}`, by the id its `watch` request gave it (watch.ts).
  * That something of its tabs changed is a line that says only so,
  * `{"changed": "tabs"}`: the engine lists them again (browsers.ts).
  * Which tabs there are, the engine keeps by two lines of their own, said

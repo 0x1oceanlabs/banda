@@ -286,7 +286,9 @@ impl Driver {
     /// what `writes` may then have been done. An Agent's request given up
     /// on, late or dropped, is cancelled in the driver, which stops what
     /// it does of it where it can; a Person's runs on, as in their own
-    /// browser: a page they load loads as long as it takes.
+    /// browser: a page they load loads as long as it takes. Their `input`
+    /// is cancelled too: the driver gives the page no file and no answer
+    /// of it then, and does the rest (#5454).
     pub(crate) async fn ask(
         &self,
         method: &str,
@@ -304,7 +306,7 @@ impl Driver {
             asked.insert(id, answered);
             (id, answer)
         };
-        let cancels = params["agent"] == true;
+        let cancels = params["agent"] == true || method == "input";
         let _unanswered = Unanswered {
             driver: self,
             id,
