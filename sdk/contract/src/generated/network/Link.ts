@@ -21,6 +21,12 @@ secret: string,
  */
 links: Array<string>, 
 /**
+ * The one of `links` that goes through the relay, as it stands there;
+ * none where none does. It opens nothing in a browser yet: Banda on
+ * the device takes it (#5382). An engine from before it does not say.
+ */
+relay_link?: string, 
+/**
  * The relay is known to lack the invitation's pass, so its link lets
  * no new device in: a door's does, where `links` has one (#5174). An
  * engine from before it does not say.

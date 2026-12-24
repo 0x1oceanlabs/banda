@@ -184,7 +184,8 @@ export function InviteDialog({
   at: Reached
   /** The other machines the window reaches. */
   others: readonly Reached[]
-  /** The relay the machine says its invitation goes through, if any. */
+  /** The relay the machine named as the dialog opened, if any, for an
+   * engine that does not say which link is its. */
   relay?: string
   /** The caller is no admin of `at`, which says them their own devices
    * alone (`devicesOf`; #4060). */
@@ -460,9 +461,13 @@ export function InviteDialog({
   const links = made?.invitation.links ?? []
   const link = links[0]
   // A link at a relay opens nothing in a browser yet (ADR 0177): Banda
-  // on the device takes it.
-  const atRelay = (one: string) =>
-    relay !== undefined && one.startsWith(`${relay}/`)
+  // on the device takes it. An engine from before #5382 does not say which
+  // it is: by the relay it named as the dialog opened, till the previous
+  // Stable says it (ADR 0183).
+  const relayLink =
+    made?.invitation.relay_link ??
+    links.find((one) => relay !== undefined && one.startsWith(`${relay}/`))
+  const atRelay = (one: string) => one === relayLink
   // The relay lets no new device in by its link, and no door is served to
   // go by instead: said as it is made (#5174).
   const noWayIn = made?.invitation.relay_refuses && links.length === 1

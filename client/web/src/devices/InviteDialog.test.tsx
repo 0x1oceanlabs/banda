@@ -90,8 +90,8 @@ function machine(devices: PairedDevice[], invite?: Made | Refused) {
     if (method === "network.invitation") {
       if (!invite || invite instanceof Refused || params?.id !== invite.id)
         throw new Refused({ code: "not_found", message: "No invitation." })
-      const { secret, links, relay_refuses, relay_silent } = invite
-      return { secret, links, relay_refuses, relay_silent }
+      const { secret, links, relay_link, relay_refuses, relay_silent } = invite
+      return { secret, links, relay_link, relay_refuses, relay_silent }
     }
     return {
       host_key: "host",
@@ -616,6 +616,21 @@ test("a relay taken off its machine while it was silent is waited for no more: t
   await tick(2000)
   expect(said()).toContain("joined arc.")
   expect(said()).not.toContain("Nothing serves it.")
+})
+
+test("the relay's link is told from a door's by what the machine says, not by the relay the window read before (#5382)", async () => {
+  const relayLink = `https://relay.banda.so/#${"h".repeat(43)}.${"s".repeat(43)}`
+  // The relay the window read as it opened: none, or one changed since.
+  for (const relay of [undefined, "https://relay.before.example"]) {
+    const dialog = await invited(
+      { links: [relayLink], relay_link: relayLink },
+      relay
+    )
+    expect(dialog.textContent).toContain(relayLink)
+    expect(dialog.textContent).toContain(
+      "On a computer, paste the link in Banda"
+    )
+  }
 })
 
 test("while the relay is silent a door heard late is handed, and what the relay said once stays (#5222)", async () => {

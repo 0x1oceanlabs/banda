@@ -197,6 +197,12 @@ pub struct Link {
     /// `https://<door>/#<host key>.<secret>`. The relay's is the last where
     /// the relay is known to lack the invitation's pass (#5168).
     pub links: Vec<String>,
+    /// The one of `links` that goes through the relay, as it stands there;
+    /// none where none does. It opens nothing in a browser yet: Banda on
+    /// the device takes it (#5382). An engine from before it does not say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub relay_link: Option<String>,
     /// The relay is known to lack the invitation's pass, so its link lets
     /// no new device in: a door's does, where `links` has one (#5174). An
     /// engine from before it does not say.
