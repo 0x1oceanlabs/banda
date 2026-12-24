@@ -494,7 +494,7 @@ wake: CommandMethod<WakeAsk, null>,
  * reply's start if your Person trusted its Project; call again for
  * the next. End your turn; never poll. `goes_on`: its turn goes on
  * now. Or a time (`at`, `after`, `every`). Or a `fact` an App says:
- * told at each, until `off`. Nothing asked: your waits.
+ * told at each, until `off` with it. Nothing asked: your waits.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**

@@ -921,7 +921,7 @@ banda_kernel::methods! {
         /// reply's start if your Person trusted its Project; call again for
         /// the next. End your turn; never poll. `goes_on`: its turn goes on
         /// now. Or a time (`at`, `after`, `every`). Or a `fact` an App says:
-        /// told at each, until `off`. Nothing asked: your waits.
+        /// told at each, until `off` with it. Nothing asked: your waits.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,

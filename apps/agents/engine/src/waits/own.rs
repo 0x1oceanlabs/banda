@@ -244,7 +244,8 @@ pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> 
         since: times::whole(on.since),
         ends: match until {
             super::FOR_GOOD => {
-                "with `off`, or as its App goes; what is changed past the App says none".to_owned()
+                "with `fact` and `off`, or as its App goes; what is changed past the App says none"
+                    .to_owned()
             }
             until => times::whole(until),
         },
