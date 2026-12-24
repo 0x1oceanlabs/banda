@@ -102,7 +102,7 @@ function InstalledApps({ engine, there }: SectionProps) {
                 <>
                   <p>{`${app.version} · ${fromOf(app)}${app.runs ? "" : " · this Banda does not run this version"}`}</p>
                   {/* An engine from before it says none. */}
-                  {tellsOf(app.tells ?? []) && (
+                  {tellsOf(app.tells) && (
                     <p className="truncate">{tellsOf(app.tells)}</p>
                   )}
                 </>
@@ -301,7 +301,7 @@ export function declaresOf(
 
 /** What an App `tells` the Agents that wait on it, as its row says it in a
  * line: the first two of the events it publishes, and how many more. */
-export function tellsOf(tells: string[]): string | undefined {
+export function tellsOf(tells: string[] = []): string | undefined {
   if (tells.length === 0) return undefined
   const more = tells.length - 2
   return `Agents can hear: ${[
