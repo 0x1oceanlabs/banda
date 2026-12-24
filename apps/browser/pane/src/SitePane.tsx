@@ -30,7 +30,7 @@ import { AppWindowIcon, ExternalLinkIcon, RotateCwIcon } from "lucide-react"
 import { siteOf } from "./address"
 import { usePageKeys } from "./host"
 import { actionOf, BROWSER, type Does } from "./keys"
-import { PageDialogOver } from "./PersonPage"
+import { PageDialogOver, usePageSlot } from "./PageSlot"
 import {
   BLANK,
   drop,
@@ -100,7 +100,7 @@ function SitePane({
   const address = args.at ?? args.url
   const page = pageOf(id, address)
   const state = page?.state ?? BLANK
-  const slot = useRef<HTMLDivElement>(null)
+  const slot = usePageSlot(page, dimmed)
 
   // A Pane kept since the App was installed again says the name and the
   // address the App has now, as it is drawn: read once, so args the menu
@@ -158,14 +158,7 @@ function SitePane({
   useEffect(() => {
     const stops = [slot.current, page?.element ?? null].map(scope)
     return () => stops.forEach((stop) => stop?.())
-  }, [page, scope])
-
-  useEffect(() => {
-    const element = slot.current
-    if (!page || !element) return
-    page.show(element, dimmed)
-    return () => page.release(element)
-  }, [page, dimmed])
+  }, [page, scope, slot])
 
   // What the site opens in a new page is no part of the App: it goes to
   // a browser Pane.
