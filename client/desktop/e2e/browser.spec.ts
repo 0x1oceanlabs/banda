@@ -463,7 +463,8 @@ test("a tab has one page, in the window that draws its Pane, and a lend of it en
           (contents) => contents.getURL() && new URL(contents.getURL()).pathname
         )
     )
-  expect(await pagesNow()).toEqual(["/"])
+  // A tab is lent before its page has come.
+  await expect.poll(pagesNow).toEqual(["/"])
 
   // Out: Banda's window lets its page go, and the lend with it. The
   // Agent hears so, and reaches neither page.
