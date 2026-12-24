@@ -328,6 +328,12 @@ test("a put-off Thread lists its Later, and whether its Person saw it wake", () 
   })
 })
 
+test("a Thread lists whether its reader may change it, where its engine says (#4286)", () => {
+  expect(listedOf(thread({ manages: false }), "Claude").manages).toBe(false)
+  expect(listedOf(thread({ manages: true }), "Claude").manages).toBe(true)
+  expect(listedOf(thread(), "Claude")).not.toHaveProperty("manages")
+})
+
 test("a pinned Thread lists when it was pinned, one not pinned nothing (#3205)", () => {
   expect(listedOf(thread({ pinned: 7 }), "Claude").pinned).toBe(7)
   expect(listedOf(thread({}), "Claude")).not.toHaveProperty("pinned")

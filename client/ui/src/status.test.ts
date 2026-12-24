@@ -15,6 +15,7 @@ import {
   markSaid,
   atRest,
   may,
+  mayChange,
   noArcYet,
   sameDoes,
   type Stand,
@@ -290,6 +291,12 @@ test("work going on, or a question, is not at rest", () => {
   expect(atRest(thing({ mark: "asking" }))).toBe(false)
   expect(atRest(thing({ mark: "done" }))).toBe(true)
   expect(atRest(thing())).toBe(true)
+})
+
+test("a Task may be changed but where its engine says its Person only reads it", () => {
+  expect(mayChange(thing({ manages: false }))).toBe(false)
+  expect(mayChange(thing({ manages: true }))).toBe(true)
+  expect(mayChange(thing())).toBe(true)
 })
 
 test("what may be done with a Task its engine says, else the rule before it", () => {

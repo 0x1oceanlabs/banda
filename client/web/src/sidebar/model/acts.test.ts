@@ -33,3 +33,8 @@ test("its engine's word wins: no Archive where it says none (P1-11)", () => {
     "later",
   ])
 })
+
+test("a card its Person only reads offers no act (#4286)", () => {
+  for (const stand of ["turn", "open", "working", "later", "archived"] as const)
+    expect(actsOf(stand, { mark: "idle", manages: false })).toEqual([])
+})

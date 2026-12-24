@@ -53,6 +53,27 @@ test("a working card: Later…, Later — when done and Stop, in Archive's place
   ])
 })
 
+test("a card its Person only reads has what changes nothing, wherever it stands (#4286)", () => {
+  const all = { ...MOVES, scratch: true, pins: true, arc: true }
+  const read = {
+    seen: true,
+    manages: false,
+    waitsOn: [{ label: "#7", since: 0 }],
+  }
+  for (const [stand, mark] of [
+    ["turn", "asking"],
+    ["turn", "done"],
+    ["open", "idle"],
+    ["working", "working"],
+    ["later", "done"],
+    ["archived", "done"],
+  ] as const)
+    expect(entriesOf(stand, { mark, ...read }, all), stand).toEqual([
+      ["open", "beside"],
+      ["copy", "folder"],
+    ])
+})
+
 test("in Later, Wake now, then Later… for another time", () => {
   expect(entriesOf("later", { mark: "done", seen: true }, MOVES)[1]).toEqual([
     "wake",

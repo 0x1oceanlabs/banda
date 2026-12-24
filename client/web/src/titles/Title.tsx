@@ -23,6 +23,7 @@ import {
 } from "@banda/ui/lib/naming"
 import { cn } from "@banda/ui/lib/utils"
 import type { Listed, Lists } from "@banda/ui/pane"
+import { mayChange } from "@banda/ui/status"
 import { ChevronDownIcon, SparklesIcon } from "lucide-react"
 import { itemIn, useItems } from "../calls/stores"
 import { itemActionOf } from "../window/items"
@@ -89,7 +90,7 @@ export function Title({
   const reason = useRef<Reason>(undefined)
   const next = useRef<() => void>(undefined)
   const run = useRun()
-  const rename = listed && itemActionOf(listed, "rename")
+  const rename = listed && mayChange(listed) && itemActionOf(listed, "rename")
   const words = thinking ? THINKING : title
   if (!listed || !rename) return <h2 className={PLAIN_TITLE}>{title}</h2>
   // On a focused Pane only: a field that is open in another Pane's header

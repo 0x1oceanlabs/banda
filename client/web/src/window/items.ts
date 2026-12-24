@@ -19,7 +19,7 @@ import { ArchiveIcon, ArchiveRestoreIcon } from "lucide-react"
 import { itemsOf, kinds } from "../registry"
 import type { StandRow } from "../tiling/PaneMenu"
 import type { Shell } from "./actions"
-import { may } from "@banda/ui/status"
+import { may, mayChange } from "@banda/ui/status"
 import { toggled } from "./archived"
 
 /**
@@ -103,8 +103,10 @@ export function actionDoing(
 /** An item action with its row for one Item. */
 export type Shown = { action: ItemAction<Shell>; row: ItemRow }
 
-/** The rows of `listed` that apply `at`, in their order. */
+/** The rows of `listed` that apply `at`, in their order: each changes it,
+ * so none where its Person only reads it. */
 export function rowsOf(listed: Listed, at: ItemAt): Shown[] {
+  if (!mayChange(listed)) return []
   return itemActionsOf(listed).flatMap((action) => {
     const row = action.row(listed, at)
     return row ? [{ action, row }] : []
@@ -113,7 +115,7 @@ export function rowsOf(listed: Listed, at: ItemAt): Shown[] {
 
 /** The rows of `listed` offered `where`, the Pane menu, the Banda menu's
  * Tab or the card's +: those on, as a row that is off is left out there. */
-function offeredOf(
+export function offeredOf(
   listed: Listed,
   at: ItemAt,
   where: "pane" | "menu" | "beside"

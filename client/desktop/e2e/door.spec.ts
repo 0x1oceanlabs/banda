@@ -26,6 +26,7 @@ import {
   leaveSidebar,
   lineOf,
   nextCard,
+  pickerOf,
   placeOf,
   sidebarOf,
   toastsOf,
@@ -867,7 +868,14 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
     })
     return tab
   }
-  return { call, opens }
+
+  /** Makes the member `name` a viewer: no invitation gives that role. */
+  const lowers = (name: string) => {
+    const members = call("members.list") as { person: string; name?: string }[]
+    const { person } = members.find((one) => one.name === name)!
+    call("members.role", { person, role: "viewer" })
+  }
+  return { call, opens, lowers }
 }
 
 /** Anna writes too, from her own Window, so the Task can be closed. */
@@ -1058,6 +1066,40 @@ test("Archive is personal in a shared Task, Close is for everyone and only Reope
   await expect(toastsOf(page).getByText("Later, someday")).toHaveCount(0)
 })
 
+test("a viewer's Task offers what reads it alone, by its card, its title and the keys (#4286)", async () => {
+  test.setTimeout(120_000)
+  const host = await invitingWindow()
+  const title = "shared notes"
+  await cardTask(window, title)
+  const { anna } = await share(host, title)
+  host.lowers("Anna")
+  await anna.reload()
+
+  const line = lineOf(anna, title)
+  await line.click()
+  const menu = anna.getByRole("menu")
+  await line.click({ button: "right" })
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    /^Open/,
+    /^Open in a new tab/,
+    /^Copy as Markdown/,
+  ])
+  await shot(anna, "task-viewer")
+  await anna.keyboard.press("Escape")
+  await expect(menu).toHaveCount(0)
+
+  // Its title opens no menu, and no key opens a field or a picker.
+  const front = nextCard(anna)
+  await expect(front.getByText("You said: shared notes")).toBeVisible()
+  await expect(front.getByRole("heading", { name: title })).toBeVisible()
+  await expect(front.getByRole("button", { name: title })).toHaveCount(0)
+  await anna.keyboard.press("F2")
+  await anna.keyboard.press("Alt+z")
+  await anna.waitForTimeout(500)
+  await expect(anna.getByRole("textbox", { name: "Title" })).toHaveCount(0)
+  await expect(pickerOf(anna)).toHaveCount(0)
+})
+
 test("Close covers an open side chat and holds Try again and Continue until Reopen (#3425)", async () => {
   test.setTimeout(180_000)
   const host = await invitingWindow()
@@ -1136,7 +1178,7 @@ test("Close covers an open side chat and holds Try again and Continue until Reop
 
 test("a member sees their own devices, invites one and removes it, a viewer sees theirs alone (#4060)", async () => {
   test.setTimeout(180_000)
-  const { call, opens } = await invitingWindow()
+  const { call, opens, lowers } = await invitingWindow()
   /** `tab`'s Settings, at Devices. */
   const devices = async (tab: Page) => {
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
@@ -1190,9 +1232,7 @@ test("a member sees their own devices, invites one and removes it, a viewer sees
   await expect(yours).toHaveCount(1)
 
   // Lowered to a viewer, she sees hers, and invites and removes none.
-  const members = call("members.list") as { person: string; name?: string }[]
-  const { person } = members.find((one) => one.name === "Lena")!
-  call("members.role", { person, role: "viewer" })
+  lowers("Lena")
   await lena.reload()
   const read = await devices(lena)
   await expect(read.locator("[data-device]")).toHaveCount(1)

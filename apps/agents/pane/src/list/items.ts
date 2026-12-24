@@ -39,7 +39,7 @@ import {
   type WindowApi,
 } from "@banda/ui/module"
 import { type Listed, paneOf } from "@banda/ui/pane"
-import { asleep, may } from "@banda/ui/status"
+import { asleep, may, mayChange } from "@banda/ui/status"
 import {
   AlarmClockIcon,
   CircleDotIcon,
@@ -200,7 +200,7 @@ const rename: ItemAction = {
     const at = threadAt(window, args)
     if (!at) return
     if (typeof args?.title === "string") renamed(window, at, args.title)
-    else
+    else if (mayChange(at.listed))
       startNaming(
         at.project,
         at.listed.id,

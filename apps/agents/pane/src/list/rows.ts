@@ -222,6 +222,7 @@ export function listedOf(
     ...(thread.later ? { later: laterOf(thread.later) } : {}),
     ...(thread.pinned === undefined ? {} : { pinned: thread.pinned }),
     ...(thread.can ? { can: thread.can } : {}),
+    ...(thread.manages === undefined ? {} : { manages: thread.manages }),
   }
 }
 

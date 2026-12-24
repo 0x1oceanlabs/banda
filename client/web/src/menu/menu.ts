@@ -13,8 +13,9 @@ import type { GroupBy } from "@banda/contract/sidebar"
 import { standOf } from "@banda/ui/status"
 import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
 import type { Listed, Lists } from "@banda/ui/pane"
-import type { Action, ItemAction, MenuRow } from "@banda/ui/module"
+import type { Action, ItemAt, MenuRow } from "@banda/ui/module"
 import type { Shell } from "../window/actions"
+import type { Shown } from "../window/items"
 import { GROUP_WORDS } from "../sidebar"
 import {
   ADD_BRANCH,
@@ -311,9 +312,10 @@ export type Sources = {
   theme?: Theming
   /** The clock a Thread's Later is read by (ADR 0074). */
   now: number
-  /** A Thread's item actions, its App's and the sidebar list's (ADR
-   * 0087, decision 12): Tab lists the rows each offers the menu. */
-  items: (listed: Listed) => readonly ItemAction<Shell>[]
+  /** The rows Tab lists for a Thread: those its item actions, its App's
+   * and the sidebar list's (ADR 0087, decision 12), offer the menu now
+   * (`offeredOf`). This file loads no module, so it is handed them. */
+  items: (listed: Listed, at: ItemAt, where: "menu") => readonly Shown[]
   /** What the modules' sources found for the words, in the modules'
    * order, each under its source's heading. */
   found: readonly Found[]
@@ -625,22 +627,20 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
         project: sources.projects.find((one) => one.id === project),
         now: sources.now,
       }
-      // Each row an item action offers the menu, and is on now, read as
-      // the sidebar list's `offeredOf` reads it: this file loads no module.
-      const items = sources.items(listed).flatMap((action): Act[] => {
-        const shown = action.offered?.includes("menu") && action.row(listed, at)
-        if (!shown || shown.off) return []
-        // Counted as chosen by what it does, as before item actions (#862).
-        const id = `${action.does ?? action.id}:${listed.id}`
-        const act: Choice = {
-          kind: "item",
-          id,
-          action: action.id,
-          project,
-          listed,
-        }
-        return [{ title: shown.title, row: act }]
-      })
+      const items = sources
+        .items(listed, at, "menu")
+        .map(({ action, row }): Act => {
+          // Counted as chosen by what it does, as before item actions (#862).
+          const id = `${action.does ?? action.id}:${listed.id}`
+          const act: Choice = {
+            kind: "item",
+            id,
+            action: action.id,
+            project,
+            listed,
+          }
+          return { title: row.title, row: act }
+        })
       return [
         { title: "Open", key: OPEN, row },
         {

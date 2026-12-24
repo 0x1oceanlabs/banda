@@ -57,7 +57,7 @@ import {
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { projectLabel } from "@banda/ui/lib/projects"
 import type { Listed } from "@banda/ui/pane"
-import { atRest, may, type Stand } from "@banda/ui/status"
+import { atRest, may, mayChange, type Stand } from "@banda/ui/status"
 import {
   AppWindowIcon,
   CircleDotIcon,
@@ -146,7 +146,14 @@ export function entriesOf(
   stand: Stand,
   listed: Pick<
     Listed,
-    "can" | "mark" | "seen" | "waitsOn" | "pinned" | "arc" | "archived"
+    | "can"
+    | "manages"
+    | "mark"
+    | "seen"
+    | "waitsOn"
+    | "pinned"
+    | "arc"
+    | "archived"
   >,
   {
     moves,
@@ -217,7 +224,9 @@ export function entriesOf(
   ]
   const line = isLine(stand, listed, pins)
   const has = (entry: Entry) =>
-    !(far && HERE.has(entry)) && !(line && TASKS.has(entry))
+    !(far && HERE.has(entry)) &&
+    !(line && TASKS.has(entry)) &&
+    (mayChange(listed) || READS.has(entry))
   return groups
     .map((group) => group.filter(has))
     .filter((group) => group.length > 0)
@@ -239,6 +248,16 @@ const TASKS: ReadonlySet<Entry> = new Set([
   "fork",
   "move",
   "make",
+])
+
+/** What changes nothing of the Task: all that one who only reads it has
+ * (#4286). */
+const READS: ReadonlySet<Entry> = new Set([
+  "open",
+  "beside",
+  "window",
+  "copy",
+  "folder",
 ])
 
 /** What only a Task of this machine has: what works on its folders, and

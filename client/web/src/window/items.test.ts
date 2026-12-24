@@ -97,6 +97,8 @@ test("the Thread menu's rows, as it stands", () => {
   expect(
     titles(thread({ later: { at: 1, until: 20 }, archived: true }))
   ).toEqual(["Rename…", "Suggest a title", "Wake now", "Unarchive thread"])
+  // Its Person only reads it: each of them changes it (#4286).
+  expect(titles(thread({ manages: false }))).toEqual([])
 })
 
 test("the Pane menu offers Later… or Wake now, and Side chat; nothing that is off; the card's + Side chat alone", () => {

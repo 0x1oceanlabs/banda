@@ -16,7 +16,7 @@ import { placingOf } from "../tiling/opening"
 import { branchName, type Choice, isBranch, menuOf } from "../menu/menu"
 import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
-import { itemActionsOf } from "./items"
+import { offeredOf } from "./items"
 import { writeFlow } from "./placing"
 import { byHand, CARD_ACTIONS, cardKeys } from "./keys"
 import { kinds } from "../registry"
@@ -894,7 +894,7 @@ function sheetOf(section: string): string[] {
           listed: [],
         },
         now: 0,
-        items: itemActionsOf,
+        items: offeredOf,
         found: [],
         weight: () => 0,
       },
