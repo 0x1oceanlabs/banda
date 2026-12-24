@@ -234,18 +234,18 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         // opens one, however many they are.
         let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
         let lie = shut || told_waits(&openers) || stays(&openers);
-        let there = store::unread_on(tx.sql(), thread, &name)?;
-        let most = if archived { 1 } else { LINES };
-        if (lie || archived) && there >= most {
+        // Told once that there is more, it reads the rest in the log.
+        let more = format!("{name} was said again, and maybe more after it.");
+        if (lie || archived) && store::unread_on(tx.sql(), thread, &more)? > 0 {
             continue;
         }
         let says = to_person(&name, about);
-        if archived || lie && there == LINES - 1 {
-            // The rest is read in the log, from what was told last.
+        if archived || lie && store::unread_on(tx.sql(), thread, &name)? >= LINES - 1 {
+            // After what was told last.
             if let Some(agent) = agent {
                 let reads = format!(
-                    "{name} was said again, and maybe more after it. Banda tells you no more of \
-                     it before you read this: `follow` has the rest, after place {}.",
+                    "{more} Banda tells you no more of it before you read this: `follow` has the \
+                     rest, after place {}.",
                     wait.place
                 );
                 put(

@@ -420,7 +420,7 @@ pub fn move_place(
 }
 
 /// How many lines on the fact `name` wait for `thread`'s next prompt: each
-/// says the name first.
+/// says the name first, and by more of its words, that line alone is found.
 pub fn unread_on(sql: &Connection, thread: ThreadId, name: &str) -> Result<usize, Error> {
     let count: i64 = sql.query_row(
         "SELECT COUNT(*) FROM agents_notices n JOIN agents_items i ON i.id = n.item
