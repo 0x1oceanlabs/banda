@@ -11,7 +11,7 @@ use banda_workspaces::tiling::{Flow, Opens, Rule, Tiling};
 use banda_workspaces::{AgentPane, Workspaces, shows_only};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -329,6 +329,14 @@ impl Machine {
     async fn project(&self, name: &str) -> ProjectId {
         let made = self.command("projects.create", json!({ "name": name }));
         serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap()
+    }
+
+    /// The folder of `project`, its links followed.
+    async fn folder(&self, project: ProjectId) -> PathBuf {
+        let listed = self.command("projects.list", json!({})).await.unwrap();
+        let mut listed = listed.as_array().unwrap().iter();
+        let one = listed.find(|one| one["id"] == json!(project));
+        dunce::canonicalize(one.unwrap()["folder"].as_str().unwrap()).unwrap()
     }
 
     async fn list(&self) -> Value {
@@ -1234,13 +1242,7 @@ async fn banda_under_an_agents_pass_opens_nothing_as_the_person_whatever_pane_it
     let root = tempfile::tempdir().unwrap();
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let (work, home) = (machine.project("Work").await, machine.project("Home").await);
-    let listed = machine.command("projects.list", json!({})).await.unwrap();
-    let folder = |project: ProjectId| {
-        let listed = listed.as_array().unwrap().iter();
-        let one = listed.clone().find(|one| one["id"] == json!(project));
-        dunce::canonicalize(one.unwrap()["folder"].as_str().unwrap()).unwrap()
-    };
-    let (ours, theirs) = (folder(work), folder(home));
+    let (ours, theirs) = (machine.folder(work).await, machine.folder(home).await);
     std::fs::create_dir(ours.join("src")).unwrap();
     let terminal = json!({ "project": work, "kind": "terminal.terminal", "args": {} });
     let terminal = machine.command("workspaces.open", terminal).await.unwrap();
@@ -2388,7 +2390,7 @@ async fn what_an_agent_opens_is_said_in_the_machines_log_for_other_machines_wind
     opened.await.unwrap();
     let said = machine.events().await;
     let asked = json!({ "thread": thread, "project": work, "kind": "files.file",
-        "args": { "path": "notes.md", "line": 3 } });
+        "args": { "path": machine.folder(work).await.join("notes.md"), "line": 3 } });
     assert_eq!(said[said.len() - 2], ("pane.asked".to_owned(), asked));
     assert_eq!(said[said.len() - 1].0, "opened");
 
@@ -3224,11 +3226,11 @@ impl Copier for Folders {
 }
 
 /// A file an Agent opens by a relative path from a session in a Copy is
-/// that Copy's, written whole, and not held in it, as no Project holds a
-/// file's path; a whole path, and one from a session in the Project's
-/// folder, stay as given (ADR 0145, decision 10).
+/// that Copy's, and from one in the Project's folder that folder's,
+/// written whole, and not held there, as no Project holds a file's path;
+/// a whole path stays as given (ADR 0145, decision 10).
 #[tokio::test]
-async fn a_file_an_agent_opens_by_a_relative_path_from_a_copy_is_that_copys() {
+async fn a_file_an_agent_opens_by_a_relative_path_is_of_the_folder_it_works_in() {
     let root = tempfile::tempdir().unwrap();
     let machine = Machine::open(root.path(), PersonId::new()).await;
     let work = machine.project("Work").await;
@@ -3251,17 +3253,109 @@ async fn a_file_an_agent_opens_by_a_relative_path_from_a_copy_is_that_copys() {
     let real = dunce::canonicalize(copy.folder.join("notes.md")).unwrap();
     let opened = open(in_copy(), "notes.md").await.unwrap().value;
     assert_eq!(shown(&opened["pane"]).await, json!(real));
-    let up = open(in_copy(), "../b.md").await.unwrap().value;
-    let folder = dunce::canonicalize(&copy.folder).unwrap();
-    assert_eq!(shown(&up["pane"]).await, json!(folder.join("../b.md")));
+    let up = open(in_copy(), "./../b.md").await.unwrap().value;
+    let copies = real.parent().unwrap().parent().unwrap();
+    assert_eq!(shown(&up["pane"]).await, json!(copies.join("b.md")));
     let whole = root.path().join("a.txt").display().to_string();
     let opened = open(in_copy(), &whole).await.unwrap().value;
     assert_eq!(shown(&opened["pane"]).await, json!(whole));
-    let plain = open(Caller::agent(agent, work), "b.md")
-        .await
-        .unwrap()
-        .value;
-    assert_eq!(shown(&plain["pane"]).await, "b.md");
+    // A `..` past a name may be past a link: it stays as its words are.
+    let folder = machine.folder(work).await;
+    let past = folder.join("a").join("..").join("b.md");
+    for (asked, whole) in [("./b.md", folder.join("b.md")), ("a/../b.md", past)] {
+        let plain = open(Caller::agent(agent, work), asked).await.unwrap();
+        assert_eq!(shown(&plain.value["pane"]).await, json!(whole));
+    }
+    // Of no Project it stays as given: that folder moves as the Person
+    // makes the Task a Project.
+    let made = machine.command("projects.create", json!({ "scratch": true }));
+    let none: ProjectId = serde_json::from_value(made.await.unwrap()["id"].clone()).unwrap();
+    let thread = Uuid::now_v7();
+    let task = json!({ "project": none, "kind": "agents.task", "args": { "thread": thread } });
+    machine.command("workspaces.open", task).await.unwrap();
+    let ask = || open(agent_in(agent, none, thread), "b.md");
+    let loose = ask().await.unwrap();
+    let list = panes(&machine.list().await["workspaces"]);
+    let loose = list.iter().find(|pane| pane["id"] == loose.value["pane"]);
+    assert_eq!(loose.unwrap()["args"]["path"], "b.md");
+    // Made one, the file asked for again is that Pane still.
+    let named = json!({ "project": none, "name": "Loose", "scratch": false });
+    machine.command("projects.update", named).await.unwrap();
+    let again = ask().await.unwrap().value;
+    assert_eq!(again, json!({ "pane": loose.unwrap()["id"], "new": false }));
+}
+
+/// An Agent that asks for a file the Person has open beside its Task, by
+/// whatever path, is told the Person's Pane, which stays as it is (#4197).
+#[tokio::test]
+async fn a_file_the_person_has_open_beside_the_task_is_the_pane_its_agent_is_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let machine = Machine::open(dir.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let whole = machine.folder(work).await.join("a.md");
+    let as_was = json!({ "path": whole, "line": null, "wrap": true });
+    let (one, two) = (Uuid::now_v7(), Uuid::now_v7());
+    let person = async |kind: &str, args: Value, place: Option<Value>| {
+        let mut open = json!({ "project": work, "kind": kind, "args": args });
+        if let Some(place) = place {
+            open["place"] = place;
+        }
+        machine.command("workspaces.open", open).await.unwrap()["pane"].clone()
+    };
+    let task = person("agents.task", json!({ "thread": one }), None).await;
+    person("agents.task", json!({ "thread": two }), None).await;
+    let beside = json!({ "to": "group", "pane": task });
+    let mine = person("files.file", as_was.clone(), Some(beside)).await;
+    let (first, second) = (AgentId::new(), AgentId::new());
+    let agent = |thread: Uuid| if thread == one { first } else { second };
+    let ask = async |thread: Uuid, args: Value| {
+        let file = showing("files.file", args);
+        let caller = agent_in(agent(thread), work, thread);
+        let opened = machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", file);
+        opened.await.unwrap().value
+    };
+
+    let shown = json!({ "pane": mine, "new": false });
+    assert_eq!(ask(one, json!({ "path": "a.md" })).await, shown);
+    assert_eq!(
+        ask(one, json!({ "path": whole, "line": null })).await,
+        shown
+    );
+    // At a line it is not at, another opens there, once.
+    let at = ask(one, json!({ "path": "a.md", "line": 7 })).await;
+    assert_eq!(at["new"], true);
+    let again = ask(one, json!({ "path": whole, "line": 7 })).await;
+    assert_eq!(again, json!({ "pane": at["pane"], "new": false }));
+    assert_eq!(ask(one, json!({ "path": "b.md" })).await["new"], true);
+    // Another Task's Person would not see it there: it opens in its own
+    // Group, once.
+    let theirs = ask(two, json!({ "path": "a.md" })).await;
+    assert_eq!(theirs["new"], true);
+    let again = ask(two, json!({ "path": "a.md" })).await;
+    assert_eq!(again, json!({ "pane": theirs["pane"], "new": false }));
+    // With the very args of one there too, but for one this Agent opened
+    // there itself, which it is told again.
+    let same = ask(two, json!({ "path": "a.md", "line": 7 }));
+    assert_eq!(same.await["new"], true);
+    let mut there = showing("files.file", json!({ "path": "c.md" }));
+    there["beside"] = json!({ "pane": mine, "side": "below" });
+    let open_there = async || {
+        let caller = agent_in(agent(two), work, two);
+        let there = there.clone();
+        let opened = machine.answer_from(CommandId::new(), caller, "workspaces.open_pane", there);
+        opened.await.unwrap().value
+    };
+    let there = open_there().await;
+    let again = json!({ "pane": there["pane"], "new": false });
+    assert_eq!(open_there().await, again);
+    let list = machine.list().await;
+    assert_eq!(group_of(&list, &mine), group_of(&list, &task));
+    assert_eq!(group_of(&list, &there["pane"]), group_of(&list, &task));
+    assert_ne!(group_of(&list, &theirs["pane"]), group_of(&list, &task));
+
+    let list = panes(&list["workspaces"]);
+    let kept = list.iter().find(|pane| pane["id"] == mine).unwrap();
+    assert_eq!(kept["args"], as_was);
 }
 
 /// A Pane an Agent opens from a session in a Copy is in that Copy, when

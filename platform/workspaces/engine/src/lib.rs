@@ -97,6 +97,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
 use std::collections::BTreeSet;
+use std::path::Path;
 use tiling::Tiling;
 use ts_rs::TS;
 use uuid::Uuid;
@@ -508,27 +509,32 @@ fn in_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
     args["copy"] = copy.into();
 }
 
-/// Writes whole, from the Copy the caller's session works in, the path a
-/// kind names its file by, where it is relative (`AgentPane.file`; ADR
-/// 0145, decision 10): the window reads a relative one from the Project's
-/// folder. Joined, not held there, as no Project holds such a path. One
-/// from the root, one from a session in no Copy, and one whose Copy is
-/// gone stay as given.
-async fn from_its_copy(call: &Call, kind: &AgentPane, args: &mut Value) {
-    let (Some(arg), Some(_)) = (kind.file, call.works_in()) else {
-        return;
-    };
-    let Some(path) = args.get(arg).and_then(Value::as_str) else {
-        return;
-    };
-    let asked = std::path::Path::new(path);
+/// Writes whole, from the folder the caller's session works in, its
+/// Project's or a Copy's, the path a kind names its file by, where it is
+/// relative (`AgentPane.file`; ADR 0145, decision 10): the window names
+/// each file whole, and one file is one Pane. Joined, not held there, as
+/// no Project holds such a path, and the disk is not asked of it: a `..`
+/// is taken out only where it starts the path, as past a link it may lead
+/// elsewhere. One from the root, and one whose folder is gone, stay as
+/// given. Answers the path as given where a Pane may have it so, of the
+/// Project's folder: one kept from before its paths were written whole,
+/// or since its Task was of no Project.
+async fn from_its_folder(call: &Call, kind: &AgentPane, args: &mut Value) -> Option<Value> {
+    let arg = kind.file?;
+    let path = args.get(arg)?.as_str()?;
+    let asked = Path::new(path);
     if asked.has_root() || asked.is_absolute() {
-        return;
+        return None;
     }
-    let Ok(copy) = Reach::of_machine(call, ".").await else {
-        return;
-    };
-    args[arg] = copy.into_path().join(asked).display().to_string().into();
+    let mut whole = Reach::of_machine(call, ".").await.ok()?.into_path();
+    let mut rest = asked.strip_prefix(".").unwrap_or(asked);
+    while let Ok(past) = rest.strip_prefix("..") {
+        whole.pop();
+        rest = past;
+    }
+    whole.extend(rest);
+    let given = std::mem::replace(&mut args[arg], whole.display().to_string().into());
+    call.works_in().is_none().then_some(given)
 }
 
 /// The args an Agent gave a Pane, without the Copy the workspaces wrote
@@ -1302,6 +1308,10 @@ struct ForAgent {
     /// The Thread its Agent's pass was made for.
     thread: Option<Uuid>,
     by: AgentId,
+    /// The arg its kind names a file by (`AgentPane.file`).
+    file: Option<&'static str>,
+    /// The file's path as its Agent gave it (`from_its_folder`).
+    given: Option<Value>,
 }
 
 impl Workspaces {
@@ -1388,17 +1398,24 @@ impl Workspaces {
         let kind = self.an_agents(&open.kind, &args)?;
         in_its_project(&call, kind, &mut args).await?;
         in_its_copy(&call, kind, &mut args);
-        from_its_copy(&call, kind, &mut args).await;
         let shows = Shown {
             project: wall.project,
             kind: open.kind,
             args,
         };
+        let thread = call.thread();
+        let mut opening = (self.for_agent(&call, shows, thread, me, None)).await;
+        // Of no Project, the folder moves as the Person makes it one: a
+        // relative path is read from wherever it is then.
+        if call.works_in().is_some() || !opening.scratch {
+            opening.given = from_its_folder(&call, kind, &mut opening.shows.args).await;
+        }
         // Said in the machine's log, for the windows of other machines
         // that show the Agent's Thread: each places it in its own
         // arrangement (ADR 0120, decision 6). A pass that names no Thread
         // has no Group there to go into.
-        let said = call.thread().map(|thread| PaneAsked {
+        let shows = &opening.shows;
+        let said = thread.map(|thread| PaneAsked {
             thread,
             project: shows.project,
             kind: shows.kind.clone(),
@@ -1410,8 +1427,6 @@ impl Workspaces {
         });
         let author = call.participant();
         let beside = open.beside;
-        let thread = call.thread();
-        let opening = (self.for_agent(&call, shows, thread, me, None)).await;
         let cards = self.cards.devices();
         let changing = Changing::of(&call, Fact::Opened, None, Say::Whole)?;
         let whose = self.whose(&call);
@@ -1534,8 +1549,11 @@ impl Workspaces {
         // Of its own machine's Projects the engine says it itself, and
         // takes the window's word only of another's.
         let known = self.scratch(call, shows.project).await;
+        let kind = self.agents().find(|pane| pane.kind == shows.kind);
         ForAgent {
             facts: self.facts(),
+            file: kind.and_then(|kind| kind.file),
+            given: None,
             grouped: self.grouped.contains(&shows.kind),
             scratch: known.or(scratch) == Some(true),
             shows,
@@ -1935,6 +1953,8 @@ mod tests {
             scratch: false,
             thread: None,
             by: AgentId::new(),
+            file: None,
+            given: None,
         };
         let seed = || Seed::of(&Uuid::now_v7().to_string());
         let elsewhere = PaneId::new();
