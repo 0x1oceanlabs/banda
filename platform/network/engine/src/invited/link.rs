@@ -18,19 +18,35 @@ impl NetworkModule {
         self.link(&id, person(&call)?).await
     }
 
+    /// Refused where an invitation made now would have no link to hand.
+    pub(super) async fn way_in(&self) -> Result<(), Refusal> {
+        if self.paired.relay().is_some() {
+            return Ok(());
+        }
+        match self.doors_said().await {
+            Some(doors) if !doors.is_empty() => Ok(()),
+            doors => Err(no_way_in(doors.is_none())),
+        }
+    }
+
     /// Wait for this pass while looking up the doors on the tailnet.
     /// Read the secret only afterwards, as the invitation can be dropped,
     /// used or expire while the list is on its way.
     async fn link(&self, id: &str, maker: PersonId) -> Result<Link, Refusal> {
         let pass = (self.paired).read_open(id, maker, |one| (one.pass, one.until))?;
         let started = tokio::time::Instant::now();
-        let doors = self.doors().await;
+        let doors = self.doors_said().await;
+        let silent = doors.is_none();
         let relay = self.paired.relay_for_link(pass, started).await;
         let secret = self.paired.secret(id, maker)?;
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let relay_refuses = matches!(relay, Some((_, LetsIn::No)));
-        let (links, relay_silent) = handed(relay, doors);
+        let (links, relay_silent) = handed(relay, doors.unwrap_or_default());
+        // The door it was made for went since.
+        if links.is_empty() {
+            return Err(no_way_in(silent));
+        }
         let links = links.into_iter().map(link).collect();
         Ok(Link {
             secret,
@@ -39,6 +55,24 @@ impl NetworkModule {
             relay_silent,
         })
     }
+}
+
+/// The refusal of an invitation with no link to hand, as it is made or as
+/// its link is read (#5132): no relay is named, and no door is served, or
+/// Tailscale is `silent` on where, which it may say yet.
+fn no_way_in(silent: bool) -> Refusal {
+    if silent {
+        return Refusal::conflict(
+            "Tailscale on this machine did not answer, so there is no link to hand out. Check that \
+             Tailscale runs there and that \"Reach this machine from your other devices\" is on in \
+             Settings → Machines, then try again.",
+        );
+    }
+    Refusal::conflict(
+        "Nothing serves this machine's door beyond the machine itself, so no other device could \
+         use an invitation. Turn on \"Reach this machine from your other devices\" in Settings \
+         → Machines. A relay set for this machine does too (`banda settings`).",
+    )
 }
 
 /// Where an invitation's links go, the first the one a Person is handed:
@@ -225,7 +259,10 @@ mod tests {
         let (id, secret, _) = paired.invite(None, owner, None, None).unwrap();
         let soon = Duration::from_millis(100);
         let link = || timeout(soon, network.link(&id, owner));
-        assert_eq!(link().await.unwrap().unwrap().secret, secret, "no relay");
+        // No door is served either: there is no link to hand (#5132).
+        let refused = link().await.unwrap().unwrap_err();
+        assert_eq!(refused.code, banda_kernel::Code::Conflict, "no way in");
+        assert_eq!(refused.message, no_way_in(false).message);
         let (set, relay) = watch::channel(Some("https://relay.example.net".to_owned()));
         paired.0.relay.set(relay).unwrap();
         assert_eq!(link().await.unwrap().unwrap().secret, secret, "never told");

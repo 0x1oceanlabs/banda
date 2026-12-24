@@ -1945,9 +1945,14 @@ pub struct Joining {
 impl NetworkModule {
     /// Where this machine's door is served beyond loopback now.
     async fn doors(&self) -> Vec<String> {
+        self.doors_said().await.unwrap_or_default()
+    }
+
+    /// The same, or none where Tailscale does not say.
+    async fn doors_said(&self) -> Option<Vec<String>> {
         match self.paired.0.door.get() {
-            Some(port) => served::doors(*port).await,
-            None => Vec::new(),
+            Some(port) => served::doors_said(*port).await,
+            None => Some(Vec::new()),
         }
     }
 
