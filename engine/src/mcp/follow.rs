@@ -65,6 +65,7 @@ pub(super) fn tool() -> Tool {
         }),
         was: Vec::new(),
         seldom: true,
+        harmless: false,
     }
 }
 

@@ -604,6 +604,7 @@ impl Folder {
             schema: screen::schema(self),
             was: Vec::new(),
             seldom: false,
+            harmless: false,
         });
         (self.methods.iter())
             .filter(|method| method.tool)
@@ -621,6 +622,7 @@ impl Folder {
                 schema: method.params.clone(),
                 was: Vec::new(),
                 seldom: false,
+                harmless: false,
             })
             .chain(screen)
             .collect()

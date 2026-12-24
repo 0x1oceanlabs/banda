@@ -335,7 +335,9 @@ same PR.
   What it lists of a
   tool comes from that line: a tool whose method reads is `readOnlyHint`
   (ADR 0173, decisions 1 and 2), which a client may run beside others,
-  so what must follow a read is sent after its answer. One the skill's
+  so what must follow a read is sent after its answer. One whose line says
+  `harmless`, as `ask`, says `destructiveHint: false` and
+  `openWorldHint: false`, and Codex asks for no approval of it (ADR 0219). One the skill's
   brief names in backticks, as `plan`, is kept loaded by a client that
   puts off the rest (Claude Code's `anthropic/alwaysLoad`; #2418). The
   definitions have a budget, 32.7 KB in all and 3.1 KB a tool, which the
