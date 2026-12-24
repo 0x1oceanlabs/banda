@@ -806,6 +806,26 @@ mod tests {
         }
     }
 
+    /// A fact told by the wait on its subject is told for the wait on any
+    /// too, but takes neither back to before it began (ADR 0217).
+    #[test]
+    fn a_waits_place_moves_forward_only() {
+        let (sql, thread, name) = (migrated(), ThreadId::new(), "basket.wanted@1");
+        for (subject, place) in [("item-7", 10), ("", 22)] {
+            let on = (name, subject, None);
+            keep_wait(&sql, thread, on, Some((0, i64::MAX)), 1).unwrap();
+            begin_place(&sql, thread, (name, subject), place).unwrap();
+        }
+        let places = || {
+            let waits = fact_waits(&sql).unwrap().into_iter();
+            waits.map(|wait| wait.place).collect::<Vec<_>>()
+        };
+        move_place(&sql, thread, (name, "item-7"), 20).unwrap();
+        assert_eq!(places(), [20, 22]);
+        move_place(&sql, thread, (name, "item-7"), 30).unwrap();
+        assert_eq!(places(), [30, 30]);
+    }
+
     /// The list of Tasks reads no Thread's every item: a Thread's latest
     /// message is found from its turns, and its open Questions by the
     /// index of questions, which the query takes only in the index's words.

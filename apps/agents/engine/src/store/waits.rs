@@ -406,7 +406,8 @@ pub fn begin_place(
 }
 
 /// Keeps that `thread`'s Agent was told the fact at `place`, said of
-/// `subject`: by its wait on that one and its wait on any alike.
+/// `subject`: by its wait on that one and its wait on any alike. One that
+/// began after it stays where it is.
 pub fn move_place(
     sql: &Connection,
     thread: ThreadId,
@@ -414,7 +415,7 @@ pub fn move_place(
     place: i64,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_waits SET place = ?4
+        "UPDATE agents_waits SET place = MAX(COALESCE(place, 0), ?4)
          WHERE thread = ?1 AND source = ?2 AND subject IN (?3, '')",
         params![thread, name, subject, place],
     )?;
