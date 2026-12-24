@@ -189,6 +189,7 @@ fn write(
             }
         }
         None if (was, step.state) == (TurnState::Queued, TurnState::Running) => {
+            store::waiting_behind(tx.sql(), turn)?;
             store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
             let harness = store::run_on(tx.sql(), turn.id)?;
             let started = Fact::TurnStarted {

@@ -459,6 +459,26 @@ test("a failed turn is tried again in a new turn", () => {
   ).toEqual(["m", "u1", "r"])
 })
 
+test("what waits stands behind a turn tried again once that one begins", () => {
+  const said = (item: string, turn: string) =>
+    event("message.posted", { item, turn, text: item }, { author: person })
+  const state = play(
+    said("m1", "u1"),
+    event("turn.started", { turn: "u1" }),
+    said("m2", "u2"),
+    said("m3", "u3"),
+    event("turn.ended", { turn: "u1", state: "failed", reason: "It broke." }),
+    event("turn.queued", { turn: "u4", message: "m1" }, { author: person }),
+    said("m5", "u5")
+  )
+  const order = (of: ThreadState) => of.turns.map((turn) => turn.id)
+  expect(order(state)).toEqual(["u1", "u2", "u3", "u4", "u5"])
+  const begun = apply(state, event("turn.started", { turn: "u4" }))
+  expect(order(begun)).toEqual(["u1", "u4", "u2", "u3", "u5"])
+  const next = apply(begun, event("turn.started", { turn: "u2" }))
+  expect(order(next)).toEqual(order(begun))
+})
+
 test("the Thread's settings and the Harness's offer follow their facts", () => {
   const model = {
     id: "model",

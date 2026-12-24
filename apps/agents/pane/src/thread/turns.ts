@@ -92,6 +92,16 @@ export function withTurns(
   return all
 }
 
+/** `turns` with those that wait behind `begun`, in their order, if one
+ * stands before it, as the engine puts them where a turn tried again
+ * begins (`store::waiting_behind`). */
+export function waitingBehind(turns: TurnView[], begun: string): TurnView[] {
+  const waits = (turn: TurnView) => turn.state === "queued"
+  const at = turns.findIndex((turn) => turn.id === begun)
+  if (!turns.some((turn, i) => i < at && waits(turn))) return turns
+  return [...turns.filter((turn) => !waits(turn)), ...turns.filter(waits)]
+}
+
 /** What a Person may do with a turn before its `can` is worked out. */
 export const NOTHING: Can = {
   stop: false,

@@ -30,7 +30,14 @@ import {
 import { settledTurn } from "../list/marks"
 import { waiting } from "./queued"
 import { byId } from "./subagents"
-import { lanesAtWork, missed, NOTHING, withCan, withTurns } from "./turns"
+import {
+  lanesAtWork,
+  missed,
+  NOTHING,
+  waitingBehind,
+  withCan,
+  withTurns,
+} from "./turns"
 import {
   askedByLane,
   changedBy,
@@ -431,16 +438,19 @@ function project(state: ThreadState, event: Event): ThreadState {
       return {
         ...next,
         items: message ? moveLast(state.items, message) : state.items,
-        turns: changeTurn(state, fact.payload.turn, {
-          state: "running",
-          started: event.at,
-          // Its Agent reads its message now (#3470).
-          requeued: undefined,
-          // The account it runs on, as the engine keeps it (ADR 0078).
-          ...(fact.payload.harness === undefined
-            ? {}
-            : { harness: fact.payload.harness }),
-        }),
+        turns: waitingBehind(
+          changeTurn(state, fact.payload.turn, {
+            state: "running",
+            started: event.at,
+            // Its Agent reads its message now (#3470).
+            requeued: undefined,
+            // The account it runs on, as the engine keeps it (ADR 0078).
+            ...(fact.payload.harness === undefined
+              ? {}
+              : { harness: fact.payload.harness }),
+          }),
+          fact.payload.turn
+        ),
       }
     }
     case "turn.ended":

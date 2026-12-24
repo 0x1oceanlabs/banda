@@ -3675,6 +3675,36 @@ fn a_turn_tried_again_while_the_engine_drains_goes_first_after_the_restart() {
     );
 }
 
+/// A turn that began after one tried again is its Task's latest, though it
+/// was sent before (#5456): the list says it works, its failure is the
+/// Task's, and it may be tried again.
+#[tokio::test]
+async fn the_turn_behind_one_tried_again_is_the_latest_once_it_begins() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let wait = world.waiting(None).await;
+    let thread = wait["task"].clone();
+    let crash = world.send(Some(&thread), "crash").await;
+    let behind = world.send(Some(&thread), "crash").await;
+    world.steer(&thread, "go on").await;
+    world.ended(&crash).await;
+    let again = world.on_turn("agents.retry", &crash["turn"]).await.unwrap();
+    world.ended(&again).await;
+    assert_eq!(latest(&world, &thread).await, again["turn"]);
+
+    world.resumes(&thread).await;
+    let view = world.ended(&behind).await;
+    assert_eq!(state(&view, &behind["turn"]), Some(TurnState::Failed));
+    assert_eq!(latest(&world, &thread).await, behind["turn"], "the list's");
+    let again = world.on_turn("agents.retry", &behind["turn"]).await;
+    assert_ne!(again.unwrap(), Value::Null, "its failure goes again");
+}
+
+/// The turn the list says is `thread`'s latest.
+async fn latest(world: &World, thread: &Value) -> Value {
+    json!(world.listed(thread).await.latest.unwrap().turn)
+}
+
 /// Which machine the Person writes from goes before the message only
 /// when it is not the one the session was told of, and the Thread shows
 /// the message as written (ADR 0122).
@@ -26362,8 +26392,10 @@ async fn a_machine_checks_the_message_appended_after_a_queue_from_a_faster_clock
     let (sql, _) = store_in(a.path(), here.project);
     let ahead = "UPDATE agents_turns SET created_at = created_at + 3600000 WHERE id = ?1";
     assert_eq!(sql.execute(ahead, [queued.as_str().unwrap()]).unwrap(), 1);
+    let mut on = Value::Null;
     for _ in 0..2 {
         let packed = carry(&here, &there, &task).await;
+        on = json!({ "move": packed["move"] });
         let ask = json!({"move":packed["move"],"sha256":packed["sha256"],"message":"start here"});
         there
             .call(there.person(), "agents.unpack_task", ask)
@@ -26371,8 +26403,22 @@ async fn a_machine_checks_the_message_appended_after_a_queue_from_a_faster_clock
             .unwrap();
     }
     let view = there.thread(&task).await;
-    assert_eq!(view.turns.len(), 3);
     assert_eq!(texts(&view).join(" ").matches("start here").count(), 1);
+    let [_, waits, words] = &view.turns[..] else {
+        panic!("{:?}", view.turns)
+    };
+    assert_eq!(json!(waits.id), queued, "nor does that clock put it ahead");
+
+    // They run so too (#5128).
+    let moved_on = there.call(there.person(), "agents.moved_on", on);
+    moved_on.await.unwrap();
+    let view = there.until(&task, settled(3)).await;
+    let [_, waited, last] = &view.turns[..] else {
+        panic!("{:?}", view.turns)
+    };
+    assert_eq!((waited.id, last.id), (waits.id, words.id));
+    assert!(waited.ended <= last.started, "{:?}", view.turns);
+    assert_eq!(latest(&there, &task).await, json!(last.id));
 }
 
 // The CLI is the fake agent in a temporary directory.

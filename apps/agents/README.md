@@ -827,7 +827,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   or was cut short can be tried again (`agents.retry`): its message goes
   in a new turn, and the failed one stays as it ended. A turn whose
   message went again already leaves nothing to do, and the retry answers
-  none, as `mkdir -p` does (ADR 0040, decision 5).
+  none, as `mkdir -p` does (ADR 0040, decision 5). It runs ahead of what
+  waits, and as it begins those stand behind it (`store::waiting_behind`): a
+  Task's turns stand as they run, by their rows and no clock, as one may
+  come from a machine whose clock is ahead.
 - **A Person signs in to a Harness in a way it offers** (ACP's auth
   methods; `harnesses.account`; ADR 0004), and the Harness keeps the
   credentials: Banda holds none and reads none of its files.

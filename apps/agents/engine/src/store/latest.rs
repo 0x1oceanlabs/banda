@@ -29,7 +29,7 @@ pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTur
     let newest = |and: &str| {
         format!(
             "(SELECT id FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3) {and}
-              ORDER BY created_at DESC, id DESC LIMIT 1)"
+              ORDER BY rowid DESC LIMIT 1)"
         )
     };
     let ran = newest(&format!("AND NOT {}", never_ran("agents_turns")));

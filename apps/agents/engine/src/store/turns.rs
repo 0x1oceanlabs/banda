@@ -64,6 +64,8 @@ impl Turn {
 }
 
 /// A turn, with the settings it runs with: its Thread's when it was sent.
+/// Its place among its Thread's turns is its row, after every other, and no
+/// time: one may come from a machine whose clock is ahead (#5128).
 pub fn insert_turn(
     sql: &Connection,
     turn: &Turn,
@@ -152,7 +154,7 @@ pub fn every_running(sql: &Connection) -> Result<Vec<Turn>, Error> {
 /// The Thread's turns in `state`, in the order they were sent.
 fn turns_in(sql: &Connection, thread: ThreadId, state: TurnState) -> Result<Vec<Turn>, Error> {
     let mut statement = sql.prepare(&format!(
-        "{TURN} WHERE thread = ?1 AND state = ?2 ORDER BY created_at, id"
+        "{TURN} WHERE thread = ?1 AND state = ?2 ORDER BY rowid"
     ))?;
     let rows = statement.query_map(params![thread, word(state)], read_turn)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -192,7 +194,7 @@ pub fn set_stopping(sql: &Connection, turn: TurnId) -> Result<(), Error> {
 pub fn turns_of(sql: &Connection, message: ItemId) -> Result<Vec<Turn>, Error> {
     let mut statement = sql.prepare(&format!(
         "{TURN} WHERE thread = (SELECT thread FROM agents_items WHERE id = ?1) \
-         AND message = ?1 AND state != ?2 ORDER BY created_at, id"
+         AND message = ?1 AND state != ?2 ORDER BY rowid"
     ))?;
     let withdrawn = word(TurnState::Withdrawn);
     let rows = statement.query_map(params![message, withdrawn], read_turn)?;
@@ -208,7 +210,7 @@ pub fn latest_openers(
 ) -> Result<Vec<(Opener, TurnState)>, Error> {
     let mut statement = sql.prepare_cached(
         "SELECT opener, state FROM agents_turns WHERE thread = ?1 AND state != ?2
-         ORDER BY created_at DESC, rowid DESC LIMIT ?3",
+         ORDER BY rowid DESC LIMIT ?3",
     )?;
     let withdrawn = word(TurnState::Withdrawn);
     let rows = statement.query_map(params![thread, withdrawn, most as i64], |row| {
@@ -242,6 +244,24 @@ pub fn set_turn(
             ended.then_some(at)
         ],
     )?;
+    Ok(())
+}
+
+/// Puts the turns that wait behind `turn`, one of them that now begins, in
+/// their order, if one stands before it, as where it is one tried again
+/// ([`queued`]): the turns stand as they run (#5456).
+pub fn waiting_behind(sql: &Connection, turn: &Turn) -> Result<(), Error> {
+    let waiting = turns_in(sql, turn.thread, TurnState::Queued)?;
+    if waiting.first().is_none_or(|first| first.id == turn.id) {
+        return Ok(());
+    }
+    for behind in waiting.iter().filter(|one| one.id != turn.id) {
+        sql.execute(
+            "UPDATE agents_turns SET rowid = (SELECT MAX(rowid) + 1 FROM agents_turns)
+             WHERE id = ?1",
+            params![behind.id],
+        )?;
+    }
     Ok(())
 }
 
@@ -328,7 +348,7 @@ pub fn note(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
 pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error> {
     let mut statement = sql.prepare(
         "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
-            opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
+            opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY rowid",
     )?;
     let rows = statement.query_map(params![thread], |row| {
         let opener = word_of::<Opener>(row, 9)?;
@@ -386,7 +406,7 @@ pub fn turns_ran(
                             ORDER BY i.rowid DESC LIMIT 1)
          FROM agents_turns t
          WHERE t.thread = ?1 AND t.id != ?2 AND t.harness IS NOT NULL
-         ORDER BY t.created_at, t.id",
+         ORDER BY t.rowid",
     )?;
     let rows = statement.query_map(params![thread, turn], |row| Ok((row.get(0)?, row.get(1)?)))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
@@ -403,7 +423,7 @@ pub fn ran_before(
         .query_row(
             "SELECT harness FROM agents_turns
              WHERE thread = ?1 AND id != ?2 AND harness IS NOT NULL
-             ORDER BY created_at DESC, id DESC LIMIT 1",
+             ORDER BY rowid DESC LIMIT 1",
             params![thread, turn],
             |row| row.get(0),
         )
@@ -474,7 +494,7 @@ pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Er
     Ok(sql
         .query_row(
             "SELECT id FROM agents_turns WHERE thread = ?1 AND restarted = 1
-             AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
+             AND state IN ('queued', 'running') ORDER BY rowid DESC LIMIT 1",
             params![thread],
             |row| row.get(0),
         )
