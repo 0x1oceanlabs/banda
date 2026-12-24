@@ -398,14 +398,14 @@ export function useThreadSession({
   // decision 3). The mark goes to the Thread's host, this Pane's engine.
   const front = useInFront()
   const settled = state && endedTurn(state)
-  // How many of its turns ended, for the look: none in a Thread not yet
-  // made, and `null` while it works.
+  // When its latest turn ended, for the look: 0 in a Thread not yet made,
+  // or where that is not known, and `null` while it works.
   const ended =
     thread === null
       ? 0
       : state &&
         (settled
-          ? state.turns.findIndex((turn) => turn.id === settled) + 1
+          ? (state.turns.find((turn) => turn.id === settled)?.ended ?? 0)
           : null)
   const { looking, acted } = useLooking(focused, ended)
   useEffect(() => {

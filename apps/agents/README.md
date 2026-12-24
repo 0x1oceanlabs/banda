@@ -1680,17 +1680,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   #3273). Asked with `latest`, it answers a page of the Task's last entries,
   from a turn's first and at most 1 MiB, with `earlier`, the entry the page
   before ends before; with `before` too, that page, its entries and edits:
-  the Task's turns, sub-agents and Crews came with the latest (#5307). Asked
+  the Task's sub-agents and Crews came with the latest (#5307). Asked
   with neither, it answers the whole Task, as an older window, Copy as
   Markdown and the list's acts ask. With `joins`, by which the window says
   that it joins pages, the latest names every sub-agent but leaves out the
   brief and the report of one that ended in a turn before the page; the page
-  with that turn brings them, and `withPage` joins them in. A window from
-  before says nothing of it and gets them all with the latest. The window
+  with that turn brings them, and `withPage` joins them in. With
+  `joins_turns` a page's turns are its own: those of its entries and
+  messages, those whose sub-agent or Crew worked on after, and in the latest
+  those that wait or run, the Task's first (which fork and rewind ask for)
+  and last, the last that began, the last that ended and the first on each
+  account; `withPage` puts the rest in by their IDs, which sort as they were
+  made, and takes no page read before one of them changed (`missed`). A window from before
+  says nothing of either and gets them all with the latest. The window
   reads its latest 200 entries, the page before as the Thread's top comes
   into view, every page as it finds, and an engine from before pages whole.
   Each page goes into the view followed (`useLive`'s `change`), so every
-  event reaches it; a rewind reads a paged Thread again. Read again, one
+  event reaches it; a rewind to before what it holds reads a paged Thread
+  again. Read again, one
   whose Person had read pages before goes back to the first entry it held,
   at most a page further than that; another reads its latest page alone. The
   1 MiB is the entries' alone: the edits of its sub-agents come on top, and

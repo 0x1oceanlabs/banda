@@ -1,5 +1,5 @@
 import { type Engine, newId, PING, type ProjectId } from "@banda/contract"
-import type { Can, TurnId } from "@banda/contract/agents"
+import type { Can, TurnId, TurnView } from "@banda/contract/agents"
 import { atWork } from "./facts"
 import type { ThreadState } from "./state"
 
@@ -53,6 +53,43 @@ export function withCan(state: ThreadState): ThreadState {
   return turns.every((turn, i) => turn === state.turns[i])
     ? state
     : { ...state, turns }
+}
+
+/** The first turn of the first message `state` holds: a Thread read in pages
+ * holds every turn since (#5307). */
+export function firstHeld({
+  turns,
+  items,
+}: Pick<ThreadState, "turns" | "items">): TurnView | undefined {
+  const asked = new Set(turns.map((turn) => turn.message))
+  const first = items.find((item) => asked.has(item.id))
+  return first && turns.find((turn) => turn.message === first.id)
+}
+
+/** Whether `state`, read in pages, lacks one of `turns`. */
+export function missed(state: ThreadState, turns: readonly TurnId[]): boolean {
+  if (state.earlier === undefined) return false
+  const held = new Set(state.turns.map((turn) => turn.id))
+  return turns.some((id) => !held.has(id))
+}
+
+/** `held` with the turns `told`, a page's, has that it lacks (`TaskAsk`'s
+ * `joins_turns`), each before the first made after it, as their IDs say; the
+ * same list when none. Those held keep their order: a Task that came from
+ * another machine has IDs of its clock. */
+export function withTurns(
+  held: TurnView[],
+  told: readonly TurnView[]
+): TurnView[] {
+  const has = new Set(held.map((turn) => turn.id))
+  const more = told.filter((turn) => !has.has(turn.id))
+  if (more.length === 0) return held
+  const all = [...held]
+  for (const turn of more) {
+    const next = all.findIndex((one) => one.id > turn.id)
+    all.splice(next < 0 ? all.length : next, 0, turn)
+  }
+  return all
 }
 
 /** What a Person may do with a turn before its `can` is worked out. */

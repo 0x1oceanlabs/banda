@@ -23,7 +23,7 @@ export function actsHere(event: { type: string } & Partial<KeyboardEvent>) {
 }
 
 /** What a look is of: whether the Pane has the focus, and what there is
- * to see in it: how many of the Thread's turns ended, `null` while it
+ * to see in it: when the Thread's latest turn ended, `null` while it
  * works, and nothing said until the Thread is read. */
 export type Looked = { focused: boolean; what?: number | null }
 

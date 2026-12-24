@@ -590,8 +590,10 @@ function atOf(line: Line): number | undefined {
  */
 function cameBack(lines: Line[], state: ThreadState, short: string): Line[] {
   const turns = new Map(state.turns.map((turn) => [turn.id, turn]))
+  // A turn on no page read yet ended before what is (#5307).
+  const read = state.earlier === undefined ? undefined : state.items[0]?.at
   const after = (turn: string, ended: number | undefined) => {
-    const its = turns.get(turn)?.ended
+    const its = turns.has(turn) ? turns.get(turn)?.ended : read
     return ended !== undefined && its !== undefined && its < ended
   }
   const backs: { at: number; line: Line; replaces?: string }[] = []

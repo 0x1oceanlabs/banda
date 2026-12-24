@@ -40,7 +40,8 @@ pub use lanes::{
     crew_questions, crew_title, crew_went_on, crews, every_crew_at_work, every_lane_at_work,
     insert_crew, insert_lane, lane_beside, lane_of_child, lanes_at_work, lanes_unended,
     last_lane_reply, name_went_on, newest_lane_at_work, set_crew, set_item_crew, set_lane,
-    set_launch, subagent, subagents, subagents_at_work, subagents_of, working_crew,
+    set_launch, subagent, subagents, subagents_at_work, subagents_of, turns_worked_on,
+    working_crew,
 };
 pub use latest::{ended_turn, last_begun, latest_ended, outlasted, set_calls_from};
 pub use migrations::MIGRATIONS;
@@ -2596,8 +2597,10 @@ mod tests {
     #[test]
     fn a_crews_turn_gone_on_with_stays_once_named() {
         let kept = kept();
+        let (opens, _) = kept.turn("hi");
+        kept.turn("go on");
         let (first, _) = kept.turn("start a Crew");
-        let (went, _) = kept.turn("its end");
+        let (went, end) = kept.turn("its end");
         let started = crate::acp::Started {
             task: "t".to_owned(),
             run: Some("r".to_owned()),
@@ -2619,11 +2622,29 @@ mod tests {
         assert_eq!(name(first), None, "once");
         let ended = Crew {
             state: CrewState::Done,
+            ended: Some(8),
             ..held
         };
         set_crew(&kept.sql, &ended).unwrap();
         let (_, now) = crew(&kept.sql, id).unwrap().unwrap();
         assert_eq!((now.state, now.went_on), (CrewState::Done, Some(went)));
+        // A page that begins at that turn, just after the Crew ended, has
+        // the Crew's own turn too, though that one wrote nothing (#5307).
+        set_item_turn(&kept.sql, end, None).unwrap();
+        let later = "UPDATE agents_items SET at = 9 WHERE id = ?1";
+        kept.sql.execute(later, params![end]).unwrap();
+        let ask = crate::pages::TaskAsk {
+            thread: kept.thread,
+            latest: Some(1),
+            before: None,
+            joins: true,
+            joins_turns: true,
+            entry: None,
+        };
+        let page = crate::pages::view(&kept.sql, &ask).unwrap().unwrap();
+        let turns: Vec<TurnId> = page.turns.iter().map(|turn| turn.id).collect();
+        assert_eq!(page.earlier, Some(end));
+        assert_eq!(turns, [opens, first, went], "and not the one between");
 
         // A rewind takes the turn that went on with it: it is gone on with
         // again by the next (#4647).
@@ -2746,6 +2767,7 @@ mod tests {
             latest,
             before,
             joins: false,
+            joins_turns: false,
             entry: None,
         };
         let whole = read(&kept.sql, &ask(None, None)).unwrap();
@@ -2796,6 +2818,7 @@ mod tests {
             latest: Some(1),
             before,
             joins: false,
+            joins_turns: false,
             entry: None,
         };
         let ids = |page: &crate::pages::Paged| page.items.iter().map(|i| i.id).collect::<Vec<_>>();
@@ -2831,6 +2854,7 @@ mod tests {
             latest: Some(1),
             before: None,
             joins: false,
+            joins_turns: false,
             entry: None,
         };
         let page = read(&kept.sql, &ask).unwrap();
@@ -2857,6 +2881,109 @@ mod tests {
         assert_eq!(of(&whole), edits);
     }
 
+    /// To a window that joins turns, a page has those of its own entries and
+    /// messages, a message's other turns with them; the latest also what a
+    /// window asks of the whole Task (#5307).
+    #[test]
+    fn a_page_carries_its_own_turns_and_the_latest_what_is_asked_of_the_task() {
+        use crate::pages::{TaskAsk, view};
+        let kept = kept();
+        let ran = |text| {
+            let (turn, message) = kept.asked(text);
+            kept.put(Some(turn), reply(text), None);
+            (turn, message)
+        };
+        let on = |turn: TurnId, account: &str| {
+            let set = "UPDATE agents_turns SET harness = ?2 WHERE id = ?1";
+            kept.sql.execute(set, params![turn, account]).unwrap();
+        };
+        let ended = |turn, ended| {
+            let mut lane = kept.lane(turn, None);
+            lane.ended = ended;
+            set_lane(&kept.sql, &lane).unwrap();
+        };
+        let (first, _) = ran("First");
+        let (plain, _) = ran("Second");
+        let (moved, _) = ran("On another account");
+        on(first, "one");
+        on(plain, "one");
+        on(moved, "two");
+        let (works, _) = ran("Its sub-agent works on");
+        ended(works, None);
+        let (before, _) = ran("Its sub-agent ended before the page");
+        ended(before, Some(-1));
+        let (waits, _) = kept.asked("Waits");
+        set_turn(&kept.sql, waits, TurnState::Queued, None, None, 2).unwrap();
+        let (rested, _) = ran("Ended last");
+        set_turn(&kept.sql, rested, TurnState::Done, None, None, 9).unwrap();
+        // Both messages come before the page, and their turns after its own.
+        let late = [TurnState::Failed, TurnState::Withdrawn].map(|state| Turn {
+            state,
+            ..Turn::queued(
+                kept.thread,
+                kept.agent,
+                kept.put(None, reply("Never ran"), None),
+                Opener::Person,
+            )
+        });
+        let (tried, message) = ran("Tried again");
+        let (oldest, begins) = ran("The page begins");
+        let again = Turn {
+            state: TurnState::Done,
+            ..Turn::queued(kept.thread, kept.agent, message, Opener::Person)
+        };
+        let person = Participant::Person(*PERSON);
+        insert_turn(&kept.sql, &again, person, 0, &Settings::default()).unwrap();
+        kept.put(Some(again.id), reply("Again"), None);
+        let (last, _) = ran("Last");
+        let [refused, taken] = late.map(|turn| {
+            let turn = Turn {
+                id: TurnId::new(),
+                ..turn
+            };
+            insert_turn(&kept.sql, &turn, person, 0, &Settings::default()).unwrap();
+            turn.id
+        });
+        let turns = |latest, before, joins_turns| {
+            let ask = TaskAsk {
+                thread: kept.thread,
+                latest,
+                before,
+                joins: false,
+                joins_turns,
+                entry: None,
+            };
+            let view = view(&kept.sql, &ask).unwrap().unwrap();
+            let ids = view.turns.iter().map(|turn| turn.id).collect::<Vec<_>>();
+            (ids, view.earlier)
+        };
+        let again = again.id;
+        assert_eq!(
+            turns(Some(4), None, true),
+            (
+                vec![
+                    first, moved, works, waits, rested, tried, oldest, again, last, refused, taken
+                ],
+                Some(begins)
+            )
+        );
+        let (page, _) = turns(Some(200), Some(begins), true);
+        assert_eq!(
+            page,
+            [
+                first, plain, moved, works, before, rested, tried, again, refused, taken
+            ]
+        );
+        // A window that says nothing of joining has all with the latest.
+        let all = [
+            first, plain, moved, works, before, waits, rested, tried, oldest, again, last, refused,
+            taken,
+        ];
+        assert_eq!(turns(Some(4), None, false).0, all);
+        assert_eq!(turns(Some(200), Some(begins), false).0, []);
+        assert_eq!(turns(None, None, true).0, all, "the whole Task");
+    }
+
     /// The latest page names every sub-agent; to a window that joins pages,
     /// with the brief and the report of those of its turns and those that
     /// have not ended alone, and the page before one has its own turns'
@@ -2879,6 +3006,7 @@ mod tests {
                 latest,
                 before,
                 joins,
+                joins_turns: false,
                 entry: None,
             };
             let lanes = read(&kept.sql, &ask).unwrap().subagents;
@@ -2932,6 +3060,7 @@ mod tests {
             latest,
             before: None,
             joins: false,
+            joins_turns: false,
             entry,
         };
         let texts = |body: &Body| match body {

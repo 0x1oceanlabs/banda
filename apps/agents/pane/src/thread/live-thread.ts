@@ -22,6 +22,7 @@ import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useFound } from "@banda/ui/hooks/use-projects"
 import { changedBy, ends, namedBy, startedBy, subOf } from "./facts"
 import { apply, fromView, type ThreadState, withPage, withWhole } from "./state"
+import { firstHeld } from "./turns"
 
 /** Why Banda kept a Thread Supervised, and when, in ms since the epoch. */
 export type Supervised = WhySupervised & { at: number }
@@ -164,16 +165,17 @@ function sayUnknown(view: ThreadView): ThreadView {
 const PAGE = 200
 
 /** What an older engine does not take of a page's ask, as it refused it:
- * `latest`, so it reads a Task whole only, or `joins` alone. */
-const lacking = new WeakMap<Engine, "latest" | "joins">()
+ * `latest`, so it reads a Task whole only; `joins`, and so `joins_turns`,
+ * which came after it; or `joins_turns` alone. */
+const lacking = new WeakMap<Engine, "latest" | "joins" | "joins_turns">()
 
 /** A page of `thread`'s entries: its latest, or those before `before`;
  * or with `all` the whole Thread. An engine from before pages refuses
  * `latest` as a parameter it does not take, `invalid` (#3267): its Task
  * is read whole, and so from then on; one that has pages and not `joins`
- * is asked for them without it (#5307). Remove each once no machine runs
- * an engine from before it. A page before one is asked only of an engine
- * that gave one. */
+ * or `joins_turns` is asked for them without it (#5307). Remove each once
+ * no machine runs an engine from before it. A page before one is asked
+ * only of an engine that gave one. */
 async function pageOf(
   engine: Engine,
   project: ProjectId,
@@ -185,21 +187,46 @@ async function pageOf(
     engine.call("agents.task", { thread }, { project }).then(sayUnknown)
   const lacked = lacking.get(engine)
   if (all || (before === undefined && lacked === "latest")) return whole()
-  const joins = lacked !== "joins" && { joins: true }
-  const asked = { thread, latest: PAGE, ...(before && { before }), ...joins }
+  const asked = {
+    thread,
+    latest: PAGE,
+    ...(before && { before }),
+    ...(lacked !== "joins" && { joins: true }),
+    ...(lacked === undefined && { joins_turns: true }),
+  }
   try {
     return sayUnknown(await engine.call("agents.task", asked, { project }))
   } catch (error) {
     if (!(error instanceof Refused) || error.refusal.code !== "invalid")
       throw error
-    if (joins && lacks(error.refusal, "joins")) {
-      lacking.set(engine, "joins")
-      return pageOf(engine, project, thread, before)
-    }
+    for (const part of ["joins_turns", "joins"] as const)
+      if (asked[part] && lacks(error.refusal, part)) {
+        lacking.set(engine, part)
+        return pageOf(engine, project, thread, before)
+      }
     if (before !== undefined) throw error
     lacking.set(engine, "latest")
     return whole()
   }
+}
+
+/** Whether `event`, which made `next` of `state`, rewound the Thread to
+ * before what it holds, so it is read again: to a turn it does not hold, on
+ * a page not read or that a page read since says is gone, or taking the
+ * entry the next page is read before. */
+export function rewoundPast(
+  state: ThreadState,
+  next: ThreadState,
+  event: Event
+): boolean {
+  const fact = next === state ? undefined : decodeFact(event)
+  if (fact?.kind !== "thread.rewound") return false
+  const to = state.turns.find((turn) => turn.id === fact.payload.turn)
+  if (!state.items.some((item) => item.id === to?.message)) return true
+  if (state.earlier === undefined) return false
+  // No message of a turn may be left, though a notice before it is.
+  const took = next.items[0]?.id !== state.items[0]?.id
+  return took || firstHeld(next) === undefined
 }
 
 /** The Thread `thread` of `project`, live; none to follow without one.
@@ -230,16 +257,9 @@ export function useThread(
         : {
             read: () => readThread(engine, project, thread, heldOf(thread)),
             filter: { module: "agents", subject: thread },
-            // A rewind that took the first entry held took the one the
-            // next page is read before: the Thread is read again.
             apply: (state: Followed, event: Event) => {
               const next = follow(state, event)
-              const first = state.items[0]?.id
-              const took =
-                state.earlier !== undefined &&
-                next.items[0]?.id !== first &&
-                decodeFact(event)?.kind === "thread.rewound"
-              return took ? READ_AGAIN : next
+              return rewoundPast(state, next, event) ? READ_AGAIN : next
             },
           },
     [engine, project, thread, heldOf]
@@ -273,8 +293,18 @@ export function useThread(
       if (running && running.before === before) return running.done
       const done = (async () => {
         try {
-          const page = await pageOf(engine, project, thread, before, all)
-          const took = change((view) => withPage(view, page, before))
+          let took = false
+          // Read again where a turn it does not hold changed meanwhile.
+          for (let tries = 0, late = true; late && tries < 3; tries++) {
+            const page = await pageOf(engine, project, thread, before, all)
+            late = false
+            change((view) => {
+              const next = withPage(view, page, before)
+              took = next !== view
+              late = !took && view.earlier === before
+              return next
+            })
+          }
           if (took) heldOf(thread).pages += all ? Infinity : 1
           return took
         } catch (error) {

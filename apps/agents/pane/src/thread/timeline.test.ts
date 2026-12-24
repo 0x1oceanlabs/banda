@@ -1555,4 +1555,13 @@ test("a sub-agent that ends after its turn comes back as one line", () => {
     "r",
     "back Lane a finished",
   ])
+  // Set to work again long after its turn, which is on a page not read
+  // yet, it comes back all the same (#5307); one that ended before what
+  // is read is said there.
+  const paged = { ...over, turns: [], earlier: "m" }
+  expect(shape(timeline(paged, "Claude"))).toContain("back Lane a finished")
+  const long = over.subagents.map((one) => ({ ...one, ended: -1 }))
+  expect(
+    shape(timeline({ ...paged, subagents: long }, "Claude"))
+  ).not.toContain("back Lane a finished")
 })

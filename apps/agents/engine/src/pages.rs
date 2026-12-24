@@ -6,6 +6,7 @@
 use crate::full_access::Chosen;
 use crate::model::{
     Body, Item, ItemId, Mode, Subagent, ThreadId, ThreadView, ToolContent, ToolStatus, TurnId,
+    TurnView,
 };
 use crate::queue;
 use crate::store::{self, ITEM, LANE_EDIT, read_item};
@@ -43,8 +44,9 @@ pub(crate) struct TaskAsk {
     #[ts(optional)]
     pub latest: Option<u32>,
     /// With `latest`, the page before this entry, as `earlier` named it:
-    /// its entries and edits, with no `turns`, `now` or `crews`, which the
-    /// Task's latest page said, and `subagents` only as `joins` says.
+    /// its entries and edits, with no `now` or `crews`, which the Task's
+    /// latest page said, and `subagents` and `turns` only as `joins` and
+    /// `joins_turns` say.
     #[serde(default)]
     #[ts(optional)]
     pub before: Option<ItemId>,
@@ -52,9 +54,19 @@ pub(crate) struct TaskAsk {
     /// `prompt` and `report` of a sub-agent that ended in a turn before that
     /// page, and the page with its turn has it whole in `subagents`, as
     /// `agents.subagent` does. Left out, the latest page says all of them.
+    /// Nothing without `latest`.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     pub joins: bool,
+    /// The asker joins their turns too (#5307): a page has in `turns` those
+    /// of its own entries and messages, and those whose sub-agent or Crew
+    /// worked on since it began; the latest also those that wait or run, the
+    /// Task's first and last, the last that began, the last that ended and
+    /// the first on each account.
+    /// Left out, the latest page says all of them. Nothing without `latest`.
+    #[serde(default)]
+    #[ts(as = "Option<bool>", optional)]
+    pub joins_turns: bool,
     /// This one entry, whole, as a page that cut it said with `more`, and
     /// none of those lists; with no `latest` or `before`.
     #[serde(default)]
@@ -79,12 +91,20 @@ pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>
     };
     let paged = read(sql, ask)?;
     // What opened the Task said its lists already (#5307).
-    let (turns, now, crews) = if ask.opens() {
-        let queue::Answer { turns, now } = queue::answer(sql, thread)?;
-        (turns, Some(now), store::crews(sql, thread)?)
-    } else {
-        Default::default()
-    };
+    let (mut turns, mut now, mut crews) = Default::default();
+    let joins_turns = ask.joins_turns && ask.latest.is_some() && ask.entry.is_none();
+    if ask.opens() || joins_turns {
+        // What may be done with a turn is worked out among all of them.
+        let all = queue::answer(sql, thread)?;
+        turns = all.turns;
+        if joins_turns {
+            let own = own_turns(sql, ask, &turns, &paged.items)?;
+            turns.retain(|turn| own.contains(&turn.id));
+        }
+        if ask.opens() {
+            (now, crews) = (Some(all.now), store::crews(sql, thread)?);
+        }
+    }
     let settings = store::settings(sql, thread)?;
     let unfenced = settings.mode == Mode::FullAccess
         && store::full_access(sql, thread)? == Some(Chosen::Unfenced);
@@ -107,6 +127,54 @@ pub(crate) fn view(sql: &Connection, ask: &TaskAsk) -> Result<Option<ThreadView>
         told: store::told(sql, thread)?,
         thread: summary,
     }))
+}
+
+/// Which of the Task's `turns` the page of `items` carries to a window that
+/// joins them, as [`TaskAsk::joins_turns`] says: with one that runs a
+/// message, every other that does, by which a window tells its first.
+fn own_turns(
+    sql: &Connection,
+    ask: &TaskAsk,
+    turns: &[TurnView],
+    items: &[Item],
+) -> Result<HashSet<TurnId>, Error> {
+    let on: HashSet<TurnId> = items.iter().filter_map(|item| item.turn).collect();
+    let ran = turns.iter().filter(|turn| on.contains(&turn.id));
+    let mut messages: HashSet<ItemId> = ran.map(|turn| turn.message).collect();
+    messages.extend(items.iter().map(|item| item.id));
+    let asks = |turn: &TurnView| messages.contains(&turn.message);
+    // One that wrote nothing is on the page by its message alone.
+    let asked = turns.iter().filter(|turn| asks(turn)).map(|turn| turn.id);
+    let asked: Vec<TurnId> = asked.collect();
+    let mut own = match items.first() {
+        Some(first) => {
+            let on = serde_json::to_string(&asked)?;
+            store::turns_worked_on(sql, ask.thread, first.at, &on)?
+        }
+        None => HashSet::new(),
+    };
+    own.extend(asked);
+    if !ask.opens() {
+        // One after the page's last is a later page's.
+        let after = turns.iter().rposition(asks).map_or(0, |last| last + 1);
+        let until = turns[..after].iter().map(|turn| turn.id);
+        return Ok(until.filter(|turn| own.contains(turn)).collect());
+    }
+    let first = turns.iter().find(|turn| !turn.state.withdrawn());
+    let ended = turns.iter().filter(|turn| turn.ended.is_some());
+    let ended = ended.max_by_key(|turn| (turn.started.is_some(), turn.ended));
+    let whole = [first, ended, turns.last()].into_iter().flatten();
+    own.extend(whole.map(|turn| turn.id));
+    own.extend(store::last_begun(sql, ask.thread)?.map(|latest| latest.turn));
+    let mut accounts = HashSet::new();
+    for turn in turns {
+        let goes = turn.state.ongoing();
+        let account = turn.harness.as_ref();
+        if goes || account.is_some_and(|account| accounts.insert(account)) {
+            own.insert(turn.id);
+        }
+    }
+    Ok(own)
 }
 
 /// A Task's entries as `agents.task` was asked for them, with the edits of

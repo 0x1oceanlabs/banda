@@ -88,12 +88,33 @@ test("a rewind whose answer was lost went once its turn left its own Task, and d
   const other = "0196f000-0000-7000-8000-000000000002" as ThreadId
   const turns = (...ids: string[]) => ({
     turns: ids.map((id) => ({ id })) as never,
+    items: [],
   })
   expect(becameOf(unsure, THREAD, turns("a", TURN, last))).toBeUndefined()
   expect(becameOf(unsure, THREAD, undefined)).toBeUndefined()
   expect(becameOf(unsure, other, turns("b"))).toBeUndefined()
   expect(becameOf(unsure, THREAD, turns("a"))).toBe("went")
   expect(becameOf(unsure, THREAD, turns())).toBe("went")
+  // Read again in pages, it holds every turn since its first message: its
+  // turn is among them, or before them on a page not read, or gone.
+  const [before, after] = ["10", "13"].map((end) => TURN.replace(/11$/, end))
+  const paged = (first: string, ...ids: string[]) => ({
+    turns: ["a", first, ...ids].map((id) => ({
+      id,
+      message: `of ${id}`,
+    })) as never,
+    items: [{ id: "a notice" }, { id: `of ${first}` }] as never,
+    earlier: "e" as never,
+  })
+  expect(becameOf(unsure, THREAD, paged(last))).toBeUndefined()
+  expect(becameOf(unsure, THREAD, paged(after))).toBeUndefined()
+  expect(becameOf(unsure, THREAD, paged(before))).toBe("went")
+  expect(becameOf(unsure, THREAD, paged(before, after))).toBe("went")
+  // Its first message was tried again since.
+  const { turns: ran, ...rest } = paged(before)
+  const again = { id: after, message: `of ${before}` } as never
+  const tried = { ...rest, turns: [...ran, again] as never }
+  expect(becameOf(unsure, THREAD, tried)).toBe("went")
   // Sent on in its Task: another window's rewind later is not this one.
   expect(becameOf(unsure, THREAD, turns("a", TURN, last, "b"))).toBe("stayed")
 })

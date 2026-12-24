@@ -5756,6 +5756,23 @@ async fn a_page_before_the_latest_carries_its_entries_and_not_the_tasks_turns() 
         .unwrap();
     assert_eq!(entry["items"].as_array().unwrap().len(), 1, "{entry}");
     assert_eq!(entry["turns"], json!([]), "one entry, and no list");
+    // A window that joins turns has each page's own (#5307), and with no
+    // `latest` nothing of it changes.
+    let own = |ask: Value| async {
+        let page = read(ask).await.unwrap();
+        let turns = page["turns"].as_array().unwrap().clone();
+        turns
+            .into_iter()
+            .map(|turn| turn["id"].clone())
+            .collect::<Vec<_>>()
+    };
+    let ids = [&latest["turns"][0]["id"], &latest["turns"][1]["id"]];
+    let joins = json!({ "thread": thread, "latest": 200, "before": before, "joins_turns": true });
+    assert_eq!(own(joins).await, [ids[0].clone()]);
+    let joins = json!({ "thread": thread, "entry": before, "joins_turns": true });
+    assert_eq!(own(joins).await, [Value::Null; 0]);
+    let joins = json!({ "thread": thread, "joins_turns": true });
+    assert_eq!(own(joins).await, ids.map(Clone::clone));
     // With no `latest` it is no page: the Task whole, its turns too.
     let whole = read(json!({ "thread": thread, "before": before }))
         .await
