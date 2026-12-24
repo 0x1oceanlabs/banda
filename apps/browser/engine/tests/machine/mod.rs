@@ -1353,6 +1353,16 @@ impl Machine {
         self.kernel.call(caller, method, None, None, params).await
     }
 
+    /// The folder its Project works in.
+    async fn folder(&self) -> PathBuf {
+        let caller = Participant::Person(self.owner);
+        let listed = (self.kernel)
+            .call(caller, "projects.list", None, None, Value::Null)
+            .await
+            .unwrap();
+        listed[0]["folder"].as_str().unwrap().into()
+    }
+
     /// The Agent `by` opens a machine's tab, by its id.
     async fn opened_by(&self, by: AgentId) -> u64 {
         let open = json!({ "url": "http://localhost/" });
@@ -1398,6 +1408,147 @@ async fn the_files_given_a_page_s_chooser_or_dropped_on_it_are_read_from_the_pro
     }
     assert_eq!(heard["params"]["inputs"][0]["chooser"], "c1");
     assert_eq!(heard["params"]["inputs"][1]["x"], 10.5);
+}
+
+/// An Agent gives a page files of the folder it works in, and no other
+/// (#4998): the page is given copies of the engine's own, out of the
+/// Agent's reach, which go when the page was refused them, and with the
+/// tab.
+#[tokio::test]
+async fn an_agent_gives_a_page_files_of_its_folder_alone() {
+    let machine = Machine::new().await;
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let work = machine.folder().await;
+    let given = machine.root.path().join("given").join(tab.to_string());
+    std::fs::create_dir_all(work.join("out/b")).unwrap();
+    std::fs::write(work.join("out/plan.png"), b"a plan").unwrap();
+    std::fs::write(work.join("out/b/plan.png"), b"").unwrap();
+    let secret = machine.root.path().join("secret.txt");
+    std::fs::write(&secret, b"not the Agent's").unwrap();
+    let upload = |to: &str, files: Value| {
+        let params = json!({ "tab": tab, "action": "upload", "ref": to, "files": files });
+        machine.by(by, "browser.act", params)
+    };
+
+    // Two of one name, one of them empty.
+    let files = json!(["out/plan.png", "out/b/plan.png"]);
+    let said = upload("e2", files.clone()).await.unwrap();
+    assert_eq!(said, "Gave \"out/plan.png\", \"out/b/plan.png\" to e2.");
+    let heard = machine.heard().pop().unwrap();
+    let copies: Vec<PathBuf> = serde_json::from_value(heard["params"]["files"].clone()).unwrap();
+    for (copy, bytes) in copies.iter().zip([&b"a plan"[..], b""]) {
+        assert!(copy.starts_with(&given) && copy.ends_with("plan.png"));
+        assert_eq!(std::fs::read(copy).unwrap(), bytes);
+    }
+    // What the Agent does to its file after changes nothing of the copy.
+    std::fs::write(work.join("out/plan.png"), b"another").unwrap();
+    assert_eq!(std::fs::read(&copies[0]).unwrap(), b"a plan");
+
+    // None but a file of the folder: the driver hears of none of these.
+    #[allow(unused_mut)]
+    let mut outside = vec![
+        json!("../../../../secret.txt"),
+        json!("out/../../plan.png"),
+        json!(secret),
+    ];
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&secret, work.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(machine.root.path(), work.join("up")).unwrap();
+        outside.extend([json!("link.txt"), json!("up/secret.txt")]);
+        // A link inside the folder: the page hears its name, not that of
+        // the file it leads to.
+        std::os::unix::fs::symlink("out/plan.png", work.join("best.png")).unwrap();
+        upload("none", json!(["best.png"])).await.unwrap();
+        let heard = machine.heard().pop().unwrap();
+        let copy = heard["params"]["files"][0].as_str().unwrap().to_owned();
+        assert!(copy.ends_with("best.png"), "{copy}");
+    }
+    let before = machine.heard();
+    for file in outside {
+        // A good one before it is not given either.
+        let files = json!(["out/plan.png", file]);
+        let refused = upload("e2", files).await.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden, "{file}: {}", refused.message);
+        assert!(refused.message.contains("outside the Project's folder"));
+    }
+    for (file, code, says) in [
+        ("none.png", Code::NotFound, "none.png is not there."),
+        ("out", Code::Invalid, "out is no file: a page takes files."),
+    ] {
+        let files = json!(["out/plan.png", file]);
+        refused(upload("e2", files).await, code, says);
+    }
+    let many = vec!["out/plan.png"; 101];
+    let many = upload("e2", json!(many)).await;
+    let says = "A page is given 100 files at once at most.";
+    refused(many, Code::Invalid, says);
+    let acts = |heard: Vec<Value>| heard.iter().filter(|one| one["method"] == "act").count();
+    assert_eq!(
+        acts(machine.heard()),
+        acts(before),
+        "the driver did none of it"
+    );
+    // A tab there is not is said so, no window's.
+    let gone_tab = json!({ "tab": 100_999, "action": "upload", "ref": "e2", "files": ["out"] });
+    let none = machine.by(by, "browser.act", gone_tab).await;
+    let says = "There is no tab 100999: browser_tabs lists them.";
+    refused(none, Code::NotFound, says);
+
+    // Copies no page was given go; those it may hold stay, till the tab
+    // closes.
+    let kept = || std::fs::read_dir(&given).unwrap().count();
+    let goes = async |left: usize| {
+        for _ in 0..1000 {
+            if kept() == left {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("{} are kept, not {left}", kept());
+    };
+    goes(2).await;
+    let said = upload("none", files.clone()).await.unwrap();
+    assert_eq!(
+        said,
+        "The page opened no file chooser for none: no file was given."
+    );
+    goes(2).await;
+    let late = upload("late", files).await.unwrap_err();
+    assert_eq!(late.code, Code::MayHaveRun);
+    goes(4).await;
+    // A name as long as a file may have.
+    let long = format!("{}.png", "a".repeat(251));
+    std::fs::write(work.join(&long), b"long").unwrap();
+    upload("e2", json!([long])).await.unwrap();
+    let heard = machine.heard().pop().unwrap();
+    let copy = PathBuf::from(heard["params"]["files"][0].as_str().unwrap());
+    assert_eq!(copy.file_name().unwrap(), long.as_str());
+    assert_eq!(std::fs::read(copy).unwrap(), b"long");
+    // The Person stops it while its files are copied: the driver hears of
+    // none, and the copies go.
+    std::fs::write(work.join("big"), vec![0; 4 << 20]).unwrap();
+    let big = upload("e2", json!(vec!["big"; 40]));
+    let stop = async {
+        while kept() == 5 {
+            tokio::task::yield_now().await;
+        }
+        let one = json!({ "tab": tab });
+        machine.person("browser.stop", one).await.unwrap();
+    };
+    let before = acts(machine.heard());
+    let (stopped, ()) = tokio::join!(big, stop);
+    assert_eq!(stopped.unwrap_err().code, Code::Forbidden);
+    assert_eq!(acts(machine.heard()), before);
+    goes(5).await;
+    let one = json!({ "tab": tab });
+    machine.person("browser.let_drive", one).await.unwrap();
+    machine
+        .by(by, "browser.close", json!({ "tab": tab }))
+        .await
+        .unwrap();
+    gone(&given).await;
 }
 
 /// A piece of a file of the Person's device, as the window gives it.

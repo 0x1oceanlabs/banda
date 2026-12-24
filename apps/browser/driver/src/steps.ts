@@ -4,6 +4,7 @@
  * home for the window's tabs, whose Pane shows it, and the driver's,
  * whose watchers do (ADR 0132, decision 6).
  */
+import { basename } from "node:path"
 import type { Act, Navigate, WaitFor } from "@banda/contract/browser"
 
 /** How long the Thread's cursor takes to go where its hands act: they
@@ -11,8 +12,16 @@ import type { Act, Navigate, WaitFor } from "@banda/contract/browser"
  * Pane's cursor glides as long. */
 export const POINTING = 300
 
-/** How much of an element's name a step says. */
+/** How much of an element's or a file's name a step says. */
 const NAMED = 40
+
+/** By whole characters: half of an emoji is no text the engine reads. */
+const cut = (name: string) => {
+  const characters = [...name]
+  return characters.length > NAMED
+    ? `${characters.slice(0, NAMED - 1).join("")}…`
+    : name
+}
 
 /** The element of `ref` as the Person knows it: its name in quotes, as
  * its line in the tab's last snapshot, `tree`, has it; else its ref. */
@@ -20,7 +29,7 @@ const nameOf = (tree: string, ref: string) => {
   const line = tree.split("\n").find((line) => line.includes(`[ref=${ref}]`))
   const name = line && /- [\w-]+ "((?:[^"\\]|\\.)*)"/.exec(line)?.[1]
   if (!name) return ref
-  return `"${name.length > NAMED ? `${name.slice(0, NAMED - 1)}…` : name}"`
+  return `"${cut(name)}"`
 }
 
 /** The site of a web address as a step names it: its host, without
@@ -32,6 +41,11 @@ const siteOf = (url: string) => {
     return url
   }
 }
+
+/** The files a step gives a page, by their paths: the first's name, and
+ * how many more. */
+const givenOf = ([first = "", ...more]: readonly string[]) =>
+  cut(basename(first)) + (more.length ? ` and ${more.length} more` : "")
 
 export const READING = "Reading the page"
 
@@ -78,6 +92,8 @@ export function stepOf(tree: string, what: Act | WaitFor): string {
       return what.ref
         ? `Scrolling to ${name}`
         : `Scrolling ${what.direction ?? "down"}`
+    case "upload":
+      return `Giving ${givenOf(what.files ?? [])} to ${name}`
     case "drag":
       return `Dragging ${name} to ${nameOf(tree, what.to ?? "")}`
   }

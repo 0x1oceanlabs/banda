@@ -207,13 +207,36 @@ Then `browser_act {"tab": 7, "action": "press", "ref": "e12",
 `browser_wait_for {"tab": 7, "text": "Search results", "seconds": 15}`.
 
 Element actions are `click`, `double_click`, `type`, `fill`, `select`,
-`press`, `hover`, `scroll` and `drag`. `type` and `fill` need `text`;
+`press`, `hover`, `scroll`, `drag` and `upload`. `type` and `fill` need `text`;
 `select` needs `values` (option values or labels); `press` needs `key`;
 `drag` needs the destination ref in `to`. A `press` without a ref uses
 the page's focus. A `press` of one of Banda's keys, as `Alt+W` or
 `ControlOrMeta+L`, is refused: only the Person presses them. A `scroll`
 with a ref brings that element into view; without one it scrolls the
 page a screen, `direction: "down"` or `"up"`.
+
+### Give a page a file
+
+`upload` presses the page's upload button or file field, by its ref, and
+gives `files` to the file chooser it opens:
+
+```json
+{"tab": 100001, "action": "upload", "ref": "e8", "files": ["out/plan.png"]}
+```
+
+The files are of the folder you work in, by their paths there; none
+outside it goes, nor through a link that leads out. Each is 50 MB at
+most, and the page gets it as it is now: change the file, and upload it
+again. Read the page after: it may show the file, and most sites wait for
+one more press to send it. A site that sends it at once has it then, so
+give a file only where the task asks for it. Where the answer says no file
+was given, the page opened no chooser, or a dialog came first: where it
+asks so each time, hand the tab over.
+
+In a tab your Person lent you, `upload` is refused: hand it to them with
+`browser_handoff`, and name the file in `why`. Never press an upload
+button with `click`: the page's chooser is the Person's to answer, and is
+cancelled when none watches.
 
 ### Page dialogs and images
 

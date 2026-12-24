@@ -5,14 +5,24 @@
 //! owns; it goes as the tab goes, and at the engine's start, as no tab
 //! outlives the engine. Each watch of the tab says which are whole
 //! (#3678).
+//!
+//! The files an Agent gives a page (#4998) are copied there first, each
+//! opened through no link: the browser runs outside the Agent's fence and
+//! reads a file as the page sends it, long after its path was checked. No
+//! watch says them, as they are not the Person's.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
+use std::time::Duration;
 
-use banda_kernel::{Call, Refusal};
+use crate::acting::said;
+use crate::machine::Work;
+use crate::{Act, Shown, told};
+use banda_bytes::{Unpinned, pin};
+use banda_kernel::{Call, Code, Reach, Refusal};
 use banda_system::host::pieces::{self, PIECE};
-use banda_system::host::remove_all;
+use banda_system::host::{NewFile, remove_all, rename};
 use serde::{Deserialize, Serialize};
 use tokio::sync::watch;
 use ts_rs::TS;
@@ -72,6 +82,40 @@ pub struct GivenFile {
     pub path: String,
 }
 
+/// The most files a page is given at once, as the driver holds a batch of
+/// the Person's to.
+const FILES: usize = 100;
+
+/// How long the driver has to give a page files: besides what an act has,
+/// it waits for what was done there before, and for the chooser.
+const UPLOADING: Duration = Duration::from_secs(45);
+
+/// Copies made for a page, by their whole paths, each in a folder of its
+/// own: dropped, they go, unless a page may hold them.
+#[derive(Default)]
+struct Copies {
+    paths: Vec<String>,
+    held: bool,
+}
+
+impl Drop for Copies {
+    fn drop(&mut self) {
+        if !self.held {
+            let folders = self.paths.iter().filter_map(|to| Path::new(to).parent());
+            clear(folders.map(Path::to_owned));
+        }
+    }
+}
+
+/// Whether the driver refused files before a page's field held them. One
+/// whose Agent was stopped (`Forbidden`) may have given them by then.
+pub(crate) fn unheld(refused: &Refusal) -> bool {
+    matches!(
+        refused.code,
+        Code::Invalid | Code::NotFound | Code::Conflict
+    )
+}
+
 /// The folder of the files given each tab, and which file each job is.
 #[derive(Default)]
 pub(crate) struct Given {
@@ -126,8 +170,7 @@ impl Given {
     /// Answers the file's whole path.
     pub async fn put(&self, put: PutFile) -> Result<String, Refusal> {
         use base64::Engine as _;
-        let folder = (self.of_tab(put.tab))
-            .ok_or_else(|| Refusal::app_unavailable("This Banda keeps no files for a page."))?;
+        let folder = (self.of_tab(put.tab)).ok_or_else(keeps_none)?;
         if !job_named(&put.job) {
             return Err(Refusal::invalid("A job is letters, digits and - only."));
         }
@@ -304,6 +347,72 @@ impl crate::machine::Machine {
         Ok(())
     }
 
+    /// Gives a page of a machine's tab files of the folder the call works
+    /// in, as `act` says (#4998): the page gets the engine's own copies, so
+    /// what was checked is what goes. In a tab of the Person's window the
+    /// files are theirs to give. Answers `done`, or that none was given.
+    pub(crate) async fn upload(
+        &self,
+        call: &Call,
+        mut act: Act,
+        done: &str,
+    ) -> Result<String, Refusal> {
+        let tab = act.tab;
+        let theirs = "your Person gives its page files. Hand it to them with browser_handoff, \
+                      and name the file in why";
+        let driver = self.driver_of(call, tab, theirs)?;
+        // Asked before a file is copied for nothing.
+        self.may(&driver, call, tab, Work::Acts).await?;
+        let asked = act.files.take().unwrap_or_default();
+        let mut copies = self.copied(call, tab, asked).await?;
+        act.files = Some(copies.paths.clone());
+        let params = serde_json::to_value(&act).map_err(|_| Refusal::internal())?;
+        // Again, as the Person may have stopped it while they were copied.
+        self.may(&driver, call, tab, Work::Acts).await?;
+        // From here a page may hold them, also where the call is let go of.
+        copies.held = true;
+        let shown: Result<Shown, Refusal> = self
+            .let_in(&driver, call, tab, "act", params, UPLOADING, Work::Acts)
+            .await;
+        copies.held = match &shown {
+            Ok(shown) => !shown.no_chooser,
+            Err(refused) => !unheld(refused),
+        };
+        let shown = shown?;
+        let pressed = act.target.as_deref().unwrap_or_default();
+        let none = format!("The page opened no file chooser for {pressed}: no file was given.");
+        let done = if shown.no_chooser { &none } else { done };
+        Ok(told(done, &shown, false))
+    }
+
+    /// Copies the files `asked` of the folder `call` works in for a page
+    /// of its machine's tab `tab`: inside that folder, their links
+    /// followed, for an Agent.
+    async fn copied(&self, call: &Call, tab: u32, asked: Vec<String>) -> Result<Copies, Refusal> {
+        if asked.len() > FILES {
+            return Err(Refusal::invalid(format!(
+                "A page is given {FILES} files at once at most."
+            )));
+        }
+        let files = (asked.into_iter())
+            .map(|asked| Ok((Reach::of(call, &asked)?.into_path(), asked)))
+            .collect::<Result<Vec<_>, Refusal>>()?;
+        let tab = self.tabs.files.of_tab(tab).ok_or_else(keeps_none)?;
+        tokio::task::spawn_blocking(move || {
+            let mut copies = Copies::default();
+            for (path, asked) in &files {
+                // Two of one name are apart, each in a folder of its own.
+                let folder = tab.join(uuid::Uuid::now_v7().to_string());
+                let to = folder.join(name(path, asked));
+                copies.paths.push(said(to.clone())?);
+                copy(&tab, &to, path, asked)?;
+            }
+            Ok(copies)
+        })
+        .await
+        .map_err(|_| Refusal::internal())?
+    }
+
     /// Takes back the files `take.jobs` the Person gave the machine's tab
     /// `take.tab`, as the files given with them failed: only the Person
     /// who may act there, never an Agent. Answers how many there were.
@@ -318,6 +427,10 @@ impl crate::machine::Machine {
 /// Whether `job` is a name of a job: letters, digits and `-`.
 fn job_named(job: &str) -> bool {
     !job.is_empty() && job.len() <= 64 && job.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+}
+
+fn keeps_none() -> Refusal {
+    Refusal::app_unavailable("This Banda keeps no files for a page.")
 }
 
 /// A piece of a file the window took back.
@@ -346,29 +459,75 @@ fn safe(name: &str) -> Result<String, Refusal> {
 /// within both bounds.
 fn keep(tab: &Path, file: &Path, at: u64, piece: &[u8]) -> Result<(), Refusal> {
     let end = at.saturating_add(piece.len() as u64);
-    if end > FILE {
+    fits(tab, file, end, end.saturating_sub(size(file)))?;
+    match pieces::keep(file, at, piece) {
+        Ok(true) => Ok(()),
+        Ok(false) => Err(Refusal::conflict(
+            "That piece is not the next one: give the file again.",
+        )),
+        Err(error) => Err(unkept(&error)),
+    }
+}
+
+fn unkept(error: &std::io::Error) -> Refusal {
+    Refusal::new(
+        Code::Internal,
+        format!("The file could not be kept: {error}."),
+    )
+}
+
+/// Refuses `file` of `whole` bytes, `more` of them new in its tab's
+/// folder `tab`, past either bound.
+fn fits(tab: &Path, file: &Path, whole: u64, more: u64) -> Result<(), Refusal> {
+    if whole > FILE {
         let name = file.file_name().unwrap_or_default().to_string_lossy();
         return Err(Refusal::invalid(format!(
             "{name} is over {} MB: it goes to no page yet.",
             FILE / MB
         )));
     }
-    if held(tab) + end.saturating_sub(size(file)) > TAB {
+    if held(tab) + more > TAB {
         return Err(Refusal::invalid(format!(
-            "This tab holds {} MB of your files already. Close it to free them.",
+            "With this, the tab would hold over {} MB of files given it. Give fewer, \
+             or close it to free them.",
             TAB / MB
         )));
     }
-    match pieces::keep(file, at, piece) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(Refusal::conflict(
-            "That piece is not the next one: give the file again.",
-        )),
-        Err(error) => Err(Refusal::new(
-            banda_kernel::Code::Internal,
-            format!("The file could not be kept: {error}."),
-        )),
-    }
+    Ok(())
+}
+
+/// The name a page hears of the file `asked`, which the guard read as
+/// `path`: a link's own, not that of the file it leads to.
+fn name<'a>(path: &'a Path, asked: &'a str) -> &'a std::ffi::OsStr {
+    let asked = Path::new(asked).file_name();
+    asked.or(path.file_name()).unwrap_or_default()
+}
+
+/// Copies the file at `path`, as the guard read `asked`, to `to` in the
+/// tab's folder `tab`, within both bounds. It is opened through no link,
+/// so it is the one the guard saw the way to.
+fn copy(tab: &Path, to: &Path, path: &Path, asked: &str) -> Result<(), Refusal> {
+    use std::io::Read as _;
+    let pinned = pin(path).map_err(|why| match why {
+        Unpinned::Missing => Refusal::not_found(format!("{asked} is not there.")),
+        Unpinned::NoFile => Refusal::invalid(format!("{asked} is no file: a page takes files.")),
+        Unpinned::Moved => {
+            Refusal::conflict(format!("{asked} changed as it was read: give it again."))
+        }
+        Unpinned::Io(error) => Refusal::invalid(format!("{asked} could not be read: {error}.")),
+    })?;
+    fits(tab, to, pinned.size, pinned.size)?;
+    let made = || {
+        // Under a short name first: what is added to it as it is written
+        // would make a long one too long.
+        let short = to.with_file_name("new");
+        let new = NewFile::at(&short)?;
+        // Where it ended as it was opened: one that grows is cut.
+        std::io::copy(&mut pinned.file.take(pinned.size), &mut new.writer()?)?;
+        new.keep()?;
+        rename(&short, to)
+    };
+    made().map_err(|error| unkept(&error))
 }
 
 /// Removes `folders` in a thread of its own: Windows may hold one for

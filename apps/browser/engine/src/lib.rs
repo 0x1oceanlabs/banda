@@ -250,6 +250,9 @@ pub enum Action {
     Scroll,
     /// Drags the element of `ref` onto the element of `to`.
     Drag,
+    /// Presses `ref`, an upload button or file field, and gives the
+    /// page `files`.
+    Upload,
     /// Answers the page dialog named by `dialog`.
     DialogAccept,
     DialogDismiss,
@@ -271,12 +274,13 @@ pub struct Act {
     /// The tab's id, as `browser_tabs` lists it.
     pub tab: u32,
     pub action: Action,
-    /// The element's ref, from the tab's last snapshot, as e12. Every
-    /// element action but press and scroll needs one; dialog answers use dialog instead.
+    /// The element's ref, as e12. All but press, scroll and the dialog
+    /// answers need one.
     #[serde(default, rename = "ref", skip_serializing_if = "Option::is_none")]
     #[ts(optional, rename = "ref")]
     pub target: Option<String>,
-    /// The ID of the page dialog to answer, from the last snapshot or action.
+    /// The ID of the page dialog to answer, from the last snapshot or
+    /// action.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub dialog: Option<String>,
@@ -302,6 +306,10 @@ pub struct Act {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub direction: Option<Direction>,
+    /// What upload gives: paths in the folder you work in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub files: Option<Vec<String>>,
 }
 
 /// What `browser_wait_for` waits for: one of a text, a ref or an
@@ -388,6 +396,11 @@ pub struct Shown {
     /// Whether the Person acted on the page since the asking Agent's last
     /// snapshot (ADR 0029, decision 5).
     pub touched: bool,
+    /// Whether an `upload` pressed its element and the page opened no file
+    /// chooser for the files: none was given (#4998).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(as = "Option<bool>", optional)]
+    pub no_chooser: bool,
     /// What Banda asked the Person before the tab goes to the address an
     /// Agent named, on a site it may not use yet: the tab waits for their
     /// answer, with nothing loaded there (ADR 0029, decision 7, B).
@@ -616,6 +629,9 @@ impl Browser {
     /// One action in a tab, on a ref of its last snapshot.
     async fn act(&self, call: Call, act: Act) -> Result<String, Refusal> {
         let done = done(&act)?;
+        if act.action == Action::Upload {
+            return self.machine.upload(&call, act, &done).await;
+        }
         let shown: Shown = self
             .in_tab(&call, act.tab, "act", &act, ACTING, Work::Acts)
             .await?;
@@ -833,6 +849,11 @@ fn done(act: &Act) -> Result<String, Refusal> {
                 .ok_or_else(|| missing("a ref to drop on, as to"))?;
             format!("Dragged {} onto {to}.", target()?)
         }
+        Action::Upload => {
+            let files = act.files.as_ref().filter(|files| !files.is_empty());
+            let files = files.ok_or_else(|| missing("files, by their paths"))?;
+            format!("Gave {} to {}.", quoted(files), target()?)
+        }
     })
 }
 
@@ -1049,11 +1070,9 @@ banda_kernel::methods! {
         call navigate(Navigate) -> String, Write, tool "browser_navigate";
         /// Does one action in a tab, on an element by its ref from the
         /// tab's last snapshot: click, double_click, type, fill, select,
-        /// press, hover, scroll, drag, dialog_accept or dialog_dismiss.
-        /// Dialog answers need dialog, the ID from the snapshot or action;
-        /// accepting a prompt may include text. It answers in a line, and says
-        /// what changed: the
-        /// address, a tab it opened, a dialog, a download. A password or a
+        /// press, hover, scroll, drag, upload, dialog_accept or
+        /// dialog_dismiss. It says what changed: the address, a tab it
+        /// opened, a dialog, a download. A password or a
         /// card's number, expiry or code is the Person's to fill, as are
         /// signing up, accepting terms, and the last press to pay, place
         /// an order, send money or post in public: hand those to your

@@ -362,6 +362,22 @@ PR.
     goes where the page's focus is, as a page script's event no CDP
     call makes trusted; a page that neither reads it nor calls it off
     is said to take none. The bar names the folder on its machine.
+  - An Agent gives a page files by `browser_act`'s `upload` (#4998): the
+    driver presses the element and gives them to the file chooser that
+    opens (`give` in `dialogs.ts`), which no watcher sees; one a Person
+    opens meanwhile stays theirs. It presses 5 s after the last act in
+    the page, as an act before may open one of its own as long
+    (Chromium's user activation), and is refused where a Person acts on
+    or answers a chooser they opened. Where none opens within 5 s, or a
+    dialog of the page comes first, none is given, and the answer says
+    so (`no_chooser`). The engine reads each path as Files does for that
+    Agent, inside the folder it works in, and gives the page a copy of
+    its own, in the tab's folder of `browser-given`: Chromium runs
+    outside the Agent's fence and reads a file as the page sends it, so
+    a link put in the file's place after the check would lead it out. A
+    copy goes where no page can hold it, else with the tab; the bounds
+    are those above, and the bar lists none of them. A tab of the window
+    refuses it: files there are the Person's to give.
   - The driver lays a Visual's page out too (ADR 0132, decision 7;
     `apps/browser/driver/src/laying.ts`): `heights` and `lay_out`, in a Chromium with no profile that
     starts on the first and quits a minute after the last. Each page

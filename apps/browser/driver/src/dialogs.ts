@@ -5,8 +5,10 @@
  * Electron's native edge, the driver from Playwright's (`held`).
  */
 import { randomUUID } from "node:crypto"
+import { setTimeout as sleep } from "node:timers/promises"
 import type { Chooser, Dialog } from "@banda/contract/browser"
 import type { CDPSession, Page } from "playwright-core"
+import { raced } from "./hands"
 import { onMachine } from "./input"
 import { Refusal } from "./refusal"
 
@@ -27,6 +29,10 @@ export type Heard = Dialogs & {
    * chooser changes, until the call it answers. */
   changed(heard: (dialog: Dialog | null) => void): () => void
 }
+
+/** How long a page may take to open a file chooser once an Agent pressed
+ * its upload button. */
+const OPENING = 5_000
 
 /** What cancels a page's file chooser in its input, as a Person's
  * Cancel does. */
@@ -66,10 +72,13 @@ export const waitsFor = (dialog: Dialog, how = "Answer it first.") =>
 /** The dialogs of `page`, held for an answer as Playwright tells of
  * them: it dismisses one that nothing listens for. Its file chooser, as
  * `session` tells of it, waits for files while a Person watches it
- * (`hold`), a new one in its place; else it is cancelled as it opens. */
+ * (`hold`), a new one in its place, or goes to the Agent that gives it
+ * files (`give`); else it is cancelled as it opens. `byPerson` says
+ * whether one that opens now is of a Person's act. */
 export function held(
   page: Page,
-  session: () => Promise<CDPSession>
+  session: () => Promise<CDPSession>,
+  byPerson: () => boolean
 ): Heard & {
   /** Answers the dialog `id`: accepted with `text`, or the prompt's own
    * when none, or dismissed. */
@@ -77,6 +86,21 @@ export function held(
   /** Answers the file chooser `id` with `files`, paths of this machine,
    * or cancels it with none. */
   choose(id: string, files: readonly string[]): Promise<void>
+  /** Gives `files`, paths of this machine, to the file chooser the page
+   * opens once `press` says its press is `sent`, for an Agent (#4998): no
+   * Person sees that one. One that opens before, or of a Person's act
+   * (`byPerson`), is not the Agent's. `giving` is told before the page
+   * may hold the files: not told, none opened in time. Refused while a
+   * Person answers one they opened, or once one of theirs opens as this
+   * waits. */
+  give(
+    files: readonly string[],
+    how: {
+      press: (cut: AbortSignal, sent: () => void) => Promise<void>
+      giving: () => void
+      cut: AbortSignal
+    }
+  ): Promise<void>
   /** Whether a Person watches, who answers a file chooser: once none
    * does, the one open is cancelled, and each after it as it opens. */
   hold(on: boolean): Promise<void>
@@ -87,12 +111,22 @@ export function held(
         reply: (accept: boolean, text: string) => Promise<void>
       }
     | undefined
-  let choosing:
+  type Open = {
+    chooser: Chooser
+    /** Whether a Person opened it. */
+    theirs: boolean
+    node: number
+    frame: string
+    cdp: CDPSession
+  }
+  let choosing: Open | undefined
+  /** Takes the next chooser the page opens, for the Agent that gives it
+   * files. */
+  let taking:
     | {
-        chooser: Chooser
-        node: number
-        frame: string
-        cdp: CDPSession
+        sent: boolean
+        take: (open: Open) => void
+        refuse: (why: Refusal) => void
       }
     | undefined
   /** Whether a Person watches, who answers a chooser. */
@@ -112,26 +146,58 @@ export function held(
     choosing = undefined
     tell()
   }
-  /** Cancels `chooser`, as a Person's Cancel does. */
-  const cancel = async ({ cdp, node }: NonNullable<typeof choosing>) => {
+  /** Calls `declared`, a function's text, on the field of an open
+   * chooser, and answers what it answers. */
+  const inField = async ({ cdp, node }: Open, declared: string) => {
     const { object } = await cdp.send("DOM.resolveNode", {
       backendNodeId: node,
     })
-    await cdp.send("Runtime.callFunctionOn", {
+    const { result } = await cdp.send("Runtime.callFunctionOn", {
       objectId: object.objectId,
-      functionDeclaration: CANCEL,
+      functionDeclaration: declared,
+      returnByValue: true,
     })
+    return result.value as unknown
   }
-  /** Hears of the page's choosers on its session, from the first
-   * Person who watches it. */
+  /** Cancels `open`, as a Person's Cancel does. */
+  const cancel = async (open: Open) => void (await inField(open, CANCEL))
+  /** Whether its field takes a folder, and drops a file it is set. */
+  const ofFolder = (open: Open) =>
+    inField(open, "function () { return this.webkitdirectory }")
+  /** Whether the page's choosers are held for an answer now. */
+  let hears = false
+  /** Hears of the page's choosers on its session, from the
+   * first who needs them. */
   const listen = async () => {
     const cdp = await session()
     cdp.on("Page.fileChooserOpened", ({ frameId, mode, backendNodeId }) => {
       // One of no input, as `showOpenFilePicker`'s, takes none.
       if (backendNodeId === undefined) return
-      if (choosing) void cancel(choosing).catch(() => {})
       const chooser = { id: randomUUID(), multiple: mode === "selectMultiple" }
-      choosing = { chooser, node: backendNodeId, frame: frameId, cdp }
+      const theirs = byPerson()
+      const open = { chooser, theirs, node: backendNodeId, frame: frameId, cdp }
+      const given = taking?.sent && !theirs ? taking : undefined
+      if (taking?.sent && theirs)
+        taking.refuse(
+          new Refusal({
+            message:
+              "Your Person acted in the page meanwhile, and its file chooser is theirs to answer: no file was given. Try again in a while.",
+          })
+        )
+      // None takes one that opens as an Agent's own is given its files.
+      if (!given && !holds) {
+        // Chromium cancelled it itself, unless it was told to hold it.
+        if (hears) void cancel(open).catch(() => {})
+        return
+      }
+      const was = choosing
+      unchoose()
+      const cleared = was && cancel(was).catch(() => {})
+      if (given) {
+        taking = undefined
+        return void Promise.resolve(cleared).then(() => given.take(open))
+      }
+      choosing = open
       tell()
     })
     // A page left took its chooser with it; one that only moved within
@@ -147,10 +213,12 @@ export function held(
     await cdp.send("Page.enable")
     return cdp
   }
-  /** Intercepts the page's file choosers: held while a Person watches,
-   * else cancelled as they open, as nothing listens for them. */
+  /** Intercepts the page's file choosers: held while a Person watches
+   * or an Agent gives one files, else cancelled as they open, as nothing
+   * listens for them. */
   const arm = async () => {
-    const cdp = holds
+    const hear = holds || !!taking
+    const cdp = hear
       ? await (listening ??= listen().catch((error: unknown) => {
           // One that did not listen is asked again.
           listening = undefined
@@ -159,8 +227,34 @@ export function held(
       : await session()
     await cdp.send("Page.setInterceptFileChooserDialog", {
       enabled: true,
-      cancel: !holds,
+      cancel: !hear,
     })
+    hears = hear
+  }
+  /** Refuses more `files` than `chooser` takes. */
+  const fits = (files: readonly string[], chooser: Chooser) => {
+    if (files.length > 1 && !chooser.multiple)
+      throw new Refusal({
+        code: "invalid",
+        message: "The page takes one file there.",
+      })
+  }
+  const gone = (code: "conflict" | "may_have_run") =>
+    new Refusal({
+      code,
+      message: "The page's file field is gone. Open its chooser again.",
+    })
+  /** Sets `files` in the field of `open`. */
+  const set = async ({ cdp, node }: Open, files: readonly string[]) => {
+    try {
+      await cdp.send("DOM.setFileInputFiles", {
+        files: [...files],
+        backendNodeId: node,
+      })
+    } catch {
+      // The field may hold the files all the same: they stay (#4214).
+      throw gone("may_have_run")
+    }
   }
   // A tab that closed opens none.
   void arm().catch(() => {})
@@ -215,32 +309,66 @@ export function held(
           message: "The page's file chooser was answered already.",
         })
       }
-      if (files.length > 1 && !open().chooser.multiple)
-        throw new Refusal({
-          code: "invalid",
-          message: "The page takes one file there.",
-        })
+      fits(files, open().chooser)
       await onMachine(files)
       // Answered once: the chooser goes as the answer does.
       const was = open()
       unchoose()
-      const gone = (code: "conflict" | "may_have_run") =>
-        new Refusal({
-          code,
-          message: "The page's file field is gone. Open its chooser again.",
-        })
       if (!files.length)
         return await cancel(was).catch(() => {
           throw gone("conflict")
         })
+      await set(was, files)
+    },
+    // An Agent's acts in a tab come one after another: one gives at once.
+    give: async (files, { press, giving, cut }) => {
+      let take: (open: Open) => void = () => {}
+      let refuse: (why: Refusal) => void = () => {}
+      const opened = new Promise<Open>((took, refused) => {
+        take = took
+        refuse = refused
+      })
+      const own = { sent: false, take, refuse }
+      taking = own
+      /** Ends the press where it was not sent, and the wait after it. */
+      const over = new AbortController()
+      const until = AbortSignal.any([cut, over.signal])
+      let open: Open | void = undefined
       try {
-        await was.cdp.send("DOM.setFileInputFiles", {
-          files: [...files],
-          backendNodeId: was.node,
-        })
-      } catch {
-        // The field may hold the files all the same: they stay (#4214).
-        throw gone("may_have_run")
+        await arm()
+        cut.throwIfAborted()
+        const pressed = press(until, () => {
+          if (choosing?.theirs)
+            throw new Refusal({
+              message:
+                "Your Person chooses a file for this page now: nothing was pressed and no file was given. Try again in a while.",
+            })
+          own.sent = true
+        }).then(() => sleep(OPENING, undefined, { signal: until }))
+        open = await raced(Promise.race([opened, pressed]), cut)
+        over.abort()
+        if (!open) return
+        try {
+          fits(files, open.chooser)
+          if (await ofFolder(open))
+            throw new Refusal({
+              code: "invalid",
+              message: "The page takes a folder there, not files.",
+            })
+          cut.throwIfAborted()
+        } catch (error) {
+          await cancel(open).catch(() => {})
+          throw error
+        }
+        giving()
+        await set(open, files)
+      } finally {
+        over.abort()
+        // The next one's may have begun, where this one was cut.
+        if (taking === own) taking = undefined
+        // One handed over too late is no one's: the page hears so.
+        if (!open) void opened.then(cancel).catch(() => {})
+        await arm().catch(() => {})
       }
     },
     hold: async (on) => {

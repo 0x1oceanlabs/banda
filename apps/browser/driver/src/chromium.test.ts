@@ -96,6 +96,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <button style="top: 280px" onclick="const t = document.createElement('textarea'); t.value = 'npm i banda'; document.body.append(t); t.select(); document.execCommand('copy'); t.remove()">Copy code</button>
 <button style="top: 320px" onclick="document.addEventListener('copy', (e) => { e.clipboardData.setData('text/plain', 'banda up'); e.preventDefault() }, { once: true }); document.execCommand('copy')">Copy command</button>
 <button style="top: 360px" onclick="setTimeout(() => navigator.clipboard.writeText('too late'), 1500)">Copy late</button>
+<button style="top: 550px" onclick="confirm('Copy?'); navigator.clipboard.writeText('asked first')">Copy asked</button>
 <div id="drop" style="top: 400px; height: 60px">Drop here</div>
 <textarea id="pasting" style="top: 470px" aria-label="Paste"></textarea>
 <p id="composed" style="top: 510px"></p>
@@ -119,6 +120,39 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
   for (const kind of ["compositionupdate", "compositionend"])
     document.querySelector("#name").addEventListener(kind, (event) => composed.textContent = kind + " " + event.data)
   navigator.clipboard.writeText("unasked")
+</script>`
+
+/** A page that takes files as sites do: by a field shown, by a button
+ * that opens a hidden one a moment after, and by a field in a frame of
+ * another site. */
+const uploads = (other: string) => `<title>Uploads</title>
+<input id="one" type="file" aria-label="One">
+<input id="many" type="file" multiple hidden>
+<button onclick="setTimeout(() => many.click(), 300)">Upload</button>
+<button onclick="out.textContent = 'Pressed'; window.open('/next')">Nothing</button>
+<button onclick="alert('First'); many.click()">Ask</button>
+<button onclick="this.count = (this.count ?? 0) + 1; for (const end = Date.now() + 400; Date.now() < end;); busy.textContent = 'Busy ' + this.count; setTimeout(() => many.click(), 400)">Busy</button>
+<input id="whole" type="file" webkitdirectory aria-label="Whole">
+<button style="position: fixed; left: 100px; top: 300px; width: 100px; height: 40px" onclick="setTimeout(() => many.click(), 500)">Late</button>
+<button onclick="window.open('/picker')">Picks</button>
+<button style="position: fixed; left: 100px; top: 400px; width: 100px; height: 40px" onclick="confirm('Replace?'); setTimeout(() => many.click(), 500)">Replace</button>
+<input id="sends" type="file" aria-label="Sends" onchange="window.open('/next')">
+<p id="cancels"></p>
+<p id="busy"></p>
+<p id="out"></p>
+<iframe src="${other}/framed" title="Framed"></iframe>
+<script>
+  let count = 0
+  for (const field of [one, many]) {
+    field.addEventListener("cancel", () => {
+      out.textContent = "Cancelled"
+      cancels.textContent = "Cancels " + ++count
+    })
+    field.addEventListener("change", async () => {
+      const said = await Promise.all([...field.files].map(async (file) => file.name + " " + await file.text()))
+      out.textContent = "Files " + said.join(", ")
+    })
+  }
 </script>`
 
 /** A page of the pointer's shapes, each thing in a row of its own 40
@@ -236,6 +270,15 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       if (pathname === "/next") return html("<title>Next</title>Next page")
       if (pathname === "/layout") return html(LAYOUT)
       if (pathname === "/act") return html(ACT)
+      if (pathname === "/uploads") return html(uploads(other))
+      if (pathname === "/framed")
+        return html(
+          `<input id="framed" type="file" aria-label="Inner"><p id="out"></p><script>framed.addEventListener("change", () => out.textContent = "Framed " + framed.files[0].name)</script>`
+        )
+      if (pathname === "/picker")
+        return html(
+          `<title>Picker</title><input type="file" aria-label="Picked" onchange="window.close()">`
+        )
       if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
       if (pathname === "/titled")
@@ -853,7 +896,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // And it starts again for the next tab.
     const fourth = await open(calls, "/", where)
     expect(fourth).toMatchObject({ tab: third.tab + 1, title: "Home" })
-  })
+  }, 30_000)
 
   test("its input closing ends it, with no Chromium left", async () => {
     fresh()
@@ -1822,6 +1865,16 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       action: "click",
       ref: refOf(tree, 'button "Copy link"'),
     })
+    // Nor as a Person only answers the dialog it opened.
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, 'button "Copy asked"'),
+    })
+    await put(calls, tab, 1, {
+      kind: "dialog",
+      dialog: seen.state(1)!.dialog!.id,
+      accept: true,
+    })
     await sleep(1_200)
     // Nor what the page copies with no act, or more than a second after one.
     await put(calls, tab, 1, ...click(100, 375))
@@ -1918,6 +1971,33 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(await name()).toBe("日本x")
     await put(calls, tab, 1, draft(""))
     expect(await name()).toBe("日本")
+  }, 30_000)
+
+  test("a click whose page is long busy with it, or stops at a dialog it opens, is done once (#5424)", async () => {
+    fresh()
+    const calls = driver()
+    const press = async (tab: number, named: string) =>
+      (await calls.call(
+        "act",
+        {
+          tab,
+          by,
+          action: "click",
+          ref: refOf((await snapshot(calls, tab)).tree, named),
+        },
+        // As the engine asks: one that may be cut.
+        new AbortController().signal
+      )) as Shown
+    const { tab } = await open(calls, "/act")
+    const { dialog } = await press(tab, 'button "Alert"')
+    await sleep(1_000)
+    await act(calls, tab, { action: "dialog_accept", dialog: dialog!.id })
+    await sleep(1_500)
+    expect((await snapshot(calls, tab)).dialog).toBeNull()
+    const { tab: other } = await open(calls, "/uploads")
+    await press(other, 'button "Busy"')
+    await sleep(1_000)
+    expect(await tree(calls, other)).toContain("Busy 1")
   }, 30_000)
 
   test("a call the engine gives up on ends where it is: the tab's turn goes on, and what it began clicks nothing (#2023)", async () => {
@@ -2157,6 +2237,237 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     })
     await until(async () => (await tree(calls, tab)).includes("No file chosen"))
   }, 30_000)
+
+  test("an Agent gives a page the machine's files by its field or its upload button, and hears where that opens none (#4998)", async () => {
+    fresh()
+    const calls = driver({ opens: 1_000 })
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/uploads")
+    const plan = join(folder, "plan.txt")
+    const more = join(folder, "more.txt")
+    writeFileSync(plan, "a plan")
+    writeFileSync(more, "more")
+    const { tree: read } = await snapshot(calls, tab)
+    const upload = (named: string, ...files: string[]) =>
+      act(calls, tab, { action: "upload", ref: refOf(read, named), files })
+    const says = (text: string) =>
+      until(async () => (await tree(calls, tab)).includes(text))
+    await upload('button "One"', plan)
+    await says("Files plan.txt a plan")
+    await upload('button "Upload"', plan, more)
+    await says("Files plan.txt a plan, more.txt more")
+    // Pressed once, however long the page is busy with it.
+    await upload('button "Busy"', plan)
+    await until(async () => !(await tree(calls, tab)).includes("more.txt"))
+    await sleep(1_000)
+    await says("Busy 1")
+    expect(await tree(calls, tab)).not.toContain("Cancels")
+    // More than the field takes: refused, and the page hears a cancel.
+    await expect(upload('button "One"', plan, more)).rejects.toThrow(
+      "The page takes one file there."
+    )
+    await says("Cancelled")
+    // One that opens none says so, with what the press did.
+    const none = await upload('button "Nothing"', plan)
+    expect(none).toMatchObject({ no_chooser: true })
+    expect(none.opened).toHaveLength(1)
+    await says("Pressed")
+    await expect(upload('button "Whole"', plan)).rejects.toThrow(
+      "The page takes a folder there, not files."
+    )
+    // What the page does with the file at once is said.
+    const sends = await upload('button "Sends"', plan)
+    expect(sends.no_chooser).toBeUndefined()
+    expect(sends.opened).toHaveLength(1)
+    // An Agent's click on it is cancelled as before, once.
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "One"'),
+    })
+    await says("Cancels 2")
+    await sleep(300)
+    expect(await tree(calls, tab)).toContain("Cancels 2")
+    // A field in another site's frame.
+    await upload('button "Inner"', plan)
+    await says("Framed plan.txt")
+
+    // A Person who watches sees the step and is asked for no file; the
+    // next chooser, an Agent's click opens, waits for them as before.
+    await seen.watch(tab, 1)
+    await upload('button "Upload"', more)
+    await says("Files more.txt more")
+    expect(seen.state(1)?.chooser).toBeUndefined()
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "Upload"'),
+    })
+    await until(() => !!seen.state(1)?.chooser)
+    await calls.call("unwatch", { watch: 1 })
+    await says("Cancelled")
+    // With none to answer, it is cancelled as it opens.
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "Upload"'),
+    })
+    expect(await tree(calls, tab)).not.toContain("Files")
+
+    // One asked of a Person when an Agent uploads there is the Agent's,
+    // and the Person is asked no more.
+    await seen.watch(tab, 2)
+    await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "Upload"'),
+    })
+    await until(() => !!seen.state(2)?.chooser)
+    await upload('button "Upload"', plan)
+    await until(() => !seen.state(2)?.chooser)
+    await says("Files plan.txt a plan")
+    // One a Person opens while an Agent's upload waits is that Person's.
+    const { profile: where } = profile()
+    const tabs = async () =>
+      ((await calls.call("tabs", { profile: where })) as unknown[]).length
+    const were = await tabs()
+    const waits = upload('button "Nothing"', plan).catch(String)
+    // A snapshot waits for the upload: that it was pressed, its tab says.
+    await until(async () => (await tabs()) > were)
+    await put(calls, tab, 2, ...click(20, 10))
+    await until(() => !!seen.state(2)?.chooser)
+    expect(await waits).toContain("Your Person acted in the page meanwhile")
+    await calls.call("unwatch", { watch: 2 })
+    await says("Cancelled")
+
+    // A page that closes as it has the files may have used them.
+    const popup = await act(calls, tab, {
+      action: "click",
+      ref: refOf(read, 'button "Picks"'),
+    })
+    const picker = popup.opened[0]!.id
+    await expect(
+      act(calls, picker, {
+        action: "upload",
+        ref: refOf((await snapshot(calls, picker)).tree, 'button "Picked"'),
+        files: [plan],
+      })
+    ).rejects.toMatchObject({
+      code: "may_have_run",
+      message: "The page was given the files and closed: they went with it.",
+    })
+
+    // The page asks first: its dialog is the answer, no file is given,
+    // and nothing is pressed again once it is answered, late.
+    const asks = (await calls.call(
+      "act",
+      {
+        tab,
+        by,
+        action: "upload",
+        ref: refOf(read, 'button "Ask"'),
+        files: [plan],
+      },
+      new AbortController().signal
+    )) as Shown
+    expect(asks).toMatchObject({
+      no_chooser: true,
+      dialog: { message: "First" },
+    })
+    await sleep(1_000)
+    await act(calls, tab, { action: "dialog_accept", dialog: asks.dialog!.id })
+    await says("Cancelled")
+    await sleep(1_500)
+    expect((await snapshot(calls, tab)).dialog).toBeNull()
+  }, 120_000)
+
+  test("an Agent's files go to the field it named, never to one that an act before opens late, and a Person's own chooser is left to them (#4998)", async () => {
+    fresh()
+    const calls = driver({ opens: 1_000 })
+    const seen = watches(calls)
+    const { tab } = await open(calls, "/uploads")
+    const plan = join(folder, "plan.txt")
+    const more = join(folder, "more.txt")
+    writeFileSync(plan, "a plan")
+    writeFileSync(more, "more")
+    const { tree: read } = await snapshot(calls, tab)
+    const press = (named: string) =>
+      act(calls, tab, { action: "click", ref: refOf(read, named) })
+    // Another file each time: the one it holds is no change to the page.
+    const upload = (file: string) =>
+      act(calls, tab, {
+        action: "upload",
+        ref: refOf(read, 'button "One"'),
+        files: [file],
+      })
+    const says = (text: string) =>
+      until(async () => (await tree(calls, tab)).includes(text))
+    const chooser = () => seen.state(1)?.chooser
+
+    // The Agent's own click opens one late: it is cancelled.
+    await press('button "Late"')
+    await upload(plan)
+    await says("Files plan.txt a plan")
+    await says("Cancels 1")
+    // So is one the page opens once a Person answered the dialog of the
+    // Agent's click.
+    await seen.watch(tab, 1)
+    await press('button "Replace"')
+    await sleep(1_200)
+    await put(calls, tab, 1, {
+      kind: "dialog",
+      dialog: seen.state(1)!.dialog!.id,
+      accept: true,
+    })
+    await upload(more)
+    await says("Files more.txt more")
+    await says("Cancels 2")
+
+    // One a Person's press opens is theirs, late too: nothing is pressed
+    // while they choose, whatever the Agent did since.
+    await put(calls, tab, 1, ...click(150, 320))
+    await act(calls, tab, { action: "scroll", direction: "down" })
+    await expect(upload(plan)).rejects.toThrow(
+      "Your Person chooses a file for this page now"
+    )
+    expect(chooser()).toMatchObject({ multiple: true })
+    await put(calls, tab, 1, {
+      kind: "files",
+      chooser: chooser()!.id,
+      files: [],
+    })
+    await says("Cancels 3")
+    // So is one that opens once they answered the dialog of their press,
+    // however long they read it.
+    await put(calls, tab, 1, ...click(150, 420))
+    await until(() => !!seen.state(1)?.dialog)
+    await sleep(1_200)
+    await put(calls, tab, 1, {
+      kind: "dialog",
+      dialog: seen.state(1)!.dialog!.id,
+      accept: true,
+    })
+    await act(calls, tab, { action: "scroll", direction: "up" })
+    await expect(upload(plan)).rejects.toThrow(
+      "Your Person chooses a file for this page now"
+    )
+    await put(calls, tab, 1, {
+      kind: "files",
+      chooser: chooser()!.id,
+      files: [],
+    })
+    await says("Cancels 4")
+    // Nor while they act on and on.
+    let acts = true
+    const on = (async () => {
+      for (; acts; await sleep(300))
+        await put(calls, tab, 1, ...click(150, 600))
+    })()
+    await expect(upload(plan)).rejects.toThrow(
+      "Your Person acts in the page now"
+    )
+    acts = false
+    await on
+    expect(chooser()).toBeUndefined()
+    await upload(plan)
+    await says("Files plan.txt a plan")
+  }, 60_000)
 
   test("the machine's files the Person drops on a page reach it there, as a drop of its own system's (#3610)", async () => {
     fresh()

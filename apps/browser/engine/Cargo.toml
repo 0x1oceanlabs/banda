@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
+banda-bytes = { path = "../../../platform/bytes/engine" }
 banda-kernel = { path = "../../../kernel" }
 banda-system = { path = "../../../kernel/system" }
 banda-tiling = { path = "../../../platform/tiling" }

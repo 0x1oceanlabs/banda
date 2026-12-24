@@ -34,12 +34,13 @@ mod range;
 mod received;
 mod served;
 
+pub use file::{Pinned, Unpinned, pin};
 pub use kinds::{PAGE_CSP, Use};
 
 use banda_kernel::api::{self, Served};
 use banda_kernel::{Call, Kind, Module, Participant, Reach, Refusal, Right};
 use banda_system::host::on_this_machine;
-use file::{Identity, Unpinned, pin, resolvable};
+use file::{Identity, resolvable};
 use futures::future::BoxFuture;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

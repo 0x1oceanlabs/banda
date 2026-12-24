@@ -39,6 +39,11 @@ download: string | null,
  */
 touched: boolean, 
 /**
+ * Whether an `upload` pressed its element and the page opened no file
+ * chooser for the files: none was given (#4998).
+ */
+no_chooser?: boolean, 
+/**
  * What Banda asked the Person before the tab goes to the address an
  * Agent named, on a site it may not use yet: the tab waits for their
  * answer, with nothing loaded there (ADR 0029, decision 7, B).

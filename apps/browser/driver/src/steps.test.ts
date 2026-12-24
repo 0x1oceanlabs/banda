@@ -19,6 +19,17 @@ test("a step names its elements as the last snapshot does, and says no text type
     'Dragging "Greet" to "Name"'
   )
   expect(act({ action: "press", key: "Enter" })).toBe("Pressing Enter")
+  // A file by its name, and how many more.
+  const upload = { action: "upload", ref: "e2" }
+  expect(act({ ...upload, files: ["/given/1/a/plan.png"] })).toBe(
+    'Giving plan.png to "Greet"'
+  )
+  expect(
+    act({ ...upload, files: ["/given/2/b/plan.png", "/b.png", "/c.png"] })
+  ).toBe('Giving plan.png and 2 more to "Greet"')
+  // Cut between characters, never within one.
+  const long = act({ ...upload, files: [`/${"a".repeat(38)}🙂🙂.png`] })
+  expect(long).toBe(`Giving ${"a".repeat(38)}🙂… to "Greet"`)
   expect(act({ action: "scroll" })).toBe("Scrolling down")
   // A ref no snapshot named is said as it is.
   expect(act({ action: "click", ref: "e9" })).toBe("Clicking e9")
