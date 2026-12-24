@@ -221,9 +221,13 @@ The kernel holds only what every module needs, and it names no module.
   publishes it at the version it was written with, which the kernel reads
   as it gives it (ADR 0217). `ModuleProject::published` names those facts;
   a part of the build publishes none so, and the machine's log is not
-  heard so. Reading the log is not held so yet (#1928). Of the machine's log, one who only reads is told what its
-  `app.toml` gives readers: facts by their kinds, or by the field that
-  names the reader's device (`[readers]`), and with no such table none.
+  heard so. After a restart it may be given a fact written before its App
+  published it, as its cursor moves only with a fact it is given: one who
+  minds keeps where it began to hear, as a wait's `place` does. Reading
+  the log is not held so yet (#1928). Of the machine's log, one who only
+  reads is told what its `app.toml` gives readers: facts by their kinds,
+  or by the field that names the reader's device (`[readers]`), and with
+  no such table none.
   A fact that names a Person in the field an `app.toml`'s `[own]` says is
   that Person's own, in any log: a follower is told theirs alone, by any
   name of theirs, whatever their role, and an Agent its Person's while no
