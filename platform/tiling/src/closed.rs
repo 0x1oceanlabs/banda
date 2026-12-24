@@ -8,7 +8,8 @@
 //! the model makes itself, as of a draft moved to another Project, keeps
 //! nothing. `reopen` opens what was kept again, as a new Pane: `pane.left`
 //! was said of the old one. What is kept is forgotten once it is brought
-//! back, once a Pane shows the same again, and with its Group (`settle`).
+//! back, once a Pane in its Task's sight shows the same again
+//! (`in_sight`), and with its Group (`settle`).
 
 use crate::model::{self, Arrangement, GroupId, Named, Opening, PaneId, Place, Seed, Shown};
 use crate::placing::Facts;
@@ -42,11 +43,25 @@ fn comes_back(facts: &Facts, kind: &str) -> bool {
     !facts.leads.contains(kind) && !facts.gone.contains(kind)
 }
 
+/// The Panes that show the same as `shows` where the Task of `group` has
+/// them in sight: in its Group or in none. Another Task's card may show
+/// the same, as its Project's Diff, and is not seen from this one.
+fn in_sight<'a>(
+    list: &'a Arrangement,
+    group: GroupId,
+    shows: &'a Shown,
+) -> impl Iterator<Item = &'a model::Pane> {
+    (list.iter().flat_map(|workspace| &workspace.columns))
+        .filter(move |column| column.group.is_none_or(|one| one == group))
+        .flat_map(|column| &column.panes)
+        .filter(move |pane| pane.shows == *shows)
+}
+
 /// Closes a Pane as `workspaces.close` says, for the window, an Agent and
 /// `banda` alike. What one in a Group showed is kept first, in place of
 /// what its Group kept before, where its kind comes back by `facts`; a
 /// close that keeps nothing leaves what was kept. So does the close of
-/// one of two Panes that show the same: the other still shows it.
+/// one of two Panes in sight that show the same: the other still shows it.
 pub fn close(
     list: &mut Arrangement,
     pane: PaneId,
@@ -56,11 +71,9 @@ pub fn close(
     let at = model::spot(list, pane)?;
     let column = &list[at.workspace].columns[at.column];
     let closing = &column.panes[at.pane];
-    let shows = |other: &&model::Pane| other.shows == closing.shows;
-    let alone = model::panes(list).filter(shows).count() == 1;
     if let Some(group) = column.group
         && comes_back(facts, &closing.shows.kind)
-        && alone
+        && in_sight(list, group, &closing.shows).count() == 1
     {
         let kept = Closed {
             group,
@@ -79,7 +92,7 @@ pub fn close(
 /// it had: last into the Group's column right of its first, or into a new
 /// one there, as `Place::Group` puts one, as wide as `facts` say a new
 /// column of its kind is. Answers the Pane, and whether it is new: one
-/// that shows the same already is answered as it stands.
+/// in sight that shows the same already is answered as it stands.
 pub fn reopen(
     list: &mut Arrangement,
     group: GroupId,
@@ -97,7 +110,7 @@ pub fn reopen(
     else {
         return Err(Refusal::not_found("Nothing was closed in this Group."));
     };
-    if let Some(shown) = model::showing(list, &shows) {
+    if let Some(shown) = in_sight(list, group, &shows).next() {
         return Ok((shown.id, false));
     }
     let first = (list.iter().flat_map(|workspace| &workspace.columns))
@@ -108,6 +121,8 @@ pub fn reopen(
         place: Some(Place::Group { pane: first.id }),
         width: facts.width(&shows.kind),
         by,
+        // `in_sight` has answered.
+        again: true,
         ..Opening::of(shows)
     };
     let pane = model::open(list, opening, seed)?;
@@ -118,13 +133,14 @@ pub fn reopen(
 
 /// Keeps the rule of what is kept, as `model`'s `settled` keeps the
 /// arrangement's: it stays with its Group, on the workspace the Group
-/// stands on now, and goes with it, and once a Pane shows the same.
+/// stands on now, and goes with it, and once a Pane in sight shows the
+/// same.
 pub(crate) fn settle(list: &mut Arrangement) {
     let closed: Vec<Closed> = (list.iter_mut())
         .flat_map(|workspace| std::mem::take(&mut workspace.closed))
         .collect();
     for kept in closed {
-        if model::showing(list, &kept.shows).is_some() {
+        if in_sight(list, kept.group, &kept.shows).next().is_some() {
             continue;
         }
         let stands = list.iter_mut().find(|w| model::holds(w, kept.group));
@@ -219,6 +235,27 @@ mod tests {
         assert_eq!(kept(&list), [(0, 5)]);
         assert_eq!(layout(&list)[0], [vec![1], vec![2]]);
         assert_eq!(list[0].columns[1].panes[0].id, files);
+    }
+
+    #[test]
+    fn a_pane_another_tasks_card_shows_too_is_kept_and_comes_back_in_its_own() {
+        let mut list = start();
+        let work = ProjectId::new();
+        let (group, panes) = task(&mut list, work, &["git.diff"]);
+        let other = opened(&mut list, shown(work, THREAD, 9), None);
+        let theirs = Opening {
+            place: Some(Place::Group { pane: other }),
+            again: true,
+            ..Opening::of(shown(work, "git.diff", 2))
+        };
+        let theirs = model::open(&mut list, theirs, &seed()).unwrap();
+        assert_ne!(group_of(&list, theirs), Some(group));
+        close(&mut list, panes[1], &facts(), &seed()).unwrap();
+        assert_eq!(kept(&list), [(0, 2)]);
+        let (back, new) = reopen(&mut list, group, &facts(), &seed()).unwrap();
+        assert!(new && back != theirs);
+        assert_eq!(group_of(&list, back), Some(group));
+        assert!(kept(&list).is_empty());
     }
 
     #[test]

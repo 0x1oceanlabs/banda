@@ -317,7 +317,8 @@ PR.
   key and "Reopen ‹its name›" under + are available only
   while there is one to bring back (`closedIn` of `tiling/card.ts`):
   none once a Pane that is the same one by its kind's `identity`
-  stands, which the engine does not know. Only the root takes
+  stands in its Group or in none, which the engine does not know. Only
+  the root takes
   `next/`. It shares `card/` with a Task in its own window
   (`architecture.test.ts`).
 - **The workspaces** keep the arrangement. The card reads the current

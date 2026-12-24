@@ -1312,6 +1312,8 @@ struct ForAgent {
     file: Option<&'static str>,
     /// The file's path as its Agent gave it (`from_its_folder`).
     given: Option<Value>,
+    /// The Pane it asks to open beside.
+    near: Option<PaneId>,
 }
 
 impl Workspaces {
@@ -1427,6 +1429,7 @@ impl Workspaces {
         });
         let author = call.participant();
         let beside = open.beside;
+        opening.near = beside.as_ref().map(|beside| beside.pane);
         let cards = self.cards.devices();
         let changing = Changing::of(&call, Fact::Opened, None, Say::Whole)?;
         let whose = self.whose(&call);
@@ -1441,26 +1444,29 @@ impl Workspaces {
                 // Beside the caller's own, each arrangement that shows the
                 // Agent's Thread (ADR 0101, call 2), as `place_asked`
                 // holds it for another machine's Agent.
-                let all: Vec<_> = (all.into_iter().enumerate())
+                let mut all: Vec<_> = (all.into_iter().enumerate())
                     .filter(|(at, (_, list))| *at == 0 || opening.group(list).is_some())
                     .map(|(_, one)| one)
                     .collect();
+                // Those that show it come first: where the caller's own
+                // does not, it is told the Pane in its own Group.
+                all.sort_by_key(|(_, list)| opening.group(list).is_none());
                 if let Some(said) = said {
                     let thread = said.thread.to_string();
                     tx.say(&Fact::PaneAsked(said), Some(&thread), author)?;
                 }
                 // One shown already in an arrangement keeps its ID in each
-                // it is new in: the first's, this machine's own window's
-                // before another device's.
-                let id = all.iter().find_map(|(_, list)| opening.shown(list));
+                // it is new in: the first's.
+                let known = all.iter().find_map(|(_, list)| opening.known(list));
+                let id = known.map(|pane| pane.id);
                 let mut opened = changing.each(tx, &all, |device, list, seed| {
                     let place = beside
                         .and_then(|beside| beside.place(list, wall).ok())
                         .map(|place| opening.beside(list, place, cards.contains(&device)));
                     opening.open(list, place, id, seed)
                 })?;
-                // The caller's own answers: another device's that refuses
-                // keeps its own as it was.
+                // The first answers: another that refuses keeps its own
+                // as it was.
                 Ok(opened.swap_remove(0)?)
             })
             .await?;
@@ -1554,6 +1560,7 @@ impl Workspaces {
             facts: self.facts(),
             file: kind.and_then(|kind| kind.file),
             given: None,
+            near: None,
             grouped: self.grouped.contains(&shows.kind),
             scratch: known.or(scratch) == Some(true),
             shows,
@@ -1955,6 +1962,7 @@ mod tests {
             by: AgentId::new(),
             file: None,
             given: None,
+            near: None,
         };
         let seed = || Seed::of(&Uuid::now_v7().to_string());
         let elsewhere = PaneId::new();
