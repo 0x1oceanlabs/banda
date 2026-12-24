@@ -556,6 +556,15 @@ impl World {
         if events.iter().any(|event| event.kind == "thread.arrived") {
             return;
         }
+        // Nor those of a Task closed or reopened for everyone: what its
+        // turns take then the window reads of its list (`writers.closed`).
+        let shuts = |event: &banda_kernel::Event| {
+            ["thread.archived", "thread.unarchived"].contains(&event.kind.as_str())
+                && event.payload["person"].is_null()
+        };
+        if events.iter().any(shuts) {
+            return;
+        }
         let checkpoint = json!({ "start": start, "events": events, "end": now });
         std::fs::create_dir_all(folder).unwrap();
         let path = folder.join(format!("{id}-{n}.json"));
