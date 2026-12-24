@@ -3,13 +3,7 @@
  * Electron's, kept in the window's layer and following the slot, what
  * shows over it, and its lend to a Thread (ADR 0083, decision 4).
  */
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-  useState,
-} from "react"
+import { useEffect, useLayoutEffect, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Browser as Settings } from "@banda/contract/browser"
 import { DrawnIn } from "@banda/ui/components/top-layer"
@@ -23,7 +17,7 @@ import { LendButton, LentChip } from "./Lend"
 import { said } from "./MachineView"
 import { useLentAsk } from "./machine-tabs"
 import { allowSite, handBack } from "./page-threads"
-import { PageDialog } from "./PageDialog"
+import { PageDialogOver, usePageSlot } from "./PageSlot"
 import {
   BLANK,
   ON_PAGE,
@@ -84,19 +78,9 @@ export function usePersonPage({
   // machine's tab has none: its machine has the page.
   const page =
     tab.url && tab.machine === undefined ? pageOf(tab.id, tab.url) : null
-  const slot = useRef<HTMLDivElement | null>(null)
-  const held = useCallback((element: HTMLDivElement | null) => {
-    slot.current = element
-  }, [])
+  const held = usePageSlot(page, dimmed)
   // The Pane draws again on any page's change (`watchPages`).
   const state = page?.state ?? BLANK
-
-  useEffect(() => {
-    const element = slot.current
-    if (!page || !element) return
-    page.show(element, dimmed)
-    return () => page.release(element)
-  }, [page, dimmed])
 
   // The page the Person looks at is the extensions' active tab.
   const contents = page?.contents ?? null
@@ -281,38 +265,6 @@ export function stopIn(contents: number | null | undefined, thread: boolean) {
   if (contents == null) return
   if (thread) browserHost()?.release(contents)
   else browserHost()?.stop(contents)
-}
-
-/** What `page` asks now, drawn over it, and answered through main; its
- * page takes the focus back once it asks no more. Nothing while it asks
- * nothing. */
-export function PageDialogOver({
-  page,
-  focused,
-}: {
-  page: Page
-  focused: boolean
-}) {
-  const { dialog } = page.state
-  const { contents } = page
-  if (!dialog || contents === null) return null
-  return (
-    <DrawnIn element={page.over}>
-      <PageDialog
-        key={dialog.id}
-        dialog={dialog}
-        focused={focused}
-        initialText={page.dialogDraft ?? dialog.default_prompt}
-        onText={(text) => page.draftDialog(text)}
-        onAnswer={(accept, text) =>
-          browserHost()!.dialog(contents, dialog.id, accept, text)
-        }
-        onDone={() => {
-          if (!page.state.dialog) page.focus()
-        }}
-      />
-    </DrawnIn>
-  )
 }
 
 /** What the slot says when no page shows in it. */

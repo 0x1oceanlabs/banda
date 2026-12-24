@@ -5,7 +5,7 @@
  * Any client's: it is handed the shown tab's `Body`, and what it shows
  * of the Person's pages, which are Electron's, and reaches neither.
  */
-import { type ReactNode, useEffect, useRef, useState } from "react"
+import { type ReactNode, type Ref, useEffect, useRef, useState } from "react"
 import type {
   Browser as Settings,
   SeenTab,
@@ -121,7 +121,7 @@ export type Body = {
   /** The header's buttons of the tab's own. */
   tools: ReactNode
   /** Takes the slot's element. */
-  held: (element: HTMLDivElement | null) => void
+  held: Ref<HTMLDivElement>
   /** The tab whose page the slot holds in the window's layer. */
   holds?: string
   inSlot: ReactNode
