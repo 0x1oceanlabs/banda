@@ -2177,8 +2177,6 @@ mod tests {
         // One from before a turn's start was kept, which its reply says ran.
         let (old, older) = stopped(false);
         let reply = kept.put(Some(old), reply("done"), None);
-        let step = MIGRATIONS.iter().find(|step| step.contains("(#5355;"));
-        kept.sql.execute_batch(step.unwrap()).unwrap();
         let read = ended_items(&kept.sql, kept.thread, None).unwrap();
         let read: Vec<ItemId> = read.iter().map(|item| item.id).collect();
         assert_eq!(read, [ran, older, reply]);
@@ -2587,6 +2585,11 @@ mod tests {
         see(old);
         assert_eq!(moved(), Some(old));
         assert_eq!(latest(), Some(old));
+        // A Question of Banda's in the latest turn says nothing of that.
+        let asked = stopped("behind, and asked in");
+        kept.put(Some(asked), question("Which?", None), None);
+        see(asked);
+        assert_eq!(moved(), Some(old));
     }
 
     #[test]

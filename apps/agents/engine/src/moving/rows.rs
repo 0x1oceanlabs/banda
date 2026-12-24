@@ -4,11 +4,12 @@
 //! `moving`'s own (P5-2, #3118); which tables hold a Task is the store's
 //! [`THREAD_TABLES`], which deleting reads too.
 
-use crate::model::{Body, Image, ItemId, ThreadId};
+use crate::model::{Body, Image, ItemId, ThreadId, TurnState};
 use crate::store::{self, THREAD_TABLES, json};
 use banda_kernel::{Error, Participant, ProjectId};
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::path::Path;
 
 /// A Thread whole, as the module's tables hold it: each table's rows of
@@ -500,9 +501,11 @@ impl ThreadRows {
 
     /// Each Person's marks in these rows `person`'s (#3425), as
     /// [`ThreadRows::persons_as`] names them: one row, each mark the first
-    /// one kept, and what they saw the newest turn.
+    /// one kept, and what they saw the latest turn, in the order
+    /// [`store::ended_turn`] says: any that ran, then the newest.
     fn views_as(&mut self, person: banda_kernel::PersonId) {
         use rusqlite::types::Value;
+        let unran = self.never_ran();
         let Some(views) = self.views() else { return };
         let (Some(whose), Some(seen)) = (views.at("person"), views.at("seen")) else {
             return;
@@ -512,11 +515,11 @@ impl ThreadRows {
         for row in rows {
             for (column, value) in row.into_iter().enumerate() {
                 // A seen names a turn, a UUIDv7: the newest is the greatest.
-                let newer = column == seen
-                    && match (&value, &one[seen]) {
-                        (Value::Text(new), Value::Text(old)) => new > old,
-                        _ => false,
-                    };
+                let place = |seen: &Value| match seen {
+                    Value::Text(turn) => Some((!unran.contains(turn), turn.clone())),
+                    _ => None,
+                };
+                let newer = column == seen && place(&value) > place(&one[seen]);
                 if newer || one[column] == Value::Null {
                     one[column] = value;
                 }
@@ -524,6 +527,27 @@ impl ThreadRows {
         }
         one[whose] = Value::Text(person.to_string());
         views.rows.push(one);
+    }
+
+    /// The turns in these rows that were stopped as they waited.
+    fn never_ran(&self) -> HashSet<String> {
+        use rusqlite::types::Value;
+        let stopped = Value::Text(store::word(TurnState::Stopped));
+        let turns = self.0.iter().find(|table| table.table == "agents_turns");
+        let columns = |table: &TableRows| {
+            let at = |name| table.at(name);
+            Some((at("id")?, at("state")?, at("started_at")?))
+        };
+        let Some((turns, (id, state, started))) = turns.and_then(|t| Some((t, columns(t)?))) else {
+            return HashSet::new();
+        };
+        let unran = (turns.rows.iter())
+            .filter(|row| row[state] == stopped && row[started] == Value::Null)
+            .filter_map(|row| match &row[id] {
+                Value::Text(id) => Some(id.clone()),
+                _ => None,
+            });
+        unran.collect()
     }
 
     /// These rows, come `from` another machine to this one, `here`, each
@@ -1092,5 +1116,37 @@ mod tests {
             Value::Integer(7),
         ];
         assert_eq!(moved, rows(vec![one]));
+
+        // One stopped as it waited is before any that ran (#5355).
+        let turn = |id: uuid::Uuid, state, started| {
+            let state = text(store::word(state));
+            vec![text(id.to_string()), state, started]
+        };
+        let turns = TableRows {
+            table: "agents_turns",
+            columns: ["id", "state", "started_at"].map(str::to_owned).to_vec(),
+            rows: vec![
+                turn(older, TurnState::Done, Value::Integer(1)),
+                turn(newer, TurnState::Stopped, Value::Null),
+            ],
+        };
+        let mark = |seen: uuid::Uuid| {
+            let person = text(PersonId::new().to_string());
+            let none = || Value::Null;
+            vec![
+                none(),
+                person,
+                text(seen.to_string()),
+                none(),
+                none(),
+                none(),
+            ]
+        };
+        for marks in [[older, newer], [newer, older]] {
+            let mut came = rows(marks.map(mark).to_vec());
+            came.0.push(turns.clone());
+            let moved = came.persons_as(Participant::Person(here)).unwrap();
+            assert_eq!(moved.0[0].rows[0][2], text(older.to_string()));
+        }
     }
 }
