@@ -100,8 +100,9 @@
         },
         "blocker": {
           "title": "Block ads and trackers in Agents' tabs",
-          "description": "Turned off, the tabs Agents open on this machine block no ads and\ntrackers, for an Agent that must see a page as it is, with its\nads, analytics or consent banner. Left out, they follow `blocker`,\nand where that is off this turns nothing on. It holds for every\nProject's Agents on the machine, from the next tab each opens.",
-          "type": "boolean"
+          "description": "Follows the machine's own blocker; turn it off where Agents must\nsee a page as it is.",
+          "type": "boolean",
+          "x-person": true
         }
       },
       "additionalProperties": false
