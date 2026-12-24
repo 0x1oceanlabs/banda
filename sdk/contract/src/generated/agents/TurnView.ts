@@ -11,6 +11,13 @@ export type TurnView = { id: TurnId,
  */
 message: ItemId, state: TurnState, 
 /**
+ * Where it stands among its Task's turns, which are in the order they
+ * run: after each of a lesser one. It is counted in its Task, so it
+ * stays as the Task moves. A window that joins the turns of pages goes
+ * by it (#5462); an engine from before says none.
+ */
+place?: number, 
+/**
  * Why it ended, in plain words, when that is worth saying.
  */
 reason?: string, 

@@ -74,9 +74,9 @@ export function missed(state: ThreadState, turns: readonly TurnId[]): boolean {
 }
 
 /** `held` with the turns `told`, a page's, has that it lacks (`TaskAsk`'s
- * `joins_turns`), each before the first made after it, as their IDs say; the
- * same list when none. Those held keep their order: a Task that came from
- * another machine has IDs of its clock. */
+ * `joins_turns`), each before the first that stands after it; the same list
+ * when none. Those held keep their order: a Task that came from another
+ * machine has IDs of its clock. */
 export function withTurns(
   held: TurnView[],
   told: readonly TurnView[]
@@ -86,11 +86,19 @@ export function withTurns(
   if (more.length === 0) return held
   const all = [...held]
   for (const turn of more) {
-    const next = all.findIndex((one) => one.id > turn.id)
+    const next = all.findIndex((one) => standsAfter(one, turn))
     all.splice(next < 0 ? all.length : next, 0, turn)
   }
   return all
 }
+
+/** Whether `one` stands after `turn` in their Task: by `TurnView.place`, or
+ * by when they were made, as their IDs say, where either has none, as one
+ * that came by its event. */
+const standsAfter = (one: TurnView, turn: TurnView): boolean =>
+  one.place === undefined || turn.place === undefined
+    ? one.id > turn.id
+    : one.place > turn.place
 
 /** `turns` with those that wait behind `begun`, in their order, if one
  * stands before it, as the engine puts them where a turn tried again

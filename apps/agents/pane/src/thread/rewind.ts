@@ -103,7 +103,9 @@ export const lastOf = (state: Pick<ThreadState, "turns"> | undefined) =>
 /** What became of `unsure`, as the Pane shows `state` of `thread`: it went
  * once its turn left; it did not where a turn came after it all the same.
  * Not known till then, nor while the Thread is not read. One read in pages
- * holds every turn since its first message, and none before it (#5307). */
+ * holds every turn since its first message, and none before it (#5307).
+ * Each is its message's first, and those run as they were made: only one
+ * tried again goes ahead of them (#5462). */
 export function becameOf(
   { thread: of, turn, last }: Omit<Unsure, "back">,
   thread: ThreadId | null,

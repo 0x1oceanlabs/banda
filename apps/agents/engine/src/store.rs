@@ -1775,6 +1775,10 @@ mod tests {
         let set = |turn, state| set_turn(sql, turn, state, None, None, 5).unwrap();
         let order = |thread| -> Vec<TurnId> {
             let turns = turns(sql, thread).unwrap();
+            // Each says its place, by which a window joins them (#5462),
+            // counted in its Task, whatever rows the others have.
+            let places = turns.iter().map(|turn| turn.place.unwrap());
+            assert!(places.eq(0..turns.len() as u32));
             turns.iter().map(|turn| turn.id).collect()
         };
         let begins = |id| waiting_behind(sql, &turn(sql, id).unwrap().unwrap()).unwrap();
