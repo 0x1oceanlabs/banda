@@ -2998,10 +2998,13 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
         let world = World::in_a_project(kernel, owner, "fake").await;
         let (task, view) = world.finish(None, "hello").await;
         let asked = json!({ "fact": "basket.wanted" });
-        (world
-            .call(agent_of(&view), "agents.wait", asked.clone())
-            .await)
-            .unwrap();
+        let wait = async |ask: Value| {
+            let waits = world.call(agent_of(&view), "agents.wait", ask).await;
+            waits.unwrap();
+        };
+        wait(asked.clone()).await;
+        // The tenth is told by the wait on it, and is no news of the other.
+        wait(json!({ "fact": "basket.wanted", "subject": "item-9" })).await;
         // Its turn runs as the App says thirty.
         world.waiting(Some(&task)).await;
         for item in 0..30 {
@@ -3024,6 +3027,7 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
         world.steer(&task, "go on").await;
         world.until(&task, settled(3)).await;
         assert_eq!(agent_reads(&world.thread(&task).await).len(), 11);
+        wait(json!({ "fact": "basket.wanted", "subject": "item-9", "off": true })).await;
 
         // Installed again with another major, it says that one no more.
         let next = Basket("[publishes]\n\"wanted@2\" = \"The same, and who.\"\n");

@@ -405,7 +405,8 @@ pub fn begin_place(
     Ok(())
 }
 
-/// Keeps that `thread`'s Agent was told the fact at `place`.
+/// Keeps that `thread`'s Agent was told the fact at `place`, said of
+/// `subject`: by its wait on that one and its wait on any alike.
 pub fn move_place(
     sql: &Connection,
     thread: ThreadId,
@@ -413,7 +414,8 @@ pub fn move_place(
     place: i64,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_waits SET place = ?4 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        "UPDATE agents_waits SET place = ?4
+         WHERE thread = ?1 AND source = ?2 AND subject IN (?3, '')",
         params![thread, name, subject, place],
     )?;
     Ok(())
