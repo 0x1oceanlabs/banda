@@ -42,6 +42,7 @@ impl NetworkModule {
         let host_key = self.paired.host_key_text();
         let link = |door: String| format!("{door}/#{host_key}.{secret}");
         let relay_refuses = matches!(relay, Some((_, LetsIn::No)));
+        let relay_link = relay.as_ref().map(|(at, _)| link(at.clone()));
         let (links, relay_silent) = handed(relay, doors.unwrap_or_default());
         // The door it was made for went since.
         if links.is_empty() {
@@ -51,6 +52,7 @@ impl NetworkModule {
         Ok(Link {
             secret,
             links,
+            relay_link,
             relay_refuses,
             relay_silent,
         })
@@ -265,7 +267,9 @@ mod tests {
         assert_eq!(refused.message, no_way_in(false).message);
         let (set, relay) = watch::channel(Some("https://relay.example.net".to_owned()));
         paired.0.relay.set(relay).unwrap();
-        assert_eq!(link().await.unwrap().unwrap().secret, secret, "never told");
+        let first = link().await.unwrap().unwrap();
+        assert_eq!(first.secret, secret, "never told");
+        assert_eq!(first.relay_link.as_ref(), first.links.first(), "#5382");
 
         set.send_replace(Some("https://relay.banda.so".to_owned()));
         let guest = PersonId::new();

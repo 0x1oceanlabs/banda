@@ -205,6 +205,8 @@ and its links by that id with `network.invitation`, a `call`, while it
 waits to be used, from memory (#3115).
 Where machine.toml names a relay, the invitation's first link is at
 that relay (ADR 0177, decision 5), and `network.list` says the relay.
+Which link is the relay's the answer says itself (`relay_link`), as the
+relay may be set or changed since a window read it (#5382).
 Where that relay is known to lack the invitation's pass (there was no
 room for it, or the relay takes none), the door's link on the tailnet
 comes first, as the first is the one handed over (#5168), and the answer
