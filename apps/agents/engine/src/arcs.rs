@@ -13,7 +13,7 @@
 //! come to the same one without talking ([`elect`]).
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor};
-use crate::starters::Reader;
+use crate::starters::{Gone, Reader};
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Call, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId,
@@ -265,7 +265,7 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// more after it elected, an election that did not hear every machine
 /// reads again its hour long while one is main here, and [`read_on`]
 /// reads after that.
-pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
+pub async fn elect(project: ModuleProject, gone: &Gone, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
     };
@@ -276,7 +276,7 @@ pub async fn elect(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Retry("the network joins first".into());
     }
     let partly = !started || effect.attempts >= ELECT_EARLY;
-    match pass(&project, Pass::Elects { partly }).await {
+    match pass(&project, gone, Pass::Elects { partly }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -303,7 +303,7 @@ impl crate::Agents {
 /// elected apart so meet within `every` of their machines meeting
 /// (#3206), whichever was main longer; a turn-back not written is tried
 /// at the next.
-pub async fn read_on(project: WeakModuleProject, every: Duration) {
+pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
     // Whether a main Arc is here, as `starters::arcs` reads them: one
     // cheap read, where a pass reads each Arc's Agent.
     let holds = |sql: &Connection| -> Result<bool, Error> {
@@ -318,7 +318,7 @@ pub async fn read_on(project: WeakModuleProject, every: Duration) {
         };
         let read_on = async {
             if open.trusted() && open.read(holds).await? {
-                pass(&open, Pass::ReadsOn).await?;
+                pass(&open, &gone, Pass::ReadsOn).await?;
             }
             Ok::<_, Error>(())
         };
@@ -352,7 +352,8 @@ impl Pass {
 
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
-async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
+/// Those of a member who was removed stay as they are.
+async fn pass(project: &ModuleProject, gone: &Gone, how: Pass) -> Result<bool, Error> {
     let id = project.id();
     let here = project.read(move |sql| arcs_here(sql, id)).await?;
     let mut waits = false;
@@ -363,7 +364,13 @@ async fn pass(project: &ModuleProject, how: Pass) -> Result<bool, Error> {
         if matches!(how, Pass::ReadsOn) && mains.is_empty() {
             continue;
         }
-        let (listed, answered, reached) = starters::arcs_elsewhere(project, agent, person).await;
+        let left = gone.is(project, person).await;
+        if !matches!(left, Ok(false)) {
+            // Not sure yet: it reads again.
+            waits |= left.is_err();
+            continue;
+        }
+        let (listed, answered, reached) = starters::arcs_elsewhere(project, agent).await;
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let whole = answered && reached;
         let (elects, heals) = how.may(whole);

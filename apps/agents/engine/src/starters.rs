@@ -19,7 +19,7 @@ use crate::rules::{self, Event};
 use crate::{notices, store, writer};
 use banda_kernel::access::Role;
 use banda_kernel::{
-    AgentId, Call, Code, Error, ModuleProject, Participant, PersonId, ProjectId, Right, Tx,
+    AgentId, Call, Code, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Right, Tx,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
@@ -422,27 +422,14 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
     Ok(arcs)
 }
 
-/// The Arcs of `person`, whom `agent`'s Task acts for, in every other
-/// Project of this machine and, where they are its owner, in those of their
-/// other machines, whoever else wrote in the Task, as [`gathered`] says
-/// them. A machine there takes `agent` for the owner's, so what it answers
-/// for another Person is not theirs. The kernel says who the owner is, once
-/// all was read: it may learn an ID of theirs as the network comes up,
-/// before `project` does.
-pub async fn arcs_elsewhere(
-    project: &ModuleProject,
-    agent: AgentId,
-    person: PersonId,
-) -> (Vec<ArcOf>, bool, bool) {
+/// The Arcs of the Person `agent`'s Task acts for, in every other Project
+/// of this machine and of the other machines of its network, whoever else
+/// wrote in the Task, as [`gathered`] says them. The kernel names that
+/// Person to each machine, which answers for them alone (#5302).
+pub async fn arcs_elsewhere(project: &ModuleProject, agent: AgentId) -> (Vec<ArcOf>, bool, bool) {
     let author = Participant::Agent(agent);
     let read = project.read_everywhere("arcs", author, serde_json::json!({}));
-    let mut read = read.await;
-    if let Ok(there) = &mut read.elsewhere
-        && !owns(project, person)
-    {
-        there.clear();
-    }
-    gathered(read)
+    gathered(read.await)
 }
 
 /// Whether `person` is the owner, by any name of theirs.
@@ -455,6 +442,43 @@ fn owns(project: &ModuleProject, person: PersonId) -> bool {
 /// by an ID this machine has not learned.
 fn left(project: &ModuleProject, person: PersonId) -> bool {
     project.known(person).is_some_and(|(_, member)| !member)
+}
+
+/// Who of the Persons this machine had left it, once it is sure of it: as
+/// the engine starts, one who left may be the owner ([`settled`]). Who asks
+/// need not know what it waits for.
+#[derive(Clone)]
+pub struct Gone(Carries);
+
+impl Gone {
+    pub fn new(carries: &Carries) -> Self {
+        Self(carries.clone())
+    }
+
+    /// Whether `person` [`left`]. It fails where the engine does not say in
+    /// time, to be asked again.
+    pub async fn is(&self, project: &ModuleProject, person: PersonId) -> Result<bool, Error> {
+        if !left(project, person) {
+            return Ok(false);
+        }
+        self.0.carrier(GIVEN_WITHIN).await?;
+        Ok(left(project, person))
+    }
+
+    /// Goes on where `person` did not leave ([`Gone::is`]); else how the
+    /// effect that is for them ends: done, or again where that is not sure
+    /// yet.
+    pub async fn still_here(
+        &self,
+        project: &ModuleProject,
+        person: PersonId,
+    ) -> Result<(), Outcome> {
+        match self.is(project, person).await {
+            Ok(false) => Ok(()),
+            Ok(true) => Err(Outcome::Done),
+            Err(error) => Err(Outcome::Retry(error.to_string())),
+        }
+    }
 }
 
 /// What a Task says once it starts no turn, as the Person it is for left.

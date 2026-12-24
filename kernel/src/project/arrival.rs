@@ -5,7 +5,7 @@ use super::beside;
 use crate::methods::Kind;
 use crate::module::{Call, Module, Wall};
 use crate::store::Receipt;
-use crate::{CommandId, DeviceId, Participant, ProjectId, Refusal};
+use crate::{CommandId, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -16,6 +16,8 @@ use std::sync::Arc;
 pub(crate) struct Coming<'a> {
     pub(crate) from: ProjectId,
     pub(crate) machine: Option<DeviceId>,
+    /// Who began its Agent's Task, as that machine says.
+    pub(crate) began: Option<PersonId>,
     /// It comes from a call that stands as a member at most, and stands
     /// so there too.
     pub(crate) at_most_member: bool,
@@ -37,6 +39,7 @@ pub(crate) fn arrive(
     let Coming {
         from,
         machine,
+        began,
         at_most_member,
         module: named,
         method,
@@ -74,7 +77,7 @@ pub(crate) fn arrive(
     };
     let receipt = command.map(|command| scope.receipt(command, &name, author, params));
     let call = Call::new(author, scope, name, receipt.clone(), Some(wall), None, None)
-        .delivered(from, machine)
+        .delivered(from, machine, began)
         .reaching(projects);
     Ok(Arrival {
         reached,

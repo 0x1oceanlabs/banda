@@ -25,7 +25,15 @@ author?: AgentId,
  * ([`Members::judge`]), so it goes only to a machine that speaks
  * [`NAMES_PERSONS`](crate::devices::NAMES_PERSONS), and one that names
  * a root to one that speaks [`ROOTS`](crate::devices::ROOTS). None
- * for the owner's own, for news, and from an engine from before it:
- * the receiver reads that Agent as one whose Person it does not know.
+ * for the owner's own, for news but what asks, and from an engine from
+ * before it: the receiver reads that Agent as one whose Person it does
+ * not know.
  */
-persons?: Array<NamedPerson>, };
+persons?: Array<NamedPerson>, 
+/**
+ * Who began the Agent's Task, by the name the network knows them by, on
+ * the owner's own word and on news (#5302). It only says whose own the
+ * Agent reads ([`Call::own`](crate::Call::own)): it gives no right, and an engine
+ * from before it passes over it.
+ */
+began?: NamedPerson, };

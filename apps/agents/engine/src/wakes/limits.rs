@@ -15,6 +15,7 @@
 use super::{Known, Once, Wake, to_arcs};
 use crate::model::{Calls, ThreadId};
 use crate::sending::ArcSettings;
+use crate::starters::Gone;
 use crate::{starters, store, times};
 use banda_harnesses::Warned;
 use banda_harnesses::model::WindowKind;
@@ -176,6 +177,7 @@ pub(super) async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
+    gone: &Gone,
     rule: ArcSettings,
 ) -> Outcome {
     let Ok(near) = Near::deserialize(&effect.payload) else {
@@ -202,8 +204,7 @@ pub(super) async fn carry(
     };
     // An Arc on that account is told too: it is near its end as well.
     let whose = (near.agent, person);
-    to_arcs(&project, known, whose, (None, home), warning, rule).await;
-    Outcome::Done
+    to_arcs(&project, known, gone, whose, (None, home), warning, rule).await
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! Which Agents of a machine reach the owner's other machines, and how
 //! one of them stands on the machine it reaches.
 
-use super::Members;
+use super::{Carried, Members};
 use crate::{AgentId, Participant, PersonId, Refusal};
 
 impl Members {
@@ -44,13 +44,26 @@ impl Members {
             let acting = acting.get(&agent)?;
             (acting.started?, acting.wrote.clone())
         };
-        let owner = self.owner_as_named();
-        let known = |person: PersonId| Named {
-            person: if self.is_owner(person) { owner } else { person },
-            root: self.root_of(person),
-        };
         let wrote = wrote.into_iter().filter(|person| *person != began);
-        Some(std::iter::once(began).chain(wrote).map(known).collect())
+        let persons = std::iter::once(began).chain(wrote);
+        Some(persons.map(|person| self.as_named(person)).collect())
+    }
+
+    /// Who began `agent`'s Task, as [`Members::persons_of`] names them,
+    /// whoever else wrote in it; none where that is not known
+    /// ([`Members::stands_as`]).
+    pub(crate) fn began(&self, agent: AgentId) -> Option<Named> {
+        let began = self.stands_as(&Participant::Agent(agent))?;
+        Some(self.as_named(began))
+    }
+
+    /// `person` as another machine of the network knows them.
+    fn as_named(&self, person: PersonId) -> Named {
+        let owner = self.is_owner(person).then(|| self.owner_as_named());
+        Named {
+            person: owner.unwrap_or(person),
+            root: self.root_of(person),
+        }
     }
 
     /// The root of the network that brought `person` here, by the Person
@@ -73,21 +86,57 @@ impl Members {
     /// and it changes no Person's own (`Members::own_to`). The machine
     /// that named them is trusted for whom it left out, as its key speaks
     /// for the owner's own already. None named leaves it as it stands.
-    pub(crate) fn judge(&self, agent: AgentId, persons: &[Named]) -> Result<(), Refusal> {
+    pub(super) fn judge(&self, agent: AgentId, persons: &[Named]) -> Result<(), Refusal> {
         let Some((began, wrote)) = persons.split_first() else {
             return Ok(());
         };
-        let member =
-            |named: &Named| self.has(named.person) && self.root_of(named.person) == named.root;
-        if !persons.iter().all(member) {
-            return Err(Refusal::forbidden(format!(
-                "This Agent works for a Person who is no member of {}.",
-                self.called()
-            )));
-        }
+        self.has_each(persons)?;
         let wrote: Vec<PersonId> = wrote.iter().map(|named| named.person).collect();
         self.acts_for(agent, Some(began.person), &wrote, true);
         Ok(())
+    }
+
+    /// Refused where one of `persons` is no member here.
+    fn has_each(&self, persons: &[Named]) -> Result<(), Refusal> {
+        match persons.iter().all(|named| self.has_named(named)) {
+            true => Ok(()),
+            false => Err(self.no_member()),
+        }
+    }
+
+    /// The refusal of an Agent whose Task is for one who is no member here.
+    pub(crate) fn no_member(&self) -> Refusal {
+        Refusal::forbidden(format!(
+            "This Agent works for a Person who is no member of {}.",
+            self.called()
+        ))
+    }
+
+    /// Whether `named` is a member here, by the root that machine has.
+    fn has_named(&self, named: &Named) -> bool {
+        self.has(named.person) && self.root_of(named.person) == named.root
+    }
+
+    /// Takes `agent`, whose word another machine of the network brought as
+    /// `carried`: judged by the Persons it names ([`Members::judge`]). One
+    /// that says who began its Task keeps the role of one whose Person is
+    /// not known, and is refused for whom it names all the same.
+    pub(crate) fn takes(&self, agent: AgentId, carried: &Carried) -> Result<(), Refusal> {
+        match carried.began {
+            None => self.judge(agent, &carried.persons),
+            Some(_) => self.has_each(&carried.persons),
+        }
+    }
+
+    /// Who began the Task of the Agent whose word is `carried`, as its
+    /// machine says ([`Carried::began`]): a member here, or one who was;
+    /// none for one this machine never had, and for a member by another
+    /// root.
+    pub(crate) fn said_to_begin(&self, carried: &Carried) -> Option<PersonId> {
+        let began = carried.began.as_ref()?;
+        let person = self.named(began.person);
+        let (_, member) = self.stood(person)?;
+        (!member || self.has_named(began)).then_some(person)
     }
 }
 

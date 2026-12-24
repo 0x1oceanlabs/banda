@@ -460,9 +460,13 @@ The kernel holds only what every module needs, and it names no module.
   not known is refused in words, or told in `ReadEverywhere::elsewhere`
   that no other machine was asked. What a module sends of its own as
   news of what one there asked for goes whoever's Task it is
-  (`Arrives::NewsFromProjects`), a read of whom to wake too, naming
-  none, as before: so to a Banda that judges no Persons too
-  (`tests/deliver.rs`).
+  (`Arrives::NewsFromProjects`), naming none to judge: so to a Banda
+  that judges no Persons too. The owner's own word and news say who began
+  the Task (`Carried::began`, #5302): a machine of more members then reads
+  their own for the Agent (`Call::own`), whose rights stay as they
+  were, and an older Banda passes over it. The read of whom to wake names
+  a member who began the Task to judge too, so one that names no Persons
+  is not asked it (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
   (`Module::scope`). The kernel keeps one more store like a Project's for

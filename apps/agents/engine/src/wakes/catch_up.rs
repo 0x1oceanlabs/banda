@@ -12,6 +12,7 @@ use super::{
 };
 use crate::model::{ThreadId, gathered};
 use crate::sending::ArcSettings;
+use crate::starters::Gone;
 use crate::{starters, store, waits};
 use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
 use rusqlite::params;
@@ -96,11 +97,13 @@ fn quietly(tx: &mut Tx<'_>, task: ThreadId, only_read: bool) -> Result<(), Error
 /// Catches an Arc up: what stands at its Person's turn on each machine,
 /// in the Projects it hears, of which it was not told, in one turn. While
 /// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
-/// then goes on with what it has.
+/// then goes on with what it has. One of a member who was removed catches
+/// up on nothing.
 pub(super) async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
+    gone: &Gone,
     rule: ArcSettings,
     holds: bool,
 ) -> Outcome {
@@ -117,6 +120,15 @@ pub(super) async fn catch_up(
     if !project.trusted() {
         return Outcome::Done;
     }
+    let whose = project.read(move |sql| starters::acts_for(sql, arc));
+    let person = match whose.await {
+        Ok(Some(person)) => person,
+        Ok(None) => return Outcome::Done,
+        Err(error) => return Outcome::Retry(error.to_string()),
+    };
+    if let Err(ends) = gone.still_here(&project, person).await {
+        return ends;
+    }
     let author = Participant::Agent(agent);
     if only_read {
         let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
@@ -129,17 +141,14 @@ pub(super) async fn catch_up(
     // The Arc as `agents.arcs` says it, while it is one, not archived, and
     // since when.
     let here = project.id();
-    let whose = project.read(move |sql| {
-        let Some(person) = starters::acts_for(sql, arc)? else {
-            return Ok(None);
-        };
+    let one = project.read(move |sql| {
         let this = arcs_in(sql, here, person, false)?
             .into_iter()
             .find(|one| one.task == arc);
         let made = store::arc_since(sql, arc)?;
-        Ok(this.map(|this| (person, this, made)))
+        Ok(this.map(|this| (this, made)))
     });
-    let Ok(Some((person, this, made))) = whose.await else {
+    let Ok(Some((this, made))) = one.await else {
         return Outcome::Done;
     };
     let mine = project
