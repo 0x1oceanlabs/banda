@@ -6,7 +6,7 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   addWork,
@@ -447,8 +447,7 @@ test("the side chat reads the selected card, and can draft again after a rewind"
   await open("Which layout stays?")
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
-  await box.fill("what did you read")
-  await box.press("Enter")
+  await sendFirst(side, "what did you read")
   const log = side.getByRole("log")
   await expect(log.getByText(/Which layout stays/)).toBeVisible()
   await expect(side.getByText(/When do we ship/)).toHaveCount(0)
@@ -736,8 +735,7 @@ test("Side chat explains a live permission and leaves the decision on its card",
     side.getByRole("button", { name: /^(Allow|Reject)$/ })
   ).toHaveCount(0)
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })
-  await box.fill("what do you remember")
-  await box.press("Enter")
+  await sendFirst(side, "what do you remember")
   await expect(side.getByText("I remember: apples.")).toBeVisible()
   await expect(side.getByRole("button", { name: /Put in my/ })).toHaveCount(0)
   const reject = question.getByRole("button", { name: /Reject/ })
@@ -751,6 +749,18 @@ test("Side chat explains a live permission and leaves the decision on its card",
   await expect(question).toHaveCount(0)
   await expect(topic).toHaveCount(0)
 })
+
+/** Sends the first words in a side chat just opened from a Question: it
+ * holds Send until it has loaded, and an Enter before that sends nothing
+ * (#5402). */
+async function sendFirst(side: Locator, words: string) {
+  const box = side.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill(words)
+  await expect(
+    side.getByRole("button", { name: "Send", exact: true })
+  ).toBeEnabled()
+  await box.press("Enter")
+}
 
 /** Open the live Harness form in the first turn and discuss its Question. */
 async function discussColour(window: Window, words = "choose") {
@@ -768,8 +778,7 @@ async function discussColour(window: Window, words = "choose") {
 test("a first-turn Harness form takes the side chat's words and still waits for the Person", async () => {
   window = await startWindow()
   const { card, question, side, box } = await discussColour(window)
-  await box.fill("what did you read")
-  await box.press("Enter")
+  await sendFirst(side, "what did you read")
   await expect(side.getByText(/Which colour.*Like the sea/)).toBeVisible()
   await side.getByRole("button", { name: "Put in my answer" }).click()
   const field = question.getByLabel("In your own words")
@@ -791,8 +800,7 @@ test("rewinding a pending draft allows another, and a draft for a Question answe
   window = await startWindow()
   const { replies, hold, release, answered } = await delayReplies(window)
   const { question, side, box } = await discussColour(window)
-  await box.fill("remember blue")
-  await box.press("Enter")
+  await sendFirst(side, "remember blue")
   const draft = side.getByRole("button", { name: "Put in my answer" })
   await expect(draft).toBeEnabled()
   const task = threadNamed(window, "choose")!
@@ -838,12 +846,8 @@ test("rewinding a pending draft allows another, and a draft for a Question answe
 
 test("a draft stays with the page that asked for it, even when the Person moves on immediately", async () => {
   window = await startWindow()
-  const { question, side, box } = await discussColour(
-    window,
-    "choose with drinks"
-  )
-  await box.fill("hello")
-  await box.press("Enter")
+  const { question, side } = await discussColour(window, "choose with drinks")
+  await sendFirst(side, "hello")
   const draft = side.getByRole("button", { name: "Put in my answer" })
   await expect(draft).toBeEnabled()
   const drinks = question.getByRole("button", { name: /Drinks/ })
