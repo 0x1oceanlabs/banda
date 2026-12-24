@@ -300,9 +300,10 @@ export function shownFrom(state: Workspaces): Workspaces {
  * What the Group in focus closed last, while one call brings it back
  * (`workspaces.reopen`; #2742, row 56): none while it kept nothing, and
  * none while a Pane that is the same one by its kind (`identity`, the
- * registry's) stands on any workspace. The engine knows a Pane by all
- * its args, and would open a second beside the one the window takes for
- * it.
+ * registry's) stands in this Group or in none, as the engine's `in_sight`
+ * has it: another Task's card may show the same. The engine knows a Pane
+ * by all its args, and would open a second beside the one the window
+ * takes for it.
  */
 export function closedIn(
   workspaces: Workspaces,
@@ -312,9 +313,13 @@ export function closedIn(
   const kept = workspace.closed?.find((one) => one.group === column?.group)
   if (!kept) return undefined
   const was = { project: kept.project, pane: paneOf(kept) }
-  const stands = entries(workspaces).some((entry) =>
-    samePane(entry, was, identity)
-  )
+  const stands = workspaces.list
+    .flatMap(({ columns }) => columns)
+    .some(
+      ({ group, entries }) =>
+        (group === undefined || group === kept.group) &&
+        entries.some((entry) => samePane(entry, was, identity))
+    )
   return stands ? undefined : kept
 }
 

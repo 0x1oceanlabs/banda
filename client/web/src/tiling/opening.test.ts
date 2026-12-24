@@ -93,6 +93,16 @@ test("nothing comes back while a Pane that is the same one by its kind stands, w
   )
   expect(closedIn(again)).toBeUndefined()
   expect(reopening(again)).toBeUndefined()
+  // One in another Task's card is not in this one's sight (#5465).
+  const anothers = workspaces(
+    [
+      column("a", [thread("t")], "g"),
+      column("b", [thread("u")], "h"),
+      column("c", [entry("d", "git.diff", { file: "a.ts" })], "h"),
+    ],
+    closed
+  )
+  expect(closedIn(anothers)?.kind).toBe("git.diff")
 })
 
 test("in the new window's card, + opens a Diff shown in another Task's Group again in this one; one in its own Group gets the focus (#3245)", () => {

@@ -44,6 +44,11 @@ fn columns(list: &Arrangement) -> impl Iterator<Item = &model::Column> {
     list.iter().flat_map(|workspace| &workspace.columns)
 }
 
+/// The column of `list` that holds the Pane `which` says.
+fn holding(list: &Arrangement, which: impl Fn(&model::Pane) -> bool) -> Option<&model::Column> {
+    columns(list).find(|column| column.panes.iter().any(&which))
+}
+
 impl Workspaces {
     pub(super) async fn cards(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
         let (page, stream) = mpsc::channel(1);
@@ -75,35 +80,59 @@ impl ForAgent {
         }
     }
 
-    /// The Pane of `list` that shows it already, if one does. A file's
-    /// where its Task has a Group is that Group's (`file_beside`), else one
-    /// with its very args in no Group, or that this Agent opened itself,
-    /// as beside a Pane of another's: any other in another Task's Group
-    /// the Person would not see, as the window holds for a click in a card
-    /// (`openingHere`).
-    pub(super) fn shown(&self, list: &Arrangement) -> Option<PaneId> {
-        let Some((file, group)) = self.file.and_then(|file| Some((file, self.own(list)?))) else {
-            return model::showing_asked(list, &self.facts.leads, &self.shows)
-                .map(|shown| shown.id);
+    /// The Pane of `list` that shows it already, if one does: the caller's
+    /// (`known`), else one in the Group it asks to open in (`near`). Any
+    /// other is another Task's, which its Person would not see from this
+    /// one, as the window holds for a click in a card (`openingHere`): it
+    /// is told only where the caller's Task does not stand, with no card
+    /// to put a second in.
+    pub(super) fn shown<'a>(&self, list: &'a Arrangement) -> Option<&'a model::Pane> {
+        let near = || {
+            let near = holding(list, |pane| Some(pane.id) == self.near)?.group?;
+            self.same(list, |group, _| group == Some(near))
         };
-        let same = || {
-            columns(list)
-                .flat_map(|column| column.panes.iter().map(move |pane| (column.group, pane)))
-                .find(|(group, pane)| {
-                    pane.shows == self.shows && (group.is_none() || pane.by == Some(self.by))
-                })
-                .map(|(_, pane)| pane)
+        let away = || {
+            let anywhere = model::showing(list, &self.shows);
+            anywhere.filter(|_| self.group(list).is_none())
         };
-        (self.file_beside(list, file, group).or_else(same)).map(|shown| shown.id)
+        self.known(list).or_else(near).or_else(away)
+    }
+
+    /// The one that is the caller's too, whose ID it keeps in each
+    /// arrangement it is new in: in the Group of its Task, a file's by its
+    /// path (`file_beside`); else one this Agent opened; else one in no
+    /// Group. A Task's own Pane is the one there is: it leads a Group and
+    /// is never shown twice.
+    pub(super) fn known<'a>(&self, list: &'a Arrangement) -> Option<&'a model::Pane> {
+        if self.grouped {
+            return model::showing_asked(list, &self.facts.leads, &self.shows);
+        }
+        let beside = self.own(list).and_then(|own| match self.file {
+            Some(file) => self.file_beside(list, file, own),
+            None => self.same(list, |group, _| group == Some(own)),
+        });
+        beside
+            .or_else(|| self.same(list, |_, pane| pane.by == Some(self.by)))
+            .or_else(|| self.same(list, |group, _| group.is_none()))
+    }
+
+    /// The first Pane of `list` that shows the same, in the Group and as
+    /// `which` says.
+    fn same<'a>(
+        &self,
+        list: &'a Arrangement,
+        which: impl Fn(Option<GroupId>, &model::Pane) -> bool,
+    ) -> Option<&'a model::Pane> {
+        columns(list)
+            .flat_map(|column| column.panes.iter().map(move |pane| (column.group, pane)))
+            .find(|(group, pane)| pane.shows == self.shows && which(*group, pane))
+            .map(|(_, pane)| pane)
     }
 
     /// The Group of the caller's Task, where it stands in one.
     fn own(&self, list: &Arrangement) -> Option<GroupId> {
         let task = self.group(list)?;
-        let leads = |pane: &model::Pane| task == Place::Group { pane: pane.id };
-        columns(list)
-            .find(|column| column.panes.iter().any(leads))?
-            .group
+        holding(list, |pane| task == Place::Group { pane: pane.id })?.group
     }
 
     /// The Pane of a file in `group`: the one with that path and all else
@@ -154,10 +183,11 @@ impl ForAgent {
             by,
             file: _,
             given: _,
+            near: _,
         } = self;
         let (grouped, scratch, thread) = (*grouped, *scratch, *thread);
         if let Some(shown) = self.shown(list) {
-            return Ok((shown, false));
+            return Ok((shown.id, false));
         }
         // A kind that opens as a Group of its own does so here too, unless
         // it goes into another Pane's column, which stays as it is.

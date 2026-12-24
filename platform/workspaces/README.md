@@ -151,9 +151,14 @@ Group, and for the Project a Task left as its Group follows it.
   Copy's, joined and not held there, as no Project holds a file's path;
   of no Project it stays as given, as that folder moves once the Task is
   made a Project.
-  An Agent's ask for a file is told the Pane that shows it already in
-  its Task's Group, whoever opened it, and changes nothing there; one at
-  another line than it asks for is not it. A kind that
+  An Agent's ask is told the Pane that shows it already in its Task's
+  Group, whoever opened it, and changes nothing there; a file's at
+  another line than it asks for is not it. Out of that Group it is told
+  the one it opened itself, one in the Group it asks to open in, and
+  one in no Group: another Task's, which its Person would not see, is
+  not it. Where its Task does not stand, any that shows the
+  same is it. What it is told is the Pane of an arrangement that shows
+  its Task, this machine's own window's first. A kind that
   shows a folder (`AgentPane.folder`: Files' `dir`), opened or changed
   with none named, shows its Project's own (`""`), whoever called: the
   page is never handed a Pane it cannot draw (#3203).
