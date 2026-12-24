@@ -30,7 +30,7 @@ mod views;
 mod waits;
 pub use elsewhere::{
     answers_nobody, asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds,
-    keep_answer, keep_asker, keep_watcher, set_inbound, take_watchers,
+    keep_answer, keep_asker, keep_watcher, set_inbound, take_watcher, take_watchers, watcher_told,
 };
 pub use images::{
     attach_image, carry_images, drop_unsent_images, image_ids, image_kind, tool_images,
@@ -50,15 +50,16 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use turns::{
-    any_ongoing, every_thread, forget_turns, goes_on, last_failed, on_its_way, ongoing_threads,
-    person_message, queued, queued_word, ran_since, told_since,
+    any_ongoing, ended_since, every_thread, forget_turns, goes_on, last_failed, on_its_way,
+    ongoing_threads, person_message, queued, queued_word, ran_since, told_since, turn_cleared,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 use views::marks_at;
 pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{
-    Wait, begin_watch, begin_watch_series, forget_watches, keep_wait, keep_words, remote_wait,
-    renew_waits, take_earlier_watch, wait_ends, waiting, waits, waits_up, watch_agreed,
+    Unconfirmed, Wait, begin_watch, begin_watch_series, forget_unconfirmed, forget_watches,
+    keep_wait, keep_words, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch,
+    unconfirmed, wait_ends, waiting, waits, waits_up, watch_agreed,
 };
 
 /// How many Tasks that left a Project it remembers, the newest: a window
@@ -2137,9 +2138,11 @@ mod tests {
             params![thread, watcher.project, watcher.thread],
         )
         .unwrap();
-        sql.execute_batch(from[0]).unwrap();
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
 
-        let take = || take_watchers(&sql, thread).unwrap();
+        let take = || take_watchers(&sql, thread, None).unwrap();
         assert_eq!(take(), [(watcher, None)]);
         assert!(take().is_empty());
         let series = crate::elsewhere::WatchSeriesId::new();
@@ -2174,6 +2177,53 @@ mod tests {
         register(first);
         register(second);
         assert!(take().is_empty());
+
+        // Told of a turn, it is told of it no more, but as restored again.
+        let turn = TurnId::new();
+        let told = || watcher_told(&sql, thread, watcher).unwrap();
+        take_watcher(&sql, thread, watcher, turn).unwrap();
+        let next = crate::elsewhere::RemoteWatch {
+            number: 2,
+            ..second
+        };
+        let set = |watch| keep_watcher(&sql, thread, watcher, Some(watch)).unwrap();
+        assert_eq!((set(next), told()), (true, Some(turn)));
+        assert!(!set(next), "it stood already");
+        assert_eq!((set(restored()), told()), (true, None));
+    }
+
+    /// A message queued before the Agent's own turn can end after it: the
+    /// turns that ended since are by their ends, not their places (#4952).
+    #[test]
+    fn the_turns_that_ended_since_one_was_told_go_by_their_ends() {
+        let sql = Connection::open_in_memory().unwrap();
+        for migration in MIGRATIONS {
+            sql.execute_batch(migration).unwrap();
+        }
+        let thread = a_whole_thread(&sql);
+        sql.execute("DELETE FROM agents_turns", []).unwrap();
+        let agent = agent_of(&sql, thread).unwrap().unwrap();
+        let ended = |at: i64| {
+            let turn = Turn {
+                state: TurnState::Done,
+                ..Turn::queued(thread, agent, ItemId::new(), Opener::Person)
+            };
+            let by = Participant::Agent(agent);
+            insert_turn(&sql, &turn, by, 0, &Settings::default()).unwrap();
+            let set = "UPDATE agents_turns SET started_at = 1, ended_at = ?2 WHERE id = ?1";
+            sql.execute(set, params![turn.id, at]).unwrap();
+            turn.id
+        };
+        let (queued, own, after) = (ended(30), ended(20), ended(30));
+        let since = |at, told| -> Vec<TurnId> {
+            let turns = ended_since(&sql, thread, at, told).unwrap();
+            turns.into_iter().map(|(turn, ..)| turn).collect()
+        };
+        assert_eq!(since(10, None), [own, queued, after]);
+        assert_eq!(since(10, Some(own)), [queued, after]);
+        assert_eq!(since(10, Some(queued)), [after]);
+        assert!(since(10, Some(after)).is_empty());
+        assert!(since(31, None).is_empty());
     }
 
     /// A turn kept before a turn kept the news that opened it has none,

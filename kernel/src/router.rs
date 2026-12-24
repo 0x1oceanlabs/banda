@@ -498,7 +498,8 @@ impl Kernel {
         params: &Value,
         command: Option<CommandId>,
     ) -> Result<(crate::project::Arrival, &'m str), Refusal> {
-        let reached = crate::kernel::reach(&self.projects, to, false).await?;
+        let peers = self.machine.as_ref().and_then(|own| own.peers.as_deref());
+        let reached = crate::kernel::reach_carried(&self.projects, peers, to).await?;
         let (module, rest, _) = self.method(method)?;
         // A machine's own word to a module of the machine runs in this
         // machine's scope, once the Project it names is here (ADR 0182).

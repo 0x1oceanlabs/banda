@@ -2779,6 +2779,7 @@ impl Module for Agents {
             elsewhere::ANSWER => elsewhere::carry(project, &effect, self.machine_named()).await,
             elsewhere::ANSWER_ON => elsewhere::carry_on(project, &effect).await,
             elsewhere::ENDED => elsewhere::carry_end(project, &effect).await,
+            waits::WATCH => waits::finish(project, &effect).await,
             points::WATCH => points::carry_pointing(project, &effect, "pointer_watch").await,
             points::MOVED => points::carry_pointing(project, &effect, "pointed_moved").await,
             sent::SAID => sent::carry_said(project, &effect).await,
@@ -2812,6 +2813,7 @@ impl Module for Agents {
                 queue::drained(tx, draining)?; // A drain an ended engine left goes first.
                 store::fill_harnesses(tx.sql(), &agents)?;
                 between::cut_short(tx)?;
+                waits::unfinished(tx)?;
                 lanes::lost(tx)?;
                 crews::lost(tx)
             })

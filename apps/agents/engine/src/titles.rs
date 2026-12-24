@@ -15,7 +15,7 @@
 use crate::images::blocking;
 use crate::model::{Fact, Settings, ThreadId, TurnId};
 use crate::rules::{message, title};
-use crate::{clearing, emit, store};
+use crate::{emit, store};
 use banda_kernel::{Error, Participant, Refusal, Tx};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -36,12 +36,12 @@ pub struct AutoTitle {
 /// wait for it.
 pub fn after_first(tx: &mut Tx<'_>, thread: ThreadId, ended: TurnId) -> Result<(), Error> {
     let settled = store::title_settled(tx.sql(), thread)?;
-    if settled || clearing::cleared(tx.sql(), thread, ended)? {
+    if settled || store::turn_cleared(tx.sql(), thread, ended)? {
         return Ok(());
     }
     for turn in store::turns(tx.sql(), thread)? {
         let another = turn.id != ended && turn.state.done();
-        if another && !clearing::cleared(tx.sql(), thread, turn.id)? {
+        if another && !store::turn_cleared(tx.sql(), thread, turn.id)? {
             return Ok(());
         }
     }

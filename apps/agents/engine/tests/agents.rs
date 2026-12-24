@@ -13904,6 +13904,405 @@ fn a_remote_wait_survives_a_restart_with_or_without_a_number() {
     }
 }
 
+/// How an engine that stopped while it registered a wait left it, before
+/// the other Project had the request or after.
+#[derive(Clone, Copy, PartialEq)]
+enum CutShort {
+    Before,
+    After,
+}
+
+/// `a` of `work` waits on `b` of `home`, its registration cut short.
+async fn wait_cut_short(
+    root: &Path,
+    (work, a): (&World, Value),
+    (home, b): (&World, &Value),
+    at: CutShort,
+) {
+    let wait = json!({"task": b, "project": home.project, "to": "finish the job"});
+    let agent = agent_of(&work.thread(&a).await);
+    work.call(agent, "agents.wait", wait).await.unwrap();
+    let unsaid = "UPDATE agents_remote_waits SET numbered = NULL
+                  WHERE number = (SELECT MAX(number) FROM agents_remote_waits)";
+    assert_eq!(
+        store_in(root, work.project).0.execute(unsaid, []).unwrap(),
+        1
+    );
+    if at == CutShort::Before {
+        for gone in ["agents_watchers", "agents_watch_series"] {
+            let gone = format!("DELETE FROM {gone} WHERE thread IS NOT NULL");
+            assert_eq!(
+                store_in(root, home.project).0.execute(&gone, []).unwrap(),
+                1
+            );
+        }
+    }
+}
+
+impl World {
+    /// A new Task whose turn ended well before what asks for the next one:
+    /// one that ended just before a late request is told as its news. No
+    /// view of it is read before the store is changed: no fact says that
+    /// change, so a checkpoint across it would not hold.
+    async fn finished_long_ago(&self, root: &Path, text: &str) -> Value {
+        let sent = self.send(None, text).await;
+        let sql = store_in(root, self.project).0;
+        let aged = "UPDATE agents_turns SET ended_at = ended_at - 60000
+                    WHERE ended_at IS NOT NULL";
+        let ended = tokio::time::timeout(Duration::from_secs(60), async {
+            while sql.execute(aged, []).unwrap() == 0 {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        });
+        ended.await.expect("the turn ended");
+        sent["task"].clone()
+    }
+}
+
+/// Waits until the other Project confirmed `project`'s latest request.
+async fn confirmed(root: &Path, project: ProjectId) {
+    let sql = store_in(root, project).0;
+    let numbered = "SELECT COALESCE(numbered, 0) FROM agents_remote_waits
+                    ORDER BY number DESC LIMIT 1";
+    for _ in 0..2000 {
+        if sql.query_row(numbered, [], |row| row.get(0)).unwrap() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the watch was never confirmed");
+}
+
+#[test]
+fn a_remote_wait_cut_short_by_a_restart_is_finished_and_told_once() {
+    for at in [CutShort::Before, CutShort::After] {
+        let root = tempfile::tempdir().unwrap();
+        across_a_restart(
+            root.path(),
+            || Agents::new(harnesses()),
+            async |work| {
+                let (home, _) = work.beside("Home").await;
+                let (a, _) = work.finish(None, "watcher").await;
+                let (b, _) = home.finish(None, "watched").await;
+                wait_cut_short(root.path(), (work, a.clone()), (&home, &b), at).await;
+                (a, b, home.project)
+            },
+            async |work, (a, b, home)| {
+                confirmed(root.path(), work.project).await;
+                // The turn that ended before it was asked is no news.
+                assert_eq!(work.thread(&a).await.turns.len(), 1);
+                assert_eq!(work.listed(&a).await.waits.len(), 1);
+                let home = work.of(home);
+                home.finish(Some(&b), "after a restart").await;
+                let told = work.until(&a, settled(2)).await;
+                let news = agent_reads(&told);
+                assert_eq!(news.len(), 1, "{news:?}");
+                assert!(
+                    news[0].contains("after a restart")
+                        && news[0].contains("You meant to: finish the job"),
+                    "{news:?}"
+                );
+                assert!(work.listed(&a).await.waits.is_empty());
+                home.finish(Some(&b), "and once more").await;
+                assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+            },
+        );
+    }
+}
+
+#[test]
+fn a_remote_wait_cut_short_hears_of_a_turn_that_ended_before_it_was_finished() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |work| {
+            let (home, _) = work.beside("Home").await;
+            let (a, _) = work.finish(None, "watcher").await;
+            let (b, _) = home.finish(None, "watched").await;
+            wait_cut_short(
+                root.path(),
+                (work, a.clone()),
+                (&home, &b),
+                CutShort::Before,
+            )
+            .await;
+            home.finish(Some(&b), "missed").await;
+            // Nothing but a clear ended after it.
+            home.finish(Some(&b), "/clear").await;
+            assert_eq!(work.thread(&a).await.turns.len(), 1);
+            (a, b, home.project)
+        },
+        async |work, (a, b, home)| {
+            let told = work.until(&a, settled(2)).await;
+            let news = agent_reads(&told);
+            assert_eq!(news.len(), 1, "{news:?}");
+            assert!(
+                news[0].contains("missed") && news[0].contains("You meant to: finish the job"),
+                "{news:?}"
+            );
+            assert!(work.listed(&a).await.waits.is_empty());
+            // The watch ended with it.
+            work.of(home).finish(Some(&b), "and once more").await;
+            assert_eq!(work.until(&a, settled(2)).await.turns.len(), 2);
+        },
+    );
+}
+
+#[test]
+fn a_remote_wait_cut_short_that_is_refused_ends_and_says_so() {
+    for archived in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        across_a_restart(
+            root.path(),
+            || Agents::new(harnesses()),
+            async |work| {
+                let (home, _) = work.beside("Home").await;
+                let (a, _) = work.finish(None, "watcher").await;
+                let (b, _) = home.finish(None, "watched").await;
+                let (waits, on) = ((work, a.clone()), (&home, &b));
+                wait_cut_short(root.path(), waits, on, CutShort::Before).await;
+                if archived {
+                    work.archive(work.person(), &a, true).await.unwrap();
+                }
+                home.archive(home.person(), &b, true).await.unwrap();
+                home.delete(home.person(), &b).await.unwrap();
+                (a, b)
+            },
+            async |work, (a, b)| {
+                if archived {
+                    // Its Person put it away: it only waits no longer.
+                    work.until_waits(&a, 0).await;
+                    assert_eq!(work.thread(&a).await.turns.len(), 1);
+                    return;
+                }
+                let told = work.until(&a, settled(2)).await;
+                let news = agent_reads(&told);
+                assert_eq!(news.len(), 1, "{news:?}");
+                assert!(
+                    news[0].contains("could not be set again: There is no such Task.")
+                        && news[0].contains("You meant to: finish the job"),
+                    "{news:?}"
+                );
+                let says = "Stopped waiting on a Task of another Project.".to_owned();
+                assert_eq!(person_lines(&told), [(says, Some(b))]);
+                assert!(work.listed(&a).await.waits.is_empty());
+                assert_eq!(work.events_of(&a, "wait.ended").await.len(), 1);
+            },
+        );
+    }
+}
+
+/// The Agent asks again for a wait it has, and only its second request is
+/// cut short: the turn that ends then is the first one's news.
+#[test]
+fn a_remote_wait_finished_late_is_not_told_what_its_earlier_watch_was() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |work| {
+            let (home, _) = work.beside("Home").await;
+            let (a, _) = work.finish(None, "watcher").await;
+            let (b, _) = home.finish(None, "watched").await;
+            let on = json!({"task": b, "project": home.project});
+            let agent = agent_of(&work.thread(&a).await);
+            work.call(agent, "agents.wait", on).await.unwrap();
+            wait_cut_short(root.path(), (work, a.clone()), (&home, &b), CutShort::After).await;
+            let first = "UPDATE agents_watchers SET watch = watch - 1";
+            assert_eq!(
+                store_in(root.path(), home.project)
+                    .0
+                    .execute(first, [])
+                    .unwrap(),
+                1
+            );
+            home.finish(Some(&b), "one").await;
+            let news = agent_reads(&work.until(&a, settled(2)).await);
+            assert!(news[0].contains("Your current watch stays on"), "{news:?}");
+            (a, b, home.project)
+        },
+        async |work, (a, b, home)| {
+            confirmed(root.path(), work.project).await;
+            assert_eq!(work.listed(&a).await.waits.len(), 1);
+            work.of(home).finish(Some(&b), "two").await;
+            let news = agent_reads(&work.until(&a, settled(3)).await);
+            assert_eq!(news.len(), 2, "{news:?}");
+            assert!(
+                news[1].contains("two") && news[1].contains("You meant to: finish the job"),
+                "{news:?}"
+            );
+            assert!(work.listed(&a).await.waits.is_empty());
+        },
+    );
+}
+
+/// The Agent asks the other Task and waits on it, cut short. A turn that
+/// answered it before is not what it waits for; one that answers it after
+/// ends the wait, and what it meant to do is said.
+#[test]
+fn a_remote_wait_finished_late_ends_with_the_answer_that_came_after_it() {
+    for after in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        across_a_restart(
+            root.path(),
+            || Agents::new(harnesses()),
+            async |work| {
+                let (home, _) = work.beside("Home").await;
+                let (a, _) = work.finish(None, "watcher").await;
+                let (b, _) = home.finish(None, "watched").await;
+                let agent = agent_of(&work.thread(&a).await);
+                let ask = json!({"thread": b, "project": home.project, "text": "count"});
+                work.call(agent, "agents.send", ask).await.unwrap();
+                work.until(&a, settled(2)).await;
+                let (waits, on) = ((work, a.clone()), (&home, &b));
+                wait_cut_short(root.path(), waits, on, CutShort::Before).await;
+                if after {
+                    let later = "UPDATE agents_turns SET ended_at = ended_at + 60000
+                                 WHERE rowid = (SELECT MAX(rowid) FROM agents_turns)";
+                    let (sql, _) = store_in(root.path(), home.project);
+                    sql.execute(later, []).unwrap();
+                }
+                (a, b, home.project)
+            },
+            async |work, (a, b, home)| {
+                if after {
+                    work.until_waits(&a, 0).await;
+                } else {
+                    confirmed(root.path(), work.project).await;
+                    assert_eq!(work.listed(&a).await.waits.len(), 1);
+                    work.of(home).finish(Some(&b), "a result").await;
+                }
+                let news = agent_reads(&work.until(&a, settled(3)).await);
+                let news = news.last().unwrap();
+                assert_eq!(news.contains("a result"), !after, "{news:?}");
+                assert!(news.contains("You meant to: finish the job"), "{news:?}");
+                assert!(work.listed(&a).await.waits.is_empty());
+            },
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_remote_wait_whose_caller_went_away_is_finished_all_the_same() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, _, to_arc) = both_ways(arc.path(), mac.path()).await;
+    let (a, view) = on_mac.finish(None, "watcher").await;
+    let b = on_arc.finished_long_ago(arc.path(), "watched").await;
+    let wait = json!({"task": b, "project": on_arc.project, "to": "finish the job"});
+    let held = to_arc.hold_watch();
+    let asks = on_mac.call(agent_of(&view), "agents.wait", wait);
+    let HeldWatch { params, .. } = tokio::select! {
+        held = held => held,
+        answer = asks => panic!("it was held: {answer:?}"),
+    };
+    assert!(params.get("asked_ago").is_none(), "{params}");
+    // The call is dropped with its caller, and its request never arrived.
+    // The next one arrives, and its answer is lost: it is asked once more,
+    // later than before, and is the same request there.
+    to_arc.cut.store(true, SeqCst);
+    confirmed(mac.path(), on_mac.project).await;
+    on_arc.finish(Some(&b), "a result").await;
+    let told = on_mac.until(&a, settled(2)).await;
+    let news = agent_reads(&told);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert!(news[0].contains("a result"), "{news:?}");
+    assert!(on_mac.listed(&a).await.waits.is_empty());
+}
+
+#[tokio::test]
+async fn a_remote_wait_cut_short_stays_with_the_project_that_asked_not_its_copy() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (a, _) = work.finish(None, "watcher").await;
+    let (b, _) = home.finish(None, "watched").await;
+    wait_cut_short(root.path(), (&work, a), (&home, &b), CutShort::Before).await;
+    let copy = work.restored_beside(root.path()).await;
+    let unconfirmed = |project| -> i64 {
+        let count = "SELECT COUNT(*) FROM agents_remote_waits WHERE numbered IS NULL";
+        let sql = store_in(root.path(), project).0;
+        sql.query_row(count, [], |row| row.get(0)).unwrap()
+    };
+    assert_eq!(
+        (unconfirmed(copy.project), unconfirmed(work.project)),
+        (0, 1)
+    );
+}
+
+/// A Project restored under its own ID asks anew what its file held with
+/// no answer, under its new series: one of the old series, come late, would
+/// have each request of the new one passed over (ADR 0212).
+#[tokio::test]
+async fn a_remote_wait_cut_short_is_asked_anew_by_its_project_restored() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (there, here, _) = two_machines(arc.path(), mac.path()).await;
+    let (reader, _) = here.finish(None, "watcher").await;
+    let task = there.finished_long_ago(arc.path(), "watched").await;
+    let (waits, on) = ((&here, reader.clone()), (&there, &task));
+    wait_cut_short(mac.path(), waits, on, CutShort::After).await;
+    let file = here.backup(mac.path()).await;
+    let remove = json!({"project": here.project});
+    here.call_in(None, here.person(), "projects.remove", remove)
+        .await
+        .unwrap();
+    here.restore(file, mac.path().join("Restored"), false).await;
+    here.resumes(&reader).await;
+    confirmed(mac.path(), here.project).await;
+    let new = "SELECT r.series = s.id FROM agents_remote_waits r, agents_watch_series s
+               WHERE s.seen = 0 ORDER BY r.number DESC LIMIT 1";
+    let new: bool = store_in(mac.path(), here.project)
+        .0
+        .query_row(new, [], |row| row.get(0))
+        .unwrap();
+    assert!(new, "the request kept the series of the backup");
+    there.finish(Some(&task), "after restore").await;
+    let news = agent_reads(&here.until(&reader, settled(2)).await);
+    assert_eq!(news.len(), 1, "{news:?}");
+    assert!(
+        news[0].contains("after restore") && news[0].contains("You meant to: finish the job"),
+        "{news:?}"
+    );
+    assert!(here.listed(&reader).await.waits.is_empty());
+}
+
+/// An Arc that follows a Question's answer hears of its turn by that
+/// alone, so a watch of its own that comes late tells it no more (#4673).
+#[tokio::test]
+async fn a_remote_wait_finished_late_is_not_told_the_answer_its_arc_follows() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (here, there, to_there, _) = two_machines_with(arc.path(), mac.path(), named).await;
+    let (task, _) = there.finish(None, "hi there").await;
+    let question = there.asks(&task, "Ship it?").await;
+    let reader = here.arc_at_work().await;
+    here.points_at(&there, &reader, &task, question).await;
+    there.keeps_pointers(mac.path(), 1).await;
+    let agent = agent_of(&here.thread(&reader).await);
+    let wait = json!({ "task": task, "project": there.project, "to": "new goal" });
+    let held = to_there.hold_watch();
+    let mut asks = Box::pin(here.call(agent, "agents.wait", wait));
+    let held = tokio::select! {
+        held = held => held,
+        answer = &mut asks => panic!("it was held: {answer:?}"),
+    };
+    let turns = there.thread(&task).await.turns.len();
+    there.answers(question).await;
+    there.until(&task, settled(turns + 1)).await;
+    drop((asks, held));
+    confirmed(arc.path(), here.project).await;
+    let news = here.followed(&reader, 1).await;
+    assert!(news[0].contains("Your current watch stays on"), "{news:?}");
+    assert_eq!(here.listed(&reader).await.waits.len(), 1);
+    there.finish(Some(&task), "next result").await;
+    let news = here.followed(&reader, 2).await;
+    assert_eq!(news.len(), 2, "{news:?}");
+    assert!(
+        news[1].contains("next result") && news[1].ends_with("You meant to: new goal."),
+        "{news:?}"
+    );
+    assert!(here.listed(&reader).await.waits.is_empty());
+}
+
 #[tokio::test]
 async fn an_agent_waits_for_a_task_of_another_project_and_is_told_once() {
     let root = tempfile::tempdir().unwrap();

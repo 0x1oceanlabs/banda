@@ -139,6 +139,48 @@ pub fn on_its_way(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     Ok(false)
 }
 
+/// `thread`'s turns that ran and ended at `since` or later, the first to
+/// end first, each with when and why it ended so: of those that ended after
+/// `told`, where it is given. A clear is none to tell of.
+pub fn ended_since(
+    sql: &Connection,
+    thread: ThreadId,
+    since: i64,
+    told: Option<TurnId>,
+) -> Result<Vec<(TurnId, i64, Option<String>)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT id, ended_at, reason FROM agents_turns
+         WHERE thread = ?1 AND started_at IS NOT NULL AND ended_at >= ?2
+           AND NOT EXISTS (SELECT 1 FROM agents_turns told WHERE told.id = ?3
+               AND (told.ended_at, told.rowid) >= (agents_turns.ended_at, agents_turns.rowid))
+         ORDER BY ended_at, rowid",
+    )?;
+    let ended = statement.query_map(params![thread, since, told], |row| row.try_into())?;
+    let mut turns = Vec::new();
+    for one in ended {
+        let one: (TurnId, i64, Option<String>) = one?;
+        if !turn_cleared(sql, thread, one.0)? {
+            turns.push(one);
+        }
+    }
+    Ok(turns)
+}
+
+/// Whether `turn` of `thread` cleared its conversation: it holds the
+/// divider that says so, written once as it began, so
+/// what its Harness offers later changes nothing of it (#4733).
+pub fn turn_cleared(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    let found = sql.query_row(
+        "SELECT EXISTS (SELECT 1 FROM agents_items
+           WHERE thread = ?1 AND turn = ?2
+             AND json_extract(body, '$.kind') = 'moved'
+             AND json_extract(body, '$.changed.cleared') = 1)",
+        params![thread, turn],
+        |row| row.get(0),
+    )?;
+    Ok(found)
+}
+
 /// The Tasks with a turn that waits or runs, with their Agents.
 pub fn ongoing_threads(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error> {
     let [queued, running] = [TurnState::Queued, TurnState::Running].map(word);

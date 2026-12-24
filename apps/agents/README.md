@@ -2004,7 +2004,15 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Person archived only waits no longer. With `project`, the Agent waits
   on a Task in another Project on this machine or another. The waiting
   Project keeps the wait and gives each new request a number before
-  sending it (`waits::remote`, `agents_remote_waits`, ADR 0212).
+  sending it (`waits::remote`, `agents_remote_waits`, ADR 0212). A
+  request whose answer was never kept, as its caller went away or the
+  engine restarted, is sent again under its number from the outbox
+  (`waits::finish`, #4952), with how long ago it was asked: where the
+  other Project had not taken it and a turn ended since, that turn is
+  its news, but for the last one it was told of (`agents_watchers.told`).
+  Refused then, the wait ends and its Agent reads why. Restored under its
+  own ID, a Project asks each of these anew, under its new series; its
+  copy asks none.
   `elsewhere/watches.rs` carries the request and news between Projects.
   The watched Project refuses a request from a Project its Person does
   not trust or whose messages they hold or refuse by name (`door`,

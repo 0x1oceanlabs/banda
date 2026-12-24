@@ -127,6 +127,62 @@ pub fn watch_agreed(sql: &Connection, watch: RemoteWatch, numbered: bool) -> Res
     Ok(())
 }
 
+/// A wait whose latest request the other Project never confirmed here:
+/// a restart, or a caller that went away, cut its registration short.
+pub struct Unconfirmed {
+    pub thread: ThreadId,
+    pub on: Place,
+    pub watch: RemoteWatch,
+    /// When its Agent asked, in milliseconds since the epoch.
+    pub asked: i64,
+}
+
+/// Every such wait. An earlier request of a wait asked anew is not one.
+pub fn unconfirmed(sql: &Connection) -> Result<Vec<Unconfirmed>, Error> {
+    let mut statement = sql.prepare_cached(
+        "SELECT w.thread, r.project, r.subject, r.number, r.series, w.until - w.lasts
+         FROM agents_waits w JOIN agents_remote_waits r
+           ON r.thread = w.thread AND r.subject = w.subject
+         WHERE w.source = ?1 AND r.numbered IS NULL AND NOT EXISTS (
+             SELECT 1 FROM agents_remote_waits later WHERE later.thread = r.thread
+               AND later.subject = r.subject AND later.number > r.number)
+         ORDER BY r.number",
+    )?;
+    let waits = statement.query_map([crate::waits::TASK], |row| {
+        Ok(Unconfirmed {
+            thread: row.get(0)?,
+            on: Place {
+                project: row.get(1)?,
+                thread: row.get(2)?,
+            },
+            watch: RemoteWatch {
+                number: row.get(3)?,
+                series: row.get(4)?,
+            },
+            asked: row.get(5)?,
+        })
+    })?;
+    Ok(waits.collect::<Result<_, _>>()?)
+}
+
+/// This store is its Project's again, from a file: each request with no
+/// answer yet is asked anew, in the new series. One of the old series
+/// that came after one of the new would be taken for the newest. The old
+/// request stays, as its news may be on its way (ADR 0212).
+pub fn renew_unconfirmed(sql: &Connection) -> Result<(), Error> {
+    for one in unconfirmed(sql)? {
+        begin_watch(sql, one.thread, one.on)?;
+    }
+    Ok(())
+}
+
+/// This store is a copy of its Project, which asks no other Project for
+/// what the first one asked.
+pub fn forget_unconfirmed(sql: &Connection) -> Result<(), Error> {
+    sql.execute("DELETE FROM agents_remote_waits WHERE numbered IS NULL", [])?;
+    Ok(())
+}
+
 /// Read just this pair, including the words of an unnumbered wait.
 pub fn remote_wait(
     sql: &Connection,

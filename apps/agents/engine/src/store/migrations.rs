@@ -668,4 +668,7 @@ CREATE TABLE agents_owner_names (
     owner TEXT NOT NULL
 );
 "#,
+    // The turn whose end each watcher of another Project was told of last:
+    // a watch that comes late is not told of it again (#4952).
+    "ALTER TABLE agents_watchers ADD COLUMN told TEXT;",
 ];

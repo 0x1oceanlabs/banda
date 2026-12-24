@@ -64,23 +64,26 @@ pub fn askers_waiting_on(sql: &Connection, thread: ThreadId) -> Result<Vec<Asker
 
 /// Register a watch, or replace it with a newer request from that
 /// Project in its current store. An older engine asks without a number.
+/// What it was told of last goes with its series: restored from a file,
+/// that Project may know none of it. Says whether this request set it.
 pub fn keep_watcher(
     sql: &Connection,
     thread: ThreadId,
     watcher: Place,
     watch: Option<RemoteWatch>,
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
     if let Some(watch) = watch
         && !super::waits::accept_series(sql, thread, watcher.project, watch.series)?
     {
-        return Ok(());
+        return Ok(false);
     }
-    sql.execute(
+    let set = sql.execute(
         "INSERT INTO agents_watchers (thread, project, watcher, watch, series, numbered)
          VALUES (?1, ?2, ?3, ?4, ?5, ?4 IS NOT NULL)
          ON CONFLICT (thread, project, watcher)
          DO UPDATE SET watch = COALESCE(excluded.watch, watch),
                        series = COALESCE(excluded.series, series),
+                       told = CASE WHEN excluded.series != series THEN NULL ELSE told END,
                        active = 1, numbered = excluded.numbered
          WHERE watch IS NULL OR excluded.watch > watch
              OR (excluded.watch IS NOT NULL AND excluded.series IS NOT series)
@@ -93,20 +96,54 @@ pub fn keep_watcher(
             watch.map(|w| w.series)
         ],
     )?;
+    Ok(set > 0)
+}
+
+/// The last turn of `thread` that `watcher`, which watches it, was told of.
+pub fn watcher_told(
+    sql: &Connection,
+    thread: ThreadId,
+    watcher: Place,
+) -> Result<Option<TurnId>, Error> {
+    let told = "SELECT told FROM agents_watchers
+                WHERE thread = ?1 AND project = ?2 AND watcher = ?3";
+    let params = params![thread, watcher.project, watcher.thread];
+    let told = sql.query_row(told, params, |row| row.get(0)).optional()?;
+    Ok(told.flatten())
+}
+
+/// Take just `watcher`'s watch of `thread`, for the end of `turn`, as
+/// [`take_watchers`] takes each. An Arc told of that turn with no watch
+/// is kept as told too: one of its own that comes late tells it no more.
+pub fn take_watcher(
+    sql: &Connection,
+    thread: ThreadId,
+    watcher: Place,
+    turn: TurnId,
+) -> Result<(), Error> {
+    sql.execute(
+        "INSERT INTO agents_watchers (thread, project, watcher, active, told)
+         VALUES (?1, ?2, ?3, 0, ?4)
+         ON CONFLICT (thread, project, watcher) DO UPDATE SET active = 0, told = excluded.told",
+        params![thread, watcher.project, watcher.thread, turn],
+    )?;
     Ok(())
 }
 
-/// Take each active watch once. Keep its number until the Task leaves,
+/// Take each active watch once, for the end of `turn`, or, with none, as
+/// the Task leaves. Keep its number until the Task leaves,
 /// so a late registration cannot bring a watch back after the turn.
 pub fn take_watchers(
     sql: &Connection,
     thread: ThreadId,
+    turn: Option<TurnId>,
 ) -> Result<Vec<(Place, Option<RemoteWatch>)>, Error> {
     let mut statement = sql.prepare_cached(
-        "UPDATE agents_watchers SET active = 0 WHERE thread = ?1 AND active = 1
+        "UPDATE agents_watchers SET active = 0, told = COALESCE(?2, told)
+         WHERE thread = ?1 AND active = 1
          RETURNING project, watcher, CASE WHEN numbered THEN watch END, series",
     )?;
-    let places = statement.query_map(params![thread], |row| {
+    let places = statement.query_map(params![thread, turn], |row| {
         let place = Place {
             project: row.get(0)?,
             thread: row.get(1)?,

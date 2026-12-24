@@ -462,14 +462,29 @@ pub(crate) async fn open_in(projects: &Projects, id: ProjectId) -> Result<Arc<Pr
 
 /// Project `id` of `projects`, held as a call from another Project
 /// reaches it: its folder does not move, nor its data go, while the guards
-/// are held. `wait`: false takes them only when they are free, for a caller
-/// that holds its own Project's (`ModuleProject::deliver`).
-pub(crate) async fn reach(
+/// are held.
+pub(crate) async fn reach(projects: &Projects, id: ProjectId) -> Result<Reached, Refusal> {
+    held(open_in(projects, id).await?, true).await
+}
+
+/// Project `id` as what another Project carries reaches it: held only when
+/// it is free, as the caller holds its own Project's
+/// (`ModuleProject::deliver`). One this machine found as it started and has
+/// not opened yet is refused for now, not as one it does not have, which is
+/// final (#4952).
+pub(crate) async fn reach_carried(
     projects: &Projects,
+    peers: Option<&crate::peers::Peers>,
     id: ProjectId,
-    wait: bool,
 ) -> Result<Reached, Refusal> {
-    held(open_in(projects, id).await?, wait).await
+    // Asked first: one that opens meanwhile is reached.
+    let opening = peers.is_some_and(|peers| peers.opening(id));
+    match open_in(projects, id).await {
+        Err(refused) if opening && refused == no_project() => Err(Refusal::app_unavailable(
+            "That Project is still opening: send it again in a moment.",
+        )),
+        project => held(project?, false).await,
+    }
 }
 
 /// `project` held as [`reach`] holds one: this machine's own scope too.
@@ -519,9 +534,9 @@ pub fn no_project() -> Refusal {
 
 /// Why a command for a Project of another machine is not brought now: a
 /// machine of the Person's network that may have it did not let this one
-/// in. Its sender keeps it, and brings it again later
-/// ([`Machines`](crate::Machines)). The engine says it to this machine's
-/// modules alone.
+/// in, or this one, as it starts, reaches none yet. Its sender keeps it,
+/// and brings it again later ([`Machines`](crate::Machines)). It is said to
+/// this machine's modules alone.
 pub fn machine_away() -> Refusal {
     Refusal::app_unavailable(
         "A machine of your Person's network does not answer now: the Project may be there.",

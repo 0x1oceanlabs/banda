@@ -8,12 +8,12 @@
 //! turn's end, and what is sent after it waits behind it ([`waits`]).
 
 use crate::effects::Message;
-use crate::model::{Body, ItemId, Offer, SlashCommand, ThreadId, TurnId};
+use crate::model::{Body, ItemId, Offer, SlashCommand, ThreadId};
 use crate::rules::message::clears_by;
 use crate::rules::{Ending, Event};
 use crate::{divider, effects, store, transcript, writer};
 use banda_kernel::{Error, Participant, Tx};
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use std::collections::BTreeMap;
 
 /// The command's name, as the slash menu has it: its other names are
@@ -75,21 +75,6 @@ pub fn waits(
         }
     }
     Ok(false)
-}
-
-/// Whether `turn` of `thread` cleared its conversation: it holds the
-/// divider that says so ([`divider::cleared`]), written once as it began, so
-/// what its Harness offers later changes nothing of it (#4733).
-pub fn cleared(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
-    let found = sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_items
-           WHERE thread = ?1 AND turn = ?2
-             AND json_extract(body, '$.kind') = 'moved'
-             AND json_extract(body, '$.changed.cleared') = 1)",
-        params![thread, turn],
-        |row| row.get(0),
-    )?;
-    Ok(found)
 }
 
 /// `commands`, a Harness's, with Banda's own in place of one it names so.

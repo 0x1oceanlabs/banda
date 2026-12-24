@@ -371,7 +371,11 @@ The kernel holds only what every module needs, and it names no module.
   once, by the author's rights there with no trust, walled in that
   Project, and the handler reads where it came from
   (`Call::delivered_from`). It is the wall's one door for an Agent's
-  words, and the module's rules decide what it takes. A call that reads
+  words, and the module's rules decide what it takes. One the engine found
+  as it started and has not opened yet refuses for now, not as one that is
+  not here, which is final (`reach_carried`, #4952); so does any Project
+  not of this machine until the engine gave its road to the others, which
+  it does once all are open (`Peers::road_comes`). A call that reads
   goes by `ModuleProject::read_everywhere`, the same way with no receipt
   (decision 4), to every other open Project of this machine
   (`ModuleProject::neighbours` names them) and, for an Agent, of the
@@ -427,7 +431,8 @@ The kernel holds only what every module needs, and it names no module.
   one with nothing to give; `ModuleProject::ask`
   goes as a command does, with no command, and the machine that has
   the Project answers that call alone. A Person's word goes
-  to no other machine, and with no road there is no such Project.
+  to no other machine, and with no road there is no such Project; before
+  the engine gave its road, as it starts, the machine is only away.
   All three leave by one place, `ModuleProject::road_for`. The other
   machines are the owner's. An Agent whose Task the owner began, and no
   other member wrote in, goes as the owner's (`Members::crosses`). Any
