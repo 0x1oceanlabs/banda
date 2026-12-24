@@ -701,7 +701,6 @@ pub(crate) fn retry(
     if !rules::retry(&turns, found.id, found.opener.by_notice())? {
         return Ok(None);
     }
-    // Queued first, it starts before a held queue goes on.
     // One another Thread's Agent asked for still answers that Thread.
     let (thread, agent, message) = (found.thread, found.agent, found.message);
     let from = found.answers();
@@ -711,7 +710,8 @@ pub(crate) fn retry(
     {
         store::keep_asker(tx.sql(), again, &asker)?;
     }
-    writer::resume(tx, author, found.thread)?;
+    // It goes before what waited behind the turn that failed.
+    writer::resume_first(tx, author, found.thread, again)?;
     Ok(Some(Sent {
         thread: found.thread,
         turn: Some(again),

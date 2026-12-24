@@ -315,18 +315,33 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
 }
 
 /// Lets a held queue go on: its waiting turns start in the order they were
-/// sent, after any turn that was queued before. In a closed Task the hold
-/// goes, and they wait until it is reopened (#3425): what lets them go
-/// writes on, the end of a turn or a move that lands, and its Person's
-/// Go on is refused at its door.
+/// sent. In a closed Task the hold goes, and they wait until it is
+/// reopened (#3425): what lets them go writes on, the end of a turn or a
+/// move that lands, and its Person's Go on is refused at its door.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
+    let_go(tx, author, thread, None)
+}
+
+/// [`resume`], with `first`, which waits in it too, ahead of the rest.
+pub fn resume_first(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    first: TurnId,
+) -> Result<(), Error> {
+    let_go(tx, author, thread, Some(first))
+}
+
+fn let_go(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    first: Option<TurnId>,
+) -> Result<(), Error> {
     if !held_to(tx, author, thread, false)? || marks::is_closed(tx.sql(), thread)? {
         return Ok(());
     }
-    for waiting in store::queued(tx.sql(), thread)? {
-        start_later(tx, thread, waiting.id)?;
-    }
-    Ok(())
+    start_waiting(tx, thread, first)
 }
 
 /// `thread`, reopened (#3425): what waited in it while it was closed
@@ -335,8 +350,18 @@ pub fn reopened(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     if store::held(tx.sql(), thread)? {
         return Ok(());
     }
-    for waiting in store::queued(tx.sql(), thread)? {
-        start_later(tx, thread, waiting.id)?;
+    start_waiting(tx, thread, None)
+}
+
+/// The outbox starts each turn that waits in `thread`: `first`, then the
+/// rest in the order they were sent. One queued while the queue was held
+/// has no start but this ([`rules::next`], #5448).
+fn start_waiting(tx: &mut Tx<'_>, thread: ThreadId, first: Option<TurnId>) -> Result<(), Error> {
+    let mut waiting = store::queued(tx.sql(), thread)?;
+    // A stable sort, and `false` comes before `true`.
+    waiting.sort_by_key(|turn| Some(turn.id) != first);
+    for turn in waiting {
+        start_later(tx, thread, turn.id)?;
     }
     Ok(())
 }
