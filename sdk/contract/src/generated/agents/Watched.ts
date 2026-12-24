@@ -13,9 +13,15 @@ export type Watched = { thread: ThreadId, watcher: Place, trusted: boolean,
  */
 watch?: RemoteWatch, 
 /**
- * How many milliseconds ago it was asked, where a registration cut
- * short is sent again: a turn that ended since is told at once
- * (#4952). By the asking machine's clock alone, as the two need not
- * agree. An older Banda reads none, and only registers.
+ * When it was asked, where a registration cut short is sent again: a
+ * turn that ended since is told at once (#4952). A Project of the
+ * same machine reads this, as one clock tells both: the time the
+ * request took to come hides no turn (#5389).
+ */
+asked_at?: number, 
+/**
+ * The same as milliseconds before it was sent, for another machine,
+ * whose clock need not agree. An older Banda reads neither, and only
+ * registers.
  */
 asked_ago?: number, };

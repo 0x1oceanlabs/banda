@@ -14049,6 +14049,42 @@ fn a_remote_wait_cut_short_hears_of_a_turn_that_ended_before_it_was_finished() {
     );
 }
 
+/// The turn ended the moment the wait was asked, so any time the late
+/// request took on its way would put the asking after that end, were it
+/// counted (#5389).
+#[test]
+fn a_remote_wait_cut_short_misses_no_turn_for_the_time_its_request_takes() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |work| {
+            let (home, _) = work.beside("Home").await;
+            let (a, _) = work.finish(None, "watcher").await;
+            let (b, _) = home.finish(None, "watched").await;
+            let (waits, on) = ((work, a.clone()), (&home, &b));
+            wait_cut_short(root.path(), waits, on, CutShort::Before).await;
+            let waiting = store_in(root.path(), work.project).0;
+            let asked = "SELECT until - lasts FROM agents_waits";
+            let asked: i64 = waiting.query_row(asked, [], |row| row.get(0)).unwrap();
+            home.finish(Some(&b), "at once").await;
+            // Written past the engine: no fact says it, so no view of it
+            // is read after this.
+            let at_once = "UPDATE agents_turns SET ended_at = ?1
+                           WHERE rowid = (SELECT MAX(rowid) FROM agents_turns)";
+            let ended = store_in(root.path(), home.project).0;
+            assert_eq!(ended.execute(at_once, [asked]).unwrap(), 1);
+            a
+        },
+        async |work, a| {
+            let news = agent_reads(&work.until(&a, settled(2)).await);
+            assert_eq!(news.len(), 1, "{news:?}");
+            assert!(news[0].contains("at once"), "{news:?}");
+            assert!(work.listed(&a).await.waits.is_empty());
+        },
+    );
+}
+
 #[test]
 fn a_remote_wait_cut_short_that_is_refused_ends_and_says_so() {
     for archived in [false, true] {

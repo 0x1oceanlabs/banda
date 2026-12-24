@@ -2007,7 +2007,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   sending it (`waits::remote`, `agents_remote_waits`, ADR 0212). A
   request whose answer was never kept, as its caller went away or the
   engine restarted, is sent again under its number from the outbox
-  (`waits::finish`, #4952), with how long ago it was asked: where the
+  (`waits::finish`, #4952), with when it was asked, and for another
+  machine, whose clock is its own, how long ago (#5389): where the
   other Project had not taken it and a turn ended since, that turn is
   its news, but for the last one it was told of (`agents_watchers.told`).
   Refused then, the wait ends and its Agent reads why. Restored under its

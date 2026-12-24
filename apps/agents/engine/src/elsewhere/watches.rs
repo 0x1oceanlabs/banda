@@ -46,10 +46,16 @@ pub struct Watched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     watch: Option<RemoteWatch>,
-    /// How many milliseconds ago it was asked, where a registration cut
-    /// short is sent again: a turn that ended since is told at once
-    /// (#4952). By the asking machine's clock alone, as the two need not
-    /// agree. An older Banda reads none, and only registers.
+    /// When it was asked, where a registration cut short is sent again: a
+    /// turn that ended since is told at once (#4952). A Project of the
+    /// same machine reads this, as one clock tells both: the time the
+    /// request took to come hides no turn (#5389).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    asked_at: Option<i64>,
+    /// The same as milliseconds before it was sent, for another machine,
+    /// whose clock need not agree. An older Banda reads neither, and only
+    /// registers.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     asked_ago: Option<i64>,
@@ -121,6 +127,7 @@ pub async fn register(
         },
         trusted: here.trusted(),
         watch: Some(watch),
+        asked_at: asked,
         asked_ago: asked.map(ago),
     };
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
@@ -154,6 +161,7 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> 
         watcher,
         trusted,
         watch,
+        asked_at,
         asked_ago,
     } = watched;
     from_elsewhere(&call, Some(watcher.project))?;
@@ -180,8 +188,11 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> 
         store::arc_talk::not_across(tx.sql(), thread)?;
         let set = store::keep_watcher(tx.sql(), thread, watcher, watch)?;
         // One that stood already missed no turn: it would have ended it.
-        if let (true, Some(watch), Some(ago)) = (set, watch, asked_ago) {
-            let asked = tx.now().saturating_sub(ago.max(0));
+        let asked = match far {
+            true => asked_ago.map(|ago| tx.now().saturating_sub(ago.max(0))),
+            false => asked_at,
+        };
+        if let (true, Some(watch), Some(asked)) = (set, watch, asked) {
             waits::ended_meanwhile(tx, thread, (watcher, watch), (asked, far))?;
         }
         Ok(Watching {
