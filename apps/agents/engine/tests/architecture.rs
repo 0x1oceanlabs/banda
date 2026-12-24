@@ -408,28 +408,12 @@ fn named(code: &str) -> Vec<Vec<String>> {
 /// context's, which the store's split by owners (P5-2) takes on.
 #[test]
 fn the_store_and_the_model_call_no_rule() {
-    let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    // The store and each file it is split into by its tables' owners, then
-    // the model.
-    let store = code().into_iter().filter_map(|(path, code)| {
+    for (path, code) in code() {
         let file = in_src(&path);
-        in_store(&file).then_some((file, code))
-    });
-    let model = [
-        "model.rs",
-        "model/list.rs",
-        "model/later.rs",
-        "model/arcs.rs",
-        "model/crews.rs",
-        "model/steps.rs",
-    ]
-    .map(|file| {
-        (
-            file.to_owned(),
-            std::fs::read_to_string(src.join(file)).unwrap(),
-        )
-    });
-    for (file, code) in store.chain(model) {
+        // The store and the model, each with the files it is split into.
+        if !in_store(&file) && file != "model.rs" && !file.starts_with("model/") {
+            continue;
+        }
         let may: &[&str] = match file.as_str() {
             "store.rs" => &["model", "search"],
             _ => &[],

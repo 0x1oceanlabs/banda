@@ -2118,9 +2118,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   queue is held. A message sent into a turn that never got it waits for
   a turn of its own.
 - Its methods and their rights are the `methods!` table in
-  `apps/agents/engine/src/lib.rs`, and its facts in `model.rs`. `lib.rs`
-  keeps the table and the dispatch; each command lives in its owner's
-  module (P5-3, #4595).
+  `apps/agents/engine/src/lib.rs`, and its facts in `model/fact.rs`.
+  `lib.rs` keeps the table and the dispatch; each command lives in its
+  owner's module (P5-3, #4595).
 
 ## Harnesses
 
@@ -2228,14 +2228,15 @@ The bytes behind those URLs are in
 
 - **The engine's borders** (`engine/tests/architecture.rs`): only
   `acp.rs` and `acp/` name the ACP crate, and only `talk.rs` calls what
-  an Agent's ask, tell and wait are made of. `store.rs` and `model.rs`
-  call no rule: what the list of Tasks reads is put together with the
-  rules in `listing.rs`, above the store (P5-1, #2565). Only `arcs.rs` sets a
-  Task's kind, through `store::set_kind`. A context keeps its own
-  rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
-  and no file outside `moving` names them; the store's own are split by
-  owner, a Task's own row, its Copies, what its session was told and
-  the Tasks that left in `store/threads.rs`, the turns' in
+  an Agent's ask, tell and wait are made of. `store.rs`, `model.rs` and
+  the files each is split into call no rule: what the list of Tasks reads
+  is put together with the rules in `listing.rs`, above the store (P5-1,
+  #2565). Only `arcs.rs` sets a Task's kind, through
+  `store::set_kind`. A context keeps its own rows (P5-2, #3118): a
+  Task's rows for a move are `moving/rows.rs`'s, and no file outside
+  `moving` names them; the store's own are split by owner, a Task's own
+  row, its Copies, what its session was told and the Tasks that left in
+  `store/threads.rs`, the turns' in
   `store/turns.rs`, the latest that began apart, in `store/latest.rs`, the
   waits' in `store/waits.rs`, the Questions' in
   `store/questions.rs`, between Projects' (askers, answers, what comes
@@ -2243,9 +2244,8 @@ The bytes behind those URLs are in
   Person's own marks, read by Task or Person, in `store/views.rs` (the
   list's queries join them through its `marks_at`), what a fork copies
   in `store/forks.rs` (ADR 0027) and the rows of sub-agents and Crews in
-  `store/lanes.rs` (ADR 0103); no file of `store/` calls a
-  rule, nor the search index, either. A
-  turn's row is the store's: no file outside it puts
+  `store/lanes.rs` (ADR 0103); no file of `store/` calls the
+  search index. A turn's row is the store's: no file outside it puts
   `agents_turns` in its SQL, but the few `agents-turns-sql` counts, a
   list that falls. A turn's state is named by its variants only in the
   turn core, the files `agents-turn-state-files` lists (#3189): any other
