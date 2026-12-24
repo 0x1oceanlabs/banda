@@ -54,7 +54,7 @@ const OPTIONS: ToasterProps["toastOptions"] = {
     closeButton:
       "opacity-0 transition-opacity! duration-(--dur-fast)! ease-(--ease)! group-hover/toast:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100",
     title: "line-clamp-2 text-ui",
-    description: "text-meta text-muted-foreground!",
+    description: "text-meta whitespace-pre-line text-muted-foreground!",
   },
 }
 

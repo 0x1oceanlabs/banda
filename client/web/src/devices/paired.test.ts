@@ -1,7 +1,7 @@
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
 import { expect, test, vi } from "vitest"
-import { pairedWords, remove } from "./paired"
+import { missedWords, pairedWords, remove } from "./paired"
 
 const PHONE: PairedDevice = {
   id: "on-arc" as PairedDevice["id"],
@@ -44,9 +44,59 @@ test("a device removed from every machine is found on each by its key, and a mac
   ])
   // It never paired there: nothing to remove, and nothing missed.
   expect(mac.command).not.toHaveBeenCalled()
-  expect(done).toEqual({ missed: ["laptop"] })
+  expect(done).toEqual({ missed: [{ name: "laptop" }] })
   // Only from one: no other machine is asked.
   expect(await remove(arc.it, PHONE)).toEqual({ missed: [] })
+})
+
+test("a machine that has the device and refuses to remove it is told by its words, apart from one that gave no answer (#4278)", async () => {
+  /** A machine that has the phone, and fails its removal so. */
+  const fails = (...[refusal, how]: ConstructorParameters<typeof Refused>) => {
+    const one = machine([PHONE])
+    one.command.mockRejectedValue(new Refused(refusal, how))
+    return one.it
+  }
+  const others = {
+    team: fails({ code: "forbidden", message: "Only the owner." }),
+    // Removed between the two calls, as by the network's log.
+    mac: fails({ code: "not_found", message: "No such device." }),
+    // Its engine went as it was asked: it may have been done.
+    studio: fails({ code: "may_have_run", message: "It may have been done." }),
+    // Its door refused the connection: it was not asked.
+    laptop: fails(
+      { code: "forbidden", message: "Not let in." },
+      { unsent: true }
+    ),
+  }
+  const { missed } = await remove(
+    machine([PHONE]).it,
+    PHONE,
+    Object.entries(others).map(([name, engine]) => ({ name, engine }))
+  )
+  expect(missed).toEqual([
+    { name: "team", refused: "Only the owner." },
+    { name: "studio" },
+    { name: "laptop" },
+  ])
+  expect(missedWords("iPhone", missed)).toEqual({
+    title: "iPhone still reaches team, studio and laptop",
+    description:
+      "team: Only the owner.\nRemove it from studio and laptop once this window reaches them.",
+  })
+  // Two that refused: each its own reason, by its name.
+  const mac = { name: "mac", refused: "Only an admin." }
+  expect(missedWords("iPhone", [missed[0]!, mac])).toEqual({
+    title: "iPhone still reaches team and mac",
+    description: "team: Only the owner.\nmac: Only an admin.",
+  })
+  expect(missedWords("iPhone", missed.slice(0, 1))).toEqual({
+    title: "iPhone still reaches team",
+    description: "Only the owner.",
+  })
+  expect(missedWords("iPhone", missed.slice(2))).toEqual({
+    title: "iPhone still reaches laptop",
+    description: "Remove it there once this window reaches it.",
+  })
 })
 
 test("a row says a device's kind, when it was added and where its page came from", () => {

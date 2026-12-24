@@ -4,10 +4,10 @@
  * from every machine, it is found on each by that key, as each machine
  * keeps it under an ID of its own.
  */
-import { type Engine, lacks, Refused } from "@banda/contract"
+import { type Engine, lacks, notDone, Refused } from "@banda/contract"
 import type { Listed, PairedDevice } from "@banda/contract/network"
 import { short } from "@banda/ui/lib/words"
-import { addressOf, KINDS, type Reached } from "./asking"
+import { addressOf, KINDS, named, type Reached } from "./asking"
 import { share } from "./network"
 
 /** A machine's devices, as it says them to the caller. */
@@ -81,34 +81,81 @@ export async function removeOwn(
   }
 }
 
+/** A machine a removed device still reaches, by its name: one that did not
+ * answer, or one that has it and refused, in its engine's words. */
+export type Missed = { name: string; refused?: string }
+
 /**
  * Removes `device` from the machine of `at`, then from each of `others`
  * that paired its key: the machines of its network take the removal by
  * the log (`share`; ADR 0164), and one of another, or from before it,
- * removes it by that key. Says the machines of `others` that did not
- * answer: it still reaches those.
+ * removes it by that key. Says the machines of `others` it still reaches.
  */
 export async function remove(
   at: Engine,
   device: Pick<PairedDevice, "id" | "key">,
   others: readonly Reached[] = []
-): Promise<{ missed: string[] }> {
+): Promise<{ missed: Missed[] }> {
   await at.command("network.remove", { device: device.id })
   await share(
     at,
     others.map(({ engine }) => engine)
   )
-  const removed = await Promise.allSettled(
-    others.map(async ({ engine }) => {
-      const { devices } = await engine.call("network.list", {})
-      const theirs = devices.find((one) => one.key === device.key)
-      if (theirs) await engine.command("network.remove", { device: theirs.id })
-    })
+  const missed = await Promise.all(
+    others.map(({ engine, name }) =>
+      removeKey(engine, device.key).then(
+        (refused) => (refused === undefined ? [] : [{ name, refused }]),
+        () => [{ name }]
+      )
+    )
   )
+  return { missed: missed.flat() }
+}
+
+/** Removes the device of `key` from the machine `at` is on, if it paired
+ * it: why that one refused, if it did, in its words. */
+async function removeKey(at: Engine, key: string): Promise<string | undefined> {
+  const { devices } = await at.call("network.list", {})
+  const theirs = devices.find((one) => one.key === key)
+  if (!theirs) return undefined
+  try {
+    await at.command("network.remove", { device: theirs.id })
+  } catch (error) {
+    // Not one whose answer was lost, nor of the connection itself.
+    if (
+      !(error instanceof Refused) ||
+      error.unsent ||
+      notDone(error)?.outcome !== "refused"
+    )
+      throw error
+    // Gone since it was listed, as by the network's log.
+    return error.refusal.code === "not_found" ? undefined : error.message
+  }
+}
+
+/** What the notice says of the machines `device` still reaches: how it is
+ * removed from those that did not answer, and why each other refused, on
+ * a line of its own. */
+export function missedWords(
+  device: string,
+  missed: readonly Missed[]
+): { title: string; description: string } {
+  const names = (of: readonly Missed[]) => named(of.map(({ name }) => name))
+  const away = missed.filter(({ refused }) => refused === undefined)
+  const lines = missed.flatMap(({ name, refused }) =>
+    refused === undefined
+      ? []
+      : [missed.length > 1 ? `${name}: ${refused}` : refused]
+  )
+  if (away.length > 0)
+    lines.push(
+      lines.length > 0
+        ? `Remove it from ${names(away)} once this window reaches ${away.length > 1 ? "them" : "it"}.`
+        : "Remove it there once this window reaches it."
+    )
   return {
-    missed: others
-      .filter((_, i) => removed[i]!.status === "rejected")
-      .map(({ name }) => name),
+    title: `${device} still reaches ${names(missed)}`,
+    description: lines.join("\n"),
   }
 }
 
