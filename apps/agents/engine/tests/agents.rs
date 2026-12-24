@@ -2981,6 +2981,10 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
         .unwrap();
     say(world.person(), json!({ "subject": said })).await;
     world.until(&task, settled(5)).await;
+    // What Banda calls a wait of its own is no event of an App's.
+    wait(json!({ "after": "1h" })).await.unwrap();
+    let time = json!({ "fact": "agents.time", "subject": "after 1h", "off": true });
+    assert!(wait(time).await.is_err());
 }
 
 /// An App that says much opens one turn, whose prompt has ten lines more at
