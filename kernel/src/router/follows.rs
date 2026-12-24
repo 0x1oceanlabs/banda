@@ -80,8 +80,9 @@ async fn is_own(kernel: &Kernel, caller: &Caller, person: PersonId) -> Result<bo
     if matches!(is_own(), Ok(false)) {
         return Ok(false);
     }
-    let read = kernel.learned(caller).await;
-    read.map_err(|_| access::unread())?;
+    if !kernel.learned(caller).await {
+        return Err(access::unread());
+    }
     match is_own() {
         // Whose it is is not known: no one's own is told it.
         Err(refused) if refused.code == Code::Forbidden => Ok(false),

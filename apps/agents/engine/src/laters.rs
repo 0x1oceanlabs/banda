@@ -116,7 +116,7 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
 }
 
 /// Keeps `later` as `person`'s of `thread`, and says so.
-fn keep(
+pub(crate) fn keep(
     tx: &mut Tx<'_>,
     author: Participant,
     (thread, person): (ThreadId, PersonId),

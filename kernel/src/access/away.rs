@@ -7,7 +7,7 @@ use crate::{AgentId, Participant, PersonId, Refusal};
 impl Members {
     /// Whether what `agent` asks goes to the owner's other machines: it
     /// stands as this machine's owner ([`Members::stands_as`]), and each
-    /// Person known who wrote in its Task is the owner. Those machines take
+    /// Person known who began its Task or wrote in it is the owner. Those machines take
     /// an Agent of this one for the owner's, so one of another member's
     /// reaches none of them, as an Agent never has more than its Person
     /// (ADR 0179, decision 10). A writer not known here, as another
@@ -16,10 +16,10 @@ impl Members {
     pub(crate) fn crosses(&self, agent: AgentId) -> Result<(), Refusal> {
         // Before `acting` is held, which this reads too.
         let stands = self.stands_as(&Participant::Agent(agent));
-        let began = stands.is_some_and(|person| self.is_owner(person));
-        let wrote = (self.read_acting().get(&agent))
-            .is_none_or(|acting| (acting.wrote.iter()).all(|person| self.is_owner(*person)));
-        match began && wrote {
+        let now = stands.is_some_and(|person| self.is_owner(person));
+        let others = (self.read_acting().get(&agent))
+            .is_none_or(|acting| self.all(acting, |person| self.is_owner(person)));
+        match now && others {
             true => Ok(()),
             false => Err(Refusal::forbidden(
                 "This Agent cannot reach other machines: its work was started or written in by \
@@ -31,34 +31,35 @@ impl Members {
 
     /// The Persons `agent`'s Task is for, as another machine of the
     /// network knows them, to name in what it carries there (ADR 0166,
-    /// decision 6, amended 2026-12-22): who began it, then each other
-    /// who wrote in it. The owner goes by the network's name, which each
-    /// of its machines reads as its own owner (ADR 0179, decision 8). None
-    /// where who began it is not known. A writer not known here is not
-    /// named: its words run with the reader's rights (ADR 0166, decision 7).
-    /// Each with the root of the network that brought them here, where
-    /// one did (#2771).
-    pub(crate) fn persons_of(&self, agent: AgentId) -> Option<Vec<Named>> {
-        let (began, wrote) = {
+    /// decision 6, amended 2026-12-22): the one it works for now, then who
+    /// began it and each other who wrote in it. The owner goes by the
+    /// network's name, which each of its machines reads as its own owner
+    /// (ADR 0179, decision 8). None where the first is not known. A writer
+    /// not known here is not named: its words run with the reader's rights
+    /// (ADR 0166, decision 7). Each with the root of the network that
+    /// brought them here, where one did (#2771). A word that is `whose`
+    /// names them first, though the Task names them nowhere, as where
+    /// another Project's Agent asked for them.
+    pub(crate) fn persons_of(&self, agent: AgentId, whose: Option<PersonId>) -> Option<Vec<Named>> {
+        let mut persons: Vec<PersonId> = Vec::from_iter(whose.map(|whose| self.named(whose)));
+        {
             let acting = self.read_acting();
             let acting = acting.get(&agent)?;
-            (acting.started?, acting.wrote.clone())
-        };
-        let wrote = wrote.into_iter().filter(|person| *person != began);
-        let persons = std::iter::once(began).chain(wrote);
-        Some(persons.map(|person| self.as_named(person)).collect())
-    }
-
-    /// Who began `agent`'s Task, as [`Members::persons_of`] names them,
-    /// whoever else wrote in it; none where that is not known
-    /// ([`Members::stands_as`]).
-    pub(crate) fn began(&self, agent: AgentId) -> Option<Named> {
-        let began = self.stands_as(&Participant::Agent(agent))?;
-        Some(self.as_named(began))
+            if whose.is_none() {
+                acting.person()?;
+            }
+            for person in acting.persons() {
+                if !persons.contains(&person) {
+                    persons.push(person);
+                }
+            }
+        }
+        let named = persons.into_iter().map(|person| self.as_named(person));
+        Some(named.collect())
     }
 
     /// `person` as another machine of the network knows them.
-    fn as_named(&self, person: PersonId) -> Named {
+    pub(crate) fn as_named(&self, person: PersonId) -> Named {
         let owner = self.is_owner(person).then(|| self.owner_as_named());
         Named {
             person: owner.unwrap_or(person),
@@ -76,23 +77,25 @@ impl Members {
 
     /// Takes `agent`, an Agent of another machine of the network, as one
     /// whose Task is for `persons`, as that machine named them
-    /// ([`Members::persons_of`]): first who began it. Refused where one
+    /// ([`Members::persons_of`]): first the one it works for. Refused where one
     /// of them is no member here, or is one by another root: the root of
     /// the network that brought them, or none on both sides (#2771).
     /// Otherwise it stands as the lowest of
     /// them, and never above an Agent whose Person is not known here, as
     /// it would stand had none been named: the names only lower its role.
-    /// Whose own it reads is who began its Task, as on its own machine,
+    /// Whose own it reads is the first's, as on its own machine,
     /// and it changes no Person's own (`Members::own_to`). The machine
     /// that named them is trusted for whom it left out, as its key speaks
-    /// for the owner's own already. None named leaves it as it stands.
+    /// for the owner's own already. None named leaves it as it stands. Who
+    /// began its Task is not said, so it is not known here.
     pub(super) fn judge(&self, agent: AgentId, persons: &[Named]) -> Result<(), Refusal> {
-        let Some((began, wrote)) = persons.split_first() else {
+        let Some(first) = persons.first() else {
             return Ok(());
         };
         self.has_each(persons)?;
-        let wrote: Vec<PersonId> = wrote.iter().map(|named| named.person).collect();
-        self.acts_for(agent, Some(began.person), &wrote, true);
+        // The first too: whoever's turn another word names, the role only falls.
+        let wrote: Vec<PersonId> = persons.iter().map(|named| named.person).collect();
+        self.acts_for(agent, self.asks(), [Some(first.person), None], &wrote, true);
         Ok(())
     }
 
@@ -120,20 +123,32 @@ impl Members {
     /// Takes `agent`, whose word another machine of the network brought as
     /// `carried`: judged by the Persons it names ([`Members::judge`]). One
     /// that says who began its Task keeps the role of one whose Person is
-    /// not known, and is refused for whom it names all the same.
+    /// not known, and is refused for whom it names all the same. Where a
+    /// word before named another, it works for who began it from now on, if
+    /// they are a member: news of one who left goes still.
     pub(crate) fn takes(&self, agent: AgentId, carried: &Carried) -> Result<(), Refusal> {
         match carried.began {
             None => self.judge(agent, &carried.persons),
-            Some(_) => self.has_each(&carried.persons),
+            Some(_) => {
+                self.has_each(&carried.persons)?;
+                let now = self.said_to_begin(carried).filter(|now| self.has(*now));
+                if now.is_some() && self.acting_for(agent).is_some() {
+                    self.acts_for(agent, self.asks(), [now, None], &[], false);
+                }
+                Ok(())
+            }
         }
     }
 
-    /// Who began the Task of the Agent whose word is `carried`, as its
-    /// machine says ([`Carried::began`]): a member here, or one who was;
+    /// Whose the word `carried` is: who began its Agent's Task, as its
+    /// machine says ([`Carried::began`]), or else the first it names, whose
+    /// turn wrote it. It goes with the call, as whom that Agent works for
+    /// here may be another by the time it is read, by a word that came
+    /// beside it. A member here, or one who was;
     /// none for one this machine never had, and for a member by another
     /// root.
     pub(crate) fn said_to_begin(&self, carried: &Carried) -> Option<PersonId> {
-        let began = carried.began.as_ref()?;
+        let began = carried.began.as_ref().or(carried.persons.first())?;
         let person = self.named(began.person);
         let (_, member) = self.stood(person)?;
         (!member || self.has_named(began)).then_some(person)

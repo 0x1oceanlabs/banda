@@ -6,8 +6,8 @@ use super::{Door, Place, Why, arrive, door, forbidden, from_elsewhere, named};
 use crate::model::{ThreadId, TurnId};
 use crate::{store, waits};
 use banda_kernel::{
-    AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Tx, Undelivered,
+    AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, Participant, PersonId,
+    ProjectId, Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -107,13 +107,13 @@ struct End {
 }
 
 /// Ask the other Project, by the command `id`, to register this watch of
-/// `agent`'s Task `thread`, `asked` then where it is sent again. Its
-/// acknowledgement says whether the peer carries numbers. The Agent's words
+/// `agent`'s Task `thread`, `asked` then and `whose` it is, where
+/// it is sent again. Its acknowledgement says whether the peer carries numbers. The Agent's words
 /// stay here.
 pub async fn register(
     here: &ModuleProject,
     id: CommandId,
-    (thread, agent): (ThreadId, AgentId),
+    (thread, agent, whose): (ThreadId, AgentId, Option<PersonId>),
     (on, watch): (Place, RemoteWatch),
     asked: Option<i64>,
 ) -> Result<Watching, Undelivered> {
@@ -132,7 +132,7 @@ pub async fn register(
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
     let agent = Participant::Agent(agent);
     let reply = here
-        .deliver(on.project, id, "watched", agent, params)
+        .deliver(on.project, id, "watched", agent, whose, params)
         .await?;
     let answer: Watching = serde_json::from_value(reply).map_err(|_| Refusal::internal())?;
     if answer.watch.is_some_and(|echo| echo != watch) {

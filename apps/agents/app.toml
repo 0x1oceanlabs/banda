@@ -77,6 +77,11 @@ kinds = ["account_changed"]
 from = "harnesses"
 kinds = ["limits.warned"]
 
+# A member was removed: what they had waiting here ends (#5369).
+[needs.listens.gone-members]
+from = "members"
+kinds = ["changed"]
+
 # A machine of the network is met again: its Arcs catch up (#3170).
 [needs.listens.arc-met]
 from = "network"

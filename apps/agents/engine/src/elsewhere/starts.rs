@@ -9,7 +9,7 @@ use crate::model::ThreadId;
 use crate::sending::{Start, start_new};
 use crate::{rules, sent, starters, store, wakes};
 use banda_kernel::{
-    Call, Code, Error, Fence, Participant, PersonId, ProjectId, Refusal, Right, Tx, Undelivered,
+    Call, Code, Error, Fence, Participant, PersonId, ProjectId, Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -95,7 +95,10 @@ pub struct New {
 }
 
 /// Whom the Task `asked` starts here stands as: the Person whose Agent
-/// asked, as this machine knows them, who may write here (`Call::own`).
+/// asked, as this machine knows them, who may write here
+/// ([`starters::alone`]): it is theirs whose turn runs, though another
+/// admin wrote in the Arc, or, where they are the machine's one member, an
+/// Agent of another Project not known there, as one that answered it.
 /// Its engine said the Agent is an Arc that hears this Project, trusted
 /// by its Person ([`reaches`]): it is trusted to, the same Person's.
 /// Refused a call not carried from that Project, in a Project not
@@ -113,7 +116,7 @@ pub async fn starts_for(call: &Call, asked: &Asked) -> Result<PersonId, Refusal>
     let trusted = asked.trusted;
     here.read(move |sql| may_start(sql, (from, trusted), thread, &name))
         .await?;
-    call.own(Right::Write).await.map_err(|refused| {
+    starters::alone(call).await.map_err(|refused| {
         Refusal::new(
             refused.code,
             format!("No Task was started there: {}", refused.message),

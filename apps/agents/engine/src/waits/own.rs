@@ -260,7 +260,7 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
 /// `thread`'s waits, as its own Agent reads them.
 pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
-    let own = waits.map(|(on, _, until)| OwnWait {
+    let own = waits.map(|(on, _, until, _)| OwnWait {
         since: on
             .since_here()
             .map_or("it came to this machine".to_owned(), times::whole),

@@ -74,7 +74,7 @@ pub async fn watch(
         })
         .await?;
     let id = call.command_id()?;
-    let (task, to) = ((thread, agent), (on, request));
+    let (task, to) = ((thread, agent, None), (on, request));
     let reply = elsewhere::register(call.project(), id, task, to, None)
         .await
         .map_err(Refusal::from);
@@ -148,7 +148,7 @@ pub async fn finish(project: ModuleProject, effect: &Effect) -> Outcome {
     // Each try by a command of its own, as each says another time: the
     // number has the other Project take them as one.
     let id = CommandId::new();
-    let (task, to) = ((one.thread, agent), (one.on, watch));
+    let (task, to) = ((one.thread, agent, one.person), (one.on, watch));
     let answer = match elsewhere::register(&project, id, task, to, Some(one.asked)).await {
         Ok(answer) => Ok(answer.watch.is_some()),
         Err(Undelivered::Held(older)) => return Outcome::Held(older),
@@ -181,14 +181,16 @@ fn not_set(tx: &mut Tx<'_>, watch: RemoteWatch, refused: &Refusal) -> Result<(),
     let on = on.thread;
     if store::archived(tx.sql(), thread)?.is_none() {
         let waiting = store::remote_wait(tx.sql(), thread, on)?;
-        let meant = meant(None, waiting.and_then(|w| w.words).as_deref());
+        let (words, person) = waiting.map_or((None, None), |w| (w.words, w.person));
+        let meant = meant(None, words.as_deref());
         let says = format!("Stopped waiting on {ELSEWHERE}.");
         let reads = format!(
             "The watch you asked for on Task {on} was cut short, and could not be set again: {} \
              It is off.",
             refused.message
         );
-        tell_both(tx, thread, &says, Some(&reads), Some(on), &meant, None)?;
+        let whose = (thread, person);
+        tell_both(tx, whose, &says, Some(&reads), Some(on), &meant, None)?;
     }
     let (by, on) = (Participant::Agent(agent), on.to_string());
     wait(tx, by, thread, (TASK, &on, None), None)
@@ -294,7 +296,10 @@ pub fn ended_elsewhere(
             } else {
                 news.to_owned()
             };
-            tell_both(tx, thread, &says, Some(&reads), Some(on.thread), "", None)?;
+            // A Question it pointed at is of no wait here.
+            let wait = waiting.as_ref().filter(|_| earlier);
+            let whose = (thread, wait.and_then(|w| w.person));
+            tell_both(tx, whose, &says, Some(&reads), Some(on.thread), "", None)?;
         }
         return Ok(());
     };
@@ -305,7 +310,7 @@ pub fn ended_elsewhere(
     if let Some(reads) = news.or((!meant.is_empty()).then_some(ended.as_str())) {
         tell_both(
             tx,
-            thread,
+            (thread, current.person),
             &says,
             Some(reads),
             Some(on.thread),

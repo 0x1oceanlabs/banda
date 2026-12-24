@@ -4,7 +4,7 @@
 //! names is read through [`of`], and nothing written is changed but the
 //! marks, which join the owner's (`marks::joined`).
 
-use super::owns;
+use super::{left, owns};
 use crate::model::Fact;
 use crate::moving::Carries;
 use crate::{arcs, effects, emit_in_project, marks};
@@ -35,9 +35,11 @@ const LISTENER: &str = "owner-names";
 /// whose a Task is, and again as the kernel learns another, or a Task came,
 /// as long as it is open. One whose rows name no other Person is looked at
 /// again only then, or as it opens again: what is written here names the
-/// owner by their ID here.
-pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<(), Error> {
+/// owner by their ID here. Answers whether a Person its rows name was a
+/// member of this machine and left.
+pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<bool, Error> {
     let mut others = learn(project, carries.given()).await?;
+    let some_left = others.iter().any(|&(person, _)| left(project, person));
     let came = EventFilter {
         module: Some("agents".into()),
         subject: None,
@@ -77,7 +79,7 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<(), Err
             }
         }
     });
-    Ok(())
+    Ok(some_left)
 }
 
 /// Whether `person` is the owner, as the kernel says. One `kept` as theirs
@@ -149,8 +151,9 @@ fn kept(sql: &Connection) -> Result<BTreeSet<(PersonId, PersonId)>, Error> {
 }
 
 /// Every Person this Project's rows name: who started a Task or wrote in
-/// one, as [`super::AUTHORS`] reads it of one Task, whose a Task an Agent
-/// began is, and whose marks it keeps. The Agents, most of the authors of a
+/// one, as [`super::AUTHORS`] reads it of one Task, whose marks it keeps,
+/// and whose a Task an Agent began is, or a turn, a wait or a message that
+/// waits for a yes or for its machine. The Agents, most of the authors of a
 /// long log, are left in it.
 fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
     let mut read = sql.prepare(
@@ -173,10 +176,14 @@ fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
     }
     let mut whose = sql.prepare(
         "SELECT person FROM agents_views
-         UNION SELECT person FROM agents_threads WHERE person IS NOT NULL",
+         UNION SELECT person FROM agents_threads WHERE person IS NOT NULL
+         UNION SELECT person FROM agents_waits WHERE person IS NOT NULL
+         UNION SELECT person FROM agents_held WHERE person IS NOT NULL
+         UNION SELECT person FROM agents_queued WHERE person IS NOT NULL",
     )?;
     let whose = whose.query_map([], |row| row.get(0))?;
     named.extend(whose.collect::<rusqlite::Result<Vec<PersonId>>>()?);
+    named.extend(crate::store::persons_of_turns(sql)?);
     Ok(named)
 }
 
@@ -214,6 +221,25 @@ mod tests {
         marks::set(&sql, moved, there, "pinned", 5).unwrap();
         marks::set(&sql, anns, ann, "pinned", 6).unwrap();
         assert_eq!(named(&sql).unwrap(), [owner, there, ann].into());
+        // Those too whom only a message that waits names (#5369).
+        let [held, queued] = [(); 2].map(|()| PersonId::new());
+        for (row, person) in [
+            (
+                "agents_held (item, thread, held, at, person) VALUES ('h', '', '', 0, ?1)",
+                held,
+            ),
+            (
+                "agents_queued (id, key, person) VALUES ('q', '', ?1)",
+                queued,
+            ),
+        ] {
+            sql.execute(&format!("INSERT INTO {row}"), params![person])
+                .unwrap();
+        }
+        assert_eq!(
+            named(&sql).unwrap(),
+            [owner, there, ann, held, queued].into()
+        );
         assert_eq!(acts_for(&sql, moved).unwrap(), Some(there));
 
         keep(&sql, &[(there, owner)].into()).unwrap();

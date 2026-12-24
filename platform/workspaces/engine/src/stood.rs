@@ -97,7 +97,10 @@ pub(crate) async fn carry(project: ModuleProject, payload: serde_json::Value) ->
     }
     // The receiver names the machine by the key its door proved.
     let machine = Participant::Machine(DeviceId::default());
-    match project.deliver(to, command, "stood", machine, word).await {
+    match project
+        .deliver(to, command, "stood", machine, None, word)
+        .await
+    {
         Ok(_) => Outcome::Done,
         Err(Undelivered::Held(older)) => Outcome::Held(older),
         Err(Undelivered::Refused(refused)) => Outcome::Retry(refused.message),

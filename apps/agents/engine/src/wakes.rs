@@ -716,7 +716,7 @@ async fn wake_one<W: Wake>(
     }
     let params = serde_json::json!(wake);
     let author = Participant::Agent(agent);
-    let carried = project.deliver(to, CommandId::new(), W::METHOD, author, params);
+    let carried = project.deliver(to, CommandId::new(), W::METHOD, author, None, params);
     if let Err(Undelivered::Refused(refused)) = carried.await {
         tracing::debug!(%refused, project = %to, "an Arc was not woken");
     }

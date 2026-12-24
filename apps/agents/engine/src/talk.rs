@@ -13,8 +13,9 @@ use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line, start};
 use crate::rules::to_thread;
 use crate::sending::{Message, Target, send};
-use crate::{Sent, Waiting, elsewhere, notices, sent, store, waits};
-use banda_kernel::{AgentId, Call, Error, Fence, Participant, ProjectId, Refusal, Tx};
+use crate::sent::{self, SentState, SentWent};
+use crate::{Sent, Waiting, elsewhere, notices, starters, store, waits};
+use banda_kernel::{AgentId, Call, Error, Fence, Participant, PersonId, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -29,22 +30,27 @@ pub struct By {
     pub thread: ThreadId,
     pub chain: Vec<ThreadId>,
     pub elsewhere: Option<Box<FromTask>>,
+    /// Whom that Agent works for as it writes, whose the turn it opens is
+    /// (`starters::whose_turn`).
+    pub person: Option<PersonId>,
 }
 
 impl By {
     /// From `agent`'s own Task, of this Project.
     pub fn of(tx: &Tx<'_>, agent: AgentId, opener: Opener) -> Result<By, Error> {
         let own = own_thread(store::thread_of(tx.sql(), agent)?)?;
-        Ok(By::here(opener, own))
+        let person = starters::works_now(tx.sql(), own)?;
+        Ok(By::here(opener, own, person))
     }
 
-    /// From `thread`, a Task of this Project.
-    pub fn here(opener: Opener, thread: ThreadId) -> By {
+    /// From `thread`, a Task of this Project, for `person`.
+    pub fn here(opener: Opener, thread: ThreadId, person: Option<PersonId>) -> By {
         By {
             opener,
             thread,
             chain: Vec::new(),
             elsewhere: None,
+            person,
         }
     }
 
@@ -331,22 +337,24 @@ pub fn answer_back(
     if elsewhere::answer(tx, turn, &text)? || store::thread(tx.sql(), asking)?.is_none() {
         return Ok(());
     }
-    sent::answered_here(tx, turn)?;
+    sent::went_here(tx, turn, SentWent::to(SentState::Answered))?;
+    // Theirs who asked, whoever's turn ran there since.
+    let person = starters::whose_turn(tx.sql(), turn)?;
     answer_here(
         tx,
         Participant::Agent(turn.agent),
-        turn.thread,
+        (turn.thread, person),
         asking,
         text,
     )
 }
 
 /// Writes `text`, what `author` answers in the Task `answers`, to the Task
-/// `asking`, which asked it, both of this Project.
+/// `asking`, which asked it for `person`, both of this Project.
 pub(crate) fn answer_here(
     tx: &mut Tx<'_>,
     author: Participant,
-    answers: ThreadId,
+    (answers, person): (ThreadId, Option<PersonId>),
     asking: ThreadId,
     text: String,
 ) -> Result<(), Error> {
@@ -362,7 +370,7 @@ pub(crate) fn answer_here(
         Target::Thread(asking),
         message,
         Default::default(),
-        Some(By::here(Opener::Answered, answers)),
+        Some(By::here(Opener::Answered, answers, person)),
         &Fence::not_built(),
     )?;
     Ok(())

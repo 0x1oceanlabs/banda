@@ -260,18 +260,27 @@ The kernel holds only what every module needs, and it names no module.
   every subscription passes through it, before any module code runs. A
   role says what a Person may do (ADR 0179, decision 3): an admin
   everything, a member all but administer the machine, a viewer read; a
-  Person with no role, nothing. An Agent stands as the lowest role among
-  the Persons its subject is for: who began it, and each other who wrote
-  to it (#3374). The kernel asks the port `Starters` at the hello of the
-  Agent's pass and before each of its calls and streams is decided, and
-  keeps the answer in `Members`, added to what it learned before in the
-  run, so the standing only falls. Access fails closed: where that read
-  fails or comes late, and the Agent stands above one not known here (a
-  member, or the one member's role), the call is refused as `busy`, to
-  be tried again; nothing is kept of it and nothing is said. A Person
-  removed takes their Agents' rights with them at once. Where the
-  standing fell, it tells the port, and the module says so, unless the
-  last line it said of it was the same. The agents module answers from
+  Person with no role, nothing. An Agent works for one Person at a time
+  (#5369): the one whose turn runs or ran last, else who began its subject.
+  It has rights while they have a role, and no more than the lowest among
+  the Persons its subject is for: them, who began it, and each other who
+  wrote to it (#3374). One who was removed counts there by the role they
+  last had, a member's at most, and one not known here who wrote or began it as a
+  member once somebody was removed, as it may be them; so no removal raises
+  an Agent, nor takes the rights of a turn that is another's. Between the
+  owner's machines it is stricter: a Task one who is no member there wrote in
+  reaches none of them. A word that waited, as for a machine
+  that was away, is judged by whose it is in place of whose turn runs. The
+  kernel asks the port `Starters` at the hello of the Agent's pass and
+  before each of its calls and streams is decided, and keeps the answer in
+  `Members`: whose turn it is by the latest read, and who wrote added to
+  what it learned before in the run, so what they allow only falls. Access
+  fails closed: where that read fails or comes late, the call is refused as
+  `busy`, to be tried again, on a machine that has or had another member,
+  whose turn it may be; nothing is kept of it and nothing is said. A
+  Person removed takes the rights of what works for them with them at once.
+  Where the standing fell, it tells the port, and the module says so, unless
+  the last line it said of it was the same. The agents module answers from
   its own rows (`author`, then `parent`, up the chain, the authors of
   messages and who answered Questions; ADR 0179, decision 21), and the
   engine wires it as it wires `Copier`.
@@ -446,8 +455,9 @@ The kernel holds only what every module needs, and it names no module.
   to no other machine, and with no road there is no such Project; before
   the engine gave its road, as it starts, the machine is only away.
   All three leave by one place, `ModuleProject::road_for`. The other
-  machines are the owner's. An Agent whose Task the owner began, and no
-  other member wrote in, goes as the owner's (`Members::crosses`). Any
+  machines are the owner's. An Agent that works for the
+  owner in a Task they began, and no other member wrote in, goes as the
+  owner's (`Members::crosses`). Any
   other names the Persons its Task is for, by the names the network
   knows them by (`Carried::persons`, `Members::persons_of`; ADR 0166,
   decision 6, amended 2026-12-22), and the machine it reaches judges
@@ -468,7 +478,7 @@ The kernel holds only what every module needs, and it names no module.
   none. A command run before and brought again still gets its answer
   (`Arrival::judged`). Whom the Agent acts for it asks the port
   `Starters` itself, by the Agent (`acts_for` with no subject), as an
-  effect goes with no call before it. An Agent whose Task's beginner is
+  effect goes with no call before it. An Agent that works for one
   not known is refused in words, or told in `ReadEverywhere::elsewhere`
   that no other machine was asked. What a module sends of its own as
   news of what one there asked for goes whoever's Task it is
@@ -478,7 +488,9 @@ The kernel holds only what every module needs, and it names no module.
   their own for the Agent (`Call::own`), whose rights stay as they
   were, and an older Banda passes over it. The read of whom to wake names
   a member who began the Task to judge too, so one that names no Persons
-  is not asked it (`tests/deliver.rs`).
+  is not asked it. Between two Projects of one machine all of it holds the
+  same (#5429): both ways ask `ModuleProject::news_of` who began the Task,
+  whoever's turn the Agent works on (`tests/deliver.rs`).
 - **This machine** (ADR 0025, decision 1). A module whose data holds
   every Project's, as the workspaces do, is the machine's
   (`Module::scope`). The kernel keeps one more store like a Project's for

@@ -15,7 +15,7 @@ use crate::model::{Body, ItemId, ThreadId};
 use crate::rules::title::{one_line, start};
 use crate::sent::Reason;
 use crate::{Sent, sent, store};
-use banda_kernel::{Error, Participant, Refusal, Tx};
+use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 
@@ -26,6 +26,9 @@ use serde::{Deserialize, Serialize};
 struct Held {
     asked: Asked,
     author: Participant,
+    /// Whose the message is, where it is known (#5369): a column of its own.
+    #[serde(skip)]
+    person: Option<PersonId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     why: Option<Why>,
 }
@@ -129,7 +132,7 @@ pub(crate) fn asks_again(held: &str) -> Option<String> {
 /// the door said.
 pub(crate) fn hold(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, person): (Participant, Option<PersonId>),
     asked: Asked,
     why: Why,
 ) -> Result<Sent, Error> {
@@ -195,6 +198,7 @@ pub(crate) fn hold(
     let held = Held {
         asked,
         author,
+        person,
         why: Some(why),
     };
     keep_held(tx.sql(), item, thread, &held, tx.now())?;
@@ -211,7 +215,7 @@ pub(crate) fn hold(
 /// for a held message, that goes into its Task's queue, by the rules as
 /// they stand now, or its sender is told it was refused.
 pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error> {
-    let Some((thread, Held { asked, author, .. })) = take_held(tx.sql(), item)? else {
+    let Some((thread, held)) = take_held(tx.sql(), item)? else {
         // The Question came with a fork, whose source holds its message
         // still, or with a move from before a Task took what it holds
         // along, which refused it: nothing is here to let in.
@@ -226,18 +230,19 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
         }
         return Ok(());
     };
+    let asker = &held.asked.asker;
     match choice {
         IN => {}
         // "Always" lets in what its Project writes from now on, to any
         // Task of this one: it trusts nothing. What is held of it
         // already stays for its own answer.
         ALWAYS => {
-            let from = Some(asked.asker.place.project);
+            let from = Some(asker.place.project);
             store::set_inbound(tx.sql(), from, Some(Inbound::Accept))?;
         }
-        _ => return sent::refused(tx, thread, &asked.asker, Reason::ByPerson),
+        _ => return sent::refused(tx, thread, asker, Reason::ByPerson),
     }
-    take_in(tx, author, thread, asked)
+    take_in(tx, thread, held)
 }
 
 /// Lets a message that was held into `thread`'s queue. A rule that refuses
@@ -245,14 +250,9 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
 /// The sender of a message hears that it was not taken, and none of the
 /// rule's words, which are this Project's (#3035); the Agent that asked
 /// for an answer is of this Project, and hears them.
-fn take_in(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    asked: Asked,
-) -> Result<(), Error> {
-    let sender = asked.asker.clone();
-    match let_in(tx, author, asked) {
+fn take_in(tx: &mut Tx<'_>, thread: ThreadId, held: Held) -> Result<(), Error> {
+    let sender = held.asked.asker.clone();
+    match let_in(tx, (held.author, held.person), held.asked) {
         Ok(_) => sent::let_in(tx, thread, &sender),
         Err(Error::Refused(why)) if sender.answers.is_some() => {
             let how = format!("was {}: {}", Reason::NotTaken.how("your"), why.message);
@@ -278,13 +278,46 @@ pub fn overdue(sql: &Connection, now: i64) -> Result<Vec<ItemId>, Error> {
 /// another of its messages, goes in; any other is refused, and its sender
 /// told. One answered meanwhile stays as it is.
 pub fn let_go(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
-    let Some((thread, Held { asked, author, .. })) = closed(tx, item)? else {
+    let Some((thread, held)) = closed(tx, item)? else {
         return Ok(());
     };
-    if door(tx.sql(), Some(asked.asker.place.project), Some(false))? == Door::In {
-        return take_in(tx, author, thread, asked);
+    let from = held.asked.asker.place.project;
+    if door(tx.sql(), Some(from), Some(false))? == Door::In {
+        return take_in(tx, thread, held);
     }
-    sent::refused(tx, thread, &asked.asker, Reason::NoAnswer)
+    sent::refused(tx, thread, &held.asked.asker, Reason::NoAnswer)
+}
+
+/// The word the Question `item` asks for is of one who was removed from this
+/// machine (#5369): it is held no longer and never goes in, though they be a
+/// member again. The sender of a message hears that it was not let in; what
+/// an answer was for ended with whose question it was.
+pub(crate) fn stop(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
+    let Some((thread, held)) = closed(tx, item)? else {
+        return Ok(());
+    };
+    dropped(tx, thread, &held.asked.asker)
+}
+
+/// What `sender` held for `thread` is dropped: the sender of a message hears
+/// that it was not let in; of an answer, the entry of what it answers alone
+/// says so.
+fn dropped(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker) -> Result<(), Error> {
+    match sender.answers {
+        Some(_) => sent::answer_refused(tx, thread, sender, None),
+        None => sent::refused(tx, thread, sender, Reason::TaskWentOn),
+    }
+}
+
+/// Every word held for a yes whose Person is known: its Question, its Task,
+/// whose it is and since when.
+pub(crate) fn every(sql: &Connection) -> Result<Vec<(ItemId, ThreadId, PersonId, i64)>, Error> {
+    let mut statement =
+        sql.prepare("SELECT item, thread, person, at FROM agents_held WHERE person IS NOT NULL")?;
+    let rows = statement.query_map([], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+    })?;
+    Ok(rows.collect::<Result<_, _>>()?)
 }
 
 /// This Project is a copy of one that holds the same messages (ADR 0184,
@@ -314,20 +347,18 @@ fn closed(tx: &mut Tx<'_>, item: ItemId) -> Result<Option<(ThreadId, Held)>, Err
 /// that moves takes what it holds along (`store::THREAD_TABLES`).
 pub fn left(tx: &mut Tx<'_>, thread: ThreadId, gone: bool) -> Result<(), Error> {
     for Held { asked, .. } in take_held_of(tx.sql(), thread, gone)? {
-        // An answer is dropped, and its Task's Agent told nothing: a
-        // Task deleted is written no more, and one gone back runs no turn
-        // for it. Where it stays, its entry says so.
-        match asked.asker.answers {
-            Some(_) if gone => sent::answer_refused(tx, thread, &asked.asker, None)?,
-            Some(_) => {}
-            None => sent::refused(tx, thread, &asked.asker, Reason::TaskWentOn)?,
+        // Its Task's Agent is told nothing of an answer: a Task deleted is
+        // written no more, its entry neither, and one gone back runs no turn
+        // for it.
+        if gone || asked.asker.answers.is_none() {
+            dropped(tx, thread, &asked.asker)?;
         }
     }
     Ok(())
 }
 
 /// Keeps `held`, a message for `thread` that waits for its Person's yes,
-/// by the Question `item` that asks for it.
+/// by the Question `item` that asks for it, and whose it is (#5369).
 fn keep_held(
     sql: &Connection,
     item: ItemId,
@@ -336,19 +367,24 @@ fn keep_held(
     now: i64,
 ) -> Result<(), Error> {
     sql.execute(
-        "INSERT INTO agents_held (item, thread, held, at) VALUES (?1, ?2, ?3, ?4)",
-        params![item, thread, store::json(held)?, now],
+        "INSERT INTO agents_held (item, thread, held, at, person) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![item, thread, store::json(held)?, now, held.person],
     )?;
     Ok(())
 }
 
-/// The message the Question `item` asks for, and its Task, kept no longer.
+/// The message the Question `item` asks for, and its Task, with whose the
+/// message is, kept no longer.
 fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
     Ok(sql
         .query_row(
-            "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, held",
+            "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, person, held",
             params![item],
-            |row| Ok((row.get(0)?, store::column(row, 1)?)),
+            |row| {
+                let held: Held = store::column(row, 2)?;
+                let person = row.get(1)?;
+                Ok((row.get(0)?, Held { person, ..held }))
+            },
         )
         .optional()?)
 }

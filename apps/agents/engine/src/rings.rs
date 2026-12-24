@@ -99,12 +99,6 @@ const WRITTEN: &str = "SELECT author, max(at) FROM ( \
      WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL \
      ) GROUP BY author";
 
-/// When another Task's Agent last wrote in a Task a message it was not
-/// asked for: an answer to what this Task's Agent asked is no one's write.
-const TOLD: &str = "SELECT max(at) FROM agents_items \
-     WHERE thread = ?1 AND author = ?2 AND json_extract(body, '$.kind') = 'message' \
-     AND coalesce(json_extract(body, '$.answers'), 0) = 0";
-
 /// Whether two Persons or more wrote in `thread`: then it is closed for
 /// everyone apart from archived (#3425), whoever reads it.
 pub fn shared(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
@@ -153,16 +147,17 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
     let authors = read.query_map(params![thread, itself.transpose()?], |row| {
         Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?))
     })?;
-    let mut told = sql.prepare_cached(TOLD)?;
     let mut writers: Vec<(i64, PersonId)> = Vec::new();
     for author in authors {
         let (author, at) = author?;
-        let person = match serde_json::from_str::<Participant>(&author) {
-            Ok(Participant::Person(person)) => Some((at, starters::names::of(sql, person)?)),
+        let mut persons = Vec::new();
+        match serde_json::from_str::<Participant>(&author) {
+            Ok(Participant::Person(person)) => {
+                persons.push((at, starters::names::of(sql, person)?));
+            }
             // Its own Agent's replies are no one's writes.
-            Ok(Participant::Agent(agent)) if Some(agent) == own => None,
+            Ok(Participant::Agent(agent)) if Some(agent) == own => {}
             Ok(Participant::Agent(agent)) => {
-                let at = told.query_row(params![thread, author], |row| row.get(0))?;
                 // The Agent that began it is not here once it moved: the
                 // Task says itself whose it is (#5368).
                 let began = "SELECT 1 FROM agents_threads WHERE id = ?1 AND author = ?2";
@@ -171,16 +166,17 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
                     None => (sql.prepare_cached(began)?.exists(params![thread, author])?)
                         .then_some(thread),
                 };
-                match (at, its) {
-                    (Some(at), Some(its)) => {
-                        starters::acts_for(sql, its)?.map(|person| (at, person))
+                // Whom it worked for as it wrote each (#5369).
+                if let Some(its) = its {
+                    for (person, at) in store::told_for(sql, thread, &author)? {
+                        let person = starters::or_began(sql, its, person)?;
+                        persons.extend(person.map(|person| (at, person)));
                     }
-                    _ => None,
                 }
             }
-            Ok(Participant::Machine(_)) | Err(_) => None,
-        };
-        if let Some((at, person)) = person {
+            Ok(Participant::Machine(_)) | Err(_) => {}
+        }
+        for (at, person) in persons {
             match writers.iter_mut().find(|(_, one)| *one == person) {
                 Some(kept) => kept.0 = kept.0.max(at),
                 None => writers.push((at, person)),
@@ -316,6 +312,34 @@ mod tests {
             rung(&sql, sub, Rings::Never, owner).unwrap(),
             [(owner, Ring::Unread)]
         );
+    }
+
+    /// What another Task's Agent wrote is theirs whose turn it was, not
+    /// whose that Task is (#5369): each who had it write here.
+    #[test]
+    fn an_agents_words_are_theirs_whose_turn_wrote_them() {
+        let sql = migrated();
+        let (ann, bo, hers) = (PersonId::new(), PersonId::new(), AgentId::new());
+        task(&sql, Participant::Person(ann), hers);
+        let (started, its) = (AgentId::new(), Participant::Agent(hers));
+        let sub = task(&sql, its, started);
+        let tells = |person, at| {
+            let item = message(its, at, Vec::new());
+            store::insert_item(&sql, sub, &item, None).unwrap();
+            let turn = store::Turn {
+                person,
+                ..store::Turn::queued(sub, started, item.id, crate::model::Opener::Told)
+            };
+            store::insert_turn(&sql, &turn, its, at, &Default::default()).unwrap();
+        };
+        let read = || rung(&sql, sub, Rings::LastWriter, PersonId::new()).unwrap();
+        tells(Some(bo), 1);
+        assert_eq!(read(), [(bo, Ring::Rings)]);
+        // One kept before names none: whose that Task is.
+        tells(None, 2);
+        assert_eq!(read(), [(bo, Ring::Unread), (ann, Ring::Rings)]);
+        tells(Some(bo), 3);
+        assert_eq!(read(), [(ann, Ring::Unread), (bo, Ring::Rings)]);
     }
 
     /// Whose write is not known here is no one's; a Task no one known

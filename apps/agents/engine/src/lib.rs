@@ -2747,9 +2747,7 @@ impl Module for Agents {
 
     async fn run(&self, project: ModuleProject, effect: Effect) -> Outcome {
         match effect.kind.as_str() {
-            effects::START => {
-                effects::start(&self.live, &self.harnesses, &self.carries, project, &effect).await
-            }
+            effects::START => effects::start(&self.live, &self.harnesses, project, &effect).await,
             effects::STOP => effects::stop(&self.live, project, &effect).await,
             questions::REPLY => questions::reply(&self.live, &effect),
             effects::STEER => effects::steer(&self.live, &self.harnesses, project, &effect).await,
@@ -2783,7 +2781,7 @@ impl Module for Agents {
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         self.moves.opened(&project).await?;
-        starters::names::start(&project, &self.carries).await?;
+        let some_left = starters::names::start(&project, &self.carries).await?;
         queue::follow_drains(&project, &self.working);
         // Once for a Project, as the engine starts: nothing of this run
         // is in its way then.
@@ -2791,13 +2789,16 @@ impl Module for Agents {
             tokio::spawn(deleting::sweep_copies(project.clone()));
         }
         let (agents, draining) = (old_agents::read(project.data()), self.working.draining());
-        let owner = effects::banda(&project);
+        let (owner, here) = (effects::banda(&project), project.clone());
         project
             .write(move |tx| {
                 marks::moved_in(tx.sql(), owner)?; // Before anything writes a mark (#3425).
                 queue::drained(tx, draining)?; // A drain an ended engine left goes first.
                 store::fill_harnesses(tx.sql(), &agents)?;
                 between::cut_short(tx)?;
+                if some_left {
+                    starters::gone::sweep(tx, &here)?;
+                }
                 waits::unfinished(tx)?;
                 lanes::lost(tx)?;
                 crews::lost(tx)
@@ -2812,6 +2813,11 @@ impl Module for Agents {
             .await?
         {
             tokio::spawn(retirements::follow(heard, self.harnesses.clone(), true));
+        }
+        // What a removed member had waiting here ends with that (#5369).
+        let gone = project.hears(starters::gone::LISTENER)?;
+        if let Some(heard) = (project.listen_to_machine(starters::gone::LISTENER, gone)).await? {
+            tokio::spawn(starters::gone::follow(heard));
         }
         let ended = project.listen("removed-accounts-turns", retirements::ended());
         tokio::spawn(retirements::follow(

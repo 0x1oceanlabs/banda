@@ -10,6 +10,7 @@ mod away;
 use crate::{AgentId, Code, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use acting::Acting;
 use std::collections::BTreeMap;
+use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
@@ -231,15 +232,18 @@ pub struct Members {
     roles: tokio::sync::watch::Sender<BTreeMap<PersonId, Role>>,
     /// Says that an Agent's standing fell with no member changed, for what
     /// it holds ([`Held::lost`]).
-    falls: tokio::sync::watch::Sender<()>,
-    /// Whom each Agent's subject is for: the Person who began it (ADR
-    /// 0179, decision 21) and whoever else wrote to it (#3374), as the
-    /// module that keeps it read it at the Agent's calls. A Person
-    /// removed loses their role, and the Agents whose subjects they wrote
-    /// to with it. It keeps one entry for each Agent heard of in this run
-    /// of the engine, a few bytes each, and forgets them as the engine
-    /// restarts: the module's tables are what was written.
+    moves: tokio::sync::watch::Sender<()>,
+    /// Whom each Agent works for: the Person whose turn it works on
+    /// (#5369), the one who began its subject (ADR 0179, decision 21) and
+    /// whoever else wrote to it (#3374), as the module that keeps it read
+    /// it at the Agent's calls. A Person removed loses their role, and with
+    /// it the Agents that work for them. It keeps one entry for each Agent
+    /// heard of in this run of the engine, a few bytes each, and forgets
+    /// them as the engine restarts: the module's tables are what was
+    /// written.
     acting: RwLock<BTreeMap<AgentId, Acting>>,
+    /// How many reads of it began ([`Members::asks`]).
+    asked: AtomicU64,
     /// The table of names (ADR 0179, decision 8). Only the owner has other
     /// names, so it is theirs: the Person of the network this machine is
     /// in, first, then the ID they go by on each machine of it, as the log
@@ -266,8 +270,9 @@ impl Members {
         Members {
             owner,
             roles,
-            falls: Default::default(),
+            moves: Default::default(),
             acting: RwLock::default(),
+            asked: Default::default(),
             names: RwLock::default(),
             about: RwLock::default(),
             changing: Default::default(),
@@ -290,8 +295,9 @@ impl Members {
     }
 
     /// Whether `participant` may do what `right` names, in a Project that
-    /// is `trusted` or not. An Agent stands as the lowest role among the
-    /// Persons its subject is for ([`Members::acts_for`]).
+    /// is `trusted` or not. An Agent has rights while the Person it works
+    /// for now is a member, as the lowest role among the Persons its subject
+    /// is for ([`Members::acts_for`]).
     /// One whose Person is not known, as a Harness process's shells, whose
     /// pass names no Task, stands as the owner while the owner is the
     /// machine's one member, and as a member once it has more: never above
@@ -316,6 +322,24 @@ impl Members {
         trusted: bool,
     ) -> Result<(), Refusal> {
         let role = self.role_by(participant);
+        decide(participant, right, Standing { role, trusted }, &|| {
+            self.called()
+        })
+    }
+
+    /// [`Members::allows`], with no trust, of a word that is `whose`, where
+    /// its module says so: by them, in place of whom its Agent works for now.
+    pub(crate) fn allows_as(
+        &self,
+        participant: &Participant,
+        whose: Option<PersonId>,
+        right: Right,
+    ) -> Result<(), Refusal> {
+        let (Participant::Agent(agent), Some(whose)) = (participant, whose) else {
+            return self.allows(participant, right, false);
+        };
+        let role = self.standing_for(*agent, whose);
+        let trusted = false;
         decide(participant, right, Standing { role, trusted }, &|| {
             self.called()
         })
@@ -348,7 +372,7 @@ impl Members {
             participant: *participant,
             // Heard from before it is read, so no change falls between.
             changes: self.changes(),
-            falls: self.falls.subscribe(),
+            moves: self.moves.subscribe(),
             by: self.role_by(participant),
         }
     }
@@ -375,8 +399,8 @@ impl Members {
     /// do it in a Project that is `trusted` or not (to change it,
     /// `Manage`, where its Person trusts its Project; ADR 0162). An Agent
     /// changes a Person's own only where its subject is theirs alone: one
-    /// another Person wrote to is refused all but a read, and so, as
-    /// `busy`, is one whose last read of who wrote failed.
+    /// another Person wrote to is refused all but a read. As `busy` where
+    /// the last read of whom it works for failed.
     pub fn own_to(
         &self,
         participant: &Participant,
@@ -410,7 +434,7 @@ impl Members {
         participant: &Participant,
         person: PersonId,
     ) -> Result<bool, Refusal> {
-        let whose = self.own(participant)?;
+        let whose = self.whose(participant)?;
         Ok(whose == self.named(person)
             && match participant {
                 Participant::Agent(agent) => self.alone(*agent, whose)?,
@@ -433,8 +457,18 @@ impl Members {
     /// The Person whose own `participant` acts on, as a Person's Quiet
     /// (ADR 0181, decision 5): whom they stand as ([`Members::stands_as`]).
     /// Refused an Agent whose Person is not known once the machine has
-    /// more than one member (#2813).
+    /// more than one member (#2813), and as `busy` one of which the last
+    /// read failed: it may work for another by now, where there is another,
+    /// or was one.
     pub fn own(&self, participant: &Participant) -> Result<PersonId, Refusal> {
+        match participant {
+            Participant::Agent(agent) if self.is_unread(*agent) && !self.had_one() => Err(unread()),
+            _ => self.whose(participant),
+        }
+    }
+
+    /// [`Members::own`], as the last read that ended well says it.
+    fn whose(&self, participant: &Participant) -> Result<PersonId, Refusal> {
         if let Participant::Machine(_) = participant {
             return Err(only_marked_for_a_machine());
         }
@@ -448,7 +482,7 @@ impl Members {
     }
 
     /// Whom `participant` stands as: a Person by the name this machine
-    /// knows them by, an Agent as the Person who started its Task. One
+    /// knows them by, an Agent as the Person it works for now. One
     /// whose Person is not known, as a Harness process's shells, whose
     /// pass names no Task, stands as the owner while the owner is the
     /// machine's one member, and as no one once it has more (#2813).
@@ -471,10 +505,11 @@ impl Members {
 
     /// The member a change by `participant` acts for, as a record keeps
     /// it (ADR 0190): a Person, as named here; an Agent, the member whose
-    /// role it stands as, who began its subject or else the first who
-    /// wrote to it with that role (#3374), and the one member where its
-    /// Person is not known. None for a machine, and where no member has
-    /// the role it stands as.
+    /// role it stands as, whom it works for now, or else who began its
+    /// subject or the first who wrote to it with that role (#3374), and the
+    /// one member where its Person is not known. Whom it works for, where
+    /// only one who was removed had that role. None for a machine, and for
+    /// one that stands as no one.
     pub(crate) fn member_of(&self, participant: &Participant) -> Option<PersonId> {
         let Participant::Agent(agent) = *participant else {
             return self.stands_as(participant);
@@ -482,12 +517,12 @@ impl Members {
         let acting = self.read_acting();
         let acting = acting.get(&agent);
         let standing = self.standing_of(acting)?;
-        let learned = acting
-            .into_iter()
-            .flat_map(|acting| acting.started.iter().chain(&acting.wrote));
-        (learned.copied().map(|person| self.named(person)))
+        let learned = acting.into_iter().flat_map(Acting::persons);
+        (learned.map(|person| self.named(person)))
             .chain(self.unknown())
             .find(|person| self.role_of(*person) == Some(standing))
+            .or_else(|| Some(self.named(acting?.person()?)))
+            .or_else(|| self.unknown())
     }
 
     /// The member a machine whose log says none has: its owner, an admin
@@ -676,7 +711,7 @@ pub(crate) struct Stands {
     participant: Participant,
     by: Option<Role>,
     changes: tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>>,
-    falls: tokio::sync::watch::Receiver<()>,
+    moves: tokio::sync::watch::Receiver<()>,
 }
 
 impl Stands {
@@ -686,7 +721,7 @@ impl Stands {
     /// been decided by a role that came and went.
     pub(crate) async fn changed(&mut self) {
         let mut moved = self.changes.borrow_and_update().has_changed();
-        moved |= self.falls.borrow_and_update().has_changed();
+        moved |= self.moves.borrow_and_update().has_changed();
         loop {
             let now = self.members.role_by(&self.participant);
             moved |= now != self.by;
@@ -697,7 +732,7 @@ impl Stands {
             // The members it holds keep who says either.
             tokio::select! {
                 _ = self.changes.changed() => {}
-                _ = self.falls.changed() => {}
+                _ = self.moves.changed() => {}
             }
         }
     }
@@ -718,8 +753,8 @@ pub struct Carried {
     #[ts(optional)]
     pub author: Option<AgentId>,
     /// The Persons the Agent's Task is for, where it is not the owner's
-    /// own (ADR 0166, decision 6, amended 2026-12-22): first who began it,
-    /// then each other who wrote in it, by the names the network knows
+    /// own (ADR 0166, decision 6, amended 2026-12-22): first the one it works
+    /// for now, then who began it and each other who wrote in it, by the names the network knows
     /// them by, each with the root of the network that brought them, where
     /// one did (#2771). The receiver judges them by its own members
     /// ([`Members::judge`]), so it goes only to a machine that speaks
@@ -961,6 +996,41 @@ mod tests {
     use super::*;
     use crate::Code;
 
+    impl Members {
+        /// Says `agent` works for `started`, who began its subject, as a
+        /// read from now says it ([`Members::acts_for`]).
+        fn is_for(
+            &self,
+            agent: AgentId,
+            started: Option<PersonId>,
+            wrote: &[PersonId],
+            unknown: bool,
+        ) -> Option<Option<Role>> {
+            self.acts_for(agent, self.asks(), [started; 2], wrote, unknown)
+        }
+
+        /// Says it works for `now`, whose turn it is, in a subject that
+        /// `started` began and `wrote` wrote to.
+        fn works_for(
+            &self,
+            agent: AgentId,
+            now: PersonId,
+            started: PersonId,
+            wrote: &[PersonId],
+        ) -> Option<Option<Role>> {
+            let persons = [Some(now), Some(started)];
+            self.acts_for(agent, self.asks(), persons, wrote, false)
+        }
+
+        /// Takes `person` out, once a member as `last`.
+        fn without(&self, person: PersonId, last: Role) {
+            self.change_about(|about| about.entry(person).or_default().last = Some(last));
+            let mut roles: BTreeMap<_, _> = self.every().into_iter().collect();
+            roles.remove(&person);
+            self.read_as(roles);
+        }
+    }
+
     /// `persons`, each named with no root, as one whose ID a machine made.
     fn bare(persons: &[PersonId]) -> Vec<away::Named> {
         let named = |person: &PersonId| away::Named {
@@ -1103,6 +1173,68 @@ mod tests {
         }
     }
 
+    /// A word of the owner's own names no Person (#5302): the Agent works for
+    /// them from then on, though its word before was in a turn of another's
+    /// (#5369). Whoever wrote in its Task lowers it still.
+    #[test]
+    fn a_word_of_the_owners_after_one_of_anothers_turn_is_the_owners() {
+        let (owner, ann, agent) = (PersonId::new(), PersonId::new(), AgentId::new());
+        let team = Members::of(owner);
+        team.read_as([(owner, Role::Admin), (ann, Role::Member)].into());
+        let mut word = Carried {
+            from: ProjectId::new(),
+            author: Some(agent),
+            persons: bare(&[ann, owner]),
+            began: None,
+        };
+        let agents = Participant::Agent(agent);
+        team.takes(agent, &word).unwrap();
+        assert_eq!(team.own_to(&agents, Right::Read, true), Ok(ann));
+        (word.persons, word.began) = (Vec::new(), bare(&[owner]).pop());
+        team.takes(agent, &word).unwrap();
+        assert_eq!(team.own_to(&agents, Right::Read, true), Ok(owner));
+        assert_eq!(team.standing(agent), Some(Role::Member));
+    }
+
+    /// An Agent in whose Task one not known here wrote stays a member's as
+    /// the last other member goes: it may be them who did (#5369). And one of
+    /// which the last read failed is the one member's, till there was another.
+    #[test]
+    fn the_last_other_member_who_goes_raises_no_agent_they_may_have_written_to() {
+        let (owner, ann, agent) = (PersonId::new(), PersonId::new(), AgentId::new());
+        let members = Members::of(owner);
+        let by = Participant::Agent(agent);
+        let reads = |unknown| {
+            let whose = [Some(owner); 2];
+            members.acts_for(agent, members.asks(), whose, &[], unknown);
+        };
+        reads(false);
+        members.unread(agent, members.asks());
+        assert!(members.had_one());
+        assert_eq!(members.own(&by), Ok(owner));
+
+        members.read_as([(owner, Role::Admin), (ann, Role::Member)].into());
+        assert_eq!(members.own(&by).unwrap_err().code, Code::Busy);
+        reads(false);
+        assert_eq!(members.standing(agent), Some(Role::Admin));
+        reads(true);
+        assert_eq!(members.standing(agent), Some(Role::Member));
+        assert!(!members.had_one());
+        members.without(ann, Role::Member);
+        assert!(!members.had_one());
+        assert_eq!(members.standing(agent), Some(Role::Member));
+        members.unread(agent, members.asks());
+        assert_eq!(members.own(&by).unwrap_err().code, Code::Busy);
+
+        // Nor one that began where that is not known.
+        let begun = AgentId::new();
+        let whose = [Some(owner), None];
+        members.acts_for(begun, members.asks(), whose, &[], false);
+        assert_eq!(members.standing(begun), Some(Role::Member));
+        let changes = members.own_to(&Participant::Agent(begun), Right::Write, true);
+        assert_eq!(changes.unwrap_err().code, Code::Forbidden);
+    }
+
     /// Every right there is.
     const RIGHTS: [Right; 7] = [
         Right::Read,
@@ -1209,8 +1341,8 @@ mod tests {
         let members = Members::of(owner);
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Viewer)]));
         let (anns, strangers) = (AgentId::new(), AgentId::new());
-        members.acts_for(anns, Some(ann), &[], false);
-        members.acts_for(strangers, Some(stranger), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
+        members.is_for(strangers, Some(stranger), &[], false);
         let may = |agent, right| members.allows(&Participant::Agent(agent), right, false);
         assert_eq!(may(anns, Right::Read), Ok(()));
         assert!(may(anns, Right::Write).is_err());
@@ -1227,7 +1359,7 @@ mod tests {
         let role = |role| members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, role)]));
         role(Role::Admin);
         let anns = AgentId::new();
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         let hold = |participant: Participant, right| {
             let held = members.hold(&participant, right, true).unwrap();
             Box::pin(held.lost())
@@ -1242,10 +1374,10 @@ mod tests {
         assert!((&mut hers).now_or_never().is_none(), "a member runs too");
         // Ann, a member now, writes to a Task of an admin's Agent.
         let admins = AgentId::new();
-        members.acts_for(admins, Some(owner), &[], false);
+        members.is_for(admins, Some(owner), &[], false);
         let mut lowered = hold(Participant::Agent(admins), Right::Administer);
         assert!((&mut lowered).now_or_never().is_none());
-        members.acts_for(admins, Some(owner), &[ann], false);
+        members.is_for(admins, Some(owner), &[ann], false);
         assert!(lowered.now_or_never().is_some());
         assert_eq!(
             its.now_or_never().unwrap().message,
@@ -1273,7 +1405,7 @@ mod tests {
         };
         roles(Role::Viewer, &[]);
         let anns = AgentId::new();
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         for participant in [Participant::Person(ann), Participant::Agent(anns)] {
             roles(Role::Viewer, &[]);
             let mut stands = members.stands(&participant);
@@ -1308,20 +1440,20 @@ mod tests {
         assert_eq!(own(unheard, Right::Write), Ok(owner));
         // Its starter not known, written to by the one member alone.
         let orphan = AgentId::new();
-        members.acts_for(orphan, None, &[owner], false);
+        members.is_for(orphan, None, &[owner], false);
         assert_eq!(own(orphan, Right::Write), Ok(owner));
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
         // On a team's machine, no one's.
         assert!(own(unheard, Right::Write).is_err());
 
         let alone = AgentId::new();
-        members.acts_for(alone, Some(owner), &[owner], false);
+        members.is_for(alone, Some(owner), &[owner], false);
         assert_eq!(own(alone, Right::Write), Ok(owner));
         assert_eq!(own(alone, Right::Manage), Ok(owner));
         let shared = AgentId::new();
-        members.acts_for(shared, Some(owner), &[ann], false);
+        members.is_for(shared, Some(owner), &[ann], false);
         let foreign = AgentId::new();
-        members.acts_for(foreign, Some(owner), &[], true);
+        members.is_for(foreign, Some(owner), &[], true);
         for agent in [shared, foreign] {
             assert_eq!(own(agent, Right::Read), Ok(owner));
             for right in [Right::Write, Right::Manage] {
@@ -1330,19 +1462,19 @@ mod tests {
         }
         // A member's own Task, theirs alone.
         let anns = AgentId::new();
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         assert_eq!(own(anns, Right::Write), Ok(ann));
         // A read that failed could have made it shared: until one ends
         // well, it is refused but a read.
-        members.unread(anns);
+        members.unread(anns, members.asks());
         assert_eq!(own(anns, Right::Write).unwrap_err().code, Code::Busy);
-        assert_eq!(own(anns, Right::Read), Ok(ann));
-        members.acts_for(anns, Some(ann), &[], false);
+        assert_eq!(own(anns, Right::Read).unwrap_err().code, Code::Busy);
+        members.is_for(anns, Some(ann), &[], false);
         assert_eq!(own(anns, Right::Write), Ok(ann));
         // The owner, written to by a name of theirs learned later.
         let network = PersonId::new();
         let renamed = AgentId::new();
-        members.acts_for(renamed, Some(owner), &[network], false);
+        members.is_for(renamed, Some(owner), &[network], false);
         members.also_named(vec![network]);
         assert_eq!(own(renamed, Right::Write), Ok(owner));
     }
@@ -1352,8 +1484,8 @@ mod tests {
     /// member who writes to an admin's leaves it a member's, said once as
     /// it falls; a read that ends late, older than one before it, raises
     /// nothing; one whose Person is not known here, or a read that failed,
-    /// leaves it a member's at most; and a writer who leaves the machine
-    /// leaves it no one's.
+    /// leaves it a member's at most; and one this machine never had leaves
+    /// it no one's.
     #[test]
     fn an_agent_stands_as_the_lowest_of_those_who_wrote_to_its_subject() {
         let (owner, ann, bo) = (PersonId::new(), PersonId::new(), PersonId::new());
@@ -1365,25 +1497,21 @@ mod tests {
         ];
         members.read_as(BTreeMap::from(roles));
         let admins = AgentId::new();
-        assert_eq!(members.acts_for(admins, Some(owner), &[], false), None);
+        assert_eq!(members.is_for(admins, Some(owner), &[], false), None);
         let may = |agent, right| members.allows(&Participant::Agent(agent), right, true);
         assert_eq!(may(admins, Right::Administer), Ok(()));
-        // A failed read could have lowered an admin's Agent: it fails closed.
-        assert!(members.may_fall(admins));
 
-        let fell = members.acts_for(admins, Some(owner), &[ann], false);
+        let fell = members.is_for(admins, Some(owner), &[ann], false);
         assert_eq!(fell, Some(Some(Role::Member)), "said as it falls");
         assert!(may(admins, Right::Administer).is_err());
         assert_eq!(may(admins, Right::Write), Ok(()));
-        // A member's no failed read lowers: one not known stands as one.
-        assert!(!members.may_fall(admins));
         assert_eq!(
-            members.acts_for(admins, Some(owner), &[ann], false),
+            members.is_for(admins, Some(owner), &[ann], false),
             None,
             "once"
         );
         // A read begun before Ann wrote, and ended after: no higher.
-        assert_eq!(members.acts_for(admins, Some(owner), &[], false), None);
+        assert_eq!(members.is_for(admins, Some(owner), &[], false), None);
         assert!(may(admins, Right::Administer).is_err());
         // Its own Person stays the one who started it, to read; to change
         // their own, its subject is theirs alone no more.
@@ -1395,35 +1523,167 @@ mod tests {
         // First heard of after a restart, with a member's word in it: it
         // falls from its starter's.
         let again = AgentId::new();
-        let fell = members.acts_for(again, Some(owner), &[ann], false);
+        let fell = members.is_for(again, Some(owner), &[ann], false);
         assert_eq!(fell, Some(Some(Role::Member)));
         // A starter no longer named, as its parent Task was deleted, keeps
         // the one learned before: nothing falls.
         let orphan = AgentId::new();
-        assert_eq!(members.acts_for(orphan, Some(owner), &[], false), None);
-        assert_eq!(members.acts_for(orphan, None, &[], false), None);
+        assert_eq!(members.is_for(orphan, Some(owner), &[], false), None);
+        assert_eq!(members.is_for(orphan, None, &[], false), None);
         assert_eq!(may(orphan, Right::Administer), Ok(()));
         // A starter named only after a first read could not: it rises, and
         // a rise is no fall to say.
         let late = AgentId::new();
-        assert_eq!(members.acts_for(late, None, &[], false), None);
+        assert_eq!(members.is_for(late, None, &[], false), None);
         assert!(may(late, Right::Administer).is_err());
-        assert_eq!(members.acts_for(late, Some(owner), &[], false), None);
+        assert_eq!(members.is_for(late, Some(owner), &[], false), None);
         assert_eq!(may(late, Right::Administer), Ok(()));
         // One whose Person is not known here wrote: a member's at most, and
         // why is said.
         let foreign = AgentId::new();
-        assert_eq!(members.acts_for(foreign, Some(owner), &[], false), None);
-        let fell = members.acts_for(foreign, None, &[], true);
+        assert_eq!(members.is_for(foreign, Some(owner), &[], false), None);
+        let fell = members.is_for(foreign, None, &[], true);
         assert_eq!(fell, Some(Some(Role::Member)));
         assert!(may(foreign, Right::Administer).is_err());
 
-        let fell = members.acts_for(admins, Some(owner), &[bo], false);
+        let fell = members.is_for(admins, Some(owner), &[bo], false);
         assert_eq!(fell, Some(Some(Role::Viewer)));
         assert!(may(admins, Right::Write).is_err());
 
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
         assert!(may(admins, Right::Read).is_err());
+    }
+
+    /// An Agent has rights while the Person whose turn it works on is a
+    /// member (#5369): in a Task of one who was removed it works for the
+    /// member who writes there, and for the one removed no more.
+    #[test]
+    fn an_agent_has_rights_while_the_person_whose_turn_it_works_on_is_a_member() {
+        use futures::FutureExt as _;
+        let (owner, ann, bob) = (PersonId::new(), PersonId::new(), PersonId::new());
+        let members = Arc::new(Members::of(owner));
+        let roles = [
+            (owner, Role::Admin),
+            (ann, Role::Member),
+            (bob, Role::Member),
+        ];
+        members.read_as(BTreeMap::from(roles));
+        let agent = AgentId::new();
+        let (by, may) = (Participant::Agent(agent), |right| {
+            members.allows(&Participant::Agent(agent), right, true)
+        });
+        // Bob wrote in Ann's Task before, and her turn runs as she goes.
+        members.works_for(agent, bob, ann, &[bob]);
+        assert_eq!(members.own(&by), Ok(bob));
+        members.works_for(agent, ann, ann, &[bob]);
+        assert_eq!(members.own(&by), Ok(ann));
+        assert_eq!(may(Right::Write), Ok(()));
+        let mut stands = members.stands(&by);
+        members.without(ann, Role::Member);
+        assert!(may(Right::Read).is_err(), "hers has none");
+        assert!(stands.changed().now_or_never().is_some());
+        assert_eq!(members.member_of(&by), None);
+
+        // Bob's turn there: his rights, and his own to read, none of hers.
+        // What it was refused meanwhile is asked again.
+        let mut waits = Box::pin(stands.changed());
+        assert!((&mut waits).now_or_never().is_none());
+        assert_eq!(members.works_for(agent, bob, ann, &[bob]), None);
+        assert!(waits.now_or_never().is_some());
+        assert_eq!(may(Right::Write), Ok(()));
+        assert_eq!(members.own(&by), Ok(bob));
+        assert_eq!(members.member_of(&by), Some(bob));
+        assert_eq!(members.is_own(&by, ann), Ok(false));
+        // It is not his alone: he changes none of his own by it.
+        let changes = members.own_to(&by, Right::Write, true).unwrap_err();
+        assert_eq!(changes.code, Code::Forbidden);
+        assert_eq!(members.is_own(&by, bob), Ok(false));
+        // To another machine, his first, and hers among them still.
+        assert!(members.crosses(agent).is_err());
+        assert_eq!(members.persons_of(agent, None), Some(bare(&[bob, ann])));
+        // One that waited goes as theirs whose it was.
+        assert_eq!(
+            members.persons_of(agent, Some(ann)),
+            Some(bare(&[ann, bob]))
+        );
+        // As one another Project's Agent asked for does, whom no row here
+        // names.
+        let carl = PersonId::new();
+        assert_eq!(
+            members.persons_of(agent, Some(carl)),
+            Some(bare(&[carl, bob, ann]))
+        );
+        assert_eq!(members.beginner_of(agent), Some(ann), "news is by its Task");
+
+        // The owner's turn there: a member's rights, as her words stay, and
+        // not the owner's word on their other machines.
+        members.works_for(agent, owner, ann, &[bob, owner]);
+        assert!(may(Right::Administer).is_err());
+        assert_eq!(may(Right::Write), Ok(()));
+        assert!(members.crosses(agent).is_err());
+        // The record names whom it works for, where no member has its role.
+        members.without(bob, Role::Member);
+        assert_eq!(members.member_of(&by), Some(owner));
+    }
+
+    /// One who was removed counts by the role they last had, a member's at
+    /// most (#5369): in the owner's own Task where they wrote, its Agent
+    /// keeps a member's rights, or a viewer's, and no removal raises it.
+    #[test]
+    fn no_removal_raises_an_agent_nor_takes_anothers_rights() {
+        for last in [Role::Admin, Role::Member, Role::Viewer] {
+            let (owner, ann) = (PersonId::new(), PersonId::new());
+            let members = Members::of(owner);
+            members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, last)]));
+            let agent = AgentId::new();
+            members.works_for(agent, owner, owner, &[ann]);
+            let may = |right| members.allows(&Participant::Agent(agent), right, true);
+            let before = RIGHTS.map(|right| may(right).is_ok());
+            members.without(ann, last);
+            // Read anew too, and with no other member left.
+            members.works_for(agent, owner, owner, &[ann]);
+            for (right, before) in RIGHTS.into_iter().zip(before) {
+                assert!(before || may(right).is_err(), "{last:?} {right:?}");
+            }
+            assert_eq!(may(Right::Read), Ok(()));
+            assert_eq!(may(Right::Write).is_ok(), last != Role::Viewer);
+            assert!(may(Right::Administer).is_err(), "{last:?}");
+            // The record names the one member for one no one is known of.
+            let unknown = AgentId::new();
+            members.acts_for(unknown, members.asks(), [None; 2], &[], false);
+            let named = members.member_of(&Participant::Agent(unknown));
+            assert_eq!(named, Some(owner));
+            // A word whose Person is known goes to another machine as theirs.
+            let owners = members.persons_of(unknown, Some(owner)).unwrap();
+            assert_eq!(owners, [members.as_named(owner)]);
+            assert_eq!(members.persons_of(unknown, None), None);
+            // Whom it works for is the owner still, to read.
+            let own = members.own(&Participant::Agent(agent));
+            assert_eq!(own, Ok(owner));
+        }
+    }
+
+    /// A read begun in one turn that ends in the next puts back no Person
+    /// of the turn before (#5369), and a read that failed says no one's own.
+    #[test]
+    fn a_read_that_ends_late_puts_back_no_earlier_turns_person() {
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let members = Members::of(owner);
+        members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
+        let agent = AgentId::new();
+        let own = || members.own(&Participant::Agent(agent));
+        let late = members.asks();
+        members.works_for(agent, ann, owner, &[ann]);
+        members.acts_for(agent, late, [Some(owner); 2], &[], false);
+        assert_eq!(own(), Ok(ann));
+        // One begun before the read that failed says nothing of what it missed.
+        let late = members.asks();
+        members.unread(agent, members.asks());
+        assert_eq!(own().unwrap_err().code, Code::Busy);
+        members.acts_for(agent, late, [Some(ann), Some(owner)], &[], false);
+        assert_eq!(own().unwrap_err().code, Code::Busy);
+        members.works_for(agent, owner, owner, &[ann]);
+        assert_eq!(own(), Ok(owner));
     }
 
     /// A machine's own word stands as no Person, with no role, in a
@@ -1458,8 +1718,8 @@ mod tests {
         // A Task started before the machine joins a network, by the owner
         // and by a member.
         let (owners, anns) = (AgentId::new(), AgentId::new());
-        members.acts_for(owners, Some(owner), &[], false);
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(owners, Some(owner), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         let may = |participant: Participant, right| members.allows(&participant, right, true);
         assert!(may(Participant::Person(network), Right::Read).is_err());
 
@@ -1508,8 +1768,8 @@ mod tests {
             about.insert(bo, Default::default());
         });
         let (moved, bos) = (AgentId::new(), AgentId::new());
-        members.acts_for(moved, Some(there), &[owner], false);
-        members.acts_for(bos, Some(bo), &[], false);
+        members.is_for(moved, Some(there), &[owner], false);
+        members.is_for(bos, Some(bo), &[], false);
         members.also_named(vec![network]);
         let may = |agent, right| members.allows(&Participant::Agent(agent), right, true);
         assert!(may(moved, Right::Read).is_err());
@@ -1543,8 +1803,8 @@ mod tests {
         let members = Members::of(owner);
         members.also_named(vec![network]);
         let (owners, anns, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
-        members.acts_for(owners, Some(owner), &[], false);
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(owners, Some(owner), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         let own = |participant, trusted| members.own_to(&participant, Right::Manage, trusted);
         assert_eq!(own(Participant::Person(network), false), Ok(owner));
         // What is one Person's own to hear.
@@ -1557,15 +1817,15 @@ mod tests {
         assert!(hears(Participant::Agent(anns), ann));
         assert!(!hears(Participant::Agent(anns), owner));
         let both = AgentId::new();
-        members.acts_for(both, Some(ann), &[owner], false);
+        members.is_for(both, Some(ann), &[owner], false);
         assert!(!hears(Participant::Agent(both), ann), "two wrote to it");
         assert!(!hears(Participant::Agent(both), owner));
         // Who wrote was not read: not known, but another's stays another's.
-        members.unread(anns);
+        members.unread(anns, members.asks());
         let anns_own = members.is_own(&Participant::Agent(anns), ann);
         assert_eq!(anns_own.unwrap_err().code, Code::Busy);
         assert!(!hears(Participant::Agent(anns), owner));
-        members.acts_for(anns, Some(ann), &[], false);
+        members.is_for(anns, Some(ann), &[], false);
         // The owner alone: an Agent whose Person is not known acts for them.
         assert_eq!(own(Participant::Agent(unknown), true), Ok(owner));
 
@@ -1644,11 +1904,11 @@ mod tests {
         members.also_named(vec![network]);
         let (owners, admins, unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
         let (by_admin, by_ann, by_unknown) = (AgentId::new(), AgentId::new(), AgentId::new());
-        members.acts_for(owners, Some(owner), &[network], false);
-        members.acts_for(admins, Some(admin), &[], false);
-        members.acts_for(by_admin, Some(owner), &[admin], false);
-        members.acts_for(by_ann, Some(owner), &[ann], false);
-        members.acts_for(by_unknown, Some(owner), &[], true);
+        members.is_for(owners, Some(owner), &[network], false);
+        members.is_for(admins, Some(admin), &[], false);
+        members.is_for(by_admin, Some(owner), &[admin], false);
+        members.is_for(by_ann, Some(owner), &[ann], false);
+        members.is_for(by_unknown, Some(owner), &[], true);
         let as_owner = |participant: Participant| {
             let person = members.own_to(&participant, Right::Write, false)?;
             members.as_owner(person)
@@ -1705,8 +1965,8 @@ mod tests {
         assert_eq!(member_of(Participant::Agent(unknown)), Some(owner));
 
         members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, Role::Member)]));
-        members.acts_for(anns, Some(ann), &[], false);
-        members.acts_for(mixed, Some(owner), &[ann], false);
+        members.is_for(anns, Some(ann), &[], false);
+        members.is_for(mixed, Some(owner), &[ann], false);
         assert_eq!(member_of(Participant::Agent(anns)), Some(ann));
         // The owner began it and Ann wrote: it stands as Ann does.
         assert_eq!(member_of(Participant::Agent(mixed)), Some(ann));
@@ -1740,13 +2000,16 @@ mod tests {
         // Who began it first, then who else wrote, once each; the owner by
         // the network's name, which each of its machines reads as theirs.
         let shared = AgentId::new();
-        members.acts_for(shared, Some(ann), &[owner, ann], false);
-        assert_eq!(members.persons_of(shared), Some(bare(&[ann, network])));
+        members.is_for(shared, Some(ann), &[owner, ann], false);
+        assert_eq!(
+            members.persons_of(shared, None),
+            Some(bare(&[ann, network]))
+        );
         // One whose beginner is not known names none.
         let nameless = AgentId::new();
-        members.acts_for(nameless, None, &[ann], false);
-        assert_eq!(members.persons_of(nameless), None);
-        assert_eq!(members.persons_of(AgentId::new()), None);
+        members.is_for(nameless, None, &[ann], false);
+        assert_eq!(members.persons_of(nameless, None), None);
+        assert_eq!(members.persons_of(AgentId::new(), None), None);
     }
 
     #[test]
@@ -1804,11 +2067,18 @@ mod tests {
         assert_eq!(team.judge(anns, &bare(&[ann])), Ok(()));
         assert_eq!(may(&team, anns, Right::Write), Ok(()));
         assert_eq!(own(anns, Right::Read), Ok(ann));
+        // Whose turn it is names no one as who began its Task.
+        assert_eq!(team.beginner_of(anns), None);
         // Bo, a viewer, among them: it reads, and changes nothing.
         let shared = AgentId::new();
         assert_eq!(team.judge(shared, &bare(&[owner, bo])), Ok(()));
         assert_eq!(may(&team, shared, Right::Read), Ok(()));
         assert!(may(&team, shared, Right::Write).is_err());
+        // His turn first, and a word of another's after it: his role stays.
+        let his = AgentId::new();
+        assert_eq!(team.judge(his, &bare(&[bo, ann])), Ok(()));
+        assert_eq!(team.judge(his, &bare(&[ann])), Ok(()));
+        assert!(may(&team, his, Right::Write).is_err());
         // The limit: Bo left out stands as one not known, and no lower.
         let shortened = AgentId::new();
         assert_eq!(team.judge(shortened, &bare(&[owner])), Ok(()));

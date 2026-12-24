@@ -9,7 +9,7 @@
 
 use super::{Asked, Asker, Place, arrive, come_in, from_elsewhere, not_taken};
 use crate::model::{ItemId, ThreadId, TurnId};
-use crate::{rules, sent, store};
+use crate::{rules, sent, starters, store};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx,
@@ -139,7 +139,8 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
     };
     if to.project == here {
         let author = Participant::Agent(agent);
-        let taken = project.write(move |tx| take_answer(tx, author, answered, here, None));
+        let of = project.clone();
+        let taken = project.write(move |tx| take_answer(tx, author, answered, &of, None));
         return match taken.await {
             Ok(()) => Outcome::Done,
             Err(error) => not_taken(error.into(), "answered"),
@@ -189,7 +190,7 @@ pub async fn answered(
     // or another: from the Project that answers, or on from one its Task
     // left.
     let author = from_elsewhere(&call, None)?;
-    let here = call.project().id();
+    let here = call.project().clone();
     // It names the machine it was given on, and goes on so (#3960). It
     // shows it as `asked` does the machine it was asked from: where it
     // was carried from there, or, carried on, given on another than this.
@@ -199,7 +200,7 @@ pub async fn answered(
         0 => call.delivered_from_machine().is_some(),
         _ => rules::message::machine_said(named).as_ref() != Some(said),
     });
-    call.command(move |tx| take_answer(tx, author, answered, here, shown))
+    call.command(move |tx| take_answer(tx, author, answered, &here, shown))
         .await
 }
 
@@ -214,7 +215,7 @@ fn take_answer(
     tx: &mut Tx<'_>,
     author: Participant,
     answered: Answered,
-    here: ProjectId,
+    here: &ModuleProject,
     shown: Option<String>,
 ) -> Result<(), Error> {
     let Some(answers) = answered.answerer.answers else {
@@ -237,9 +238,15 @@ fn take_answer(
         machine: shown,
         ..answerer
     };
-    if answerer.place.project == here {
+    let person = sent::asked_for(tx.sql(), thread, &answerer)?;
+    // One who was removed has no turn for it (#5369): its entry alone moves.
+    if person.is_some_and(|person| starters::left(here, person)) {
+        return sent::answered(tx, &answerer);
+    }
+    if answerer.place.project == here.id() {
         sent::answered(tx, &answerer)?;
-        crate::talk::answer_here(tx, author, answerer.place.thread, thread, text)?;
+        let answers = (answerer.place.thread, person);
+        crate::talk::answer_here(tx, author, answers, thread, text)?;
         return Ok(());
     }
     let asked = Asked {
@@ -252,7 +259,7 @@ fn take_answer(
         start: None,
     };
     let refused = "Your Project takes no word from that Task's Project: your Person said so.";
-    match come_in(tx, author, asked, trusted, refused) {
+    match come_in(tx, (author, person), asked, trusted, refused) {
         Err(Error::Refused(why)) if why.code.is_final() => {
             let how = format!("was not let in: {}", why.message);
             let how = Some(how.trim_end_matches('.'));

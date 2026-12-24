@@ -1229,6 +1229,11 @@ impl ModuleProject {
     /// - the call is walled in `to`, and says it came from here
     ///   ([`Call::delivered_from`](crate::Call::delivered_from)).
     ///
+    /// An Agent's word is its Person's whose turn it works on now, or, where
+    /// the module says `whose` it is, as of one that waited, theirs: by them it
+    /// is judged in `to`, and another machine is told them first, if its Task
+    /// is for them (#5369).
+    ///
     /// A word of this machine's own (`Participant::Machine`, ADR 0182)
     /// goes only to another machine, which names it by its key there.
     ///
@@ -1247,6 +1252,7 @@ impl ModuleProject {
         command: CommandId,
         method: &str,
         author: Participant,
+        whose: Option<PersonId>,
         params: Value,
     ) -> Result<Value, crate::Undelivered> {
         let arrival = match (author, self.machine_projects()) {
@@ -1255,13 +1261,17 @@ impl ModuleProject {
                 return Err(Refusal::invalid(refused).into());
             }
             (Participant::Machine(_), _) => Err(crate::no_project()),
-            _ => (self.arrival(to, method, author, &params, Some(command))).await,
+            _ => {
+                let learned = self.learns(author);
+                let by = (author, whose);
+                (self.arrival(to, method, by, &params, Some(command), learned)).await
+            }
         };
         match arrival {
             Ok(arrival) => Ok(arrival.run(method, params, Ok(())).await?),
             // Not of this machine: by the road, if it takes this one's word.
             Err(refused) if refused == crate::no_project() => {
-                (self.by_road(to, method, Some(command), author, params)).await
+                (self.by_road(to, method, Some(command), (author, whose), params)).await
             }
             Err(refused) => Err(refused.into()),
         }
@@ -1289,6 +1299,8 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> ReadEverywhere {
+        // Read once for them all, and not at all where none asks.
+        let learned = futures::FutureExt::shared(self.learns(author));
         let here = async {
             // A machine's own word reads nothing here (ADR 0182).
             let not_a_machine = |_: &_| !matches!(author, Participant::Machine(_));
@@ -1296,9 +1308,10 @@ impl ModuleProject {
                 return Default::default();
             };
             let read = |to| {
-                let params = params.clone();
+                let (params, learned) = (params.clone(), learned.clone());
                 async move {
-                    let arrival = self.arrival(to, method, author, &params, None).await?;
+                    let arrival = self.arrival(to, method, (author, None), &params, None, learned);
+                    let arrival = arrival.await?;
                     arrival.read(method, params).await
                 }
             };
@@ -1309,7 +1322,8 @@ impl ModuleProject {
             let Participant::Agent(_) = author else {
                 return Ok(Vec::new());
             };
-            let Some((road, carried)) = self.road_for(method, author).await? else {
+            let by = (author, None);
+            let Some((road, carried)) = self.road_for(method, by, learned.clone()).await? else {
                 return Ok(Vec::new());
             };
             let speaks = carried.speaks();
@@ -1326,41 +1340,6 @@ impl ModuleProject {
             elsewhere,
             unanswered,
         }
-    }
-
-    /// The way [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`]
-    /// take to `method` in `to`: a command with its ID, a call with none.
-    pub(crate) async fn arrival(
-        &self,
-        to: ProjectId,
-        method: &str,
-        author: Participant,
-        params: &Value,
-        command: Option<CommandId>,
-    ) -> Result<Arrival, Refusal> {
-        let from = self.id();
-        if to == from {
-            return Err(Refusal::invalid("That is the Project it comes from."));
-        }
-        let projects = (self.machine_projects())
-            .ok_or_else(|| Refusal::invalid("This machine reaches no other Project."))?;
-        // Held without waiting: the call that delivers holds its own
-        // Project's, and two Projects that deliver to each other while
-        // both change would each wait for the other.
-        let peers = self.machine().peers.as_deref();
-        let reached = crate::kernel::reach_carried(&projects, peers, to).await?;
-        let coming = Coming {
-            from,
-            machine: None,
-            began: None,
-            at_most_member: self.at_most_member,
-            module: self.module,
-            method,
-            author,
-            params,
-            command,
-        };
-        arrive(projects, reached, coming)
     }
 
     /// The other open Projects of this machine, every one its members', by ID and name, where

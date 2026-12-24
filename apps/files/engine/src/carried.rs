@@ -20,7 +20,9 @@
 use crate::model::{BringAsk, Clash, Clashing, Done, Job, Piece, PieceAsk, PieceAt, PlaceAsk};
 use crate::ops::{self, Plan, Run};
 use crate::{Files, Stream, amiss, blocking, failed, reaching, reaching_in, send, walls};
-use banda_kernel::{Call, CommandId, Participant, ProjectId, Reach, Refusal, WeakModuleProject};
+use banda_kernel::{
+    Call, Code, CommandId, Participant, ProjectId, Reach, Refusal, WeakModuleProject,
+};
 use banda_system::host::pieces::{self, PIECE};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -301,6 +303,10 @@ impl Files {
     }
 }
 
+/// How often a piece refused as `busy` is asked again, and after how long.
+const TRIES: u32 = 3;
+const AGAIN: std::time::Duration = std::time::Duration::from_secs(1);
+
 /// Where `bring` asks for a file's pieces, and as whom.
 struct Asking {
     project: WeakModuleProject,
@@ -320,7 +326,18 @@ impl Asking {
         .map_err(|_| Refusal::internal())?;
         let project = (self.project.upgrade())
             .ok_or_else(|| Refusal::app_unavailable("Its Project was let go of."))?;
-        let answer = project.ask(self.to, "piece", self.author, params).await?;
+        let mut tries = 0;
+        let answer = loop {
+            let asked = project.ask(self.to, "piece", self.author, params.clone());
+            match asked.await {
+                // One slow read among thousands ends no copy.
+                Err(refused) if refused.code == Code::Busy && tries < TRIES => {
+                    tries += 1;
+                    tokio::time::sleep(AGAIN).await;
+                }
+                answered => break answered?,
+            }
+        };
         let piece: Piece = banda_kernel::decode(answer)?;
         let bytes = (base64::engine::general_purpose::STANDARD.decode(&piece.data))
             .map_err(|_| Refusal::invalid("A piece came that is not base64."))?;

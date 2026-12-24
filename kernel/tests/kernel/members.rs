@@ -825,6 +825,51 @@ async fn an_agent_hears_its_project_no_more_once_its_person_is_taken_out() {
     assert_eq!(ended["error"]["code"], "forbidden", "{ended}");
 }
 
+/// One who wrote in a Task lowers its Agent as much once they are removed
+/// as before, also as the machine starts again: its log keeps the role they
+/// last had. So no removal raises an Agent, nor takes from it the rights of
+/// its own Person (#5369).
+#[tokio::test]
+async fn one_who_was_removed_lowers_an_agent_as_they_did_before() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let (kernel, work, max) = beside_max(root.path(), owner, &notes).await;
+    let command = Some(CommandId::new());
+    let out = json!({ "person": max });
+    let removed = kernel.call(
+        Participant::Person(owner),
+        "members.remove",
+        None,
+        command,
+        out,
+    );
+    removed.await.unwrap();
+    let (data, machine) = (root.path().join(".data"), root.path().join(".machine"));
+    let_go(kernel, &data, &[&machine]).await;
+    let kernel = Kernel::builder(root.path(), &data, owner)
+        .module(notes.clone())
+        .module(Desk)
+        .starters(notes.clone())
+        .machine(&machine)
+        .open();
+    let kernel = kernel.await.unwrap();
+
+    let mut agent = agent_of(&kernel, owner, work.id, &notes, owner).await;
+    let task = *notes.started.lock().unwrap().keys().next().unwrap();
+    notes.wrote.lock().unwrap().insert(task, vec![max]);
+    for (method, refused) in [
+        ("notes.add", Value::Null),
+        ("notes.admin", json!("forbidden")),
+    ] {
+        let call = json!({
+            "type": "call", "id": 1, "method": method, "project": work.id,
+            "command": CommandId::new(), "params": { "text": "x" }
+        });
+        say(&mut agent, call).await;
+        assert_eq!(next(&mut agent).await["error"]["code"], refused, "{method}");
+    }
+}
+
 #[async_trait::async_trait]
 impl banda_kernel::Starters for Notes {
     fn module(&self) -> &'static str {
@@ -848,7 +893,7 @@ impl banda_kernel::Starters for Notes {
         let wrote = wrote.into_iter().flatten().map(Some);
         Ok(Some((
             thread,
-            std::iter::once(started).chain(wrote).collect(),
+            [started; 2].into_iter().chain(wrote).collect(),
         )))
     }
 }

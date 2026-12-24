@@ -736,4 +736,19 @@ CREATE TABLE agents_arcs_untold (arc TEXT PRIMARY KEY);
 INSERT INTO agents_arcs_untold
     SELECT id FROM agents_threads WHERE kind = 'arc' AND NOT main;
 "#,
+    r#"
+-- Whose a turn no Person's message opened is, and a wait: the Person's its
+-- Agent worked for then (#5369; `starters::whose_turn`); and what waits for
+-- a Person's yes, or for another machine, `stopped` once they left
+-- (`queued.rs`). NULL: as before, whose the Task is.
+ALTER TABLE agents_turns ADD COLUMN person TEXT;
+ALTER TABLE agents_waits ADD COLUMN person TEXT;
+ALTER TABLE agents_held ADD COLUMN person TEXT;
+ALTER TABLE agents_queued ADD COLUMN person TEXT;
+ALTER TABLE agents_queued ADD COLUMN at INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents_queued ADD COLUMN stopped INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX agents_turns_by_person ON agents_turns (person) WHERE person IS NOT NULL;
+CREATE INDEX agents_turns_by_message ON agents_turns (message);
+CREATE INDEX agents_turns_waiting ON agents_turns (state, thread) WHERE state = 'queued';
+"#,
 ];

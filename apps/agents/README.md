@@ -253,7 +253,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its own Project's or the one `project` names, which the Arc hears;
   `person`, every one's it hears; and with `off` for no more of that. Each
   is a wait of its own (`waits/tasks.rs`, a row of `agents_waits` under
-  `agents.tasks`), which no time ends and `off` alone leaves. It is no end
+  `agents.tasks`), which no time ends and `off` alone leaves. It is the
+  Arc's own Person's, whoever's turn asked (#5369). It is no end
   a turn waits for, so the Arc that has it alone stands Open
   (`store::waits_on`), and "Stop waiting" ends it with the rest. Banda
   gives `person` to an Arc as it becomes main and takes it, with a quiet
@@ -325,7 +326,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   facts wake no Arc; an engine that knows no
   `wake_arc` is let be. As its engine opens its Project, each Arc catches
   up once (decision 9, effect `arc-catch-up`, `wakes/catch_up.rs`): after a second for the
-  network to join, it reads `agents.at_turn` (the caller's Person's Tasks
+  network to join, it reads `agents.at_turn` (its Person's Tasks
   at their turn, why and which turn, no words) on this machine and the
   others, again while a machine does not answer, some thirty seconds,
   and is told in one turn of those `agents_woken` does not hold yet, of
@@ -354,10 +355,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,
   the kernel's port, which the engine wires as it wires git's `Copier`.
   A Task's row keeps its author from its first step; one an Agent
-  started is the Person's of the Task whose Agent did, by `parent` or by
-  that Agent's own Task, up the chain (`starters.rs`), and says so
-  itself from its first step (`starters::keep`), so it stays theirs once
-  the other Task is gone or this one moved (#5368). Each other who wrote
+  started is the Person's that Agent worked for then, and says so itself
+  from its first step (`starters::keep`), so it stays theirs once the
+  other Task is gone or this one moved (#5368); one that does not say is
+  its `parent`'s, or that Agent's own Task's, up the chain
+  (`starters.rs`). Each other who wrote
   a message into it, changed one of its waiting messages (the message
   keeps them, `edited_by`, #3407) or answered one of its Questions (an
   App's Question, which its Agent never hears, aside), in it or up that
@@ -366,22 +368,54 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   message, as no one known (#3374). Who answered a Question, or changed
   a message, is kept from the build that keeps it on; one before counts
   for no one. The kernel asks before each of the Agent's calls, and its
-  Agent stands as the lowest role among them. Each time that fell, the
-  Task says so, in a line its Agent reads too.
+  Agent stands as the Person it works for now does, or lower where another
+  of them does. Each time that fell, the Task says so, in a line its Agent
+  reads too.
 
-- **A removed member has no turn start for them** (`starters::stays`, as
-  the outbox starts one). A Task that acts for them has its queue held, as
-  after a Stop, with all that waits in it, and says so each time it is let
-  go. In another's Task only their message is passed over: its turn ends
-  unrun, the message stays, and the queue goes on; sent into a turn that
-  runs, it waits for that turn of its own. What their Agent goes on with by
-  itself opens no turn, and its session is let go. The kernel says who was
-  a member and is none now; one it never had, as the owner of a Project
-  from a machine it does not know, has theirs start as ever. A turn that
-  runs as they are removed goes on to its end, and one a restart cut ends
-  stopped. As the engine starts, a turn that seems theirs waits until it is
-  up (`starters::settled`): the kernel hears the owner's other names only
-  then, and one of them may have been a member's here.
+- **A turn is one Person's** (`starters::whose_turn`, #5369). A Person's
+  message runs as its writer's, or as theirs who changed it last while it
+  waited; one sent into a turn that runs joins that turn, which stays whose
+  it is. Any other keeps whose it is
+  (`agents_turns.person`), from as it was queued: an Agent's word is theirs
+  for whom that Agent works, an answer theirs whose turn asked, news of a
+  wait theirs whose turn set it (`agents_waits.person`), and what the Agent
+  goes on with by itself theirs whose turn ran last. An Agent works for the
+  Person whose turn runs, or ran last (`starters::works_now`), and for who
+  began the Task before any ran; a Task it starts is that Person's
+  (`agents_threads.person`). One kept before this is read as it was then:
+  the Task's, by who began it. So a message held for a yes keeps whose it
+  is, and so does one that waits for a machine that is away
+  (`agents_held.person`, `agents_queued.person`): where it goes, it is
+  judged as theirs, as is a wait asked of another Project again, whoever's
+  turn ran since. News of two Persons' waits opens a turn each. A Task has
+  one wait on a thing: asked for again in another's turn, it is that
+  Person's. In a Task that came from another machine, each of these is the
+  Person's it lands as.
+- **A removed member has no turn start for them** (#5367, #5369). As they
+  are removed, listener `gone-members` ends what waits and is theirs in each
+  Task here: each queued turn, one whose message they changed too, ends
+  unrun, with no answer back to a Task here that asked it for them, and a
+  Task in Archive stays there, as it does when another Project answers it or
+  refuses its message: that message alone says so; so do each wait a turn of theirs
+  set, each failed turn of theirs, or that they put off, that was to go
+  again by itself, and each message one left for a machine that is away,
+  whose entry says why, or that waits here for a yes (`starters/gone.rs`,
+  `queued::stop`, `held::stop`). Their messages
+  stay, and the Task says it in one line. So it is as the Project opens, for
+  one removed while it was closed; for one who is a member again by then,
+  what waited may start first. What was ended goes no more by itself though
+  they are a member again: they write anew. The Task itself is not held: another
+  member's message runs as that member's, with their rights, and what is
+  another's goes on. What comes after, as a command that ends, opens no turn
+  (`starters::stays`), and nothing is sent into a turn of theirs. A turn
+  that runs as they are removed goes on to its end, and one a restart cut
+  ends stopped. Their Arc is held whole, in Archive too, whoever writes in
+  it, as it reads their other Projects for them; only a failed turn there
+  goes again no more by itself, as it would let the queue go. The kernel says who was a member and is
+  none now; one it never had, as the owner of a Project from a machine it
+  does not know, has theirs start as ever. It knows the owner's other names
+  before a Project opens (#5272), one of which may have been a member's
+  here.
 - **The owner is one Person by every ID of theirs** (ADR 0179, decision
   8; #5215; `starters/names.rs`). A Project another machine of theirs
   began keeps the ID that machine knew them by, in its Tasks' authors and

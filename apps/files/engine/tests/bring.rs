@@ -61,7 +61,7 @@ impl banda_kernel::Starters for Began {
         _: AgentId,
         _: Option<Uuid>,
     ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
-        Ok(Some((Uuid::now_v7(), vec![Some(self.0)])))
+        Ok(Some((Uuid::now_v7(), vec![Some(self.0); 2])))
     }
 }
 

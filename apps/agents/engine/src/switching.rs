@@ -14,7 +14,7 @@
 use crate::model::{Fact, Offer, Settings, ThreadId};
 use crate::{emit, sending, starters, store};
 use banda_harnesses::{Harness, Harnesses};
-use banda_kernel::{Call, Error, Fence, Participant, Refusal, Right, Tx};
+use banda_kernel::{Call, Error, Fence, ModuleProject, Participant, Refusal, Right, Tx};
 use rusqlite::Connection;
 
 /// What a Thread takes on as it moves to another Harness: what a new
@@ -114,10 +114,26 @@ fn not_theirs(to: &Harness) -> Refusal {
     ))
 }
 
-/// [`may_run`] of `thread` on the entry it is on, as its turn opens.
-pub fn may_open(tx: &mut Tx<'_>, harnesses: &Harnesses, thread: ThreadId) -> Result<(), Error> {
-    let on = store::thread(tx.sql(), thread)?.and_then(|now| harnesses.find(&now.harness));
-    on.map_or(Ok(()), |on| may_run(tx.sql(), thread, &on))
+/// [`may_run`] of `thread` on the entry it is on, as its turn opens. The
+/// own account of one who is a member no more serves no one from the
+/// moment they left, though the machine takes it away a moment later.
+pub fn may_open(
+    tx: &mut Tx<'_>,
+    project: &ModuleProject,
+    harnesses: &Harnesses,
+    thread: ThreadId,
+) -> Result<(), Error> {
+    let Some(on) = store::thread(tx.sql(), thread)?.and_then(|now| harnesses.find(&now.harness))
+    else {
+        return Ok(());
+    };
+    match on
+        .person
+        .is_some_and(|person| starters::left(project, person))
+    {
+        true => Err(not_theirs(&on).into()),
+        false => may_run(tx.sql(), thread, &on),
+    }
 }
 
 /// Moves `thread` from the entry `was`, as the caller found it, to

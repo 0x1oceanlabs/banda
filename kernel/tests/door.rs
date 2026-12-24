@@ -372,7 +372,7 @@ impl Module for Carry {
             return match at {
                 "seize" => {
                     let id = banda_kernel::CommandId::new();
-                    Ok(project.deliver(to, id, at, author, json!({})).await?)
+                    Ok(project.deliver(to, id, at, author, None, json!({})).await?)
                 }
                 _ => {
                     // Those that answered: one refused gives null.

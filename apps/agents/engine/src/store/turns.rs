@@ -15,6 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
 
 /// One turn, with what running it needs.
+#[derive(Clone)]
 pub struct Turn {
     pub id: TurnId,
     pub thread: ThreadId,
@@ -34,6 +35,9 @@ pub struct Turn {
     /// The words of the times that opened it, which a Stop of it ends
     /// (#4153); none for a turn kept before they were kept.
     pub times: Vec<String>,
+    /// Whose it is, where no Person's message opened it (#5369;
+    /// `starters::whose_turn`): none for one kept before this was.
+    pub person: Option<PersonId>,
     /// The Person whose own GitHub token it holds, set as it starts to run
     /// and said in its fact (#2950); no row keeps it.
     pub token_of: Option<PersonId>,
@@ -53,6 +57,7 @@ impl Turn {
             stopping: false,
             news: None,
             times: Vec::new(),
+            person: None,
             token_of: None,
         }
     }
@@ -76,8 +81,8 @@ pub fn insert_turn(
     sql.execute(
         "INSERT INTO agents_turns
          (id, thread, agent, author, message, state, settings, created_at, started_at, opener,
-          from_thread, news, times)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+          from_thread, news, times, person)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
         params![
             turn.id,
             turn.thread,
@@ -91,7 +96,8 @@ pub fn insert_turn(
             word(turn.opener),
             turn.from_thread,
             turn.news,
-            json(&turn.times)?
+            json(&turn.times)?,
+            turn.person
         ],
     )?;
     Ok(())
@@ -112,8 +118,8 @@ pub fn turn_settings(sql: &Connection, turn: &Turn) -> Result<Settings, Error> {
 }
 
 const TURN: &str =
-    "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news, times
-                    FROM agents_turns";
+    "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news, times,
+                    person, created_at FROM agents_turns";
 
 fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
     Ok(Turn {
@@ -127,6 +133,7 @@ fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
         stopping: row.get(7)?,
         news: row.get(8)?,
         times: column(row, 9)?,
+        person: row.get(10)?,
         token_of: None,
     })
 }
@@ -321,6 +328,24 @@ pub fn person_joined(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result
         params![thread, turn],
         |row| row.get(0),
     )?)
+}
+
+/// Whose the latest turn of the message `item` said it is, one taken back
+/// too; none where it said none.
+pub fn person_of_message(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Error> {
+    let latest = "SELECT person FROM agents_turns WHERE message = ?1
+        ORDER BY rowid DESC LIMIT 1";
+    let person = sql.query_row(latest, params![item], |row| row.get(0));
+    Ok(person.optional()?.flatten())
+}
+
+/// Keeps that `turn` is `person`'s, where they are known.
+pub fn set_person(sql: &Connection, turn: TurnId, person: Option<PersonId>) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_turns SET person = coalesce(?2, person) WHERE id = ?1",
+        params![turn, person],
+    )?;
+    Ok(())
 }
 
 /// Keeps what `turn`'s Agent tells its Person when it ends, in place of
@@ -545,6 +570,74 @@ pub fn stopped_word() -> String {
 pub fn starts_last(sql: &Connection, turn: &Turn) -> Result<bool, Error> {
     let first = turns_of(sql, turn.message)?.first().map(|t| t.id);
     Ok(first == Some(turn.id) && going_on(sql, turn.thread)? != Some(turn.id))
+}
+
+/// When `author`, another Task's Agent as its rows write it, last wrote in
+/// `thread` a message it was not asked for, by whose turn there each began:
+/// an answer to what `thread`'s own Agent asked is no one's write.
+pub fn told_for(
+    sql: &Connection,
+    thread: ThreadId,
+    author: &str,
+) -> Result<Vec<(Option<PersonId>, i64)>, Error> {
+    let mut read = sql.prepare_cached(
+        "SELECT agents_turns.person, max(agents_items.at)
+         FROM agents_items LEFT JOIN agents_turns ON agents_turns.message = agents_items.id
+         WHERE agents_items.thread = ?1 AND agents_items.author = ?2
+             AND json_extract(body, '$.kind') = 'message'
+             AND coalesce(json_extract(body, '$.answers'), 0) = 0
+         GROUP BY agents_turns.person",
+    )?;
+    let rows = read.query_map(params![thread, author], |row| {
+        Ok((row.get(0)?, row.get(1)?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Every Person whom a turn says it is of.
+pub fn persons_of_turns(sql: &Connection) -> Result<Vec<PersonId>, Error> {
+    let mut read =
+        sql.prepare("SELECT DISTINCT person FROM agents_turns WHERE person IS NOT NULL")?;
+    let rows = read.query_map([], |row| row.get(0))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// Every turn of the Project that waits, in the order they were sent, and
+/// when each was.
+pub fn every_queued(sql: &Connection) -> Result<Vec<(Turn, i64)>, Error> {
+    let mut statement = sql.prepare(&format!("{TURN} WHERE state = ?1 ORDER BY rowid"))?;
+    let rows = statement.query_map(params![queued_word()], |row| {
+        Ok((read_turn(row)?, row.get("created_at")?))
+    })?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The Thread's turn that runs, or else the one that began last, as they
+/// stand in the order they run ([`waiting_behind`]).
+pub fn latest_run(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error> {
+    if let Some(running) = running(sql, thread)? {
+        return Ok(Some(running));
+    }
+    let last =
+        format!("{TURN} WHERE thread = ?1 AND started_at IS NOT NULL ORDER BY rowid DESC LIMIT 1");
+    Ok(sql
+        .prepare_cached(&last)?
+        .query_row(params![thread], read_turn)
+        .optional()?)
+}
+
+/// The Thread's turn that began last by `at`, in the order they run. One a
+/// restart cut began before it, whenever it went on.
+pub fn run_by(sql: &Connection, thread: ThreadId, at: i64) -> Result<Option<Turn>, Error> {
+    let last = format!(
+        "{TURN} WHERE thread = ?1
+           AND (started_at <= ?2 OR restarted = 1 AND created_at <= ?2)
+         ORDER BY rowid DESC LIMIT 1"
+    );
+    Ok(sql
+        .prepare_cached(&last)?
+        .query_row(params![thread, at], read_turn)
+        .optional()?)
 }
 
 /// The message appended on landing, if the last turn still waits. The
