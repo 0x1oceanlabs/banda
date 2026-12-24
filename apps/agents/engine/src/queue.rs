@@ -710,8 +710,9 @@ pub(crate) fn retry(
     {
         store::keep_asker(tx.sql(), again, &asker)?;
     }
-    // It goes before what waited behind the turn that failed.
-    writer::resume_first(tx, author, found.thread, again)?;
+    // It goes before what waited behind the turn that failed
+    // (`store::queued`).
+    writer::resume(tx, author, found.thread)?;
     Ok(Some(Sent {
         thread: found.thread,
         turn: Some(again),

@@ -163,9 +163,14 @@ pub fn running(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error
     Ok(turns_in(sql, thread, TurnState::Running)?.pop())
 }
 
-/// The Thread's turns that wait, in the order they were sent.
+/// The Thread's turns that wait, in the order they run: the one a restart
+/// cut, then one tried again, then the others as they were sent.
 pub fn queued(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
-    turns_in(sql, thread, TurnState::Queued)
+    let mut turns = turns_in(sql, thread, TurnState::Queued)?;
+    let going = going_on(sql, thread)?;
+    // The sort keeps the order of equals, and `false` comes before `true`.
+    turns.sort_by_key(|turn| (Some(turn.id) != going, turn.opener != Opener::Retry));
+    Ok(turns)
 }
 
 /// The Thread's turn that failed last, if one did.

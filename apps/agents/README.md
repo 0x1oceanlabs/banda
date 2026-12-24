@@ -572,7 +572,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   turn it is for. While the engine drains before a restart (the kernel's
   `Working`, ADR 0086, decision 6), a turn waits to start, and its
   Thread's next ones behind it; cut short by the restart before it
-  began, it starts again by itself.
+  began, it starts again by itself. The order is `store::queued`'s, not
+  that of the starts in the outbox, where such a one comes last: a turn
+  that finds another first lets it go ahead (`writer::yields`, #5450).
 - **An Agent signs what it publishes.** A session is told, with where
   its Task is, to end the description of a pull request or issue it
   opens with `Made in [Banda](https://banda.so)`, after any line its
