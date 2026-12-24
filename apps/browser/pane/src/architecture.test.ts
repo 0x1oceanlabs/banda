@@ -16,9 +16,10 @@ import {
 import { expect, test } from "vitest"
 
 const FOLDER = import.meta.dirname
-/** The machine tab's own file and the Pane's shell, where their reach is
+/** The Pane's shell and the machine tab's own file, where their reach is
  * walked from. */
-const STARTS = ["MachineTab.tsx", "Shell.tsx"]
+const SHELL = join(FOLDER, "Shell.tsx")
+const MACHINE = join(FOLDER, "MachineTab.tsx")
 /** What the machine's side may not reach. */
 const ELECTRONS = new Set(["pages", "host", "desktop"])
 const resolve = workspaceResolver(join(FOLDER, "../../../.."))
@@ -50,7 +51,10 @@ test("a machine's tab and the shell reach no value of the Person's pages", () =>
       if (next) walk(next)
     }
   }
-  for (const start of STARTS) walk(join(FOLDER, start))
+  walk(SHELL)
+  // It is handed the shown tab's body, and knows neither half.
+  expect(seen).not.toContain(MACHINE)
+  walk(MACHINE)
   // The walk goes on past the first file.
   expect(seen).toContain(join(FOLDER, "threads.ts"))
   const found = [...crossing.keys()]

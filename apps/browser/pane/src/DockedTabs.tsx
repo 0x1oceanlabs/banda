@@ -42,6 +42,7 @@ import {
   dockedTabsOf,
   moreWords,
 } from "./docked-tabs"
+import type { Named } from "./Shell"
 import type { Watched } from "./tabs"
 import {
   answerSite,
@@ -49,9 +50,6 @@ import {
   useListedThread,
   windowNow,
 } from "./threads"
-
-/** A machine's name and icon, as its mark takes them. */
-type Named = React.ComponentProps<typeof MachineMark>["named"]
 
 /** The tabs this device showed by itself already, each by its Project
  * and its id, with when: one the Person stopped watching stays away, after
