@@ -102,8 +102,9 @@ pub(crate) trait Keeps: Send + Sync {
     fn changed(&self);
     /// The tab `tab` opened, in the profile of the Project `project`.
     fn opened(&self, tab: u32, project: ProjectId);
-    /// The tab `tab` closed.
-    fn closed(&self, tab: u32);
+    /// The tab `tab` closed: by its own page, which one of the tab `opener`
+    /// opened, where that is said.
+    fn closed(&self, tab: u32, opener: Option<u32>);
     /// It ended, and its tabs went with it.
     fn ended(&self);
 }
@@ -124,6 +125,7 @@ struct Said {
     opened: Option<u32>,
     project: Option<ProjectId>,
     closed: Option<u32>,
+    opener: Option<u32>,
 }
 
 impl Driver {
@@ -230,8 +232,10 @@ impl Driver {
                         ..
                     }) => keeps.opened(tab, project),
                     Ok(Said {
-                        closed: Some(tab), ..
-                    }) => keeps.closed(tab),
+                        closed: Some(tab),
+                        opener,
+                        ..
+                    }) => keeps.closed(tab, opener),
                     // What changed, the list of its tabs says.
                     Ok(Said {
                         changed: Some(_), ..

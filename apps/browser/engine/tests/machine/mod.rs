@@ -1558,6 +1558,41 @@ fn piece(tab: u64, job: &str, name: &str, at: usize, bytes: &[u8]) -> Value {
     json!({ "tab": tab, "job": job, "name": name, "at": at, "data": data })
 }
 
+/// The files given a popup stay as its page closes it, for the page that
+/// took one of them from it, and go with the tab that opened it; closed by
+/// a call, they go at once (#5432).
+#[tokio::test]
+async fn the_files_of_a_popup_that_closed_itself_go_with_the_tab_that_opened_it() {
+    let machine = Machine::new().await;
+    machine.settings("[agents.sites]\n\"popup.test\" = \"allow\"\n");
+    let by = AgentId::new();
+    let tab = machine.opened_by(by).await;
+    let click = async |tab: u64, what: &str| {
+        let click = json!({ "tab": tab, "action": "click", "ref": what });
+        machine.by(by, "browser.act", click).await.unwrap();
+    };
+    let close = async |tab: u64| {
+        let one = json!({ "tab": tab });
+        machine.person("browser.close", one).await.unwrap();
+    };
+    let given = async |tab: u64| {
+        let person = Caller::from(Participant::Person(machine.owner));
+        let put = piece(tab, "j1", "notes.txt", 0, b"notes");
+        let path = machine.put_file(person, put).await.unwrap();
+        std::path::PathBuf::from(path.as_str().unwrap())
+    };
+    click(tab, "popup").await;
+    let picked = given(tab + 1).await;
+    click(tab + 1, "done").await;
+    click(tab, "popup").await;
+    let closed = given(tab + 2).await;
+    close(tab + 2).await;
+    gone(&closed).await;
+    assert_eq!(std::fs::read(&picked).unwrap(), b"notes");
+    close(tab).await;
+    gone(&picked).await;
+}
+
 /// `folder` goes, in a thread of the engine's.
 async fn gone(folder: &std::path::Path) {
     let gone = async {

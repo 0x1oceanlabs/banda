@@ -57,11 +57,13 @@ const opens = (id, tab) => {
 }
 /** The tab each Agent's call came to last, by the Agent. */
 const here = new Map()
-/** The tab `id` closed: the engine and its watches hear so. */
-const closes = (id) => {
+/** The tab `id` closed, by its own page where `itself`: the engine and its
+ * watches hear so. */
+const closes = (id, itself = false) => {
+  const opener = itself ? tabs.get(id)?.opener : undefined
   if (!tabs.delete(id)) return
   for (const [agent, of] of here) if (of === id) here.delete(agent)
-  say({ closed: id })
+  say({ closed: id, opener })
   tell(id, { kind: "ended", why: "closed" })
   changed()
 }
@@ -260,10 +262,17 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         return ok(shown(params.tab, { no_chooser: true }))
       if (params.ref === "late")
         return refuses("may_have_run", "The page's file field is gone.")
+      // A page that closes itself, as a picker's popup does.
+      if (params.ref === "done") {
+        const done = shown(params.tab)
+        closes(params.tab, true)
+        return ok(done)
+      }
       // A link that opens a tab of its own.
       if (params.ref === "popup") {
         const opened = next++
         opens(opened, {
+          opener: params.tab,
           url: "https://popup.test/",
           profile: tab.profile,
           project: tab.project,
