@@ -3,8 +3,10 @@
 //! manager. Their bytes come from the window a piece at a time into a
 //! folder of the tab's own, out of every Project, which this module alone
 //! owns; it goes as the tab goes, and at the engine's start, as no tab
-//! outlives the engine. Each watch of the tab says which are whole
-//! (#3678).
+//! outlives the engine. That of a popup which closed itself goes with the
+//! tab that opened it: a picker may hand its opener a file and close, and
+//! the browser reads it from the disk only as the opener sends it (#5432).
+//! Each watch of the tab says which are whole (#3678).
 //!
 //! The files an Agent gives a page (#4998) are copied there first, each
 //! opened through no link: the browser runs outside the Agent's fence and
@@ -127,6 +129,10 @@ pub(crate) struct Given {
     /// piece of one that comes late, as a command once may, is refused.
     /// Locked after `jobs`.
     taken: Mutex<HashMap<u32, HashSet<String>>>,
+    /// The popups that closed themselves before the tab that opened them,
+    /// each with that tab, the oldest first: their folders stay until it
+    /// goes.
+    left: Mutex<Vec<(u32, u32)>>,
     /// Counts each time a tab's whole files may be others than before.
     changed: watch::Sender<u64>,
 }
@@ -305,14 +311,51 @@ impl Given {
         Ok(given.path.to_string_lossy().into_owned())
     }
 
-    /// The tabs `tabs` are gone: so are the files given them.
+    /// The tabs `tabs` are gone: so are the files given them, and those of
+    /// the popups that closed themselves before them.
     pub fn forget(&self, tabs: impl IntoIterator<Item = u32>) {
-        let tabs: Vec<u32> = tabs.into_iter().collect();
+        let mut gone: Vec<u32> = tabs.into_iter().collect();
+        self.unsay(&gone);
+        let mut left = self.left.lock().unwrap();
+        // The files of one that closed itself stay with its opener, though
+        // a call that kept or took one of them ends after.
+        gone.retain(|tab| !left.iter().any(|(popup, _)| popup == tab));
+        let popups: Vec<u32> = (left.extract_if(.., |(_, opener)| gone.contains(opener)))
+            .map(|(popup, _)| popup)
+            .collect();
+        gone.extend(popups);
+        clear(gone.into_iter().filter_map(|tab| self.of_tab(tab)));
+    }
+
+    /// `tab`, a popup of `opener`'s, which is open still, closed itself:
+    /// its files are given no page any more, and go with `opener`. Of those
+    /// left `opener` the oldest go before, so that they hold `TAB` at most.
+    pub fn leave(&self, tab: u32, opener: u32) {
+        self.unsay(&[tab]);
+        let mut left = self.left.lock().unwrap();
+        // A popup's own go up with it.
+        (left.iter_mut().filter(|(_, of)| *of == tab)).for_each(|(_, of)| *of = opener);
+        // One given no file leaves none.
+        if self.of_tab(tab).is_some_and(|folder| folder.exists()) {
+            left.push((tab, opener));
+        }
+        let mut hold = 0;
+        let over: Vec<u32> = (left.iter().rev().filter(|(_, of)| *of == opener))
+            .map(|(popup, _)| *popup)
+            .skip_while(|popup| {
+                hold += self.of_tab(*popup).map_or(0, |folder| held(&folder));
+                hold <= TAB
+            })
+            .collect();
+        left.retain(|(popup, _)| !over.contains(popup));
+        clear(over.into_iter().filter_map(|tab| self.of_tab(tab)));
+    }
+
+    /// The files given `tabs` are given no page and said no more.
+    fn unsay(&self, tabs: &[u32]) {
         (self.jobs.lock().unwrap()).retain(|of| !tabs.contains(&of.tab));
         let mut taken = self.taken.lock().unwrap();
         tabs.iter().for_each(|tab| _ = taken.remove(tab));
-        drop(taken);
-        clear(tabs.into_iter().filter_map(|tab| self.of_tab(tab)));
     }
 }
 
@@ -559,4 +602,52 @@ fn held(tab: &Path) -> u64 {
     (within(tab).flat_map(|job| within(&job.path())))
         .map(|file| size(&file.path()))
         .sum()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Gives `tab` a file of `bytes` bytes; answers its path.
+    fn gave(given: &Given, tab: u32, bytes: u64) -> PathBuf {
+        let file = given.of_tab(tab).unwrap().join("j1/notes.txt");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::File::create(&file)
+            .and_then(|made| made.set_len(bytes))
+            .unwrap();
+        file
+    }
+
+    /// `file` goes, in a thread of its own.
+    fn goes(file: &Path) {
+        let within = std::time::Instant::now() + Duration::from_secs(10);
+        while file.exists() {
+            assert!(std::time::Instant::now() < within, "it stayed for 10 s");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// A popup may hand its opener a file and close (#5432): its files stay
+    /// until the opener goes, the newest of them, 200 MB at most.
+    #[test]
+    fn a_closed_popup_s_files_stay_as_long_as_the_tab_that_opened_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let given = Given::in_folder(dir.path().join("given"));
+        // One popup of a popup, and one of the tab's own.
+        let [inner, outer, other] = [3, 2, 9].map(|tab| gave(&given, tab, 5));
+        given.leave(3, 2);
+        given.leave(2, 1);
+        given.forget([9]);
+        goes(&other);
+        assert!(inner.exists() && outer.exists());
+
+        // More than a tab may hold: the oldest go first.
+        let more = gave(&given, 4, TAB - 5);
+        given.leave(4, 1);
+        goes(&inner);
+        assert!(outer.exists() && more.exists());
+        given.forget([1]);
+        goes(&outer);
+        goes(&more);
+    }
 }

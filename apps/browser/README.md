@@ -357,7 +357,10 @@ PR.
     stays, in the list, until the tab closes. The
     engine makes its name safe on any system, holds 50 MB a file and
     200 MB a tab, and removes the folder as the tab goes, with its
-    driver, and at its own start. `Input::Files`, `Drop` and `Paste`
+    driver, and at its own start. That of a popup whose own page
+    closed it goes with the tab that opened it, as a picker may hand its
+    opener a file and close (#5432); such popups hold 200 MB more a tab,
+    the oldest go first. `Input::Files`, `Drop` and `Paste`
     name the file by its job (`given`), of that tab alone. A paste
     goes where the page's focus is, as a page script's event no CDP
     call makes trusted; a page that neither reads it nor calls it off

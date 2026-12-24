@@ -277,7 +277,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         )
       if (pathname === "/picker")
         return html(
-          `<title>Picker</title><input type="file" aria-label="Picked" onchange="window.close()">`
+          `<title>Picker</title><input type="file" aria-label="Picked" onchange="window.close()"><button onclick="window.close()">Done</button>`
         )
       if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
@@ -922,6 +922,34 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await served
     expect(running(where.profile)).toEqual([])
   })
+
+  test("a popup whose page closes it says the tab that opened it, and one closed for it does not (#5432)", async () => {
+    fresh()
+    const calls = driver()
+    const kept: Kept[] = []
+    calls.keeps((line) => void kept.push(line))
+    const { tab } = await open(calls, "/uploads")
+    const { tree: read } = await snapshot(calls, tab)
+    const picks = async () => {
+      const before = kept.length
+      await act(calls, tab, {
+        action: "click",
+        ref: refOf(read, 'button "Picks"'),
+      })
+      await until(() => kept.length > before)
+      return (kept.at(-1) as { opened: number }).opened
+    }
+    const itself = await picks()
+    const { tree: shown } = await snapshot(calls, itself)
+    const ref = refOf(shown, 'button "Done"')
+    // Its tab may be gone as the click answers.
+    await act(calls, itself, { action: "click", ref }).catch(() => {})
+    await until(() => "closed" in kept.at(-1)!)
+    expect(kept.at(-1)).toEqual({ closed: itself, opener: tab })
+    const closed = await picks()
+    await calls.call("close", { tab: closed })
+    expect(kept.at(-1)).toEqual({ closed })
+  }, 30_000)
 
   test("it says its tabs changed as one opens, takes a step, goes elsewhere and closes, and seldom; and which opened and closed, at once (#2023)", async () => {
     fresh()
@@ -2350,7 +2378,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       })
     ).rejects.toMatchObject({
       code: "may_have_run",
-      message: "The page was given the files and closed: they went with it.",
+      message: "The page was given the files and closed.",
     })
 
     // The page asks first: its dialog is the answer, no file is given,

@@ -12,7 +12,8 @@
  * `{"changed": "tabs"}`: the engine lists them again (browsers.ts).
  * Which tabs there are, the engine keeps by two lines of their own, said
  * as each tab opens and closes and before any answer names it:
- * `{"opened": id, "project"}` and `{"closed": id}` (#2023).
+ * `{"opened": id, "project"}` and `{"closed": id, "opener"}` (#2023,
+ * #5432).
  * The input closing ends it: every Chromium is closed.
  */
 import { createInterface } from "node:readline"

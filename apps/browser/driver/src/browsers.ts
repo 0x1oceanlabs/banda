@@ -220,8 +220,10 @@ export type Calls = {
   keeps(heard: (line: Kept) => void): void
 }
 
-/** A tab that opened in a Project's profile, or closed. */
-export type Kept = { opened: number; project: string } | { closed: number }
+/** A tab that opened in a Project's profile, or closed: `opener`, the tab
+ * whose page opened it, where its own page closed it. */
+export type Kept =
+  { opened: number; project: string } | { closed: number; opener?: number }
 
 /** What a watch is told, as it happens. */
 export type Said = (watch: number, event: Watching) => void
@@ -259,6 +261,8 @@ type Tab = {
   tree: string
   /** The Agent whose calls came to it last, and the step it took. */
   driver: Driving | null
+  /** The tab whose page opened it. */
+  opener: number | undefined
   /** Its watchers, while it has any, each one's viewer in the order
    * they came (`viewers`), and what it is laid out for: the last of
    * them to come that still watches. Each coming and going waits for
@@ -415,6 +419,7 @@ export function browsers(options: Options, log = console.error): Calls {
       last: Promise.resolve(),
       tree: "",
       driver: null,
+      opener: undefined,
       watch: undefined,
       viewers: new Map(),
       layout: undefined,
@@ -434,6 +439,10 @@ export function browsers(options: Options, log = console.error): Calls {
     tabs.set(tab.id, tab)
     profile.tabs.set(tab.id, tab)
     keeper({ opened: tab.id, project: profile.project })
+    void page.opener().then(
+      (by) => (tab.opener = by ? pages.get(by)?.id : undefined),
+      () => {}
+    )
     clearTimeout(profile.quitting)
     changed()
     // Where its page is, and its title, which the list reads.
@@ -463,7 +472,7 @@ export function browsers(options: Options, log = console.error): Calls {
   /** `tab` closed: it is no tab, and its watchers hear so. */
   const gone = (tab: Tab) => {
     if (tabs.delete(tab.id)) {
-      keeper({ closed: tab.id })
+      keeper({ closed: tab.id, opener: tab.opener })
       changed()
     }
     tab.profile.tabs.delete(tab.id)
@@ -930,7 +939,7 @@ export function browsers(options: Options, log = console.error): Calls {
       throw new Refusal({
         code: "may_have_run",
         message: page.isClosed()
-          ? "The page was given the files and closed: they went with it."
+          ? "The page was given the files and closed."
           : `The page was given the files, and then: ${messageOf(error)}`,
       })
     }
@@ -1351,6 +1360,8 @@ export function browsers(options: Options, log = console.error): Calls {
       case "close": {
         // Not in its tab's turn: closing a tab ends what waits in it.
         const tab = named(params)
+        // Who closes it wants its files gone (#5432).
+        tab.opener = undefined
         return tab.page.close().then(() => null)
       }
       case "watch": {

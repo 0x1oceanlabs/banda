@@ -233,16 +233,20 @@ impl Tabs {
         }
     }
 
-    /// Lets go of `tab`: the driver of `run` said it closed.
-    fn forget(&self, run: u64, tab: u32) {
-        let forgot = {
-            let mut state = self.state();
-            state.run == run && state.tabs.remove(&tab).is_some()
-        };
-        if forgot {
-            self.went();
-            self.files.forget([tab]);
+    /// Lets go of `tab`: the driver of `run` said it closed, or that its
+    /// page closed itself, a popup of `opener`'s.
+    fn forget(&self, run: u64, tab: u32, opener: Option<u32>) {
+        let mut state = self.state();
+        if state.run != run || state.tabs.remove(&tab).is_none() {
+            return;
         }
+        // Under the lock, so the opener does not go meanwhile.
+        match opener.filter(|opener| state.tabs.contains_key(opener)) {
+            Some(opener) => self.files.leave(tab, opener),
+            None => self.files.forget([tab]),
+        }
+        drop(state);
+        self.went();
     }
 
     /// A tab went, or every tab with the driver: a list may say another
@@ -342,9 +346,9 @@ impl Keeps for Run {
         }
     }
 
-    fn closed(&self, tab: u32) {
+    fn closed(&self, tab: u32, opener: Option<u32>) {
         if let Some(tabs) = self.tabs.upgrade() {
-            tabs.forget(self.run, tab);
+            tabs.forget(self.run, tab, opener);
         }
     }
 
