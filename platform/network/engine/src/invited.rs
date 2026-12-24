@@ -862,14 +862,7 @@ impl NetworkModule {
             ));
         }
         let person = person(&call)?;
-        if self.paired.relay().is_none() && self.doors().await.is_empty() {
-            return Err(Refusal::conflict(
-                "Nothing serves this machine's door beyond the machine itself, so no other \
-                 device could use an invitation. Turn on \"Reach this machine from your other \
-                 devices\" in Settings → Machines. A relay set for this machine does too (`banda \
-                 settings`).",
-            ));
-        }
+        self.way_in().await?;
         let by = call.device();
         let (id, _, until) = self.paired.invite(by, person, role, name)?;
         Ok(Invitation {

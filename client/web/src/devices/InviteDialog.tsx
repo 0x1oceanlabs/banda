@@ -89,9 +89,14 @@ type Stands =
       invitation: Invitation & Link
       /** When it was made, by this device's clock. */
       at: number
+      /** Why its machine has no link to hand for it now (#5132). */
+      noLink?: string
     }
   | { state: "joined"; device: PairedDevice; on: string[]; missed: string[] }
   | { state: "refused"; why: string }
+
+/** An invitation made, as the dialog shows it. */
+type Made = Extract<Stands, { state: "made" }>
 
 /** What an invitation for a member offers: their role, and the name the
  * others will see them by. */
@@ -100,7 +105,7 @@ type Offer = { role: Role; name: string }
 /** A member's invitation this window made, by its id, as it was made. */
 type Waiting = {
   id: string
-  stands: Extract<Stands, { state: "made" }>
+  stands: Made
   offer: Offer
   /** An admin let the device it was refused for in by it. */
   letIn: boolean
@@ -132,6 +137,18 @@ const cameBy = (
   const came = invited?.find((one) => ids.has(one.invitation))
   return devices.find((one) => one.id === came?.device && !one.removed_at)
 }
+
+/** `made` with no link, where `error` is its machine's word that it has
+ * none to hand: no relay is named and no door is served now, or Tailscale
+ * does not say (#5132). As it was for any other. */
+const withoutLink = (made: Made, error: unknown): Made =>
+  error instanceof Refused && error.refusal.code === "conflict"
+    ? {
+        ...made,
+        invitation: { ...made.invitation, links: [], relay_silent: false },
+        noLink: problem(error),
+      }
+    : made
 
 /** What the dialog warns of a link that lets no new device in, for
  * `person`, a member, or a device of one's own. `own`: its maker is no
@@ -263,7 +280,9 @@ export function InviteDialog({
       if (!sameData(invitation, stands.invitation))
         setStands({ ...stands, invitation })
     }
-    void read().catch(() => {})
+    void read().catch((error: unknown) =>
+      setStands((now) => (now === stands ? withoutLink(stands, error) : now))
+    )
     return () => {
       on = false
     }
@@ -404,24 +423,32 @@ export function InviteDialog({
   }, [engine, made, offer, own, before])
 
   // The relay had not said yet as the link was read: it is read again till
-  // it has, as its word can change which link is handed (#5222).
+  // it has, as its word can change which link is handed (#5222). So is one
+  // its machine has no link for, which has one once its door is back.
+  const noLink = made?.noLink
   const unheard = made?.invitation.relay_silent
-  const unsaid = unheard && !out && !lost ? made : undefined
+  const unsaid =
+    (unheard || noLink !== undefined) && !out && !lost ? made : undefined
   useEffect(() => {
     const id = unsaid?.invitation.id
     if (!unsaid || id === undefined) return
     let reading = false
+    const say = (next: Made) => {
+      if (sameData(next, unsaid)) return
+      setStands((now) => (now === unsaid ? next : now))
+    }
     const read = async () => {
       if (reading) return
       reading = true
       try {
         const link = await engine.call("network.invitation", { id })
         const invitation = { ...unsaid.invitation, ...link }
-        if (sameData(invitation, unsaid.invitation)) return
-        setStands((now) => (now === unsaid ? { ...unsaid, invitation } : now))
-      } catch {
+        say({ ...unsaid, invitation, noLink: undefined })
+      } catch (error) {
         // Asked again, one refused too: the machine's word for one it
-        // forgot is the same while a device uses it (#5281).
+        // forgot is the same while a device uses it, and the look above
+        // tells the two apart.
+        say(withoutLink(unsaid, error))
       } finally {
         reading = false
       }
@@ -559,6 +586,8 @@ export function InviteDialog({
         : "This invitation lets no device in any more. Make a new one."
     if (lets === "yes" && offer && waiting)
       return `Ask ${offer.name} to try again. The same link lets that device in as ${offer.name}.`
+    // It names no code and no link where there is none.
+    if (stands.state === "refused" || noLink !== undefined) return ""
     if (member && !offer)
       return "A link for one Person, with the role you give. Their other devices they add themselves."
     if (member)
@@ -682,11 +711,17 @@ export function InviteDialog({
             {noWayInWords(at.name, offer?.name, own)}
           </p>
         )}
-        {unsaid && !decides && (
-          <p role="status" className="text-meta text-muted-foreground">
-            {unheardWords(offer?.name)}
-          </p>
-        )}
+        {unsaid &&
+          !decides &&
+          (noLink === undefined ? (
+            <p role="status" className="text-meta text-muted-foreground">
+              {unheardWords(offer?.name)}
+            </p>
+          ) : (
+            <p role="alert" className="text-meta text-destructive">
+              {noLink}
+            </p>
+          ))}
         {stands.state === "joined" && offer && (
           <p role="status" className="text-ui">
             {offer.name} joined {at.name} as {offer.role}.

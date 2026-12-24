@@ -211,6 +211,9 @@ comes first, as the first is the one handed over (#5168), and the answer
 says so (`relay_refuses`), for the dialog to warn where no door is served
 (#5174). The relay's word is waited for four seconds; with none, the
 door's comes first only where there was no room for the pass.
+With no relay named and no door served there is no link to hand: either
+call is refused, and says what would give one, or that Tailscale did
+not say where the door is served (#5132).
 An invitation with no role is for a device of whoever makes it, which
 any member may, and no viewer (#3418): the method's right is `Read`,
 and it asks `Write` of its caller. The kernel asks it again of its maker

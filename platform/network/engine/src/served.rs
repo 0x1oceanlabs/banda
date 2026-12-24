@@ -52,18 +52,18 @@ struct Handler {
 
 /// The addresses `said`, the answer of `tailscale serve status --json`,
 /// hands to the door on loopback `port`: each site whose root goes there,
-/// as `https://name`, with its port where it is not 443.
-pub fn doors_in(said: &str, port: u16) -> Vec<String> {
-    let Ok(status) = serde_json::from_str::<Status>(said) else {
-        return Vec::new();
-    };
-    (status.web.iter())
+/// as `https://name`, with its port where it is not 443. None where it
+/// does not read.
+fn doors_in(said: &str, port: u16) -> Option<Vec<String>> {
+    let status: Status = serde_json::from_str(said).ok()?;
+    let doors = (status.web.iter())
         .filter(|(_, site)| root_of(site).is_some_and(|proxy| goes_to(proxy, port)))
         .map(|(site, _)| match site.strip_suffix(":443") {
             Some(name) => format!("https://{name}"),
             None => format!("https://{site}"),
         })
-        .collect()
+        .collect();
+    Some(doors)
 }
 
 /// What a site's root goes to.
@@ -112,13 +112,24 @@ pub async fn doors(port: u16) -> Vec<String> {
     doors_known(port).await.unwrap_or_default()
 }
 
+/// The same as [`doors_known`], but nowhere where Tailscale is not
+/// installed, which says as much (#5132).
+pub(crate) async fn doors_said(port: u16) -> Option<Vec<String>> {
+    doors_of(status().await, port)
+}
+
+fn doors_of(said: Result<String, Failed>, port: u16) -> Option<Vec<String>> {
+    match said {
+        Ok(said) => doors_in(&said, port),
+        Err(why) => (why == MISSING).then(Vec::new),
+    }
+}
+
 /// Where the door on loopback `port` is served now, as Tailscale says;
 /// none where it does not say, as not installed or late, so what was
 /// known before still holds.
 pub(crate) async fn doors_known(port: u16) -> Option<Vec<String>> {
-    let said = status().await.ok()?;
-    serde_json::from_str::<Status>(&said).ok()?;
-    Some(doors_in(&said, port))
+    doors_in(&status().await.ok()?, port)
 }
 
 /// What this machine serves on its tailnet now, as Tailscale says.
@@ -323,8 +334,10 @@ pub(crate) async fn tailscale(args: &[&str], within: Duration) -> Result<String,
             Err(Unprinted::Late) => Err(LATE.to_owned()),
         };
     }
-    Err("Tailscale is not on this machine.".to_owned())
+    Err(MISSING.to_owned())
 }
+
+const MISSING: &str = "Tailscale is not on this machine.";
 
 /// Banda's words for a `tailscale serve` that waits for the Person: as one
 /// whose tailnet has HTTPS off, which asks them to turn it on.
@@ -376,14 +389,14 @@ mod tests {
     #[test]
     fn a_door_is_served_where_a_sites_root_goes_to_its_port() {
         assert_eq!(
-            doors_in(SERVING, 22633),
+            doors_in(SERVING, 22633).unwrap(),
             [
                 "https://arc.example.ts.net",
                 "https://arc.example.ts.net:8443"
             ]
         );
         // Another port's door is not this one's.
-        assert_eq!(doors_in(SERVING, 22632), Vec::<String>::new());
+        assert_eq!(doors_in(SERVING, 22632), Some(Vec::new()));
     }
 
     #[test]
@@ -429,12 +442,22 @@ mod tests {
     }
 
     #[test]
-    fn nothing_served_and_words_that_do_not_read_are_no_door() {
-        assert_eq!(doors_in("{}", 22633), Vec::<String>::new());
-        assert_eq!(doors_in("", 22633), Vec::<String>::new());
-        assert_eq!(
-            doors_in("Tailscale is stopped.", 22633),
-            Vec::<String>::new()
-        );
+    fn nothing_served_is_no_door_and_words_that_do_not_read_say_nothing() {
+        assert_eq!(doors_in("{}", 22633), Some(Vec::new()));
+        assert_eq!(doors_in("", 22633), None);
+        assert_eq!(doors_in("Tailscale is stopped.", 22633), None);
+    }
+
+    #[test]
+    fn only_a_tailscale_that_answers_or_is_not_there_says_no_door_is_served() {
+        let asked = |said: Result<&str, &str>| {
+            doors_of(said.map(str::to_owned).map_err(str::to_owned), 22633)
+        };
+        assert_eq!(asked(Ok(SERVING)).unwrap().len(), 2);
+        assert_eq!(asked(Ok("{}")), Some(Vec::new()));
+        assert_eq!(asked(Err(MISSING)), Some(Vec::new()));
+        for silent in [Err(LATE), Err("Tailscale said: no."), Ok("not json")] {
+            assert_eq!(asked(silent), None, "{silent:?}");
+        }
     }
 }

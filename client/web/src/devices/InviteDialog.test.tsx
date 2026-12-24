@@ -316,6 +316,29 @@ test("a machine whose door is served nowhere says why it makes no invitation, an
   expect(nowhere.command.mock.calls).toHaveLength(2)
   await clear()
 
+  // Its door went between the invitation and its link: that one is
+  // dropped, and the dialog says why it has none (#5132).
+  const went = machine([], madeWith({ links: [LINK] }))
+  went.call.mockImplementationOnce(async () => {
+    throw new Refused({ code: "conflict", message: "Nothing serves it." })
+  })
+  await shown(
+    <InviteDialog
+      at={{ engine: went.engine, name: "arc" }}
+      others={[]}
+      onClose={() => {}}
+    />
+  )
+  await act(async () => {})
+  expect(document.querySelector('[role="alert"]')?.textContent).toBe(
+    "Nothing serves it."
+  )
+  expect(document.body.textContent).not.toContain("at the code")
+  expect(went.command).toHaveBeenCalledWith("network.uninvite", {
+    id: "invited",
+  })
+  await clear()
+
   vi.useFakeTimers({
     toFake: [
       "setInterval",
@@ -560,6 +583,39 @@ test("while the relay has not said whether it lets a new device in, the dialog s
   const handed = await spoke({ links: [LINK, relayLink], relay_refuses: true })
   expect(handed).toContain(LINK)
   expect(handed).not.toContain(relayLink)
+})
+
+test("a relay taken off its machine while it was silent is waited for no more: the dialog says why there is no link (#5132)", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "Date"] })
+  const relay = "https://relay.banda.so"
+  const link = `${relay}/#${"h".repeat(43)}.${"s".repeat(43)}`
+  const arc = machine([MAC], madeWith({ links: [link], relay_silent: true }))
+  await shown(
+    <InviteDialog
+      at={{ engine: arc.engine, name: "arc" }}
+      others={[]}
+      relay={relay}
+      onClose={() => {}}
+    />
+  )
+  const said = () => document.querySelector("[data-invite]")!.textContent
+  await tick(0)
+  expect(said()).toContain("Banda is still checking")
+  const answered = arc.call.getMockImplementation()!
+  arc.call.mockImplementation(async (method, params) => {
+    if (method !== "network.invitation") return answered(method, params)
+    throw new Refused({ code: "conflict", message: "Nothing serves it." })
+  })
+  await tick(2000)
+  expect(said()).toContain("Nothing serves it.")
+  expect(said()).not.toContain("Banda is still checking")
+  expect(said()).not.toContain(link)
+  // A device that has the link by then is still seen as it comes in.
+  arc.devices.push(PHONE)
+  arc.invited.push({ invitation: "invited", device: PHONE.id })
+  await tick(2000)
+  expect(said()).toContain("joined arc.")
+  expect(said()).not.toContain("Nothing serves it.")
 })
 
 test("while the relay is silent a door heard late is handed, and what the relay said once stays (#5222)", async () => {
@@ -1112,6 +1168,28 @@ test("a member's invitation whose dialog was closed is opened again while it is 
   })
   await open()
   expect(said()).toContain("Invite Eve as member")
+  // Nor is one lost whose machine has no link to hand now, as its door
+  // went: that is said in the link's place till the door is back (#5132).
+  forgot.delete(eves)
+  let nowhere = true
+  const answered = call.getMockImplementation()!
+  call.mockImplementation(async (method, params) => {
+    if (method === "network.invitation" && nowhere)
+      throw new Refused({ code: "conflict", message: "Nothing serves it." })
+    return answered(method, params)
+  })
+  await open()
+  await tick(2000)
+  expect(said()).toContain("Invite Eve as member")
+  expect(said()).toContain("Nothing serves it.")
+  expect(said()).not.toContain(LINK)
+  expect(said()).not.toContain("at the code")
+  expect(button("Cancel the invitation")).toBeDefined()
+  nowhere = false
+  await tick(2000)
+  expect(said()).toContain(LINK)
+  expect(said()).not.toContain("Nothing serves it.")
+  forgot.add(eves)
   await open()
   await invite("Flo")
   const gone = "gone" as PairedDevice["id"]
