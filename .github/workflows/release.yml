@@ -45,6 +45,9 @@ on:
       - sdk/contract/src/version.ts
       - .github/release.toml
       - scripts/engine.mjs
+      - scripts/node.mjs
+      - scripts/bare.sh
+      - ci/ubuntu.sh
       - scripts/install.sh
       - client/desktop/electron-builder.config.mjs
       - client/desktop/installer.nsh
@@ -218,6 +221,10 @@ jobs:
           feed=$([[ $APP == dev ]] && echo dev || echo latest)
           ls "$DIST/$feed-linux.yml" "$DIST/$feed-engine-linux.yml" \
             "$DIST"/*-engine-linux-*.tar.gz
+      # A commit from before the script packs no Node that would.
+      - name: its Node starts on a bare Ubuntu
+        if: hashFiles('scripts/bare.sh') != ''
+        run: scripts/bare.sh "$DIST"
       # Banda Dev's files make the release, in `publish (Linux)`; Banda's
       # are added to it by `publish (Banda)`.
       - name: keep what was packed

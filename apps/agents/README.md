@@ -523,10 +523,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `resources/adapters`, and the engine's own copy's), else what a
   checkout's package built; the Node in `BANDA_NODE`, which the window sets
   to its own Electron, else the Node the app carries in `node/` beside the
-  engine's program (Windows', ADR 0090, decision 5: its window then names
-  no Electron), else the packed app's Electron beside the engine's
-  resources, else the Electron the copy's `electron` file names, else the
-  first `node` on PATH of at least Node 22. An Electron runs them with
+  engine's program (Linux's and Windows', ADR 0090, decision 5: their
+  window then names no Electron), else the packed app's Electron beside the
+  engine's resources, else the Electron the copy's `electron` file names,
+  else the first `node` on PATH of at least Node 22. An Electron runs them with
   `ELECTRON_RUN_AS_NODE`; a `node` needs nothing. So an engine started in
   a shell, with no window, runs Banda's own entries through them too.
   With no adapters or no Node, those entries start through `npx`.

@@ -4517,6 +4517,38 @@ async fn a_sign_in_whose_harness_did_not_start_runs_when_sent_again() {
     assert_eq!(account["signed_in_as"]["signed_in"], true, "{account}");
 }
 
+/// A program the machine cannot load says which library it lacks, as
+/// Linux's loader does, and one that stopped by itself says only that.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_harness_the_machine_cannot_load_names_the_library_it_lacks() {
+    let refused = async |script: &str| {
+        let root = tempfile::tempdir().unwrap();
+        let mut fake = fake_with(&[]);
+        fake.command = "sh".into();
+        fake.args = vec!["-c".into(), script.into()];
+        let agents = Agents::new(Harnesses::new(vec![fake]));
+        let world = World::new_with(root.path(), agents).await;
+        let refused = world.sign_in(world.person(), "fake-browser").await;
+        refused.unwrap_err().message
+    };
+    let loader = "node: error while loading shared libraries: libatomic.so.1: \
+                  cannot open shared object file: No such file or directory";
+    assert_eq!(
+        refused(&format!("echo '{loader}' >&2; exit 127")).await,
+        "Fake could not start: this machine is missing a system library it needs \
+         (libatomic.so.1). Install it, then try again."
+    );
+    // Its stdout may close a moment before it is gone.
+    let late = refused(&format!(
+        "exec >&-; sleep 0.2; echo '{loader}' >&2; exit 127"
+    ))
+    .await;
+    assert!(late.contains("(libatomic.so.1)"), "{late}");
+    let stopped = refused("echo oops >&2; exit 1").await;
+    assert!(!stopped.contains("could not start"), "{stopped}");
+}
+
 #[tokio::test]
 async fn a_harness_that_does_not_report_shows_no_one() {
     let root = tempfile::tempdir().unwrap();

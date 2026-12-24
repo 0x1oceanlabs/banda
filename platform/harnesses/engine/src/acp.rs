@@ -14,7 +14,7 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1 as acp;
 use agent_client_protocol::{
     Agent, Builder, Client, ConnectionTo, HandleConnectionClose, HandleDispatchFrom,
-    RunWithConnectionTo,
+    RunWithConnectionTo, is_incoming_transport_closed,
 };
 use banda_kernel::Environment;
 use pipes::{Pipes, Said};
@@ -32,6 +32,9 @@ use account::*;
 /// How long a Harness may take to start and agree on ACP. The first start
 /// may download it.
 pub const STARTING: Duration = Duration::from_secs(120);
+/// How long one that did not start may still say why: past the pipes' own
+/// waits for its end and for the last of its stderr.
+const SAYING_WHY: Duration = Duration::from_secs(3);
 
 /// What a Harness says of itself and its account when it starts.
 struct About {
@@ -59,7 +62,7 @@ pub struct Process {
     environment: Arc<dyn Environment>,
     /// Who it last said is signed in.
     account: watch::Receiver<Option<AuthStatus>>,
-    driver: JoinHandle<()>,
+    driver: JoinHandle<Result<(), agent_client_protocol::Error>>,
     /// Its program's number, once it started.
     leader: pipes::Leader,
 }
@@ -75,6 +78,17 @@ fn in_words(error: &agent_client_protocol::Error) -> &str {
     let said = error.data.as_ref().and_then(|d| d.get("message"));
     said.and_then(|m| m.as_str())
         .unwrap_or(error.message.trim())
+}
+
+/// The shared library a program could not load, by the error its connection
+/// ended with, which holds its stderr: Linux's loader says it before any of
+/// the program runs.
+fn lacking(error: &agent_client_protocol::Error) -> Option<&str> {
+    let said = error.data.as_ref()?.as_str()?;
+    let (_, said) = said.split_once(": error while loading shared libraries: ")?;
+    let (library, why) = said.split_once(": ")?;
+    why.starts_with("cannot open shared object file")
+        .then_some(library)
 }
 
 impl Process {
@@ -131,15 +145,27 @@ impl Process {
         let (told, account) = watch::channel(None);
         let shows = shows.auth(acp::AuthCapabilities::new().terminal(true));
         let driver = tokio::spawn(async move {
-            drive(process, client, shows, told, ready, name).await;
+            let served = drive(process, client, shows, told, ready, name).await;
             ended();
+            served
         });
         let (cx, mut answer) = match timeout(STARTING, started).await {
             Ok(Ok(Ok(started))) => started,
-            Ok(Ok(Err(failed))) => return Err(failed),
-            Ok(Err(_)) => {
-                let said = format!("{} stopped while it started.", harness.name);
-                return Err(Failed::Passing(said));
+            Ok(Ok(Err(failed @ Failed::Lasting(_)))) => return Err(failed),
+            Ok(failed) => {
+                let why = timeout(SAYING_WHY, driver).await;
+                let name = &harness.name;
+                if let Ok(Ok(Err(error))) = &why
+                    && let Some(library) = lacking(error)
+                {
+                    return Err(Failed::Passing(format!(
+                        "{name} could not start: this machine is missing a system library it needs ({library}). Install it, then try again."
+                    )));
+                }
+                return Err(match failed {
+                    Ok(Err(failed)) => failed,
+                    _ => Failed::Passing(format!("{name} stopped while it started.")),
+                });
             }
             Err(_) => {
                 driver.abort();
@@ -237,7 +263,8 @@ async fn drive<H, R, C>(
     told: watch::Sender<Option<AuthStatus>>,
     ready: oneshot::Sender<Result<Started, Failed>>,
     name: String,
-) where
+) -> Result<(), agent_client_protocol::Error>
+where
     H: HandleDispatchFrom<Agent>,
     R: RunWithConnectionTo<Agent>,
     C: HandleConnectionClose<Agent>,
@@ -273,6 +300,11 @@ async fn drive<H, R, C>(
                 Err(error) => {
                     let said = format!("{name} did not start: {error}");
                     let _ = ready.send(Err(Failed::Passing(said)));
+                    // A program that went may still say why: its pipes end
+                    // the connection with that, and returning would drop them.
+                    if is_incoming_transport_closed(&error) {
+                        let _ = timeout(SAYING_WHY, cx.terminated()).await;
+                    }
                     return Ok(());
                 }
             }
@@ -280,7 +312,8 @@ async fn drive<H, R, C>(
             Ok(())
         })
         .await;
-    if let Err(error) = served {
+    if let Err(error) = &served {
         tracing::warn!(%error, "a Harness connection ended with an error");
     }
+    served
 }

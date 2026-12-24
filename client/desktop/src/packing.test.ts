@@ -4,10 +4,10 @@
  * `resources/adapters` beside the engine, where the engine looks for them
  * and the engine's own copy takes them from (ADR 0059; program.ts), and
  * the driver of its Agents' Chromium beside them (ADR 0132). On
- * Windows also the Node they run on there, which scripts/node.mjs
- * downloads from a pinned Node release (ADR 0090, decision 5), and the
- * engine's line tables. And the icons of the menu bar and the tray, which
- * build.mjs copies beside main.
+ * Linux and Windows also the Node they run on there, which
+ * scripts/node.mjs downloads from a pinned Node release (ADR 0090,
+ * decision 5; #5388), and on Windows the engine's line tables. And the
+ * icons of the menu bar and the tray, which build.mjs copies beside main.
  */
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
@@ -126,10 +126,18 @@ test("the app carries Omarchy's templates of its icon, beside main", async () =>
   )
 })
 
-test("each system's app carries its own engine, and Windows' its updater, line tables and Node", async () => {
+test("each system's app carries its own engine and updater, Linux' and Windows' a Node, and Windows' its line tables", async () => {
   const { linux, mac, win } = await config()
   const engine = { from: "../../target/release/banda", to: "banda" }
-  expect(linux.extraResources).toContainEqual(engine)
+  expect(linux.extraResources).toEqual([
+    engine,
+    { from: "../../target/release/banda-update", to: "banda-update" },
+    // Where scripts/node.mjs takes it out to.
+    {
+      from: "../../target/node/linux-${arch}/node/node",
+      to: `${NODE_FOLDER}/node`,
+    },
+  ])
   expect(mac.extraResources).toContainEqual(engine)
   expect(win.extraResources).toEqual([
     { from: "../../target/release/banda.exe", to: "banda.exe" },

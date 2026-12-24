@@ -105,13 +105,13 @@ impl ConnectTo<Client> for Pipes {
             tokio::pin!(protocol);
             tokio::select! {
                 spoken = &mut protocol => {
-                    spoken?;
-                    // Given a moment, a program that ended badly says so;
-                    // one that goes on is killed as it is dropped.
-                    match timeout(GRACE, started.wait()).await {
-                        Ok(status) => ended(status, &mut started, stderr_ended, &tail).await,
-                        Err(_) => Ok(()),
+                    // Given a moment, a program that ended badly says so,
+                    // before the pipe that broke as it went; one that goes
+                    // on is killed as it is dropped.
+                    if let Ok(status) = timeout(GRACE, started.wait()).await {
+                        ended(status, &mut started, stderr_ended, &tail).await?;
                     }
+                    spoken
                 }
                 status = started.wait() => {
                     ended(status, &mut started, stderr_ended, &tail).await?;
