@@ -216,8 +216,9 @@ pub async fn off_fact(
 
 /// `event`, which an App published as `about` says, is told each Task that
 /// waits on it, once: by the wait on its subject, if there is one, else by
-/// the one on any. Not what the Task's own Agent made the App say, and not
-/// a Task its Person archived, which news would bring back.
+/// the one on any. Not what the Task's own Agent made the App say. A Task
+/// its Person archived, which news would bring back, keeps one quiet line
+/// that there was more, read once it goes on.
 fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
     let name = name_of(event);
     let subject = event.subject.as_deref().unwrap_or_default();
@@ -228,19 +229,18 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
             continue;
         }
         let shut = marks::shut(tx.sql(), thread)?;
-        if !shut && store::archived(tx.sql(), thread)?.is_some() {
-            continue;
-        }
+        let archived = !shut && store::archived(tx.sql(), thread)?.is_some();
         // With no turn to come that reads the lines there are, the next
         // opens one, however many they are.
         let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
         let lie = shut || told_waits(&openers) || stays(&openers);
         let there = store::unread_on(tx.sql(), thread, &name)?;
-        if lie && there >= LINES {
+        let most = if archived { 1 } else { LINES };
+        if (lie || archived) && there >= most {
             continue;
         }
         let says = to_person(&name, about);
-        if lie && there == LINES - 1 {
+        if archived || lie && there == LINES - 1 {
             // The rest is read in the log, from what was told last.
             if let Some(agent) = agent {
                 let reads = format!(
@@ -289,22 +289,25 @@ fn gone(tx: &mut Tx<'_>, published: &Published) -> Result<(), Error> {
         let Some(agent) = store::agent_of(tx.sql(), thread)? else {
             continue;
         };
-        // A Task in the Archive is not brought back for it; a closed one
-        // reads it once it is reopened.
-        if marks::shut(tx.sql(), thread)? || store::archived(tx.sql(), thread)?.is_none() {
-            let (app, _) = parts(name);
-            let says = format!(
-                "This Agent no longer waits on the App {app}: it was removed, turned off or \
-                 changed."
-            );
-            let reads = format!(
-                "{name} is published here no more: {app} was removed, turned off or changed, and \
-                 your wait on it ended. `follow` has what you may not have been told, after \
-                 place {}; `describe_app` says what {app} publishes now.",
-                wait.place
-            );
-            let meant = meant(None, wait.words.as_deref());
-            tell_both(tx, thread, &says, Some(&reads), None, &meant, None)?;
+        let (app, _) = parts(name);
+        let says = format!(
+            "This Agent no longer waits on the App {app}: it was removed, turned off or changed."
+        );
+        let reads = format!(
+            "{name} is published here no more: {app} was removed, turned off or changed, and your \
+             wait on it ended. `follow` has what you may not have been told, after place {}; \
+             `describe_app` says what {app} publishes now.",
+            wait.place
+        );
+        // A Task in the Archive is not brought back for it: a quiet line,
+        // which a closed one's is too until it is reopened.
+        let meant = meant(None, wait.words.as_deref());
+        match !marks::shut(tx.sql(), thread)? && store::archived(tx.sql(), thread)?.is_some() {
+            true => {
+                let reads = Some(format!("{reads}{meant}"));
+                put(tx, Participant::Agent(agent), thread, &says, reads, None)?;
+            }
+            false => tell_both(tx, thread, &says, Some(&reads), None, &meant, None)?,
         }
         let ended = (name, wait.subject.as_str(), None);
         super::wait(tx, Participant::Agent(agent), thread, ended, None)?;
