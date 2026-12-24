@@ -1011,7 +1011,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   row of `agents_waits` whose source is that name, with its `place` in the
   log: what was said before it is passed over. The payload is quoted as
   the App's data, and no field of it is read. What the Task's own Agent
-  made the App say is not told. While the turn it opens waits, ten lines
+  made the App say is not told, but what a Harness's shells did under
+  their shared pass is (#5439). While the turn it opens waits, ten lines
   more join it, the last saying from where `follow` reads the rest. No
   time ends such a wait: its Agent does (`off`), its Person, or the App as
   it is removed, turned off, or publishes the fact no more, which its

@@ -73,14 +73,13 @@ pub async fn listen(project: &ModuleProject) -> Result<(), Error> {
 /// same transaction.
 async fn told(mut heard: Listener) {
     while let Ok(Some(event)) = heard.next().await {
-        let Some(project) = heard.project() else {
+        // The Project is held no longer than this: a write that is tried
+        // again goes on until it closes.
+        let about = |project: ModuleProject| project.published().remove(&name_of(&event));
+        let Some(about) = heard.project().map(about) else {
             return;
         };
-        let about = project.published().remove(&name_of(&event));
         let about = about.unwrap_or_default();
-        // Held no longer: a write that is tried again goes on until the
-        // Project closes.
-        drop(project);
         let posted = heard.react(event, move |tx, event| said(tx, event, &about));
         if let Err(error) = posted.await {
             tracing::warn!(%error, "what an App said was told to no Task");
@@ -131,14 +130,16 @@ fn label(name: &str, subject: &str) -> String {
     }
 }
 
+/// Whether `asked` says the published `name`, with its major or without.
+fn says(name: &str, asked: &str) -> bool {
+    name == asked || (name.rsplit_once('@')).is_some_and(|(fact, _)| fact == asked)
+}
+
 /// The published name `asked` says, with its major or without; refused,
 /// with what is published, where nothing here is called so.
 fn named(published: &Published, asked: &str) -> Result<String, Refusal> {
     let asked = asked.trim();
-    let is = |name: &&String| {
-        *name == asked || (name.rsplit_once('@')).is_some_and(|(fact, _)| fact == asked)
-    };
-    if let Some(name) = published.keys().find(is) {
+    if let Some(name) = published.keys().find(|name| says(name, asked)) {
         return Ok(name.clone());
     }
     let mut there: Vec<&str> = published.keys().map(String::as_str).collect();
@@ -203,8 +204,9 @@ pub async fn off_fact(
         // By its own row: its App may publish it no more. As the Task's
         // waits call it too, which is all an Agent that lost its
         // conversation reads of it.
-        let fact = |on: &WaitsOn| on.source.rsplit_once('@').map(|(fact, _)| fact.to_owned());
-        let called = |on: &WaitsOn| subject.is_empty() && on.label == asked && fact(on).is_some();
+        // A wait on a time or a Task is none of these.
+        let apps = |on: &WaitsOn| on.source.contains('@');
+        let called = |on: &WaitsOn| apps(on) && subject.is_empty() && on.label == asked;
         // A long subject is cut in what a wait is called.
         let all = store::waits(tx.sql(), thread)?;
         let same: Vec<&WaitsOn> = all.iter().filter(|on| called(on)).collect();
@@ -213,8 +215,7 @@ pub async fn off_fact(
             return Err(super::own::unnamed(&all.iter().collect::<Vec<_>>(), &same, how).into());
         }
         let ended = off(tx, by, thread, |on| {
-            let named = on.source == asked || fact(on).is_some_and(|fact| fact == asked);
-            called(on) || named && on.subject == subject
+            called(on) || apps(on) && says(&on.source, &asked) && on.subject == subject
         })?;
         if ended.is_empty() {
             let on: Vec<String> = all.into_iter().map(|on| on.label).collect();
