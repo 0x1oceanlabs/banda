@@ -33,7 +33,8 @@
 //! a call by it still runs (ADR 0138, decision 5). `, seldom` after it
 //! says an Agent does it seldom: it is a command of `banda` by the tool's
 //! name, and `banda mcp` lists it no more (ADR 0173, decision 4). A tool says whether
-//! its line reads or acts, with no word of its own for it. A tool's
+//! its line reads or acts, with no word of its own for it. `, harmless`
+//! after it says so of one that acts ([`Tool::harmless`], ADR 0219). A tool's
 //! answer that holds `pictures` shows them to the Agent as images, beside
 //! the rest of it as text (ADR 0037, decision 3).
 
@@ -278,6 +279,13 @@ pub struct Tool {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub seldom: bool,
+    /// Whether it does no harm though it acts, its line's `harmless`: it
+    /// destroys nothing that was kept and reaches no one outside Banda,
+    /// which a client may plan by and no right hangs on (ADR 0219). An
+    /// older engine does not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub harmless: bool,
 }
 
 impl Tool {
@@ -299,18 +307,13 @@ impl Tool {
             schema: taken(schema),
             was: Vec::new(),
             seldom: false,
+            harmless: false,
         }
     }
 
     /// The same tool, with the names it had.
     pub fn was(mut self, was: &[&str]) -> Tool {
         self.was = was.iter().map(|name| (*name).to_owned()).collect();
-        self
-    }
-
-    /// The same tool, as one an Agent does seldom or not.
-    pub fn seldom(mut self, seldom: bool) -> Tool {
-        self.seldom = seldom;
         self
     }
 }
@@ -643,7 +646,8 @@ pub fn answer(answer: impl serde::Serialize) -> Result<serde_json::Value, Refusa
 /// that only reads with a right other than `Read`; `tool "<name>"`, for
 /// one an Agent calls, and after it `was "<name>"` for each name the tool
 /// had, which a call still reaches, and `seldom` for one that is a command
-/// of `banda` alone, which `banda mcp` does not list; `pass`, for a machine's method a pass reaches
+/// of `banda` alone, which `banda mcp` does not list, or `harmless` for
+/// one that acts and does no harm (ADR 0219); `pass`, for a machine's method a pass reaches
 /// though it is no tool, as a Harness process asks for what is its own
 /// (ADR 0078, decision 1); `guest`, for a method a machine that brings a
 /// Task calls at the door (ADR 0125, decision 4); `here`, for a method
@@ -831,9 +835,12 @@ macro_rules! methods {
     (@tool_name seldom $($marks:tt)*) => {
         compile_error!("A line's `seldom` follows its `tool \"<name>\"`: it says how an Agent reaches the tool.")
     };
+    (@tool_name harmless $($marks:tt)*) => {
+        compile_error!("A line's `harmless` follows its `tool \"<name>\"`: it says what the tool does.")
+    };
     (@tool_name $mark:tt $($marks:tt)*) => {
         compile_error!(concat!(
-            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"` and `seldom` after it, `pass`, `guest` and `here`, not ",
+            "A method's marks are `read`, `tool \"<name>\"`, `was \"<name>\"`, `seldom` and `harmless` after it, `pass`, `guest` and `here`, not ",
             stringify!($mark),
             "."
         ))
@@ -850,6 +857,10 @@ macro_rules! methods {
     (@seldom) => { false };
     (@seldom seldom $($marks:tt)*) => { true };
     (@seldom $mark:tt $($marks:tt)*) => { $crate::methods!(@seldom $($marks)*) };
+    // Whether a tool that acts does no harm: a `harmless` after its `tool`.
+    (@harmless) => { false };
+    (@harmless harmless $($marks:tt)*) => { true };
+    (@harmless $mark:tt $($marks:tt)*) => { $crate::methods!(@harmless $($marks)*) };
     (@pass) => { false };
     (@pass pass $($marks:tt)*) => { true };
     (@pass $mark:tt $($marks:tt)*) => { $crate::methods!(@pass $($marks)*) };
@@ -866,14 +877,18 @@ macro_rules! methods {
     (@here $mark:tt $($marks:tt)*) => { $crate::methods!(@here $($marks)*) };
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*]) => {};
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] tool $tool:literal $($marks:tt)*) => {
-        $tools.push($crate::methods::Tool::new(
-            $tool,
-            format!("{}.{}", $module, $crate::methods::bare(stringify!($name))),
-            $crate::methods!(@kind $kind),
-            $does,
-            &[$($doc),*],
-            $crate::schemars::schema_for!($p),
-        ).was($crate::methods!(@was [] $($marks)*)).seldom($crate::methods!(@seldom $($marks)*)));
+        $tools.push($crate::methods::Tool {
+            seldom: $crate::methods!(@seldom $($marks)*),
+            harmless: $crate::methods!(@harmless $($marks)*),
+            ..$crate::methods::Tool::new(
+                $tool,
+                format!("{}.{}", $module, $crate::methods::bare(stringify!($name))),
+                $crate::methods!(@kind $kind),
+                $does,
+                &[$($doc),*],
+                $crate::schemars::schema_for!($p),
+            ).was($crate::methods!(@was [] $($marks)*))
+        });
     };
     (@tool $tools:ident $module:ident $kind:ident $does:ident $name:ident($p:ty) [$($doc:literal)*] $mark:tt $($marks:tt)*) => {
         $crate::methods!(@tool $tools $module $kind $does $name($p) [$($doc)*] $($marks)*)
@@ -1026,6 +1041,12 @@ mod tests {
             crate::methods!(@seldom was "tasks" pass),
         ];
         assert_eq!(seldom, [true, false]);
+        // One that does no harm says so there too.
+        let harmless = [
+            crate::methods!(@harmless was "tasks" harmless),
+            crate::methods!(@harmless was "tasks" seldom),
+        ];
+        assert_eq!(harmless, [true, false]);
         let had: &[&str] = crate::methods!(@was [] seldom was "tasks");
         assert_eq!(had, ["tasks"]);
     }

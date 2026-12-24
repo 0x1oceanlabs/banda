@@ -134,7 +134,9 @@ keeps the mode they chose).
   list (ADR 0138, decision 5): `tasks` was `threads`. A `seldom` after it
   says an Agent does it seldom: a command of `banda` by the tool's name,
   which `banda mcp` does not list (ADR 0173, decision 4), as the keys
-  module's `keys_bind`.
+  module's `keys_bind`. A `harmless` after it says of one that acts that
+  it destroys nothing that was kept and reaches no one outside Banda (ADR
+  0219), as `ask`.
 - **Panes.** They reach the engine only through the API.
 
 **Modules connect only by commands and events.** Here is an example, once

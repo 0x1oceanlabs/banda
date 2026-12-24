@@ -47,4 +47,11 @@ was?: Array<string>,
  * `banda` by its name, which `banda mcp` does not list (ADR 0173,
  * decision 4).
  */
-seldom?: boolean, };
+seldom?: boolean, 
+/**
+ * Whether it does no harm though it acts, its line's `harmless`: it
+ * destroys nothing that was kept and reaches no one outside Banda,
+ * which a client may plan by and no right hangs on (ADR 0219). An
+ * older engine does not say.
+ */
+harmless?: boolean, };

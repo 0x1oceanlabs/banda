@@ -101,6 +101,7 @@ pub fn tools(app: &Folder, listed: &[Listed]) -> Vec<Tool> {
         schema: tool.schema.clone(),
         was: Vec::new(),
         seldom: false,
+        harmless: false,
     });
     app.tools().into_iter().chain(brought).collect()
 }

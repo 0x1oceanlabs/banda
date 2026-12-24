@@ -894,7 +894,7 @@ banda_kernel::methods! {
         /// comes to wait, and before you end a turn, so it is never stale.
         /// It calls no one: still ask or tell your Person as you would. It
         /// stays with the Task across turns and sessions.
-        command plan(PlanAsk) -> Vec<model::TaskStep>, Write, tool "plan";
+        command plan(PlanAsk) -> Vec<model::TaskStep>, Write, tool "plan", harmless;
         /// A Visual's page, as the window serves it.
         call visual(OneVisual) -> VisualPage, Read;
         /// A token for a window to draw a Visual's page with, served at
@@ -1010,7 +1010,7 @@ banda_kernel::methods! {
         /// Asks your Person to decide, when the choice is theirs. It shows
         /// in your Task and stays open past your turn: end the turn, and
         /// their answer comes as a message.
-        command ask(own_asks::AskPerson) -> String, Write, tool "ask";
+        command ask(own_asks::AskPerson) -> String, Write, tool "ask", harmless;
         /// Shows your Person another Task's Question, asked with `ask`, of
         /// any Project or machine, where you are in your reply: they answer
         /// it there or in its Task. That Task's card names it as `asks`.

@@ -1481,7 +1481,8 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_100).collect();
     assert!(long.is_empty(), "over a tool's budget: {long:?}");
     // A tool's hints come from its method's line (ADR 0173, decision 2):
-    // one that reads says so, and one that acts says nothing.
+    // one that reads says so, and one that acts says nothing,
+    // unless it does no harm.
     let marked = |mark: fn(&Value) -> bool| -> Vec<&str> {
         let tools = tools.as_array().unwrap().iter();
         tools
@@ -1511,9 +1512,15 @@ fn an_agent_reaches_banda_through_banda_mcp() {
             "skill"
         ]
     );
+    // A new one here is a claim to check: Codex's reviewer judges its
+    // calls no more (ADR 0219).
+    let harmless = marked(|tool| {
+        tool["annotations"] == json!({ "destructiveHint": false, "openWorldHint": false })
+    });
+    assert_eq!(harmless, ["plan", "ask"]);
     assert_eq!(
-        marked(|tool| !tool["annotations"].is_null()),
-        reads,
+        marked(|tool| !tool["annotations"].is_null()).len(),
+        reads.len() + harmless.len(),
         "no other hint"
     );
     // The tools the brief names are kept loaded, for a client that puts

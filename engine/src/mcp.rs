@@ -780,7 +780,9 @@ fn cut_short(name: &str, broke: &str) -> Value {
 /// A tool as MCP lists it. What it says of the tool comes from its line
 /// in `methods!` (ADR 0173, decisions 1 and 2): one whose method reads is
 /// `readOnlyHint`, which a client may plan by, as running it beside
-/// others. One the brief names ([`banda_skill::names`]), as `plan`, is
+/// others. One whose line says `harmless` neither destroys nor reaches the
+/// open world (ADR 0219): MCP takes both of a tool that says nothing, and
+/// Codex then has its reviewer judge each call. One the brief names ([`banda_skill::names`]), as `plan`, is
 /// kept loaded (Claude Code's `anthropic/alwaysLoad`; #2418, M3): a client that puts
 /// off the tools' definitions would else look up, in every Task, what
 /// Banda asks of every Task.
@@ -792,6 +794,8 @@ fn listing(tool: &Tool) -> Value {
     });
     if tool.does == Does::Read {
         listed["annotations"] = json!({ "readOnlyHint": true });
+    } else if tool.harmless {
+        listed["annotations"] = json!({ "destructiveHint": false, "openWorldHint": false });
     }
     if banda_skill::names(&tool.name) {
         listed["_meta"] = json!({ "anthropic/alwaysLoad": true });
@@ -817,6 +821,7 @@ fn skill_tool() -> Tool {
         }),
         was: Vec::new(),
         seldom: false,
+        harmless: false,
     }
 }
 
@@ -865,14 +870,15 @@ mod tests {
 
     #[test]
     fn a_tool_is_listed_with_what_its_line_says_it_does() {
-        let tool = |name: &str, does: Option<&str>| {
-            let mut tool =
-                json!({ "name": name, "method": "a.b", "description": "", "schema": {} });
+        let said = |name: &str, does: Option<&str>, harmless: bool| {
+            let mut tool = json!({ "name": name, "method": "a.b", "description": "",
+                "schema": {}, "harmless": harmless });
             if let Some(does) = does {
                 tool["does"] = json!(does);
             }
             listing(&serde_json::from_value::<Tool>(tool).unwrap())
         };
+        let tool = |name: &str, does: Option<&str>| said(name, does, false);
         let reads = json!({ "readOnlyHint": true });
         assert_eq!(tool("tasks", Some("read"))["annotations"], reads);
         // One that acts says nothing, and so does one of an older engine,
@@ -880,6 +886,11 @@ mod tests {
         for acts in [tool("send", Some("act")), tool("old", None)] {
             assert_eq!((acts.get("annotations"), acts.get("_meta")), (None, None));
         }
+        // One that does no harm says so, and only that it reads where it
+        // reads.
+        let harmless = json!({ "destructiveHint": false, "openWorldHint": false });
+        assert_eq!(said("ask", Some("act"), true)["annotations"], harmless);
+        assert_eq!(said("tasks", Some("read"), true)["annotations"], reads);
         // What the brief names is kept loaded, whatever it does.
         let kept = json!({ "anthropic/alwaysLoad": true });
         assert_eq!(tool("plan", Some("act"))["_meta"], kept);
