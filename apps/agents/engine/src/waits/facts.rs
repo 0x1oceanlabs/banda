@@ -179,8 +179,8 @@ pub async fn on_fact(
     waits.await
 }
 
-/// `agent`'s own Task waits on the fact `asked`, of `subject` or any, no
-/// more. One it does not wait on is refused, with what it does.
+/// `agent`'s own Task waits on the fact `asked`, of `subject` or any, or on
+/// what its waits call so, no more. One it does not wait on is refused, with what it does.
 pub async fn off_fact(
     call: &Call,
     agent: AgentId,
@@ -190,10 +190,15 @@ pub async fn off_fact(
     let subject = subject.unwrap_or_default();
     let waits = call.command(move |tx| {
         let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
-        // By its own row: its App may publish it no more.
+        // By its own row: its App may publish it no more. As the Task's
+        // waits call it too, which is all an Agent that lost its
+        // conversation reads of it.
         let ended = off(tx, by, thread, |on| {
             let fact = on.source.rsplit_once('@').map(|(fact, _)| fact);
-            fact.is_some_and(|fact| on.source == asked || fact == asked) && on.subject == subject
+            fact.is_some_and(|fact| {
+                let named = on.source == asked || fact == asked;
+                on.label == asked || named && on.subject == subject
+            })
         })?;
         if ended.is_empty() {
             let on: Vec<String> = (store::waits(tx.sql(), thread)?.into_iter())
