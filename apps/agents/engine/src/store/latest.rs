@@ -13,18 +13,30 @@ pub(super) fn never_ran(turn: &str) -> String {
     format!("({turn}.state = 'stopped' AND {turn}.started_at IS NULL)")
 }
 
+/// The order of `agents_turns`' rows the latest is the first in, as SQL.
+pub(super) fn latest_first() -> String {
+    format!("{}, rowid DESC", never_ran("agents_turns"))
+}
+
 /// The Thread's latest turn that began, and where it stands: one that
 /// waits, or that a Person took back, never did ([`never_ran`]). Whether it
 /// went into a wait, and what its Task rested after, the list says
 /// (`threads`).
 pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
+    // In two steps, so each reads the index's last few rows: the list asks
+    // it of every Task.
+    let newest = |and: &str| {
+        format!(
+            "(SELECT id FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3) {and}
+              ORDER BY created_at DESC, id DESC LIMIT 1)"
+        )
+    };
+    let ran = newest(&format!("AND NOT {}", never_ran("agents_turns")));
     sql.query_row(
         &format!(
             "SELECT id, state, COALESCE(started_at, created_at), reason, note, failure, ended_at
-             FROM agents_turns
-             WHERE thread = ?1 AND state NOT IN (?2, ?3)
-             ORDER BY {}, created_at DESC, id DESC LIMIT 1",
-            never_ran("agents_turns")
+             FROM agents_turns WHERE id = COALESCE({ran}, {})",
+            newest("")
         ),
         params![thread, word(TurnState::Queued), word(TurnState::Withdrawn)],
         |row| {
@@ -108,8 +120,8 @@ pub(super) fn of_latest_ended<T>(
         .query_row(
             &format!(
                 "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
-                 ORDER BY {}, rowid DESC LIMIT 1",
-                never_ran("agents_turns")
+                 ORDER BY {} LIMIT 1",
+                latest_first()
             ),
             params![thread, queued, running, withdrawn],
             read,

@@ -3,7 +3,9 @@
 //! Tasks with one going on, a new one that waits, and those its session
 //! holds no more (#4733). A new session reads the ended turns only (#5006).
 
-use super::{ITEM, TURN, Turn, never_ran, read_item, read_turn, unended, word, word_of};
+use super::{
+    ITEM, TURN, Turn, latest_first, never_ran, read_item, read_turn, unended, word, word_of,
+};
 use crate::model::{Body, Item, ItemId, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::{AgentId, Error, Participant};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -13,8 +15,8 @@ use rusqlite::{Connection, OptionalExtension, params};
 pub(crate) fn later_of(one: &str, other: &str) -> String {
     format!(
         "(SELECT id FROM agents_turns WHERE id IN ({one}, {other})
-          ORDER BY {}, rowid DESC LIMIT 1)",
-        never_ran("agents_turns")
+          ORDER BY {} LIMIT 1)",
+        latest_first()
     )
 }
 
@@ -69,6 +71,11 @@ pub(super) fn turns_in(
 /// How a turn that waits is kept, in its row's `state`.
 pub fn queued_word() -> String {
     word(TurnState::Queued)
+}
+
+/// How a turn that was stopped is kept, there too.
+pub fn stopped_word() -> String {
+    word(TurnState::Stopped)
 }
 
 /// The Thread's turns that wait, in the order they were sent.
@@ -229,24 +236,18 @@ pub(crate) fn ended_items(
         "WITH ended AS (
              SELECT id, message FROM agents_turns
              WHERE thread = ?1 AND state NOT IN (?3, ?4, ?5)
-               AND NOT (state = ?6 AND started_at IS NULL AND NOT EXISTS
+               AND NOT ({} AND NOT EXISTS
                    (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id))
                AND (?2 IS NULL OR rowid <= (SELECT rowid FROM agents_turns WHERE thread = ?1 AND id = ?2))
          )
          {ITEM} WHERE thread = ?1 AND sub IS NULL AND crew IS NULL
            AND (turn IN (SELECT id FROM ended) OR id IN (SELECT message FROM ended))
-         ORDER BY rowid"
+         ORDER BY rowid",
+        never_ran("agents_turns")
     ))?;
     let [queued, running, withdrawn] = unended();
     let rows = statement.query_map(
-        params![
-            task,
-            through,
-            queued,
-            running,
-            withdrawn,
-            word(TurnState::Stopped)
-        ],
+        params![task, through, queued, running, withdrawn],
         read_item,
     )?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
