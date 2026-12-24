@@ -30,7 +30,6 @@ import {
 } from "lucide-react"
 import { addressOf } from "./address"
 import { Address } from "./AddressField"
-import { useCovered } from "./keyboard"
 import {
   actionOf,
   BROWSER,
@@ -149,6 +148,7 @@ export function Shell({
   tools,
   search,
   phone,
+  covered,
   focused,
   onTabKey,
   lendKey,
@@ -170,6 +170,8 @@ export function Shell({
   tools: ReactNode
   search: Settings["search"]
   phone: boolean
+  /** How much of the window's foot a phone's keyboard covers, in px. */
+  covered: number
   focused: boolean
   onTabKey: (key: TabKey) => void
   /** Lends the shown tab, or takes it back; false for a key pressed in
@@ -179,8 +181,6 @@ export function Shell({
 }) {
   const root = useRef<HTMLDivElement>(null)
   const address = useRef<HTMLInputElement>(null)
-  // A phone's keyboard covers the window's foot: the Pane keeps above it.
-  const covered = useCovered()
   const left = tabsAt === "left"
   const under = tabsAt === "row"
   const { held } = body
