@@ -387,8 +387,7 @@ function applied(state: ThreadList, event: Event): ThreadList {
             latest: {
               turn,
               state: ended,
-              began:
-                thread.latest?.turn === turn ? thread.latest.began : event.at,
+              began: latest?.turn === turn ? latest.began : event.at,
               ...(reason ? { reason } : {}),
               ...(note ? { note } : {}),
               ...(failure ? { failure } : {}),

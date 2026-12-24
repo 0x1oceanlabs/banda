@@ -44,7 +44,7 @@ pub use lanes::{
     set_launch, subagent, subagents, subagents_at_work, working_crew,
 };
 pub use latest::{ended_turn, last_begun, latest_ended, outlasted, set_calls_from};
-use latest::{never_ran, of_latest_ended};
+use latest::{latest_first, never_ran, of_latest_ended};
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
@@ -62,7 +62,8 @@ pub use threads::{
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
     any_ongoing, ended_since, every_thread, forget_turns, goes_on, last_failed, on_its_way,
-    ongoing_threads, person_message, queued, queued_word, ran_since, told_since, turn_cleared,
+    ongoing_threads, person_message, queued, queued_word, ran_since, stopped_word, told_since,
+    turn_cleared,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, hidden, later, laters, marks_of, seen};
@@ -133,6 +134,7 @@ pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Er
 /// A turn another Task asked writes there, not to the Person: none of it
 /// counts.
 fn unread_query() -> String {
+    let (first, unran, its) = (latest_first(), never_ran("agents_turns"), never_ran("t"));
     format!(
         "SELECT COUNT(*) FROM agents_threads a
     LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
@@ -142,16 +144,13 @@ fn unread_query() -> String {
       AND CASE WHEN v.seen IS NULL
           THEN t.id = (SELECT id FROM agents_turns WHERE thread = ?1
               AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked'
-              ORDER BY {}, rowid DESC LIMIT 1)
-          ELSE (NOT {}, t.rowid) > (SELECT NOT {}, rowid FROM agents_turns WHERE id = v.seen)
+              ORDER BY {first} LIMIT 1)
+          ELSE (NOT {its}, t.rowid) > (SELECT NOT {unran}, rowid FROM agents_turns WHERE id = v.seen)
       END
       AND i.sub IS NULL
       AND json_extract(i.author, '$.kind') = 'agent'
       AND json_extract(i.author, '$.id') = a.agent
-      AND json_extract(i.body, '$.kind') = 'message'",
-        never_ran("agents_turns"),
-        never_ran("t"),
-        never_ran("agents_turns")
+      AND json_extract(i.body, '$.kind') = 'message'"
     )
 }
 
