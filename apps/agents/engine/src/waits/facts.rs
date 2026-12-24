@@ -69,10 +69,20 @@ pub async fn listen(project: &ModuleProject) -> Result<(), Error> {
     project.write(move |tx| gone(tx, &here.published())).await
 }
 
+/// What `heard` hears next: none as its Project closes, or as the log is
+/// not read, which is said.
+async fn next(heard: &mut Listener) -> Option<Event> {
+    let event = heard.next().await;
+    event.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the Tasks stopped hearing what Apps say");
+        None
+    })
+}
+
 /// Tells the Tasks that wait of each fact, once, as it is acked in the
 /// same transaction.
 async fn told(mut heard: Listener) {
-    while let Ok(Some(event)) = heard.next().await {
+    while let Some(event) = next(&mut heard).await {
         // The Project is held no longer than this: a write that is tried
         // again goes on until it closes.
         let about = |project: ModuleProject| project.published().remove(&name_of(&event));
@@ -92,7 +102,7 @@ async fn told(mut heard: Listener) {
 /// was installed again or removed: it is so by the time the fact says it.
 /// What is published is asked as they end, so none begun since ends too.
 async fn changed(mut heard: Listener) {
-    while let Ok(Some(event)) = heard.next().await {
+    while let Some(event) = next(&mut heard).await {
         // Held weakly: a write that is tried again goes on until the
         // Project closes.
         let Some(project) = heard.project().map(|project| project.downgrade()) else {
