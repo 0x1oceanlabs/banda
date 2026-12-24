@@ -834,14 +834,11 @@ async fn an_apps_data_is_exported_as_lines_anyone_can_read() {
     );
     assert_eq!(person["email"], Value::Null);
 
-    // An App that keeps nothing here exports its head alone; a name that
-    // is no App's is refused, and so is an Agent: it is all the App holds.
-    let nothing = export(host.person().into(), "nothing").await.unwrap();
-    assert_eq!(nothing.len(), 1);
-    assert_eq!(
-        nothing[0].1,
-        json!({ "id": "nothing", "version": null, "ledger": 0, "tables": [] })
-    );
+    // A name that no App here has or had is refused, as a slip would read as
+    // an App that kept nothing (#5400); so is one that is no App's, and so is
+    // an Agent: it is all the App holds.
+    let nothing = export(host.person().into(), "nothing").await.unwrap_err();
+    assert_eq!(nothing.code, Code::NotFound);
     let reserved = export(host.person().into(), "sqlite").await.unwrap_err();
     assert_eq!(reserved.code, Code::Invalid);
     let agent = Caller::agent(AgentId::new(), work.id);

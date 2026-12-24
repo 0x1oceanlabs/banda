@@ -98,7 +98,8 @@ impl Kernel {
     /// The export of the App `app` in `project`, in pieces. An App that
     /// keeps nothing there exports its `app.json` alone. Refused for a
     /// name that is no App's, or that another App's tables still go by or
-    /// that another App had before.
+    /// that another App had before; and for an App that neither runs here
+    /// nor left anything there, as a slip of its name is.
     pub(crate) async fn export(&self, project: ProjectId, app: &str) -> Result<Stream, Refusal> {
         let runs = self.runs();
         let others = runs.modules.iter().filter(|module| module.name() != app);
@@ -114,6 +115,14 @@ impl Kernel {
         let legacy = running.map_or(&[][..], |module| module.legacy_prefixes());
         let version =
             (runs.apps.iter().find(|listed| listed.id == app)).map(|listed| listed.version.clone());
+        // Its ledger goes by the name the kernel keeps for it at rest.
+        let ledger = running.map_or(app, |m| crate::tables::kept(m.name(), m.was()));
+        let kept = Kept::read(&project, app, ledger, legacy).await?;
+        if running.is_none() && kept.nothing() {
+            let said =
+                format!("No App \"{app}\" runs here, and none left anything in this Project.");
+            return Err(Refusal::not_found(said));
+        }
         let app = app.to_owned();
         let (say, hears) = mpsc::channel(4);
         tokio::spawn(async move {
@@ -121,7 +130,7 @@ impl Kernel {
                 say: &say,
                 lines: BTreeMap::new(),
             };
-            match exported(&project, &app, version, legacy, &mut said).await {
+            match exported(&project, &app, version, kept, &mut said).await {
                 // Whole: said so, with what it holds.
                 Ok(true) => drop(say.send(json!({ "done": said.lines })).await),
                 Ok(false) => {}
@@ -132,46 +141,67 @@ impl Kernel {
     }
 }
 
+/// What an App keeps in a Project's store: its tables, how many steps its
+/// ledger has, and whether the log has an event of it.
+struct Kept {
+    tables: Vec<Table>,
+    steps: usize,
+    events: bool,
+}
+
+impl Kept {
+    async fn read(
+        project: &Project,
+        app: &str,
+        ledger: &str,
+        legacy: &'static [&'static str],
+    ) -> Result<Kept, Error> {
+        let (id, ledger) = (app.to_owned(), ledger.to_owned());
+        project
+            .store()
+            .read(move |sql| {
+                let mut found = sql.prepare(
+                    "SELECT m.name, m.sql, l.type = 'table' AND l.wr = 0
+                     FROM sqlite_master m JOIN pragma_table_list l ON l.name = m.name
+                     WHERE m.type = 'table' AND l.type IN ('table', 'virtual')
+                     ORDER BY m.name",
+                )?;
+                let tables = found
+                    .query_map([], |row| {
+                        Ok(Table {
+                            name: row.get(0)?,
+                            create: row.get(1)?,
+                            rows: row.get(2)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let owned = |table: &Table| owned_by(&id, legacy, &table.name);
+                Ok(Kept {
+                    tables: tables.into_iter().filter(owned).collect(),
+                    steps: crate::store::steps(sql, &ledger)?,
+                    events: sql.query_row(
+                        "SELECT EXISTS (SELECT 1 FROM kernel_events WHERE module = ?1)",
+                        [&id],
+                        |row| row.get(0),
+                    )?,
+                })
+            })
+            .await
+    }
+
+    fn nothing(&self) -> bool {
+        self.tables.is_empty() && self.steps == 0 && !self.events
+    }
+}
+
 /// Says the whole export; false when its hearer stopped first.
 async fn exported(
     project: &Arc<Project>,
     app: &str,
     version: Option<String>,
-    legacy: &'static [&'static str],
+    Kept { tables, steps, .. }: Kept,
     said: &mut Said<'_>,
 ) -> Result<bool, Error> {
-    // Its ledger goes by the name the kernel keeps for it at rest.
-    let modules = project.modules();
-    let running = modules.iter().find(|module| module.name() == app);
-    let ledger = running.map_or(app, |m| crate::tables::kept(m.name(), m.was()));
-    let (id, ledger) = (app.to_owned(), ledger.to_owned());
-    let (tables, steps) = project
-        .store()
-        .read(move |sql| {
-            let mut found = sql.prepare(
-                "SELECT m.name, m.sql, l.type = 'table' AND l.wr = 0
-                 FROM sqlite_master m JOIN pragma_table_list l ON l.name = m.name
-                 WHERE m.type = 'table' AND l.type IN ('table', 'virtual')
-                 ORDER BY m.name",
-            )?;
-            let tables = found
-                .query_map([], |row| {
-                    Ok(Table {
-                        name: row.get(0)?,
-                        create: row.get(1)?,
-                        rows: row.get(2)?,
-                    })
-                })?
-                .collect::<rusqlite::Result<Vec<_>>>()?;
-            let steps: i64 = sql.query_row(
-                "SELECT COUNT(*) FROM kernel_migrations WHERE ledger = ?1",
-                [&ledger],
-                |row| row.get(0),
-            )?;
-            let owned = |table: &Table| owned_by(&id, legacy, &table.name);
-            Ok((tables.into_iter().filter(owned).collect::<Vec<_>>(), steps))
-        })
-        .await?;
     let listed: Vec<Value> = (tables.iter())
         .map(|table| json!({ "name": table.name, "create": table.create }))
         .collect();

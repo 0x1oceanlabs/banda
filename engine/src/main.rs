@@ -347,8 +347,9 @@ enum Command {
         #[arg(long)]
         project: Option<ProjectId>,
         /// Writes the export in this folder instead, as `<app>/app.json`,
-        /// `<app>/events.ndjson` and a `<app>/<table>.ndjson` for each
-        /// table.
+        /// `<app>/events.ndjson`, a `<app>/<table>.ndjson` for each table
+        /// and, once it is whole, `<app>/done.json`. The `<app>` folder is
+        /// new or empty.
         #[arg(long)]
         to: Option<PathBuf>,
     },

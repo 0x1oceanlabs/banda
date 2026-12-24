@@ -42,7 +42,7 @@ dirs.workspace = true
 dunce.workspace = true
 mime_guess.workspace = true
 futures.workspace = true
-rustix.workspace = true
+rustix = { workspace = true, features = ["fs"] }
 ring.workspace = true
 serde.workspace = true
 serde_json.workspace = true

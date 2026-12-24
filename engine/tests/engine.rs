@@ -691,17 +691,29 @@ fn an_agent_writes_an_app_and_installs_it_and_its_session_calls_it_at_once() {
     assert_eq!(kept.lines().count(), 2);
     let head = std::fs::read_to_string(to.join("habits/app.json")).unwrap();
     assert!(serde_json::from_str::<Value>(&head).is_ok(), "{head}");
+    let whole = std::fs::read_to_string(to.join("habits/done.json")).unwrap();
+    let whole: Value = serde_json::from_str(&whole).unwrap();
+    assert_eq!(whole, json!({ "done": done }));
 
-    // One with a file that cannot be written fails, and names it: here a
-    // folder has its name (#3122).
-    let cut = places._dir.path().join("cut");
-    let taken = cut.join("habits/events.ndjson");
-    std::fs::create_dir_all(&taken).unwrap();
-    let failed = export().arg("--to").arg(&cut).output().unwrap();
+    // A folder that holds something is refused: what an export before left
+    // there would read as this one's (#5400).
+    let again = export().arg("--to").arg(&to).output().unwrap();
+    assert!(!again.status.success(), "{again:?}");
+    let words = String::from_utf8_lossy(&again.stderr).into_owned();
+    assert!(words.contains("holds something already"), "{words}");
+    // One that cannot be written fails, and says so (#3122).
+    let taken = places._dir.path().join("taken");
+    std::fs::write(&taken, "a file").unwrap();
+    let failed = export().arg("--to").arg(&taken).output().unwrap();
     assert!(!failed.status.success(), "{failed:?}");
     let words = String::from_utf8_lossy(&failed.stderr).into_owned();
     assert!(words.contains("The export is not whole"), "{words}");
-    assert!(words.contains("events.ndjson"), "{words}");
+    // A slip of the App's name is refused, and leaves no folder (#5400).
+    let nowhere = places._dir.path().join("nowhere");
+    let mut slip = places.banda(&["export", "--app", "habit", "--project", &work]);
+    let slipped = slip.arg("--to").arg(&nowhere).output().unwrap();
+    assert!(!slipped.status.success(), "{slipped:?}");
+    assert!(!nowhere.exists());
     // Printed, a full disk fails it too, and a reader that left does not.
     #[cfg(target_os = "linux")]
     {

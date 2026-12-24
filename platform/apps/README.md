@@ -273,14 +273,21 @@ this machine (ADR 0126).
   then a `<table>.ndjson` for each table, a row a line by column, bytes
   as `{"$base64": …}`. The last piece is `done`, with each file's count
   of lines: an export without it was cut short, and `banda export`
-  fails, as it does where it cannot write a line, naming the file. Its tables are those of its prefix and of the ids it had
-  before; a full-text index is listed by its CREATE and has no rows
-  there, as it is made again from what it indexes. It reads a page at a
-  time, each from the last row's key on, so the Project's reads go on
-  beside it. It serves Banda's own Apps, and one removed whose data
-  stays; it is the Person's alone; and an App's files are not in it
-  yet. `banda export --app <id>` prints each line with its file, and
-  with `--to <folder>` writes the export's files there.
+  fails, as it does where it cannot write a line, naming the file. Its
+  tables are those of its prefix and of the ids it had before; a
+  full-text index is listed by its CREATE and has no rows there, as it is
+  made again from what it indexes. It reads a page at a time, each from
+  the last row's key on, so the Project's reads go on beside it. It
+  serves Banda's own Apps, and one removed whose data stays; a name that
+  neither runs nor left anything there is `not_found`. It is the
+  Person's alone; and an App's files are not in it yet.
+  `banda export --app <id>` prints each line with its file, and with
+  `--to <folder>` writes the export's files there, `done.json` last: a
+  folder is whole where that holds the counts. A folder that holds
+  something already is refused, as what an export before left there would
+  read as this one's. On Windows it does not wait for the disk yet
+  (#4847), so a power cut right after may take of what `done.json`
+  counts.
 - **A session hears its tools change.** `machine.apps` is the kernel's
   stream of the Apps it runs, as the `welcome` lists them: the list now,
   then again at each change. `banda mcp` hears it on a connection of its
