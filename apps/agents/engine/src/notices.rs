@@ -102,14 +102,6 @@ pub fn agent_reads(body: &Body) -> Option<&str> {
     }
 }
 
-/// How many notices of `thread` no message took yet. Here and not with
-/// the store's other reads of them: `store.rs` stands at its ceiling.
-pub fn unread(sql: &rusqlite::Connection, thread: ThreadId) -> Result<usize, Error> {
-    let count = "SELECT COUNT(*) FROM agents_notices WHERE thread = ?1 AND taken_by IS NULL";
-    let count: i64 = sql.query_row(count, rusqlite::params![thread], |row| row.get(0))?;
-    Ok(usize::try_from(count).unwrap_or(usize::MAX))
-}
-
 /// What the Harness reads for `text` with the `notices` its message takes
 /// before it, so it knows what changed meanwhile and that it asks nothing.
 /// They are Banda's lines to the Person, and what they quote, as a page's

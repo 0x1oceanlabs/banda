@@ -2,15 +2,14 @@
 //! through these functions.
 
 use crate::model::{
-    AccountUse, Body, ChangedLines, Failure, Image, Item, ItemId, LISTED_MESSAGE, Opener, PlanStep,
-    Settings, SubagentId, ThreadId, TurnId, TurnState, TurnView, VisualId, WrittenFrom,
+    Body, Image, Item, ItemId, LISTED_MESSAGE, Opener, PlanStep, SubagentId, ThreadId, TurnId,
+    VisualId, WrittenFrom,
 };
 use crate::search;
-use banda_kernel::{AgentId, Error, Participant, PersonId, Refusal};
+use banda_kernel::{AgentId, Error, Participant, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use std::collections::HashMap;
 
 pub(crate) mod arc_talk;
 mod elsewhere;
@@ -44,15 +43,14 @@ pub use lanes::{
     set_launch, subagent, subagents, subagents_at_work, working_crew,
 };
 pub use latest::{ended_turn, last_begun, latest_ended, outlasted, set_calls_from};
-use latest::{latest_first, never_ran, of_latest_ended};
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use threads::{
-    HELD_BY_MOVE, agent_of, arc_since, archived, arrival, evidence, fill_harnesses, forget_copy,
-    forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread, keep_copy,
-    keep_left, latest_offer, left, offer, rename, sessions, set_arc_since, set_archived,
+    HELD_BY_MOVE, agent_of, arc_since, archived, arrival, every_thread, evidence, fill_harnesses,
+    forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
+    keep_copy, keep_left, latest_offer, left, offer, rename, sessions, set_arc_since, set_archived,
     set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind,
     set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage,
     settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title,
@@ -61,12 +59,15 @@ pub use threads::{
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
-    any_ongoing, ended_since, every_thread, forget_turns, goes_on, last_failed, on_its_way,
-    ongoing_threads, person_message, queued, queued_word, ran_since, starts_last, stopped_word,
-    told_since, turn_cleared,
+    Turn, account_uses, any_ongoing, awaited, ended_since, every_running, forget_turns, goes_on,
+    going_on, insert_turn, last_changed_lines, last_failed, latest_openers, news_of, note,
+    on_its_way, ongoing_threads, openers, person_joined, person_message, queued, queued_word,
+    ran_before, ran_since, run_on, running, set_changed_lines, set_note, set_restarted,
+    set_stopping, set_turn, set_turn_settings, starts_last, stopped_word, told_since, turn,
+    turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_for,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
-pub use views::{cleared, hidden, later, laters, marks_of, seen};
+pub use views::{cleared, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
     Unconfirmed, Wait, begin_watch, begin_watch_series, forget_unconfirmed, forget_watches,
     keep_wait, keep_words, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch,
@@ -104,465 +105,6 @@ pub(crate) fn word<T: Serialize>(value: T) -> String {
 fn word_of<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result<T> {
     let word: String = row.get(index)?;
     serde_json::from_value(serde_json::Value::String(word)).map_err(|e| unreadable(index, e))
-}
-
-/// Marks `turn` as one a restart cut, which Banda goes on with.
-pub fn set_restarted(sql: &Connection, turn: TurnId) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_turns SET restarted = 1 WHERE id = ?1",
-        params![turn],
-    )?;
-    Ok(())
-}
-
-/// The turn of `thread` Banda goes on with after a restart cut it, while
-/// it waits or runs.
-pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT id FROM agents_turns WHERE thread = ?1 AND restarted = 1
-             AND state IN ('queued', 'running') ORDER BY created_at DESC LIMIT 1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-/// How many messages `?1`'s own Agent wrote its Person in the turns
-/// after the one `?2` saw, in the order `seen` moves by ([`ended_turn`]),
-/// or in its latest turn that began if none is seen (ADR 0187, decision 8).
-/// A turn another Task asked writes there, not to the Person: none of it
-/// counts.
-fn unread_query() -> String {
-    let (first, unran, its) = (latest_first(), never_ran("agents_turns"), never_ran("t"));
-    format!(
-        "SELECT COUNT(*) FROM agents_threads a
-    LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
-    JOIN agents_turns t ON t.thread = a.id
-    JOIN agents_items i ON i.turn = t.id
-    WHERE a.id = ?1 AND t.opener <> 'asked'
-      AND CASE WHEN v.seen IS NULL
-          THEN t.id = (SELECT id FROM agents_turns WHERE thread = ?1
-              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked'
-              ORDER BY {first} LIMIT 1)
-          ELSE (NOT {its}, t.rowid) > (SELECT NOT {unran}, rowid FROM agents_turns WHERE id = v.seen)
-      END
-      AND i.sub IS NULL
-      AND json_extract(i.author, '$.kind') = 'agent'
-      AND json_extract(i.author, '$.id') = a.agent
-      AND json_extract(i.body, '$.kind') = 'message'"
-    )
-}
-
-/// Of an Arc, the messages `person` has not read ([`unread_query`]).
-pub fn unread(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<u32, Error> {
-    Ok(sql
-        .prepare_cached(&unread_query())?
-        .query_row(params![arc, person], |row| row.get(0))?)
-}
-
-/// What `turn` runs with, changed as it starts.
-pub fn set_turn_settings(sql: &Connection, turn: TurnId, settings: &Settings) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_turns SET settings = ?2 WHERE id = ?1",
-        params![turn, json(settings)?],
-    )?;
-    Ok(())
-}
-
-/// One turn, with what running it needs.
-pub struct Turn {
-    pub id: TurnId,
-    pub thread: ThreadId,
-    pub agent: AgentId,
-    pub message: ItemId,
-    pub state: TurnState,
-    pub opener: Opener,
-    /// The other Thread, for a turn another Thread's Agent opened: the one
-    /// that asked, kept when a Person tries it again; or the one that
-    /// answers.
-    pub from_thread: Option<ThreadId>,
-    /// It runs and was asked to stop.
-    pub stopping: bool,
-    /// The label of the wait whose news opened it, if one did (#3300): of
-    /// times that came together, their labels joined by ", ".
-    pub news: Option<String>,
-    /// The words of the times that opened it, which a Stop of it ends
-    /// (#4153); none for a turn kept before they were kept.
-    pub times: Vec<String>,
-    /// The Person whose own GitHub token it holds, set as it starts to run
-    /// and said in its fact (#2950); no row keeps it.
-    pub token_of: Option<PersonId>,
-}
-
-impl Turn {
-    /// The Thread that waits for this turn's answer, if one does.
-    pub fn answers(&self) -> Option<ThreadId> {
-        (self.from_thread).filter(|_| !Opener::NO_REPLY.contains(&self.opener))
-    }
-}
-
-/// A turn, with the settings it runs with: its Thread's when it was sent.
-pub fn insert_turn(
-    sql: &Connection,
-    turn: &Turn,
-    author: Participant,
-    at: i64,
-    settings: &Settings,
-) -> Result<(), Error> {
-    sql.execute(
-        "INSERT INTO agents_turns
-         (id, thread, agent, author, message, state, settings, created_at, started_at, opener,
-          from_thread, news, times)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
-        params![
-            turn.id,
-            turn.thread,
-            turn.agent,
-            json(&author)?,
-            turn.message,
-            word(turn.state),
-            json(settings)?,
-            at,
-            (turn.state == TurnState::Running).then_some(at),
-            word(turn.opener),
-            turn.from_thread,
-            turn.news,
-            json(&turn.times)?
-        ],
-    )?;
-    Ok(())
-}
-
-/// What a turn runs with; a turn from before turns kept it runs with its
-/// Thread's.
-pub fn turn_settings(sql: &Connection, turn: &Turn) -> Result<Settings, Error> {
-    let text: Option<String> = sql.query_row(
-        "SELECT settings FROM agents_turns WHERE id = ?1",
-        params![turn.id],
-        |row| row.get(0),
-    )?;
-    match text {
-        Some(text) => Ok(serde_json::from_str(&text)?),
-        None => settings(sql, turn.thread),
-    }
-}
-
-const TURN: &str =
-    "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news, times
-                    FROM agents_turns";
-
-fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
-    Ok(Turn {
-        id: row.get(0)?,
-        thread: row.get(1)?,
-        agent: row.get(2)?,
-        message: row.get(3)?,
-        state: word_of(row, 4)?,
-        opener: word_of(row, 5)?,
-        from_thread: row.get(6)?,
-        stopping: row.get(7)?,
-        news: row.get(8)?,
-        times: column(row, 9)?,
-        token_of: None,
-    })
-}
-
-pub fn turn(sql: &Connection, id: TurnId) -> Result<Option<Turn>, Error> {
-    Ok(sql
-        .query_row(&format!("{TURN} WHERE id = ?1"), params![id], read_turn)
-        .optional()?)
-}
-
-/// The news that opened `turn`, if any did.
-pub fn news_of(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
-    let news = "SELECT news FROM agents_turns WHERE id = ?1";
-    let news = sql.query_row(news, params![turn], |row| row.get(0));
-    Ok(news.optional()?.flatten())
-}
-
-/// Every Thread's turns that run.
-pub fn every_running(sql: &Connection) -> Result<Vec<Turn>, Error> {
-    let mut statement = sql.prepare(&format!("{TURN} WHERE state = ?1"))?;
-    let rows = statement.query_map(params![word(TurnState::Running)], read_turn)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The Thread's turn that runs, if one does.
-pub fn running(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error> {
-    Ok(turns::turns_in(sql, thread, TurnState::Running)?.pop())
-}
-
-/// Marks `turn`, which runs, as asked to stop.
-pub fn set_stopping(sql: &Connection, turn: TurnId) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_turns SET stopping = 1 WHERE id = ?1",
-        params![turn],
-    )?;
-    Ok(())
-}
-
-/// The turns that ran or will run `message`, the first first. A turn a
-/// Person took back never ran it.
-pub fn turns_of(sql: &Connection, message: ItemId) -> Result<Vec<Turn>, Error> {
-    let mut statement = sql.prepare(&format!(
-        "{TURN} WHERE thread = (SELECT thread FROM agents_items WHERE id = ?1) \
-         AND message = ?1 AND state != ?2 ORDER BY created_at, id"
-    ))?;
-    let withdrawn = word(TurnState::Withdrawn);
-    let rows = statement.query_map(params![message, withdrawn], read_turn)?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Who opened each of `thread`'s latest turns, and how it stands, the
-/// newest first, `most` at most; those taken back left out.
-pub fn latest_openers(
-    sql: &Connection,
-    thread: ThreadId,
-    most: usize,
-) -> Result<Vec<(Opener, TurnState)>, Error> {
-    let mut statement = sql.prepare_cached(
-        "SELECT opener, state FROM agents_turns WHERE thread = ?1 AND state != ?2
-         ORDER BY created_at DESC, rowid DESC LIMIT ?3",
-    )?;
-    let withdrawn = word(TurnState::Withdrawn);
-    let rows = statement.query_map(params![thread, withdrawn, most as i64], |row| {
-        Ok((word_of(row, 0)?, word_of(row, 1)?))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Sets `turn`'s state at `at`: a turn that runs began then, and one that
-/// no longer runs or waits ended then.
-pub fn set_turn(
-    sql: &Connection,
-    turn: TurnId,
-    state: TurnState,
-    reason: Option<&str>,
-    failure: Option<Failure>,
-    at: i64,
-) -> Result<(), Error> {
-    let failure = failure.as_ref().map(json).transpose()?;
-    let started = (state == TurnState::Running).then_some(at);
-    let ended = !state.ongoing();
-    sql.execute(
-        "UPDATE agents_turns SET state = ?2, reason = ?3, failure = ?4,
-         started_at = COALESCE(?5, started_at), ended_at = ?6 WHERE id = ?1",
-        params![
-            turn,
-            word(state),
-            reason,
-            failure,
-            started,
-            ended.then_some(at)
-        ],
-    )?;
-    Ok(())
-}
-
-/// The states of a turn that has not ended, or never began: one that
-/// waits, or that a Person took back. A Person sees any other settled.
-fn unended() -> [String; 3] {
-    [TurnState::Queued, TurnState::Running, TurnState::Withdrawn].map(word)
-}
-
-/// Keeps how many lines `turn`'s tool calls changed, as it ends.
-pub fn set_changed_lines(
-    sql: &Connection,
-    turn: TurnId,
-    lines: Option<ChangedLines>,
-) -> Result<(), Error> {
-    let lines = lines.as_ref().map(json).transpose()?;
-    sql.execute(
-        "UPDATE agents_turns SET changed_lines = ?2 WHERE id = ?1",
-        params![turn, lines],
-    )?;
-    Ok(())
-}
-
-/// How many lines the Thread's latest turn that ended changed, if it
-/// changed any and was kept so: the same turn [`latest_ended`] names.
-pub fn last_changed_lines(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<ChangedLines>, Error> {
-    let lines = of_latest_ended(sql, thread, "changed_lines", |row| maybe_column(row, 0))?;
-    Ok(lines.flatten())
-}
-
-/// What `crate::waits::into_wait` reads of `turn`: its Task, who opened it,
-/// whether what its Task waits on was set since it began, and whether
-/// its Task waits on anything.
-pub fn turn_waits(sql: &Connection, turn: TurnId) -> Result<(ThreadId, Opener, bool, bool), Error> {
-    Ok(sql.query_row(
-        "SELECT t.thread, t.opener,
-            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread
-                AND w.set_at > COALESCE(t.started_at, t.created_at)),
-            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread)
-         FROM agents_turns t WHERE t.id = ?1",
-        params![turn],
-        |row| Ok((row.get(0)?, word_of(row, 1)?, row.get(2)?, row.get(3)?)),
-    )?)
-}
-
-/// Whether a Person wrote into `turn` of `thread` after the message that
-/// opened it.
-pub fn person_joined(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS(SELECT 1 FROM agents_items i, agents_turns t
-            WHERE t.id = ?2 AND i.thread = ?1 AND i.turn = t.id AND i.id != t.message
-                AND json_extract(i.author, '$.kind') = 'person'
-                AND json_extract(i.body, '$.kind') = 'message')",
-        params![thread, turn],
-        |row| row.get(0),
-    )?)
-}
-
-/// Keeps what `turn`'s Agent tells its Person when it ends, in place of
-/// what it told before (ADR 0057).
-pub fn set_note(sql: &Connection, turn: TurnId, note: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_turns SET note = ?2 WHERE id = ?1",
-        params![turn, note],
-    )?;
-    Ok(())
-}
-
-/// What `turn`'s Agent tells its Person when it ends, if it said.
-pub fn note(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT note FROM agents_turns WHERE id = ?1",
-            params![turn],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
-}
-
-pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
-            opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY created_at, id",
-    )?;
-    let rows = statement.query_map(params![thread], |row| {
-        let opener = word_of::<Opener>(row, 9)?;
-        let failure: Option<String> = row.get(4)?;
-        // A turn from before turns kept their settings made no plan.
-        let settings: Option<String> = row.get(7)?;
-        let settings: Option<Settings> = settings
-            .map(|text| serde_json::from_str(&text).map_err(|e| unreadable(7, e)))
-            .transpose()?;
-        Ok(TurnView {
-            id: row.get(0)?,
-            message: row.get(1)?,
-            state: word_of(row, 2)?,
-            reason: row.get(3)?,
-            failure: failure
-                .map(|text| serde_json::from_str(&text).map_err(|e| unreadable(4, e)))
-                .transpose()?,
-            started: row.get(5)?,
-            ended: row.get(6)?,
-            harness: row.get(8)?,
-            plan: settings.is_some_and(|settings| settings.plan),
-            by_person: opener.by_person(),
-            requeued: opener == Opener::Requeue && row.get::<_, Option<i64>>(5)?.is_none(),
-            forgotten: row.get(10)?,
-            can: Default::default(),
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Keeps the Harness entry `turn` runs on, its Thread's now, and says it.
-pub fn run_on(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
-    Ok(sql.query_row(
-        "UPDATE agents_turns SET harness =
-             (SELECT harness FROM agents_threads WHERE id = agents_turns.thread)
-         WHERE id = ?1 RETURNING harness",
-        params![turn],
-        |row| row.get(0),
-    )?)
-}
-
-/// The Harness entry each of the Thread's turns but `turn` ran on, in
-/// order, and the last of its Agent's own items each one holds: not a
-/// lane's, nor a Question a lane asked, which may come after the next
-/// turn's message (ADR 0103, decision 8).
-pub fn turns_ran(
-    sql: &Connection,
-    thread: ThreadId,
-    turn: TurnId,
-) -> Result<Vec<(String, Option<ItemId>)>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT t.harness, (SELECT i.id FROM agents_items i
-                            WHERE i.turn = t.id AND i.sub IS NULL
-                              AND json_extract(i.body, '$.sub') IS NULL
-                            ORDER BY i.rowid DESC LIMIT 1)
-         FROM agents_turns t
-         WHERE t.thread = ?1 AND t.id != ?2 AND t.harness IS NOT NULL
-         ORDER BY t.created_at, t.id",
-    )?;
-    let rows = statement.query_map(params![thread, turn], |row| Ok((row.get(0)?, row.get(1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// The Harness entry the Thread's latest turn but `turn` ran on: the
-/// account a session moves from, when it moved (ADR 0078).
-pub fn ran_before(
-    sql: &Connection,
-    thread: ThreadId,
-    turn: TurnId,
-) -> Result<Option<String>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT harness FROM agents_turns
-             WHERE thread = ?1 AND id != ?2 AND harness IS NOT NULL
-             ORDER BY created_at DESC, id DESC LIMIT 1",
-            params![thread, turn],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-/// How much the Project's Threads use each account they ran on: its
-/// Threads now, not archived, its latest turn, and its turns begun since
-/// `since` (ADR 0093, decision 6). A turn from before turns named their
-/// account ran on its Thread's.
-pub fn account_uses(sql: &Connection, since: i64) -> Result<Vec<AccountUse>, Error> {
-    let mut statement = sql.prepare(
-        "WITH turns AS (
-             SELECT COALESCE(t.harness, h.harness) AS harness, t.started_at
-             FROM agents_turns t JOIN agents_threads h ON h.id = t.thread
-             WHERE t.started_at IS NOT NULL
-         ), threads AS (
-             SELECT harness FROM agents_threads
-             WHERE harness IS NOT NULL AND archived IS NULL
-         )
-         SELECT harness,
-                (SELECT COUNT(*) FROM threads WHERE threads.harness = a.harness),
-                (SELECT MAX(started_at) FROM turns WHERE turns.harness = a.harness),
-                (SELECT COUNT(*) FROM turns WHERE turns.harness = a.harness AND started_at >= ?1)
-         FROM (SELECT harness FROM turns UNION SELECT harness FROM threads) a
-         WHERE harness IS NOT NULL
-         ORDER BY harness",
-    )?;
-    let rows = statement.query_map(params![since], |row| {
-        Ok(AccountUse {
-            harness: row.get(0)?,
-            threads: row.get(1)?,
-            last: row.get(2)?,
-            turns: row.get(3)?,
-        })
-    })?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
-/// Who opened each of the Thread's turns.
-pub fn openers(sql: &Connection, thread: ThreadId) -> Result<HashMap<TurnId, Opener>, Error> {
-    let mut statement = sql.prepare("SELECT id, opener FROM agents_turns WHERE thread = ?1")?;
-    let rows = statement.query_map(params![thread], |row| Ok((row.get(0)?, word_of(row, 1)?)))?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 /// Writes `item` into `thread`: its own, or with `sub`, a lane's.
@@ -624,6 +166,13 @@ pub fn keep_notice(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<(
         params![item, thread],
     )?;
     Ok(())
+}
+
+/// How many notices of `thread` no message took yet.
+pub fn untaken_notices(sql: &Connection, thread: ThreadId) -> Result<usize, Error> {
+    let count = "SELECT COUNT(*) FROM agents_notices WHERE thread = ?1 AND taken_by IS NULL";
+    let count: i64 = sql.query_row(count, params![thread], |row| row.get(0))?;
+    Ok(usize::try_from(count).unwrap_or(usize::MAX))
 }
 
 /// The notices of `thread` the message `by` sends before it, in the order
@@ -1059,28 +608,6 @@ pub fn latest_plan(sql: &Connection, thread: ThreadId) -> Result<Vec<PlanStep>, 
     })
 }
 
-/// The Threads that wait for an answer from `thread`'s Agent: those whose
-/// Agent asked it in a turn still going, and up the chain from them.
-pub fn waiting_for(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, Error> {
-    let mut statement = sql.prepare(
-        "WITH RECURSIVE up (thread) AS (
-             SELECT ?1
-             UNION
-             SELECT t.from_thread FROM agents_turns t JOIN up ON t.thread = up.thread
-             WHERE t.from_thread IS NOT NULL AND t.opener NOT IN (?2, ?3)
-               AND t.state IN (?4, ?5)
-         )
-         SELECT thread FROM up WHERE thread != ?1",
-    )?;
-    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    let [answered, tell] = Opener::NO_REPLY.map(word);
-    let rows = statement.query_map(
-        params![thread, answered, tell, ongoing[0], ongoing[1]],
-        |row| row.get(0),
-    )?;
-    Ok(rows.collect::<rusqlite::Result<_>>()?)
-}
-
 /// What the Agent last said in `turn` of `thread`: its last message there.
 pub fn last_reply(
     sql: &Connection,
@@ -1098,18 +625,6 @@ pub fn last_reply(
             |row| row.get(0),
         )
         .optional()?)
-}
-
-/// Whether another Thread works on what `thread`'s Agent asked it (ADR
-/// 0019, decision 4): its last reply comes back here once its turn ends.
-pub fn awaited(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    let ongoing = [TurnState::Queued, TurnState::Running].map(word);
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_turns
-         WHERE from_thread = ?1 AND opener = ?2 AND state IN (?3, ?4))",
-        params![thread, word(Opener::Asked), ongoing[0], ongoing[1]],
-        |row| row.get(0),
-    )?)
 }
 
 /// Every Visual an item of `thread` names (ADR 0037).
@@ -1208,14 +723,15 @@ mod tests {
     use crate::doing::AtWork;
     use crate::listing::{asking, lane_label, listed};
     use crate::model::{
-        Archived, Choice, Crew, CrewState, Field, ImageId, LatestTurn, ListedThread, QuestionState,
-        SessionTold, Subagent, SubagentState, Subagents, TaskKind, ThreadSummary, ToolContent,
-        ToolStatus,
+        Archived, ChangedLines, Choice, Crew, CrewState, Field, ImageId, LatestTurn, ListedThread,
+        QuestionState, SessionTold, Settings, Subagent, SubagentState, Subagents, TaskKind,
+        ThreadSummary, ToolContent, ToolStatus, TurnState,
     };
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
     use crate::own_asks::APP;
     use crate::starters::{By, Reader};
     use banda_kernel::ProjectId;
+    use std::collections::HashMap;
 
     /// The machine's one Person: who writes the messages of [`Kept`]'s
     /// turns and owns the machine, so the list's Tasks call them (#3425).
@@ -1314,7 +830,7 @@ mod tests {
         assert!(read.contains("sqlite_autoindex_agents_items_1"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");
         // An Arc's unread, by its turns, then their items alone.
-        let read = plan(&unread_query(), &[&"t", &"p"]);
+        let read = plan(&views::unread_query(), &[&"t", &"p"]);
         assert!(read.contains("agents_turns_by_thread"), "{read}");
         assert!(read.contains("agents_items_by_turn"), "{read}");
         assert!(!read.contains("agents_items_by_thread"), "{read}");

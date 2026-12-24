@@ -1,9 +1,11 @@
 //! A Person's own marks of a Task (#3425), as `agents_views` keeps them:
-//! the reads of one Task's or Person's. Their one writer is `crate::marks`
+//! the reads of one Task's or Person's, and what an Arc wrote them since
+//! the turn they saw ([`unread`]). Their one writer is `crate::marks`
 //! (`only_marks_writes_a_persons_marks`); the list's queries join the
 //! row to the Task's through [`marks_at`], and a Task's rows go with it
 //! as it moves or is deleted.
 
+use super::latest::{latest_first, never_ran};
 use super::{column, json, maybe_column};
 use crate::model::{Archived, Later, ThreadId, TurnId};
 use banda_kernel::{Error, PersonId};
@@ -93,4 +95,37 @@ pub fn marks_of(
         Ok(((row.get(0)?, row.get(1)?), marks_at(row, 2)?))
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// How many messages `?1`'s own Agent wrote its Person in the turns
+/// after the one `?2` saw, in the order `seen` moves by ([`super::ended_turn`]),
+/// or in its latest turn that began if none is seen (ADR 0187, decision 8).
+/// A turn another Task asked writes there, not to the Person: none of it
+/// counts.
+pub(super) fn unread_query() -> String {
+    let (first, unran, its) = (latest_first(), never_ran("agents_turns"), never_ran("t"));
+    format!(
+        "SELECT COUNT(*) FROM agents_threads a
+    LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
+    JOIN agents_turns t ON t.thread = a.id
+    JOIN agents_items i ON i.turn = t.id
+    WHERE a.id = ?1 AND t.opener <> 'asked'
+      AND CASE WHEN v.seen IS NULL
+          THEN t.id = (SELECT id FROM agents_turns WHERE thread = ?1
+              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked'
+              ORDER BY {first} LIMIT 1)
+          ELSE (NOT {its}, t.rowid) > (SELECT NOT {unran}, rowid FROM agents_turns WHERE id = v.seen)
+      END
+      AND i.sub IS NULL
+      AND json_extract(i.author, '$.kind') = 'agent'
+      AND json_extract(i.author, '$.id') = a.agent
+      AND json_extract(i.body, '$.kind') = 'message'"
+    )
+}
+
+/// Of an Arc, the messages `person` has not read ([`unread_query`]).
+pub fn unread(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<u32, Error> {
+    Ok(sql
+        .prepare_cached(&unread_query())?
+        .query_row(params![arc, person], |row| row.get(0))?)
 }
