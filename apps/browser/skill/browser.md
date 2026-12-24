@@ -51,7 +51,8 @@ there yet, it starts as this template:
   EasyPrivacy and uBlock Origin's lists name, in the Person's tabs. The
   lists are fetched once a day and kept in `blocker.bin` in the window's
   folder. The tabs Agents open on the machine follow it too, with its
-  requests alone; `[agents] blocker = false` turns it off for them only.
+  requests alone; `[agents] blocker = false` turns it off for them only,
+  as Settings → Browser does for the machine it shows.
 
 `[agents] enabled = false` refuses Agents' calls to Banda's browser tools,
 including in Tasks already open.
@@ -129,7 +130,9 @@ Pane beside your Task, and acts in it there. In your tab:
   the Person's blocker, and a snapshot's `errors` says how many. Elements
   are not hidden, nor WebSockets stopped. Where the machine's `blocker` is
   off, nothing is stopped. To see a page as it is, with its ads, analytics
-  or consent banner, or when it breaks, run
+  or consent banner, or when it breaks, read
+  `banda settings get browser.toml agents.blocker` first. Where it is off
+  already, the Person may want it so: leave it, and do not reset it. Else run
   `banda settings set browser.toml agents.blocker false`: it holds from
   the next tab opened, for every Project's Agents on the machine, so take
   it out when you are done, with

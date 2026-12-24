@@ -102,6 +102,29 @@ test("Settings opened from arc's Thread show arc's Sharing, written on arc, and 
   else await expect(open).toBeVisible()
 })
 
+test("ads in Agents' tabs are blocked or not on the machine shown, and this machine's file stays as it is (#5338)", async () => {
+  const { page } = await onArc()
+  const settings = await settingsAt(page, "Browser")
+  const row = settings.locator('[data-key="agents.blocker"]')
+  await expect(row).toContainText("Block ads and trackers in Agents' tabs")
+  const blocks = row.getByRole("switch")
+  // On where the file names no blocker.
+  await expect(blocks).toHaveAttribute("aria-checked", "true")
+  const theirs = join(arc!.dir, "config/browser.toml")
+  const ours = join(window!.dir, "config/browser.toml")
+  const before = textOf(ours)
+  await blocks.click()
+  await expect
+    .poll(() => textOf(theirs))
+    .toMatch(/^\[agents\]\n(.*\n)*?blocker = false$/m)
+  await expect(blocks).toHaveAttribute("aria-checked", "false")
+  expect(textOf(ours)).toBe(before)
+  await shot(page, "settings-browser-for-arc")
+  // This machine's is its own.
+  await settings.getByRole("radio", { name: /^This (Mac|machine)$/ }).click()
+  await expect(blocks).toHaveAttribute("aria-checked", "true")
+})
+
 test("settings asked for one machine open there, whatever Pane is in front, and one it does not know is refused (#5288)", async () => {
   const { page, project } = await onArc()
   // Each machine's own ID, as the window keeps where each Project is: this

@@ -176,7 +176,8 @@ PR.
     meets a new tab by it. Each tab it opens blocks ads and trackers
     while the machine's `blocker` is on (decision 4); `agents.blocker`,
     which an Agent may set too, only turns that off, for the Agents'
-    tabs alone (#2068). Both are the machine's, for every Project; a
+    tabs alone (#2068); Settings has its row, for the machine shown
+    (#5338). Both are the machine's, for every Project; a
     Project's Chromium switches as its next tab opens. The driver stops
     the requests the window's lists name, or answers them with the
     lists' stand-in (`driver/src/blocker.ts`); it hides no element and

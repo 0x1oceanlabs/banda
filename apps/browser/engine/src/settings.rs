@@ -94,12 +94,9 @@ pub struct AgentsSettings {
     /// left out; a tab an Agent handed you stays until you close it.
     #[schemars(range(min = 1), title = "Close Agents' idle tabs after (minutes)")]
     pub idle_minutes: Option<u32>,
-    /// Turned off, the tabs Agents open on this machine block no ads and
-    /// trackers, for an Agent that must see a page as it is, with its
-    /// ads, analytics or consent banner. Left out, they follow `blocker`,
-    /// and where that is off this turns nothing on. It holds for every
-    /// Project's Agents on the machine, from the next tab each opens.
-    #[schemars(title = "Block ads and trackers in Agents' tabs")]
+    /// Follows the machine's own blocker; turn it off where Agents must
+    /// see a page as it is.
+    #[schemars(title = "Block ads and trackers in Agents' tabs", extend("x-person" = true))]
     pub blocker: Option<bool>,
 }
 
