@@ -675,16 +675,18 @@ CREATE TABLE agents_owner_names (
 -- A turn stopped as it waited stands before those that ran (#5355;
 -- `store/latest.rs`). Who saw one saw what came before it: their mark
 -- names the latest of those that ran, or each would count as unread. One
--- that came after it stays unseen.
+-- that came after it stays unseen. One stopped before a turn's start was
+-- kept ran if it has entries: it gets one, as its list says it.
+UPDATE agents_turns SET started_at = created_at
+    WHERE state = 'stopped' AND started_at IS NULL
+      AND EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = agents_turns.id);
 UPDATE agents_views SET seen = COALESCE((
         SELECT t.id FROM agents_turns t JOIN agents_turns x ON x.id = agents_views.seen
         WHERE t.thread = agents_views.thread AND t.rowid < x.rowid
           AND t.state NOT IN ('queued', 'running', 'withdrawn')
-          AND (t.state <> 'stopped' OR t.started_at IS NOT NULL
-              OR EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id))
+          AND (t.state <> 'stopped' OR t.started_at IS NOT NULL)
         ORDER BY t.rowid DESC LIMIT 1), seen)
     WHERE seen IN (SELECT t.id FROM agents_turns t
-        WHERE t.state = 'stopped' AND t.started_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM agents_items i WHERE i.turn = t.id));
+        WHERE t.state = 'stopped' AND t.started_at IS NULL);
 "#,
 ];

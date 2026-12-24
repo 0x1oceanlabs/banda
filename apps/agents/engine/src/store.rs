@@ -2578,6 +2578,13 @@ mod tests {
         assert_eq!(moved(), Some(ran));
         see(first);
         assert_eq!(moved(), Some(first));
+        // One that ran before a turn's start was kept has entries.
+        let old = stopped("ran long ago");
+        kept.put(Some(old), reply("On it."), None);
+        assert_ne!(latest(), Some(old));
+        see(old);
+        assert_eq!(moved(), Some(old));
+        assert_eq!(latest(), Some(old));
     }
 
     #[test]
