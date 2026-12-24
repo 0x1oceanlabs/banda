@@ -1108,7 +1108,7 @@ fn copy_whole(sql: &Connection, to: &Path) -> rusqlite::Result<()> {
 }
 
 /// How many steps of `ledger` the database on `sql` has seen.
-fn steps(sql: &Connection, ledger: &str) -> Result<usize, Error> {
+pub(crate) fn steps(sql: &Connection, ledger: &str) -> Result<usize, Error> {
     let done: i64 = sql.query_row(
         "SELECT COUNT(*) FROM kernel_migrations WHERE ledger = ?1",
         params![ledger],

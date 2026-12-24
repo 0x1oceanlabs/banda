@@ -410,5 +410,18 @@ async fn an_export_is_every_row_as_a_line_and_says_when_it_is_whole() {
         let refused = registry.export(work.id, name).await.unwrap_err();
         assert_eq!(refused.code, Code::Invalid, "{name}");
     }
+    // Nor does a slip of one's name, which would read as an empty export
+    // that is whole (#5400).
+    let refused = registry.export(work.id, "taly").await.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound, "{refused:?}");
+    let_go(kernel, &data, &[]).await;
+
+    // An App that runs no more still exports what it left.
+    let registry = Registry::new();
+    let bare = Kernel::builder(&root, &data, owner).registry(registry.clone());
+    let kernel = bare.open().await.unwrap();
+    let mut pieces = registry.export(work.id, "tally").await.unwrap();
+    let head = pieces.recv().await.unwrap();
+    assert_eq!(head["lines"][0]["ledger"], json!(3));
     drop(kernel);
 }
