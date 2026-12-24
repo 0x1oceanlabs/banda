@@ -156,15 +156,15 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   it: `agents_threads.main`, `main` on the card and `agents.arcs`. It is
   elected, never asked (effect `arc-main`, as an Arc is made and as the
   engine opens a trusted Project, after a second for the network): where
-  each machine of the Person's answered `agents.arcs` and no Arc there is
-  main, the oldest of theirs, its ID the lowest, becomes main, written by
-  its own Project alone, so two machines elect the same one. While one
-  does not answer, an election elects among those that did, within
-  seconds of a start and at once otherwise (`arcs::ELECT_EARLY`): a
-  machine away, as a laptop closed, holds nothing (#3206). A write that
-  failed reads again that hour, then at the next start. A read waits
-  for every Project of its machine to open first (#3186). Where two
-  elections made two, at once or apart while a machine was away, the
+  each machine of the Person's answered `agents.arcs` and no Arc there
+  is main, the oldest of theirs, its ID the lowest, becomes main,
+  written by its own Project alone, so two machines elect the same one.
+  While one does not answer, an election elects among those that did,
+  within seconds of a start and at once otherwise (`arcs::ELECT_EARLY`):
+  a machine away, as a laptop closed, holds nothing (#3206). A write
+  that failed reads again that hour, then at the next start. A read
+  waits for every Project of its machine to open first (#3186). Where
+  two elections made two, at once or apart while a machine was away, the
   next one that sees both keeps the lower ID, and the other is turned
   back to an Arc under it by its own Project; so is a second main one a
   move brought into a Project. A Project reads once more after it
@@ -172,20 +172,23 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   hour long while one is main there, and after that a trusted Project
   that holds an Arc reads on every ten minutes while it is open
   (`arcs::read_on`): so two main ones meet within ten minutes of their
-  machines meeting, and the higher's Project turns it back (#3206). Where
-  every machine answered then and none is main any more, as once its
-  Person was removed from the machine theirs is on, it elects one (#5412);
-  while one is away, which may hold it, it elects none. Each Person's
-  election, the owner's or a member's, reads the machines of the network
-  for them alone, whoever wrote in their Arc since: the kernel names who
-  began it (#5302), and a machine they are no member of has none to say.
-  One whose Banda names no Persons (`devices::NAMES_PERSONS`) is not
-  asked for a member's, and reads as one that did not answer. A member
-  who was removed has none elected anew, and nothing of this machine
-  wakes an Arc of theirs elsewhere (`starters::Gone`). Of a Project not
-  trusted, `agents.arcs` says the main Arc alone, `asleep`: woken by
-  nothing, but no other is elected beside it. The main Arc is never
-  turned back, archived, by the Person or a window's marks, nor deleted
+  machines meeting, and the higher's Project turns it back (#3206).
+  Where every machine answered twice running and none is main any more,
+  as once its Person was removed from the machine theirs is on, it
+  elects one (#5412); while a machine is away or a Project does not
+  open, which may hold it, it elects none, and a Project on its way to
+  another machine, which answers on neither, has until the second read.
+  Each Person's election, the owner's or a member's, reads the machines
+  of the network for them alone, whoever wrote in their Arc since: the
+  kernel names who began it (#5302), and a machine they are no member of
+  has none to say. One whose Banda names no Persons
+  (`devices::NAMES_PERSONS`) is not asked for a member's, and reads as
+  one that did not answer. A member who was removed has none elected
+  anew, and nothing of this machine wakes an Arc of theirs elsewhere
+  (`starters::Gone`). Of a Project not trusted,
+  `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
+  no other is elected beside it. The main Arc is never turned back,
+  archived, by the Person or a window's marks, nor deleted
   (`rules/archive.rs`); put off, it may be.
 
 - **An Arc's Agent is told what an Arc is** (#4293): the Banda skill's
