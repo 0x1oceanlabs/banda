@@ -2177,6 +2177,8 @@ mod tests {
         // One from before a turn's start was kept, which its reply says ran.
         let (old, older) = stopped(false);
         let reply = kept.put(Some(old), reply("done"), None);
+        let step = MIGRATIONS.iter().find(|step| step.contains("(#5355;"));
+        kept.sql.execute_batch(step.unwrap()).unwrap();
         let read = ended_items(&kept.sql, kept.thread, None).unwrap();
         let read: Vec<ItemId> = read.iter().map(|item| item.id).collect();
         assert_eq!(read, [ran, older, reply]);
