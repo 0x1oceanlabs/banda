@@ -6,7 +6,8 @@ use super::{Door, Place, Why, arrive, door, forbidden, from_elsewhere, named};
 use crate::model::{ThreadId, TurnId};
 use crate::{store, waits};
 use banda_kernel::{
-    AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, ProjectId, Refusal, Tx,
+    AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -45,6 +46,13 @@ pub struct Watched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     watch: Option<RemoteWatch>,
+    /// How many milliseconds ago it was asked, where a registration cut
+    /// short is sent again: a turn that ended since is told at once
+    /// (#4952). By the asking machine's clock alone, as the two need not
+    /// agree. An older Banda reads none, and only registers.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    asked_ago: Option<i64>,
 }
 
 /// What `watched` answers. An older engine gives only `goes_on`.
@@ -93,15 +101,18 @@ struct End {
     ended: Ended,
 }
 
-/// Ask the other Project to register this watch. Its acknowledgement
-/// says whether the peer carries numbers. The Agent's words stay here.
+/// Ask the other Project, by the command `id`, to register this watch of
+/// `agent`'s Task `thread`, `asked` then where it is sent again. Its
+/// acknowledgement says whether the peer carries numbers. The Agent's words
+/// stay here.
 pub async fn register(
-    call: &Call,
-    thread: ThreadId,
-    on: Place,
-    watch: RemoteWatch,
-) -> Result<Watching, Refusal> {
-    let here = call.project();
+    here: &ModuleProject,
+    id: CommandId,
+    (thread, agent): (ThreadId, AgentId),
+    (on, watch): (Place, RemoteWatch),
+    asked: Option<i64>,
+) -> Result<Watching, Undelivered> {
+    let ago = |asked| banda_kernel::now_ms().saturating_sub(asked).max(0);
     let watched = Watched {
         thread: on.thread,
         watcher: Place {
@@ -110,22 +121,16 @@ pub async fn register(
         },
         trusted: here.trusted(),
         watch: Some(watch),
+        asked_ago: asked.map(ago),
     };
     let params = serde_json::to_value(&watched).map_err(|_| Refusal::internal())?;
+    let agent = Participant::Agent(agent);
     let reply = here
-        .deliver(
-            on.project,
-            call.command_id()?,
-            "watched",
-            call.participant(),
-            params,
-        )
+        .deliver(on.project, id, "watched", agent, params)
         .await?;
     let answer: Watching = serde_json::from_value(reply).map_err(|_| Refusal::internal())?;
     if answer.watch.is_some_and(|echo| echo != watch) {
-        return Err(Refusal::invalid(
-            "The other Project answered a different watch.",
-        ));
+        return Err(Refusal::invalid("The other Project answered a different watch.").into());
     }
     Ok(answer)
 }
@@ -141,19 +146,22 @@ fn may_watch(sql: &Connection, project: ProjectId, trusted: bool) -> Result<bool
 }
 
 /// Keeps that a Task of another Project waits for a turn of one of this
-/// Project's to end, and says whether one goes on now.
+/// Project's to end, and says whether one goes on now. One that comes
+/// late hears at once of a turn that ended since it was asked (#4952).
 pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> {
     let Watched {
         thread,
         watcher,
         trusted,
         watch,
+        asked_ago,
     } = watched;
     from_elsewhere(&call, Some(watcher.project))?;
     if watch.is_some_and(|w| w.number <= 0) {
         return Err(Refusal::invalid("A watch number must be positive."));
     }
     let here = call.project().name();
+    let far = call.delivered_from_machine().is_some();
     call.command(move |tx| {
         if !may_watch(tx.sql(), watcher.project, trusted)? {
             // One trusted and not let in is one the Person named.
@@ -170,7 +178,12 @@ pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> 
             return Err(Refusal::not_found("There is no such Task.").into());
         }
         store::arc_talk::not_across(tx.sql(), thread)?;
-        store::keep_watcher(tx.sql(), thread, watcher, watch)?;
+        let set = store::keep_watcher(tx.sql(), thread, watcher, watch)?;
+        // One that stood already missed no turn: it would have ended it.
+        if let (true, Some(watch), Some(ago)) = (set, watch, asked_ago) {
+            let asked = tx.now().saturating_sub(ago.max(0));
+            waits::ended_meanwhile(tx, thread, (watcher, watch), (asked, far))?;
+        }
         Ok(Watching {
             goes_on: store::goes_on(tx.sql(), thread)?,
             watch,

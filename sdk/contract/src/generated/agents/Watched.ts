@@ -11,4 +11,11 @@ export type Watched = { thread: ThreadId, watcher: Place, trusted: boolean,
 /**
  * The waiting Project's request number (ADR 0212).
  */
-watch?: RemoteWatch, };
+watch?: RemoteWatch, 
+/**
+ * How many milliseconds ago it was asked, where a registration cut
+ * short is sent again: a turn that ended since is told at once
+ * (#4952). By the asking machine's clock alone, as the two need not
+ * agree. An older Banda reads none, and only registers.
+ */
+asked_ago?: number, };

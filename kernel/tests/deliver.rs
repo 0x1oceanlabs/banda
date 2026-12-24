@@ -62,12 +62,15 @@ impl banda_kernel::Starters for Mail {
 
 /// What [`Mail`] does as the engine starts: `reader` reads every Project
 /// once it opened, by an Agent, and keeps what it read in `read`; `slow`
-/// takes its time to open.
+/// takes its time to open. The reader first sends to each of `sends`, and
+/// keeps how each was `refused`.
 #[derive(Default)]
 struct Starting {
     reader: Option<ProjectId>,
     slow: Option<(ProjectId, Duration)>,
     read: Option<Value>,
+    sends: Vec<ProjectId>,
+    refused: Vec<Refusal>,
 }
 
 /// What `read_everywhere` read here, as JSON: the answers, and which gave
@@ -122,6 +125,13 @@ impl Module for Mail {
             let starting = self.starting.clone();
             tokio::spawn(async move {
                 let agent = Participant::Agent(AgentId::new());
+                let sends = std::mem::take(&mut starting.lock().unwrap().sends);
+                for to in sends {
+                    let sent = project.deliver(to, CommandId::new(), "take", agent, Value::Null);
+                    if let Err(banda_kernel::Undelivered::Refused(refused)) = sent.await {
+                        starting.lock().unwrap().refused.push(refused);
+                    }
+                }
                 let read = project.read_everywhere("count", agent, Value::Null).await;
                 starting.lock().unwrap().read = Some(read_here(read));
             });
@@ -255,15 +265,16 @@ impl Module for Desk {
 }
 
 async fn open(root: &Path, owner: PersonId, mail: &Mail) -> Arc<Kernel> {
+    builder(root, owner, mail).open().await.unwrap()
+}
+
+fn builder(root: &Path, owner: PersonId, mail: &Mail) -> banda_kernel::KernelBuilder {
     Kernel::builder(root, root.join(".data"), owner)
         .module(mail.clone())
         .module(Desk)
         .starters(mail.clone())
         .machine(root.join("machine"))
         .sealer(NoFiles)
-        .open()
-        .await
-        .unwrap()
 }
 
 /// A sealer that seals and opens no file: a machine that hands its
@@ -472,7 +483,7 @@ async fn a_read_of_every_project_waits_for_the_first_opening_and_names_who_gave_
         *starting = Starting {
             reader: Some(reader),
             slow: Some((slow, took)),
-            read: None,
+            ..Starting::default()
         };
     };
     let read = || async {
@@ -501,6 +512,39 @@ async fn a_read_of_every_project_waits_for_the_first_opening_and_names_who_gave_
     let unanswered: BTreeSet<ProjectId> = decode(read["unanswered"].clone()).unwrap();
     assert_eq!(unanswered, BTreeSet::from([slow, gone]));
     drop(kernel);
+}
+
+/// What is sent to a Project this machine has and has not opened yet, as it
+/// starts, is refused for now: only one it does not have is final (#4952).
+#[tokio::test]
+async fn a_command_to_a_project_not_opened_yet_is_refused_for_now() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, mail) = (PersonId::new(), Mail::default());
+    let kernel = open(root.path(), owner, &mail).await;
+    let mut made = Vec::new();
+    for name in ["one", "two"] {
+        made.push(create(&kernel, owner, name).await.id);
+    }
+    made.sort_by_key(ToString::to_string);
+    let_go(kernel, root.path()).await;
+    let gone = ProjectId::new();
+    *mail.starting.lock().unwrap() = Starting {
+        reader: Some(made[0]),
+        slow: Some((made[1], Duration::from_millis(300))),
+        sends: vec![made[1], gone],
+        ..Starting::default()
+    };
+    let _kernel = open(root.path(), owner, &mail).await;
+    for _ in 0..1000 {
+        if mail.starting.lock().unwrap().refused.len() == 2 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let refused = std::mem::take(&mut mail.starting.lock().unwrap().refused);
+    assert_eq!(refused[0].code, banda_kernel::Code::AppUnavailable);
+    assert!(!refused[0].code.is_final(), "{refused:?}");
+    assert_eq!(refused[1], banda_kernel::no_project());
 }
 
 /// A Project handed on to another machine is not read here, nor named a
@@ -1094,6 +1138,38 @@ impl banda_kernel::Machines for Alone {
     fn leads(&self) -> bool {
         false
     }
+}
+
+/// The engine's road for moves, by which nothing moves here.
+struct NoMoves;
+
+#[async_trait::async_trait]
+impl banda_kernel::Mover for NoMoves {
+    async fn carry(&self, _: &Value, _: &str, _: &Path, _: Value) -> Result<(), (Refusal, bool)> {
+        panic!("nothing moves here")
+    }
+
+    async fn ask(&self, _: &Value, _: &str, _: Value) -> Result<Value, Refusal> {
+        panic!("nothing moves here")
+    }
+}
+
+/// An engine gives its road to the other machines once its Projects are
+/// open, and their outboxes run before it: what they carry to a Project of
+/// another machine is refused for now, not for good (#4952).
+#[tokio::test]
+async fn before_the_road_is_given_a_project_not_here_is_refused_for_now() {
+    let dir = tempfile::tempdir().unwrap();
+    let (owner, agent) = (PersonId::new(), AgentId::new());
+    let kernel = builder(dir.path(), owner, &Mail::default()).mover(NoMoves);
+    let kernel = kernel.open().await.unwrap();
+    let here = create(&kernel, owner, "here").await;
+    let to = json!({ "to": ProjectId::new(), "id": CommandId::new(), "text": "hi" });
+    let early = send(&kernel, agent, &here, to.clone()).await.unwrap_err();
+    assert_eq!(early, banda_kernel::machine_away());
+    kernel.reaches(Arc::new(Alone));
+    let known = send(&kernel, agent, &here, to).await.unwrap_err();
+    assert_eq!(known, banda_kernel::no_project());
 }
 
 /// With no other machine nothing is kept from an Agent, whoever's its Task

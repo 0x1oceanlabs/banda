@@ -97,7 +97,9 @@ impl KernelBuilder {
 
     /// What carries a Project's move to another machine of the Person's
     /// network and asks it there (#3064): the engine's road. With none,
-    /// no Project moves from here.
+    /// no Project moves from here. An engine that has one also gives the
+    /// road for what modules carry ([`Kernel::reaches`]), once this kernel
+    /// is open: until then, no Project is said to be on no machine.
     pub fn mover(mut self, mover: impl crate::Mover) -> Self {
         self.mover = Some(Arc::new(mover));
         self
@@ -215,7 +217,10 @@ impl KernelBuilder {
         let replaced = crate::handed::replaced(&found);
         found.retain(|data| replaced.iter().all(|(_, older)| older != data));
         // What a read of every Project waits for as the machine starts.
-        let peers = Arc::new(crate::peers::Peers::of(self.starters.clone()));
+        let peers = Arc::new(crate::peers::Peers::of(
+            self.starters.clone(),
+            self.mover.is_some(),
+        ));
         let named = |data: &PathBuf| data.file_name()?.to_str()?.parse().ok();
         let ids: Arc<[Option<crate::ProjectId>]> = found.iter().map(named).collect();
         peers.tried(&ids, 0);

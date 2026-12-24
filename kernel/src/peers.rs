@@ -180,6 +180,8 @@ pub trait Machines: Send + Sync + 'static {
 #[derive(Default)]
 pub(crate) struct Peers {
     road: OnceLock<Arc<dyn Machines>>,
+    /// The engine gives a road, once every Project is open.
+    gives_road: bool,
     starters: Option<Arc<dyn crate::Starters>>,
     untried: watch::Sender<(Arc<[Option<ProjectId>]>, usize)>,
 }
@@ -188,9 +190,11 @@ pub(crate) struct Peers {
 const OPENING: Duration = Duration::from_secs(1);
 
 impl Peers {
-    /// Those of a machine whose Agents' Persons `starters` says.
-    pub(crate) fn of(starters: Option<Arc<dyn crate::Starters>>) -> Peers {
+    /// Those of a machine whose Agents' Persons `starters` says, and
+    /// whether its engine is one that gives it a road.
+    pub(crate) fn of(starters: Option<Arc<dyn crate::Starters>>, gives_road: bool) -> Peers {
         Peers {
+            gives_road,
             starters,
             ..Peers::default()
         }
@@ -215,6 +219,13 @@ impl Peers {
         found[*tried..].iter().flatten().copied().collect()
     }
 
+    /// Whether this machine found the Project `id` as it started, and has
+    /// not opened it yet.
+    pub(crate) fn opening(&self, id: ProjectId) -> bool {
+        let (found, tried) = &*self.untried.borrow();
+        found[*tried..].contains(&Some(id))
+    }
+
     pub(crate) fn by(&self, road: Arc<dyn Machines>) {
         let _ = self.road.set(road);
     }
@@ -223,15 +234,32 @@ impl Peers {
         self.road.get().cloned()
     }
 
+    /// Whether the road is still to come, as the engine starts.
+    pub(crate) fn road_comes(&self) -> bool {
+        self.gives_road && self.road.get().is_none()
+    }
+
     pub(crate) fn starters(&self) -> Option<Arc<dyn crate::Starters>> {
         self.starters.clone()
     }
 }
 
 impl ModuleProject {
+    /// The road to the Person's other machines, once the engine gave it.
+    pub(crate) fn road(&self) -> Option<Arc<dyn Machines>> {
+        self.machine().peers.as_ref()?.road()
+    }
+
+    /// Who says for whom an Agent of this machine acts, as the engine gave it.
+    pub(crate) fn starters(&self) -> Option<Arc<dyn crate::Starters>> {
+        self.machine().peers.as_ref()?.starters()
+    }
+
     /// Carries `method` to `to`, which this machine does not have, by the
     /// road ([`ModuleProject::road_for`]): a command with its ID, a call
-    /// with none. With no road, there is no such Project.
+    /// with none. With no road, there is no such Project; before the
+    /// engine gave its road, as it starts, that is not known yet, and it
+    /// is refused for now (#4952).
     pub(crate) async fn by_road(
         &self,
         to: ProjectId,
@@ -240,8 +268,13 @@ impl ModuleProject {
         author: Participant,
         params: Value,
     ) -> Result<Value, Undelivered> {
+        // Asked first: a road given meanwhile is taken.
+        let comes = (self.machine().peers.as_ref()).is_some_and(|peers| peers.road_comes());
         let Some((road, carried)) = self.road_for(method, author).await? else {
-            return Err(crate::no_project().into());
+            return Err(match comes {
+                true => crate::machine_away().into(),
+                false => crate::no_project().into(),
+            });
         };
         let speaks = carried.speaks();
         let bring = Bring {

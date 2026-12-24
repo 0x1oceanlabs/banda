@@ -639,7 +639,7 @@ impl Call {
         if project == self.project.id() {
             return Err(Refusal::invalid("That is the Project this call runs in."));
         }
-        let reached = crate::kernel::reach(projects, project, true).await?;
+        let reached = crate::kernel::reach(projects, project).await?;
         // Writing needs no trust.
         reached
             .project

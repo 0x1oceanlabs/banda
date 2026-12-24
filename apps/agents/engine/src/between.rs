@@ -456,9 +456,11 @@ pub fn cut_short(tx: &mut Tx<'_>) -> Result<(), Error> {
 pub fn restored(tx: &mut Tx<'_>, copy: bool) -> Result<(), Error> {
     if copy {
         store::answers_nobody(tx.sql())?;
+        store::forget_unconfirmed(tx.sql())?;
         held::let_go_unsaid(tx)?;
     } else {
         store::begin_watch_series(tx.sql())?;
+        store::renew_unconfirmed(tx.sql())?;
     }
     marks::rest_unmoved(tx.sql())?;
     let every = store::every_thread(tx.sql())?;

@@ -70,8 +70,9 @@ mod own;
 mod remote;
 
 pub use own::{Asked, WaitAsk, Waiting, owed, read, timed, worded};
-pub use remote::{ended_elsewhere, watch};
+pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
 
+use crate::elsewhere::{Place, RemoteWatch};
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::{post, put};
 use crate::rules::Event;
@@ -260,13 +261,14 @@ pub fn turn_ended(
         .into_iter()
         .map(|(waiter, _, to)| (waiter, to, true))
         .collect();
-    let mut watching = store::take_watchers(tx.sql(), turn.thread)?;
+    let mut watching = store::take_watchers(tx.sql(), turn.thread, Some(turn.id))?;
     // The Arcs that follow its answer; another Project's are told from
     // the outbox as its watchers.
     let mut follows = Vec::new();
     for arc in store::take_followers(tx.sql(), turn)? {
         if store::thread(tx.sql(), arc.thread)?.is_none() {
             if !watching.iter().any(|(watcher, _)| *watcher == arc) {
+                store::take_watcher(tx.sql(), turn.thread, arc, turn.id)?;
                 watching.push((arc, None));
             }
             follows.push(arc);
@@ -281,16 +283,8 @@ pub fn turn_ended(
     if waiting.is_empty() && watching.is_empty() {
         return Ok(());
     }
-    let reply = store::last_reply(tx.sql(), turn.thread, turn.id, turn.agent)?;
-    // Its reply is marked as its own, apart from Banda's words.
-    let ended = match (state, reply) {
-        (state, Some(reply)) if state.done() => format!("Its last reply: {reply}"),
-        (state, reply) => crate::rules::to_thread::answer_of(state, reason, reply),
-    };
     let title = store::title(tx.sql(), turn.thread)?.unwrap_or_default();
-    // The watch's end goes first: a long reply is cut at its end.
-    let ended_its_turn = watch_ended(&title, turn.thread, "ended its turn");
-    let news = format!("{ended_its_turn} {ended}");
+    let news = turn_news(tx.sql(), turn, &title, state, reason)?;
     let told = (of_task(crate::rules::to_thread::ended_how(state)), news);
     let answered = (
         of_task("answered it"),
@@ -317,19 +311,57 @@ pub fn turn_ended(
             wait(tx, by, waiter, (TASK, &subject, None), None)?;
         }
     }
-    let news = told.1;
-    let asked = match turn.opener {
-        Opener::Asked if !watching.is_empty() => {
-            store::asker_of_turn(tx.sql(), turn.id)?.map(|asker| asker.place)
-        }
-        _ => None,
+    tell_watchers(tx, turn, watching, &told.1, &follows)
+}
+
+/// What the Agents that wait on `turn`'s Task, called `title`, read of its
+/// end in `state`, for `reason`.
+fn turn_news(
+    sql: &Connection,
+    turn: &store::Turn,
+    title: &str,
+    state: TurnState,
+    reason: Option<&str>,
+) -> Result<String, Error> {
+    let reply = store::last_reply(sql, turn.thread, turn.id, turn.agent)?;
+    // Its reply is marked as its own, apart from Banda's words.
+    let ended = match (state, reply) {
+        (state, Some(reply)) if state.done() => format!("Its last reply: {reply}"),
+        (state, reply) => crate::rules::to_thread::answer_of(state, reason, reply),
+    };
+    // The watch's end goes first: a long reply is cut at its end.
+    let ended_its_turn = watch_ended(title, turn.thread, "ended its turn");
+    Ok(format!("{ended_its_turn} {ended}"))
+}
+
+/// Queues the `news` of `turn`'s end for the Tasks of other Projects that
+/// were `watching`. The one that asked for the turn hears its answer
+/// apart, and those in `follows`, Arcs, which turn it was.
+fn tell_watchers(
+    tx: &mut Tx<'_>,
+    turn: &store::Turn,
+    watching: Vec<(Place, Option<RemoteWatch>)>,
+    news: &str,
+    follows: &[Place],
+) -> Result<(), Error> {
+    let asked = match watching.is_empty() {
+        true => None,
+        false => asked_by(tx.sql(), turn)?,
     };
     for (watcher, watch) in watching {
-        let news = (asked != Some(watcher)).then_some(news.as_str());
+        let news = (asked != Some(watcher)).then_some(news);
         let follows = follows.contains(&watcher).then_some(turn.id);
         elsewhere::end_watch(tx, turn.agent, turn.thread, (watcher, watch), news, follows)?;
     }
     Ok(())
+}
+
+/// The Task of another Project that asked for `turn`, if one did.
+fn asked_by(sql: &Connection, turn: &store::Turn) -> Result<Option<Place>, Error> {
+    Ok(match turn.opener {
+        Opener::Asked => store::asker_of_turn(sql, turn.id)?.map(|asker| asker.place),
+        _ => None,
+    })
 }
 
 /// Threads leave this Project together, deleted or moved. Tell the Tasks
@@ -346,7 +378,7 @@ pub fn tasks_gone(
         own_waits_end(tx, by, thread)?;
         let subject = thread.to_string();
         let waiting = store::waiting(tx.sql(), TASK, &subject)?;
-        let watching = store::take_watchers(tx.sql(), thread)?;
+        let watching = store::take_watchers(tx.sql(), thread, None)?;
         if waiting.is_empty() && watching.is_empty() {
             continue;
         }

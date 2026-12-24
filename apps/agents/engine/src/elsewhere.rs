@@ -296,7 +296,7 @@ pub const WAITS_FOR: std::time::Duration = std::time::Duration::from_secs(MINUTE
 
 /// What goes to another Project's Task, carried from this one's outbox:
 /// replayed after a restart.
-pub const CARRIED: [&str; 7] = [
+pub const CARRIED: [&str; 8] = [
     ANSWER,
     ANSWER_ON,
     ENDED,
@@ -304,6 +304,7 @@ pub const CARRIED: [&str; 7] = [
     queued::ASK,
     crate::points::MOVED,
     crate::points::WATCH,
+    crate::waits::WATCH,
 ];
 
 /// How long what is [`CARRIED`] waits for the machine it goes to, but for

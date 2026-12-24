@@ -1237,7 +1237,9 @@ impl ModuleProject {
     /// the Person's network: an Agent's command goes to it by the road
     /// the engine gave ([`Machines`](crate::Machines)), and arrives there
     /// by the same way (`Kernel::carried`); one older there holds it
-    /// (`Undelivered::Held`, ADR 0183). With no road, no such Project.
+    /// (`Undelivered::Held`, ADR 0183). With no road, no such Project,
+    /// which is final; as the engine starts, one not opened yet, or any not
+    /// here before that road is given, is refused `app_unavailable`.
     ///
     /// [`Module::arrives`]: crate::Module::arrives
     pub async fn deliver(
@@ -1266,18 +1268,8 @@ impl ModuleProject {
         }
     }
 
-    /// The road to the Person's other machines, once the engine gave it.
-    pub(crate) fn road(&self) -> Option<Arc<dyn crate::peers::Machines>> {
-        self.machine().peers.as_ref()?.road()
-    }
-
-    /// Who says for whom an Agent of this machine acts, as the engine gave it.
-    pub(crate) fn starters(&self) -> Option<Arc<dyn crate::Starters>> {
-        self.machine().peers.as_ref()?.starters()
-    }
-
     /// This machine's own scope.
-    fn machine(&self) -> &Project {
+    pub(crate) fn machine(&self) -> &Project {
         self.project.machine.as_deref().unwrap_or(&self.project)
     }
 
@@ -1356,7 +1348,8 @@ impl ModuleProject {
         // Held without waiting: the call that delivers holds its own
         // Project's, and two Projects that deliver to each other while
         // both change would each wait for the other.
-        let reached = crate::kernel::reach(&projects, to, false).await?;
+        let peers = self.machine().peers.as_deref();
+        let reached = crate::kernel::reach_carried(&projects, peers, to).await?;
         let coming = Coming {
             from,
             machine: None,
