@@ -93,11 +93,11 @@ async fn told(mut heard: Listener) {
 /// What is published is asked as they end, so none begun since ends too.
 async fn changed(mut heard: Listener) {
     while let Ok(Some(event)) = heard.next().await {
-        let Some(project) = heard.project() else {
+        // Held weakly: a write that is tried again goes on until the
+        // Project closes.
+        let Some(project) = heard.project().map(|project| project.downgrade()) else {
             return;
         };
-        // Not held as it is tried again, which goes on until it closes.
-        let project = project.downgrade();
         let ended = heard.once(&event, move |tx| {
             let project = project.upgrade().ok_or(Error::Closed)?;
             gone(tx, &project.published())
