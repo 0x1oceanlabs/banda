@@ -15,7 +15,6 @@ import { usePhone } from "@banda/ui/hooks/use-phone"
 import { useFile } from "@banda/ui/lib/look"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { GlobeIcon } from "lucide-react"
-import type { SiteAnswer } from "./desktop"
 import { Downloads } from "./Downloads"
 import { WEB_STORE } from "./Extensions"
 import { browserHost, usePageKeys } from "./host"
@@ -24,7 +23,6 @@ import { LEND } from "./keys"
 import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import { useMachineTab } from "./MachineTab"
 import { said } from "./MachineView"
-import { allowSite, handBack } from "./page-threads"
 import {
   drop,
   type Holder,
@@ -311,12 +309,6 @@ function BrowserPane({
         const thread = threadOf(agent)
         if (thread) open(thread.listed.pane, undefined, thread.project)
       }}
-      onHandBack={(contents, agent, why) =>
-        void handBack(engine, contents, agent, why)
-      }
-      onSite={(contents, agent, site, answer) =>
-        void allowSite(engine, contents, agent, site, answer)
-      }
       onProtection={
         run &&
         (() => run("settings.open", { link: PROTECTION_LINK, here: true }))
@@ -345,8 +337,6 @@ function Browser({
   onStore,
   onTabKey,
   onThread,
-  onHandBack,
-  onSite,
   onProtection,
   close,
 }: {
@@ -374,15 +364,6 @@ function Browser({
   onTabKey: (key: TabKey) => void
   /** Goes to the Thread of the Agent that drives the page. */
   onThread: (agent: string) => void
-  /** The Person is done with what the Thread handed them in the page. */
-  onHandBack: (contents: number, agent: string, why: string) => void
-  /** The Person's answer to whether the Thread may use the page's site. */
-  onSite: (
-    contents: number,
-    agent: string,
-    site: string,
-    answer: SiteAnswer
-  ) => void
   /** Opens Settings at the protection this window's pages miss. */
   onProtection?: () => void
   close: () => void
@@ -420,8 +401,6 @@ function Browser({
     onOpen,
     onStore,
     onThread,
-    onHandBack,
-    onSite,
   })
   const there = useMachineTab({
     engine,
@@ -449,7 +428,6 @@ function Browser({
         there: listed,
         onNew: own && tabs.onNew,
         onThere,
-        watched: body.watched,
       }}
       body={body}
       pages={person.pages}

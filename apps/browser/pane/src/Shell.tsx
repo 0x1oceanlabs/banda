@@ -40,7 +40,7 @@ import {
 } from "./keys"
 import { LentMark } from "./Lend"
 import { NewTab } from "./MachineTabs"
-import type { Page, PageState } from "./pages"
+import type { PageState } from "./pages"
 import type { BrowserArgs, Tab, TabKey } from "./tabs"
 import {
   MoreTabs,
@@ -81,12 +81,12 @@ export type TabsProps = {
   machine?: Named | undefined
   /** The Project's tabs on that machine, which the new-tab menu lists. */
   there?: readonly SeenTab[]
-  /** The shown tab, while it is a machine's: whether its first frame is
-   * still to come, and whether an Agent drives it, with what stops that
-   * Agent there. */
-  watched?:
-    { getting: boolean; driven: boolean; onStop: () => void } | undefined
 }
+
+/** A machine's tab while it shows: whether its first frame is still to
+ * come, and whether an Agent drives it, with what stops that Agent
+ * there. */
+type WatchedNow = { getting: boolean; driven: boolean; onStop: () => void }
 
 /** Back, Forward and Reload. */
 type Step = "back" | "forward" | "reload"
@@ -126,7 +126,8 @@ export type Body = {
   holds?: string
   inSlot: ReactNode
   over?: ReactNode
-  watched?: TabsProps["watched"]
+  /** None while it is the Person's. */
+  watched?: WatchedNow
   /** Closes the tab, where that is not the Pane's to do. */
   close?: () => void
   /** A key of the page's. */
@@ -159,7 +160,7 @@ export function Shell({
   tabs: TabsProps
   body: Body
   /** The pages of the tabs, whose keys are the Pane's too. */
-  pages: readonly Page[]
+  pages: readonly { id: string; element: HTMLElement }[]
   /** Where the tabs are; none where the Pane shows none. */
   tabsAt: Tabs | undefined
   /** Moves the tabs. */
@@ -254,7 +255,9 @@ export function Shell({
         onClose={close}
         className="gap-1 bg-tile px-1.5"
       >
-        {tabsAt === "top" && <TabStrip {...tabs} side="top" />}
+        {tabsAt === "top" && (
+          <TabStrip {...tabs} watched={body.watched} side="top" />
+        )}
         {phone ? (
           <TabIcon {...body.icon} />
         ) : (
@@ -324,12 +327,12 @@ export function Shell({
       </PaneHeader>
       {under && (
         <div className="flex h-9 shrink-0 items-center border-b bg-tile px-1.5">
-          <TabStrip {...tabs} side="top" />
+          <TabStrip {...tabs} watched={body.watched} side="top" />
         </div>
       )}
       {line}
       <div className="flex min-h-0 flex-1">
-        {left && <LeftTabs {...tabs} />}
+        {left && <LeftTabs {...tabs} watched={body.watched} />}
         <div
           ref={held}
           // A machine's tab holds nothing in the window's layer.
@@ -344,6 +347,9 @@ export function Shell({
   )
 }
 
+/** The tabs, with what the shown one says of its machine's. */
+type StripProps = TabsProps & { watched: WatchedNow | undefined }
+
 /** How long the pointer rests on the rail before it opens to titles. */
 const OPENING = 250
 
@@ -353,7 +359,7 @@ const OPENING = 250
  * drawn over the workspace, so they open in the window's top layer; the
  * pointer in them is still on the rail, as React sees it.
  */
-function LeftTabs(tabs: TabsProps) {
+function LeftTabs(tabs: StripProps) {
   const rail = useRef<HTMLDivElement>(null)
   const [over, setOver] = useState<DOMRect | null>(null)
   const timer = useRef(0)
@@ -409,7 +415,7 @@ function TabStrip({
   there,
   watched,
   side,
-}: TabsProps & { side: "top" | "left" | "titles" }) {
+}: StripProps & { side: "top" | "left" | "titles" }) {
   const top = side === "top"
   const row = useRef<HTMLDivElement>(null)
   return (
@@ -499,7 +505,7 @@ function TabItem({
   shown: boolean
   /** Its machine, for a machine's tab. */
   machine?: Named | undefined
-  watched?: TabsProps["watched"]
+  watched: WatchedNow | undefined
   onStop: () => void
   onShow: () => void
   onClose: () => void

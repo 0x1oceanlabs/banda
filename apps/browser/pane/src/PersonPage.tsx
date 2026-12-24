@@ -15,13 +15,14 @@ import type { Browser as Settings } from "@banda/contract/browser"
 import { DrawnIn } from "@banda/ui/components/top-layer"
 import type { Listed } from "@banda/ui/pane"
 import type { Body } from "./Shell"
-import type { SiteAnswer, Wait } from "./desktop"
+import type { Wait } from "./desktop"
 import { Extensions } from "./Extensions"
 import { AskSite, Driving, HandedOver, Stopped, Words } from "./Glass"
 import { browserHost } from "./host"
 import { LendButton, LentChip } from "./Lend"
 import { said } from "./MachineView"
 import { useLentAsk } from "./machine-tabs"
+import { allowSite, handBack } from "./page-threads"
 import { PageDialog } from "./PageDialog"
 import {
   BLANK,
@@ -52,8 +53,6 @@ export function usePersonPage({
   onOpen,
   onStore,
   onThread,
-  onHandBack,
-  onSite,
 }: {
   engine: Engine
   /** The Pane's Project, whose Threads a tab is lent to. */
@@ -74,15 +73,6 @@ export function usePersonPage({
   onStore: () => void
   /** Goes to the Thread of the Agent that drives the page. */
   onThread: (agent: string) => void
-  /** The Person is done with what the Thread handed them in the page. */
-  onHandBack: (contents: number, agent: string, why: string) => void
-  /** The Person's answer to whether the Thread may use the page's site. */
-  onSite: (
-    contents: number,
-    agent: string,
-    site: string,
-    answer: SiteAnswer
-  ) => void
 }): {
   body: Body
   /** Lends the shown tab, or takes it back; false for a key pressed in
@@ -238,7 +228,9 @@ export function usePersonPage({
                   agent={shown.agent}
                   why={shown.why}
                   onThread={onThread}
-                  onDone={() => onHandBack(contents, shown.agent, shown.why)}
+                  onDone={() =>
+                    void handBack(engine, contents, shown.agent, shown.why)
+                  }
                 />
               ) : shown.reason === "site" ? (
                 <AskSite
@@ -246,7 +238,13 @@ export function usePersonPage({
                   site={shown.site}
                   onThread={onThread}
                   onAnswer={(answer) =>
-                    onSite(contents, shown.agent, shown.site, answer)
+                    void allowSite(
+                      engine,
+                      contents,
+                      shown.agent,
+                      shown.site,
+                      answer
+                    )
                   }
                 />
               ) : (
