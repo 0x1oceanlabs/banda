@@ -64,8 +64,8 @@ pub async fn listen(project: &ModuleProject) -> Result<(), Error> {
     if let Some(heard) = changes.await? {
         tokio::spawn(changed(heard));
     }
-    let published = project.published();
-    project.write(move |tx| gone(tx, &published)).await
+    let here = project.clone();
+    project.write(move |tx| gone(tx, &here.published())).await
 }
 
 /// Tells the Tasks that wait of each fact, once, as it is acked in the
@@ -87,13 +87,13 @@ async fn told(mut heard: Listener) {
 
 /// Ends the waits on what is published no more, as an App of this machine
 /// was installed again or removed: it is so by the time the fact says it.
+/// What is published is asked as they end, so none begun since ends too.
 async fn changed(mut heard: Listener) {
     while let Ok(Some(event)) = heard.next().await {
         let Some(project) = heard.project() else {
             return;
         };
-        let published = project.published();
-        let ended = heard.once(&event, move |tx| gone(tx, &published));
+        let ended = heard.once(&event, move |tx| gone(tx, &project.published()));
         if let Err(error) = ended.await {
             tracing::warn!(%error, "the waits on an App that went did not end");
             return;
@@ -289,8 +289,9 @@ fn gone(tx: &mut Tx<'_>, published: &Published) -> Result<(), Error> {
         let Some(agent) = store::agent_of(tx.sql(), thread)? else {
             continue;
         };
-        // A Task in the Archive is not brought back for it.
-        if store::archived(tx.sql(), thread)?.is_none() {
+        // A Task in the Archive is not brought back for it; a closed one
+        // reads it once it is reopened.
+        if marks::shut(tx.sql(), thread)? || store::archived(tx.sql(), thread)?.is_none() {
             let (app, _) = parts(name);
             let says = format!(
                 "This Agent no longer waits on the App {app}: it was removed, turned off or \

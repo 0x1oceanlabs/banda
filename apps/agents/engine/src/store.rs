@@ -71,7 +71,10 @@ pub use turns::{
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
-    Unconfirmed, Wait, begin_place, begin_watch, begin_watch_series, fact_waits, forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch, unconfirmed, unread_on, wait_ends, waiting, waiting_on_fact, waits, waits_up, watch_agreed,
+    Unconfirmed, Wait, begin_place, begin_watch, begin_watch_series, fact_waits,
+    forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait,
+    renew_unconfirmed, renew_waits, take_earlier_watch, unconfirmed, unread_on, wait_ends, waiting,
+    waiting_on_fact, waits, waits_up, watch_agreed,
 };
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
