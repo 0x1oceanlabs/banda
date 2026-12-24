@@ -17,7 +17,7 @@
  * the machine is wiped or written again. What does not read as the shelf
  * says (`is`) is none.
  */
-import type { DeviceStorage } from "./queue"
+import type { DeviceStorage } from "./waiting-storage"
 
 /** What a machine last said, and when this device heard it, in ms since
  * the epoch. */

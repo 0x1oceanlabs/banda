@@ -220,7 +220,7 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
   let sent: unknown
   await act(async () => void (sent = await send("hello")))
   expect(sent).toEqual({
-    unsent: expect.stringContaining("it would wait until"),
+    unsent: expect.stringContaining("Send once it is back."),
   })
   expect(asked).not.toContain("agents.send")
   act(() => root.unmount())

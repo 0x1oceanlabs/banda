@@ -1,4 +1,4 @@
-import type { ProjectId } from "@banda/contract"
+import type { ProjectId, Status } from "@banda/contract"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, expect, test, vi } from "vitest"
 import { inWindow } from "../directory"
@@ -170,7 +170,11 @@ test("a Pane reads its machine by one rule, this one too: while its own engine a
   tell([away])
   hosts.ours([project("mine")])
   /** What a Pane of `project` reads of its machine, and of what waits. */
-  const read = (project: string, named?: string) => {
+  const read = (
+    project: string,
+    named?: string,
+    status: Status["state"] = "lost"
+  ) => {
     let got:
       | {
           at: ReturnType<typeof useMachineOf>
@@ -181,7 +185,7 @@ test("a Pane reads its machine by one rule, this one too: while its own engine a
     const Pane = () => {
       const at = useMachineOf(project as ProjectId, named)
       const pane = { args: { host: named ?? "" } }
-      const waits = useWaitsOn(project as ProjectId, pane, "lost")
+      const waits = useWaitsOn(project as ProjectId, pane, status)
       const waiting = useWaitingFor(named).length
       got = { at, waits, waiting }
       return null
@@ -201,11 +205,13 @@ test("a Pane reads its machine by one rule, this one too: while its own engine a
   expect(read("r1", "arc").waits).toBe("arc")
   expect(read("nowhere").at).toBeUndefined()
 
-  // This machine's, live: nothing to say, and Send goes now.
-  const mine = read("mine")
+  // This machine's, live: nothing to say, and Send goes now; while its
+  // engine connects, it waits for it (#5363).
+  const mine = read("mine", undefined, "open")
   expect(mine.at).toMatchObject({ key: HERE, shown: { name: HERE } })
   expect(reachWords(HERE, mine.at!.shown, hosts.seen)).toBeUndefined()
   expect(mine.waits).toBeUndefined()
+  expect(read("mine").waits).toBe("Banda on this machine")
 
   // Its engine answers nothing: its words, and Send waits for it.
   own.answers(false, 4)

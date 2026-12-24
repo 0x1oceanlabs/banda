@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import { Cache, KEEP_FOR, LIMIT, type Shelf } from "./cache"
-import type { DeviceStorage } from "./queue"
+import type { DeviceStorage } from "./waiting-storage"
 import { deviceStorage as storage } from "./testing"
 
 const isWords = (value: unknown): value is string[] =>

@@ -14,17 +14,19 @@ import { afterEach, expect, test, vi } from "vitest"
 import { FORGETTING, KeptHosts, type Shown, shownOf } from "./hosts"
 import {
   type Back,
-  type DeviceStorage,
-  inMemory,
   KEEP,
   KEEPS,
   type NewWait,
-  onDevice,
   type Sender,
-  type StorageEvents,
   Waiting,
   waitsFor,
 } from "./queue"
+import {
+  type DeviceStorage,
+  inMemory,
+  onDevice,
+  type StorageEvents,
+} from "./waiting-storage"
 import { HERE } from "./pane"
 import { away, desktop, live, project, Socket } from "./testing"
 
@@ -266,7 +268,10 @@ test("a message refused busy waits a while before it goes again, and says when i
 
 test("a message its host refuses comes back: expired by the host's clock, as one that may have gone through where its run there was cut short, or in its words; refused unsent it waits as it was, and lost on its way, or the window refused after it went, it may have gone through", async () => {
   vi.useFakeTimers({ now: at1432 })
-  const waiting = new Waiting(inMemory(), { named: () => "arc" })
+  const waiting = new Waiting(inMemory(), {
+    named: () => "arc",
+    ahead: () => 2_000,
+  })
   const back = hearing(waiting)
   const { engine, sent, settles, connection } = held()
   const known = ["expired", "cut short", "gone", "unsent", "lost", "busy"]
@@ -275,7 +280,7 @@ test("a message its host refuses comes back: expired by the host's clock, as one
   waiting.send("arc", engine)
   // In the order queued, each by its time.
   expect(sent.map(({ notAfter }) => notAfter)).toEqual(
-    Array(texts.length).fill(at1432 + KEEP)
+    Array(texts.length).fill(at1432 + KEEP + 2_000)
   )
   settles[0]!.fail(
     new Refused({ code: "expired", message: "Its time had passed." })
@@ -491,11 +496,13 @@ test("what was kept as on its way may have gone through, as the window starts ag
   again.close()
 })
 
-test("a message to a started Thread waits while its machine is away, stopped or refused, as another build is, or live while its engine refused this window; not while it connects or asks for a sign-in", () => {
+test("a message to a started Thread waits while its machine is away, connecting, stopped or refused, as another build is, or live while its engine is not open; not while it asks for a sign-in", () => {
   const shown = (state: Shown["state"]): Shown => shownOf(undefined, state, 0)
   const host = { name: "arc", ssh: "arc" }
-  expect(waitsFor(shown(away), "away")).toBe(true)
-  expect(waitsFor(shown({ ...host, state: "stopped" }), "away")).toBe(true)
+  expect(waitsFor(shown(away), "away", true)).toBe(true)
+  expect(waitsFor(shown({ ...host, state: "stopped" }), "away", true)).toBe(
+    true
+  )
   expect(
     waitsFor(
       shown({
@@ -503,21 +510,31 @@ test("a message to a started Thread waits while its machine is away, stopped or 
         state: "refused",
         why: "Banda there is of another build, which does not speak this one's protocol",
       }),
-      "away"
+      "away",
+      true
     )
   ).toBe(true)
-  expect(waitsFor(shown(live), "refused")).toBe(true)
-  expect(waitsFor(shown(live), "open")).toBe(false)
-  expect(waitsFor(shown(live), "connecting")).toBe(false)
-  expect(waitsFor(shown({ ...host, state: "connecting" }), "away")).toBe(false)
+  expect(waitsFor(shown(live), "refused", true)).toBe(true)
+  expect(waitsFor(shown(live), "open", true)).toBe(false)
+  // Enter takes it while it connects too (#5363).
+  expect(waitsFor(shown(live), "connecting", true)).toBe(true)
+  expect(waitsFor(shown(live), "lost", true)).toBe(true)
+  expect(waitsFor(shown({ ...host, state: "connecting" }), "away", true)).toBe(
+    true
+  )
+  // Not in a window that sends nothing itself (#5422).
+  expect(waitsFor(shown(live), "lost", false)).toBe(false)
+  expect(waitsFor(shown(live), "refused", false)).toBe(true)
+  expect(waitsFor(shown(away), "away", false)).toBe(true)
   expect(
     waitsFor(
       shown({ ...host, state: "signin", url: "https://login.tailscale.com/x" }),
-      "away"
+      "away",
+      true
     )
   ).toBe(false)
   // Not known yet, as before the desktop first tells the hosts.
-  expect(waitsFor(undefined, "connecting")).toBe(false)
+  expect(waitsFor(undefined, "connecting", true)).toBe(false)
 })
 
 /** A device's storage, as a browser keeps it for the windows on it: each
@@ -945,7 +962,7 @@ test("a message waits while this machine's engine restarts, and goes once it is 
   await vi.advanceTimersByTimeAsync(0)
   Socket.opened[0]!.say(opened)
   expect(hosts.shown(HERE)).toMatchObject({ state: { state: "live" } })
-  expect(waitsFor(hosts.shown(HERE), here.status.state)).toBe(false)
+  expect(waitsFor(hosts.shown(HERE), here.status.state, true)).toBe(false)
 
   // Its engine goes, and is not back in a while: this machine is away,
   // and what is sent now waits.
@@ -956,7 +973,7 @@ test("a message waits while this machine's engine restarts, and goes once it is 
     state: { state: "away", why: words },
     asOf: at1432,
   })
-  expect(waitsFor(hosts.shown(HERE), here.status.state)).toBe(true)
+  expect(waitsFor(hosts.shown(HERE), here.status.state, true)).toBe(true)
   await expect(
     hosts
       .sessionOf(PROJECT, undefined, { drawn: true })
@@ -978,4 +995,36 @@ test("a message waits while this machine's engine restarts, and goes once it is 
   await vi.advanceTimersByTimeAsync(0)
   expect(callsOn(socket).map((call) => call.command)).toEqual([command])
   expect(hosts.shown(HERE)).toMatchObject({ state: { state: "live" } })
+})
+
+test("a message sent while arc connects goes after what the window asked arc before it, as a mode (#5363)", async () => {
+  vi.useFakeTimers({ now: at1432 })
+  vi.stubGlobal("WebSocket", Socket)
+  Socket.opened = []
+  const { device, tell } = desktop()
+  const hosts = new KeptHosts(device, FORGETTING)
+  hosts.follow()
+  tell([live])
+  const engine = hosts.engine("arc")
+  hosts.projects("arc", [project(PROJECT)])
+  await vi.advanceTimersByTimeAsync(0)
+  Socket.opened[0]!.say(opened)
+  await vi.advanceTimersByTimeAsync(0)
+
+  Socket.opened[0]!.close()
+  expect(waitsFor(hosts.shown("arc"), engine.status.state, true)).toBe(true)
+  const mode = newId()
+  void engine
+    .command("projects.create", { name: "Plan" }, undefined, mode)
+    .catch(() => undefined)
+  const sent = newId()
+  expect(hosts.waiting.add(message("plan it", sent))).toBe(true)
+
+  await vi.advanceTimersByTimeAsync(1_000)
+  const socket = Socket.opened.at(-1)!
+  socket.say(opened)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(callsOn(socket).map((call) => call.command)).toEqual([mode, sent])
+  // arc said no time yet: none it could judge by a clock that is off.
+  expect(callsOn(socket)[1]).not.toHaveProperty("not_after")
 })

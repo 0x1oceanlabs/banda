@@ -1,6 +1,13 @@
 import type { Offer } from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { knownOf, matching, ownCommand, sideWords, suggested } from "./slash"
+import {
+  knownOf,
+  matching,
+  ownCommand,
+  ownWord,
+  sideWords,
+  suggested,
+} from "./slash"
 
 const OFFER: Offer = {
   options: [],
@@ -75,4 +82,13 @@ test("Banda's /clear is a command of every Task, and a slip shows only once its 
   expect(knownOf([clear], []).commands).toBeUndefined()
   const said = [clear, { name: "review", description: "Review" }]
   expect(knownOf(said, []).commands).toEqual(new Set(["clear", "review"]))
+})
+
+test("one of the window's own commands is known by its words alone, before the Thread says what it offers (#5363)", () => {
+  expect(ownWord(" /plan ")).toBe("/plan")
+  expect(ownWord("/default")).toBe("/default")
+  expect(ownWord("/side why\ntwo?")).toBe("/side")
+  expect(ownWord("/plan the work")).toBeUndefined()
+  expect(ownWord("/review")).toBeUndefined()
+  expect(ownWord("see /side")).toBeUndefined()
 })

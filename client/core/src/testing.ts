@@ -4,7 +4,7 @@ import type { Engine, ProjectSummary, Status } from "@banda/contract"
 import { vi } from "vitest"
 import type { HostState } from "./device"
 import type { HostsDevice } from "./hosts"
-import type { DeviceStorage } from "./queue"
+import type { DeviceStorage } from "./waiting-storage"
 
 /** Project `id`, trusted and in its own folder, with `more`. */
 export const project = (id: string, more: Partial<ProjectSummary> = {}) =>

@@ -66,7 +66,7 @@ test("what waits says its own: the machine in the new window, a Question, a plan
   // Stopped or on another build, it does not come back by itself.
   expect(
     whileWaiting("Fake AI", { ...waits, unreached: "devbox: update it there." })
-  ).toBe("devbox: update it there. Yours waits for it.")
+  ).toBe("devbox: update it there. Your message waits for it.")
   // Nothing waits for it, and Send does nothing.
   expect(
     whileWaiting("Fake AI", { ...waits, held: "Connecting to arc…" })

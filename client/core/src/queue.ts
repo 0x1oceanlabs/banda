@@ -1,12 +1,12 @@
 /**
  * What waits for a machine (ADR 0105), this device's own too (ADR 0124):
- * a message to a started Thread the Person sent with "Send when back",
- * while that machine was away, stopped or on another build. Nothing else waits (Q1). It goes
- * once the Window reaches the machine again (`KeptHosts`), in the order
- * queued, by the ID it was given as it was queued, so the host runs it
- * once however often it goes (ADR 0082, decision 4). Past its time it is
- * not sent, and comes back to its App, which puts its words back into the
- * draft (Q5).
+ * a message to a started Thread the Person sent while the Window did not
+ * reach that machine: away, stopped, on another build, or connecting still
+ * (#5363). Nothing else waits (Q1). It goes once the Window reaches the
+ * machine again (`KeptHosts`), in the order queued, by the ID it was given
+ * as it was queued, so the host runs it once however often it goes (ADR
+ * 0082, decision 4). Past its time it is not sent, and comes back to its
+ * App, which puts its words back into the draft (Q5).
  *
  * What waits is this device's (Q6): kept in its storage through a port
  * (`onDevice`), per machine, for its time, so it is there after a restart,
@@ -34,6 +34,7 @@ import {
 import type { Shown } from "./hosts"
 import { paneHost, type PaneState } from "./pane"
 import { type Readable, sameEach, Store } from "./store"
+import { inMemory, type WaitingStorage } from "./waiting-storage"
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -70,22 +71,28 @@ const BUSY_AGAIN = 2_000
 /**
  * Whether a message to a started Thread on host `shown` waits for it, as
  * "Send when back" (Q2), by its engine's connection (`status`): while the
- * host is away, as one that answers nothing shows too, or stopped, or
- * refused, as one of another build is; or live while its engine refused
- * this window. Not while it connects or asks for a sign-in: Send says why
- * it is off.
+ * host is away, as one that answers nothing shows too, connecting,
+ * stopped, or refused, as one of another build is; or live while its
+ * engine is not open. Not while it asks for a sign-in, which the Person
+ * gives and no time brings, nor before it is known: Send says why it is
+ * off. So it does while the host only connects in a window that does not
+ * send what waits (`sends`): with no main window beside it, none would
+ * (#5422).
  */
 export function waitsFor(
   shown: Shown | undefined,
-  status: Status["state"]
+  status: Status["state"],
+  sends: boolean
 ): boolean {
   switch (shown?.state.state) {
     case "away":
     case "stopped":
     case "refused":
       return true
+    case "connecting":
+      return sends
     case "live":
-      return status === "refused"
+      return status === "refused" || (sends && status !== "open")
     default:
       return false
   }
@@ -123,9 +130,9 @@ export type Wait = {
   until: number
   /** The same time by its host's clock, as this device knew it when it
    * was queued: `until` plus how far ahead its host's clock was, as its
-   * last `pong` said, or `until` alone while none was heard. Its frame
-   * carries it as `not_after` where its host's engine has heard no `pong`
-   * since, as after a restart. */
+   * last `pong` said, or `until` alone while none was heard: it then goes
+   * with no time until one is. Its frame carries it as `not_after` where
+   * its host's engine has heard no `pong` since, as after a restart. */
   notAfter: number
   /** Where it is in the order queued on this device. */
   seq: number
@@ -167,115 +174,6 @@ export type Back = {
 
 /** Who takes a message that came back; whether it took it. */
 export type BackListener = (back: Back) => boolean
-
-/**
- * Where what waits is kept: texts by key, as a device's storage keeps
- * them, shared by every window on the device. Each message is kept under
- * a key of its own, and what each window does under its own, so no
- * window's write takes back another's.
- */
-export type WaitingStorage = {
-  /** Each text kept now, by its key. */
-  read: () => ReadonlyMap<string, string>
-  /** Keeps `text` under `key`; null forgets it. */
-  write: (key: string, text: string | null) => void
-  /** Hears another window change what is kept; returns how to stop. */
-  follow: (heard: () => void) => () => void
-}
-
-/** What waits, kept in memory: gone as the window goes, and this
- * window's alone. */
-export function inMemory(): WaitingStorage {
-  const kept = new Map<string, string>()
-  return {
-    read: () => new Map(kept),
-    write: (key, text) => {
-      if (text === null) kept.delete(key)
-      else kept.set(key, text)
-    },
-    follow: () => () => undefined,
-  }
-}
-
-/** A device's storage, as the window's `localStorage` is. */
-export type DeviceStorage = {
-  readonly length: number
-  key: (index: number) => string | null
-  getItem: (key: string) => string | null
-  setItem: (key: string, value: string) => void
-  removeItem: (key: string) => void
-}
-
-/** What tells a window that another changed the storage: the window, by
- * its `storage` events. */
-export type StorageEvents = {
-  addEventListener: (
-    type: "storage",
-    listener: (event: { key: string | null }) => void
-  ) => void
-  removeEventListener: (
-    type: "storage",
-    listener: (event: { key: string | null }) => void
-  ) => void
-}
-
-/** Where the device's storage keeps what waits. */
-const PREFIX = "banda.waiting."
-
-/**
- * What waits, kept in the device's storage under `banda.waiting.`, as the
- * drafts are: `storage` is the window's `localStorage`, read as it is
- * asked for, and `events` the window, whose `storage` events say what
- * another window on the device changed. What the storage does not take,
- * as one full or shut, this window keeps in memory while it lasts.
- */
-export function onDevice(
-  storage: () => DeviceStorage,
-  events?: StorageEvents
-): WaitingStorage {
-  // What the storage did not take: a text, or null for one it did not
-  // forget.
-  const here = new Map<string, string | null>()
-  return {
-    read: () => {
-      const all = new Map<string, string>()
-      try {
-        const kept = storage()
-        for (let i = 0; i < kept.length; i++) {
-          const key = kept.key(i)
-          if (!key?.startsWith(PREFIX)) continue
-          const text = kept.getItem(key)
-          if (text !== null) all.set(key.slice(PREFIX.length), text)
-        }
-      } catch {
-        // `here` holds what this window kept.
-      }
-      for (const [key, text] of here)
-        if (text === null) all.delete(key)
-        else all.set(key, text)
-      return all
-    },
-    write: (key, text) => {
-      try {
-        const kept = storage()
-        if (text === null) kept.removeItem(PREFIX + key)
-        else kept.setItem(PREFIX + key, text)
-        here.delete(key)
-      } catch {
-        here.set(key, text)
-      }
-    },
-    follow: (heard) => {
-      if (!events) return () => undefined
-      const changed = ({ key }: { key: string | null }) => {
-        // None, as the storage was cleared.
-        if (key === null || key.startsWith(PREFIX)) heard()
-      }
-      events.addEventListener("storage", changed)
-      return () => events.removeEventListener("storage", changed)
-    },
-  }
-}
 
 /** What an App does with what waits: reads it, queues a message, changes
  * or takes back one, and hears one that comes back. The Window sends it. */
@@ -611,7 +509,12 @@ export class Waiting implements Readable<readonly Wait[]> {
     const { call, project, until, notAfter } = wait
     // In its host's clock: as its engine heard it last as the frame goes,
     // else as this device knew it when it was queued, as after a restart.
-    const options: CommandOptions = { notAfter: until, ahead: notAfter - until }
+    // Equal, no clock was heard as it was queued, as while the window
+    // first connects (#5363): by `within`, which waits for one.
+    const options: CommandOptions =
+      notAfter === until
+        ? { within: until - this.#now() }
+        : { notAfter: until, ahead: notAfter - until }
     try {
       await engine.commandAt(
         call.method,

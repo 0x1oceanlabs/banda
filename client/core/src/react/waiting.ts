@@ -114,8 +114,9 @@ export function useWaitsOn(
   pane: Pick<PaneState, "args">,
   status: Status["state"]
 ): string | undefined {
+  const { drains } = useContext(HostsContext).waiting
   const shown = useMachineOf(project, paneHost(pane))?.shown
-  return shown && waitsFor(shown, status)
+  return shown && waitsFor(shown, status, drains)
     ? waitedName(shown.name, shown.named.name)
     : undefined
 }

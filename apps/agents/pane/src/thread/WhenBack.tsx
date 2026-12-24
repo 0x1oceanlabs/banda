@@ -1,10 +1,11 @@
 /**
- * A message to a started Thread whose machine is away, stopped or on
- * another build waits for it (ADR 0105): Send reads "Send when back", the
- * message shows at the end of the Thread until it goes, and one that does
- * not go in its time comes back into the draft, with a toast that says
- * why. The queue is the Window's (`WindowApi.waiting`); these are the
- * agents module's words for it, and what it does with what comes back.
+ * A message to a started Thread whose machine is away, stopped, on
+ * another build or connecting waits for it (ADR 0105): Send reads "Send
+ * when back", the message shows at the end of the Thread until it goes,
+ * and one that does not go in its time comes back into the draft, with a
+ * toast that says why. The queue is the Window's (`WindowApi.waiting`);
+ * these are the agents module's words for it, and what it does with what
+ * comes back.
  */
 import { useEffect, useRef, useState } from "react"
 import type { Image } from "@banda/contract/agents"

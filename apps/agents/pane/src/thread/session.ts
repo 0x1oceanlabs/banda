@@ -9,7 +9,13 @@
  * (ADR 0105).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { newId, type Engine, type ProjectId } from "@banda/contract"
+import {
+  newId,
+  type Engine,
+  type MethodOf,
+  type Params,
+  type ProjectId,
+} from "@banda/contract"
 import {
   KEEP,
   Unreachable,
@@ -57,6 +63,7 @@ import { lastOf, rewindTo, type Unsure, useUnsure } from "./rewind"
 import { useLooking } from "./looking"
 import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, useDraftKey } from "../composer/drafts"
+import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
 import {
   destinationOf,
@@ -442,6 +449,17 @@ export function useThreadSession({
   const offer: Offer =
     (thread === null ? defaults?.offer : (state?.offer ?? offerKept)) ??
     NO_OFFER
+  // What a message sent after it counts on goes now or not at all while
+  // that message would wait (#5363): the mode, the account, a turn.
+  const act = async <M extends MethodOf<"command">>(
+    method: M,
+    params: Params<M>,
+    target = project
+  ) => {
+    const once = whenBack !== undefined
+    const sent = engine.commandAt(method, params, target, undefined, { once })
+    return (await sent).answer
+  }
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
       setDrafts((drafts) => ({ ...drafts, [harness]: next }))
@@ -450,11 +468,7 @@ export function useThreadSession({
     return (
       (await acting.act(
         named("the change", async () => {
-          await engine.command(
-            "agents.configure",
-            { thread, settings: next },
-            project
-          )
+          await act("agents.configure", { thread, settings: next })
           return true
         })
       )) === true
@@ -557,7 +571,7 @@ export function useThreadSession({
     let target = project
     const run = async () => {
       target = await ensureProject()
-      return engine.command(
+      return act(
         "agents.send",
         // A new Thread starts as its composer shows; an existing one runs
         // with its own settings, which the bar changes as it goes.
@@ -624,16 +638,17 @@ export function useThreadSession({
     void go(ask, [], false).then((went) => went || setUnsent({ text: ask }))
   })
 
-  // While a started Thread's machine is away, stopped or on another
-  // build, a message waits for it, by Send itself (ADR 0105, Q2), for 10
-  // minutes from now, unless the Person keeps it longer. A new Thread's
-  // first words stay in its composer. It keeps what its Pane shows before
-  // that machine answers: its title and its Harness's name, and the
-  // queue its Project (Q6).
+  // While a started Thread's machine is away, stopped, on another build
+  // or connecting, a message waits for it, by Send itself (ADR 0105, Q2),
+  // for 10 minutes from now, unless the Person keeps it longer. A new
+  // Thread's first words stay in its composer. It keeps what its Pane
+  // shows before that machine answers: its title and its Harness's name,
+  // and the queue its Project (Q6).
   const queued = useQueue()
   const on = useWaitsOn(project, { args }, reach)
+  // Nothing a place wrote waits, where a reload would lose it (#4422).
   const whenBack =
-    thread !== null && on !== undefined
+    thread !== null && on !== undefined && !writes
       ? (now: number) => whenBackTitle(on, now + KEEP, now)
       : undefined
   const sendWhenBack = (text: string, images: Image[], replies?: string) => {
@@ -716,21 +731,19 @@ export function useThreadSession({
     )) !== undefined
   const retry = (turn: TurnView) =>
     void acting.act(
-      named("Try again", () =>
-        engine.command("agents.retry", { turn: turn.id }, project)
-      )
+      named("Try again", () => act("agents.retry", { turn: turn.id }))
     )
   // To another account or Harness from its next turn (ADR 0078).
   const moveTo = (harness: string) =>
     void acting.act(async () => {
       if (thread === null) return
-      await engine.command("agents.switch", { thread, harness }, project)
+      await act("agents.switch", { thread, harness })
     })
   // Wakes, moves and sends again in one command (ADR 0078, decision 6).
   const retryOn = (turn: TurnView, harness: string) =>
     void acting.act(
       named(`Go on with ${harnessName(harnesses, harness)}`, () =>
-        engine.command("agents.go_on", { turn: turn.id, harness }, project)
+        act("agents.go_on", { turn: turn.id, harness })
       )
     )
   // The fork opens here, as a Thread picked in the sidebar does.
@@ -801,9 +814,7 @@ export function useThreadSession({
     planned,
     /** It answers the message `replies` names, if one (#2742, row 68).
      * Why one did not go it says to `told` alone, if given: the place
-     * that writes the messages says it (#4422), and keeps none for a
-     * machine that is away, where no queue of this page's, which a
-     * reload loses, holds it. */
+     * that writes the messages says it (#4422). */
     send: async (
       text: string,
       images: Image[],
@@ -818,8 +829,12 @@ export function useThreadSession({
         )
         return false
       }
-      if (told && on !== undefined && whenBack !== undefined) {
-        told(`Your message was not sent: it would wait until ${on} is back.`)
+      // Until its page came, the composer knows none of the window's own
+      // commands: one would go to the Agent as words.
+      const own = thread === null || state ? undefined : ownWord(text)
+      if (own !== undefined) {
+        const why = `${own} cannot go yet. Send it once the Task has loaded.`
+        void (told ?? toast)(why)
         return false
       }
       return whenBack === undefined
@@ -830,6 +845,11 @@ export function useThreadSession({
      * Send then does: "Sends once arc is back, until 14:42 ↵"; none while
      * it goes. */
     whenBack,
+    /** Says one of the window's own commands does not wait so. */
+    ownHeld:
+      whenBack &&
+      ((word: string) =>
+        void toast(`${word} cannot go yet. Send it once ${on} is back.`)),
     /** The messages that wait for the machine, sent to this Thread. */
     waitsHere,
     whenBackActions: actionsFor(queued),
