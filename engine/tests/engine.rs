@@ -692,6 +692,27 @@ fn an_agent_writes_an_app_and_installs_it_and_its_session_calls_it_at_once() {
     let head = std::fs::read_to_string(to.join("habits/app.json")).unwrap();
     assert!(serde_json::from_str::<Value>(&head).is_ok(), "{head}");
 
+    // One with a file that cannot be written fails, and names it: here a
+    // folder has its name (#3122).
+    let cut = places._dir.path().join("cut");
+    let taken = cut.join("habits/events.ndjson");
+    std::fs::create_dir_all(&taken).unwrap();
+    let failed = export().arg("--to").arg(&cut).output().unwrap();
+    assert!(!failed.status.success(), "{failed:?}");
+    let words = String::from_utf8_lossy(&failed.stderr).into_owned();
+    assert!(words.contains("The export is not whole"), "{words}");
+    assert!(words.contains("events.ndjson"), "{words}");
+    // Printed, a full disk fails it too, and a reader that left does not.
+    #[cfg(target_os = "linux")]
+    {
+        let full = std::fs::File::options().write(true).open("/dev/full");
+        let failed = export().stdout(full.unwrap()).status().unwrap();
+        assert!(!failed.success());
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        assert!(export().stdout(writer).status().unwrap().success());
+    }
+
     assert!(
         places
             .banda(&["app", "remove", "habits"])

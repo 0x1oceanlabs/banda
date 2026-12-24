@@ -273,7 +273,7 @@ this machine (ADR 0126).
   then a `<table>.ndjson` for each table, a row a line by column, bytes
   as `{"$base64": …}`. The last piece is `done`, with each file's count
   of lines: an export without it was cut short, and `banda export`
-  fails. Its tables are those of its prefix and of the ids it had
+  fails, as it does where it cannot write a line, naming the file. Its tables are those of its prefix and of the ids it had
   before; a full-text index is listed by its CREATE and has no rows
   there, as it is made again from what it indexes. It reads a page at a
   time, each from the last row's key on, so the Project's reads go on
