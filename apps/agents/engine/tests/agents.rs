@@ -3051,19 +3051,6 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     let puts = async |method: &str, ask: Value| {
         world.call(world.person(), method, ask).await.unwrap();
     };
-    puts("agents.archive", json!({ "thread": task })).await;
-    says(2).await;
-    let view = world.until(&task, |v| !agent_reads(v).is_empty()).await;
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    assert!(agent_reads(&view)[0].contains("`follow` has the rest, after place "));
-    let quiet = async |lines: usize, turns: usize| {
-        let view = world.thread(&task).await;
-        assert_eq!((agent_reads(&view).len(), view.turns.len()), (lines, turns));
-        let archived = world.listed(&task).await.archived;
-        assert!(archived.is_some(), "it stays in the Archive");
-    };
-    quiet(1, 1).await;
-
     world.another_wrote(root.path(), &task);
     puts("agents.archive", json!({ "thread": task, "close": true })).await;
     says(12).await;
@@ -3074,6 +3061,20 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     let view = world.until(&task, settled(2)).await;
     assert_eq!(agent_reads(&view).len(), 11);
 
+    // Archived, it stays there.
+    let quiet = async |lines: usize, turns: usize| {
+        let view = world.thread(&task).await;
+        assert_eq!((agent_reads(&view).len(), view.turns.len()), (lines, turns));
+        let archived = world.listed(&task).await.archived;
+        assert!(archived.is_some(), "it stays in the Archive");
+    };
+    puts("agents.archive", json!({ "thread": task })).await;
+    says(2).await;
+    let view = world.until(&task, |v| agent_reads(v).len() == 12).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert!(agent_reads(&view)[11].contains("`follow` has the rest, after place "));
+    quiet(12, 2).await;
+
     // Closed as its App changes what it says, it reads so once reopened.
     puts("agents.archive", json!({ "thread": task, "close": true })).await;
     let changes = async |publishes: &'static str, version: &str| {
@@ -3083,8 +3084,8 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
         installed.await.unwrap();
     };
     changes("[publishes]\n\"wanted@2\" = \"The same, and who.\"\n", "2").await;
-    let view = world.until(&task, |v| agent_reads(v).len() == 12).await;
-    assert!(agent_reads(&view)[11].starts_with("basket.wanted@1 is published here no more"));
+    let view = world.until(&task, |v| agent_reads(v).len() == 13).await;
+    assert!(agent_reads(&view)[12].starts_with("basket.wanted@1 is published here no more"));
     assert_eq!(view.turns.len(), 2, "a closed Task runs nothing");
 
     // Archived as it changes again, it keeps the line and stays there.
@@ -3093,11 +3094,11 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     (world.call(agent_of(&view), "agents.wait", asked).await).unwrap();
     puts("agents.archive", json!({ "thread": task })).await;
     changes("[publishes]\n\"wanted@3\" = \"The same again.\"\n", "3").await;
-    let view = world.until(&task, |v| agent_reads(v).len() == 13).await;
-    let read = &agent_reads(&view)[12];
+    let view = world.until(&task, |v| agent_reads(v).len() == 14).await;
+    let read = &agent_reads(&view)[13];
     assert!(read.starts_with("basket.wanted@2 is published here no more"));
     assert!(read.ends_with(" You meant to: buy it."), "{read}");
-    quiet(13, 2).await;
+    quiet(14, 2).await;
 }
 
 /// A wait's words come back in the news of its end, in its Task alone
