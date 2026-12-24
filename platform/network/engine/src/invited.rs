@@ -360,24 +360,6 @@ impl Paired {
         Some((key_bytes(one.used_by.as_deref()?)?, one.answer_by()))
     }
 
-    /// The invitations of this machine that let a device in, each while
-    /// the machine keeps it ([`Invited::kept`]).
-    pub(super) fn used(&self) -> Vec<Used> {
-        self.used_where(|_| true)
-    }
-
-    /// [`Paired::used`], of those `keep` holds for.
-    pub(super) fn used_where(&self, keep: impl Fn(&Invited) -> bool) -> Vec<Used> {
-        let invitations = self.0.invitations.lock().unwrap();
-        let used = |one: &Invited| {
-            one.device.filter(|_| keep(one)).map(|device| Used {
-                invitation: one.id.clone(),
-                device,
-            })
-        };
-        invitations.iter().filter_map(used).collect()
-    }
-
     /// Pairs the device of `key` that `proof` says holds an invitation,
     /// as asked on the connection the door gave `nonce`, by `add`'s name,
     /// kind and origin, and answers `answer` once its record is written.
@@ -1175,6 +1157,9 @@ mod tests {
         for _ in 0..5 {
             refused(comes(1, &secret, &hers).await);
         }
+        // Nothing it brings is read while it waits for an admin.
+        refused(comes(1, &secret, &serde_json::json!({})).await);
+        assert_eq!(paired.uses(|_| true).0, std::slice::from_ref(&id));
         let claimed = || {
             let of = |one: network::Claimed| (one.invitation, one.person);
             paired.claimed().into_iter().map(of).collect::<Vec<_>>()
@@ -1198,10 +1183,23 @@ mod tests {
         let (other, _) = her_network(ann, 2, &paired);
         refused(comes(2, &secret, &other).await);
         refused(comes(1, &elsewhere, &hers).await);
-        // Someone became a member by that ID since.
+        // Someone became a member by that ID since: an admin is asked again.
         knows(true);
         refused(comes(1, &secret, &hers).await);
+        assert_eq!(claimed()[0], (id.clone(), ann));
         knows(false);
+        lets_in(ann).unwrap();
+
+        // The device went before it heard: it is let in still. The kernel
+        // did not take it in: an admin is asked again.
+        let device = comes(1, &secret, &hers).await.unwrap().device;
+        assert!(paired.uses(|_| true).0.iter().all(|one| *one != id));
+        paired.unpaired(device);
+        let device = comes(1, &secret, &hers).await.unwrap().device;
+        banda_kernel::devices::Devices::unpaired(&paired, device);
+        assert_eq!(claimed()[0], (id.clone(), ann));
+        refused(comes(1, &secret, &hers).await);
+        lets_in(ann).unwrap();
 
         let member = comes(1, &secret, &hers).await.unwrap().member.unwrap();
         assert_eq!((member.person, member.root), (ann, Some(root)));
@@ -1227,6 +1225,64 @@ mod tests {
                 })
                 .is_err()
         );
+    }
+
+    /// While a network waits for an admin, what other devices bring counts,
+    /// another of that network's too: the third spends the invitation, and
+    /// what the waiting one asks again does not.
+    #[tokio::test]
+    async fn a_network_that_waits_for_an_admin_counts_by_another_of_its_devices() {
+        use crate::tests::{add, asking, holding};
+        use crate::vouching::tests::{NONCE, brought, her_machine, nonce};
+        let state = tempfile::tempdir().unwrap();
+        let (owner, ann) = (PersonId::new(), PersonId::new());
+        let paired = Paired::open(state.path(), owner).unwrap();
+        let members = [owner].into();
+        let roots = [(ann, Some("her first".to_owned())), (owner, None)].into();
+        banda_kernel::devices::Devices::members(&paired, &members, &roots);
+        let role = Some(Role::Member);
+        let (id, secret, _) = (paired.invite(None, owner, role, Some("Ann".into()))).unwrap();
+        let (hers, laptop) = her_machine(ann, 1);
+        let phone = add(&nonce(2), "Ann's phone");
+        let phone = hers.pair(Owner::machine(), phone, None, false);
+        let phone = phone.unwrap().id;
+        let comes = async |byte: u8, device: DeviceId| {
+            let network = brought(&hers, device, &nonce(NONCE), &paired.host_key_text());
+            let code = format!("AAAA-{byte:04}");
+            let asked = paired.ask(holding(asking(byte, "Hers", &code), &secret));
+            let asked = asked.unwrap();
+            asked.network.unwrap().send(Some(network)).unwrap();
+            let refused = asked.answer.await.unwrap().unwrap_err();
+            assert_eq!(refused.message, network::NETWORK_UNREAD);
+        };
+        comes(1, laptop).await;
+        for _ in 0..2 {
+            comes(2, phone).await;
+            comes(1, laptop).await;
+        }
+        assert_eq!(paired.uses(|_| true).0, std::slice::from_ref(&id));
+        assert_eq!(paired.claimed().len(), 1);
+        // Let in, and come by the other device as a member has the ID: it is
+        // that device that waits now, and asks as often as it likes.
+        paired.let_in(LetIn { id, person: ann }).unwrap();
+        let knows = |member: bool| {
+            let members = [owner].into_iter().chain(member.then_some(ann)).collect();
+            banda_kernel::devices::Devices::members(&paired, &members, &roots);
+        };
+        knows(true);
+        for _ in 0..3 {
+            comes(2, phone).await;
+        }
+        knows(false);
+        assert_eq!(paired.claimed().len(), 1);
+        // The first is another of its devices now, and counts from anew.
+        for _ in 0..2 {
+            comes(1, laptop).await;
+        }
+        assert_eq!(paired.claimed().len(), 1);
+        comes(1, laptop).await;
+        assert!(paired.uses(|_| true).0.is_empty(), "spent");
+        assert!(paired.claimed().is_empty());
     }
 
     /// One invitation lets in one member, whatever comes on however many
@@ -1364,7 +1420,7 @@ mod tests {
         let ann = phone.member.expect("a new member").person;
         assert_eq!(paired.vouches().devices, [[1; 32]]);
         paired.members_now(&BTreeSet::from([owner, ann])).unwrap();
-        assert_eq!(paired.used()[0].device, phone.device);
+        assert_eq!(paired.uses(|_| true).1[0].device, phone.device);
         paired.heard_in(&URL_SAFE_NO_PAD.encode([1; 32]));
         assert!(paired.vouches().passes.is_empty(), "heard by its own key");
 

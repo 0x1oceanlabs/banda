@@ -18,6 +18,11 @@ pub struct Mine {
     /// The invitations the caller made that let a device in, as
     /// `network.list` says them.
     pub invited: Vec<Used>,
+    /// The invitations the caller made for a device of their own that may
+    /// let one in still, as `network.list` says them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waits: Option<Vec<String>>,
     /// Those of their devices that take pushes from this machine.
     pub pushed: Vec<DeviceId>,
     /// Where this machine's door is served beyond loopback now.
@@ -67,12 +72,6 @@ impl Paired {
         let theirs = |device: &PairedDevice| device.person == Some(person);
         devices.into_iter().filter(theirs).collect()
     }
-
-    /// The invitations `person` made for a device of their own that let
-    /// one in: one with a role brought another Person's.
-    fn used_by(&self, person: PersonId) -> Vec<Used> {
-        self.used_where(|one| one.holds.owners(person))
-    }
 }
 
 impl NetworkModule {
@@ -84,10 +83,13 @@ impl NetworkModule {
             true => removable(&call, &devices),
             false => Vec::new(),
         };
+        // Those for a device of their own: one with a role brings another's.
+        let (waits, invited) = self.paired.uses(|holds| holds.owners(person));
         Ok(Mine {
             devices,
             removable,
-            invited: self.paired.used_by(person),
+            waits: Some(waits),
+            invited,
             pushed,
             doors: self.doors().await,
             relay: self.paired.relay(),

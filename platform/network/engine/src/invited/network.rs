@@ -40,11 +40,20 @@ pub(super) struct Networks {
     claims: Option<Claims>,
 }
 
+impl Networks {
+    /// Whether the device of `key` waits for an admin to let it in.
+    fn keep_waiting(&self, key: &str) -> bool {
+        (self.claims.as_ref()).is_some_and(|claims| !claims.let_in && claims.key == key)
+    }
+}
+
 /// The network an invitation was refused for as this machine knows its ID
 /// by another root, or by none (#5175).
 struct Claims {
     person: PersonId,
     root: String,
+    /// The key of the device that was refused.
+    key: String,
     /// An admin lets it in, by this invitation alone: that ID from another
     /// network, or by another invitation, is refused as before.
     let_in: bool,
@@ -130,6 +139,8 @@ impl Paired {
         let who = match brought.await {
             Ok(None) => Ok(None),
             Err(_) => Err(unread()),
+            // As it was: nothing is read again till an admin let it in.
+            Ok(Some(_)) if self.waits_for_admin(id, key) => Err(unread()),
             // Off the async workers: a long log is a second's work.
             Ok(Some(network)) => {
                 let (paired, nonce, at) = (self.clone(), nonce.to_owned(), key.to_owned());
@@ -146,6 +157,23 @@ impl Paired {
         drop(invitations);
         self.drop_invitations(|one| one.network.refused >= REFUSED_MOST);
         who
+    }
+
+    /// Whether the device of `key` was refused by the invitation told by
+    /// `id` and waits for an admin to let it in.
+    fn waits_for_admin(&self, id: &str, key: &str) -> bool {
+        let invitations = self.0.invitations.lock().unwrap();
+        (invitations.iter()).any(|one| one.id == id && one.network.keep_waiting(key))
+    }
+
+    /// The kernel did not take in the member `device` brings: a network an
+    /// admin let in by its invitation waits for an admin again.
+    pub(crate) fn not_taken_in(&self, device: DeviceId) {
+        let mut invitations = self.0.invitations.lock().unwrap();
+        let theirs = (invitations.iter_mut()).filter(|one| one.device == Some(device));
+        for claims in theirs.filter_map(|one| one.network.claims.as_mut()) {
+            claims.let_in = false;
+        }
     }
 
     /// Who the device of `key` is by the network it brought: the Person
@@ -203,7 +231,8 @@ impl Paired {
         let now = now_ms();
         let mut invitations = self.0.invitations.lock().unwrap();
         let one = (invitations.iter_mut()).find(|one| one.id == id && one.waits(now));
-        let claims = one.ok_or_else(used_up)?.network.claims.as_mut();
+        let network = &mut one.ok_or_else(used_up)?.network;
+        let claims = network.claims.as_mut();
         let claims = claims.filter(|claims| claims.person == person);
         let claims = claims.ok_or_else(|| {
             Refusal::conflict("No device of that Person waits to be let in by this invitation.")
@@ -214,6 +243,8 @@ impl Paired {
             )));
         }
         claims.let_in = true;
+        // What was refused before is not held against the one let in.
+        network.refused = 0;
         Ok(())
     }
 }
@@ -228,14 +259,14 @@ impl NetworkModule {
 
 impl Invited {
     /// Whether it is good at `now` and has let no device in yet.
-    fn waits(&self, now: i64) -> bool {
+    pub(super) fn waits(&self, now: i64) -> bool {
         self.until > now && self.device.is_none()
     }
 
     /// Who the device of `key` comes in as by `who`, what its network
     /// says, and none where it brought none. One refused counts, but where
-    /// it is a member's, told so, or the read broke here, and the
-    /// invitation waits for a device again.
+    /// it is a member's, told so, the read broke here, or the device waits
+    /// for an admin, and the invitation waits for a device again.
     fn came_as(
         &mut self,
         who: Result<Option<Brought>, Refusal>,
@@ -243,10 +274,11 @@ impl Invited {
     ) -> Result<Option<(PersonId, String)>, Refusal> {
         self.network.coming = false;
         let who = match who {
-            Ok(Some(brought)) if brought.other => self.claimed_by(brought).map(Some),
+            Ok(Some(brought)) if brought.other => self.claimed_by(brought, key).map(Some),
             Ok(who) => Ok(who.map(|brought| (brought.person, brought.root))),
             Err(why) => {
-                self.network.refused += u8::from(why.code == banda_kernel::Code::Forbidden);
+                let counts = why.code == banda_kernel::Code::Forbidden;
+                self.network.refused += u8::from(counts && !self.network.keep_waiting(key));
                 Err(why)
             }
         };
@@ -262,14 +294,21 @@ impl Invited {
     /// ([`Claims`]), but the owner's own: the refused count from anew then,
     /// and it is not one of them. A second before one is let in spends the
     /// invitation: an admin cannot tell which of two holds the link they
-    /// made.
-    fn claimed_by(&mut self, brought: Brought) -> Result<(PersonId, String), Refusal> {
+    /// made. That network by another device's key counts, and one an admin
+    /// let in whose ID a member has by now waits for an admin again.
+    fn claimed_by(&mut self, brought: Brought, key: &str) -> Result<(PersonId, String), Refusal> {
         let Brought { person, root, .. } = brought;
-        match &self.network.claims {
+        match &mut self.network.claims {
             Some(kept) if kept.person == person && kept.root == root => {
-                if kept.let_in && !brought.member {
-                    return Ok((person, root));
+                // Let in, it is the device that comes that would wait again.
+                if kept.let_in {
+                    kept.key = key.to_owned();
+                    if !brought.member {
+                        return Ok((person, root));
+                    }
+                    kept.let_in = false;
                 }
+                self.network.refused += u8::from(kept.key != key);
             }
             _ if brought.owner => self.network.refused += 1,
             Some(kept) if kept.let_in => self.network.refused += 1,
@@ -279,6 +318,7 @@ impl Invited {
                 self.network.claims = Some(Claims {
                     person,
                     root,
+                    key: key.to_owned(),
                     let_in: false,
                 });
             }

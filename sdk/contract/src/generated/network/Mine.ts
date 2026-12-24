@@ -17,6 +17,11 @@ devices: Array<PairedDevice>,
  */
 invited: Array<Used>, 
 /**
+ * The invitations the caller made for a device of their own that may
+ * let one in still, as `network.list` says them.
+ */
+waits?: Array<string>, 
+/**
  * Those of their devices that take pushes from this machine.
  */
 pushed: Array<DeviceId>, 

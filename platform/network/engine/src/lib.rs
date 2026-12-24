@@ -1339,6 +1339,7 @@ impl Devices for Paired {
     }
 
     fn unpaired(&self, device: DeviceId) {
+        self.not_taken_in(device);
         Paired::unpaired(self, device);
     }
 
@@ -1795,6 +1796,13 @@ pub struct Listed {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(optional, as = "Option<Vec<Claimed>>")]
     pub claimed: Vec<Claimed>,
+    /// The invitations of this machine that may let a device in still, by
+    /// `id`: one in neither these nor `invited` lets no one in any more,
+    /// as its time is out, it was dropped or spent, or the engine started
+    /// again (#5281). None from an engine before it said so.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub waits: Option<Vec<String>>,
     /// Where this machine's door is served beyond loopback now, as
     /// `https://arc.example.ts.net`: none where nothing serves it.
     #[serde(default)]
@@ -1953,13 +1961,15 @@ impl NetworkModule {
             .into_iter()
             .chain(self.paired.listed_apart())
             .collect();
+        let (waits, invited) = self.paired.uses(|_| true);
         Ok(Listed {
             host_key: self.paired.host_key_text(),
             removable: mine::removable(&call, &devices[from..]),
             devices,
             machines: self.paired.machines(),
             guests: self.paired.expected(),
-            invited: self.paired.used(),
+            waits: Some(waits),
+            invited,
             claimed: self.paired.claimed(),
             doors: self.doors().await,
             relay: self.paired.relay(),
