@@ -1752,9 +1752,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   with only `task` or `harness`, and `text`); B gets a message by A's Agent and a
   turn opened as asked, which waits in B's queue as a Person's would, but
   never lets a held queue go on nor joins the turn that runs. Into a held
-  queue it waits, and `send` and `tell` answer `paused` with the words
-  for it, so the Agent that wrote knows its message waits for that
-  Task's Person. The Harness
+  queue it waits, with no start of its own until that queue is let go
+  (#5448). `send` and `tell` answer `paused` with the words for it, so
+  the Agent that wrote knows its message waits for that Task's Person.
+  The Harness
   reads a first line naming A's title and ID and that it is not its
   Person's word; the Thread keeps the plain text. When that turn ends,
   however it ends (the writer, in the same transaction), its last reply,
