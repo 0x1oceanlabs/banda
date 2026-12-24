@@ -165,7 +165,10 @@ PR.
     closes; the Person's own `browser.open` does too. The window opens
     none for either. The engine part starts the
     driver on the engine's Node (`apps/browser/engine/src/driver.rs`),
-    one for every Project, for the Chromium the engine fetched
+    one for every Project, so no page may end it: Playwright is patched
+    for a message longer than a string can be (`driver/patches/`), and
+    what it leaves unhandled is said and no more (#5375). It drives the
+    Chromium the engine fetched
     (`chromium.rs`), in the Project's own profile, `browser/profile`
     under the Project's data. Its ids count from 100001, so none is a
     window's, and on across the engine's runs (`browser-tabs` in the
@@ -180,6 +183,10 @@ PR.
     stops no WebSocket. It fetches the lists from GitHub with nothing of
     the Person's, and keeps them a day in `blocker.bin` beside the
     Chromium. A machine with no network opens its tabs all the same.
+    Chromium reads a request's body into memory to pause it, unless it
+    is a file of the disk: one of some hundreds of MB that a page made
+    itself can end the Project's Chromium while its tabs block, and the
+    next tab starts it again.
     The engine keeps which tabs are the machine's and each
     one's Project (`machine.rs`): a tab stays where it opened, a call
     on it asks the driver, and another Project's Agent hears of a tab
