@@ -40,7 +40,7 @@ use banda_agents::Pipe;
 use banda_harnesses::Harnesses;
 use banda_harnesses::carried::{Carried, Here, Node};
 use banda_kernel::api::{self, OwnerSecret};
-use banda_kernel::devices;
+use banda_kernel::devices::{self, Devices as _};
 use banda_kernel::{Hands, Kernel, Working};
 use banda_machines::Machine;
 use banda_network::Paired;
@@ -327,6 +327,7 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
     let builder = Kernel::builder(&places.root, &places.data, owner)
         .machine(places.machine())
         .named(machine.named())
+        .also_named(paired.whose_network().borrow().clone())
         .apps(listed)
         .registry(registry)
         .power(move || power.stream())

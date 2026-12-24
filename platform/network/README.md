@@ -294,8 +294,8 @@ Banda says 3 until the rest of #2771 is in. The kernel takes them in as a member
 before the device hears it is paired (`engine/src/invited.rs`); one the
 kernel does not take in, as their inviter is no admin by then, leaves no
 record, and the invitation waits again. The door tells the module who
-the members are, by every name, as it starts and as they change
-(`Devices::members`): a Person who is none loses their devices here and
+the members are, by every name and whom each names, as it starts and as they
+change (`Devices::members`): a Person who is none loses their devices here and
 the invitations they made, unless the kernel is taking them in now; a
 restart catches up by itself. Only the
 owner's proof (`Owner`) writes the network's log. The log's first entry
@@ -732,7 +732,8 @@ removed it. It says it as it joins, or as it next starts where it joined
 before there was one (`Log::say_owner`). The entry counts while the machine
 signs, of itself alone, and stays once it is removed; no machine takes
 another's along to a network it joins or begins next. The kernel hears each
-(`Devices::whose_network`), the network's own first.
+(`Devices::whose_network`), the network's own first, those there are
+before any Project opens (#5272).
 
 A machine says the logins its Harnesses hold in the log too, an entry
 `logins` (ADR 0174): who, at which Harness, and what its Account is

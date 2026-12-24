@@ -20,11 +20,12 @@ fn unread() -> Refusal {
     Refusal::forbidden(NETWORK_UNREAD)
 }
 
-/// The members by every name, and every ID the machine knows a Person by,
-/// with the root of the network that brought them.
+/// Every name that names a member, with the member it names, and every
+/// ID the machine knows a Person by, with the root of the network that
+/// brought them.
 #[derive(Default)]
 pub(crate) struct Persons {
-    pub(crate) members: BTreeSet<PersonId>,
+    pub(crate) members: BTreeMap<PersonId, PersonId>,
     pub(crate) roots: BTreeMap<PersonId, Option<String>>,
 }
 
@@ -190,7 +191,9 @@ impl Paired {
         let (person, root) = said.ok_or_else(unread)?;
         let known = self.0.persons.lock().unwrap();
         let other = (known.roots.get(&person)).is_some_and(|held| held.as_ref() != Some(&root));
-        let member = known.members.contains(&person);
+        // Whom the name names, the kernel says.
+        let names = known.members.get(&person).copied();
+        let member = names.is_some();
         if member && !other {
             return Err(Refusal::conflict(format!(
                 "{person} is a member of this machine already."
@@ -201,9 +204,7 @@ impl Paired {
             root,
             other,
             member,
-            // A former member's own ID that the owner goes by on another
-            // machine is not the owner's here, as the kernel has it.
-            owner: person == self.0.owner || member && self.0.owners.borrow().contains(&person),
+            owner: names == Some(self.0.owner),
         })
     }
 
@@ -227,7 +228,7 @@ impl Paired {
     /// that ID: the kernel binds it to another root only once an admin
     /// freed it (`members.free`).
     pub(super) fn let_in(&self, LetIn { id, person }: LetIn) -> Result<(), Refusal> {
-        let member = self.0.persons.lock().unwrap().members.contains(&person);
+        let member = self.0.persons.lock().unwrap().members.contains_key(&person);
         let now = now_ms();
         let mut invitations = self.0.invitations.lock().unwrap();
         let one = (invitations.iter_mut()).find(|one| one.id == id && one.waits(now));
