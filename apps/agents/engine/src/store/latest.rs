@@ -8,13 +8,9 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 
 /// Whether a row of `agents_turns`, named `turn` in the query, was stopped
 /// as it waited, as SQL: it never ran, and stands before every turn that
-/// did, so it is its Thread's latest only where none did. One from before a
-/// turn's start was kept has entries if it ran.
+/// did, so it is its Thread's latest only where none did.
 pub(super) fn never_ran(turn: &str) -> String {
-    format!(
-        "({turn}.state = 'stopped' AND {turn}.started_at IS NULL AND NOT EXISTS
-         (SELECT 1 FROM agents_items ran WHERE ran.turn = {turn}.id))"
-    )
+    format!("({turn}.state = 'stopped' AND {turn}.started_at IS NULL)")
 }
 
 /// The Thread's latest turn that began, and where it stands: one that
