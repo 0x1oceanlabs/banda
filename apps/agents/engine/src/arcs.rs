@@ -22,7 +22,7 @@ use banda_kernel::{
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 use ts_rs::TS;
 
@@ -305,18 +305,25 @@ impl crate::Agents {
 /// election does, once it reads a lower one elsewhere. Two main ones that
 /// machines elected apart so meet within `every` of their machines meeting
 /// (#3206), whichever was main longer. And it elects where every machine
-/// answered and none is main any more (#5412), as once its Person was
-/// removed from the machine theirs is on. What is not written is tried at
-/// the next.
+/// answered twice running and none is main any more (#5412), as once its
+/// Person was removed from the machine theirs is on. What is not written is
+/// tried at the next.
 pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
+    // Who had no main Arc at the last read, known from that one alone.
+    let mut without = BTreeSet::new();
     loop {
         tokio::time::sleep(every).await;
+        let before = std::mem::take(&mut without);
         let Some(open) = project.upgrade() else {
             return;
         };
         let read_on = async {
             if open.trusted() && open.read(holds_arc).await? {
-                pass(&open, &gone, Pass::ReadsOn).await?;
+                let reads_on = Pass::ReadsOn {
+                    before,
+                    without: &mut without,
+                };
+                pass(&open, &gone, reads_on).await?;
             }
             Ok::<_, Error>(())
         };
@@ -327,23 +334,33 @@ pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
 }
 
 /// What a [`pass`] over a Project's Arcs does.
-enum Pass {
+enum Pass<'a> {
     /// An election's: whether it may elect among those that answered
     /// ([`ELECT_EARLY`]).
     Elects { partly: bool },
-    /// [`read_on`]'s: it elects only once every machine answered, as one
-    /// away may hold the main Arc.
-    ReadsOn,
+    /// [`read_on`]'s: it elects only for one without a main Arc at the read
+    /// `before` too, as every machine answered at both, and keeps who is
+    /// `without` one at this. A machine away may hold it, and so may a
+    /// Project on its way to another machine, which answers on neither.
+    ReadsOn {
+        before: BTreeSet<PersonId>,
+        without: &'a mut BTreeSet<PersonId>,
+    },
 }
 
-impl Pass {
-    /// Whether it elects, and whether it heals, from a read `whole` or not:
-    /// an election heals only where a machine did not answer, at a start
-    /// too, as a read waits for every Project here to open (#3186).
-    fn may(&self, whole: bool) -> (bool, bool) {
+impl Pass<'_> {
+    /// Whether it elects for `person`, and whether it heals, from a read
+    /// `whole` or not, which found a main Arc of theirs or `none`: an
+    /// election heals only where a machine did not answer, at a start too,
+    /// as a read waits for every Project here to open (#3186).
+    fn may(&mut self, person: PersonId, whole: bool, none: bool) -> (bool, bool) {
         match self {
             Pass::Elects { partly } => (whole || *partly, !whole),
-            Pass::ReadsOn => (whole, false),
+            Pass::ReadsOn { before, without } if whole && none => {
+                without.insert(person);
+                (before.contains(&person), false)
+            }
+            Pass::ReadsOn { .. } => (false, false),
         }
     }
 }
@@ -351,7 +368,7 @@ impl Pass {
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
 /// Those of a member who was removed stay as they are.
-async fn pass(project: &ModuleProject, gone: &Gone, how: Pass) -> Result<bool, Error> {
+async fn pass(project: &ModuleProject, gone: &Gone, mut how: Pass<'_>) -> Result<bool, Error> {
     let id = project.id();
     let here = project.read(move |sql| arcs_here(sql, id)).await?;
     let mut waits = false;
@@ -368,7 +385,8 @@ async fn pass(project: &ModuleProject, gone: &Gone, how: Pass) -> Result<bool, E
         let (listed, answered, reached) = starters::arcs_elsewhere(project, agent).await;
         let local: Vec<_> = arcs.iter().map(|(arc, _)| *arc).collect();
         let whole = answered && reached;
-        let (elects, heals) = how.may(whole);
+        let none = mains.is_empty() && !listed.iter().any(|arc| arc.main);
+        let (elects, heals) = how.may(person, whole, none);
         let (writes, reads) = decide(&local, &mains, &listed, elects, heals);
         waits |= reads;
         for (arc, main) in writes {
@@ -551,12 +569,45 @@ mod tests {
         let decided = decide(&[newer], &[newer], &[listed(older, true)], true, false);
         assert_eq!(decided, (vec![(newer, false)], false));
         // It heals only where a machine did not answer, at a start or not
-        // (#3186); reading on, it elects once all answered (#5412).
-        assert_eq!(Pass::Elects { partly: false }.may(true), (true, false));
-        assert_eq!(Pass::Elects { partly: false }.may(false), (false, true));
-        assert_eq!(Pass::Elects { partly: true }.may(false), (true, true));
-        assert_eq!(Pass::ReadsOn.may(false), (false, false));
-        assert_eq!(Pass::ReadsOn.may(true), (true, false));
+        // (#3186).
+        let person = PersonId::new();
+        let elects = |partly, whole| Pass::Elects { partly }.may(person, whole, true);
+        assert_eq!(elects(false, true), (true, false));
+        assert_eq!(elects(false, false), (false, true));
+        assert_eq!(elects(true, false), (true, true));
+    }
+
+    /// Reading on, it elects for a Person once every machine answered twice
+    /// running and none was main (#5412): not after one that did not
+    /// answer, nor after a main Arc was read, nor for another Person.
+    #[test]
+    fn reading_on_elects_once_no_main_arc_was_read_twice_running() {
+        let (ann, bo) = (PersonId::new(), PersonId::new());
+        let mut without = BTreeSet::new();
+        // Each round reads for some, and says for whom it elects.
+        let mut round = |reads: &[(PersonId, bool, bool)]| {
+            let before = std::mem::take(&mut without);
+            let without = &mut without;
+            let mut pass = Pass::ReadsOn { before, without };
+            let mut elects = Vec::new();
+            for &(person, whole, none) in reads {
+                let (did, heals) = pass.may(person, whole, none);
+                assert!(!heals);
+                elects.extend(did.then_some(person));
+            }
+            elects
+        };
+        let none: &[PersonId] = &[];
+        assert_eq!(round(&[(ann, true, true)]), none);
+        assert_eq!(round(&[(ann, false, true), (bo, true, true)]), none);
+        assert_eq!(round(&[(ann, true, true), (bo, true, true)]), [bo]);
+        assert_eq!(round(&[(ann, true, false)]), none);
+        assert_eq!(round(&[(ann, true, true)]), none);
+        // A round that read nothing, as while the Project is not trusted.
+        assert_eq!(round(&[]), none);
+        assert_eq!(round(&[(ann, true, true)]), none);
+        assert_eq!(round(&[(ann, true, true)]), [ann]);
+        assert_eq!(round(&[(ann, true, true)]), [ann]);
     }
 
     #[test]
