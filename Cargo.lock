@@ -717,6 +717,7 @@ name = "banda-browser"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "banda-bytes",
  "banda-kernel",
  "banda-look",
  "banda-system",

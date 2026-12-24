@@ -151,7 +151,10 @@ and stay Roma's to change.
      http, https and `localhost` addresses open.
    - Later, behind a setting: screenshots as image content (`said` gains
      an image kind), `browser_evaluate`, uploads, the console and network
-     lists.
+     lists. _Amended 2026-12-24 by Roma's word of that day (#4998): asked
+     whether an Agent may itself give a site a file of its Task, «A. Да,
+     как любой шаг.» So `upload` is a step as any other, behind no
+     setting._
 
 4. **A Thread's tab opens beside the Thread, and shows that the Thread
    drives it** (_decided_: "в панели возле него", the look to be drawn).

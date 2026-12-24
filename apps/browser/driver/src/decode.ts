@@ -66,21 +66,28 @@ const ACTIONS: readonly Act["action"][] = [
   "hover",
   "scroll",
   "drag",
+  "upload",
   "dialog_accept",
   "dialog_dismiss",
 ]
+
+/** The list of texts `name` of `from`, if it has one. */
+function textsOf(from: Fields, name: string): string[] | undefined {
+  const value = from[name]
+  if (value === undefined) return undefined
+  if (Array.isArray(value) && value.every((v) => typeof v === "string"))
+    return value
+  throw invalid(`"${name}" is not a list of texts.`)
+}
 
 /** An action of `browser_act`. What each action needs of the rest is the
  * engine's to check, and the hands refuse what is not on the page. */
 export function actOf(from: Fields): Act {
   const action = ACTIONS.find((name) => name === from.action)
   if (!action) throw invalid('"action" is not an action of browser_act.')
-  const { values, direction } = from
-  if (
-    values !== undefined &&
-    !(Array.isArray(values) && values.every((v) => typeof v === "string"))
-  )
-    throw invalid('"values" is not a list of texts.')
+  const { direction } = from
+  const values = textsOf(from, "values")
+  const files = textsOf(from, "files")
   if (direction !== undefined && direction !== "up" && direction !== "down")
     throw invalid('"direction" is not up or down.')
   // The text a field is filled with may be empty: it then empties it.
@@ -97,6 +104,7 @@ export function actOf(from: Fields): Act {
     key: text(from, "key", true),
     to: text(from, "to", true),
     direction,
+    files,
   }
 }
 

@@ -11,6 +11,7 @@
 use crate::given::Given;
 use banda_kernel::{Call, Reach, Refusal};
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use ts_rs::TS;
 
 /// What the Person did in a tab they watch, for `browser.input`.
@@ -180,6 +181,12 @@ pub struct TouchPoint {
     pub y: f64,
 }
 
+/// `path` as the driver is told it.
+pub(crate) fn said(path: PathBuf) -> Result<String, Refusal> {
+    (path.into_os_string().into_string())
+        .map_err(|_| Refusal::invalid("A file whose name is not UTF-8 goes to no page yet."))
+}
+
 impl Acts {
     /// The jobs of the files given the tab that its inputs name.
     pub(crate) fn given(&self) -> Vec<String> {
@@ -206,10 +213,7 @@ impl Acts {
                 _ => continue,
             };
             for file in files.iter_mut() {
-                let path = Reach::of(call, &*file)?.into_path();
-                *file = path.into_os_string().into_string().map_err(|_| {
-                    Refusal::invalid("A file whose name is not UTF-8 goes to no page yet.")
-                })?;
+                *file = said(Reach::of(call, &*file)?.into_path())?;
             }
             for job in given {
                 files.push(of.path(self.tab, &job)?);

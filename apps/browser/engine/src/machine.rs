@@ -20,7 +20,7 @@ use crate::acting::{Acts, Handed, Input};
 use crate::asks::{Asks, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
-use crate::given::TakeFiles;
+use crate::given::{TakeFiles, unheld};
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
 use crate::{Following, LISTING, MOVING, READING, SeenTab, following, readers};
@@ -410,6 +410,24 @@ impl Machine {
         named.tab
     }
 
+    /// Refuses `work` of `call` in the machine's tab `tab` where its
+    /// caller may not do it now: the tools are off, the tab is the
+    /// Person's for a while, or its site is not allowed.
+    pub(crate) async fn may(
+        &self,
+        driver: &Driver,
+        call: &Call,
+        tab: u32,
+        work: Work,
+    ) -> Result<(), Refusal> {
+        self.access(call.participant(), work == Work::Pictures)?;
+        self.waiting(call, tab)?;
+        if work != Work::Moves {
+            self.gated(driver, call, tab, None).await?;
+        }
+        Ok(())
+    }
+
     /// Asks `driver` `what` of the machine's tab `tab` for `call`, once
     /// what the window checks for a tab of its own is checked here.
     #[expect(clippy::too_many_arguments)]
@@ -424,14 +442,7 @@ impl Machine {
         work: Work,
     ) -> Result<T, Refusal> {
         let by = call.participant();
-        let picture = work == Work::Pictures;
-        self.access(by, picture)?;
-        // Heard from before the check, so that no wait is missed.
-        let mut waits = self.tabs.changes();
-        self.waiting(call, tab)?;
-        if work != Work::Moves {
-            self.gated(driver, call, tab, None).await?;
-        }
+        self.may(driver, call, tab, work).await?;
         // An Agent's address on a site it may not use yet loads nothing
         // until the Person allows it; back, forward and reload ask as a
         // read does, once the page is there.
@@ -449,7 +460,27 @@ impl Machine {
             };
             return decoded(serde_json::to_value(shown).map_err(|_| Refusal::internal())?);
         }
-        let mut params = params;
+        self.let_in(driver, call, tab, what, params, within, work)
+            .await
+    }
+
+    /// [`Machine::in_tab`], once `call` was let in there: from here the
+    /// driver may do it, whatever comes back.
+    #[expect(clippy::too_many_arguments)]
+    pub(crate) async fn let_in<T: DeserializeOwned>(
+        &self,
+        driver: &Driver,
+        call: &Call,
+        tab: u32,
+        what: &str,
+        mut params: Value,
+        within: Duration,
+        work: Work,
+    ) -> Result<T, Refusal> {
+        let by = call.participant();
+        // Looked at once at first, as one may have begun since the check.
+        let mut waits = self.tabs.changes();
+        waits.mark_changed();
         named(&mut params, by);
         let writes = matches!(work, Work::Acts | Work::Moves);
         if let Some(agent) = by.agent() {
@@ -496,7 +527,7 @@ impl Machine {
             None if writes => self.touched(tab),
             None => {}
         }
-        if picture {
+        if work == Work::Pictures {
             // No picture leaves once the Person took their yes back, or
             // of a site the page went to meanwhile.
             self.access(by, true)?;
@@ -552,6 +583,17 @@ impl Machine {
         if call.participant().agent().is_some() {
             return Err(Refusal::forbidden(agents));
         }
+        self.driver_of(call, tab, windows)
+    }
+
+    /// The driver of the machine's tab `tab`: a window's is refused with
+    /// what `windows` says of it, and one there is not as such.
+    pub(crate) fn driver_of(
+        &self,
+        call: &Call,
+        tab: u32,
+        windows: &str,
+    ) -> Result<Arc<Driver>, Refusal> {
         match self.place(call, tab)? {
             Place::Machine(driver) => Ok(driver),
             Place::Window if tab < FIRST_TAB => Err(in_window(tab, windows)),
@@ -611,12 +653,7 @@ impl Machine {
         // may read after it refused, keeps them offered, until the tab
         // closes.
         let back = |refused: &Refusal, sent: bool| {
-            let before = !sent
-                || (chooser
-                    && matches!(
-                        refused.code,
-                        Code::Invalid | Code::NotFound | Code::Conflict
-                    ));
+            let before = !sent || (chooser && unheld(refused));
             if !before {
                 return;
             }
@@ -691,13 +728,7 @@ impl Machine {
     /// it does not wait for the Person there; a window's tab is the
     /// Person's to close in the window.
     pub(crate) async fn close(&self, call: &Call, tab: u32) -> Result<(), Refusal> {
-        let driver = match self.place(call, tab)? {
-            Place::Machine(driver) => driver,
-            Place::Window if tab < FIRST_TAB => {
-                return Err(in_window(tab, "your Person closes it there"));
-            }
-            Place::Window => return Err(no_tab(tab)),
-        };
+        let driver = self.driver_of(call, tab, "your Person closes it there")?;
         self.access(call.participant(), false)?;
         self.waiting(call, tab)?;
         let params = json!({ "tab": tab });

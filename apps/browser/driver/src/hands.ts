@@ -23,6 +23,16 @@ const TYPED = 32
 export const timedOut = (error: unknown) =>
   error instanceof Error && error.name === "TimeoutError"
 
+/** Whether an action that ran out of time was done all the same, as its
+ * page was busy with it, or stopped at a dialog it opened: Playwright
+ * says so last in its log of the call. Done again, it would be done
+ * twice (#5424). */
+const wasDone = (error: unknown) =>
+  timedOut(error) &&
+  /performing (click|dblclick|hover) action(?![\s\S]*retrying)/.test(
+    (error as Error).message
+  )
+
 /** A field as the page says it: enough to tell a secret one. */
 type Field = { type: string | null; autocomplete: string | null }
 
@@ -223,13 +233,15 @@ export function raced<A>(work: Promise<A>, cut?: AbortSignal): Promise<A> {
  * before it acts on it, for a Thread's hands. Once `cut`, as the engine
  * gave the call up (its Agent was stopped, or it came late), it does
  * nothing more: what waits for an element to be ready ends, and no
- * click or key follows (#2023). */
+ * click or key follows (#2023). A click is told by `sending` first, once
+ * its element is found ready for it. */
 export async function act(
   page: Page,
   keys: Keyboard,
   act: Act,
   point?: Pointing,
-  cut?: AbortSignal
+  cut?: AbortSignal,
+  sending?: () => void
 ): Promise<void> {
   const ready = { timeout: READY }
   const ref = act.ref ?? ""
@@ -241,11 +253,16 @@ export async function act(
   type Options = { timeout: number; trial?: boolean }
   /** Does `action`. While its Agent may be cut, it waits for what is
    * not ready yet no more than `TRYING`: past it, a trial, which acts on
-   * nothing, waits for it watched for a cut, and then the action. */
+   * nothing, waits for it watched for a cut, and then the action. One
+   * that was done is done once. */
   const once = async (
-    action: (options: Options) => Promise<void>,
-    trial = () => action({ ...ready, trial: true })
+    asked: (options: Options) => Promise<void>,
+    trial = () => asked({ ...ready, trial: true })
   ) => {
+    const action = (options: Options) =>
+      asked(options).catch((error: unknown) => {
+        if (!wasDone(error)) throw error
+      })
     if (!cut) return action(ready)
     cut.throwIfAborted()
     try {
@@ -285,6 +302,10 @@ export async function act(
     switch (act.action) {
       case "click": {
         const target = await element()
+        if (sending) {
+          await before(target.click({ ...ready, trial: true }))
+          sending()
+        }
         return await once((options) => target.click(options))
       }
       case "double_click": {

@@ -11,12 +11,13 @@ export type Act = {
  */
 tab: number, action: Action, 
 /**
- * The element's ref, from the tab's last snapshot, as e12. Every
- * element action but press and scroll needs one; dialog answers use dialog instead.
+ * The element's ref, as e12. All but press, scroll and the dialog
+ * answers need one.
  */
 ref?: string, 
 /**
- * The ID of the page dialog to answer, from the last snapshot or action.
+ * The ID of the page dialog to answer, from the last snapshot or
+ * action.
  */
 dialog?: string, 
 /**
@@ -40,4 +41,8 @@ to?: string,
 /**
  * Which way scroll scrolls the page, with no ref; down if none.
  */
-direction?: Direction, };
+direction?: Direction, 
+/**
+ * What upload gives: paths in the folder you work in.
+ */
+files?: Array<string>, };

@@ -83,14 +83,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   asked.set(id, { method, params })
   note({ method, params })
   const ok = (ok) => say({ id, ok })
+  const refuses = (code, message) => say({ id, refused: { code, message } })
   const none = () =>
-    say({
-      id,
-      refused: {
-        code: "not_found",
-        message: `There is no tab ${params.tab}: browser_tabs lists them.`,
-      },
-    })
+    refuses(
+      "not_found",
+      `There is no tab ${params.tab}: browser_tabs lists them.`
+    )
   if (method === "open") {
     const tab = next++
     opens(tab, {
@@ -256,6 +254,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         setTimeout(() => closes(params.tab), 50)
         return ok(shown(params.tab))
       }
+      // A button that opens no file chooser, and one whose Agent is
+      // told so late that the page may hold its files.
+      if (params.ref === "none")
+        return ok(shown(params.tab, { no_chooser: true }))
+      if (params.ref === "late")
+        return refuses("may_have_run", "The page's file field is gone.")
       // A link that opens a tab of its own.
       if (params.ref === "popup") {
         const opened = next++

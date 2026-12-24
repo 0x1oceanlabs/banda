@@ -10,6 +10,7 @@ import { mkdirSync, openSync, closeSync, rmSync } from "node:fs"
 import { basename, extname, join, resolve } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import type {
+  Act,
   Dialog,
   Driving,
   Input,
@@ -155,6 +156,9 @@ export type Options = {
   /** How long a profile's Chromium runs on once its last tab closed, in
    * milliseconds: a minute, unless a test says. */
   idle?: number
+  /** How long after an act in a page it may open a file chooser, in
+   * milliseconds: as Chromium lets it, unless a test says. */
+  opens?: number
   /** The file the blocker's lists are kept in, a day: none keeps them
    * only while the driver runs. */
   lists?: string
@@ -179,6 +183,12 @@ const SCROLLING = 300
  * shorter than Chromium's user activation, so a copy that comes late is
  * no one's (#3544). */
 const ACTIVE = 1_000
+/** How long after an act in a page it may open a file chooser: Chromium's
+ * user activation, without which it opens none. */
+const OPENS = 5_000
+/** How long an Agent's upload waits for a Person to stop acting in the
+ * page. */
+const RESTING = 5_000
 
 /** Whether `a` and `b` are of one origin, and not an opaque one. */
 const sameOrigin = (a: string, b: string) => {
@@ -278,6 +288,11 @@ type Tab = {
    * until when what the page copies is theirs, and whether it copied
    * (#3544). */
   actor: { watch: number | null; until: number; copied: boolean } | undefined
+  /** When something was last done in its page, by whomever, and when
+   * what a Person's act began last went on: a file chooser may open for
+   * `opens` after (#4998). */
+  done: number
+  pressed: number
 }
 
 /** A name in `folder` no file has, as `name` or with a number after it,
@@ -305,6 +320,7 @@ const refusal = (error: unknown) =>
 
 export function browsers(options: Options, log = console.error): Calls {
   const idle = options.idle ?? IDLE
+  const opens = options.opens ?? OPENS
   const blocker = lists(options.lists, log)
   let next = options.firstTab ?? 1
   /** Each profile's Chromium, by its folder, from when it starts. */
@@ -393,7 +409,7 @@ export function browsers(options: Options, log = console.error): Calls {
       id: next++,
       page,
       profile,
-      dialogs: held(page, session),
+      dialogs: held(page, session, () => byPerson(tab)),
       session,
       downloading: new Set(),
       last: Promise.resolve(),
@@ -411,6 +427,8 @@ export function browsers(options: Options, log = console.error): Calls {
       pointer: undefined,
       shaping: undefined,
       actor: undefined,
+      done: 0,
+      pressed: 0,
     }
     pages.set(page, tab)
     tabs.set(tab.id, tab)
@@ -793,6 +811,22 @@ export function browsers(options: Options, log = console.error): Calls {
     return { tab: tab.id, title: await titleOf(tab), ...shot }
   }
 
+  /** Waits until what an act in `tab` before, a Person's or an Agent's,
+   * may still open in its page is open: a file chooser that opens after
+   * is not that act's (#4998). Refused where a Person acts on and on. */
+  const rested = async (tab: Tab, cut?: AbortSignal) => {
+    const late = Date.now() + RESTING
+    const left = () => tab.done + opens - Date.now()
+    while (left() > 0) {
+      if (Date.now() > late)
+        throw new Refusal({
+          message:
+            "Your Person acts in the page now: nothing was pressed and no file was given. Try again in a while.",
+        })
+      await sleep(left(), undefined, { signal: cut })
+    }
+  }
+
   /** Does `what` in `tab`; `pointed`, its Agent's cursor goes where
    * its hands do, for those who watch. */
   const acted = async (
@@ -803,11 +837,14 @@ export function browsers(options: Options, log = console.error): Calls {
   ) => {
     const { page, dialogs, profile } = tab
     if (what.action === "dialog_accept" || what.action === "dialog_dismiss") {
+      const theirs = byPerson(tab)
       await dialogs.answer(
         what.dialog ?? "",
         what.action === "dialog_accept",
         what.text
       )
+      // What a Person's act asked first goes on as theirs.
+      noted(tab, theirs)
       await sleep(SETTLING)
       if (page.isClosed()) throw noTab(tab.id)
       // The page runs again, unless its answer opened another dialog.
@@ -826,34 +863,77 @@ export function browsers(options: Options, log = console.error): Calls {
         dialog: dialogs.current(),
       } satisfies Shown
     }
-    const pending = dialogs.current()
-    if (pending) throw waitsFor(pending, "Take a snapshot and answer it first.")
+    const unasked = () => {
+      const pending = dialogs.current()
+      if (pending)
+        throw waitsFor(pending, "Take a snapshot and answer it first.")
+    }
+    unasked()
+    // Before what the act opens is counted: what others open meanwhile,
+    // or the page of an act before, is not its own.
+    if (what.action === "upload") {
+      await rested(tab, cut)
+      unasked()
+    }
     const before = new Set(profile.tabs.keys())
     let download: string | null = null
     const downloading = (path: string) => (download = path)
     tab.downloading.add(downloading)
+    // An upload ends with the act: one a dialog ended presses nothing more.
+    const over = new AbortController()
+    let gave = false
     let moved: boolean
     try {
       const point = pointed && tab.watch ? pointer(tab) : undefined
       moved = await during(page, dialogs, () => {
+        if (what.action === "upload")
+          return dialogs.give(what.files ?? [], {
+            press: (until, sent) => {
+              const click: Act = { ...what, action: "click" }
+              return act(page, keyboard(page), click, point, until, () => {
+                acting(tab, null)
+                sent()
+              })
+            },
+            giving: () => (gave = true),
+            cut: cut ? AbortSignal.any([cut, over.signal]) : over.signal,
+          })
         // What the page copies on an Agent's act is no Person's.
         acting(tab, null)
         return act(page, keyboard(page), what, point, cut)
       })
     } finally {
+      over.abort()
       tab.downloading.delete(downloading)
+      noted(tab)
     }
-    const opened: SeenTab[] = await Promise.all(
-      [...profile.tabs.values()]
-        .filter((other) => !before.has(other.id))
-        .map(async (other) => ({
-          ...(await seen(other)),
-          driven: false,
-          lent: false,
-          place: "machine" as const,
-        }))
-    )
-    return left(tab, { moved, opened, download })
+    try {
+      const opened: SeenTab[] = await Promise.all(
+        [...profile.tabs.values()]
+          .filter((other) => !before.has(other.id))
+          .map(async (other) => ({
+            ...(await seen(other)),
+            driven: false,
+            lent: false,
+            place: "machine" as const,
+          }))
+      )
+      return await left(tab, {
+        moved,
+        opened,
+        download,
+        ...(what.action === "upload" && !gave && { no_chooser: true }),
+      })
+    } catch (error) {
+      if (!gave) throw error
+      // Whatever became of the page, it may have used them.
+      throw new Refusal({
+        code: "may_have_run",
+        message: page.isClosed()
+          ? "The page was given the files and closed: they went with it."
+          : `The page was given the files, and then: ${messageOf(error)}`,
+      })
+    }
   }
 
   const waited = async (tab: Tab, wait: ReturnType<typeof waitOf>) => {
@@ -1037,7 +1117,21 @@ export function browsers(options: Options, log = console.error): Calls {
   /** `watch`, or an Agent's (`null`), acts in `tab` now (#3544). */
   const acting = (tab: Tab, watch: number | null) => {
     tab.actor = { watch, until: Date.now() + ACTIVE, copied: false }
+    noted(tab, watch !== null)
   }
+
+  /** Something was done in `tab` now, for an upload after it (`rested`):
+   * an act, or the answer to a dialog, which makes no one the actor.
+   * `theirs`, what it opens is of a Person's act. */
+  const noted = (tab: Tab, theirs = false) => {
+    tab.done = Date.now()
+    if (theirs) tab.pressed = tab.done
+  }
+
+  /** Whether a file chooser that opens in `tab` now is of a Person's
+   * act, also where an Agent did something since. */
+  const byPerson = (tab: Tab) =>
+    tab.actor?.watch != null || Date.now() < tab.pressed + opens
 
   /** Does `inputs`, the Person's acts from the watch `watch`, in `tab`,
    * in order. The page is laid out for that watch first, when it is for
@@ -1049,7 +1143,9 @@ export function browsers(options: Options, log = console.error): Calls {
     // page, which is not laid out anew for it.
     while (inputs[0] && answers(inputs[0])) {
       const [answer, ...rest] = inputs
+      const theirs = byPerson(tab)
       await answered(tab, answer)
+      noted(tab, theirs)
       inputs = rest
     }
     if (!inputs.length) return null
@@ -1074,6 +1170,8 @@ export function browsers(options: Options, log = console.error): Calls {
       const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
       if (activates(input)) acting(tab, watch)
       const done = await unlessDialog(tab, () => dispatch(session, input))
+      // A busy page hears it late.
+      if (activates(input)) noted(tab, true)
       if ("dialog" in done) break
       // A page that copied on the keys itself said what it copied.
       if (copied && !tab.actor?.copied)

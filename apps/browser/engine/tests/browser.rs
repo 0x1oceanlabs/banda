@@ -385,6 +385,14 @@ async fn an_action_without_what_it_needs_is_not_asked_for() {
             json!({ "action": "drag", "ref": "e1" }),
             "browser_act's \"drag\" needs a ref to drop on, as to.",
         ),
+        (
+            json!({ "action": "upload", "ref": "e1", "files": [] }),
+            "browser_act's \"upload\" needs files, by their paths.",
+        ),
+        (
+            json!({ "action": "upload", "files": ["plan.png"] }),
+            "browser_act's \"upload\" needs a ref.",
+        ),
         (json!({ "action": "jump", "ref": "e1" }), "unknown variant"),
     ] {
         let mut params = params;
@@ -394,6 +402,14 @@ async fn an_action_without_what_it_needs_is_not_asked_for() {
         assert_eq!(refused.code, Code::Invalid);
         assert!(refused.message.contains(said), "{}", refused.message);
     }
+    // The window's tabs are the Person's: they give the file (#4998).
+    let upload = json!({ "tab": 9, "action": "upload", "ref": "e1", "files": ["plan.png"] });
+    let refused = ask(&kernel, project, "browser.act", upload).await.unwrap();
+    assert_eq!(
+        refused.unwrap_err().message,
+        "Tab 9 is in the window: your Person gives its page files. Hand it to them with \
+         browser_handoff, and name the file in why."
+    );
     let wait = json!({ "tab": 9, "text": "Done", "url": "done" });
     let refused = ask(&kernel, project, "browser.wait_for", wait)
         .await
