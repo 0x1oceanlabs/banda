@@ -29556,6 +29556,100 @@ async fn the_owners_arc_of_a_moved_project_is_turned_back_before_it_learns_their
     assert_eq!(learned, 0, "before the Project learned the ID");
 }
 
+/// #5412: a Person whose main Arc is gone has another elected with no
+/// restart, once every machine answers: the oldest left, by its own Project
+/// alone. While one is away, which may hold the main one, none is.
+#[tokio::test]
+async fn a_main_arc_that_is_gone_is_elected_again_once_every_machine_answers() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac, to_arc) =
+        two_machines_with(arc.path(), mac.path(), reads_on).await;
+    let within = Duration::from_secs(30);
+    let (main, _) = on_mac.finish(None, "the main one").await;
+    let (older, _) = on_arc.finish(None, "the older left").await;
+    let (beside, _) = on_arc.beside("Beside").await;
+    let (newer, _) = beside.finish(None, "the newer left").await;
+    make_arc(&on_mac, &main, None).await;
+    on_mac.until_within(within, &main, |v| v.thread.main).await;
+    make_arc(&on_arc, &older, None).await;
+    make_arc(&beside, &newer, None).await;
+    // Their making's elections, and one more read of each, are over.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    assert!(!main_arc(&on_arc, &older).await && !main_arc(&beside, &newer).await);
+
+    // Gone by its row, which queues no election, as the Mac is away.
+    to_mac.away.store(true, SeqCst);
+    to_arc.away.store(true, SeqCst);
+    let gone = "UPDATE agents_threads SET kind = 'task', main = 0 WHERE id = ?1";
+    let gone = store_of(mac.path()).execute(gone, [main.as_str().unwrap()]);
+    assert_eq!(gone.unwrap(), 1);
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    assert!(!main_arc(&on_arc, &older).await && !main_arc(&beside, &newer).await);
+
+    to_mac.away.store(false, SeqCst);
+    to_arc.away.store(false, SeqCst);
+    on_arc.until_within(within, &older, |v| v.thread.main).await;
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(main_arc(&on_arc, &older).await);
+    assert!(!main_arc(&beside, &newer).await, "one alone");
+}
+
+/// #5412: Ann, removed from the machine her main Arc is on, has another
+/// elected on the one she stays on, with no restart; the owner's main Arc
+/// stays as it was.
+#[test]
+fn a_member_removed_from_the_machine_of_their_main_arc_has_one_elected_where_they_stay() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let kept = first.block_on(async {
+        let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+        (on_arc.owner, on_arc.project, on_mac.project)
+    });
+    both_let_go(first, arc.path(), mac.path());
+    let (owner, ann) = (kept.0, PersonId::new());
+    for machine in [arc.path(), mac.path()] {
+        roles::write_role(&machine.join(".machine"), owner, ann, json!("member"));
+    }
+
+    let within = Duration::from_secs(30);
+    let second = runtime();
+    second.block_on(async {
+        let (on_arc, on_mac) = again_with(arc.path(), mac.path(), &kept, false, reads_on).await;
+        let mut arcs = Vec::new();
+        for who in [owner, ann].map(Participant::Person) {
+            // The older, which is elected, is the Mac's.
+            let mut theirs = Vec::new();
+            for world in [&on_mac, &on_arc] {
+                let sent = world.write(who, None, "hello").await.unwrap();
+                world.ended(&sent).await;
+                let task = sent["task"].clone();
+                arc_by(world, who, world.project, &task, true)
+                    .await
+                    .unwrap();
+                let main = &theirs.first().unwrap_or(&task).clone();
+                on_mac.until_within(within, main, |v| v.thread.main).await;
+                theirs.push(task);
+            }
+            arcs.push(theirs);
+        }
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let [owners, anns] = &arcs[..] else {
+            panic!("two Persons")
+        };
+        assert!(!main_arc(&on_arc, &anns[1]).await, "hers is the Mac's");
+
+        let remove = json!({ "person": ann });
+        let removed = on_mac.call_in(None, on_mac.person(), "members.remove", remove);
+        removed.await.unwrap();
+        on_arc
+            .until_within(within, &anns[1], |v| v.thread.main)
+            .await;
+        assert!(main_arc(&on_mac, &owners[0]).await);
+        assert!(!main_arc(&on_arc, &owners[1]).await);
+    });
+}
+
 /// What `scope: person` catch-ups told `view`'s Arc.
 fn caught_up(view: &ThreadView) -> Vec<String> {
     let said = agent_reads(view).into_iter();
@@ -29691,6 +29785,21 @@ async fn again(
     kept: &(PersonId, ProjectId, ProjectId),
     away: bool,
 ) -> (World, World) {
+    let agents = |name: &str| {
+        let root = if name == "arc" { arc } else { mac };
+        named(name).config_in(tells_all(root))
+    };
+    again_with(arc, mac, kept, away, agents).await
+}
+
+/// The same, each machine's module as `agents` makes it from its name.
+async fn again_with(
+    arc: &Path,
+    mac: &Path,
+    kept: &(PersonId, ProjectId, ProjectId),
+    away: bool,
+    agents: impl Fn(&str) -> Agents,
+) -> (World, World) {
     let (owner, on_arc, home) = *kept;
     let open = |kernel, project| World {
         kernel,
@@ -29698,12 +29807,8 @@ async fn again(
         project,
         harness: "fake".into(),
     };
-    let (on_arc_agents, home_agents) = (
-        named("arc").config_in(tells_all(arc)),
-        named("m1pro").config_in(tells_all(mac)),
-    );
-    let on_arc = open(World::open_with(arc, owner, on_arc_agents).await, on_arc);
-    let home = open(World::open_with(mac, owner, home_agents).await, home);
+    let on_arc = open(World::open_with(arc, owner, agents("arc")).await, on_arc);
+    let home = open(World::open_with(mac, owner, agents("m1pro")).await, home);
     let (to_mac, to_arc) = (Switches::default(), Switches::default());
     to_mac.away.store(away, SeqCst);
     to_arc.away.store(away, SeqCst);
