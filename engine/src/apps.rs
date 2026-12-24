@@ -2242,7 +2242,6 @@ mod tests {
     const LONG_FILES: &[(&str, usize)] = &[
         ("apps/agents/engine/src/lib.rs", 2950),
         ("apps/agents/engine/src/model.rs", 2200),
-        ("apps/agents/engine/src/store.rs", 1300),
         ("apps/agents/engine/src/to_machine.rs", 1100),
         ("apps/agents/engine/src/transcript.rs", 1100),
         ("apps/browser/engine/src/lib.rs", 1250),
@@ -2267,10 +2266,7 @@ mod tests {
 
     /// The step of the deep refactor plan that cuts a listed file, where it
     /// names one: a failure says it.
-    const LONG_CUT_BY: &[(&str, &str)] = &[
-        ("apps/agents/engine/src/lib.rs", "P5-3"),
-        ("apps/agents/engine/src/store.rs", "P5-2"),
-    ];
+    const LONG_CUT_BY: &[(&str, &str)] = &[("apps/agents/engine/src/lib.rs", "P5-3")];
 
     /// What is wrong with `name`'s `lines` against its `ceiling`: over it,
     /// with the `road` out; or more than `slack` above `long_ceiling` of

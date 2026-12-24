@@ -271,7 +271,7 @@ pub(crate) fn noted(
     let Some(of) = store::title(tx.sql(), to)? else {
         return Err(Refusal::not_found("There is no such Task.").into());
     };
-    to_thread::may_note(from, to, &of, notices::unread(tx.sql(), to)?)?;
+    to_thread::may_note(from, to, &of, store::untaken_notices(tx.sql(), to)?)?;
     let title = start(&one_line(title), FROM);
     let project =
         project.map(|name| format!(" of Project \"{}\"", start(&one_line(name), PROJECT)));

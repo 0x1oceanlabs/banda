@@ -2232,8 +2232,9 @@ The bytes behind those URLs are in
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
   and no file outside `moving` names them; the store's own are split by
   owner, a Task's own row, its Copies, what its session was told and
-  the Tasks that left in `store/threads.rs`, the waits' in
-  `store/waits.rs`, the Questions' in
+  the Tasks that left in `store/threads.rs`, the turns' in
+  `store/turns.rs`, the latest that began apart, in `store/latest.rs`, the
+  waits' in `store/waits.rs`, the Questions' in
   `store/questions.rs`, between Projects' (askers, answers, what comes
   in, watchers) in `store/elsewhere.rs`, a
   Person's own marks, read by Task or Person, in `store/views.rs` (the

@@ -1,7 +1,8 @@
 //! A Thread's latest turn that began, and when the Thread came to rest
 //! after it, as `agents_turns` and its lanes' tables keep it.
 
-use super::{unended, word, word_of};
+use super::turns::unended;
+use super::{word, word_of};
 use crate::model::{LatestTurn, ThreadId, TurnId, TurnState};
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, Row, params};
