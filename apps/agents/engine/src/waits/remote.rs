@@ -196,7 +196,8 @@ fn not_set(tx: &mut Tx<'_>, watch: RemoteWatch, refused: &Refusal) -> Result<(),
 
 /// How much earlier than a late request of another machine seems asked its
 /// Agent may have asked: its age is counted back from when it came, and the
-/// road took some time. Between two Projects of one machine it takes none.
+/// road took some time. Between two Projects of one machine the moment itself
+/// is said.
 const ON_ITS_WAY: i64 = 5000;
 
 /// `watcher`'s watch on `thread` was set late, `asked` at that time or, from
