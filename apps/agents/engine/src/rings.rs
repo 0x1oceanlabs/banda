@@ -36,7 +36,8 @@ pub enum Rings {
 /// (`Rings` or `Unread`),
 /// the one who wrote first first. A Person who wrote is theirs; another
 /// Task's Agent's write is the Person's its Task acts for
-/// (`starters::acts_for`), and its own Agent's replies are none. Whose
+/// (`starters::acts_for`), the one that began it as whose it is where that
+/// Agent's Task is not here, and its own Agent's replies are none. Whose
 /// write is not known here, another Project's Agent's or a machine's, is
 /// no one's; and a Task no one known wrote in is the `owner`'s, as its
 /// marks are (`starters::whose`).
@@ -162,7 +163,15 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
             Ok(Participant::Agent(agent)) if Some(agent) == own => None,
             Ok(Participant::Agent(agent)) => {
                 let at = told.query_row(params![thread, author], |row| row.get(0))?;
-                match (at, store::thread_of(sql, agent)?) {
+                // The Agent that began it is not here once it moved: the
+                // Task says itself whose it is (#5368).
+                let began = "SELECT 1 FROM agents_threads WHERE id = ?1 AND author = ?2";
+                let its = match store::thread_of(sql, agent)? {
+                    Some(its) => Some(its),
+                    None => (sql.prepare_cached(began)?.exists(params![thread, author])?)
+                        .then_some(thread),
+                };
+                match (at, its) {
                     (Some(at), Some(its)) => {
                         starters::acts_for(sql, its)?.map(|person| (at, person))
                     }
@@ -327,6 +336,24 @@ mod tests {
             rung(&sql, elsewhere, Rings::LastWriter, owner).unwrap(),
             [(ann, Ring::Rings)]
         );
+    }
+
+    /// A Task that says itself whose it is, as one that moved away from the
+    /// Agent that began it does, calls them for what that Agent wrote
+    /// (#5368); what another Agent not known here writes is no one's.
+    #[test]
+    fn a_task_calls_whose_it_is_where_the_agent_that_began_it_is_not_here() {
+        let sql = migrated();
+        let (owner, ann, hers) = (PersonId::new(), PersonId::new(), AgentId::new());
+        let moved = task(&sql, Participant::Agent(hers), AgentId::new());
+        let keeps = "UPDATE agents_threads SET person = ?2 WHERE id = ?1";
+        sql.execute(keeps, params![moved, ann]).unwrap();
+        wrote(&sql, moved, Participant::Agent(hers), 1);
+        let read = || rung(&sql, moved, Rings::LastWriter, owner).unwrap();
+        assert_eq!(read(), [(ann, Ring::Rings)]);
+        wrote(&sql, moved, Participant::Person(owner), 2);
+        wrote(&sql, moved, Participant::Agent(AgentId::new()), 3);
+        assert_eq!(read(), [(ann, Ring::Unread), (owner, Ring::Rings)]);
     }
 
     /// Who answered a Question, or changed a waiting message, wrote then.

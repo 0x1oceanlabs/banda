@@ -340,18 +340,21 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 
 - **It says who started a Task** (ADR 0179, decision 21): `Starters`,
   the kernel's port, which the engine wires as it wires git's `Copier`.
-  A Task's row keeps its author from its first step; one an Agent started
-  is the Person's of the Task whose Agent did, by `parent` or by that
-  Agent's own Task, up the chain (`starters.rs`). Each other who wrote a
-  message into it, changed one of its waiting messages (the message keeps
-  them, `edited_by`, #3407) or answered one of its Questions (an App's Question,
-  which its Agent never hears, aside), in it or up that chain, counts
-  too: an Agent as its own Task's, and one whose Task this Project does
-  not keep, of another Project or deleted, or a machine's message, as no
-  one known (#3374). Who answered a Question, or changed a message, is
-  kept from the build that keeps it on; one before counts for no one. The kernel asks before each of the Agent's calls,
-  and its Agent stands as the lowest role among them. Each time that
-  fell, the Task says so, in a line its Agent reads too.
+  A Task's row keeps its author from its first step; one an Agent
+  started is the Person's of the Task whose Agent did, by `parent` or by
+  that Agent's own Task, up the chain (`starters.rs`), and says so
+  itself from its first step (`starters::keep`), so it stays theirs once
+  the other Task is gone or this one moved (#5368). Each other who wrote
+  a message into it, changed one of its waiting messages (the message
+  keeps them, `edited_by`, #3407) or answered one of its Questions (an
+  App's Question, which its Agent never hears, aside), in it or up that
+  chain, counts too: an Agent as its own Task's, and one whose Task this
+  Project does not keep, of another Project or deleted, or a machine's
+  message, as no one known (#3374). Who answered a Question, or changed
+  a message, is kept from the build that keeps it on; one before counts
+  for no one. The kernel asks before each of the Agent's calls, and its
+  Agent stands as the lowest role among them. Each time that fell, the
+  Task says so, in a line its Agent reads too.
 
 - **A removed member has no turn start for them** (`starters::stays`, as
   the outbox starts one). A Task that acts for them has its queue held, as

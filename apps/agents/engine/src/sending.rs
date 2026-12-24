@@ -20,7 +20,7 @@ use crate::model::{
     ThreadId, ThreadSummary, WrittenFrom,
 };
 use crate::rings::Rings;
-use crate::{Sent, arcs, effects, emit, full_access, queue, rules, store, talk, wakes};
+use crate::{Sent, arcs, effects, emit, full_access, queue, rules, starters, store, talk, wakes};
 use banda_kernel::{
     AgentId, Error, Fence, ModuleProject, Participant, ProjectId, Refusal, Tx, WORDS_MOST,
 };
@@ -857,6 +857,9 @@ pub(crate) fn start_thread(
     store::set_full_access(tx.sql(), summary.id, chosen)?;
     if let Some(parent) = parent {
         store::set_parent(tx.sql(), summary.id, parent)?;
+    }
+    if let Participant::Agent(_) = author {
+        starters::keep(tx.sql(), summary.id)?;
     }
     if let Some(copy) = copy {
         store::set_copy(tx.sql(), summary.id, copy)?;

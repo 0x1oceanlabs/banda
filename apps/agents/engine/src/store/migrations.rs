@@ -691,4 +691,26 @@ UPDATE agents_views SET seen = COALESCE((
     WHERE seen IN (SELECT t.id FROM agents_turns t
         WHERE t.state = 'stopped' AND t.started_at IS NULL);
 "#,
+    r#"
+-- Whose a Task an Agent began is, by the ID the rows have for them, kept as
+-- it begins (#5368; `starters.rs`): the Task whose Agent did may go, or this
+-- one move. Empty where its author says it, and where no one is known. Those
+-- there take it as `starters::up` read it until now.
+ALTER TABLE agents_threads ADD COLUMN person TEXT;
+WITH RECURSIVE began (task, parent, kind, id) AS (
+    SELECT id, parent, json_extract(author, '$.kind'), json_extract(author, '$.id')
+        FROM (SELECT id, parent, CASE WHEN json_valid(author) THEN author END AS author
+              FROM agents_threads)
+), up (task, parent, kind, id, steps) AS (
+    SELECT task, parent, kind, id, 0 FROM began WHERE kind = 'agent'
+    UNION ALL
+    SELECT up.task, began.parent, began.kind, began.id, up.steps + 1
+        FROM up JOIN began ON began.task = COALESCE(up.parent, (
+            SELECT t.id FROM agents_threads t WHERE t.agent = up.id
+            ORDER BY t.updated_at DESC LIMIT 1))
+        WHERE up.kind = 'agent' AND up.steps < 1000
+)
+UPDATE agents_threads SET person = up.id FROM up
+    WHERE up.task = agents_threads.id AND up.kind = 'person';
+"#,
 ];

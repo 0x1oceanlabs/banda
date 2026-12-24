@@ -479,11 +479,18 @@ impl ThreadRows {
         let whole = serde_json::to_value(person).map_err(Error::from)?;
         for table in &mut self.0 {
             let (author, body) = (table.at("author"), table.at("body"));
+            // Whose a row is, as a Thread an Agent began (`starters::keep`).
+            let whose = table.at("person");
             for row in &mut table.rows {
                 if let Some(Value::Text(author)) = author.and_then(|at| row.get_mut(at))
                     && matches!(serde_json::from_str(author), Ok(Participant::Person(_)))
                 {
                     author.clone_from(&here);
+                }
+                if let (Some(Value::Text(kept)), Participant::Person(person)) =
+                    (whose.and_then(|at| row.get_mut(at)), person)
+                {
+                    *kept = person.to_string();
                 }
                 if let Some(Value::Text(body)) = body.and_then(|at| row.get_mut(at))
                     && let Some(named) = named_as(body, &whole)
@@ -1008,10 +1015,17 @@ mod tests {
         use rusqlite::types::Value;
         let (there, other) = (banda_kernel::PersonId::new(), banda_kernel::PersonId::new());
         let agent = Participant::Agent(AgentId::new());
-        let here = Participant::Person(banda_kernel::PersonId::new());
+        let whose = banda_kernel::PersonId::new();
+        let here = Participant::Person(whose);
         let text = |value: serde_json::Value| Value::Text(value.to_string());
         let person = |id| serde_json::json!({ "kind": "person", "id": id });
-        let rows = ThreadRows(vec![TableRows {
+        let own = |whose: Value| TableRows {
+            table: "agents_threads",
+            columns: vec!["author".to_owned(), "person".to_owned()],
+            rows: vec![vec![text(serde_json::json!(agent)), whose]],
+        };
+        let rows = |whose, items| ThreadRows(vec![items, own(whose)]);
+        let items = TableRows {
             table: "agents_items",
             columns: vec!["author".to_owned(), "body".to_owned()],
             rows: vec![
@@ -1041,8 +1055,13 @@ mod tests {
                     text(serde_json::json!({ "kind": "tool" })),
                 ],
             ],
-        }]);
-        let moved = rows.persons_as(here).unwrap();
+        };
+        // Whose one its Agent began is: this one's, and no one's as it was.
+        let unknown = rows(Value::Null, items.clone()).persons_as(here).unwrap();
+        assert_eq!(unknown.0[1], own(Value::Null));
+        let moved = rows(Value::Text(there.to_string()), items);
+        let moved = moved.persons_as(here).unwrap();
+        assert_eq!(moved.0[1], own(Value::Text(whose.to_string())));
         let read = |row: usize, column: usize| match &moved.0[0].rows[row][column] {
             Value::Text(text) => serde_json::from_str::<serde_json::Value>(text).unwrap(),
             other => panic!("{other:?}"),

@@ -149,8 +149,9 @@ fn kept(sql: &Connection) -> Result<BTreeSet<(PersonId, PersonId)>, Error> {
 }
 
 /// Every Person this Project's rows name: who started a Task or wrote in
-/// one, as [`super::AUTHORS`] reads it of one Task, and whose marks it
-/// keeps. The Agents, most of the authors of a long log, are left in it.
+/// one, as [`super::AUTHORS`] reads it of one Task, whose a Task an Agent
+/// began is, and whose marks it keeps. The Agents, most of the authors of a
+/// long log, are left in it.
 fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
     let mut read = sql.prepare(
         r#"SELECT author FROM agents_threads WHERE author LIKE '{"kind":"person"%'
@@ -170,9 +171,12 @@ fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
             named.insert(person);
         }
     }
-    let mut marked = sql.prepare("SELECT DISTINCT person FROM agents_views")?;
-    let marked = marked.query_map([], |row| row.get(0))?;
-    named.extend(marked.collect::<rusqlite::Result<Vec<PersonId>>>()?);
+    let mut whose = sql.prepare(
+        "SELECT person FROM agents_views
+         UNION SELECT person FROM agents_threads WHERE person IS NOT NULL",
+    )?;
+    let whose = whose.query_map([], |row| row.get(0))?;
+    named.extend(whose.collect::<rusqlite::Result<Vec<PersonId>>>()?);
     Ok(named)
 }
 

@@ -30786,6 +30786,59 @@ fn a_task_that_moves_on_here_from_a_moved_project_stays_its_owners() {
     });
 }
 
+/// #5368: a Task a member's Agent began is theirs still in another Project
+/// it moved to, with the Task whose Agent began it deleted: once they are
+/// removed, it starts no turn. One the owner's Agent began goes on.
+#[test]
+fn a_task_a_members_agent_began_is_theirs_wherever_it_moves() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        world.finish(None, "mine").await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    let ann = PersonId::new();
+    roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+
+    runtime().block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let (beside, _) = world.beside("Beside").await;
+        let mut moved = Vec::new();
+        for who in [ann, owner].map(Participant::Person) {
+            let sent = world.write(who, None, "hello").await.unwrap();
+            let agent = agent_of(&world.ended(&sent).await);
+            let begun = world.write(agent, None, "look around").await.unwrap();
+            world.ended(&begun).await;
+            let (began, task) = (&sent["task"], begun["task"].clone());
+            // Its answer came back to the one that asked.
+            world.until(began, settled(2)).await;
+            (world.move_to(world.person(), &task, beside.project).await).unwrap();
+            world.archive(world.person(), began, true).await.unwrap();
+            world.delete(world.person(), began).await.unwrap();
+            moved.push(task);
+        }
+        let remove = json!({ "person": ann });
+        let removed = world.call_in(None, world.person(), "members.remove", remove);
+        removed.await.unwrap();
+
+        let says = |view: &ThreadView| notices(view).iter().any(|said| said == TASK_WAITS);
+        beside.send(Some(&moved[0]), "go on").await;
+        beside.until(&moved[0], |v| v.held && says(v)).await;
+        let (_, view) = beside.finish(Some(&moved[1]), "go on").await;
+        assert!(!view.held && !says(&view));
+        assert!(
+            last_reply(&view).ends_with("go on"),
+            "{}",
+            last_reply(&view)
+        );
+    });
+}
+
 /// What a Task of a removed member says, and one that keeps a message of
 /// theirs.
 const TASK_WAITS: &str = "The person this Task belongs to is no longer a member of this machine, \

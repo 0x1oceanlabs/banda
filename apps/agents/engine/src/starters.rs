@@ -298,20 +298,24 @@ enum Up {
     None,
 }
 
-/// The step up from `thread`: the Person who started it; for one an Agent
-/// started, its parent, else that Agent's latest Task
-/// ([`store::thread_of`]); none for a Task this Project does not know or
-/// a machine's word.
+/// The step up from `thread`: the Person who started it, or whose it was
+/// as an Agent did ([`keep`]); for one kept without, its parent, else that
+/// Agent's latest Task ([`store::thread_of`]); none for a Task this Project
+/// does not know or a machine's word.
 fn up(sql: &Connection, thread: ThreadId) -> Result<Up, Error> {
     let started = sql
-        .prepare_cached("SELECT author, parent FROM agents_threads WHERE id = ?1")?
+        .prepare_cached("SELECT author, parent, person FROM agents_threads WHERE id = ?1")?
         .query_row(params![thread], |row| {
-            Ok((row.get::<_, String>(0)?, row.get::<_, Option<ThreadId>>(1)?))
+            let author = row.get::<_, String>(0)?;
+            Ok((author, row.get::<_, Option<ThreadId>>(1)?, row.get(2)?))
         })
         .optional()?;
-    let Some((author, parent)) = started else {
+    let Some((author, parent, kept)) = started else {
         return Ok(Up::None);
     };
+    if let Some(person) = kept {
+        return Ok(Up::Person(person));
+    }
     Ok(
         match (serde_json::from_str::<Participant>(&author), parent) {
             (Ok(Participant::Person(person)), _) => Up::Person(person),
@@ -322,6 +326,17 @@ fn up(sql: &Connection, thread: ThreadId) -> Result<Up, Error> {
             _ => Up::None,
         },
     )
+}
+
+/// Keeps whose `thread` is, which an Agent began, as it begins: the Task
+/// whose Agent did may be deleted or moved after, and so may `thread`
+/// (#5368). Never written again; where no one is known, nothing is.
+pub fn keep(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    if let Some(person) = started(sql, &[thread])?.remove(&thread).flatten() {
+        let keeps = "UPDATE agents_threads SET person = ?2 WHERE id = ?1";
+        sql.execute(keeps, params![thread, person])?;
+    }
+    Ok(())
 }
 
 /// Whose marks of a Task a call reads and writes (#3425).
@@ -698,6 +713,51 @@ pub(crate) mod tests {
         let settings = crate::model::Settings::default();
         store::insert_thread(sql, &summary, agent, author, &settings).unwrap();
         summary.id
+    }
+
+    /// Whose a Task an Agent began is stays known once the one whose Agent
+    /// did is gone, one it began in turn too (#5368); those there already
+    /// take it as the store opens.
+    #[test]
+    fn whose_a_task_an_agent_began_is_stays_known_once_the_task_that_began_it_goes() {
+        let sql = Connection::open_in_memory().unwrap();
+        let keeps = |step: &&str| step.contains("ADD COLUMN person TEXT;\nWITH RECURSIVE began");
+        let at = store::MIGRATIONS.iter().position(keeps).unwrap();
+        for migration in &store::MIGRATIONS[..at] {
+            sql.execute_batch(migration).unwrap();
+        }
+        let person = PersonId::new();
+        let agents = [(); 5].map(|()| AgentId::new());
+        let by = |agent: usize| Participant::Agent(agents[agent]);
+        let first = task(&sql, Participant::Person(person), agents[0]);
+        let child = task(&sql, by(0), agents[1]);
+        store::set_parent(&sql, child, first).unwrap();
+        let sent = task(&sql, by(1), agents[2]);
+        // Two that began each other, and one of an Agent not known here.
+        let [a, b] = [task(&sql, by(4), agents[3]), task(&sql, by(3), agents[4])];
+        let unknown = task(&sql, Participant::Agent(AgentId::new()), AgentId::new());
+        // Nor of one whose author no build can read.
+        let unread = task(&sql, by(0), AgentId::new());
+        let torn = "UPDATE agents_threads SET author = 'torn' WHERE id = ?1";
+        sql.execute(torn, params![unread]).unwrap();
+        for migration in &store::MIGRATIONS[at..] {
+            sql.execute_batch(migration).unwrap();
+        }
+        let begun = task(&sql, by(2), AgentId::new());
+        for task in [begun, unknown] {
+            keep(&sql, task).unwrap();
+        }
+        let gone = "DELETE FROM agents_threads WHERE id IN (?1, ?2)";
+        sql.execute(gone, params![first, child]).unwrap();
+        for task in [sent, begun] {
+            assert_eq!(acts_for(&sql, task).unwrap(), Some(person));
+        }
+        for task in [a, b, unknown, unread] {
+            assert_eq!(acts_for(&sql, task).unwrap(), None);
+        }
+        let kept = "SELECT count(*) FROM agents_threads WHERE person IS NOT NULL";
+        let kept: i64 = sql.query_row(kept, [], |row| row.get(0)).unwrap();
+        assert_eq!(kept, 2, "and none for one its author names");
     }
 
     #[test]
