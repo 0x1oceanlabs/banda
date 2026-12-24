@@ -14082,8 +14082,8 @@ fn a_remote_wait_cut_short_hears_of_a_turn_that_ended_before_it_was_finished() {
 }
 
 /// However long the late request is on its way, a turn that ended in the
-/// very millisecond the wait was asked ended since (#5389). Here that
-/// Project counts to a number before it takes the request.
+/// very millisecond the wait was asked ended since (#5389). Several come at
+/// once here, so that each next one waits until the last one is written.
 #[test]
 fn a_remote_wait_cut_short_hears_of_a_turn_that_ended_as_it_was_asked() {
     let root = tempfile::tempdir().unwrap();
@@ -14093,36 +14093,40 @@ fn a_remote_wait_cut_short_hears_of_a_turn_that_ended_as_it_was_asked() {
         async |work| {
             let (home, _) = work.beside("Home").await;
             let (a, _) = work.finish(None, "watcher").await;
-            let (b, _) = home.finish(None, "watched").await;
-            let waits = (work, a.clone());
-            wait_cut_short(root.path(), waits, (&home, &b), CutShort::Before).await;
-            let missed = home.send(Some(&b), "missed").await;
-            home.ended(&missed).await;
-            (a, missed["turn"].clone(), home.project)
+            let mut missed = Vec::new();
+            for _ in 0..8 {
+                let (b, _) = home.finish(None, "watched").await;
+                let waits = (work, a.clone());
+                wait_cut_short(root.path(), waits, (&home, &b), CutShort::Before).await;
+                let sent = home.send(Some(&b), "missed").await;
+                home.ended(&sent).await;
+                missed.push(sent);
+            }
+            (a, missed, home.project)
         },
         |_, work, (_, missed, home)| {
-            let asked = "SELECT until - lasts FROM agents_waits";
-            let asked: i64 = (store_in(root.path(), work).0)
-                .query_row(asked, [], |row| row.get(0))
-                .unwrap();
-            let ended = "UPDATE agents_turns SET ended_at = ?1 WHERE id = ?2";
-            let ended = (store_in(root.path(), *home).0)
-                .execute(ended, rusqlite::params![asked, missed.as_str()])
-                .unwrap();
-            assert_eq!(ended, 1);
-            let slow = "CREATE TRIGGER slow BEFORE INSERT ON kernel_receipts
-                        WHEN NEW.method = 'agents.watched' BEGIN
-                          SELECT COUNT(*) FROM (
-                            WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n LIMIT 300000)
-                            SELECT i FROM n);
-                        END";
-            store_in(root.path(), *home).0.execute_batch(slow).unwrap();
+            let (work, home) = (
+                store_in(root.path(), work).0,
+                store_in(root.path(), *home).0,
+            );
+            for sent in missed {
+                let asked = "SELECT until - lasts FROM agents_waits WHERE subject = ?1";
+                let asked: i64 = work
+                    .query_row(asked, [sent["task"].as_str()], |row| row.get(0))
+                    .unwrap();
+                let ended = "UPDATE agents_turns SET ended_at = ?1 WHERE id = ?2";
+                let turn = sent["turn"].as_str();
+                assert_eq!(
+                    home.execute(ended, rusqlite::params![asked, turn]).unwrap(),
+                    1
+                );
+            }
         },
-        async |work, (a, _, _)| {
-            let news = agent_reads(&work.until(&a, settled(2)).await);
-            assert_eq!(news.len(), 1, "{news:?}");
-            assert!(news[0].contains("missed"), "{news:?}");
-            assert!(work.listed(&a).await.waits.is_empty());
+        async |work, (a, missed, _)| {
+            let heard = |view: &ThreadView| agent_reads(view).concat().matches("missed").count();
+            let told = work.until(&a, |view| heard(view) >= missed.len()).await;
+            assert_eq!(heard(&told), missed.len());
+            work.until_waits(&a, 0).await;
         },
     );
 }
