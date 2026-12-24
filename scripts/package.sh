@@ -51,10 +51,11 @@ fi
 cargo build --release "${programs[@]}"
 pnpm install --frozen-lockfile --silent
 # The app carries the licenses of what it is built from (ADR 0038). On
-# Windows it also carries a Node, which runs the adapters there (ADR 0090,
-# decision 5), and elsewhere the engine bundle does: pinned, checked, and
-# in the notices; MSVC writes the engine's line tables beside it, as
-# banda.pdb.
+# Linux and Windows it also carries a Node, which runs the adapters there
+# (ADR 0090, decision 5), as the engine bundle does (scripts/engine.mjs,
+# ADR 0119 step 1b), which takes the app's notices as they are: pinned,
+# checked, and in the notices. MSVC writes the engine's line tables beside
+# it, as banda.pdb.
 licenses=(--notices target/release/THIRD-PARTY-NOTICES.txt)
 if [[ ${OS:-} == Windows_NT ]]; then
   # The engine and the installer's card link Microsoft's C runtime in
@@ -67,16 +68,11 @@ if [[ ${OS:-} == Windows_NT ]]; then
     fi
   done
   platform=win-x64
-  node scripts/node.mjs "$platform"
-  licenses+=(--node "target/node/$platform")
 else
-  # Elsewhere the engine bundle carries a Node (scripts/engine.mjs, ADR
-  # 0119 step 1b), and so the notices name it: the app's, which the bundle
-  # takes as they are.
   platform=$(node -p 'process.platform + "-" + process.arch')
-  node scripts/node.mjs "$platform"
-  licenses+=(--node "target/node/$platform")
 fi
+node scripts/node.mjs "$platform"
+licenses+=(--node "target/node/$platform")
 node scripts/licenses.mjs "${licenses[@]}"
 pnpm --filter @banda/desktop build
 (
@@ -95,9 +91,9 @@ pnpm --filter @banda/desktop build
 
 # electron-builder only warns when a resource it was told to pack is
 # missing: an app without the adapters it carries (ADR 0059), without the
-# driver of its Agents' Chromium and the Playwright it loads (ADR 0132), or on
-# Windows without its engine, the engine's line tables or its Node, stops
-# here.
+# driver of its Agents' Chromium and the Playwright it loads (ADR 0132), on
+# Linux without its Node, or on Windows without its engine, the engine's line
+# tables or its Node, stops here.
 resources=$(find "$dist" -maxdepth 4 -type d \
   \( -path '*-unpacked/resources' -o -path '*.app/Contents/Resources' \) -print -quit)
 carried=(adapters/claude-agent-acp.mjs adapters/codex-acp.mjs
@@ -107,6 +103,7 @@ if [[ ${OS:-} == Windows_NT ]]; then
   carried+=(banda.exe banda-update.exe banda.pdb node/node.exe)
 else
   carried+=(banda-update)
+  [[ $(uname) != Linux ]] || carried+=(node/node)
 fi
 for file in "${carried[@]}"; do
   if [[ ! -s ${resources:-/nowhere}/$file ]]; then

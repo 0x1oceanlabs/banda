@@ -87,7 +87,8 @@ jobs:
             pnpm-lock.yaml pnpm-workspace.yaml .github/workflows/ci.yml scripts/check.sh; then site=true; else site=false; fi
           if changes '*.rs' '*Cargo.toml' Cargo.lock rust-toolchain.toml .cargo/ \
             '*.md' "${DOCS[@]}" \
-            .github/workflows/ci.yml scripts/check.sh ci/server.sh ci/Dockerfile || changes "${READ[@]}"; then rust=true; else rust=false; fi
+            .github/workflows/ci.yml scripts/check.sh ci/server.sh ci/ubuntu.sh ci/Dockerfile \
+            scripts/node.mjs scripts/bare.sh || changes "${READ[@]}"; then rust=true; else rust=false; fi
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "rust=$rust" >> "$GITHUB_OUTPUT"
           echo "site=$site" >> "$GITHUB_OUTPUT"
@@ -717,6 +718,15 @@ jobs:
           path: target/debug
       - run: chmod +x target/debug/banda target/debug/banda-fake-agent
       - run: ci/server.sh target/debug
+      # The Node a release carries for its Agents starts there too (#5387).
+      - id: node
+        run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: ${{ steps.node.outputs.version }}
+          package-manager-cache: false
+      - run: node scripts/node.mjs linux-x64
+      - run: scripts/bare.sh target/node/linux-x64
 
   # banda.so (ADR 0128): its format, lints, types and build, with no Rust
   # and no Electron. A PR that changes only the site runs it alone.

@@ -188,9 +188,14 @@ mv "$fresh" "$kept"
 fresh=
 
 # The Node its Agents' adapters run on (platform/harnesses' carried.rs):
-# the bundle's own node/node from ADR 0119 step 1b; before it, a Node 22
+# the bundle's own node/node from ADR 0119 step 1b, which is run here, as
+# one this machine cannot load starts no Agent (#5387); before it, a Node 22
 # or newer on PATH, which here is ssh's and may lack the login shell's.
-if [ ! -x "$kept/node/node" ]; then
+if [ -x "$kept/node/node" ]; then
+  if ! said=$("$kept/node/node" --version 2>&1); then
+    echo "warning its Agents will not start: the Node this release carries does not run here ($(echo "$said" | head -n 1))"
+  fi
+else
   major=$(node --version 2>/dev/null | sed -n 's/^v\([0-9][0-9]*\).*/\1/p')
   if [ "${major:-0}" -lt 22 ]; then
     had=none

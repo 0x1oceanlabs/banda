@@ -91,6 +91,9 @@ const TEST_LATENCY = app.isPackaged
 // what it starts is its owner's.
 delete process.env.BANDA_TOKEN
 delete process.env.BANDA_ENGINE
+// Nor the Node of another Banda's engine, in whose terminal this window was
+// started: it names its own below, or none.
+delete process.env.BANDA_NODE
 
 const here = app.getAppPath()
 const pageFolder = resolve(here, "../web/dist")
@@ -106,9 +109,8 @@ const where = whereOf({
   resources: app.isPackaged ? process.resourcesPath : undefined,
   data: dataFolder(app.getPath("appData")),
   // The copy names this Electron for an engine started with no window,
-  // when it stays where it is and the app carries no Node: an AppImage's
-  // goes as it stops.
-  electron: process.env.APPIMAGE || ownNode ? undefined : process.execPath,
+  // where the app carries no Node, as macOS' does not.
+  electron: ownNode ? undefined : process.execPath,
 })
 // The Node the app provides for the ACP adapters it carries: its own,
 // or else this Electron, which the engine it starts runs as Node (ADR

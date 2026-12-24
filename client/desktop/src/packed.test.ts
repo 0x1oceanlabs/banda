@@ -34,9 +34,14 @@ const channel =
   CHANNELS[(process.env.BANDA_CHANNEL ?? "local") as keyof typeof CHANNELS]
 
 /** What the bundle carries that the window's copy does not need: the
- * licenses the app carries itself, and the Node the adapters run on with
- * no Electron beside them. */
-const BUNDLE_ONLY = /^(LICENSE|NOTICE|THIRD-PARTY-NOTICES\.txt|node\/.*)$/
+ * licenses the app carries itself, and on macOS the Node the adapters run
+ * on with no Electron beside them. */
+const BUNDLE_ONLY = [
+  "LICENSE",
+  "NOTICE",
+  "THIRD-PARTY-NOTICES.txt",
+  ...(process.platform === "darwin" ? ["node/node"] : []),
+]
 
 /** A fresh folder, by its real path: macOS's tmpdir is a link. */
 const folder = (name: string) =>
@@ -126,7 +131,7 @@ describe.skipIf(!resources)(
           const unpacked = folder("bundle")
           execFileSync("tar", ["-xzf", bundle ?? "", "-C", unpacked])
           const carried = filesIn(unpacked).filter(
-            (file) => !BUNDLE_ONLY.test(file)
+            (file) => !BUNDLE_ONLY.includes(file)
           )
           expect(carried).toContain(PROGRAM)
           const differs = carried.filter((file) => {

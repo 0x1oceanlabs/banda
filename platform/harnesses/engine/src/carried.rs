@@ -12,10 +12,11 @@
 //!   in it (`platform/harnesses/adapters/dist`).
 //! - The Node: [`NODE_VARIABLE`] when whoever started the engine names
 //!   one, as the window names its own Electron; else the Node the app
-//!   carries in [`NODE_FOLDER`] beside the engine's program, as Windows'
-//!   app does in its resources and its copies beside them (ADR 0090,
-//!   decision 5); else the packed app's own Electron, beside the resources
-//!   the engine's program is in; else the Electron that [`ELECTRON`],
+//!   carries in [`NODE_FOLDER`] beside the engine's program, as Linux's
+//!   and Windows' apps do in their resources, their copies beside them
+//!   (ADR 0090, decision 5) and the engine's bundle (ADR 0119); else the
+//!   packed app's own Electron, beside the resources the engine's program
+//!   is in; else the Electron that [`ELECTRON`],
 //!   beside the engine's own copy, names, as the window wrote it for an app
 //!   that stays where it is; else the first `node` on PATH that is at least
 //!   [`NODE_MINIMUM`].
@@ -44,9 +45,9 @@ pub const NODE_VARIABLE: &str = "BANDA_NODE";
 pub const FOLDER: &str = "adapters";
 
 /// The folder of the Node the app carries, beside the engine's program:
-/// Windows' app's `resources\node\node.exe`, and its copy's
-/// (`client/desktop/src/program.ts`, `NODE_FOLDER`). Not beside the program
-/// itself: the engine puts its own folder first on every Agent's PATH, and
+/// Linux's app's `resources/node/node`, Windows' `node.exe` there, and
+/// their copies' (`client/desktop/src/program.ts`, `NODE_FOLDER`). Not
+/// beside the program itself: the engine puts its own folder first on every Agent's PATH, and
 /// a `node` there would stand in for the Person's own.
 pub const NODE_FOLDER: &str = "node";
 

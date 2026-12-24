@@ -24,12 +24,12 @@
  * own (`node/node.exe`), which its copies carry too, and the engine runs
  * them on it (ADR 0090, decision 5): Windows locks a program while it
  * runs, so adapters on the installed app would make each install stop
- * them. Elsewhere the window names its own Electron to the engine it
- * starts (main.ts). For an engine started with no window, the copy also
- * has `electron` beside it, which names this Electron, when it stays where
- * it is, as a macOS app's does. An AppImage's goes as it stops, so its
- * copy names none, and such an engine runs the adapters on a `node` of
- * the host's, when it has one (the harnesses' `carried.rs`).
+ * them. So does Linux's (`node/node`): an engine outlives the AppImage,
+ * whose Electron goes as it stops (#5388). On macOS the window names its
+ * own Electron to the engine it starts (main.ts), and for an engine
+ * started with no window the copy also has `electron` beside it, which
+ * names this Electron, as it stays where it is (the harnesses'
+ * `carried.rs`).
  *
  * On Windows nothing here tells which programs run, but a program that
  * runs cannot be removed: an old copy is renamed aside first, its programs
@@ -93,8 +93,9 @@ const VERSION = "version"
 /** The folder of the adapters the app carries, beside its `banda` and its
  * copy's: where the engine looks for them (the harnesses' `carried::FOLDER`). */
 export const CARRIED = "adapters"
-/** The folder of the Node the Windows app carries to run them, beside its
- * `banda.exe` and its copy's (the harnesses' `carried::NODE_FOLDER`). */
+/** The folder of the Node the Linux and the Windows app carry to run
+ * them, beside its `banda` and its copy's (the harnesses'
+ * `carried::NODE_FOLDER`). */
 export const NODE_FOLDER = "node"
 /** The folder of the driver of the Chromium an Agent's pages run in,
  * Playwright in its `node_modules`, beside the app's `banda` and its

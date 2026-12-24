@@ -170,6 +170,10 @@ runs with podman; `BANDA_SERVER_IMAGE` names another image, for
 programs built against a newer glibc than that Ubuntu's, as
 `docker.io/library/archlinux` on an Arch machine.
 
+The part then runs the Node a release carries (`scripts/node.mjs`) in the
+same bare Ubuntu, with `scripts/bare.sh`: a pin that needs a library Ubuntu
+does not bring fails there (#5387).
+
 ## The same-path test
 
 `client/desktop/e2e/same-path.spec.ts` checks that what the window does
@@ -389,6 +393,10 @@ then holds `banda-dev-<version>-…` with `dev-linux.yml`, `dev-mac.yml`,
 must name only its own files, and Banda takes no prerelease, so neither
 takes the other's. Banda's pack that fails reddens the run and leaves the
 release without Banda's files; the Dev's own files are out all the same.
+
+The Linux pack also runs what it packed in the server test's bare Ubuntu
+(`scripts/bare.sh`), before it is published: the engine bundle's Node and
+the AppImage's, each with Claude Code's adapter.
 
 Each publish job first has GitHub attest its files (ADR 0092, step 5d),
 so a file that could not be attested is not published. The attestation

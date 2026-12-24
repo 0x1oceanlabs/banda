@@ -1,7 +1,8 @@
 // Packs the window, the engine and the page into one app (ADR 0033, step 2):
 // scripts/package.sh runs it once the engine, the page and main are built,
-// with the same BANDA_CHANNEL and BANDA_VERSION. On Windows also once
-// scripts/node.mjs downloaded the Node the app carries (ADR 0090, step 5).
+// with the same BANDA_CHANNEL and BANDA_VERSION. On Linux and Windows also
+// once scripts/node.mjs downloaded the Node the app carries (ADR 0090,
+// step 5).
 import { CHANNELS, DESCRIPTION, REPOSITORY } from "./src/channel.ts"
 
 const which = process.env.BANDA_CHANNEL || "local"
@@ -81,6 +82,8 @@ export default {
       { from: "../../target/release/banda", to: "banda" },
       // The updater beside it, a program of its own (ADR 0131).
       { from: "../../target/release/banda-update", to: "banda-update" },
+      // The Node the adapters run on (scripts/node.mjs, src/program.ts).
+      { from: "../../target/node/linux-${arch}/node/node", to: "node/node" },
     ],
   },
   // Apple silicon: a zip of the app. Signed with a Developer ID, with the

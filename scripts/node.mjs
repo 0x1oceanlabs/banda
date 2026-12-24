@@ -2,7 +2,8 @@
 // does: the Windows app's (ADR 0090, decision 5), never the installed app's
 // Electron, which has no console and which Windows locks while it runs;
 // and the engine bundle's on Linux and macOS (ADR 0119, step 1b), for a
-// machine with no window, as a server is.
+// machine with no window, as a server is; and Linux's app, whose Electron
+// goes with its AppImage.
 //
 //   node scripts/node.mjs [win-x64|win-arm64|linux-x64|darwin-arm64]
 //
@@ -13,7 +14,12 @@
 //   resources/node/node.exe.
 // - Linux and macOS: the release's tarball, whose bin/node is taken out as
 //   node/node, which scripts/engine.mjs puts in the engine bundle as it is
-//   (platform/harnesses' carried::NODE_FOLDER).
+//   (platform/harnesses' carried::NODE_FOLDER), and
+//   electron-builder.config.mjs in Linux's app.
+//
+// It is the newest Node LTS that starts on a bare Linux: from 26 on, Node's
+// Linux build needs libatomic.so.1, which a fresh Ubuntu server lacks, so
+// an Agent did not start there (#5387). scripts/bare.sh holds it.
 // scripts/licenses.mjs (--node) reads the license for the notices.
 //
 // The SHA-256s are those the release's SHASUMS256.txt lists, its
@@ -23,8 +29,8 @@
 //   gpg --import release-keys/keys/*.asc
 //   gpg --verify SHASUMS256.txt.sig SHASUMS256.txt
 //
-// 26.13.0's is signed by C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C, in
-// release-keys' keys.list (checked 2026-11-12, release-keys at 481637f).
+// 24.24.0's is signed by 5BE8A3F6C8A5C01D106C0AD820B1A390B168D356, in
+// release-keys' keys.list (checked 2026-12-24, release-keys at aa9c60e).
 // A Node security release means a new pin here, and a new Banda release.
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
@@ -40,17 +46,17 @@ import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
 export const NODE_RELEASE = {
-  version: "26.13.0",
+  version: "24.24.0",
   sha256: {
     "win-x64/node.exe":
-      "14319838b3f355e0398c13569a90270bce4fc68f25189f58c59b03dadae0e6d5",
+      "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
     "win-arm64/node.exe":
-      "4c9baa047c4ae555050179f25a63153f1c962af32e2aad97735fb550750c5e7a",
-    "node-v26.13.0-linux-x64.tar.gz":
-      "5848553868b402d3fabb5b09270649977780a390f832155721025a08b5104455",
-    "node-v26.13.0-darwin-arm64.tar.gz":
-      "d38bd5e5a2ddce6bbb5ce45e46e208337da4d51fffe611e567fd32073d6439f6",
-    LICENSE: "8e603aa87c70d36e497004f0dec63111511cb61b7d65ace12e10ea791599286c",
+      "d195496fd982b3eb399836039a4e94a110c887aa500d33ac3e4c0a4f347de096",
+    "node-v24.24.0-linux-x64.tar.gz":
+      "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
+    "node-v24.24.0-darwin-arm64.tar.gz":
+      "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+    LICENSE: "0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b",
   },
 }
 
