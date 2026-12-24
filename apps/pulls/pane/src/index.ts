@@ -10,7 +10,7 @@ import { PullCard } from "./PullCard"
 import { isIssue, issuePane, openIssue } from "./IssuePane"
 import { isPull, openPull, pullPane } from "./PullPane"
 import { pullsDetails } from "./PullsDetails"
-import { pullsWatch } from "./PullsWatch"
+import { pullsInbox, pullsWatch } from "./PullsWatch"
 import { keepItems } from "./threads"
 
 export const pulls = defineModule({
@@ -72,6 +72,7 @@ export const pulls = defineModule({
     { claims: isIssue, action: "pulls.open-issue" },
   ],
   watches: [pullsWatch],
+  inbox: pullsInbox,
   slots: [pullsDetails],
   start: (window) => keepItems(window.items),
 })

@@ -3814,7 +3814,7 @@ async fn a_persons_marks_of_a_task_are_told_to_no_one_else() {
 /// a Task say the owner's stream nothing at all, not even its row again,
 /// and a turn of it says its row to each, with their own marks alone.
 /// Each list says which Apps' lists it carries. What a Project's Tasks do
-/// comes only after its list. An Agent is sent to `tasks`.
+/// and the pull requests they link come only after its list. An Agent is sent to `tasks`.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]
 async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
@@ -3829,11 +3829,16 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
     let piece = |frame: &Value| frame["data"].clone();
     let is = |kind: &'static str| move |frame: &Value| frame["data"]["type"] == kind;
     // What the Apps say beside the lists, as they say it.
-    let beside = |frame: &Value| is("doing")(frame) || frame["data"]["module"] == "terminal";
-    let calls_of = |frame: &Value| {
-        let terminal = is("listed")(frame) && frame["data"]["module"] == "terminal";
-        (terminal && frame["data"]["project"] == json!(work)).then(|| piece(frame)["list"].clone())
+    let of = |module: &'static str| move |frame: &Value| frame["data"]["module"] == module;
+    let beside = |frame: &Value| is("doing")(frame) || of("terminal")(frame) || of("pulls")(frame);
+    let ours = |frame: &Value| frame["data"]["project"] == json!(work);
+    let list_of = |module: &'static str| {
+        move |frame: &Value| {
+            let says = ours(frame) && is("listed")(frame) && of(module)(frame);
+            says.then(|| piece(frame)["list"].clone())
+        }
     };
+    let calls_of = list_of("terminal");
     for session in [&mut owner, &mut ann] {
         let opened = called(session, inbox.clone()).await;
         assert_eq!(opened["ok"]["stream"], 7, "{opened}");
@@ -3843,7 +3848,7 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
         let first = heard_until(session, is("whole")).await;
         let says_takes = |frame: &Value| {
             !is("listed")(frame) && !is("whole")(frame)
-                || frame["data"]["takes"] == json!(["agents", "terminal"])
+                || frame["data"]["takes"] == json!(["agents", "terminal", "pulls"])
         };
         assert!(first.iter().all(says_takes), "{first:?}");
         let (whole, lists) = first.split_last().unwrap();
@@ -3863,14 +3868,21 @@ async fn a_persons_inbox_says_their_own_lists_and_nothing_of_anothers_marks() {
             projects.as_array().unwrap().contains(&json!(work)),
             "{projects}"
         );
-        let works = |frame: &Value| is("doing")(frame) && frame["data"]["project"] == json!(work);
-        let (mut worked, mut calls) = (lists.iter().any(works), lists.iter().find_map(calls_of));
-        while !worked || calls.is_none() {
-            let frame = next(session).await;
-            worked |= works(&frame);
-            calls = calls.or_else(|| calls_of(&frame));
+        let works = |frame: &Value| is("doing")(frame) && ours(frame);
+        let pulls_of = list_of("pulls");
+        let mut said = first;
+        while !(said.iter().any(works)
+            && said.iter().any(|frame| calls_of(frame).is_some())
+            && said.iter().any(|frame| pulls_of(frame).is_some()))
+        {
+            said.push(next(session).await);
         }
+        let calls = said.iter().find_map(calls_of);
         assert_eq!(calls, Some(json!({ "terminals": [] })), "none calls yet");
+        let at = |is: &dyn Fn(&Value) -> bool| said.iter().position(is).unwrap();
+        let linked = at(&|frame| pulls_of(frame).is_some());
+        assert_eq!(pulls_of(&said[linked]).unwrap()["pulls"], json!([]));
+        assert!(at(&|frame| ours(frame) && of("agents")(frame)) < linked);
     }
 
     // Ann pins the Task and puts it off, for herself: her stream says her

@@ -56,7 +56,25 @@ pub struct Pulls {
     /// The `gh` it reads GitHub with.
     gh: PathBuf,
     /// Each open Project's reader.
-    lives: Mutex<HashMap<ProjectId, Arc<Live>>>,
+    lives: Lives,
+}
+
+/// Each open Project's reader, by its Project.
+type Lives = Arc<Mutex<HashMap<ProjectId, Arc<Live>>>>;
+
+/// Each Project's pull requests, as `pulls.watch` says them, for each
+/// Person's inbox in the engine's own process (P4-5b, #5294): the pulls
+/// part is built to be heard here ([`Pulls::heard_by`]).
+#[derive(Clone, Default)]
+pub struct HeardPulls(Lives);
+
+impl HeardPulls {
+    /// `project`'s pull requests, as [`Pulls`] says them in `pulls.watch`,
+    /// and GitHub is read while this is held, as while that is; none
+    /// before the part is built, or while the Project is not open.
+    pub fn hear(&self, project: ProjectId) -> Option<Stream> {
+        Some(self.0.lock().unwrap().get(&project)?.stream())
+    }
 }
 
 impl Default for Pulls {
@@ -69,13 +87,21 @@ impl Pulls {
     pub fn new() -> Self {
         Self {
             gh: PathBuf::from("gh"),
-            lives: Mutex::new(HashMap::new()),
+            lives: Lives::default(),
         }
     }
 
     /// Reads GitHub with the `gh` at `gh`, not the one on PATH.
     pub fn gh(self, gh: PathBuf) -> Self {
         Self { gh, ..self }
+    }
+
+    /// Keeps its readers where `heard` hears them.
+    pub fn heard_by(self, heard: &HeardPulls) -> Self {
+        Self {
+            lives: heard.0.clone(),
+            ..self
+        }
     }
 
     fn live(&self, project: &ModuleProject) -> Arc<Live> {
