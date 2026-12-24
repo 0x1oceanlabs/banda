@@ -555,11 +555,13 @@ pub(crate) fn reader(value: &str) -> Option<(&'static str, Vec<String>)> {
 async fn read(program: &str, args: &[String]) -> Result<String, Refusal> {
     let mut command = banda_system::host::own(program)
         .map_err(|e| Refusal::conflict(format!("`{program}` could not run: {e}.")))?;
-    let asked = command
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .kill_on_drop(true)
-        .output();
+    let asked = banda_system::host::starting(|| {
+        command
+            .args(args)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .output()
+    });
     let output = tokio::time::timeout(READING, asked)
         .await
         .map_err(|_| Refusal::conflict(format!("`{program}` did not answer in a minute.")))?

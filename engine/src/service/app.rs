@@ -156,10 +156,15 @@ impl Desktop for Mac {
     }
 
     fn open(&self, app: &Path) -> Result<(), String> {
-        let output = opening(app)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| format!("open did not start: {error}"))?;
+        let output = banda_system::host::starting(|| {
+            opening(app)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        })
+        .and_then(std::process::Child::wait_with_output)
+        .map_err(|error| format!("open did not start: {error}"))?;
         if output.status.success() {
             return Ok(());
         }

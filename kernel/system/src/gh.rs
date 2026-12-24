@@ -340,7 +340,9 @@ async fn kept(host: &str, _login: Option<&str>) -> Result<String, Missing> {
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
         .stdin(std::process::Stdio::null());
-    let Ok(Ok(output)) = tokio::time::timeout(ASKED_WITHIN, asking.output()).await else {
+    let Ok(Ok(output)) =
+        tokio::time::timeout(ASKED_WITHIN, crate::host::starting(|| asking.output())).await
+    else {
         return Err(Missing::Unread("gh did not answer in time".to_owned()));
     };
     let token = String::from_utf8(output.stdout).unwrap_or_default();

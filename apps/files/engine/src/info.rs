@@ -251,13 +251,9 @@ pub async fn last_commit(path: &Path) -> Option<Commit> {
     ]
     .map(std::ffi::OsStr::new);
     let git = async {
-        crate::git_in(at, args.iter().chain([&name]))
-            .await?
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .output()
-            .await
-            .ok()
+        let mut git = crate::git_in(at, args.iter().chain([&name])).await?;
+        git.stdin(Stdio::null()).stdout(Stdio::piped());
+        banda_system::host::starting(|| git.output()).await.ok()
     };
     let out = tokio::time::timeout(GIT_TIME, git).await.ok()??;
     if !out.status.success() {

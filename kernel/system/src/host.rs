@@ -23,10 +23,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) mod beneath;
 pub mod pieces;
+mod starts;
 #[cfg(windows)]
 mod windows;
 
 pub use beneath::{copy_beneath, read_beneath, write_beneath};
+pub use starts::starting;
 
 /// What each program the engine starts on Windows starts with:
 /// `CREATE_NEW_PROCESS_GROUP`, and no `CREATE_NO_WINDOW`.
@@ -63,12 +65,12 @@ pub fn command_on(
         let missing = format!("{} is not on PATH.", program.display());
         io::Error::new(io::ErrorKind::NotFound, missing)
     })?;
-    Ok(starting(found, path))
+    Ok(on_path(found, path))
 }
 
 /// The command that starts `found` with the PATH `path`, killed once let
 /// go of, in the engine's hidden console ([`hide`]).
-fn starting(found: PathBuf, path: OsString) -> tokio::process::Command {
+fn on_path(found: PathBuf, path: OsString) -> tokio::process::Command {
     let mut command = tokio::process::Command::new(found);
     command.env("PATH", path).kill_on_drop(true);
     hide(command.as_std_mut());
@@ -147,7 +149,7 @@ pub fn books(
 pub fn own(program: impl AsRef<Path>) -> io::Result<tokio::process::Command> {
     let path = self::path();
     match owned(program.as_ref(), &path, guarded()) {
-        Owned::Root(found, given) => Ok(starting(found, given)),
+        Owned::Root(found, given) => Ok(on_path(found, given)),
         Owned::Unguarded | Owned::Missing => command_on(program, path),
         Owned::NotRoots(found) => {
             if UNGUARDED.lock().unwrap().insert(found.clone()) {
@@ -172,7 +174,7 @@ pub fn own(program: impl AsRef<Path>) -> io::Result<tokio::process::Command> {
 
 /// What [`own`] finds for a program.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Owned {
+pub(crate) enum Owned {
     /// Not `guarded`: found as [`command`] finds it.
     Unguarded,
     /// One only root changes, and the PATH of root's folders it is given.
@@ -184,7 +186,7 @@ pub enum Owned {
 }
 
 /// What [`own`] starts for `program` on `path`, where `guarded`.
-pub fn owned(program: &Path, path: &OsStr, guarded: bool) -> Owned {
+pub(crate) fn owned(program: &Path, path: &OsStr, guarded: bool) -> Owned {
     if !guarded {
         return Owned::Unguarded;
     }

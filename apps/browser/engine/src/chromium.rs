@@ -523,7 +523,7 @@ impl Chromium {
         ]);
         pkexec.arg(&text).arg(&file).arg(&self.apparmor.parser);
         pkexec.stdin(Stdio::null());
-        let ended = pkexec.output().await;
+        let ended = banda_system::host::starting(|| pkexec.output()).await;
         if self.profile().is_none() {
             return Ok(());
         }
@@ -688,11 +688,14 @@ fn unpack(from: &Path, into: &Path) -> Result<(), String> {
 /// `sudo`, which asks for the password on the terminal.
 pub(crate) fn allow(apparmor: &AppArmor, file: &Path, text: &str) -> Result<(), String> {
     let writes = |sudo: PathBuf| {
-        std::process::Command::new(sudo)
-            .args([SHELL, "-c", WRITES, "banda-browser", text])
-            .args([file, apparmor.parser.as_path()])
-            .status()
-            .is_ok_and(|status| status.success())
+        banda_system::host::starting(|| {
+            std::process::Command::new(sudo)
+                .args([SHELL, "-c", WRITES, "banda-browser", text])
+                .args([file, apparmor.parser.as_path()])
+                .spawn()
+        })
+        .and_then(|mut sudo| sudo.wait())
+        .is_ok_and(|status| status.success())
     };
     let done = banda_system::host::system("sudo").is_some_and(writes);
     done.then_some(()).ok_or_else(|| {

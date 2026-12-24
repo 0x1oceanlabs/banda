@@ -366,7 +366,12 @@ async fn asked_gh(gh: &Path, host: &str, query: &str) -> Result<Value, Missed> {
         .env("GH_PROMPT_DISABLED", "1")
         .env("NO_COLOR", "1")
         .stdin(std::process::Stdio::null());
-    let output = match tokio::time::timeout(LIMIT, command.output()).await {
+    let output = match tokio::time::timeout(
+        LIMIT,
+        banda_system::host::starting(|| command.output()),
+    )
+    .await
+    {
         Err(_) => return Err(Missed::Failed("GitHub took too long to answer.".into())),
         Ok(Err(error)) if error.kind() == std::io::ErrorKind::NotFound => {
             return Err(Missed::NoGh);

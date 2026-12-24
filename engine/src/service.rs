@@ -210,11 +210,16 @@ impl User {
     fn ran(program: &str, arguments: &[&str]) -> Result<String, String> {
         let found = banda_system::host::system(program)
             .ok_or_else(|| format!("there is no {program} of the system's on the PATH"))?;
-        let output = Command::new(found)
-            .args(arguments)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| format!("{program} did not start: {error}"))?;
+        let output = banda_system::host::starting(|| {
+            Command::new(found)
+                .args(arguments)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        })
+        .and_then(std::process::Child::wait_with_output)
+        .map_err(|error| format!("{program} did not start: {error}"))?;
         if output.status.success() {
             return Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned());
         }
@@ -691,7 +696,7 @@ fn merged(first: &str, then: &str) -> String {
 /// than the window waits.
 async fn login_path(shell: &Path, starter: &[(String, String)], path: &str) -> Option<String> {
     let mut asked = tokio::process::Command::from(login_command(shell, starter, path));
-    let asked = asked.kill_on_drop(true).output();
+    let asked = banda_system::host::starting(|| asked.kill_on_drop(true).output());
     let output = tokio::time::timeout(LOGIN_WITHIN, asked).await.ok()?.ok()?;
     between(&String::from_utf8_lossy(&output.stdout))
 }
@@ -700,7 +705,7 @@ async fn login_path(shell: &Path, starter: &[(String, String)], path: &str) -> O
 /// asks before anything else runs (`launchd::begin`).
 fn login_path_now(shell: &Path, starter: &[(String, String)], path: &str) -> Option<String> {
     let mut command = login_command(shell, starter, path);
-    let child = command.stdout(Stdio::piped()).spawn().ok()?;
+    let child = banda_system::host::starting(|| command.stdout(Stdio::piped()).spawn()).ok()?;
     let pid = child.id();
     let (said, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {

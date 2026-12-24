@@ -195,12 +195,12 @@ async fn as_unit(banda: &Path, socket: &Path, unit: &str) -> bool {
         .arg(banda)
         .arg("hold")
         .arg(socket);
-    matches!(run.status().await, Ok(status) if status.success())
+    matches!(banda_system::host::starting(|| run.status()).await, Ok(status) if status.success())
 }
 
 /// `banda hold` as the engine's child, where no user manager answers:
 /// behind the fence, in a trial, and on macOS. It leaves the engine's
 /// session as it starts, and outlives it.
 fn apart(banda: &Path, socket: &Path) -> io::Result<Child> {
-    (silent(banda).arg("hold").arg(socket)).spawn()
+    banda_system::host::starting(|| silent(banda).arg("hold").arg(socket).spawn())
 }

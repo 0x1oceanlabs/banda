@@ -158,7 +158,7 @@ impl Driver {
         if node.electron {
             command.env("ELECTRON_RUN_AS_NODE", "1");
         }
-        let mut process = command.spawn()?;
+        let mut process = banda_system::host::starting(|| command.spawn())?;
         let pipes = (
             process.stdin.take(),
             process.stdout.take(),

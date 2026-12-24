@@ -763,8 +763,7 @@ impl Updates {
         if self.0.releases != RELEASES {
             run.args(["--releases", &self.0.releases]);
         }
-        let mut child = run
-            .spawn()
+        let mut child = banda_system::host::starting(|| run.spawn())
             .map_err(|e| format!("banda-update did not start ({}): {e}", program.display()))?;
         let out = child.stdout.take().ok_or("banda-update has no stdout")?;
         let mut lines = tokio::io::BufReader::new(out).lines();

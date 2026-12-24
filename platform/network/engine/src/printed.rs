@@ -20,7 +20,7 @@ pub(crate) async fn printed(
     within: Duration,
 ) -> Result<Output, Unprinted> {
     let mut asked = banda_system::host::command(program).map_err(|_| Unprinted::Missing)?;
-    let asked = asked.args(args).stdin(Stdio::null()).output();
+    let asked = banda_system::host::starting(|| asked.args(args).stdin(Stdio::null()).output());
     match tokio::time::timeout(within, asked).await {
         Ok(said) => said.map_err(Unprinted::Broken),
         Err(_) => Err(Unprinted::Late),

@@ -521,10 +521,13 @@ async fn probed(base: &banda_fence::Spec, launcher: &Path) -> Result<banda_fence
     command
         .stdin(std::process::Stdio::null())
         .kill_on_drop(true);
-    let output = tokio::time::timeout(PROBED_WITHIN, command.output())
-        .await
-        .map_err(|_| "the probe did not end in time".to_owned())?
-        .map_err(|error| format!("the probe did not start: {error}"))?;
+    let output = tokio::time::timeout(
+        PROBED_WITHIN,
+        banda_system::host::starting(|| command.output()),
+    )
+    .await
+    .map_err(|_| "the probe did not end in time".to_owned())?
+    .map_err(|error| format!("the probe did not start: {error}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
     let line = stdout.lines().next().unwrap_or_default();
     serde_json::from_str(line).map_err(|_| {

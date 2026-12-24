@@ -11,7 +11,7 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields, rename_all = "kebab-case")]
@@ -162,11 +162,16 @@ fn quoted(name: &str) -> String {
 /// ([`crate::theme::system_program`]): the first of its names. `None`
 /// without fontconfig.
 pub fn fc_match(generic: &str, fontconfig: &Path) -> Option<String> {
-    let out = Command::new(crate::theme::system_program("fc-match")?)
+    let mut asked = Command::new(crate::theme::system_program("fc-match")?);
+    asked
         .arg(generic)
         .args(["-f", "%{family}"])
         .env("XDG_CONFIG_HOME", fontconfig.parent()?)
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let out = banda_system::host::starting(|| asked.spawn())
+        .and_then(Child::wait_with_output)
         .ok()?;
     let names = String::from_utf8(out.stdout).ok()?;
     let first = names.split(',').next()?.trim();

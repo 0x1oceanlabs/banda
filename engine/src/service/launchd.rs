@@ -111,11 +111,16 @@ impl Launchctl {
     /// with, as `Bootstrap failed: 5: Input/output error`: the next tells
     /// to run it as root.
     fn ran(arguments: &[&str]) -> Result<String, String> {
-        let output = Command::new(LAUNCHCTL)
-            .args(arguments)
-            .stdin(Stdio::null())
-            .output()
-            .map_err(|error| format!("launchctl did not start: {error}"))?;
+        let output = banda_system::host::starting(|| {
+            Command::new(LAUNCHCTL)
+                .args(arguments)
+                .stdin(Stdio::null())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+        })
+        .and_then(std::process::Child::wait_with_output)
+        .map_err(|error| format!("launchctl did not start: {error}"))?;
         let said = |bytes: &[u8]| String::from_utf8_lossy(bytes).trim().to_owned();
         if output.status.success() {
             return Ok(said(&output.stdout));

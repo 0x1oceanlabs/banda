@@ -5,7 +5,7 @@
 //! and time: dconf's may be large.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 
 use crate::SystemFacts;
 use crate::theme::Places;
@@ -84,9 +84,14 @@ fn gsettings(places: &Places, followed: &mut Vec<PathBuf>, schema: &str) -> Opti
     if let Some(config_home) = &places.config_home {
         followed.push(config_home.join("dconf/user"));
     }
-    let output = Command::new(program)
+    let mut asked = Command::new(program);
+    asked
         .args(["list-recursively", schema])
-        .output()
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
+    let output = banda_system::host::starting(|| asked.spawn())
+        .and_then(Child::wait_with_output)
         .ok()
         .filter(|output| output.status.success())?;
     String::from_utf8(output.stdout).ok()

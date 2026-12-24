@@ -118,7 +118,9 @@ async fn by_grim(
     }
     // The picture on its output, a PNG.
     command.arg("-").stdin(std::process::Stdio::null());
-    let ran = match tokio::time::timeout(WITHIN, command.output()).await {
+    let ran = match tokio::time::timeout(WITHIN, banda_system::host::starting(|| command.output()))
+        .await
+    {
         Ok(Ok(ran)) => ran,
         Ok(Err(error)) => return Err(unstarted(error)),
         Err(_) => {

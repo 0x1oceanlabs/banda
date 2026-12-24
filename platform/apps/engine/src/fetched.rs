@@ -95,7 +95,7 @@ pub fn is_address(from: &str) -> bool {
 async fn git(folder: &Path, args: &[&str]) -> std::io::Result<String> {
     let mut git = banda_git_cli::bookkeeping(folder, args).await?;
     git.stdin(std::process::Stdio::null());
-    let ran = git.output().await?;
+    let ran = banda_system::host::starting(|| git.output()).await?;
     if ran.status.success() {
         return Ok(String::from_utf8_lossy(&ran.stdout).into_owned());
     }

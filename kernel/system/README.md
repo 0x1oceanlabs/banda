@@ -20,7 +20,7 @@ takes, which it shows no module again.
 | File | What it holds |
 |---|---|
 | `gh.rs` | gh's sign-in as gh keeps it: the account and token a trusted Project's Harnesses get |
-| `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/pieces.rs` keeps and reads a file that comes or goes in pieces, for the Project's move, a Task's carry and a file's copy (#3597), `host/beneath.rs` copies beneath Banda's folders through no link and says where beneath the folder it copies from it could not read, `host/windows.rs` holds Windows' ways |
+| `host.rs` | The host system's ways, alike on each (ADR 0090): PATH, starts, paths, whole writes; `host/starts.rs` is the one door each program of the engine starts through, one at a time on macOS (#5351), `host/pieces.rs` keeps and reads a file that comes or goes in pieces, for the Project's move, a Task's carry and a file's copy (#3597), `host/beneath.rs` copies beneath Banda's folders through no link and says where beneath the folder it copies from it could not read, `host/windows.rs` holds Windows' ways |
 | `https.rs` | The one HTTPS client for the requests the engine makes itself: TLS, proxies |
 | `processes.rs` | This user's processes, each known by number and start, so none another took is signalled (Unix) |
 | `started.rs` | What an environment hands back for each program it starts, and the handle that stops it; `started/` per system |
