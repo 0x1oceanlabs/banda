@@ -333,7 +333,8 @@ PR.
     Person's own device, dropped or from its picker (#3678; a phone has
     the picker alone), and `Input::Files` gives the page those, the rows
     read as Files reads them for the Person, or none, which cancels it
-    (#3559). Rows of those
+    (#3559). While a Person answers one they opened no other opens, and
+    a field that takes a folder refuses files (#5425). Rows of those
     Files dropped on the picture are `Input::Drop`, read the same way:
     the driver drops them on the page at that place, by CDP's
     `Input.dispatchDragEvent`, as a drag from its own system (#3610).
