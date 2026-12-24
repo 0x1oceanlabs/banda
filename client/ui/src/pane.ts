@@ -633,6 +633,9 @@ export type Listed = {
    * engine says by the rules its commands ask (P1-11): `may` reads it.
    * None from an engine that does not say it, and of what is no Task. */
   can?: TaskCan
+  /** Whether its Person may change it at all, as its engine says:
+   * `mayChange` reads it. False for a viewer there. None as `can` is. */
+  manages?: boolean
   /**
    * What answers its call there and then, as buttons on its toast (ADR
    * 0056, decision 3): each an action by its id and args, Allow and Deny

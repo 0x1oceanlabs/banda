@@ -16,7 +16,7 @@ import { type Handler, useScope } from "@banda/ui/hooks/use-scope"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { focusedTile, type PaneState } from "@banda/ui/pane"
 import { PROJECT_CARD } from "@banda/ui/lib/not-now"
-import { may } from "@banda/ui/status"
+import { may, mayChange } from "@banda/ui/status"
 import { actsOf } from "../model/acts"
 import { itemKey } from "../model/rows"
 import { openCardMenu } from "./CardMenu"
@@ -152,7 +152,7 @@ export function useSidebarKeys(
     if (!row) return
     const { listed } = row
     if (
-      listed.archived === "closed" &&
+      (listed.archived === "closed" || !mayChange(listed)) &&
       (does === "archive" || does === "later" || does === "pin")
     )
       return

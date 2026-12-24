@@ -165,6 +165,11 @@ test("Rename with no title opens the field where it was asked; by its key, in th
   stopNaming()
   action("task.rename").run(window)
   expect(namingNow(S1, "t1")?.where).toBe("head")
+  stopNaming()
+  // One its Person only reads opens none (#4286).
+  const reads = fake({ ...listed(), manages: false })
+  action("task.rename").run(reads.window)
+  expect(namingNow(S1, "t1")).toBeNull()
 })
 
 test("Suggest renames in one press, and Undo gives back the title before", async () => {

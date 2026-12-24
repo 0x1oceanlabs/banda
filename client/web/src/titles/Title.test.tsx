@@ -57,6 +57,8 @@ test("a title whose Item no App lists, or whose App cannot rename it, is the pla
       [p]: [thread("t1", { pane: { kind: "terminal.terminal", args: {} } })],
     })
   ).toBe(plain)
+  // One its Person only reads: its menu would be empty (#4286).
+  expect(drawn("t1", { [p]: [thread("t1", { manages: false })] })).toBe(plain)
   // The frame's own is the same: it takes this one's classes.
   const frame = readFileSync(
     join(import.meta.dirname, "../tiling/PaneFrame.tsx"),

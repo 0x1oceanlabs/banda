@@ -26,7 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { left } from "@banda/ui/lib/words"
 import type { Args } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
-import { asleep } from "@banda/ui/status"
+import { asleep, mayChange } from "@banda/ui/status"
 import {
   AlarmClockIcon,
   ArrowRightIcon,
@@ -63,8 +63,9 @@ const back: { to: Element | null; outside: boolean } = {
 }
 
 /** Opens the picker for its Thread, by a row where `anchor` is given;
- * none closes it. */
+ * none closes it. A Thread its Person only reads opens none. */
 export function pickLater(target: LaterTarget | undefined): void {
+  if (target && !mayChange(target.thread.listed)) return
   if (target && !picking.get()) {
     back.to = document.activeElement
     back.outside = false

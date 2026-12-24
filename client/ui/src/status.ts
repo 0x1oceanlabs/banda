@@ -380,6 +380,12 @@ export function may(
   return act !== "archive" || (atRest(listed) && !listed.arc?.main)
 }
 
+/** Whether the Person may change `listed` at all: a viewer of its machine
+ * reads it, and each command that puts it off, names or moves it is
+ * refused them (#4286). An engine from before says nothing: then yes. */
+export const mayChange = (listed: Pick<Listed, "manages">): boolean =>
+  listed.manages !== false
+
 /** The bar's Mark over every list at `now`: the loudest look of what is
  * not put away, so a Thread that woke counts too (ADR 0099, decision 9),
  * and how many are the Person's turn. */

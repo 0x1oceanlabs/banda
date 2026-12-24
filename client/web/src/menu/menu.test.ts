@@ -5,7 +5,7 @@ import type { ProjectSummary } from "@banda/contract"
 import type { Listed } from "@banda/ui/pane"
 import type { Action, MenuAct, MenuRow } from "@banda/ui/module"
 import type { Shell } from "../window/actions"
-import { itemActionsOf } from "../window/items"
+import { offeredOf } from "../window/items"
 import {
   actsOf,
   back,
@@ -76,7 +76,7 @@ const sources = {
     listed: [],
   },
   now: 10,
-  items: itemActionsOf,
+  items: offeredOf,
   found: [],
   weight: () => 0,
 } satisfies Sources
@@ -594,6 +594,12 @@ describe("its branches and acts", () => {
       listed: { ...t3.listed, archived: true as const },
     }
     expect(actsOf(archived, sources).at(-1)?.title).toBe("Unarchive thread")
+    // One its Person only reads (#4286).
+    const reads = { ...t2, listed: { ...t2.listed, manages: false } }
+    expect(actsOf(reads, sources).map((act) => act.title)).toEqual([
+      "Open",
+      "Open beside",
+    ])
     const sleeping = {
       ...t2,
       listed: { ...t2.listed, later: { at: 1, until: 20 } },

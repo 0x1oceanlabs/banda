@@ -50,7 +50,7 @@ import { useLookSidebar, useThemes } from "../look"
 import { answerOf, runs, sources as allSources } from "../registry"
 import type { Shell } from "../window/actions"
 import { useTop } from "../window/top/use-top"
-import { itemActionsOf } from "../window/items"
+import { offeredOf } from "../window/items"
 import {
   type Act,
   actsOf,
@@ -489,7 +489,7 @@ function Menu({
       windows,
       theme,
       now: laterClock,
-      items: itemActionsOf,
+      items: offeredOf,
       found: machinesNamed ? [...found, machinesNamed] : found,
       weight: (id) => weightOf(uses[id], now),
       browsed,
