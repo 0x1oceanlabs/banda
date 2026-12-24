@@ -19,6 +19,7 @@ import type { SiteAnswer } from "./desktop"
 import { Downloads } from "./Downloads"
 import { WEB_STORE } from "./Extensions"
 import { browserHost, usePageKeys } from "./host"
+import { useCovered } from "./keyboard"
 import { LEND } from "./keys"
 import { readMachineTabs, useMachineTabs } from "./machine-tabs"
 import { useMachineTab } from "./MachineTab"
@@ -390,6 +391,10 @@ function Browser({
   const at = useMachineOf(project, undefined)?.shown
   const phone = usePhone()
   const listed = useMachineTabs(engine, project)
+  // A phone's keyboard covers the window's foot: the Pane keeps above it.
+  // Asked here and not in the shell, as a machine's tab measures its slot
+  // each time this is drawn (`useWatch`), and no Configure says of it.
+  const covered = useCovered()
   // A phone has one Pane and no tabs of its own: no row of them.
   const tabsAt = phone ? undefined : knownPlace(settings.tabs)
   // A machine's tab runs in the Agents' Chromium, which has its own.
@@ -454,6 +459,7 @@ function Browser({
       tools={<Downloads />}
       search={settings.search}
       phone={phone}
+      covered={covered}
       focused={focused}
       onTabKey={onTabKey}
       lendKey={person.lendKey}

@@ -1076,6 +1076,26 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
   await docked.getByRole("button", { name: "Watch" }).click()
   await expect(watched).toHaveAttribute("data-watched", "live")
 
+  // The phone's keyboard covers the window's foot and resizes nothing:
+  // the picture is fitted in what is left above it, and back (#5374).
+  const foot = async () => {
+    const box = await watched.getByRole("img").boundingBox()
+    return box ? box.y + box.height : NaN
+  }
+  const keyboard = (height: number) =>
+    phone.evaluate(`{
+      Object.defineProperty(visualViewport, "height", {
+        configurable: true,
+        get: () => innerHeight - ${height},
+      })
+      visualViewport.dispatchEvent(new Event("resize"))
+    }`)
+  await expect.poll(foot).toBeGreaterThan(844 - 300)
+  await keyboard(300)
+  await expect.poll(foot).toBeLessThanOrEqual(844 - 300)
+  await keyboard(0)
+  await expect.poll(foot).toBeGreaterThan(844 - 300)
+
   // A page that asks for a file takes one of the phone's own (#3678),
   // where nothing is dragged.
   await agentSays(agent, "browser_navigate", {
