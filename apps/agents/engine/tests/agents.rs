@@ -2975,6 +2975,12 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     let one = json!({ "fact": "basket.wanted", "subject": long("two"), "off": true });
     let waits = wait(one).await.unwrap()["waits"].clone();
     assert_eq!(waits.as_array().map(Vec::len), Some(2), "{waits}");
+    let said = format!(" {}", long("one"));
+    wait(json!({ "fact": "basket.wanted", "off": true }))
+        .await
+        .unwrap();
+    say(world.person(), json!({ "subject": said })).await;
+    world.until(&task, settled(5)).await;
 }
 
 /// An App that says much opens one turn, whose prompt has ten lines more at

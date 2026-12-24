@@ -240,7 +240,8 @@ pub async fn off_fact(
 /// that there was more, read once it goes on.
 fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
     let name = name_of(event);
-    let subject = event.subject.as_deref().unwrap_or_default();
+    // As a wait keeps it: the space around it is no part of it.
+    let subject = event.subject.as_deref().unwrap_or_default().trim();
     for wait in store::waiting_on_fact(tx.sql(), (&name, subject), event.seq)? {
         let thread = wait.thread;
         let agent = store::agent_of(tx.sql(), thread)?;
