@@ -54,6 +54,7 @@ import {
 } from "lucide-react"
 import { THREAD } from "../scopes"
 import { draftIn } from "../thread/ask-about"
+import { forkAt } from "../thread/entry-facts"
 import { OPEN_SIDE, openSide } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
 import { stopTurn } from "../thread/turns"
@@ -775,9 +776,9 @@ const stop: ItemAction = {
   },
 }
 
-/** Forks the Thread at the end of its last turn that may fork (ADR 0027),
- * and opens the fork: the card's Fork (ADR 0098, decision 14), whose row
- * the Window draws. One with no such turn yet says so. */
+/** Forks the Thread at its last reply that may be forked (ADR 0027), as the
+ * Fork under that reply does, and opens the fork: the card's Fork (ADR 0098, decision 14), whose row
+ * the Window draws. One with no such reply yet says so. */
 const fork: ItemAction = {
   id: "agents.fork-task",
   section: "Tasks",
@@ -790,8 +791,11 @@ const fork: ItemAction = {
   run: (window, args) => {
     const at = threadAt(window, args)
     if (!at) return
-    withView(window, at, "Fork", true, async (engine, { turns }) => {
-      const turn = turns.findLast((one) => one.can.fork)
+    withView(window, at, "Fork", true, async (engine, view) => {
+      const turns = new Map(view.turns.map((turn) => [turn.id, turn]))
+      const turn = view.items
+        .map((item) => forkAt(turns, item))
+        .findLast((at) => at)
       if (!turn) {
         toast("Nothing to fork yet", {
           description: "A fork starts at a reply of its Agent.",

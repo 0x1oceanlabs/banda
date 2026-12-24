@@ -784,15 +784,27 @@ test("Stop stops the turn that runs, on the Thread's host; one that ended has no
   expect(said.errors).toEqual([])
 })
 
-test("Fork forks at its last turn that may, and opens the fork; with none, a toast says so", async () => {
+test("Fork forks at its last reply that may be, and opens the fork; with none, a toast says so", async () => {
   const at = { project: "s1", item: "t1" }
   const thread = listed({ harness: "claude" })
   const turns = [
     turnOf("u1", "done", { fork: true }),
     turnOf("u2", "done", { fork: true }),
-    turnOf("u3", "failed", {}),
+    // Neither replied: one failed, one was stopped as it waited (#5461).
+    turnOf("u3", "failed", { fork: true }),
+    turnOf("u4", "stopped", { fork: true }),
+    turnOf("u5", "failed", {}),
   ]
-  const { window, sent, ran } = fake(thread, "", { items: [], turns })
+  const wrote = (turn: string | undefined, kind: string) =>
+    ({ turn, author: { kind }, body: { kind: "message" } }) as never
+  const items = [
+    wrote("u1", "agent"),
+    wrote("u2", "agent"),
+    wrote("u3", "person"),
+    wrote(undefined, "person"),
+    wrote("u5", "agent"),
+  ]
+  const { window, sent, ran } = fake(thread, "", { items, turns })
   action("agents.fork-task").run(window, at)
   await vi.waitFor(() =>
     expect(ran).toEqual([
@@ -801,8 +813,8 @@ test("Fork forks at its last turn that may, and opens the fork; with none, a toa
   )
   expect(sent).toEqual([["agents.fork", { turn: "u2" }]])
   const none = fake(thread, "", {
-    items: [],
-    turns: [turnOf("u3", "failed", {})],
+    items: [wrote("u3", "person"), wrote("u5", "agent")],
+    turns: turns.slice(2),
   })
   action("agents.fork-task").run(none.window, at)
   await vi.waitFor(() =>

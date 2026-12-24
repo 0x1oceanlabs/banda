@@ -93,7 +93,7 @@ export function factsOf(
 }
 
 /** A reply's turn, to fork the Thread at its end; null while it may not. */
-function forkAt(turns: Map<string, TurnView>, item: Item) {
+export function forkAt(turns: Map<string, TurnView>, item: Item) {
   if (!isReply(item)) return undefined
   const its = item.turn === undefined ? undefined : turns.get(item.turn)
   return its && (its.can.fork ? its : null)
