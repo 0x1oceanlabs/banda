@@ -3030,7 +3030,8 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
 
 /// A fact brings no Task back from the Archive (ADR 0217). A Task closed for
 /// everyone keeps ten lines of it, and wakes at the next once it is
-/// reopened, though no turn waits to read them.
+/// reopened, though no turn waits to read them; and the line of its wait's
+/// end.
 #[tokio::test]
 async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     let root = tempfile::tempdir().unwrap();
@@ -3064,6 +3065,16 @@ async fn a_fact_leaves_an_archived_task_and_wakes_a_closed_one_reopened() {
     says(1).await;
     let view = world.until(&task, settled(2)).await;
     assert_eq!(agent_reads(&view).len(), 11);
+
+    // Closed as its App changes what it says, it reads so once reopened.
+    puts("agents.archive", json!({ "thread": task, "close": true })).await;
+    let next = Basket("[publishes]\n\"wanted@2\" = \"The same, and who.\"\n");
+    registry.add(next, Basket::app("2")).await.unwrap();
+    let installed = world.call_in(None, world.person(), "apps.say", json!({}));
+    installed.await.unwrap();
+    let view = world.until(&task, |v| agent_reads(v).len() == 12).await;
+    assert!(agent_reads(&view)[11].starts_with("basket.wanted@1 is published here no more"));
+    assert_eq!(view.turns.len(), 2, "a closed Task runs nothing");
 }
 
 /// A wait's words come back in the news of its end, in its Task alone

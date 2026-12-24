@@ -282,8 +282,9 @@ impl Heard {
                     return Ok(None);
                 };
                 let after = self.last;
+                let published = project.running.published();
                 let filter = match self.published {
-                    true => listens::read_as(&project.running.published()),
+                    true => listens::read_as(&published),
                     false => self.filter.clone(),
                 };
                 let renamed = project.store().renamed();
@@ -294,6 +295,11 @@ impl Heard {
                         Ok(events::after(sql, after, &filter, PAGE, &renamed)?)
                     })
                     .await?;
+                // What is published changed as it read: a fact of an App put
+                // on meanwhile may be in the log up to that head.
+                if self.published && !Arc::ptr_eq(&published, &project.running.published()) {
+                    continue;
+                }
                 self.caught_up = page.len() < PAGE;
                 if let Some(last) = page.last() {
                     self.last = last.seq;
