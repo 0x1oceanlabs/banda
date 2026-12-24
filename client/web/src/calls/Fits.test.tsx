@@ -22,7 +22,7 @@ const SAID = { title: "Update this Banda", why: "arc does not fit" }
 vi.mock("../registry", () => ({ runs: () => true, watches: [], inboxed: [] }))
 
 const { Fits, unfitWords } = await import("./Watches")
-const { toldBy } = await import("../problems/keep")
+const { toldBy } = await import("@banda/ui/lib/told-by")
 const { newStores, takeLists } = await import("./stores")
 
 /** This window's Banda, and arc's beside it. */

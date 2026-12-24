@@ -27,6 +27,7 @@ import {
 import type { Left, Listed, Report, WatchProps } from "@banda/ui/pane"
 import type { Module } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
+import type { Telling } from "@banda/ui/lib/told-by"
 import {
   dropHost,
   markAway,
@@ -40,7 +41,6 @@ import { AS_OF, followRows } from "./as-of"
 import { useLowBattery } from "./battery"
 import { inboxed, moduleOf, runs, watches } from "../registry"
 import { type Bandas, otherBanda, unfitSaid } from "../machines/words"
-import type { Telling } from "../problems/keep"
 import { useListedOn } from "../window/machines"
 import { folded } from "./fold"
 import { useInbox, viewKey } from "./inbox"

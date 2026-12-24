@@ -1,4 +1,4 @@
-import type { Root } from "hast"
+import type { Nodes, Root } from "hast"
 import { fromMarkdown } from "mdast-util-from-markdown"
 import { gfmFromMarkdown } from "mdast-util-gfm"
 import { toHast } from "mdast-util-to-hast"
@@ -13,6 +13,23 @@ export const htmlSteps = [
   defaultRehypePlugins.raw,
   defaultRehypePlugins.sanitize,
 ]
+
+/** The most elements one in another that are drawn, Chromium's own limit
+ * for HTML. At some 1200 the page runs out of stack as it draws or removes
+ * them, where no error boundary catches it (#5185). */
+const DEEPEST = 512
+
+/** What a text nested deeper than is drawn is refused with. */
+export class TooDeep extends Error {}
+
+/** Refuses a tree nested too deep to draw. */
+export const notTooDeep = () => (tree: Root) => {
+  let level: Nodes[] = [tree]
+  for (let depth = 0; level.length > 0; depth++) {
+    if (depth > DEEPEST) throw new TooDeep(`over ${DEEPEST} in one another`)
+    level = level.flatMap((node) => ("children" in node ? node.children : []))
+  }
+}
 
 const html = unified().use(htmlSteps)
 
