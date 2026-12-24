@@ -38,15 +38,6 @@ export function keepProblem(thrown: unknown): void {
     void recordOf(thrown, "page", own, mapOf).then(keep)
 }
 
-/** An error boundary that may tell the Person what it caught itself, and
- * what to do, where nothing of Banda is at fault: `told` says then, for the
- * log, what it was. */
-export type Telling = { told(): string | undefined }
-
-/** What `boundary` says of what it caught, which is then no Problem. */
-export const toldBy = (boundary: unknown): string | undefined =>
-  (boundary as Partial<Telling> | null | undefined)?.told?.()
-
 /** Says on the console, which the window's log keeps, that `told` is why
  * `thrown` is no Problem, then its places as a Problem has them: should it
  * be the window's own fault, it is found by them. */

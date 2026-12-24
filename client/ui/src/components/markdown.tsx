@@ -2,7 +2,7 @@ import { code } from "@streamdown/code"
 import { createMathPlugin } from "@streamdown/math"
 import { mermaid } from "@streamdown/mermaid"
 import { cn } from "../lib/utils"
-import { useId, useMemo } from "react"
+import { Component, type ReactNode, useId, useMemo } from "react"
 
 import {
   Streamdown,
@@ -12,13 +12,14 @@ import {
 import { useDiagramLook } from "../lib/diagram-look"
 import { lineBreaks } from "../lib/markdown-breaks"
 import { plainDollars } from "../lib/markdown-dollars"
-import { htmlSteps } from "../lib/markdown-html"
+import { htmlSteps, notTooDeep, TooDeep } from "../lib/markdown-html"
 import {
   fileUrls,
   proseFiles,
   TEXT_PATH,
   TEXT_REF,
 } from "../lib/markdown-paths"
+import type { Telling } from "../lib/told-by"
 import { MarkdownBlock } from "./markdown-code"
 import { MarkdownCode, MarkdownTextPath, Written } from "./markdown-file"
 import { MarkdownImage } from "./markdown-media"
@@ -32,6 +33,8 @@ const formulas = createMathPlugin({ singleDollarTextMath: true })
 const math = {
   ...formulas,
   remarkPlugin: { plugins: [formulas.remarkPlugin, plainDollars] },
+  // The last step that adds elements, so what is drawn is counted whole.
+  rehypePlugin: { plugins: [formulas.rehypePlugin, notTooDeep] },
 }
 const plugins = { code, math, mermaid }
 // A path in plain text is marked with a tag of Banda's own (ADR 0063,
@@ -68,6 +71,62 @@ const AS_WRITTEN = { katex: false }
  * object, so Streamdown's memo keeps a reply that has not changed. */
 const LINKS_AS_THEY_ARE = { enabled: false }
 
+/** Whether a text was too deep to draw: refused so, or its parser ran out
+ * of stack, by the words each browser's engine has for it; in a regular
+ * expression, Chromium's are a SyntaxError's. */
+const tooDeep = (error: unknown): boolean =>
+  error instanceof TooDeep ||
+  (error instanceof Error &&
+    /maximum call stack|stack overflow|too much recursion/i.test(error.message))
+
+type Text = { text: string; streaming: boolean }
+type Tried = Text & { error?: unknown }
+
+/**
+ * `text` as written, where it cannot be drawn, as hundreds of tags, quotes
+ * or lists one in another (#5185). The rest of the Pane stays, and another
+ * text is drawn anew; one that only grows while it is `streaming` waits
+ * for its end. It has no slot of Markdown's: copied alone, it is the
+ * page's own copy, not read back into the Markdown it is already.
+ */
+class OrAsWritten
+  extends Component<Text & { className: string; children: ReactNode }, Tried>
+  implements Telling
+{
+  state: Tried = { text: "", streaming: false }
+
+  static getDerivedStateFromProps({ text, streaming }: Text, was: Tried) {
+    const same = text === was.text && streaming === was.streaming
+    const grows =
+      was.error !== undefined && streaming && text.startsWith(was.text)
+    return same || grows ? null : { text, streaming, error: undefined }
+  }
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+
+  /** A text too deep is no fault of Banda's. Any other error is one. */
+  told(): string | undefined {
+    return tooDeep(this.state.error)
+      ? "a text nested too deep to draw shows as written"
+      : undefined
+  }
+
+  render() {
+    const { text, className, children } = this.props
+    if (this.state.error === undefined) return children
+    return (
+      <div
+        data-slot="as-written"
+        className={cn(className, "whitespace-pre-wrap")}
+      >
+        {text}
+      </div>
+    )
+  }
+}
+
 /**
  * Markdown as an Agent writes it, such as a reply or a thought (ADR 0010,
  * decision 2). While `streaming`, unfinished markdown closes as it comes
@@ -100,30 +159,33 @@ function Markdown({
     }),
     [scope]
   )
+  const drawn = cn(
+    "min-w-0 space-y-3 text-prose wrap-break-word *:first:mt-0 *:last:mb-0",
+    className
+  )
   return (
     <Written value={!streaming}>
-      <Streamdown
-        data-slot="markdown"
-        // Streamdown's memo compares its `data-` props, not `mermaid`: a
-        // new look draws the reply's diagrams again.
-        data-look={look}
-        className={cn(
-          "min-w-0 space-y-3 text-prose wrap-break-word *:first:mt-0 *:last:mb-0",
-          className
-        )}
-        isAnimating={streaming}
-        remend={streaming ? undefined : AS_WRITTEN}
-        plugins={plugins}
-        mermaid={mermaid}
-        components={components}
-        rehypePlugins={rehypePlugins}
-        remarkRehypeOptions={notes}
-        controls={controls}
-        linkSafety={LINKS_AS_THEY_ARE}
-        remarkPlugins={message ? messagePlugins : remarkPlugins}
-      >
-        {children}
-      </Streamdown>
+      <OrAsWritten text={children} streaming={streaming} className={drawn}>
+        <Streamdown
+          data-slot="markdown"
+          // Streamdown's memo compares its `data-` props, not `mermaid`: a
+          // new look draws the reply's diagrams again.
+          data-look={look}
+          className={drawn}
+          isAnimating={streaming}
+          remend={streaming ? undefined : AS_WRITTEN}
+          plugins={plugins}
+          mermaid={mermaid}
+          components={components}
+          rehypePlugins={rehypePlugins}
+          remarkRehypeOptions={notes}
+          controls={controls}
+          linkSafety={LINKS_AS_THEY_ARE}
+          remarkPlugins={message ? messagePlugins : remarkPlugins}
+        >
+          {children}
+        </Streamdown>
+      </OrAsWritten>
     </Written>
   )
 }
