@@ -1,0 +1,81 @@
+diff --git a/lib/coreBundle.js b/lib/coreBundle.js
+index 6893f1cf133efec2c5dccc35c77cc7a53870ccbc..a3fe33896228242a87420ad0b969d553e2aefa42 100644
+--- a/lib/coreBundle.js
++++ b/lib/coreBundle.js
+@@ -36881,6 +36881,9 @@ var init_crDragDrop = __esm({
+ 
+ // packages/playwright-core/src/server/chromium/crExecutionContext.ts
+ function rewriteError(error) {
++  // Banda: asked again, it is as long (#5375).
++  if (error.message.includes(TOO_LONG))
++    throw new JavaScriptErrorInEvaluate(TOO_LONG);
+   if (error.message.includes("Object reference chain is too long") || error.message.includes("CBOR: stack limit exceeded"))
+     throw new Error("Cannot serialize result: object reference chain is too long.");
+   if (error.message.includes("Object couldn't be returned by value"))
+@@ -37388,7 +37391,8 @@ var init_crNetworkManager = __esm({
+         }
+         this._sessions.set(session, sessionInfo);
+         await Promise.all([
+-          session.send("Network.enable"),
++          // Banda: a large body stays out of the event; nothing reads it (#5375).
++          session.send("Network.enable", { maxPostDataSize: 65536 }),
+           this._updateProtocolRequestInterceptionForSession(
+             sessionInfo,
+             true
+@@ -40810,6 +40814,44 @@ var init_backendAdb = __esm({
+ });
+ 
+ // packages/playwright-core/src/server/pipeTransport.ts
++var LONGEST = require("buffer").constants.MAX_STRING_LENGTH;
++var TOO_LONG = "The answer is longer than a string can be.";
++// Banda (#5375): a message as text, one too long for a string too. A
++// paused request's large body goes first: nothing reads it. An
++// answer still too long is an error, and an event loses its long strings.
++function textOf(message) {
++  if (message.length > 1 << 20 && message.latin1Slice(0, 64).startsWith('{"method":"Fetch.requestPaused"'))
++    message = shortened(message, (key) => key === "postData" || key === "bytes");
++  if (message.length <= LONGEST)
++    return message.toString();
++  const id = /^\{"id":(\d+),/.exec(message.latin1Slice(0, 64));
++  if (id) {
++    const session = /"sessionId":"(\w+)"\}$/.exec(message.subarray(-128).toString("latin1"));
++    return JSON.stringify({ id: +id[1], sessionId: session?.[1], error: { message: TOO_LONG } });
++  }
++  const short = shortened(message, (_, length) => length > 65536);
++  return short.length > LONGEST ? void 0 : short.toString();
++}
++// The JSON `message` with each string empty that `goes`, by its key, if
++// it has one, and its length.
++function shortened(message, goes) {
++  const kept = [];
++  let from = 0;
++  let key = "";
++  for (let at = 0; (at = message.indexOf(34, at)) !== -1; at++) {
++    const start = at + 1;
++    for (at = start; at < message.length && message[at] !== 34; at++)
++      if (message[at] === 92)
++        at++;
++    if (goes(key, at - start)) {
++      kept.push(message.subarray(from, start));
++      from = at;
++    }
++    key = message[at + 1] === 58 ? message.latin1Slice(start, Math.min(at, start + 64)) : "";
++  }
++  kept.push(message.subarray(from));
++  return Buffer.concat(kept);
++}
+ var PipeTransport2;
+ var init_pipeTransport2 = __esm({
+   "packages/playwright-core/src/server/pipeTransport.ts"() {
+@@ -40855,9 +40897,9 @@ var init_pipeTransport2 = __esm({
+           return;
+         }
+         this._pendingBuffers.push(buffer.slice(0, end));
+-        const message = Buffer.concat(this._pendingBuffers).toString();
++        const message = textOf(Buffer.concat(this._pendingBuffers));
+         setImmediate(() => {
+-          if (this.onmessage)
++          if (this.onmessage && message !== void 0)
+             this.onmessage.call(null, JSON.parse(message));
+         });
+         let start3 = end + 1;

@@ -76,10 +76,17 @@ ignoredOptionalDependencies:
 # the install (ERR_PNPM_UNUSED_PATCH) until this is moved to it: the patch
 # goes only once @pierre/diffs does this itself (client/ui's
 # code-file.test.ts and the window's files-ops.spec.ts say whether it does).
+#
+# And to Playwright, which ended the driver of the Agents' tabs, and every
+# tab with it, on a message of Chromium's longer than a string can be
+# (#5375). Its main had the same code on 2026-12-24. An upgrade fails the
+# install until this is moved to it (apps/browser/driver's chromium.test.ts
+# says whether it is needed).
 patchedDependencies:
   "@agentclientprotocol/codex-acp@2.5.0": platform/harnesses/adapters/patches/@agentclientprotocol__codex-acp@2.5.0.patch
   "@pierre/diffs@1.6.2": client/ui/patches/@pierre__diffs@1.6.2.patch
   "@shadcn/react@0.3.1": client/ui/patches/@shadcn__react@0.3.1.patch
+  playwright-core@1.64.1: apps/browser/driver/patches/playwright-core@1.64.1.patch
 
 # Versions set for what other packages ask for: each says why, and when it
 # goes.

@@ -36,6 +36,14 @@ const { values } = (() => {
 const firstTab = Number(values["first-tab"])
 if (!values.chromium || !Number.isSafeInteger(firstTab) || firstTab < 1) usage()
 
+// What Playwright leaves unhandled, as of a page that calls its binding with
+// no JSON, is said, and the driver goes on: it holds every Agent's tab
+// (#5375). A page can cause as much as it likes: the first few are said.
+let said = 0
+process.on("unhandledRejection", (error) => {
+  if (said++ < 20) console.error("unhandledRejection:", error)
+})
+
 await serve(
   process.stdin,
   process.stdout,

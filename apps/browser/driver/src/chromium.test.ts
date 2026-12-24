@@ -339,6 +339,26 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
           `onactivate = (event) => event.waitUntil(clients.claim())
           onfetch = (event) => event.respondWith(fetch(event.request))`
         )
+      // A page that sends what it made in memory, as an array and as a
+      // Blob, and one that asks with as much, and names a button so: each is
+      // longer as JSON than a string can be.
+      if (pathname === "/sends")
+        return html(`<title>Sends</title><body><script>
+          const made = new Uint8Array(80 * 1024 * 1024)
+          const send = (body) => fetch("/took", { method: "POST", body })
+          send(made).then(() => send(new Blob([made])))
+            .then(() => document.body.append("sent both"))</script>`)
+      if (pathname === "/says")
+        return html(`<title>Says</title><body>
+          <button onclick="setTimeout(() => prompt('Long?', long()))">Ask</button>
+          <button onclick="ariaLabel = long()">Name</button>
+          <script>const long = () => "\\xe9".repeat(90e6)</script>`)
+      if (pathname === "/junk")
+        return html(`<title>Junk</title><body><script>
+          for (const junk of ["junk", "null", ""]) __playwright__binding__(junk)
+          document.body.append("called it")</script>`)
+      if (pathname === "/took")
+        return void request.resume().on("end", () => response.end())
       if (pathname === "/whoami")
         return html(`cookie: ${request.headers.cookie ?? "none"}`)
       response.writeHead(404).end()
@@ -395,8 +415,8 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       by,
       blocker,
     }) as Promise<Shown>
-  const says = (calls: Calls, tab: number, text: string) =>
-    calls.call("wait_for", { tab, text, by })
+  const says = (calls: Calls, tab: number, text: string, seconds?: number) =>
+    calls.call("wait_for", { tab, text, by, seconds })
 
   test("a profile that blocks fails what the lists name and no more, and loads it once it does not", async () => {
     const calls = blocks()
@@ -429,6 +449,38 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     expect(asked).toContain("GET /ad.png")
     expect(asked).toContain("GET /ad.js")
   })
+
+  test.each([false, true])(
+    "a page that sends more than a string can hold ends no tab, its own nor another (#5375), blocking: %s",
+    async (blocker) => {
+      const calls = blocks()
+      const beside = await adsPage(calls, blocker, "/next")
+      const { tab } = await adsPage(calls, blocker, "/sends")
+      await says(calls, tab, "sent both", 60)
+      expect((await snapshot(calls, beside.tab)).tree).toContain("Next page")
+      expect((await snapshot(calls, tab)).tree).toContain("sent both")
+    },
+    90_000
+  )
+
+  test("a page's dialog and a snapshot are answered where no string can hold what they say (#5375)", async () => {
+    fresh()
+    const calls = driver()
+    const { tab } = await open(calls, "/says")
+    const { tree } = await snapshot(calls, tab)
+    const press = (name: string) =>
+      act(calls, tab, { action: "click", ref: refOf(tree, `button "${name}"`) })
+    // Chromium takes some seconds to say each.
+    await press("Ask")
+    const { dialog } = await snapshot(calls, tab)
+    expect(dialog).toMatchObject({ message: "Long?", default_prompt: "" })
+    await act(calls, tab, { action: "dialog_dismiss", dialog: dialog!.id })
+    // What the page is too long to say is refused, once: the call ends.
+    await press("Name")
+    await expect(snapshot(calls, tab)).rejects.toThrow(
+      "The answer is longer than a string can be."
+    )
+  }, 60_000)
 
   test("what a page's service worker asks for in its place is judged as the page's", async () => {
     const calls = blocks()
@@ -2168,7 +2220,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
   // The program as the engine starts it: it has no way to start Chromium
   // without its sandbox, so this runs only where the system allows it.
   test.skipIf(!SANDBOX)(
-    "the built program answers on its lines, and ends with its input",
+    "the built program answers on its lines, outlives a page that calls Playwright's binding with junk (#5375), and ends with its input",
     async () => {
       fresh()
       const built = join(import.meta.dirname, "../dist/browser-driver.mjs")
@@ -2187,12 +2239,24 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
       const answers = createInterface({ input: child.stdout })[
         Symbol.asyncIterator
       ]()
-      child.stdin.write(
-        `${JSON.stringify({ id: 1, method: "open", params: { ...where, url: `${origin}/`, by } })}\n`
-      )
-      expect(await answered(answers)).toMatchObject({
-        id: 1,
-        ok: { tab: 5, title: "Home" },
+      const says = (id: number, method: string, params: object) => {
+        child.stdin.write(`${JSON.stringify({ id, method, params })}\n`)
+        return answered(answers)
+      }
+      expect(
+        await says(1, "open", { ...where, url: `${origin}/`, by })
+      ).toMatchObject({ id: 1, ok: { tab: 5, title: "Home" } })
+      const junk = await says(2, "open", {
+        ...where,
+        url: `${origin}/junk`,
+        by,
+      })
+      expect(junk).toMatchObject({ id: 2, ok: { tab: 6 } })
+      const read = await says(3, "snapshot", { tab: 6, by })
+      expect(JSON.stringify(read)).toContain("called it")
+      expect(await says(4, "snapshot", { tab: 5, by })).toMatchObject({
+        id: 4,
+        ok: { title: "Home" },
       })
       child.stdin.end()
       const code = await new Promise((done) => child.once("exit", done))
