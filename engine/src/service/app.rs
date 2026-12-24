@@ -683,7 +683,8 @@ mod tests {
         }
     }
 
-    /// The opens `desktop` was asked for in `app`, kept open for a while.
+    /// The opens `desktop` was asked for in `app`, kept open for a while, by
+    /// a clock that only its own sleeps move.
     async fn opens(desktop: &Fake, app: &Path) -> Vec<PathBuf> {
         let a_while = Duration::from_millis(300);
         let pace = Duration::from_millis(2);
@@ -691,7 +692,7 @@ mod tests {
         desktop.opened.lock().unwrap().clone()
     }
 
-    #[tokio::test]
+    #[tokio::test(start_paused = true)]
     async fn the_engine_opens_its_app_by_its_path_and_never_one_that_runs() {
         let base = tempfile::tempdir().unwrap();
         let app = app_in(base.path());
