@@ -35,10 +35,10 @@ pub struct AgentPane {
     /// Files takes a Copy and asks its files in none.
     pub takes_copy: bool,
     /// The arg that names the file it shows by its path, which no Project
-    /// holds: a relative one, opened from a session in a Copy, starts at
-    /// that Copy's folder, and the workspaces write it whole there (ADR
-    /// 0145, decision 10), as the window would read it from the
-    /// Project's.
+    /// holds. The workspaces write a relative one whole, from the folder
+    /// its Agent's session works in, the Project's or a Copy's (ADR 0145,
+    /// decision 10), as the window names every file, but of no Project. An Agent's
+    /// ask is told the Pane of its Task's Group that shows the file.
     pub file: Option<&'static str>,
 }
 

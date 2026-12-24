@@ -146,9 +146,14 @@ Group, and for the Project a Task left as its Group follows it.
   rule is asked of its args without that `copy`. A Harness's shells
   name the Copy they run in on their calls, so `banda files` there opens
   in it too. A kind that shows a file by its path says which arg
-  (`AgentPane.file`: `files.file`'s `path`): a relative one, opened from
-  a session in a Copy, is written whole from that Copy's folder, joined
-  and not held there, as no Project holds a file's path. A kind that
+  (`AgentPane.file`: `files.file`'s `path`): a relative one is written
+  whole from the folder its Agent's session works in, the Project's or a
+  Copy's, joined and not held there, as no Project holds a file's path;
+  of no Project it stays as given, as that folder moves once the Task is
+  made a Project.
+  An Agent's ask for a file is told the Pane that shows it already in
+  its Task's Group, whoever opened it, and changes nothing there; one at
+  another line than it asks for is not it. A kind that
   shows a folder (`AgentPane.folder`: Files' `dir`), opened or changed
   with none named, shows its Project's own (`""`), whoever called: the
   page is never handed a Pane it cannot draw (#3203).

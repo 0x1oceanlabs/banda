@@ -4,7 +4,7 @@
 use super::{ForAgent, Whose, Workspaces};
 use banda_kernel::{Call, Nothing, Refusal, Stream};
 use banda_tiling::{
-    model::{self, Arrangement, Opening, PaneId, Place, Seed, Side},
+    model::{self, Arrangement, GroupId, Opening, PaneId, Place, Seed, Side},
     placing::{self, Asked, By},
 };
 use serde_json::Value;
@@ -26,6 +26,22 @@ impl Cards {
             .map(|(device, _)| *device)
             .collect()
     }
+}
+
+/// A path as it compares: of a Windows machine, whichever machine shows
+/// it, the window writes `/` where the engine there writes `\`.
+fn one_way(path: &Value) -> Option<String> {
+    let path = path.as_str()?;
+    let drive = path.as_bytes().get(1) == Some(&b':');
+    Some(if drive {
+        path.replace('/', "\\")
+    } else {
+        path.to_owned()
+    })
+}
+
+fn columns(list: &Arrangement) -> impl Iterator<Item = &model::Column> {
+    list.iter().flat_map(|workspace| &workspace.columns)
 }
 
 impl Workspaces {
@@ -59,9 +75,62 @@ impl ForAgent {
         }
     }
 
-    /// The Pane of `list` that shows it already, if one does.
+    /// The Pane of `list` that shows it already, if one does. A file's
+    /// where its Task has a Group is that Group's (`file_beside`), else one
+    /// with its very args in no Group, or that this Agent opened itself,
+    /// as beside a Pane of another's: any other in another Task's Group
+    /// the Person would not see, as the window holds for a click in a card
+    /// (`openingHere`).
     pub(super) fn shown(&self, list: &Arrangement) -> Option<PaneId> {
-        model::showing_asked(list, &self.facts.leads, &self.shows).map(|shown| shown.id)
+        let Some((file, group)) = self.file.and_then(|file| Some((file, self.own(list)?))) else {
+            return model::showing_asked(list, &self.facts.leads, &self.shows)
+                .map(|shown| shown.id);
+        };
+        let same = || {
+            columns(list)
+                .flat_map(|column| column.panes.iter().map(move |pane| (column.group, pane)))
+                .find(|(group, pane)| {
+                    pane.shows == self.shows && (group.is_none() || pane.by == Some(self.by))
+                })
+                .map(|(_, pane)| pane)
+        };
+        (self.file_beside(list, file, group).or_else(same)).map(|shown| shown.id)
+    }
+
+    /// The Group of the caller's Task, where it stands in one.
+    fn own(&self, list: &Arrangement) -> Option<GroupId> {
+        let task = self.group(list)?;
+        let leads = |pane: &model::Pane| task == Place::Group { pane: pane.id };
+        columns(list)
+            .find(|column| column.panes.iter().any(leads))?
+            .group
+    }
+
+    /// The Pane of a file in `group`: the one with that path and all else
+    /// its Agent gave, as a line. What the window keeps beside, as how the
+    /// Person has it, is not its to say.
+    fn file_beside<'a>(
+        &self,
+        list: &'a Arrangement,
+        file: &str,
+        group: GroupId,
+    ) -> Option<&'a model::Pane> {
+        let asked = self.shows.args.as_object()?;
+        (columns(list).filter(|column| column.group == Some(group)))
+            .flat_map(|column| &column.panes)
+            .find(|pane| {
+                pane.shows.project == self.shows.project
+                    && pane.shows.kind == self.shows.kind
+                    && asked.iter().all(|(arg, given)| {
+                        given.is_null()
+                            || pane.shows.args.get(arg).is_some_and(|has| {
+                                has == given
+                                    || arg == file
+                                        && (one_way(has) == one_way(given)
+                                            || Some(has) == self.given.as_ref())
+                            })
+                    })
+            })
     }
 
     /// Opens it at `place`, or where the Flow says with none: one shown
@@ -83,6 +152,8 @@ impl ForAgent {
             scratch,
             thread,
             by,
+            file: _,
+            given: _,
         } = self;
         let (grouped, scratch, thread) = (*grouped, *scratch, *thread);
         if let Some(shown) = self.shown(list) {
@@ -119,6 +190,8 @@ impl ForAgent {
             width: facts.width(&shows.kind),
             by: Some(*by),
             id: id.filter(|id| model::panes(list).all(|pane| pane.id != *id)),
+            // `shown` has answered.
+            again: true,
             ..Opening::of(shows.clone())
         };
         let pane = model::open(list, opening, seed)?;

@@ -2,6 +2,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  agentAnswers,
   bandaMenu,
   cardTask,
   draftTask,
@@ -135,6 +136,17 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   pane = page.getByRole("region", { name: "long.ts", exact: true })
   await expect(pane).toBeVisible()
   await litAt(pane, 42)
+
+  // Its Agent opens it by its path from the Project's folder: it is told
+  // this Pane, which stays at its line, and no second one opens (#4197).
+  const id = await pane.getAttribute("data-tile")
+  const { pane: told } = await agentAnswers(window, "open_pane", {
+    kind: "files.file",
+    args: { path: "src/long.ts" },
+  })
+  expect(told).toBe(id)
+  await litAt(pane, 42)
+  await expect(pane).toHaveCount(1)
 })
 
 test("a file reads again as it changes on disk, and says when it is gone", async () => {
