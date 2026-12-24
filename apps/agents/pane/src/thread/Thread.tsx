@@ -868,7 +868,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             ref={composer}
             name={name}
             machine={on}
-            held={holds ?? side.blocked()}
+            {...side.forComposer(holds, live.state === "loading")}
             whenBack={whenBack}
             thread={draft}
             history={history}
@@ -905,7 +905,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             images={images}
             dropping={dropping}
             onPlanMode={setPlan}
-            onSide={side.onSide}
             onEditLast={editLast}
             findFiles={findFiles}
             keep={keep}

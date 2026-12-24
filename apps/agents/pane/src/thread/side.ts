@@ -189,11 +189,23 @@ export function sideOf(
   // The box can receive focus before agents.task arrives, including
   // just as the machine goes away. Keep the text until Send can check
   // the Question's parent and include its ID.
+  const question = () =>
+    thread ? destinationOf(project, thread)?.question : undefined
   const blocked = () => {
     if (thread && switching(project, thread))
       return "Choose which question to discuss before sending."
-    if (!state && thread && destinationOf(project, thread)?.question)
+    if (!state && question())
       return "Wait for the side chat to load before sending."
+  }
+  // The composer keeps feedback for this Question only. A refusal or
+  // a machine out of reach must not say the chat is still loading.
+  const forComposer = (held: string | undefined, loading: boolean) => {
+    const id = question()
+    return {
+      onSide,
+      held: held ?? blocked(),
+      discussion: id ? { id, loading: loading && !held } : undefined,
+    }
   }
   // An early command, or one in a tab of its own, must not become
   // a message of the visible Thread by accident.
@@ -229,5 +241,5 @@ export function sideOf(
   }
   // Keep the side tab focused if the answer is already in sight.
   const revealAfterDraft = writes?.tabs === "front" || narrow
-  return { onSide, onQuote, writing, reveal, revealAfterDraft, blocked }
+  return { onSide, onQuote, writing, reveal, revealAfterDraft, forComposer }
 }
