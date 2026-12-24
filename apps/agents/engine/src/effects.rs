@@ -208,7 +208,7 @@ pub async fn start(
             let Some(mut turn) = store::turn(tx.sql(), start.turn)? else {
                 return Ok(Begun::Not);
             };
-            if starters::stays(tx, &asked, &turn)? {
+            if writer::yields(tx, &turn)? || starters::stays(tx, &asked, &turn)? {
                 return Ok(Begun::Not);
             }
             let person = starters::works_for(tx.sql(), turn.message)?;

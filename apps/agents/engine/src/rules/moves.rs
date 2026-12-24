@@ -206,8 +206,7 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         Event::Queue | Event::Open | Event::Start if state != Queued => {
             Err(Refusal::conflict("This turn no longer waits."))
         }
-        // What lets a held queue go starts each turn that waits, in their
-        // order: one asked for here too could come ahead of those (#5448).
+        // What lets a held queue go starts each turn that waits (#5448).
         Event::Queue if turn.held => to(Queued),
         Event::Queue => Ok(Step::to(Queued).then(Then::Start)),
         // What the Agent does by itself opens a turn once the one that ran

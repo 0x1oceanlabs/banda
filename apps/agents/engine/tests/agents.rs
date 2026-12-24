@@ -3610,6 +3610,71 @@ async fn a_message_sent_while_the_engine_drains_waits_for_the_restart() {
     assert_eq!(view.now, Some(Now::Starts));
 }
 
+/// Messages that wait as the engine drains run in the order they were sent
+/// once it started again: the first, whose start the restart cut, is not
+/// put behind the rest (#5450).
+#[test]
+fn messages_sent_while_the_engine_drains_run_in_their_order_after_the_restart() {
+    const SENT: [&str; 3] = ["one", "two", "three"];
+    let root = tempfile::tempdir().unwrap();
+    let working = Working::new();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()).counted_in(working.clone()),
+        async |world| {
+            let (thread, _) = world.finish(None, "hello").await;
+            let drain = working.drain();
+            for text in SENT {
+                world.send(Some(&thread), text).await;
+            }
+            // The outbox takes up the first's start, which waits there.
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            (thread, drain)
+        },
+        async |world, (thread, drain)| {
+            drop(drain);
+            let view = world.until(&thread, settled(4)).await;
+            // A message reads where its turn started.
+            let ran = view.items.iter().filter_map(|item| match &item.body {
+                Body::Message { text, .. } => SENT.into_iter().find(|sent| sent == text),
+                _ => None,
+            });
+            assert_eq!(ran.collect::<Vec<_>>(), SENT);
+        },
+    );
+}
+
+/// So does a turn tried again as the engine drains, which goes before what
+/// waited behind the one that failed (#5450).
+#[test]
+fn a_turn_tried_again_while_the_engine_drains_goes_first_after_the_restart() {
+    let root = tempfile::tempdir().unwrap();
+    let working = Working::new();
+    across_a_restart(
+        root.path(),
+        || Agents::new(harnesses()).counted_in(working.clone()),
+        async |world| {
+            let wait = world.waiting(None).await;
+            let thread = wait["task"].clone();
+            let crash = world.send(Some(&thread), "crash").await;
+            let after = world.send(Some(&thread), "after").await;
+            world.steer(&thread, "go on").await;
+            world.ended(&crash).await;
+            let drain = working.drain();
+            let again = world.on_turn("agents.retry", &crash["turn"]).await.unwrap();
+            tokio::time::sleep(Duration::from_millis(300)).await;
+            (after, again, drain)
+        },
+        async |world, (after, again, drain)| {
+            drop(drain);
+            let view = world.ended(&again).await;
+            assert_eq!(state(&view, &again["turn"]), Some(TurnState::Failed));
+            assert_eq!(state(&view, &after["turn"]), Some(TurnState::Queued));
+            assert!(view.held, "its Harness stopped again");
+        },
+    );
+}
+
 /// Which machine the Person writes from goes before the message only
 /// when it is not the one the session was told of, and the Thread shows
 /// the message as written (ADR 0122).

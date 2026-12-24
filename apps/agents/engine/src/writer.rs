@@ -233,7 +233,8 @@ fn go_on(tx: &mut Tx<'_>, author: Participant, turn: &store::Turn) -> Result<(),
     start_later(tx, turn.thread, turn.id)
 }
 
-/// The outbox starts `turn` after the Thread's turns queued before it.
+/// Asks the outbox to start `turn`, behind the starts asked for in its
+/// Thread before; which turn runs first is [`yields`]' word.
 fn start_later(tx: &mut Tx<'_>, thread: ThreadId, turn: TurnId) -> Result<(), Error> {
     tx.enqueue(START, &thread.to_string(), &TurnEffect { turn })
         .map(drop)
@@ -314,34 +315,15 @@ pub fn rest(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<()
     store::set_held(tx.sql(), thread, true)
 }
 
-/// Lets a held queue go on: its waiting turns start in the order they were
-/// sent. In a closed Task the hold goes, and they wait until it is
-/// reopened (#3425): what lets them go writes on, the end of a turn or a
-/// move that lands, and its Person's Go on is refused at its door.
+/// Lets a held queue go on: its waiting turns start in their order. In a
+/// closed Task the hold goes, and they wait until it is reopened (#3425):
+/// what lets them go writes on, the end of a turn or a move that lands, and
+/// its Person's Go on is refused at its door.
 pub fn resume(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
-    let_go(tx, author, thread, None)
-}
-
-/// [`resume`], with `first`, which waits in it too, ahead of the rest.
-pub fn resume_first(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    first: TurnId,
-) -> Result<(), Error> {
-    let_go(tx, author, thread, Some(first))
-}
-
-fn let_go(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    first: Option<TurnId>,
-) -> Result<(), Error> {
     if !held_to(tx, author, thread, false)? || marks::is_closed(tx.sql(), thread)? {
         return Ok(());
     }
-    start_waiting(tx, thread, first)
+    start_waiting(tx, thread)
 }
 
 /// `thread`, reopened (#3425): what waited in it while it was closed
@@ -350,20 +332,38 @@ pub fn reopened(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
     if store::held(tx.sql(), thread)? {
         return Ok(());
     }
-    start_waiting(tx, thread, None)
+    start_waiting(tx, thread)
 }
 
-/// The outbox starts each turn that waits in `thread`: `first`, then the
-/// rest in the order they were sent. One queued while the queue was held
-/// has no start but this ([`rules::next`], #5448).
-fn start_waiting(tx: &mut Tx<'_>, thread: ThreadId, first: Option<TurnId>) -> Result<(), Error> {
-    let mut waiting = store::queued(tx.sql(), thread)?;
-    // A stable sort, and `false` comes before `true`.
-    waiting.sort_by_key(|turn| Some(turn.id) != first);
-    for turn in waiting {
-        start_later(tx, thread, turn.id)?;
+/// The outbox starts each turn that waits in `thread`, in their order. One
+/// queued while the queue was held has no start but this ([`rules::next`],
+/// #5448).
+fn start_waiting(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    for waiting in store::queued(tx.sql(), thread)? {
+        start_later(tx, thread, waiting.id)?;
     }
     Ok(())
+}
+
+/// Whether `turn`, whose start the outbox came to, lets another go first:
+/// the first that waits, whose own start may stand behind, as one a restart
+/// cut does (#5450). Both are started again then, that one ahead. In a held
+/// queue none does, as what lets it go starts them all; nor does one yield
+/// to a turn that would not start now: the two would only go round.
+pub fn yields(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<bool, Error> {
+    if !turn.state.queued() || holds(tx.sql(), turn.thread)? {
+        return Ok(false);
+    }
+    let waiting = store::queued(tx.sql(), turn.thread)?;
+    let Some(first) = waiting.first().filter(|first| first.id != turn.id) else {
+        return Ok(false);
+    };
+    if rules::next(&known(tx.sql(), first)?, Event::Start).is_err() {
+        return Ok(false);
+    }
+    start_later(tx, turn.thread, first.id)?;
+    start_later(tx, turn.thread, turn.id)?;
+    Ok(true)
 }
 
 /// The Thread left where it was: its queue goes on, where only its move
