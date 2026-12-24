@@ -2949,7 +2949,10 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     world.until(&task, settled(4)).await;
     assert_eq!(agent_reads(&world.thread(&task).await).len(), 3);
     // As its waits call it, which is what it reads of it once its
-    // conversation is lost: that one alone ends.
+    // conversation is lost: that one alone ends, and none by the name of
+    // one and the subject of another.
+    let mixed = json!({ "fact": "basket: wanted", "subject": "item-7", "off": true });
+    assert!(wait(mixed).await.is_err());
     let called = json!({ "fact": "basket: wanted, item-7", "off": true });
     let waits = wait(called).await.unwrap()["waits"].clone();
     assert_eq!(waits.as_array().map(Vec::len), Some(1), "{waits}");
