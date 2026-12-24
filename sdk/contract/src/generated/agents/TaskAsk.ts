@@ -19,8 +19,9 @@ thread: ThreadId,
 latest?: number, 
 /**
  * With `latest`, the page before this entry, as `earlier` named it:
- * its entries and edits, with no `turns`, `now` or `crews`, which the
- * Task's latest page said, and `subagents` only as `joins` says.
+ * its entries and edits, with no `now` or `crews`, which the Task's
+ * latest page said, and `subagents` and `turns` only as `joins` and
+ * `joins_turns` say.
  */
 before?: ItemId, 
 /**
@@ -28,8 +29,18 @@ before?: ItemId,
  * `prompt` and `report` of a sub-agent that ended in a turn before that
  * page, and the page with its turn has it whole in `subagents`, as
  * `agents.subagent` does. Left out, the latest page says all of them.
+ * Nothing without `latest`.
  */
 joins?: boolean, 
+/**
+ * The asker joins their turns too (#5307): a page has in `turns` those
+ * of its own entries and messages, and those whose sub-agent or Crew
+ * worked on since it began; the latest also those that wait or run, the
+ * Task's first and last, the last that began, the last that ended and
+ * the first on each account.
+ * Left out, the latest page says all of them. Nothing without `latest`.
+ */
+joins_turns?: boolean, 
 /**
  * This one entry, whole, as a page that cut it said with `more`, and
  * none of those lists; with no `latest` or `before`.

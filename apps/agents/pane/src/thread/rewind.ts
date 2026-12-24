@@ -12,6 +12,7 @@ import type { ComposerHandle } from "../composer/Composer"
 import { putBack } from "../composer/drafts"
 import type { ThreadActs } from "./context"
 import type { ThreadState } from "./state"
+import { firstHeld } from "./turns"
 
 type Edit = ThreadActs["rewind"]
 
@@ -101,14 +102,20 @@ export const lastOf = (state: Pick<ThreadState, "turns"> | undefined) =>
 
 /** What became of `unsure`, as the Pane shows `state` of `thread`: it went
  * once its turn left; it did not where a turn came after it all the same.
- * Not known till then, nor while the Thread is not read. */
+ * Not known till then, nor while the Thread is not read. One read in pages
+ * holds every turn since its first message, and none before it (#5307). */
 export function becameOf(
   { thread: of, turn, last }: Omit<Unsure, "back">,
   thread: ThreadId | null,
-  state: Pick<ThreadState, "turns"> | undefined
+  state: Pick<ThreadState, "turns" | "items" | "earlier"> | undefined
 ): "went" | "stayed" | undefined {
   if (of !== thread || state === undefined) return undefined
-  if (!state.turns.some(({ id }) => id === turn)) return "went"
+  if (!state.turns.some(({ id }) => id === turn)) {
+    const from = firstHeld(state)
+    const left = state.earlier === undefined || (from && from.id < turn)
+    // Else it is before them, on a page not read, or gone from there.
+    return left ? "went" : undefined
+  }
   return lastOf(state) === last ? undefined : "stayed"
 }
 

@@ -16,6 +16,7 @@ use crate::model::{
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
+use std::collections::HashSet;
 
 /// The Thread of lane `?1`.
 pub(super) const LANES_THREAD: &str = "SELECT thread FROM agents_subagents WHERE id = ?1";
@@ -190,6 +191,26 @@ pub fn subagents_of(
         "{LANE} WHERE thread = ?1 AND turn IN (SELECT value FROM json_each(?2)) ORDER BY rowid"
     ))?;
     let rows = statement.query_map(params![thread, turns], read_lane)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+/// The Thread's turns whose direct sub-agent or Crew works, or ended at
+/// `since` or after, or whose Crew one of the turns `on`, a JSON list of
+/// their IDs, went on with.
+pub fn turns_worked_on(
+    sql: &Connection,
+    thread: ThreadId,
+    since: i64,
+    on: &str,
+) -> Result<HashSet<TurnId>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT turn FROM agents_subagents WHERE thread = ?1 AND parent IS NULL
+             AND (ended_at IS NULL OR ended_at >= ?2)
+         UNION SELECT turn FROM agents_crews WHERE thread = ?1
+             AND (ended_at IS NULL OR ended_at >= ?2
+                 OR went_on IN (SELECT value FROM json_each(?3)))",
+    )?;
+    let rows = statement.query_map(params![thread, since, on], |row| row.get(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

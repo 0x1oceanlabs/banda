@@ -91,16 +91,14 @@ export function useWriters(
 
   // Rewind is left out of thread.can. Work it out on Reopen and on
   // each fresh read of an open chat: Reopen may have fallen between
-  // reading the chat (closed) and its Task's row (already open).
+  // reading the chat (closed) and its Task's row (already open). Every
+  // turn: a page read while it was closed says none of its own.
   const change = chat.state === "ready" ? chat.change : undefined
   useEffect(() => {
     if (!open) return
     change?.((state) =>
-      // An older engine has no Close. One rewindable message also
-      // means the chat was already open when its turns were read.
-      state.now === undefined || state.turns.some((turn) => turn.can.rewind)
-        ? state
-        : withCan(state)
+      // An older engine has no Close.
+      state.now === undefined ? state : withCan(state)
     )
   }, [open, change])
   return writers

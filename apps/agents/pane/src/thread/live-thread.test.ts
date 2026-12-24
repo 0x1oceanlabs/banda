@@ -2,7 +2,7 @@ import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Item, ThreadView } from "@banda/contract/agents"
 import { afterEach, expect, test, vi } from "vitest"
 import { agent, event, person, subagent as lane } from "../testing"
-import { type Followed, follow, readThread } from "./live-thread"
+import { type Followed, follow, readThread, rewoundPast } from "./live-thread"
 import { EMPTY } from "./state"
 
 afterEach(() => {
@@ -196,7 +196,7 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
   await readThread(paged, project, "t")
   expect(asked).toHaveBeenCalledWith(
     "agents.task",
-    { thread: "t", latest: 200, joins: true },
+    { thread: "t", latest: 200, joins: true, joins_turns: true },
     { project }
   )
 
@@ -214,7 +214,7 @@ test("a Task is read by its latest page, and whole from an engine before pages, 
   expect(read.items.map((item) => item.id)).toEqual(["m"])
   await readThread(older, project, "t")
   expect(calls.mock.calls.map(([, params]) => params)).toEqual([
-    { thread: "t", latest: 200, joins: true },
+    { thread: "t", latest: 200, joins: true, joins_turns: true },
     { thread: "t" },
     { thread: "t" },
   ])
@@ -234,10 +234,68 @@ test("an engine that has pages and not `joins` is asked for its pages without it
   await readThread(engine, project, "t")
   await readThread(engine, project, "t")
   expect(calls.mock.calls.map(([, params]) => params)).toEqual([
-    { thread: "t", latest: 200, joins: true },
+    { thread: "t", latest: 200, joins: true, joins_turns: true },
     { thread: "t", latest: 200 },
     { thread: "t", latest: 200 },
   ])
+})
+
+test("an engine that has `joins` and not `joins_turns` is asked with `joins` alone from then on (#5307)", async () => {
+  const engine = engineWith({ m: "message" })
+  const view = await engine.call("agents.task", { thread: "t" }, { project })
+  const calls = vi.spyOn(engine, "call").mockImplementation((async (
+    _method: string,
+    params: { joins_turns?: boolean }
+  ) => {
+    if (params.joins_turns)
+      throw new Refused({
+        code: "invalid",
+        message: "No.",
+        unknown: "joins_turns",
+      })
+    return view
+  }) as Engine["call"])
+  await readThread(engine, project, "t")
+  await readThread(engine, project, "t")
+  expect(calls.mock.calls.map(([, params]) => params)).toEqual([
+    { thread: "t", latest: 200, joins: true, joins_turns: true },
+    { thread: "t", latest: 200, joins: true },
+    { thread: "t", latest: 200, joins: true },
+  ])
+})
+
+test("a rewind to a turn on a page not read, or that takes the first entry held, reads a paged Thread again (#5307)", () => {
+  const posted = (item: string, turn: string) =>
+    event(
+      "message.posted",
+      { item, turn, text: "go", images: [] },
+      { author: person }
+    )
+  const all = [posted("m2", "u2"), posted("m3", "u3")].reduce(
+    follow,
+    EMPTY as Followed
+  )
+  const first = { ...all.turns[0]!, id: "u0", message: "m0" }
+  const paged = { ...all, turns: [first, ...all.turns], earlier: "m2" }
+  const past = (state: Followed, turn: string) => {
+    const back = event("thread.rewound", { thread: "t", turn })
+    return rewoundPast(state, follow(state, back), back)
+  }
+  expect(["u0", "u1", "u2", "u3"].map((turn) => past(paged, turn))).toEqual([
+    true,
+    true,
+    true,
+    false,
+  ])
+  // A notice before the first message held is no turn's.
+  const notice = { ...all.items[0]!, id: "n" }
+  const noticed = { ...paged, items: [notice, ...all.items] }
+  expect(past(noticed, "u2")).toBe(true)
+  expect(past(noticed, "u3")).toBe(false)
+  // Its start read, it holds all there is; a turn it lacks was gone as the
+  // page before it was read, ahead of this event.
+  expect(past(all, "u2")).toBe(false)
+  expect(past(all, "u1")).toBe(true)
 })
 
 test("a Thread read again reads back to the first entry it held, at most a page further than it read (P4-1)", async () => {

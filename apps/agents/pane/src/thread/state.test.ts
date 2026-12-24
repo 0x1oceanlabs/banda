@@ -6,6 +6,7 @@ import type {
   Now,
   Subagent,
   ThreadView,
+  TurnView,
 } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { agent, event, person, subagent as lane } from "../testing"
@@ -1597,6 +1598,101 @@ test("the page before gives its sub-agents their brief and report, which the lat
   expect(next.subagents[2]).toBe(own)
   // An engine from before gives none with a page.
   expect(withPage(latest, page(), "e").subagents).toBe(latest.subagents)
+})
+
+test("the page before brings its turns, in the order they were made (#5307)", () => {
+  const ran = (id: string, message: string, more: Partial<TurnView> = {}) => ({
+    id,
+    message,
+    state: "done" as const,
+    by_person: true,
+    can: { ...NOTHING, fork: true, rewind: true },
+    ...more,
+  })
+  // The latest has the Task's first turn, and of a message tried again
+  // both turns, though the first ran on the page before.
+  const retried = ran("u3", "c", { can: { ...NOTHING, fork: true } })
+  const latest: ThreadState = {
+    ...EMPTY,
+    at: 5,
+    now: "starts",
+    items: [],
+    turns: [ran("u0", "a"), ran("u2", "c"), retried],
+    earlier: "e",
+  }
+  const page = (at: number, turns: TurnView[]) =>
+    ({ ...EMPTY, at, items: [], turns }) as unknown as ThreadView
+  const held = ran("u2", "c", { reason: "as the page has it" })
+  const next = withPage(latest, page(5, [ran("u1", "b"), held]), "e")
+  expect(next.turns).toEqual([
+    latest.turns[0],
+    ran("u1", "b"),
+    latest.turns[1],
+    retried,
+  ])
+  // Read as a turn ran, which ended since: what may be done is worked out.
+  const busy = ran("u1", "b", { can: NOTHING })
+  expect(withPage(latest, page(4, [busy]), "e").turns).toEqual(next.turns)
+  // One held keeps its place, though its machine's clock is behind the one
+  // the Task came from.
+  const here = { ...latest, turns: [...latest.turns, ran("u19", "h")] }
+  const came = withPage(here, page(5, [ran("u1", "b")]), "e")
+  expect(came.turns.map((turn) => turn.id)).toEqual([
+    "u0",
+    "u1",
+    "u2",
+    "u3",
+    "u19",
+  ])
+  // An engine from before brings none.
+  expect(withPage(latest, page(5, []), "e").turns).toBe(latest.turns)
+  // One made since, of a message held or that came after, comes by its
+  // own event.
+  const m = (id: string): Item => ({
+    id,
+    author: person,
+    at: 0,
+    body: { kind: "message", text: id, images: [] },
+  })
+  const holds = { ...latest, items: [m("e")] }
+  const all = page(6, [ran("u1", "b"), ran("u4", "e"), ran("u5", "f")])
+  const since = withPage(
+    holds,
+    { ...all, items: [m("b"), m("e"), m("f")] },
+    "e"
+  )
+  expect(since.turns.map((turn) => turn.id)).toEqual(["u0", "u1", "u2", "u3"])
+})
+
+test("a page read before a turn not held changed, or before a rewind, goes nowhere (#5307)", () => {
+  const all = play(
+    event(
+      "message.posted",
+      { item: "m1", turn: "u1", text: "go" },
+      { author: person }
+    ),
+    event(
+      "message.posted",
+      { item: "m2", turn: "u2", text: "go on" },
+      { author: person }
+    )
+  )
+  const paged = { ...all, earlier: "m1" }
+  const page = (at: number) =>
+    ({ ...EMPTY, at, items: [], turns: [] }) as unknown as ThreadView
+  const takes = (state: ThreadState, at: number) =>
+    withPage(state, page(at), "m1") !== state
+  const knows = apply(paged, canSays({ u2: WAITS }))
+  expect(takes(knows, all.at)).toBe(true)
+  const lacks = apply(paged, canSays({ u0: {} }))
+  expect(takes(lacks, all.at)).toBe(false)
+  expect(takes(lacks, lacks.at)).toBe(true)
+  const back = apply(
+    paged,
+    event("thread.rewound", { thread: "t", turn: "u2" })
+  )
+  expect(takes(back, all.at)).toBe(false)
+  expect(takes(back, back.at)).toBe(true)
 })
 
 test("an entry a page cut is put whole in its place, only while it still says it was cut (P4-1a-2)", () => {

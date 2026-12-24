@@ -30,7 +30,7 @@ import {
 import { settledTurn } from "../list/marks"
 import { waiting } from "./queued"
 import { byId } from "./subagents"
-import { lanesAtWork, NOTHING, withCan } from "./turns"
+import { lanesAtWork, missed, NOTHING, withCan, withTurns } from "./turns"
 import {
   askedByLane,
   changedBy,
@@ -89,6 +89,9 @@ export type ThreadState = {
   /** Read in pages (P4-1), the entry the page before its first ends
    * before; none once its start is read, or it was read whole. */
   earlier?: ItemId
+  /** Where in the log a turn it does not hold last changed, or was taken
+   * by a rewind: a page read before that is read again (#5307). */
+  missed?: number
   /** Its pointers whose Question, on another machine, moved since it was
    * read, by their entries: where in the log each last heard so (#4096). */
   moved?: Readonly<Record<string, number>>
@@ -98,7 +101,8 @@ export type ThreadState = {
  * put ahead, while `state` still begins where it was asked from
  * (`before`): a view read again since starts elsewhere. `page` is the
  * page before `before`, or the whole Thread, of which what comes before
- * `before` is taken; and of its sub-agents' edits, those of its turns. */
+ * `before` is taken; of its sub-agents' edits, those of its turns; and
+ * the turns it has that `state` lacks. */
 export function withPage<S extends ThreadState>(
   state: S,
   page: ThreadView,
@@ -111,30 +115,40 @@ export function withPage<S extends ThreadState>(
       ...state,
       items: unCut(state.items, new Map(page.items.map((i) => [i.id, i]))),
     }
+  if (page.at < (state.missed ?? 0)) return state
   const at = page.items.findIndex((item) => item.id === before)
+  const end = at < 0 ? page.items.length : at
+  const back = page.items.slice(end)
   // A message that waits is held after the rest; it may have come before.
-  const holds = new Set(state.items.map((item) => item.id))
-  const items = (at < 0 ? page.items : page.items.slice(0, at)).filter(
-    (item) => knownItem(item) && !holds.has(item.id)
-  )
+  const holds = new Set([...state.items, ...back].map((item) => item.id))
+  const items = page.items
+    .slice(0, end)
+    .filter((item) => knownItem(item) && !holds.has(item.id))
   const turns = new Set(items.map((item) => item.turn))
   const edits = (page.edits ?? []).filter(
     (edit) => knownItem(edit) && turns.has(edit.turn)
   )
   // A read of all, back over those held, gives whole those a page cut.
-  const held =
-    at < 0
-      ? state.items
-      : unCut(state.items, new Map(page.items.slice(at).map((i) => [i.id, i])))
+  const held = unCut(state.items, new Map(back.map((i) => [i.id, i])))
   const next: S = {
     ...state,
     items: [...items, ...held],
+    // One of a message held, or that came after `before`, was made since:
+    // its own event brings it.
+    turns: withTurns(
+      state.turns,
+      page.turns.filter(({ message }) => !holds.has(message))
+    ),
     edits: [...edits, ...state.edits],
     subagents: withTexts(state.subagents, page.subagents ?? []),
   }
   delete next.earlier
   if (at < 0 && page.earlier !== undefined) next.earlier = page.earlier
-  return next
+  // What may be done with its turns is as the page was read: work, or a
+  // Close, may have begun or ended since.
+  return next.turns === state.turns
+    ? next
+    : { ...next, turns: withCan(next).turns }
 }
 
 /** `lanes` with the brief and the report `told` has of them, where they
@@ -484,7 +498,14 @@ function project(state: ThreadState, event: Event): ThreadState {
               : { ...turn, can }
           })
         : state.turns
-      return { ...next, now: fact.payload.now, turns }
+      return {
+        ...next,
+        now: fact.payload.now,
+        turns,
+        ...(missed(state, [...said.keys(), ...forgotten]) && {
+          missed: event.seq,
+        }),
+      }
     }
     // A Thread's Later is the list's for now (ADR 0074).
     case "thread.later":
@@ -519,6 +540,7 @@ function project(state: ThreadState, event: Event): ThreadState {
     case "thread.rewound": {
       // The turn and every one after it leave, with their messages and
       // what the Agent wrote in them.
+      if (state.earlier !== undefined) next.missed = event.seq
       const from = state.turns.findIndex((t) => t.id === fact.payload.turn)
       if (from < 0) return next
       const gone = state.turns.slice(from)
