@@ -2948,6 +2948,12 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     say(world.person(), json!({ "subject": "item-7" })).await;
     world.until(&task, settled(4)).await;
     assert_eq!(agent_reads(&world.thread(&task).await).len(), 3);
+    // As its waits call it, which is what it reads of it once its
+    // conversation is lost: that one alone ends.
+    let called = json!({ "fact": "basket: wanted, item-7", "off": true });
+    let waits = wait(called).await.unwrap()["waits"].clone();
+    assert_eq!(waits.as_array().map(Vec::len), Some(1), "{waits}");
+    assert_eq!(waits[0]["on"], "basket: wanted", "{waits}");
 }
 
 /// An App that says much opens one turn, whose prompt has ten lines more at
