@@ -13498,6 +13498,11 @@ async fn a_remote_wait_outlives_an_immediate_retry_that_must_hide_an_arcs_reply(
 async fn retry_after_becoming_an_arc(cut: banda_kernel::Refusal) {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (here, there, to_there) = two_machines(arc.path(), mac.path()).await;
+    // The main Arc hears every Project, the reader's Question too: a turn
+    // it opened here would end the new watch. So another Task is the main.
+    let (main, _) = here.finish(None, "main").await;
+    make_arc(&here, &main, None).await;
+    here.until(&main, |v| v.thread.main).await;
     let (task, _) = here.finish(None, "watched").await;
     let (reader, view) = there.finish(None, "watcher").await;
     let watch = |goal: &str| {
@@ -13513,7 +13518,7 @@ async fn retry_after_becoming_an_arc(cut: banda_kernel::Refusal) {
     assert!(first["number"].is_number());
 
     watch("new goal").await.unwrap();
-    make_arc(&here, &task, None).await;
+    make_arc(&here, &task, Some(vec![here.project])).await;
     let retry = to_there.hold_watch();
     resume.send(Err(cut)).unwrap();
     let HeldWatch { params, resume } = retry.await;
