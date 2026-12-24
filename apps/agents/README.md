@@ -2007,7 +2007,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   sending it (`waits::remote`, `agents_remote_waits`, ADR 0212). A
   request whose answer was never kept, as its caller went away or the
   engine restarted, is sent again under its number from the outbox
-  (`waits::finish`, #4952), with how long ago it was asked: where the
+  (`waits::finish`, #4952), with when it was asked, and for another
+  machine, whose clock is its own, how long ago (#5389): where the
   other Project had not taken it and a turn ended since, that turn is
   its news, but for the last one it was told of (`agents_watchers.told`).
   Refused then, the wait ends and its Agent reads why. Restored under its
@@ -2210,7 +2211,9 @@ The bytes behind those URLs are in
   Task's kind, through `store::set_kind`. A context keeps its own
   rows (P5-2, #3118): a Task's rows for a move are `moving/rows.rs`'s,
   and no file outside `moving` names them; the store's own are split by
-  owner, the waits' in `store/waits.rs`, the Questions' in
+  owner, a Task's own row, its Copies, what its session was told and
+  the Tasks that left in `store/threads.rs`, the waits' in
+  `store/waits.rs`, the Questions' in
   `store/questions.rs`, between Projects' (askers, answers, what comes
   in, watchers) in `store/elsewhere.rs`, a
   Person's own marks, read by Task or Person, in `store/views.rs` (the

@@ -1,14 +1,12 @@
 //! The agents module's tables. Only this module writes them, and only
 //! through these functions.
 
-use crate::full_access::Chosen;
 use crate::model::{
-    AccountUse, Archived, Body, ChangedLines, Failure, Image, Item, ItemId, LISTED_MESSAGE, Offer,
-    Opener, PlanStep, SessionTold, Settings, SubagentId, TaskKind, TaskStep, ThreadId,
-    ThreadSummary, TurnId, TurnState, TurnView, Usage, VisualId, Went, WrittenFrom,
+    AccountUse, Body, ChangedLines, Failure, Image, Item, ItemId, LISTED_MESSAGE, Opener, PlanStep,
+    Settings, SubagentId, ThreadId, TurnId, TurnState, TurnView, VisualId, WrittenFrom,
 };
 use crate::search;
-use banda_kernel::{AgentId, Error, Participant, PersonId, ProjectId, Refusal};
+use banda_kernel::{AgentId, Error, Participant, PersonId, Refusal};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -25,6 +23,7 @@ mod points;
 mod questions;
 mod reactions;
 pub(crate) mod sides;
+mod threads;
 mod turns;
 mod views;
 mod waits;
@@ -49,65 +48,28 @@ pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
+pub use threads::{
+    HELD_BY_MOVE, agent_of, arc_since, archived, arrival, evidence, fill_harnesses, forget_copy,
+    forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread, keep_copy,
+    keep_left, latest_offer, left, offer, rename, sessions, set_arc_since, set_archived,
+    set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind,
+    set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage,
+    settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title,
+    title_and_agent, title_settled, told, told_from, told_text, touch_thread, unsettled_copies,
+    usage, went_to,
+};
+pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
     any_ongoing, ended_since, every_thread, forget_turns, goes_on, last_failed, on_its_way,
     ongoing_threads, person_message, queued, queued_word, ran_since, told_since, turn_cleared,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
-use views::marks_at;
-pub use views::{Marks, cleared, hidden, later, laters, marks_of, seen};
+pub use views::{cleared, hidden, later, laters, marks_of, seen};
 pub use waits::{
     Unconfirmed, Wait, begin_watch, begin_watch_series, forget_unconfirmed, forget_watches,
     keep_wait, keep_words, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch,
     unconfirmed, wait_ends, waiting, waits, waits_up, watch_agreed,
 };
-
-/// How many Tasks that left a Project it remembers, the newest: a window
-/// asks only for the Tasks its Panes still show.
-const LEFT_KEPT: i64 = 200;
-
-/// Keeps where `thread` went as it left this Project.
-pub fn keep_left(
-    sql: &Connection,
-    thread: ThreadId,
-    (to, machine): (ProjectId, Option<&str>),
-    now: i64,
-) -> Result<(), Error> {
-    sql.execute(
-        "INSERT OR REPLACE INTO agents_left (thread, project, machine, at) VALUES (?1, ?2, ?3, ?4)",
-        params![thread, to, machine, now],
-    )?;
-    sql.execute(
-        "DELETE FROM agents_left WHERE thread NOT IN \
-         (SELECT thread FROM agents_left ORDER BY at DESC, rowid DESC LIMIT ?1)",
-        params![LEFT_KEPT],
-    )?;
-    Ok(())
-}
-
-/// `thread` is here again: it went nowhere.
-pub fn forget_left(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    sql.execute("DELETE FROM agents_left WHERE thread = ?1", params![thread])?;
-    Ok(())
-}
-
-/// The Tasks that left this Project and where each went, the oldest
-/// first.
-pub fn left(sql: &Connection) -> Result<Vec<Went>, Error> {
-    let mut statement =
-        sql.prepare("SELECT thread, project, machine, at FROM agents_left ORDER BY at, rowid")?;
-    let rows = statement.query_map([], read_went)?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
-fn read_went(row: &Row<'_>) -> rusqlite::Result<Went> {
-    Ok(Went {
-        thread: row.get(0)?,
-        to: row.get(1)?,
-        machine: row.get(2)?,
-        at: row.get(3)?,
-    })
-}
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
     Ok(serde_json::to_string(value)?)
@@ -142,131 +104,6 @@ fn word_of<T: DeserializeOwned>(row: &Row<'_>, index: usize) -> rusqlite::Result
     serde_json::from_value(serde_json::Value::String(word)).map_err(|e| unreadable(index, e))
 }
 
-/// A new Thread, and the Agent at work in it: its own, and only one.
-pub fn insert_thread(
-    sql: &Connection,
-    thread: &ThreadSummary,
-    agent: AgentId,
-    author: Participant,
-    settings: &Settings,
-) -> Result<(), Error> {
-    sql.execute(
-        "INSERT INTO agents_threads
-         (id, agent, harness, author, title, settings, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
-        params![
-            thread.id,
-            agent,
-            thread.harness,
-            json(&author)?,
-            thread.title,
-            json(settings)?,
-            thread.updated_at
-        ],
-    )?;
-    Ok(())
-}
-
-/// Names the Harness of each older Thread whose Agent's file named one.
-pub fn fill_harnesses(sql: &Connection, agents: &[(AgentId, String)]) -> Result<(), Error> {
-    let mut statement =
-        sql.prepare("UPDATE agents_threads SET harness = ?2 WHERE agent = ?1 AND harness IS NULL")?;
-    for (agent, harness) in agents {
-        statement.execute(params![agent, harness])?;
-    }
-    Ok(())
-}
-
-/// A JSON column of a Thread; its default where it holds nothing.
-pub(crate) fn thread_json<T: DeserializeOwned + Default>(
-    sql: &Connection,
-    thread: ThreadId,
-    column: &str,
-) -> Result<T, Error> {
-    let text: Option<String> = sql
-        .query_row(
-            &format!("SELECT {column} FROM agents_threads WHERE id = ?1"),
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    Ok(match text {
-        Some(text) => serde_json::from_str(&text)?,
-        None => T::default(),
-    })
-}
-
-pub(crate) fn set_thread_json<T: Serialize>(
-    sql: &Connection,
-    thread: ThreadId,
-    column: &str,
-    value: &T,
-) -> Result<(), Error> {
-    sql.execute(
-        &format!("UPDATE agents_threads SET {column} = ?2 WHERE id = ?1"),
-        params![thread, json(value)?],
-    )?;
-    Ok(())
-}
-
-pub fn settings(sql: &Connection, thread: ThreadId) -> Result<Settings, Error> {
-    thread_json(sql, thread, "settings")
-}
-
-pub fn set_settings(sql: &Connection, thread: ThreadId, settings: &Settings) -> Result<(), Error> {
-    set_thread_json(sql, thread, "settings", settings)
-}
-
-pub fn offer(sql: &Connection, thread: ThreadId) -> Result<Offer, Error> {
-    thread_json(sql, thread, "offer")
-}
-
-pub fn set_offer(sql: &Connection, thread: ThreadId, offer: &Offer) -> Result<(), Error> {
-    set_thread_json(sql, thread, "offer", offer)
-}
-
-/// When its Person archived the Thread, unless it left Archive since
-/// (ADR 0096). The Task's, shared by everyone in it.
-pub fn archived(sql: &Connection, thread: ThreadId) -> Result<Option<Archived>, Error> {
-    thread_json(sql, thread, "archived")
-}
-
-/// Marks the Thread archived, or with none, not, for everyone in it. Its
-/// `updated_at` stays: a mark moves it nowhere in a list.
-pub fn set_archived(
-    sql: &Connection,
-    thread: ThreadId,
-    archived: Option<Archived>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET archived = ?2 WHERE id = ?1",
-        params![thread, archived.as_ref().map(json).transpose()?],
-    )?;
-    Ok(())
-}
-
-pub fn usage(sql: &Connection, thread: ThreadId) -> Result<Option<Usage>, Error> {
-    thread_json(sql, thread, "usage")
-}
-
-pub fn set_usage(sql: &Connection, thread: ThreadId, usage: &Usage) -> Result<(), Error> {
-    set_thread_json(sql, thread, "usage", usage)
-}
-
-/// What a Harness last offered, in any Thread of the Project.
-pub fn latest_offer(sql: &Connection, harness: &str) -> Result<Option<Offer>, Error> {
-    let text: Option<String> = sql
-        .query_row(
-            "SELECT offer FROM agents_threads WHERE harness = ?1 AND offer IS NOT NULL
-             ORDER BY updated_at DESC, id DESC LIMIT 1",
-            params![harness],
-            |row| row.get(0),
-        )
-        .optional()?;
-    Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
-}
-
 /// Marks `turn` as one a restart cut, which Banda goes on with.
 pub fn set_restarted(sql: &Connection, turn: TurnId) -> Result<(), Error> {
     sql.execute(
@@ -287,78 +124,6 @@ pub fn going_on(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Er
             |row| row.get(0),
         )
         .optional()?)
-}
-
-/// What a Thread's `held` is where nothing but its move holds its queue,
-/// until it left where it was: let go by the move's last word
-/// ([`crate::writer::arrived`]), and a Person's hold by them alone (#3718).
-pub const HELD_BY_MOVE: i64 = 2;
-
-/// Whether only its move holds the Thread's queue.
-pub fn held_by_move(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT EXISTS (SELECT 1 FROM agents_threads WHERE id = ?1 AND held = ?2)",
-        params![thread, HELD_BY_MOVE],
-        |row| row.get(0),
-    )?)
-}
-
-/// Whether the Thread's queue waits for a Person, or for its move.
-pub fn held(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT held FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .unwrap_or(false))
-}
-
-pub fn set_held(sql: &Connection, thread: ThreadId, held: bool) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET held = ?2 WHERE id = ?1",
-        params![thread, held],
-    )?;
-    Ok(())
-}
-
-/// Moves the Thread in the lists: `writer::touched`'s write alone.
-pub fn touch_thread(sql: &Connection, thread: ThreadId, at: i64) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET updated_at = ?2 WHERE id = ?1",
-        params![thread, at],
-    )?;
-    Ok(())
-}
-
-pub fn set_evidence(
-    sql: &Connection,
-    thread: ThreadId,
-    evidence: &impl Serialize,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET evidence = ?2 WHERE id = ?1",
-        params![thread, json(evidence)?],
-    )?;
-    Ok(())
-}
-
-/// The Harness's session the Thread had, if it had one.
-pub fn evidence<T: DeserializeOwned>(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<T>, Error> {
-    let text: Option<String> = sql
-        .query_row(
-            "SELECT evidence FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    // Evidence a newer engine wrote in another shape is no evidence.
-    Ok(text.and_then(|text| serde_json::from_str(&text).ok()))
 }
 
 /// How many messages `?1`'s own Agent wrote its Person in the turns
@@ -388,119 +153,6 @@ pub fn unread(sql: &Connection, arc: ThreadId, person: PersonId) -> Result<u32, 
         .query_row(params![arc, person], |row| row.get(0))?)
 }
 
-/// A Thread's summary, then its Agent.
-const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
-    copy, plan, kind, main FROM agents_threads";
-
-fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
-    Ok(ThreadSummary {
-        id: row.get(0)?,
-        harness: row.get(1)?,
-        title: row.get(2)?,
-        updated_at: row.get(3)?,
-        was: row.get(4)?,
-        // By its name: the list's query has it elsewhere than `THREAD`.
-        copy: row.get("copy")?,
-        plan: read_plan(row)?,
-        // One a newer engine named otherwise is an ordinary Task.
-        kind: match row.get_ref("kind")?.as_str()? {
-            "arc" => TaskKind::Arc,
-            _ => TaskKind::Task,
-        },
-        main: row.get("main")?,
-    })
-}
-
-/// A Thread's Plan as its row keeps it. One a newer engine wrote in
-/// another shape is no Plan.
-fn read_plan(row: &Row<'_>) -> rusqlite::Result<Vec<TaskStep>> {
-    let text: Option<String> = row.get("plan")?;
-    Ok(text
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default())
-}
-
-/// Keeps what `thread`'s session was told as it opened, and the whole
-/// `text` of it.
-pub fn set_told(
-    sql: &Connection,
-    thread: ThreadId,
-    told: &SessionTold,
-    text: &str,
-) -> Result<(), Error> {
-    sql.execute(
-        "INSERT INTO agents_told (thread, told, text) VALUES (?1, ?2, ?3)
-         ON CONFLICT (thread) DO UPDATE SET told = ?2, text = ?3",
-        params![thread, json(told)?, text],
-    )?;
-    Ok(())
-}
-
-/// What `thread`'s session was told as it last opened. One a newer
-/// engine wrote in another shape is none.
-pub fn told(sql: &Connection, thread: ThreadId) -> Result<Option<SessionTold>, Error> {
-    let told = told_as(sql, thread, "told")?;
-    Ok(told.and_then(|told| serde_json::from_str(&told).ok()))
-}
-
-/// The whole of what `thread`'s session was told as it last opened.
-pub fn told_text(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    told_as(sql, thread, "text")
-}
-
-/// The `column` of what `thread`'s session was told, once one opened.
-fn told_as(sql: &Connection, thread: ThreadId, column: &str) -> Result<Option<String>, Error> {
-    let query = format!("SELECT {column} FROM agents_told WHERE thread = ?1");
-    Ok(sql
-        .query_row(&query, params![thread], |row| row.get(0))
-        .optional()?)
-}
-
-pub fn thread(sql: &Connection, id: ThreadId) -> Result<Option<ThreadSummary>, Error> {
-    Ok(sql
-        .query_row(&format!("{THREAD} WHERE id = ?1"), params![id], read_thread)
-        .optional()?)
-}
-
-/// The Thread `thread` was forked from, if it was.
-pub fn forked_from(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT forked_from FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten())
-}
-
-/// How the Thread's Full access was chosen; none for any other mode, or
-/// for Full access from before the fence.
-pub fn full_access(sql: &Connection, thread: ThreadId) -> Result<Option<Chosen>, Error> {
-    let word: Option<String> = sql
-        .query_row(
-            "SELECT full_access FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    // A word this build does not know is no mark.
-    Ok(word.and_then(|word| serde_json::from_value(serde_json::Value::String(word)).ok()))
-}
-
-pub fn set_full_access(
-    sql: &Connection,
-    thread: ThreadId,
-    chosen: Option<Chosen>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET full_access = ?2 WHERE id = ?1",
-        params![thread, chosen.map(word)],
-    )?;
-    Ok(())
-}
-
 /// What `turn` runs with, changed as it starts.
 pub fn set_turn_settings(sql: &Connection, turn: TurnId, settings: &Settings) -> Result<(), Error> {
     sql.execute(
@@ -508,126 +160,6 @@ pub fn set_turn_settings(sql: &Connection, turn: TurnId, settings: &Settings) ->
         params![turn, json(settings)?],
     )?;
     Ok(())
-}
-
-pub fn set_forked_from(sql: &Connection, thread: ThreadId, from: ThreadId) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET forked_from = ?2 WHERE id = ?1",
-        params![thread, from],
-    )?;
-    Ok(())
-}
-
-/// Keeps the Copy `thread` works in, by its name (ADR 0145), as it starts:
-/// a Thread's Copy never changes.
-pub fn set_copy(sql: &Connection, thread: ThreadId, copy: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET copy = ?2 WHERE id = ?1",
-        params![thread, copy],
-    )?;
-    Ok(())
-}
-
-/// Keeps that the Copy `name` is this App's to settle, from `at`: it
-/// makes it now, or deletes the last Thread that works in it.
-pub fn keep_copy(sql: &Connection, name: &str, at: i64) -> Result<(), Error> {
-    sql.execute(
-        "INSERT INTO agents_copies (name, made_at) VALUES (?1, ?2)
-         ON CONFLICT (name) DO UPDATE SET made_at = excluded.made_at",
-        params![name, at],
-    )?;
-    Ok(())
-}
-
-/// Forgets the Copy `name`: it is gone, was never made, or was settled
-/// once, and is the Project's from then on.
-pub fn forget_copy(sql: &Connection, name: &str) -> Result<(), Error> {
-    sql.execute("DELETE FROM agents_copies WHERE name = ?1", params![name])?;
-    Ok(())
-}
-
-/// The Copies this App has had to settle since before `before`.
-pub fn unsettled_copies(sql: &Connection, before: i64) -> Result<Vec<String>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT name FROM agents_copies
-         WHERE made_at < ?1
-         ORDER BY made_at",
-    )?;
-    let names = statement.query_map(params![before], |row| row.get(0))?;
-    Ok(names.collect::<Result<_, _>>()?)
-}
-
-/// How many Threads work in the Copy `copy`: a fork works where its
-/// source does.
-pub fn threads_in_copy(sql: &Connection, copy: &str) -> Result<usize, Error> {
-    let count: i64 = sql.query_row(
-        "SELECT COUNT(*) FROM agents_threads WHERE copy = ?1",
-        params![copy],
-        |row| row.get(0),
-    )?;
-    Ok(usize::try_from(count).unwrap_or_default())
-}
-
-/// Keeps that the Agent of `parent` started `thread` (ADR 0098, decision
-/// 24), as it starts: a Thread's parent never changes.
-pub fn set_parent(sql: &Connection, thread: ThreadId, parent: ThreadId) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET parent = ?2 WHERE id = ?1",
-        params![thread, parent],
-    )?;
-    Ok(())
-}
-
-/// Idle Threads still assigned to a removed Account, including archived
-/// Threads. Queued Turns follow the new Account when they start.
-pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> {
-    let mut statement = sql.prepare("SELECT id FROM agents_threads WHERE harness = ?1 AND NOT EXISTS (SELECT 1 FROM agents_turns WHERE thread = agents_threads.id AND state = 'running')")?;
-    Ok(statement
-        .query_map([harness], |row| row.get(0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?)
-}
-
-/// A Thread's row: it, its Agent and parent, its Plan mode, the shared
-/// archive and a Person's own marks (#3425).
-pub type ThreadRow = (
-    ThreadSummary,
-    (AgentId, Option<ThreadId>),
-    bool, // Plan mode, independent of the steps in the Task's Plan.
-    (Option<Archived>, Marks),
-);
-
-/// The Project's Threads' rows, the latest first, or `only` that one;
-/// the latest `limit` of them and every one `person` pinned, reading no
-/// more than those (#3279): each with its Agent and parent, and
-/// `person`'s marks. A side chat is none of them, and has no row even as
-/// `only`: it is no Task of the Project's (ADR 0209, `sides`). What the list says of each is `listing`'s.
-pub fn thread_rows(
-    sql: &Connection,
-    only: Option<ThreadId>,
-    limit: Option<u16>,
-    person: Option<PersonId>,
-) -> Result<Vec<ThreadRow>, Error> {
-    // The Person's marks come with each row, not by a query of their own.
-    let mut statement = sql.prepare(
-        "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
-                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main,
-                COALESCE(json_extract(settings, '$.plan'), 0)
-         FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
-         WHERE side_of IS NULL AND (?1 IS NULL OR id = ?1)
-           AND (?2 < 0 OR v.pinned IS NOT NULL OR id IN
-             (SELECT id FROM agents_threads WHERE side_of IS NULL
-              ORDER BY updated_at DESC, id DESC LIMIT ?2))
-         ORDER BY updated_at DESC, id DESC",
-    )?;
-    // -1: no limit, every row.
-    let limit = limit.map_or(-1, i64::from);
-    let rows = statement.query_map(params![only, limit, person], |row| {
-        let agent_and_parent = (row.get(5)?, row.get(6)?);
-        let marks = (maybe_column(row, 7)?, marks_at(row, 8)?);
-        let plan_mode = row.get(16)?;
-        Ok((read_thread(row)?, agent_and_parent, plan_mode, marks))
-    })?;
-    Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
 /// One turn, with what running it needs.
@@ -983,66 +515,6 @@ pub fn run_on(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
     )?)
 }
 
-/// The sessions of the Harnesses the Thread ran on before, by where they
-/// live (ADR 0078, decision 5).
-pub fn sessions<T: DeserializeOwned>(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<std::collections::BTreeMap<String, T>, Error> {
-    let text: Option<String> = sql
-        .query_row(
-            "SELECT sessions FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?
-        .flatten();
-    Ok(text
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default())
-}
-
-/// Keeps the Thread's earlier sessions, and its session now: `None` when
-/// the Harness it moves to opens one of its own.
-pub fn set_sessions(
-    sql: &Connection,
-    thread: ThreadId,
-    now: Option<&impl Serialize>,
-    earlier: &std::collections::BTreeMap<String, impl Serialize>,
-) -> Result<(), Error> {
-    let now = now.map(json).transpose()?;
-    sql.execute(
-        "UPDATE agents_threads SET evidence = ?2, sessions = ?3 WHERE id = ?1",
-        params![thread, now, json(earlier)?],
-    )?;
-    Ok(())
-}
-
-/// The handoff still owed to this Thread's next Harness.
-pub fn arrival<T: DeserializeOwned>(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<T>, Error> {
-    let text: Option<String> = sql.query_row(
-        "SELECT arrival FROM agents_threads WHERE id = ?1",
-        params![thread],
-        |row| row.get(0),
-    )?;
-    Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
-}
-
-pub fn set_arrival(
-    sql: &Connection,
-    thread: ThreadId,
-    arrival: Option<&impl Serialize>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET arrival = ?2 WHERE id = ?1",
-        params![thread, arrival.map(json).transpose()?],
-    )?;
-    Ok(())
-}
-
 /// The Harness entry each of the Thread's turns but `turn` ran on, in
 /// order, and the last of its Agent's own items each one holds: not a
 /// lane's, nor a Question a lane asked, which may come after the next
@@ -1170,34 +642,6 @@ pub fn written_from(sql: &Connection, item: ItemId) -> Result<Option<WrittenFrom
         )
         .optional()?;
     Ok(from.flatten())
-}
-
-/// Where the Thread's session was last told its Person writes from (ADR
-/// 0122).
-pub fn told_from(sql: &Connection, thread: ThreadId) -> Result<Option<WrittenFrom>, Error> {
-    let told = sql
-        .query_row(
-            "SELECT told_from FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| maybe_column(row, 0),
-        )
-        .optional()?;
-    Ok(told.flatten())
-}
-
-/// Keeps where the Thread's session was told its Person writes from; none
-/// for a session told nothing.
-pub fn set_told_from(
-    sql: &Connection,
-    thread: ThreadId,
-    told: Option<&WrittenFrom>,
-) -> Result<(), Error> {
-    let told = told.map(json).transpose()?;
-    sql.execute(
-        "UPDATE agents_threads SET told_from = ?2 WHERE id = ?1",
-        params![thread, told],
-    )?;
-    Ok(())
 }
 
 pub(crate) const ITEM: &str = "SELECT id, turn, author, at, body, thread FROM agents_items";
@@ -1555,105 +999,6 @@ pub fn latest_message(sql: &Connection, thread: ThreadId) -> Result<Option<Strin
         .map(|text| text.chars().take(LISTED_MESSAGE).collect()))
 }
 
-/// The Agent at work in a Thread.
-pub fn agent_of(sql: &Connection, thread: ThreadId) -> Result<Option<AgentId>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT agent FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| row.get(0),
-        )
-        .optional()?)
-}
-
-/// A Thread's title.
-pub fn title(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    Ok(title_and_agent(sql, thread)?.map(|(title, _)| title))
-}
-
-/// Where `thread` went, if it left this Project for another.
-pub fn went_to(sql: &Connection, thread: ThreadId) -> Result<Option<Went>, Error> {
-    let left = "SELECT thread, project, machine, at FROM agents_left WHERE thread = ?1";
-    Ok(sql.query_row(left, params![thread], read_went).optional()?)
-}
-
-/// A Thread's title and its Agent.
-pub fn title_and_agent(
-    sql: &Connection,
-    thread: ThreadId,
-) -> Result<Option<(String, AgentId)>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT title, agent FROM agents_threads WHERE id = ?1",
-            params![thread],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .optional()?)
-}
-
-/// Moves a Thread to the Harness entry `harness` (ADR 0078).
-pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET harness = ?2 WHERE id = ?1",
-        params![thread, harness],
-    )?;
-    Ok(())
-}
-
-/// Makes a Thread of `kind` (ADR 0185), its Person's `main` Arc or not
-/// (ADR 0187), hearing the Projects in `hears`, as JSON, or every one.
-pub fn set_kind(
-    sql: &Connection,
-    thread: ThreadId,
-    kind: TaskKind,
-    main: bool,
-    hears: Option<&str>,
-) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET kind = ?2, main = ?3, hears = ?4 WHERE id = ?1",
-        params![thread, word(kind), main, hears],
-    )?;
-    if kind == TaskKind::Arc {
-        arc_talk::mark(sql, thread)?;
-    }
-    Ok(())
-}
-
-/// Since when a Thread is the Arc it is, by this machine's clock: none for
-/// one made by an engine before #4778, or landed from another machine.
-pub fn arc_since(sql: &Connection, thread: ThreadId) -> Result<Option<i64>, Error> {
-    let since = "SELECT arc_since FROM agents_threads WHERE id = ?1";
-    let since = sql.query_row(since, params![thread], |row| row.get(0));
-    Ok(since.optional()?.flatten())
-}
-
-/// Keeps that a Thread is an Arc since `now`.
-pub fn set_arc_since(sql: &Connection, thread: ThreadId, now: i64) -> Result<(), Error> {
-    let since = "UPDATE agents_threads SET arc_since = ?2 WHERE id = ?1";
-    sql.execute(since, params![thread, now])?;
-    Ok(())
-}
-
-/// Renames a Thread to `title`, which is settled then, keeping `was`, the
-/// title it had (ADR 0077).
-pub fn rename(sql: &Connection, thread: ThreadId, title: &str, was: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_threads SET title = ?2, was_title = ?3 WHERE id = ?1",
-        params![thread, title, was],
-    )?;
-    settle_title(sql, thread)
-}
-
-/// Whether a Thread's title is settled, so the engine names it no more
-/// ([`crate::titles`]).
-pub fn title_settled(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    thread_json(sql, thread, "titled")
-}
-
-pub fn settle_title(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    set_thread_json(sql, thread, "titled", &true)
-}
-
 /// A message item of `thread`'s that its Agent, `agent`, did not write,
 /// nor any of its lanes: `?1` is the Thread and `?2` the Agent.
 const SENT_IN: &str =
@@ -1742,17 +1087,6 @@ pub fn latest_plan(sql: &Connection, thread: ThreadId) -> Result<Vec<PlanStep>, 
         Some(Body::Plan { steps }) => steps,
         _ => Vec::new(),
     })
-}
-
-/// The Thread whose Agent this is. An Agent from before ADR 0006 may work
-/// in several: the latest.
-pub fn thread_of(sql: &Connection, agent: AgentId) -> Result<Option<ThreadId>, Error> {
-    Ok(sql
-        .prepare_cached(
-            "SELECT id FROM agents_threads WHERE agent = ?1 ORDER BY updated_at DESC LIMIT 1",
-        )?
-        .query_row(params![agent], |row| row.get(0))
-        .optional()?)
 }
 
 /// The Threads that wait for an answer from `thread`'s Agent: those whose
@@ -1904,12 +1238,14 @@ mod tests {
     use crate::doing::AtWork;
     use crate::listing::{asking, lane_label, listed};
     use crate::model::{
-        Choice, Crew, CrewState, Field, ImageId, LatestTurn, ListedThread, QuestionState, Subagent,
-        SubagentState, Subagents, ToolContent, ToolStatus,
+        Archived, Choice, Crew, CrewState, Field, ImageId, LatestTurn, ListedThread, QuestionState,
+        SessionTold, Subagent, SubagentState, Subagents, TaskKind, ThreadSummary, ToolContent,
+        ToolStatus,
     };
     use crate::moving::rows::{ThreadRows, keep_images, thread_images};
     use crate::own_asks::APP;
     use crate::starters::{By, Reader};
+    use banda_kernel::ProjectId;
 
     /// The machine's one Person: who writes the messages of [`Kept`]'s
     /// turns and owns the machine, so the list's Tasks call them (#3425).

@@ -2242,7 +2242,7 @@ mod tests {
     const LONG_FILES: &[(&str, usize)] = &[
         ("apps/agents/engine/src/lib.rs", 2950),
         ("apps/agents/engine/src/model.rs", 2200),
-        ("apps/agents/engine/src/store.rs", 1900),
+        ("apps/agents/engine/src/store.rs", 1300),
         ("apps/agents/engine/src/to_machine.rs", 1100),
         ("apps/agents/engine/src/transcript.rs", 1100),
         ("apps/browser/engine/src/lib.rs", 1250),

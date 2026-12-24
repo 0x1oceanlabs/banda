@@ -166,6 +166,10 @@ fn in_store(file: &str) -> bool {
     file == "store.rs" || file.starts_with("store/")
 }
 
+/// The file of the store that keeps a Task's own row, as [`in_src`] names
+/// it. `store.rs` only hands on what it writes with.
+const TASK_ROW: &str = "store/threads.rs";
+
 /// The strings `code` holds without its tests, as the shared cutter reads
 /// it: each run of what its plain lines blank, a query or a message.
 fn strings(code: &str) -> Vec<String> {
@@ -194,17 +198,17 @@ fn strings(code: &str) -> Vec<String> {
 #[test]
 fn only_the_writer_moves_a_tasks_time_and_only_marks_its_archive() {
     for (path, code) in code() {
-        let name = path.file_name().unwrap().to_string_lossy();
+        let file = in_src(&path);
         let code = shipped(&code);
         let one_line = code.split_whitespace().collect::<Vec<_>>().join(" ");
         for (word, files) in [
-            ("touch_thread", &["writer.rs"][..]),
-            ("set_archived", &["marks.rs", "deleting.rs"]),
+            ("touch_thread", &["writer.rs", "store.rs"][..]),
+            ("set_archived", &["marks.rs", "deleting.rs", "store.rs"]),
             ("SET updated_at", &[]),
-            ("SET archived", &["migrations.rs"]),
+            ("SET archived", &["store/migrations.rs"]),
         ] {
             assert!(
-                name == "store.rs" || files.contains(&&*name) || !one_line.contains(word),
+                file == TASK_ROW || files.contains(&&*file) || !one_line.contains(word),
                 "{} says {word}: a Task's time moves by writer::touched, and its archive mark \
                  by marks.rs",
                 path.display()
@@ -240,9 +244,9 @@ fn only_questions_and_asks_write_a_question() {
 #[test]
 fn only_make_arc_writes_a_tasks_kind() {
     for (path, code) in code() {
-        let name = path.file_name().unwrap().to_string_lossy();
+        let file = in_src(&path);
         let code = shipped(&code);
-        if name != "store.rs" {
+        if file != TASK_ROW {
             assert!(
                 !code.contains("SET kind")
                     && !code.contains("SET main")
@@ -252,7 +256,7 @@ fn only_make_arc_writes_a_tasks_kind() {
                 path.display()
             );
         }
-        if name != "arcs.rs" && name != "store.rs" {
+        if file != "arcs.rs" && file != TASK_ROW {
             assert!(
                 !code.contains("set_kind("),
                 "{} sets a Task's kind; only arcs.rs does",
