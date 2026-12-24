@@ -34,7 +34,7 @@ import {
   RotateCwIcon,
   XIcon,
 } from "lucide-react"
-import type { Named, TabsProps } from "./BrowserPane"
+import type { Named, TabsProps } from "./Shell"
 import { actionOf } from "./keys"
 import { PageIcon } from "./PageIcon"
 import { titleOf } from "./tabs"

@@ -17,9 +17,8 @@ import { pixels } from "@banda/ui/lib/swipe"
 import type { Tabs } from "@banda/contract/browser"
 import { PanelLeftIcon, PanelTopIcon, Rows3Icon } from "lucide-react"
 import { type RefObject, useEffect, useState } from "react"
-import { browserHost } from "./host"
 import { PageIcon } from "./PageIcon"
-import { type PageState, pageAt } from "./pages"
+import type { PageState } from "./pages"
 import { type Tab, titleOf } from "./tabs"
 
 /** The top row: it scrolls sideways with no bar, and fades 16 px at an
@@ -39,8 +38,8 @@ const FADE = 16
 
 /** What the row and its menu call a tab: its page's title, or else the
  * one kept. */
-export function wordsOf(tab: Tab): string {
-  return pageAt(tab.id)?.state?.title || titleOf(tab)
+export function wordsOf(tab: Tab, state: PageState | undefined): string {
+  return state?.title || titleOf(tab)
 }
 
 /** A tab's icon: a spinner while it loads, as a machine's tab before its
@@ -136,11 +135,14 @@ function bringIn(strip: HTMLElement, at: number): void {
 export function MoreTabs({
   row,
   tabs,
+  stateOf,
   shown,
   onShow,
 }: {
   row: RefObject<HTMLElement | null>
   tabs: readonly Tab[]
+  /** What the page of the tab `id` says. */
+  stateOf: (id: string) => PageState | undefined
   shown: number
   onShow: (at: number) => void
 }) {
@@ -167,8 +169,10 @@ export function MoreTabs({
           return (
             tab && (
               <DropdownMenuItem key={tab.id} onClick={() => onShow(at)}>
-                <TabIcon state={pageAt(tab.id)?.state} />
-                <span className="truncate">{wordsOf(tab)}</span>
+                <TabIcon state={stateOf(tab.id)} />
+                <span className="truncate">
+                  {wordsOf(tab, stateOf(tab.id))}
+                </span>
               </DropdownMenuItem>
             )
           )
@@ -190,9 +194,15 @@ const NEXT = {
  * a newer engine, is the default, a row of their own. */
 export const knownPlace = (tabs: Tabs): Tabs => (tabs in NEXT ? tabs : "row")
 
-/** The switch that moves the tabs from `now` to the next place, into
- * `browser.toml`; the look brings it back. */
-export function TabsSwitch({ now }: { now: Tabs }) {
+/** The switch that moves the tabs from `now` to the next place: `onMove`
+ * takes it into `browser.toml`, and the look brings it back. */
+export function TabsSwitch({
+  now,
+  onMove,
+}: {
+  now: Tabs
+  onMove: (to: Tabs) => void
+}) {
   const [next, label, Icon] = NEXT[now]
   return (
     <Button
@@ -201,7 +211,7 @@ export function TabsSwitch({ now }: { now: Tabs }) {
       aria-label={label}
       title={label}
       className="shrink-0"
-      onClick={() => void browserHost()?.tabs(next)}
+      onClick={() => onMove(next)}
     >
       <Icon />
     </Button>

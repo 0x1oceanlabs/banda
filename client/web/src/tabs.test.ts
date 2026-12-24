@@ -44,7 +44,7 @@ const ALLOWED = [
   // (the card shell's item, #2742, 8th).
   "client/web/src/card/Tabs.tsx",
   // A browser's pages, not a control.
-  "apps/browser/pane/src/BrowserPane.tsx",
+  "apps/browser/pane/src/Shell.tsx",
   // The Apps' and the platform parts' own, each its track's to move
   // (#4392).
   "apps/files/pane/src/views/sheet.tsx",
