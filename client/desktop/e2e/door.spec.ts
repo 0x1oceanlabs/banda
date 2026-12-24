@@ -853,6 +853,9 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
             show: false,
             webPreferences: { partition: who },
           })
+          // Hidden, it would draw a frame or two a second, and a toast is
+          // gone before the pointer comes to it.
+          browser.showInactive()
           void browser.loadURL(at)
         },
         { at, who }
@@ -1009,8 +1012,7 @@ test("Archive is personal in a shared Task, Close is for everyone and only Reope
       .filter({ hasText: /Closed(?: \d+)? for everyone/ })
       .getByRole("button", { name: "Undo" })
   await close(await menu(anna)).click()
-  // Keep the toast while the other Window takes its turn. After
-  // reload, a background tab may take a second for each frame.
+  // Keep the toast while the other Window takes its turn.
   await undo(anna).hover()
   await expect(closed).toContainText("Closed by Anna")
   await closed.getByRole("button", { name: "Reopen" }).click()
