@@ -13497,7 +13497,7 @@ async fn a_remote_wait_outlives_an_immediate_retry_that_must_hide_an_arcs_reply(
 /// watch, so the new one keeps its own goal (#4875).
 async fn retry_after_becoming_an_arc(cut: banda_kernel::Refusal) {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let (here, there, to_there) = two_machines(arc.path(), mac.path()).await;
+    let (here, there, to_there, to_here) = both_ways(arc.path(), mac.path()).await;
     let (task, _) = here.finish(None, "watched").await;
     let (reader, view) = there.finish(None, "watcher").await;
     let watch = |goal: &str| {
@@ -13514,6 +13514,10 @@ async fn retry_after_becoming_an_arc(cut: banda_kernel::Refusal) {
 
     watch("new goal").await.unwrap();
     make_arc(&here, &task, None).await;
+    // The notice below has the reader ask its Person, which wakes this
+    // Arc, and the end of that turn is news of the new watch. No wake
+    // reaches it until the first notice is looked at (#5407).
+    to_here.away.store(true, SeqCst);
     let retry = to_there.hold_watch();
     resume.send(Err(cut)).unwrap();
     let HeldWatch { params, resume } = retry.await;
@@ -13527,16 +13531,17 @@ async fn retry_after_becoming_an_arc(cut: banda_kernel::Refusal) {
     // the notice. The notices and the waits are the delivery record.
     let told = there.until(&reader, |v| !agent_reads(v).is_empty()).await;
     let news = agent_reads(&told);
-    assert_eq!(news.len(), 1);
+    assert_eq!(news.len(), 1, "{news:#?}");
     assert!(news[0].contains("earlier watch"), "{news:?}");
     assert!(!news[0].contains("goal"), "{news:?}");
     assert!(there.events_of(&reader, "wait.ended").await.is_empty());
     assert_eq!(there.listed(&reader).await.waits.len(), 1);
+    to_here.away.store(false, SeqCst);
 
     here.finish(Some(&task), "next private reply").await;
     let told = there.until(&reader, |v| agent_reads(v).len() == 2).await;
     let news = agent_reads(&told);
-    assert_eq!(news.len(), 2);
+    assert_eq!(news.len(), 2, "{news:#?}");
     assert!(news[1].contains("You meant to: new goal"), "{news:?}");
     assert!(!news[1].contains("private reply"), "{news:?}");
     assert_eq!(there.events_of(&reader, "wait.ended").await.len(), 1);
