@@ -1,8 +1,9 @@
 /**
  * What Banda's hands do in a page, for whoever holds one: the driver
- * here, and the browser's part in the window's main process. It loads no
- * Playwright and no Electron: its holder gives the page, its dialogs, its
- * keyboard and how its picture is bounded.
+ * here, and the browser's part in the window's main process. How both
+ * keep their blocker's lists is here too. It loads no Playwright and no
+ * Electron: its holder gives the page, its dialogs, its keyboard and how
+ * its picture is bounded.
  */
 export {
   BYTES,
@@ -24,6 +25,7 @@ export {
   waitFor,
 } from "./hands"
 export { readIcon } from "./icons"
+export { keptLists } from "./lists"
 export {
   ANSWERING,
   during,

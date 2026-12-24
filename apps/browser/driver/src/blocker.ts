@@ -6,8 +6,6 @@
  * and a WebSocket is not paused, so not stopped. Whether a Project's tabs
  * block is the engine's to say, with each `open`.
  */
-import { readFile, rename, stat, writeFile } from "node:fs/promises"
-import { setTimeout as sleep } from "node:timers/promises"
 import {
   adsAndTrackingLists,
   FiltersEngine,
@@ -15,97 +13,24 @@ import {
   type BlockingResponse,
 } from "@ghostery/adblocker"
 import type { BrowserContext, CDPSession } from "playwright-core"
+import { keptLists, type Lists } from "./lists"
 import { messageOf } from "./refusal"
 
-/** How long lists are used before they are fetched again. */
-const FRESH = 24 * 60 * 60 * 1000
-/** How long after a fetch that failed the next one may start. */
-const AGAIN = 60 * 1000
-/** How long one file's fetch may take. */
-const FETCHING = 30 * 1000
-/** How long a page that blocks waits for the first lists there are. */
-const WAITED = 2_000
-
-/** The blocker's lists, shared by every profile that blocks. */
-export type Lists = {
-  /** The lists, or none while the first are fetched or where none came. */
-  now(): FiltersEngine | null
-  /** Reads the lists kept, and fetches them behind when they are a day
-   * old. With none kept it waits for the first fetch, `WAITED` at most. */
-  ready(): Promise<void>
-}
-
-/** The lists kept in the file `kept`, or only while the driver runs. */
-export function lists(
+/** The lists the machine's tabs block by, shared by every profile that
+ * blocks: without what names elements, which it never hides. */
+export const lists = (
   kept: string | undefined,
-  log: (line: string) => void,
-  fetcher: typeof fetch = fetch
-): Lists {
-  let engine: FiltersEngine | null = null
-  /** When the lists in `engine` were fetched, and the last try began. */
-  let from = 0
-  let tried = 0
-  let reading: Promise<void> | undefined
-  let fetching: Promise<void> | undefined
-  let waited: Promise<void> | undefined
-
-  const read = async () => {
-    if (!kept) return
-    // None there, or another version's: they are fetched.
-    const about = await stat(kept)
-    engine = FiltersEngine.deserialize(await readFile(kept))
-    from = about.mtimeMs
-  }
-  const refresh = async () => {
-    let dropped = 0
-    // A server's error page is no list.
-    const got = async (url: string) => {
-      const answer = await fetcher(url, {
-        signal: AbortSignal.timeout(FETCHING),
-      })
-      // Ghostery may drop a list this version of its library names: a
-      // machine with none kept does without it, but not without most.
-      if (answer.status === 404 && url.endsWith(".txt") && ++dropped <= 2) {
-        log(`browser-driver: the blocker does without ${url}: it is gone`)
-        return new Response("")
-      }
-      if (!answer.ok) throw new Error(`${url} answered ${answer.status}`)
-      return answer
-    }
-    // Without what names elements, which it never hides.
-    engine = await FiltersEngine.fromLists(got, adsAndTrackingLists, {
-      loadCosmeticFilters: false,
-    })
-    from = Date.now()
-    if (!kept) return
-    // Whole or not at all: a driver may end as it writes.
-    await writeFile(`${kept}.new`, engine.serialize())
-    await rename(`${kept}.new`, kept)
-  }
-
-  return {
-    now: () => engine,
-    ready: async () => {
-      await (reading ??= read().catch(() => {}))
-      const now = Date.now()
-      if (now - from > FRESH && now - tried > AGAIN) {
-        tried = now
-        fetching ??= refresh()
-          .catch((error: unknown) =>
-            log(
-              `browser-driver: the blocker's lists were not fetched: ${messageOf(error)}`
-            )
-          )
-          .finally(() => (fetching = undefined))
-      }
-      if (!engine && fetching)
-        await (waited ??= Promise.race([
-          fetching,
-          sleep(WAITED, undefined, { ref: false }),
-        ]))
-    },
-  }
-}
+  log: (line: string) => void
+): Lists<FiltersEngine> =>
+  keptLists({
+    kept,
+    read: (bytes) => FiltersEngine.deserialize(bytes),
+    build: (got) =>
+      FiltersEngine.fromLists(got, adsAndTrackingLists, {
+        loadCosmeticFilters: false,
+      }),
+    log: (line) => log(`browser-driver: ${line}`),
+  })
 
 /** Turns blocking on and off in the whole Chromium of `context`, all its
  * tabs, in the order asked: what it answers ends once the next page opened is as asked.
@@ -116,7 +41,7 @@ export function lists(
  * page another page opens. */
 export function blocking(
   context: BrowserContext,
-  lists: Lists,
+  lists: Lists<FiltersEngine>,
   log: (line: string) => void
 ): (on: boolean) => Promise<void> {
   let session: Promise<CDPSession> | undefined
@@ -142,7 +67,7 @@ export function blocking(
 
 async function listening(
   context: BrowserContext,
-  lists: Lists
+  lists: Lists<FiltersEngine>
 ): Promise<CDPSession> {
   const cdp = await context.browser()!.newBrowserCDPSession()
   /** The address of each page, by its main frame's id. */
