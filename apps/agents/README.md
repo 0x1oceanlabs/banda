@@ -1015,8 +1015,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   more join it, the last saying from where `follow` reads the rest. No
   time ends such a wait: its Agent does (`off`), its Person, or the App as
   it is removed, turned off, or publishes the fact no more, which its
-  Agent is told. An archived Task is not brought back: it keeps one quiet
-  line that there was more.
+  Agent is told. A move to another Project ends it too, as every wait but
+  one on a time, and says nothing yet (#5435). An archived Task is not
+  brought back: it keeps one quiet line that there was more.
 - **A Task that only waits stands Waits on, and calls no one** (ADR
   0168). While no turn of it runs, nothing calls its Person and it waits
   on a fact, its `Stands` say `Stand::WaitsOn`: no notice, no push, and

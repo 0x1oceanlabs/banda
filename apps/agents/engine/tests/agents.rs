@@ -2957,6 +2957,24 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     let waits = wait(called).await.unwrap()["waits"].clone();
     assert_eq!(waits.as_array().map(Vec::len), Some(1), "{waits}");
     assert_eq!(waits[0]["on"], "basket: wanted", "{waits}");
+    // Two that are called the same, as a long subject is cut, are told
+    // apart by it. The space around one is no part of it.
+    let long = |end: &str| format!("{}{end}", "a long subject ".repeat(8));
+    for end in ["one", "two "] {
+        let on = json!({ "fact": "basket.wanted", "subject": long(end) });
+        wait(on).await.unwrap();
+    }
+    let waits = wait(json!({})).await.unwrap()["waits"].clone();
+    assert_eq!(waits[1]["on"], waits[2]["on"], "{waits}");
+    let both = json!({ "fact": waits[1]["on"], "off": true });
+    let refused = wait(both).await.unwrap_err().message;
+    assert!(
+        refused.starts_with("More than one wait") && refused.contains(&long("two")),
+        "{refused}"
+    );
+    let one = json!({ "fact": "basket.wanted", "subject": long("two"), "off": true });
+    let waits = wait(one).await.unwrap()["waits"].clone();
+    assert_eq!(waits.as_array().map(Vec::len), Some(2), "{waits}");
 }
 
 /// An App that says much opens one turn, whose prompt has ten lines more at

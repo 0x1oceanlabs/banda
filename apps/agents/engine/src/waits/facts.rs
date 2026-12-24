@@ -15,6 +15,7 @@
 //! ([`news`]).
 
 use super::{FOR_GOOD, IN_A_ROW, NEWS, label_of, meant, off, stays, tell_both, told_waits};
+use crate::model::WaitsOn;
 use crate::notices::put;
 use crate::rules::message::own_thread;
 use crate::rules::prompt::quoted;
@@ -164,7 +165,7 @@ pub async fn on_fact(
     to: Option<String>,
 ) -> Result<super::Waiting, Refusal> {
     let name = named(&call.project().published(), &asked)?;
-    let subject = subject.unwrap_or_default();
+    let subject = subject.unwrap_or_default().trim().to_owned();
     if subject.chars().count() > SUBJECT_MOST {
         return Err(Refusal::invalid(format!(
             "A subject is {SUBJECT_MOST} characters at most."
@@ -188,32 +189,35 @@ pub async fn on_fact(
 }
 
 /// `agent`'s own Task waits on the fact `asked`, of `subject` or any, no
-/// more, or on all its waits call so. One it does not wait on is refused,
-/// with what it does.
+/// more, or on the one its waits call so. One it does not wait on is
+/// refused, with what it does.
 pub async fn off_fact(
     call: &Call,
     agent: AgentId,
     (asked, subject): (String, Option<String>),
 ) -> Result<super::Waiting, Refusal> {
     let (by, asked) = (call.participant(), asked.trim().to_owned());
-    let subject = subject.unwrap_or_default();
+    let subject = subject.unwrap_or_default().trim().to_owned();
     let waits = call.command(move |tx| {
         let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
         // By its own row: its App may publish it no more. As the Task's
         // waits call it too, which is all an Agent that lost its
         // conversation reads of it.
+        let fact = |on: &WaitsOn| on.source.rsplit_once('@').map(|(fact, _)| fact.to_owned());
+        let called = |on: &WaitsOn| subject.is_empty() && on.label == asked && fact(on).is_some();
+        // A long subject is cut in what a wait is called.
+        let all = store::waits(tx.sql(), thread)?;
+        let same: Vec<&WaitsOn> = all.iter().filter(|on| called(on)).collect();
+        if same.len() > 1 {
+            let how = "give the event as `fact`, and as `subject` what is in brackets";
+            return Err(super::own::unnamed(&all.iter().collect::<Vec<_>>(), &same, how).into());
+        }
         let ended = off(tx, by, thread, |on| {
-            let fact = on.source.rsplit_once('@').map(|(fact, _)| fact);
-            fact.is_some_and(|fact| {
-                let named = on.source == asked || fact == asked;
-                let called = on.label == asked && subject.is_empty();
-                called || named && on.subject == subject
-            })
+            let named = on.source == asked || fact(on).is_some_and(|fact| fact == asked);
+            called(on) || named && on.subject == subject
         })?;
         if ended.is_empty() {
-            let on: Vec<String> = (store::waits(tx.sql(), thread)?.into_iter())
-                .map(|on| on.label)
-                .collect();
+            let on: Vec<String> = all.into_iter().map(|on| on.label).collect();
             let on = match on.is_empty() {
                 true => "nothing".to_owned(),
                 false => on.join("; "),

@@ -273,7 +273,8 @@ pub async fn worded(
         let named = all.iter().filter(|w| w.label == on || w.subject == on);
         let named: Vec<&WaitsOn> = named.collect();
         let [wait] = named[..] else {
-            return Err(unnamed(&all.iter().collect::<Vec<_>>(), &named).into());
+            let all: Vec<_> = all.iter().collect();
+            return Err(unnamed(&all, &named, "give in `on` what is in brackets").into());
         };
         store::keep_words(tx.sql(), thread, (&wait.source, &wait.subject), Some(&to))?;
         own(tx.sql(), thread)
@@ -283,9 +284,10 @@ pub async fn worded(
 
 /// Why a name says no one wait of `all` a Task has: `named` are those it
 /// fits, none or more than one. Each is said by its subject too, which
-/// names one alone. An App's wait is kept a moment after it is asked for,
-/// as its fact is heard, so one not there yet may be soon.
-fn unnamed(all: &[&WaitsOn], named: &[&WaitsOn]) -> Refusal {
+/// names one alone, and `how` says where to give it. An App's wait is kept
+/// a moment after it is asked for, as its fact is heard, so one not there
+/// yet may be soon.
+pub(super) fn unnamed(all: &[&WaitsOn], named: &[&WaitsOn], how: &str) -> Refusal {
     let list = |waits: &[&WaitsOn]| {
         let waits = waits
             .iter()
@@ -294,7 +296,7 @@ fn unnamed(all: &[&WaitsOn], named: &[&WaitsOn]) -> Refusal {
     };
     if !named.is_empty() {
         return Refusal::invalid(format!(
-            "More than one wait of your Task is called so: give in `on` what is in brackets. {}.",
+            "More than one wait of your Task is called so: {how}. {}.",
             list(named)
         ));
     }
