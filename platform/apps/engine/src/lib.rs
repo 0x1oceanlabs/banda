@@ -439,6 +439,7 @@ pub struct InstalledApp {
     /// publishes, by what it says of it. None in a fact from before
     /// 2026-12-24.
     #[serde(default)]
+    #[ts(as = "Option<Vec<String>>", optional)]
     pub tells: Vec<String>,
 }
 

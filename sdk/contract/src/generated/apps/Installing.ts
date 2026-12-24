@@ -40,7 +40,7 @@ settings: Array<SettingGiven>,
  * publishes, by what it says of it. None in a fact from before
  * 2026-12-24.
  */
-tells: Array<string>, 
+tells?: Array<string>, 
 /**
  * The folder it was copied from: on this machine, or in the
  * repository `git` names, from its root.
