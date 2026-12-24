@@ -38,7 +38,6 @@ use crate::live::{Live, TurnRun};
 use crate::model::{
     Fact, Failure, Image, ItemId, Opener, OptionValue, Settings, ThreadId, TurnId, TurnState,
 };
-use crate::moving::Carries;
 use crate::rules::{Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, queue, starters, store, writer};
@@ -179,7 +178,6 @@ const REACTED: Duration = Duration::from_secs(5);
 pub async fn start(
     live: &Arc<Live>,
     harnesses: &Harnesses,
-    carries: &Carries,
     project: ModuleProject,
     effect: &Effect,
 ) -> Outcome {
@@ -193,9 +191,6 @@ pub async fn start(
     // too, and lets go of it however this ends.
     let run = live.open(start.turn);
     if let Err(error) = after_questions(live, &project, start.turn).await {
-        return Outcome::Retry(error.to_string());
-    }
-    if let Err(error) = starters::settled(&project, carries, start.turn).await {
         return Outcome::Retry(error.to_string());
     }
     let fence = project.environment().fence();
@@ -386,13 +381,13 @@ pub async fn steer(
         return requeued();
     };
     // A turn that is stopping takes nothing more, and none takes a removed
-    // member's message: one of its own passes it over.
+    // member's message, nor one of theirs another's.
     let id = turn.id;
     let asked = project.clone();
     let takes = project
         .read(move |sql| match store::turn(sql, id)? {
             Some(now) => {
-                Ok(queue::joins(sql, &now)? && !starters::by_one_who_left(sql, &asked, item)?)
+                Ok(queue::joins(sql, &now)? && starters::may_join(sql, &asked, item, &now)?)
             }
             None => Ok(false),
         })
@@ -524,11 +519,11 @@ async fn work(
     // What the turn does is said from its start, while its Harness starts
     // too, so one that never gets going shows as stuck.
     let doer = Doer::new(live.doings().clone(), project.id(), thread, turn.id);
-    let choices = harnesses.clone();
+    let (choices, here) = (harnesses.clone(), project.clone());
     let harness_id = project
         .write(move |tx| {
             crate::retirements::one(tx, &choices, thread)?;
-            crate::switching::may_open(tx, &choices, thread)?;
+            crate::switching::may_open(tx, &here, &choices, thread)?;
             store::thread(tx.sql(), thread)
         })
         .await

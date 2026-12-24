@@ -364,9 +364,9 @@ pub fn post(
     }: Links,
 ) -> Result<Sent, Error> {
     let now = tx.now();
-    let (opener, from_thread) = match &by {
-        Some(by) => (by.opener, Some(by.thread)),
-        None => (Opener::Person, None),
+    let (opener, from_thread, person) = match &by {
+        Some(by) => (by.opener, Some(by.thread), by.person),
+        None => (Opener::Person, None, None),
     };
     let (answers, tells) = (opener == Opener::Answered, opener == Opener::Tell);
     let by_person = opener.by_person();
@@ -425,6 +425,7 @@ pub fn post(
     }
     let turn = store::Turn {
         from_thread,
+        person,
         ..store::Turn::queued(thread, agent, item.id, opener)
     };
     sent::here(tx, author, &turn, (&text, &from))?;
@@ -505,6 +506,11 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
     }
     let edited_by = edited_by.clone();
     store::set_body(tx.sql(), item, &message.body)?;
+    // And the turn is the editor's now (#5369), but one of another Task's
+    // Agent: that stays whose it was, as its answer is theirs.
+    if found.from_thread.is_none() {
+        store::set_person(tx.sql(), turn, crate::starters::behind(tx.sql(), author)?)?;
+    }
     let edited = Fact::MessageEdited {
         item,
         text,
@@ -669,7 +675,11 @@ pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
     };
     store::set_item_turn(tx.sql(), item, None)?;
     // A message another Thread's Agent wrote never joins a turn.
-    writer::queue(tx, found.author, thread, agent, item, Opener::Requeue, None)?;
+    let turn = store::Turn {
+        person: store::person_of_message(tx.sql(), item)?,
+        ..store::Turn::queued(thread, agent, item, Opener::Requeue)
+    };
+    writer::make(tx, found.author, &turn, Event::Queue, None)?;
     Ok(())
 }
 
@@ -702,20 +712,23 @@ pub(crate) fn retry(
         return Ok(None);
     }
     // One another Thread's Agent asked for still answers that Thread.
-    let (thread, agent, message) = (found.thread, found.agent, found.message);
-    let from = found.answers();
-    let again = writer::queue(tx, author, thread, agent, message, Opener::Retry, from)?;
-    if from.is_some()
+    let again = store::Turn {
+        from_thread: found.answers(),
+        person: found.person,
+        ..store::Turn::queued(found.thread, found.agent, found.message, Opener::Retry)
+    };
+    writer::make(tx, author, &again, Event::Queue, None)?;
+    if again.from_thread.is_some()
         && let Some(asker) = store::asker_of_turn(tx.sql(), found.id)?
     {
-        store::keep_asker(tx.sql(), again, &asker)?;
+        store::keep_asker(tx.sql(), again.id, &asker)?;
     }
     // It goes before what waited behind the turn that failed
     // (`store::queued`).
     writer::resume(tx, author, found.thread)?;
     Ok(Some(Sent {
         thread: found.thread,
-        turn: Some(again),
+        turn: Some(again.id),
         item: Some(found.message),
         held: false,
         paused: None,

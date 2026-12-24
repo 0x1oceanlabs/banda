@@ -28,6 +28,18 @@ pub fn laters(sql: &Connection, thread: ThreadId) -> Result<Vec<(PersonId, Later
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Every Person's Later of any Thread that is yet to send a failed turn
+/// again.
+pub fn every_resume(sql: &Connection) -> Result<Vec<(ThreadId, PersonId, Later)>, Error> {
+    let mut statement = sql.prepare(
+        "SELECT thread, person, later FROM agents_views
+         WHERE json_extract(later, '$.resume') IS NOT NULL
+           AND json_extract(later, '$.woke') IS NULL",
+    )?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, column(row, 2)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The latest ended turn of the Thread `person` saw (ADR 0096).
 pub fn seen(sql: &Connection, thread: ThreadId, person: PersonId) -> Result<Option<TurnId>, Error> {
     Ok(marks(sql, thread, person)?.1)

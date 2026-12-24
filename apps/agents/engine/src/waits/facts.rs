@@ -15,14 +15,15 @@
 //! ([`news`]).
 
 use super::{FOR_GOOD, IN_A_ROW, NEWS, label_of, meant, off, stays, tell_both, told_waits};
-use crate::model::WaitsOn;
+use crate::model::{ThreadId, WaitsOn};
 use crate::notices::put;
 use crate::rules::message::own_thread;
 use crate::rules::prompt::quoted;
 use crate::rules::title::start;
 use crate::{marks, starters, store};
 use banda_kernel::{
-    AgentId, Call, Error, Event, Listener, ModuleProject, Participant, Refusal, Tx, hidden,
+    AgentId, Call, Error, Event, Listener, ModuleProject, Participant, PersonId, Refusal, Tx,
+    hidden,
 };
 use rusqlite::Connection;
 use std::collections::BTreeMap;
@@ -191,7 +192,7 @@ pub async fn on_fact(
         let on = (name.as_str(), subject.as_str());
         let label = label(&name, &subject);
         let kept = (on.0, on.1, Some(label.as_str()));
-        let place = super::keep(tx, by, thread, kept, Some((0, FOR_GOOD)))?;
+        let place = super::keep(tx, by, thread, kept, Some((0, FOR_GOOD)), None)?;
         store::begin_place(tx.sql(), thread, on, place)?;
         store::keep_words(tx.sql(), thread, on, to.as_deref())?;
         super::own::own(tx.sql(), thread)
@@ -264,7 +265,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         // With no turn to come that reads the lines there are, the next
         // opens one, however many they are.
         let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-        let lie = shut || told_waits(&openers) || stays(&openers);
+        let lie = shut || stays(&openers) || told_waits(tx.sql(), thread, wait.person)?;
         // Told once that there is more, it reads the rest in the log.
         let more = format!("{name} was said again, and maybe more after it.");
         if (lie || archived) && store::unread_on(tx.sql(), thread, &more)? > 0 {
@@ -290,7 +291,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
             }
             continue;
         }
-        let who = who(tx.sql(), thread, event.author)?;
+        let who = who(tx.sql(), (thread, wait.person), event.author)?;
         let reads = news(&name, about, &who, event);
         let meant = meant(None, wait.words.as_deref());
         // An Arc reads what the turn is on as Banda's words: the event's
@@ -298,7 +299,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         let on = label(&name, "");
         tell_both(
             tx,
-            thread,
+            (thread, wait.person),
             &says,
             Some(&reads),
             None,
@@ -340,7 +341,10 @@ fn gone(tx: &mut Tx<'_>, published: &Published) -> Result<(), Error> {
                 let reads = Some(format!("{reads}{meant}"));
                 put(tx, Participant::Agent(agent), thread, &says, reads, None)?;
             }
-            false => tell_both(tx, thread, &says, Some(&reads), None, &meant, None)?,
+            false => {
+                let whose = (thread, wait.person);
+                tell_both(tx, whose, &says, Some(&reads), None, &meant, None)?;
+            }
         }
         let ended = (name, wait.subject.as_str(), None);
         super::wait(tx, Participant::Agent(agent), thread, ended, None)?;
@@ -359,12 +363,16 @@ fn to_person(name: &str, about: &str) -> String {
     }
 }
 
-/// Who made the App say a fact, as the Agent of `thread` reads it.
-fn who(sql: &Connection, thread: crate::model::ThreadId, by: Participant) -> Result<String, Error> {
+/// Who made the App say a fact, as the Agent of `thread` reads it in the
+/// turn it opens for `person`, whose its wait is.
+fn who(
+    sql: &Connection,
+    (thread, person): (ThreadId, Option<PersonId>),
+    by: Participant,
+) -> Result<String, Error> {
+    let theirs = starters::or_began(sql, thread, person)?;
     Ok(match by {
-        Participant::Person(person) if starters::own(sql, thread, Some(person))? => {
-            "your Person".to_owned()
-        }
+        Participant::Person(person) if Some(person) == theirs => "your Person".to_owned(),
         Participant::Person(_) => "another Person".to_owned(),
         Participant::Agent(agent) => match store::thread_of(sql, agent)? {
             Some(task) => format!("the Agent of Task {task}"),
@@ -429,7 +437,6 @@ fn closed(text: &str, room: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use banda_kernel::PersonId;
     use serde_json::{Value, json};
 
     fn event(payload: Value) -> Event {
@@ -488,6 +495,24 @@ mod tests {
             line.contains("`follow` has it whole, after place "),
             "{line}"
         );
+    }
+
+    /// News of a fact is theirs whose turn asked for it, and says who made
+    /// the App say it as that Person's Agent reads it (#5369).
+    #[test]
+    fn a_wait_on_a_fact_is_theirs_whose_turn_asked_for_it() {
+        let sql = crate::starters::tests::migrated();
+        let [owner, ann] = [(); 2].map(|()| PersonId::new());
+        let task = crate::starters::tests::task(&sql, Participant::Person(owner), AgentId::new());
+        let on = ("basket.wanted@1", "", None);
+        store::keep_wait(&sql, task, on, Some((0, FOR_GOOD)), Some(ann), 0).unwrap();
+        let waits = store::waiting_on_fact(&sql, ("basket.wanted@1", "item-7"), 5).unwrap();
+        let whose: Vec<_> = waits.iter().map(|wait| wait.person).collect();
+        assert_eq!(whose, [Some(ann)]);
+        let by = |person, of| who(&sql, (task, person), Participant::Person(of)).unwrap();
+        assert_eq!(by(Some(ann), ann), "your Person");
+        assert_eq!(by(Some(ann), owner), "another Person");
+        assert_eq!(by(None, owner), "your Person");
     }
 
     #[test]

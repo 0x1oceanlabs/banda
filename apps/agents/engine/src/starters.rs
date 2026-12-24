@@ -5,21 +5,25 @@
 //! own Task, up the chain. Each other who wrote a message into it, changed
 //! one while it waited (#3407) or answered one of its Questions, in it or
 //! up that chain, counts too. The kernel asks at each call of its Agent's,
-//! and its Agent stands as the lowest role among them; where that fell,
-//! the Task says so once. Its Arcs are read here too, each with whom it
+//! which works for one of them at a time, whose turn runs or ran last
+//! ([`works_now`], #5369), and may do no more than the lowest role among
+//! them allows; where that fell, the Task says so once. Its Arcs are read here too, each with whom it
 //! acts for, and what one hears is said to that Person.
 
+pub mod gone;
 pub mod names;
 
 use crate::model::{
-    ArcOf, Body, Hears, ItemId, ListedThread, TaskKind, ThreadId, ThreadSummary, TurnId, gathered,
+    ArcOf, Body, Hears, ItemId, ListedThread, TaskKind, ThreadId, ThreadSummary, gathered,
 };
 use crate::moving::{Carries, GIVEN_WITHIN};
 use crate::rules::{self, Event};
+use crate::sent::{self, SentState, SentWent};
 use crate::{notices, store, writer};
 use banda_kernel::access::Role;
 use banda_kernel::{
-    AgentId, Call, Code, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Right, Tx,
+    AgentId, Call, Code, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
+    Right, Tx,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{HashMap, HashSet};
@@ -47,7 +51,11 @@ impl banda_kernel::Starters for Starters {
             };
             // As its rows name them: the kernel knows their names itself,
             // and at once as they change.
-            let persons = |thread| Ok::<_, Error>((thread, as_written(sql, thread)?));
+            let persons = |thread| {
+                let mut persons = vec![works_now(sql, thread)?];
+                persons.extend(as_written(sql, thread)?);
+                Ok::<_, Error>((thread, persons))
+            };
             thread.map(persons).transpose()
         });
         let read = (read.await)
@@ -127,8 +135,7 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, 
 
 /// [`writers`], each by the ID the rows have for them.
 fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
-    let started = started(sql, &[thread])?.remove(&thread).flatten();
-    let mut writers = vec![started];
+    let mut writers = vec![began(sql, thread)?];
     let (mut tasks, mut passed) = (vec![thread], std::collections::HashSet::new());
     let mut authors = sql.prepare_cached(AUTHORS)?;
     let mut parents = sql.prepare_cached("SELECT parent FROM agents_threads WHERE id = ?1")?;
@@ -240,8 +247,80 @@ fn fell_to(role: Option<Role>, by_unknown: bool) -> &'static str {
     }
 }
 
+/// Whom `thread`'s Agent works for now (#5369): the Person whose its turn
+/// is that runs, or that ran last, as what it goes on with is theirs; with
+/// none yet, the one the Task is for. By the ID the rows have for them, as
+/// [`whose_turn`] says it.
+pub fn works_now(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
+    match store::latest_run(sql, thread)? {
+        Some(turn) => whose_turn(sql, &turn),
+        None => began(sql, thread),
+    }
+}
+
+/// The Person `author` is, or, an Agent, the one it works for now
+/// ([`works_now`]): whose what it leaves for later is. None for one whose
+/// Task is not of this Project, and for a machine.
+pub fn behind(sql: &Connection, author: Participant) -> Result<Option<PersonId>, Error> {
+    person_of(sql, &author, |task| works_now(sql, task))
+}
+
+/// [`behind`], as it was `at` that time: of what an App said for `author`,
+/// which is heard later.
+pub fn behind_at(
+    sql: &Connection,
+    author: Participant,
+    at: i64,
+) -> Result<Option<PersonId>, Error> {
+    person_of(sql, &author, |task| match store::run_by(sql, task, at)? {
+        Some(turn) => whose_turn(sql, &turn),
+        None => began(sql, task),
+    })
+}
+
+/// Whose `turn` is (#5369): the Person's whose message it runs, or who changed
+/// it last; for any other, as an Agent's word, news of a wait or what its Agent goes on with
+/// by itself, theirs whose turn left it behind, as it was queued with. One
+/// kept before turns said it is as before: of the Task its message came
+/// from, or its own.
+pub fn whose_turn(sql: &Connection, turn: &store::Turn) -> Result<Option<PersonId>, Error> {
+    // One a Person's message opened keeps none, unless another changed it.
+    if turn.person.is_some() {
+        return Ok(turn.person);
+    }
+    let message = store::item(sql, turn.message)?.map(|(_, item)| (item.author, item.body));
+    let from = match message {
+        Some((Participant::Person(person), Body::Message { .. })) => return Ok(Some(person)),
+        // An answer is the asking Agent's to have, whoever's Task gave it.
+        Some((Participant::Agent(agent), Body::Message { answers: false, .. })) => {
+            store::thread_of(sql, agent)?
+        }
+        _ => None,
+    };
+    began(sql, from.unwrap_or(turn.thread))
+}
+
+/// The one Person `person` names, or, with none, whose `thread` is: so
+/// what rows from before say and what those since do is one Person's.
+pub fn or_began(
+    sql: &Connection,
+    thread: ThreadId,
+    person: Option<PersonId>,
+) -> Result<Option<PersonId>, Error> {
+    match person {
+        Some(person) => names::of(sql, person).map(Some),
+        None => acts_for(sql, thread),
+    }
+}
+
+/// [`acts_for`], by the ID the rows have for them.
+fn began(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
+    Ok(started(sql, &[thread])?.remove(&thread).flatten())
+}
+
 /// The Person `thread` acts for: the one who started it, or, for one an
-/// Agent started, the Person of that Agent's Task, and so on up. None for
+/// Agent started, the one it says it is for (#5369), else
+/// the Person of that Agent's Task, and so on up. None for
 /// a Task this Project does not know, and for one whose chain ends in
 /// another Project or comes back to a Task it passed.
 pub fn acts_for(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
@@ -328,11 +407,12 @@ fn up(sql: &Connection, thread: ThreadId) -> Result<Up, Error> {
     )
 }
 
-/// Keeps whose `thread` is, which an Agent began, as it begins: the Task
-/// whose Agent did may be deleted or moved after, and so may `thread`
-/// (#5368). Never written again; where no one is known, nothing is.
-pub fn keep(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
-    if let Some(person) = started(sql, &[thread])?.remove(&thread).flatten() {
+/// Keeps whose `thread` is, which `author`, an Agent, began, as it begins:
+/// theirs it works for then ([`behind`], #5369). Its Task may be deleted or
+/// moved after, and so may `thread` (#5368). Never written again; where no
+/// one is known, nothing is.
+pub fn keep(sql: &Connection, thread: ThreadId, author: Participant) -> Result<(), Error> {
+    if let Some(person) = behind(sql, author)? {
         let keeps = "UPDATE agents_threads SET person = ?2 WHERE id = ?1";
         sql.execute(keeps, params![thread, person])?;
     }
@@ -392,18 +472,22 @@ impl Reader {
         if let Some(person) = call.person() {
             return Reader::One(person);
         }
-        // Only a refusal that another wrote falls back, as `[own]` hears it
-        // (`router::follows`): any other reads for no one.
-        let whose = match call.own(Right::Write).await {
-            Err(refused)
-                if refused.code == Code::Forbidden
-                    && call.allowed(Right::Administer).await.is_ok() =>
-            {
-                call.own(Right::Read).await
-            }
-            alone => alone,
-        };
-        whose.map_or(Reader::NoOne, Reader::One)
+        alone(call).await.map_or(Reader::NoOne, Reader::One)
+    }
+}
+
+/// The Person `call`'s Agent works for, while no other wrote in its Task;
+/// or where one did, it stands as an admin still ([`Reader::of`]).
+pub async fn alone(call: &Call) -> Result<PersonId, Refusal> {
+    // Only a refusal that another wrote falls back, as `[own]` hears it
+    // (`router::follows`): any other is none's.
+    match call.own(Right::Write).await {
+        Err(refused)
+            if refused.code == Code::Forbidden && call.allowed(Right::Administer).await.is_ok() =>
+        {
+            call.own(Right::Read).await
+        }
+        alone => alone,
     }
 }
 
@@ -458,13 +542,12 @@ fn owns(project: &ModuleProject, person: PersonId) -> bool {
 /// Whether `person` was a member of this machine and is none now. One it
 /// never had is not: a Project moved or restored here may name its owner
 /// by an ID this machine has not learned.
-fn left(project: &ModuleProject, person: PersonId) -> bool {
+pub fn left(project: &ModuleProject, person: PersonId) -> bool {
     project.known(person).is_some_and(|(_, member)| !member)
 }
 
-/// Who of the Persons this machine had left it, once it is sure of it: as
-/// the engine starts, one who left may be the owner ([`settled`]). Who asks
-/// need not know what it waits for.
+/// Who of the Persons this machine had left it, once the engine is up. Who
+/// asks need not know what it waits for.
 #[derive(Clone)]
 pub struct Gone(Carries);
 
@@ -499,45 +582,69 @@ impl Gone {
     }
 }
 
-/// What a Task says once it starts no turn, as the Person it is for left.
-const TASK_WAITS: &str = "The person this Task belongs to is no longer a member of this machine, \
-     so its Agent starts no work. Everything in the Task is kept.";
-/// What a Task says of a message whose Person left.
-const MESSAGE_KEPT: &str = "A message here was written or changed by someone who is no longer a \
-     member of this machine, so the Agent does no work on it. It is kept in the Task.";
+/// What an Arc says once it starts no turn, as its Person left.
+const ARC_WAITS: &str = "The person this Arc belongs to is no longer a member of this machine, \
+     so its Agent starts no work. Everything in the Arc is kept.";
+/// What of one who left does not go on, as the Task says it.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Stopped {
+    /// Messages, which stay in it unsent.
+    Messages,
+    /// Any other work for them: a wait, what its Agent went on with by
+    /// itself, a turn a restart cut.
+    Work,
+}
 
-/// Waits, as the engine starts, until it is sure whom `turn` is for: one
-/// who left may be the owner, by a name the kernel hears only once every
-/// Project opened (#5272).
-pub async fn settled(
+impl Stopped {
+    /// What `turn`, which waits as it is `known`, is of it.
+    fn of(turn: &store::Turn, known: &rules::TurnFacts) -> Stopped {
+        match turn.opener.by_person() && !known.restarted {
+            true => Stopped::Messages,
+            false => Stopped::Work,
+        }
+    }
+}
+
+/// Says in `thread` that `stopped` of one who left does not go on, and to
+/// write where nothing goes on without it: its Agent works for them, and
+/// nobody else's message waits.
+fn say_stopped(
+    tx: &mut Tx<'_>,
     project: &ModuleProject,
-    carries: &Carries,
-    turn: TurnId,
+    thread: ThreadId,
+    agent: AgentId,
+    stopped: Stopped,
 ) -> Result<(), Error> {
-    if carries.given() {
-        return Ok(());
+    let said = match stopped {
+        Stopped::Messages => {
+            "Messages here were not sent to the Agent: the person who wrote them is no longer a \
+             member of this machine."
+        }
+        Stopped::Work => {
+            "What the Agent still had to do here was stopped: the person it was for is no longer \
+             a member of this machine."
+        }
+    };
+    let mut goes_on = !works_now(tx.sql(), thread)?.is_some_and(|person| left(project, person));
+    for turn in store::queued(tx.sql(), thread)? {
+        goes_on = goes_on || !of_one_who_left(tx.sql(), project, &turn)?;
     }
-    let asked = project.clone();
-    let left = project.read(move |sql| match store::turn(sql, turn)? {
-        Some(turn) => Ok(of_one_who_left(sql, &asked, turn.thread)?
-            || by_one_who_left(sql, &asked, turn.message)?),
-        None => Ok(false),
-    });
-    if left.await? {
-        carries.carrier(GIVEN_WITHIN).await?;
-    }
-    Ok(())
+    let said = match goes_on {
+        true => said.to_owned(),
+        false => format!("{said} To go on with this Task, write to it."),
+    };
+    notices::post(tx, Participant::Agent(agent), thread, &said)
 }
 
 /// Whether `turn`, about to start, does not: a member who was removed from
-/// this machine has no turn start for them. Their Task [`rests`], and a
-/// turn of it a restart cut ends stopped, as in a Project restored from a
-/// file. In another's Task only their message is passed over: its turn
-/// ends unrun, the message stays, and the queue goes on. The Task says
-/// which.
+/// this machine has no turn start for them (#5367, #5369). Theirs ends
+/// unrun, its message stays, the queue goes on, and the Task says so; one a
+/// restart cut ends stopped. Their Arc [`rests`], whoever writes in it, as
+/// it reads their other Projects for them. All that waited as they were
+/// removed ended then ([`gone`]): this is for what comes after.
 pub fn stays(tx: &mut Tx<'_>, project: &ModuleProject, turn: &store::Turn) -> Result<bool, Error> {
-    let theirs = of_one_who_left(tx.sql(), project, turn.thread)?;
-    if !theirs && !by_one_who_left(tx.sql(), project, turn.message)? {
+    let arc = is_arc_of_one_who_left(tx.sql(), project, turn.thread)?;
+    if !arc && !of_one_who_left(tx.sql(), project, turn)? {
         return Ok(false);
     }
     // One that would not start anyway, as in a held queue, waits on.
@@ -545,32 +652,59 @@ pub fn stays(tx: &mut Tx<'_>, project: &ModuleProject, turn: &store::Turn) -> Re
     if rules::next(&known, Event::Start).is_err() {
         return Ok(false);
     }
-    let agent = Participant::Agent(turn.agent);
-    if theirs {
-        // One a restart cut held the queue itself: its end lets it go.
-        if known.restarted {
-            writer::tell(tx, agent, turn, Event::Stop)?;
+    // One a restart cut held the queue itself: its end lets it go.
+    if !arc || known.restarted {
+        stop(tx, turn.clone(), |person| left(project, person))?;
+    }
+    match arc {
+        true => rest(tx, turn.thread, turn.agent)?,
+        false => {
+            let stopped = Stopped::of(turn, &known);
+            say_stopped(tx, project, turn.thread, turn.agent, stopped)?;
         }
-        rest(tx, turn.thread, turn.agent)?;
-    } else {
-        writer::tell(tx, agent, turn, Event::Stop)?;
-        notices::post(tx, agent, turn.thread, MESSAGE_KEPT)?;
     }
     Ok(true)
 }
 
-/// Whether `thread`, `agent`'s, is for a member who was removed: its queue
-/// is held then, as after a Stop, with all that waits in it, and the Task
-/// says so each time it was let go.
+/// Ends `turn` unrun, as its Person, one of those `theirs` says, was
+/// removed. No answer goes back to a Task of this Project that asked for
+/// them: it would be a new turn of theirs, and take the Task out of the
+/// Archive. Its entry there says the message was stopped.
+fn stop(
+    tx: &mut Tx<'_>,
+    mut turn: store::Turn,
+    theirs: impl Fn(PersonId) -> bool,
+) -> Result<(), Error> {
+    let here = match turn.answers() {
+        Some(asking) => store::thread(tx.sql(), asking)?.is_some(),
+        None => false,
+    };
+    if here && whose_turn(tx.sql(), &turn)?.is_some_and(theirs) {
+        let went = SentWent::because(SentState::Undelivered, sent::LEFT);
+        sent::went_here(tx, &turn, went)?;
+        turn.from_thread = None;
+    }
+    writer::tell(tx, Participant::Agent(turn.agent), &turn, Event::Stop)?;
+    Ok(())
+}
+
+/// Whether what `thread`'s Agent, `agent`, would go on with by itself is
+/// for a member who was removed, so it opens no turn, and the Task says so:
+/// it is theirs whose turn ran last, whoever's turn began it. Their Arc is
+/// held then, as after a Stop, and says so each time it was let go.
 pub fn rests(
     tx: &mut Tx<'_>,
     project: &ModuleProject,
     thread: ThreadId,
     agent: AgentId,
 ) -> Result<bool, Error> {
-    let theirs = of_one_who_left(tx.sql(), project, thread)?;
-    if theirs {
+    if is_arc_of_one_who_left(tx.sql(), project, thread)? {
         rest(tx, thread, agent)?;
+        return Ok(true);
+    }
+    let theirs = works_now(tx.sql(), thread)?.is_some_and(|person| left(project, person));
+    if theirs {
+        say_stopped(tx, project, thread, agent, Stopped::Work)?;
     }
     Ok(theirs)
 }
@@ -578,46 +712,91 @@ pub fn rests(
 fn rest(tx: &mut Tx<'_>, thread: ThreadId, agent: AgentId) -> Result<(), Error> {
     let agent = Participant::Agent(agent);
     if writer::hold(tx, agent, thread)? {
-        notices::post(tx, agent, thread, TASK_WAITS)?;
+        notices::post(tx, agent, thread, ARC_WAITS)?;
     }
     Ok(())
 }
 
-/// Whether `thread` acts for a member who was removed.
-fn of_one_who_left(
+/// Whether `thread` is an Arc of a member who was removed.
+fn is_arc_of_one_who_left(
     sql: &Connection,
     project: &ModuleProject,
     thread: ThreadId,
 ) -> Result<bool, Error> {
-    Ok(acts_for(sql, thread)?.is_some_and(|person| left(project, person)))
+    Ok(
+        began(sql, thread)?.is_some_and(|person| left(project, person))
+            && store::thread(sql, thread)?.is_some_and(|thread| thread.kind == TaskKind::Arc),
+    )
 }
 
-/// Whether a member who was removed wrote the message `item`, or changed
-/// it while it waited: themselves, or the Agent of a Task that is theirs.
-/// An answer is the asking Agent's to have, whoever's Task gave it, unless
-/// one who left changed it.
-pub fn by_one_who_left(
+/// Whether `turn` is a removed member's ([`is_of`]).
+fn of_one_who_left(
     sql: &Connection,
     project: &ModuleProject,
+    turn: &store::Turn,
+) -> Result<bool, Error> {
+    is_of(sql, turn, |person| left(project, person))
+}
+
+/// Whether `turn` is of one that `is`: theirs ([`whose_turn`]), or one whose
+/// message they changed.
+fn is_of(
+    sql: &Connection,
+    turn: &store::Turn,
+    is: impl Fn(PersonId) -> bool,
+) -> Result<bool, Error> {
+    Ok(whose_turn(sql, turn)?.is_some_and(&is) || changed_by(sql, turn.message, is)?)
+}
+
+/// Whether one that `is` changed the message `item` while it waited:
+/// themselves, or an Agent for them. Of a Person's message its turn says for
+/// whom it was changed last ([`store::set_person`]); of an Agent's, or of
+/// one kept before turns said it, the Agent counts for who began its Task.
+fn changed_by(
+    sql: &Connection,
     item: ItemId,
+    is: impl Fn(PersonId) -> bool,
 ) -> Result<bool, Error> {
     let Some((_, item)) = store::item(sql, item)? else {
         return Ok(false);
     };
-    let Body::Message {
-        edited_by, answers, ..
-    } = &item.body
-    else {
+    let Body::Message { edited_by, .. } = &item.body else {
         return Ok(false);
     };
-    let author = (!answers).then_some(&item.author);
-    for author in author.into_iter().chain(edited_by) {
-        let person = person_of(sql, author, |task| acts_for(sql, task))?;
-        if person.is_some_and(|person| left(project, person)) {
+    if edited_by.is_empty() {
+        return Ok(false);
+    }
+    let last = match item.author {
+        Participant::Person(_) => store::person_of_message(sql, item.id)?,
+        _ => None,
+    };
+    for editor in edited_by {
+        let whose = match editor {
+            Participant::Agent(_) if last.is_some() => last,
+            _ => person_of(sql, editor, |task| began(sql, task))?,
+        };
+        if whose.is_some_and(&is) {
             return Ok(true);
         }
     }
     Ok(false)
+}
+
+/// Whether the message `item`, sent into `turn` as it runs, goes to it: not
+/// one a removed member wrote or changed, nor any into a turn of theirs,
+/// which runs to its end with no rights. Each waits for a turn of its own.
+pub fn may_join(
+    sql: &Connection,
+    project: &ModuleProject,
+    item: ItemId,
+    turn: &store::Turn,
+) -> Result<bool, Error> {
+    let left = |person| left(project, person);
+    let wrote = store::item(sql, item)?.map(|(_, item)| item.author);
+    let theirs = matches!(wrote, Some(Participant::Person(person)) if left(person))
+        || changed_by(sql, item, left)?
+        || whose_turn(sql, turn)?.is_some_and(left);
+    Ok(!theirs)
 }
 
 /// What `thread` hears, an Arc of `caller`'s own (#3912): the Projects it
@@ -711,6 +890,7 @@ fn read_hears(kept: Option<String>) -> Option<Hears> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::model::{Opener, TurnState};
     use banda_kernel::AgentId;
 
     pub(crate) fn migrated() -> Connection {
@@ -785,9 +965,8 @@ pub(crate) mod tests {
             sql.execute_batch(migration).unwrap();
         }
         let begun = task(&sql, by(2), AgentId::new());
-        for task in [begun, unknown] {
-            keep(&sql, task).unwrap();
-        }
+        keep(&sql, begun, by(2)).unwrap();
+        keep(&sql, unknown, Participant::Agent(AgentId::new())).unwrap();
         let gone = "DELETE FROM agents_threads WHERE id IN (?1, ?2)";
         sql.execute(gone, params![first, child]).unwrap();
         for task in [sent, begun] {
@@ -878,6 +1057,99 @@ pub(crate) mod tests {
         // Once others wrote in the Task, its news is no one Person's.
         assert_eq!(who(news), None);
         assert_eq!(who(ItemId::new()), None);
+    }
+
+    /// A message its Agent changed in another member's turn is not hers who
+    /// began the Task (#5369); one it changed in her turn is.
+    #[test]
+    fn a_message_an_agent_changed_is_theirs_whose_turn_it_was() {
+        let sql = migrated();
+        let [ann, bob] = [(); 2].map(|()| PersonId::new());
+        let agent = AgentId::new();
+        let of = task(&sql, Participant::Person(ann), agent);
+        for editor in [ann, bob] {
+            for (author, whose) in [
+                (Participant::Person(bob), editor),
+                (Participant::Agent(AgentId::new()), ann),
+            ] {
+                let item = crate::model::Item {
+                    id: ItemId::new(),
+                    turn: None,
+                    author,
+                    at: 0,
+                    body: message(vec![Participant::Agent(agent)]),
+                };
+                store::insert_item(&sql, of, &item, None).unwrap();
+                let turn = store::Turn {
+                    person: Some(editor),
+                    ..store::Turn::queued(of, agent, item.id, Opener::Person)
+                };
+                store::insert_turn(&sql, &turn, author, 0, &Default::default()).unwrap();
+                for person in [ann, bob] {
+                    let changed = changed_by(&sql, item.id, |one| one == person);
+                    assert_eq!(changed.unwrap(), person == whose);
+                }
+            }
+        }
+    }
+
+    /// Its Agent works for whose turn began last here, though the times of
+    /// one it came with, from a machine whose clock is ahead, say later.
+    #[test]
+    fn an_agent_works_for_whose_turn_began_last_whatever_the_clocks_said() {
+        let sql = migrated();
+        let (owner, ann, agent) = (PersonId::new(), PersonId::new(), AgentId::new());
+        let of = task(&sql, Participant::Person(owner), agent);
+        let ran = |person, at| {
+            let turn = store::Turn {
+                person: Some(person),
+                ..store::Turn::queued(of, agent, ItemId::new(), Opener::Told)
+            };
+            let by = Participant::Agent(agent);
+            store::insert_turn(&sql, &turn, by, at, &Default::default()).unwrap();
+            for state in [TurnState::Running, TurnState::Done] {
+                store::set_turn(&sql, turn.id, state, None, None, at).unwrap();
+            }
+        };
+        assert_eq!(works_now(&sql, of).unwrap(), Some(owner));
+        // One that waits is theirs who changed its message, queued anew too.
+        let waits = store::Turn::queued(of, agent, ItemId::new(), Opener::Person);
+        let by = Participant::Person(owner);
+        store::insert_turn(&sql, &waits, by, 1, &Default::default()).unwrap();
+        let of_message = || store::person_of_message(&sql, waits.message).unwrap();
+        assert_eq!(of_message(), None);
+        store::set_person(&sql, waits.id, Some(ann)).unwrap();
+        store::set_person(&sql, waits.id, None).unwrap();
+        assert_eq!(of_message(), Some(ann));
+        ran(owner, 500);
+        ran(ann, 100);
+        assert_eq!(works_now(&sql, of).unwrap(), Some(ann));
+        // What an App said for it before is theirs whose turn it was then.
+        let next = task(&sql, Participant::Person(owner), AgentId::new());
+        let by = Participant::Agent(store::agent_of(&sql, next).unwrap().unwrap());
+        for (person, at) in [(ann, 10), (owner, 20)] {
+            let agent = by.agent().unwrap();
+            let turn = store::Turn {
+                person: Some(person),
+                ..store::Turn::queued(next, agent, ItemId::new(), Opener::Told)
+            };
+            store::insert_turn(&sql, &turn, by, at, &Default::default()).unwrap();
+            for state in [TurnState::Running, TurnState::Done] {
+                store::set_turn(&sql, turn.id, state, None, None, at).unwrap();
+            }
+        }
+        for (at, whose) in [(5, owner), (15, ann), (25, owner)] {
+            assert_eq!(behind_at(&sql, by, at).unwrap(), Some(whose));
+        }
+        // One a restart cut since goes on later, and is the one of then.
+        let last = store::latest_run(&sql, next).unwrap().unwrap().id;
+        store::set_restarted(&sql, last).unwrap();
+        store::set_turn(&sql, last, TurnState::Running, None, None, 40).unwrap();
+        assert_eq!(behind_at(&sql, by, 25).unwrap(), Some(owner));
+        assert_eq!(behind_at(&sql, by, 15).unwrap(), Some(ann));
+        // What it asks with no turn at work, which no entry shows, is hers.
+        let asked = sent::whose(&sql, (of, None), ThreadId::new());
+        assert_eq!(asked.unwrap(), Some(ann));
     }
 
     /// A Task is for the one who started it, then each other who wrote a

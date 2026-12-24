@@ -58,25 +58,6 @@ pub fn make(
     Ok((settings, step))
 }
 
-/// A new turn for `message`, opened by `opener` (from `from_thread`, for
-/// another Thread's Agent), which waits behind the Thread's earlier turns.
-pub fn queue(
-    tx: &mut Tx<'_>,
-    author: Participant,
-    thread: ThreadId,
-    agent: AgentId,
-    message: ItemId,
-    opener: Opener,
-    from_thread: Option<ThreadId>,
-) -> Result<TurnId, Error> {
-    let turn = store::Turn {
-        from_thread,
-        ..store::Turn::queued(thread, agent, message, opener)
-    };
-    make(tx, author, &turn, Event::Queue, None)?;
-    Ok(turn.id)
-}
-
 /// Gives `event` to `turn`, as the database has it now: what `author`
 /// brought about is written, or nothing is, when [`rules::next`] refuses.
 pub fn apply(
@@ -266,7 +247,10 @@ fn end(
         failure,
         tx.now(),
     )?;
-    touched(tx, author, turn.thread)?;
+    // One Banda stops unrun, of a member who left, is nothing that happened.
+    if ran || state != TurnState::Stopped || author != Participant::Agent(turn.agent) {
+        touched(tx, author, turn.thread)?;
+    }
     // What it changed in lines, with its sub-agents' edits so far, is
     // counted once, as it ends, and kept with it, so the list says it and
     // never reads its diffs again (ADR 0098, decision 8). An edit a

@@ -680,6 +680,13 @@ pub fn thread_of(sql: &Connection, agent: AgentId) -> Result<Option<ThreadId>, E
         .optional()?)
 }
 
+/// Every Arc of the Project, with its Agent, archived or not.
+pub fn every_arc(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error> {
+    let mut statement = sql.prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc'")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// Every Task of the Project, with its Agent, archived or not.
 pub fn every_thread(sql: &Connection) -> Result<Vec<(ThreadId, AgentId)>, Error> {
     let mut statement = sql.prepare("SELECT id, agent FROM agents_threads")?;

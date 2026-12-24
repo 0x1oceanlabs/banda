@@ -858,7 +858,7 @@ pub(crate) fn start_thread(
         store::set_parent(tx.sql(), summary.id, parent)?;
     }
     if let Participant::Agent(_) = author {
-        starters::keep(tx.sql(), summary.id)?;
+        starters::keep(tx.sql(), summary.id, author)?;
     }
     if let Some(copy) = copy {
         store::set_copy(tx.sql(), summary.id, copy)?;

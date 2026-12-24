@@ -255,6 +255,39 @@ impl ModuleProject {
         self.machine().peers.as_ref()?.starters()
     }
 
+    /// Reads whom `author`, an Agent of this Project, works for now, as its
+    /// word goes with no call of its before it (#5369): with one member too,
+    /// as it may be one no more. Whether that was read, or there is nothing
+    /// to read.
+    pub(crate) async fn learns(&self, author: Participant) -> bool {
+        let (Participant::Agent(agent), Some(starters)) = (author, self.starters()) else {
+            return true;
+        };
+        let asked = self.project.module(starters.module());
+        crate::members::learned(self.project.members(), &*starters, &asked, agent, None).await
+    }
+
+    /// Who began the Task that news of `agent`'s is of, or a read of whom to
+    /// wake where it `asks`: by them alone it is judged, whoever wrote there
+    /// since, between machines and between two Projects of one (#5302,
+    /// #5429). Read by `learned` where it is not known yet, as it stays once
+    /// it is. News goes whether that was read or not; a read is `busy`, never
+    /// an answer that reads as whole.
+    pub(crate) async fn news_of(
+        &self,
+        agent: crate::AgentId,
+        asks: bool,
+        learned: impl Future<Output = bool>,
+    ) -> Result<Option<PersonId>, Refusal> {
+        let members = self.project.members();
+        let learned = members.knows_beginner(agent) || learned.await || members.had_one();
+        let began = members.beginner_of(agent);
+        match asks && (!learned || began.is_none()) {
+            true => Err(crate::access::unread()),
+            false => Ok(began),
+        }
+    }
+
     /// Carries `method` to `to`, which this machine does not have, by the
     /// road ([`ModuleProject::road_for`]): a command with its ID, a call
     /// with none. With no road, there is no such Project; before the
@@ -265,12 +298,13 @@ impl ModuleProject {
         to: ProjectId,
         method: &str,
         command: Option<CommandId>,
-        author: Participant,
+        by: (Participant, Option<PersonId>),
         params: Value,
     ) -> Result<Value, Undelivered> {
         // Asked first: a road given meanwhile is taken.
         let comes = (self.machine().peers.as_ref()).is_some_and(|peers| peers.road_comes());
-        let Some((road, carried)) = self.road_for(method, author).await? else {
+        let learned = self.learns(by.0);
+        let Some((road, carried)) = self.road_for(method, by, learned).await? else {
             return Err(match comes {
                 true => crate::machine_away().into(),
                 false => crate::no_project().into(),
@@ -295,10 +329,10 @@ impl ModuleProject {
     ///
     /// An Agent's word goes as the owner's where its Task is the owner's
     /// own ([`Members::crosses`]). Any other names the Persons its Task
-    /// is for ([`Members::persons_of`]), for the machine it reaches to
-    /// judge them (ADR 0166, decision 6, amended 2026-12-22), and is
-    /// refused where who began it is not known; as `busy`, to be tried
-    /// again, where whom it is for could not be read. It is read here at
+    /// is for ([`Members::persons_of`]), `whose` it is first where that is
+    /// said, for the machine it reaches to judge them (ADR 0166, decision 6, amended 2026-12-22), and is
+    /// refused where the one it works for is not known; as `busy`, to be tried
+    /// again, where whom it is for could not be read. It is `learned` here at
     /// each use, as an effect goes with no call of its Agent's before it.
     ///
     /// News the module sends of its own ([`Arrives::NewsFromProjects`])
@@ -316,7 +350,8 @@ impl ModuleProject {
     pub(crate) async fn road_for(
         &self,
         method: &str,
-        author: Participant,
+        (author, whose): (Participant, Option<PersonId>),
+        learned: impl Future<Output = bool>,
     ) -> Result<Option<(Arc<dyn Machines>, Carried)>, Refusal> {
         let road = (self.road()).filter(|road| !self.at_most_member && road.leads());
         let Some(road) = road else {
@@ -340,34 +375,28 @@ impl ModuleProject {
         let members = self.project.members();
         let news = (self.itself().ok())
             .filter(|module| module.arrives(method) == Arrives::NewsFromProjects);
-        // News says who began the Task alone, which stays as it is known.
-        let known = news.is_some() && members.acting_for(agent).is_some();
-        let learned = match self.starters().filter(|_| !known) {
-            Some(starters) => {
-                let asked = self.project.module(starters.module());
-                // With one member too, as this Agent's may be one no more.
-                crate::members::learned(members, &*starters, &asked, agent, None).await
-            }
-            None => true,
-        };
+        let named = |began: Option<PersonId>| began.map(|person| members.as_named(person));
         if let Some(news) = news {
-            let began = members.began(agent);
-            // An answer, an end and a wake go whether that was read or not.
             let asks = news.kind(method) == Some(Kind::Call);
-            if asks && (!learned || began.is_none()) {
-                return Err(crate::access::unread());
-            }
+            let began = named(self.news_of(agent, asks, learned).await?);
             let judged = (began.iter()).filter(|began| asks && !members.is_owner(began.person));
             let persons = judged.cloned().collect();
             return carried(Some(agent), persons, began);
         }
-        if !learned {
+        if !learned.await {
             return Err(crate::access::unread());
         }
-        let Err(refused) = members.crosses(agent) else {
-            return carried(Some(agent), Vec::new(), members.began(agent));
+        // One that waited is `whose` it was written for, whoever's turn it
+        // is by now.
+        let anothers = whose.is_some_and(|whose| !members.is_owner(whose));
+        let refused = match members.crosses(agent) {
+            Ok(()) if !anothers => {
+                return carried(Some(agent), Vec::new(), named(members.beginner_of(agent)));
+            }
+            Ok(()) => crate::access::unread(),
+            Err(refused) => refused,
         };
-        match members.persons_of(agent) {
+        match members.persons_of(agent, whose) {
             Some(persons) => carried(Some(agent), persons, None),
             None => Err(refused),
         }
@@ -409,13 +438,14 @@ impl ModuleProject {
             ));
         };
         reads_only(&*self.itself()?, method)?;
-        let arrival = self.arrival(to, method, author, &params, None).await;
+        let learned = self.learns(author);
+        let arrival = (self.arrival(to, method, (author, None), &params, None, learned)).await;
         match arrival {
             Ok(arrival) => arrival.read(method, params).await,
             // Not of this machine: by the road, as a command goes.
-            Err(refused) if refused == crate::no_project() => {
-                Ok(self.by_road(to, method, None, author, params).await?)
-            }
+            Err(refused) if refused == crate::no_project() => Ok(self
+                .by_road(to, method, None, (author, None), params)
+                .await?),
             Err(refused) => Err(refused),
         }
     }

@@ -194,6 +194,9 @@ pub(crate) struct About {
     pub(crate) root: Option<String>,
     /// An admin freed their ID, and no one came in by it since (#5175).
     pub(crate) freed: bool,
+    /// The role they have, or last had: kept of one no member now, whose
+    /// words an Agent still has in its subject (#5369).
+    pub(crate) last: Option<Role>,
 }
 
 impl About {
@@ -216,6 +219,7 @@ impl About {
             since: Some(at),
             root,
             freed: false,
+            last: changed.role,
         }
     }
 }
@@ -244,6 +248,7 @@ fn took(
     if kept.since.is_none() {
         *kept = About::first(changed, author, at, kept.root.take());
     }
+    kept.last = changed.role;
     if changed.name.is_some() {
         kept.name.clone_from(&changed.name);
     }
@@ -611,7 +616,8 @@ pub trait Starters: Send + Sync + 'static {
     fn module(&self) -> &'static str;
 
     /// The subject `agent` works on, as `project` keeps it, and the Persons
-    /// it is for: first the one who began it, then each other who wrote to
+    /// it is for: first the one it works for now, whose turn runs or ran
+    /// last, then the one who began it, then each other who wrote to
     /// it, an Agent as the Persons of its own; none in place of one whose
     /// Person is not known here, as another Project's Agent. The subject is
     /// the one its pass names, if `subject` says it, else the one the
@@ -626,9 +632,9 @@ pub trait Starters: Send + Sync + 'static {
         subject: Option<Uuid>,
     ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error>;
 
-    /// The standing of the Agent whose `subject` it is fell to `now`, as
+    /// What the Agent whose `subject` it is may do fell to `now`, as
     /// someone of a lower role, or one not known here, wrote to it: none
-    /// stands as no member. The module says so in it, in its own words,
+    /// for one this machine never had. The module says so in it, in its own words,
     /// once.
     async fn fell(&self, project: &ModuleProject, subject: Uuid, now: Option<Role>) {
         let _ = (project, subject, now);
@@ -651,21 +657,20 @@ pub(crate) async fn learned(
     agent: AgentId,
     subject: Option<Uuid>,
 ) -> bool {
+    let ask = members.asks();
     let read = starters.acts_for(asked, agent, subject);
     let Ok(Ok(read)) = tokio::time::timeout(LEARNS_WITHIN, read).await else {
-        members.unread(agent);
+        members.unread(agent, ask);
         return false;
     };
     let Some((subject, persons)) = read else {
         return true;
     };
-    let (started, wrote) = match persons.split_first() {
-        Some((started, wrote)) => (*started, wrote),
-        None => (None, &[][..]),
-    };
+    let first = [0, 1].map(|at| persons.get(at).copied().flatten());
+    let wrote = persons.get(2..).unwrap_or_default();
     let unknown = wrote.iter().any(Option::is_none);
     let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
-    if let Some(now) = members.acts_for(agent, started, &wrote, unknown) {
+    if let Some(now) = members.acts_for(agent, ask, first, &wrote, unknown) {
         starters.fell(asked, subject, now).await;
     }
     true

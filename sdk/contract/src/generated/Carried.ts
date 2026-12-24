@@ -18,8 +18,8 @@ export type Carried = { from: ProjectId,
 author?: AgentId, 
 /**
  * The Persons the Agent's Task is for, where it is not the owner's
- * own (ADR 0166, decision 6, amended 2026-12-22): first who began it,
- * then each other who wrote in it, by the names the network knows
+ * own (ADR 0166, decision 6, amended 2026-12-22): first the one it works
+ * for now, then who began it and each other who wrote in it, by the names the network knows
  * them by, each with the root of the network that brought them, where
  * one did (#2771). The receiver judges them by its own members
  * ([`Members::judge`]), so it goes only to a machine that speaks

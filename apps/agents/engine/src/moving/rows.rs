@@ -477,15 +477,18 @@ impl ThreadRows {
     /// instead: each machine is its own Person, so a Thread that comes
     /// from another is this one's here (ADR 0116, decision 5). What an
     /// Agent wrote stays its own. So do the Persons an item's body names:
-    /// who answered a Question, and who changed a message (#3407).
+    /// who answered a Question, and who changed a message (#3407). So does
+    /// whose a Task, a turn, a wait or what is held is (#5369); the marks
+    /// are joined ([`ThreadRows::views_as`]).
     pub fn persons_as(mut self, person: Participant) -> Result<ThreadRows, Error> {
         use rusqlite::types::Value;
         let here = json(&person)?;
         let whole = serde_json::to_value(person).map_err(Error::from)?;
         for table in &mut self.0 {
             let (author, body) = (table.at("author"), table.at("body"));
-            // Whose a row is, as a Thread an Agent began (`starters::keep`).
-            let whose = table.at("person");
+            // Whose a row is, as a Thread an Agent began (`starters::keep`), a
+            // turn or a wait; its marks are of who reads.
+            let whose = table.at("person").filter(|_| table.table != VIEWS);
             for row in &mut table.rows {
                 if let Some(Value::Text(author)) = author.and_then(|at| row.get_mut(at))
                     && matches!(serde_json::from_str(author), Ok(Participant::Person(_)))
@@ -1026,7 +1029,8 @@ mod tests {
 
     /// A Thread from another machine names its Persons as this one's: its
     /// authors, who answered its Questions, who changed its messages
-    /// (#3407) and who reacted to them (#2742, row 68). An Agent's stays its own.
+    /// (#3407), who reacted to them (#2742, row 68), and whose its turns are
+    /// (#5369). An Agent's stays its own.
     #[test]
     fn a_thread_from_another_machine_names_its_persons_as_this_ones() {
         use rusqlite::types::Value;

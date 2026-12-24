@@ -13,7 +13,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{AgentId, Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -351,46 +351,45 @@ impl Kernel {
 
     /// Learns the Persons an Agent's session acts for, at its hello and
     /// at each call it makes: the module that keeps the subject its pass
-    /// names says who began it (ADR 0179, decision 21) and who else wrote
-    /// to it (#3374), from what was written. Where its standing fell, the
+    /// names says whose turn it works on (#5369), who began it (ADR 0179,
+    /// decision 21) and who else wrote to it (#3374), from what was
+    /// written. Where its standing fell, the
     /// module is told, to say so. A pass that names no Task, as a Harness
     /// process's, is left as the owner's (#2813). A starter no longer
     /// named, as one whose parent Task was deleted, keeps the one learned
     /// before.
     ///
     /// Access fails closed: where the read fails, or does not end in
-    /// time, and the Agent stands above one not known here, the call is
-    /// refused as `busy`, to be tried again, as a member may have written
-    /// meanwhile. Nothing is said, and only that it failed is kept: until
-    /// a read ends well, the Agent changes no Person's own. Its next call
-    /// reads again.
+    /// time, the call is refused as `busy`, to be tried again, as another may
+    /// have written meanwhile, or it may be another's turn by now: not where
+    /// there never was another ([`Members::had_one`]). Nothing is said, and
+    /// only that it failed is kept: until a read ends well, the Agent has no
+    /// Person's own. Its next call reads again.
     pub(crate) async fn learn(&self, caller: &Caller) -> Result<(), Refusal> {
-        match self.learned(caller).await {
-            Err(agent) if self.members.may_fall(agent) => Err(access::unread()),
-            _ => Ok(()),
+        match self.learned(caller).await || self.members.had_one() {
+            true => Ok(()),
+            false => Err(access::unread()),
         }
     }
 
-    /// Reads whom `caller` acts for, as [`Kernel::learn`] says. An Agent
-    /// whose read failed is its error; one with nothing to read, as a
-    /// Person, is read well.
-    pub(crate) async fn learned(&self, caller: &Caller) -> Result<(), AgentId> {
+    /// Reads whom `caller` acts for, as [`Kernel::learn`] says, and whether
+    /// that went well; one with nothing to read, as a Person, is read well.
+    pub(crate) async fn learned(&self, caller: &Caller) -> bool {
         let (Participant::Agent(agent), Some(project), Some(subject)) =
             (caller.participant, caller.only, caller.subject)
         else {
-            return Ok(());
+            return true;
         };
         let Some(starters) = &self.starters else {
-            return Ok(());
+            return true;
         };
+        let ask = self.members.asks();
         let Ok(project) = open_in(&self.projects, project).await else {
-            self.members.unread(agent);
-            return Err(agent);
+            self.members.unread(agent, ask);
+            return false;
         };
         let asked = project.module(starters.module());
-        let read =
-            crate::members::learned(&self.members, &**starters, &asked, agent, Some(subject));
-        read.await.then_some(()).ok_or(agent)
+        crate::members::learned(&self.members, &**starters, &asked, agent, Some(subject)).await
     }
 
     /// The engine stops: the passes its sessions hold get a whole term, for

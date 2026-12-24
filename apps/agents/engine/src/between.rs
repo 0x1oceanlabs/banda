@@ -134,8 +134,13 @@ impl Listener {
             Opening::Turn(turn, settings) => (*turn, settings),
             Opening::Not => return Ok(()),
             // Nothing it does has a turn to show in, as in a closed Task.
+            // Another member's turn may have the session by now (#5369).
             Opening::Rests => {
-                (self.live.forget_thread(self.project.id(), self.thread)).await;
+                let thread = self.thread;
+                let runs = self.project.read(move |sql| store::running(sql, thread));
+                if runs.await.map_err(plain)?.is_none() {
+                    (self.live.forget_thread(self.project.id(), thread)).await;
+                }
                 return Ok(());
             }
         };
@@ -374,7 +379,7 @@ enum Opening {
     /// It runs, by these settings.
     Turn(Box<store::Turn>, Settings),
     Not,
-    /// The Task is a removed member's, and starts none.
+    /// What it goes on with is a removed member's, and starts none.
     Rests,
 }
 
@@ -404,6 +409,7 @@ fn open(
     }
     let by = Participant::Agent(agent);
     let turn = store::Turn {
+        person: starters::works_now(tx.sql(), thread)?,
         token_of,
         ..store::Turn::queued(thread, agent, ItemId::new(), Opener::ByItself)
     };

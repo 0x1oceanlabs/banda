@@ -51,8 +51,8 @@ use crate::talk::By;
 use crate::{Sent, held, queued, store};
 use banda_kernel::Arrives::{self, FromProjects, NewsFromProjects};
 use banda_kernel::{
-    AgentId, Call, CommandId, Error, Fence, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Tx, Undelivered,
+    AgentId, Call, Code, CommandId, Error, Fence, ModuleProject, Outcome, Participant, PersonId,
+    ProjectId, Refusal, Right, Tx, Undelivered,
 };
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -75,7 +75,7 @@ pub const FROM_PROJECTS: [(&str, Arrives); 15] = [
     ("wake_arc", NewsFromProjects),
     ("warn_arc", NewsFromProjects),
     ("arcs", NewsFromProjects),
-    ("at_turn", FromProjects),
+    ("at_turn", NewsFromProjects),
     ("pointed", FromProjects),
     ("pointer_watch", FromProjects),
     ("pointed_moved", NewsFromProjects),
@@ -254,7 +254,7 @@ pub async fn write_to(
         let starts = asked.start.is_some();
         // A start does not wait, so its entry says it went nowhere.
         let sent = async {
-            let sent = here.deliver(project, id, "asked", call.participant(), params);
+            let sent = here.deliver(project, id, "asked", call.participant(), None, params);
             (sent.await).map_err(|undelivered| match starts {
                 true => Undelivered::Refused(not_started(undelivered)),
                 false => undelivered,
@@ -525,6 +525,12 @@ pub async fn asked(
     let here = call.project().clone();
     let fence = here.environment().fence();
     let on = on.filter(|_| call.delivered_from_machine().is_some());
+    // Whom that Agent works for, as this machine names them: whose the turn
+    // it opens here is.
+    let person = match call.own(Right::Read).await {
+        Err(refused) if refused.code == Code::Busy => return Err(refused),
+        own => own.ok(),
+    };
     call.command(move |tx| {
         let (thread, trusted) = (asked.thread, Some(asked.trusted));
         let refused = format!(
@@ -534,7 +540,7 @@ pub async fn asked(
         if let Some(new) = new {
             start(tx, new, &asked, (&here.name(), &fence))?;
         }
-        let sent = come_in(tx, author, asked, trusted, &refused)?;
+        let sent = come_in(tx, (author, person), asked, trusted, &refused)?;
         sent::arrived(tx, sent, thread, (&here, on))
     })
     .await
@@ -545,25 +551,29 @@ pub async fn asked(
 /// Task's queue, waits there for the Person's yes, or is refused in the
 /// words of `refused`, as [`door`] says of the Project it comes from,
 /// `trusted` as the engine that carried it said (ADR 0166, decision 3).
-/// The Question of one held says why.
+/// The Question of one held says why. The turn it opens is `person`'s.
 fn come_in(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, person): (Participant, Option<PersonId>),
     asked: Asked,
     trusted: Option<bool>,
     refused: &str,
 ) -> Result<Sent, Error> {
     match door(tx.sql(), Some(asked.asker.place.project), trusted)? {
-        Door::In => let_in(tx, author, asked),
-        Door::Held(why) => held::hold(tx, author, asked, why),
+        Door::In => let_in(tx, (author, person), asked),
+        Door::Held(why) => held::hold(tx, (author, person), asked, why),
         Door::Refused => Err(Refusal::forbidden(refused).into()),
     }
 }
 
 /// Writes what `author`, another Project's Agent, asks, tells or answers
-/// a Task of this one, into its queue; the entry of what an answer
-/// answers says so.
-pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Result<Sent, Error> {
+/// a Task of this one, into its queue, for `person`, where they are known;
+/// the entry of what an answer answers says so.
+pub(crate) fn let_in(
+    tx: &mut Tx<'_>,
+    (author, person): (Participant, Option<PersonId>),
+    asked: Asked,
+) -> Result<Sent, Error> {
     let Asked {
         thread,
         text,
@@ -583,7 +593,12 @@ pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Resu
         (None, true) => Opener::Tell,
         (None, false) => Opener::Asked,
     };
-    let sent = write(tx, author, thread, text, (opener, &asker))?;
+    let person = match (opener, person) {
+        // One held from before it was kept with whose it is.
+        (Opener::Answered, None) => sent::asked_for(tx.sql(), thread, &asker)?,
+        (_, person) => person,
+    };
+    let sent = write(tx, (author, person), thread, text, (opener, &asker))?;
     if opener == Opener::Answered {
         sent::answered(tx, &asker)?;
     }
@@ -591,10 +606,11 @@ pub(crate) fn let_in(tx: &mut Tx<'_>, author: Participant, asked: Asked) -> Resu
 }
 
 /// Writes `text` into `thread` as from `author`, the Agent of `by`'s Task
-/// of another Project, which asks or answers, and keeps who that is.
+/// of another Project, which asks or answers for `person`, and keeps who
+/// that is.
 fn write(
     tx: &mut Tx<'_>,
-    author: Participant,
+    (author, person): (Participant, Option<PersonId>),
     thread: ThreadId,
     text: String,
     (opener, by): (Opener, &Asker),
@@ -610,6 +626,7 @@ fn write(
         // A Task's ID is no other Project's: the chain is read by it.
         chain: by.chain.iter().map(|place| place.thread).collect(),
         elsewhere: Some(Box::new(FromTask::from(by))),
+        person,
     };
     let sent = send(
         tx,
@@ -675,7 +692,7 @@ pub(crate) async fn arrive(
     // is not taken `once`, as Banda's word, is let go of there: said
     // twice, it would open two turns.
     let again = once.then(CommandId::new);
-    match deliver_once_more(project, to, (id, again), method, agent, params).await {
+    match deliver_once_more(project, to, (id, again), method, (agent, None), params).await {
         Ok(_) => Outcome::Done,
         Err(Undelivered::Held(older)) => Outcome::Held(older),
         Err(Undelivered::Refused(refused)) => not_taken(refused, method),
@@ -701,13 +718,13 @@ pub(crate) async fn deliver_once_more(
     to: ProjectId,
     (mut id, mut again): (CommandId, Option<CommandId>),
     method: &str,
-    agent: AgentId,
+    (agent, whose): (AgentId, Option<PersonId>),
     mut payload: impl Payload,
 ) -> Result<Value, Undelivered> {
     let author = Participant::Agent(agent);
     loop {
         let params = payload.params(project, to).await?;
-        let carried = project.deliver(to, id, method, author, params).await;
+        let carried = project.deliver(to, id, method, author, whose, params).await;
         match (carried, again.take()) {
             (Err(Undelivered::Refused(refused)), Some(next)) if sent::unsure(&refused) => {
                 id = next;

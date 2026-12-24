@@ -9,10 +9,10 @@
 use crate::elsewhere::{Asked, Asker, Place, arrive, from_elsewhere};
 use crate::model::{Body, Fact, FromTask, Item, ItemId, Opener, ThreadId, TurnId};
 use crate::rules::title::{one_line, start};
-use crate::{Sent, emit, store, waits};
+use crate::{Sent, emit, starters, store, waits};
 use banda_kernel::{
-    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
-    Refusal, Settled, Tx, Undelivered,
+    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, Participant, PersonId,
+    ProjectId, Refusal, Settled, Tx, Undelivered,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
@@ -115,6 +115,9 @@ impl SentState {
         }
     }
 }
+
+/// Why one that was stopped did not go, as its entry says it.
+pub(crate) const LEFT: &str = "the person it was for is no longer a member of this machine";
 
 /// How a message went on: how it stands now, why it came to nothing
 /// where it did, and its Task as that Task's Project names it, once it
@@ -297,10 +300,11 @@ fn shows(tx: &mut Tx<'_>, thread: ThreadId, item: Item) -> Result<(), Error> {
     emit(tx, item.author, thread, &fact)
 }
 
-/// Its answer came back for the turn `turn` of this Project asked.
-pub fn answered_here(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<(), Error> {
+/// The message that asked `turn`, of this Project, went on as `went` says:
+/// its answer came back, or it was stopped before its turn ran.
+pub fn went_here(tx: &mut Tx<'_>, turn: &store::Turn, went: SentWent) -> Result<(), Error> {
     match sent_of(tx.sql(), turn.id)? {
-        Some(entry) => stands(tx, entry, turn.thread, SentWent::to(SentState::Answered)),
+        Some(entry) => stands(tx, entry, turn.thread, went),
         None => Ok(()),
     }
 }
@@ -316,6 +320,47 @@ pub fn answered(tx: &mut Tx<'_>, answerer: &Asker) -> Result<(), Error> {
         ..SentWent::to(SentState::Answered)
     };
     stands(tx, entry, answerer.place.thread, went)
+}
+
+/// Whose the answer of `answerer`, a Task of another Project, is in
+/// `thread`, which asked it: theirs whose turn did (#5369), as the entry it
+/// names stands in ([`whose`]).
+pub fn asked_for(
+    sql: &Connection,
+    thread: ThreadId,
+    answerer: &Asker,
+) -> Result<Option<PersonId>, Error> {
+    whose(sql, (thread, answerer.sent), answerer.place.thread)
+}
+
+/// Theirs whose turn wrote what `thread` sent the Task `to`, of another
+/// Project, by its `entry` (#5369). One sent with no turn at work, as by a
+/// command left in the background, has none: it is theirs `thread`'s Agent
+/// works for now ([`starters::works_now`]).
+pub fn whose(
+    sql: &Connection,
+    (thread, entry): (ThreadId, Option<ItemId>),
+    to: ThreadId,
+) -> Result<Option<PersonId>, Error> {
+    let entry = match entry {
+        Some(entry) => store::item(sql, entry)?,
+        None => None,
+    };
+    let turn = match entry {
+        Some((
+            of,
+            Item {
+                turn: Some(turn),
+                body: Body::Sent { sent },
+                ..
+            },
+        )) if of == thread && sent.to.thread == to => turn,
+        _ => return starters::works_now(sql, thread),
+    };
+    match store::turn(sql, turn)? {
+        Some(turn) => starters::whose_turn(sql, &turn),
+        None => Ok(None),
+    }
 }
 
 /// What `asked` answers another Project: what became of the message, and
@@ -738,7 +783,8 @@ pub fn answer_refused(
     match how {
         Some(how) => {
             let says = format!("The answer of Task {of} {how}. Nothing more comes of it.");
-            waits::tell(tx, thread, &says)
+            let person = asked_for(tx.sql(), thread, answerer)?;
+            waits::tell(tx, (thread, person), &says)
         }
         None => Ok(()),
     }
@@ -809,7 +855,8 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Fail("Banda's word for another Project's Task that reads amiss".into());
     };
     if to == project.id() {
-        return Outcome::done_writing(move |tx| take_said(tx, agent, &said));
+        let here = project.clone();
+        return Outcome::done_writing(move |tx| take_said(tx, &here, agent, &said));
     }
     said.says = match (said.of, said.reason) {
         (Some(of), Some(reason)) => line(of, Some(reason), said.refused()),
@@ -830,7 +877,9 @@ pub async fn carry_said(project: ModuleProject, effect: &Effect) -> Outcome {
 pub async fn said(call: Call, said: Noticed) -> Result<(), Refusal> {
     let author = from_elsewhere(&call, None)?;
     let agent = author.agent().ok_or_else(Refusal::internal)?;
-    call.command(move |tx| take_said(tx, agent, &said)).await
+    let here = call.project().clone();
+    call.command(move |tx| take_said(tx, &here, agent, &said))
+        .await
 }
 
 /// Sends `said`, `agent`'s, on to the Project its Task went to; nowhere
@@ -847,8 +896,13 @@ fn follow(tx: &mut Tx<'_>, agent: AgentId, said: Noticed) -> Result<(), Error> {
 /// before says no reason: its entry's refusal says there is one, and keeps
 /// its `why` as it came, cut as a title is. Where its Task went to another
 /// Project meanwhile, the word, `agent`'s, goes on there
-/// ([`follow`]).
-fn take_said(tx: &mut Tx<'_>, agent: AgentId, said: &Noticed) -> Result<(), Error> {
+/// ([`follow`]). For a member who was removed the entry alone moves (#5369).
+fn take_said(
+    tx: &mut Tx<'_>,
+    here: &ModuleProject,
+    agent: AgentId,
+    said: &Noticed,
+) -> Result<(), Error> {
     let (thread, reason, stands) = (said.thread, said.reason, &said.stands);
     if store::thread(tx.sql(), thread)?.is_none() {
         return follow(tx, agent, said.clone());
@@ -862,7 +916,11 @@ fn take_said(tx: &mut Tx<'_>, agent: AgentId, said: &Noticed) -> Result<(), Erro
     let refused = reason.is_some() || (stands.as_ref()).is_some_and(|stands| stands.went.nothing());
     let of = said.of.or(stands.as_ref().map(|stands| stands.of));
     if let Some(of) = of.filter(|_| refused) {
-        waits::tell(tx, thread, &line(of, reason, said.refused()))?;
+        let entry = stands.as_ref().map(|stands| stands.entry);
+        let person = whose(tx.sql(), (thread, entry), of)?;
+        if !person.is_some_and(|person| starters::left(here, person)) {
+            waits::tell(tx, (thread, person), &line(of, reason, said.refused()))?;
+        }
     }
     Ok(())
 }

@@ -3,29 +3,33 @@
 
 use crate::elsewhere::{Place, RemoteWatch, WatchSeriesId};
 use crate::model::{ThreadId, WaitsOn};
-use banda_kernel::{Error, ProjectId};
+use banda_kernel::{Error, PersonId, ProjectId};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// Keeps that `thread` waits on `subject` of `source`'s facts, called
 /// `label` where it shows, from `now`, for `lasts` milliseconds with no
 /// news and until `until` by now, or, with no `ends`, that it no longer
 /// does. Says whether that changed. A wait asked for again keeps when it
-/// was set, takes the label given now, and its time starts again.
+/// was set, takes the label given now, and its time starts again. It is
+/// `person`'s, whose turn asks for it now; with none, whose it was.
 pub fn keep_wait(
     sql: &Connection,
     thread: ThreadId,
     (source, subject, label): (&str, &str, Option<&str>),
     ends: Option<(i64, i64)>,
+    person: Option<PersonId>,
     now: i64,
 ) -> Result<bool, Error> {
     let changed = if let Some((lasts, until)) = ends {
         sql.execute(
-            "INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO agents_waits
+                 (thread, source, subject, set_at, label, lasts, until, person)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT (thread, source, subject)
              DO UPDATE SET label = COALESCE(excluded.label, label),
-                 lasts = excluded.lasts, until = excluded.until",
-            params![thread, source, subject, now, label, lasts, until],
+                 lasts = excluded.lasts, until = excluded.until,
+                 person = COALESCE(excluded.person, person)",
+            params![thread, source, subject, now, label, lasts, until, person],
         )?
     } else {
         if source == crate::waits::TASK {
@@ -52,6 +56,8 @@ pub fn forget_watches(sql: &Connection, thread: ThreadId, subject: &str) -> Resu
 /// A wait kept before ADR 0212 has no request number.
 pub struct RemoteWait {
     pub words: Option<String>,
+    /// Whose it is ([`waiting`]).
+    pub person: Option<PersonId>,
     pub latest: Option<Request>,
 }
 
@@ -135,12 +141,15 @@ pub struct Unconfirmed {
     pub watch: RemoteWatch,
     /// When its Agent asked, in milliseconds since the epoch.
     pub asked: i64,
+    /// Whose the wait is, none in a row from before (#5369).
+    pub person: Option<PersonId>,
 }
 
 /// Every such wait. An earlier request of a wait asked anew is not one.
 pub fn unconfirmed(sql: &Connection) -> Result<Vec<Unconfirmed>, Error> {
     let mut statement = sql.prepare_cached(
-        "SELECT w.thread, r.project, r.subject, r.number, r.series, w.until - w.lasts
+        "SELECT w.thread, r.project, r.subject, r.number, r.series, w.until - w.lasts,
+             w.person
          FROM agents_waits w JOIN agents_remote_waits r
            ON r.thread = w.thread AND r.subject = w.subject
          WHERE w.source = ?1 AND r.numbered IS NULL AND NOT EXISTS (
@@ -160,6 +169,7 @@ pub fn unconfirmed(sql: &Connection) -> Result<Vec<Unconfirmed>, Error> {
                 series: row.get(4)?,
             },
             asked: row.get(5)?,
+            person: row.get(6)?,
         })
     })?;
     Ok(waits.collect::<Result<_, _>>()?)
@@ -191,7 +201,7 @@ pub fn remote_wait(
 ) -> Result<Option<RemoteWait>, Error> {
     Ok(sql
         .query_row(
-            "SELECT w.words, r.number, r.project, r.numbered, r.series
+            "SELECT w.words, r.number, r.project, r.numbered, r.series, w.person
          FROM agents_waits w LEFT JOIN agents_remote_waits r
            ON r.thread = w.thread AND r.subject = w.subject
          WHERE w.thread = ?1 AND w.source = ?2 AND w.subject = ?3
@@ -211,6 +221,7 @@ pub fn remote_wait(
                 };
                 Ok(RemoteWait {
                     words: row.get(0)?,
+                    person: row.get(5)?,
                     latest,
                 })
             },
@@ -300,9 +311,9 @@ pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> 
     Ok(all.into_iter().map(|(on, ..)| on).collect())
 }
 
-/// One of a Task's waits: what it is on, and how long it lasts and until
-/// when, in milliseconds.
-pub type Wait = (WaitsOn, i64, i64);
+/// One of a Task's waits: what it is on, how long it lasts and until when,
+/// in milliseconds, and whose it is ([`waiting`]).
+pub type Wait = (WaitsOn, i64, i64, Option<PersonId>);
 
 /// The waits of `thread` whose time is up at `now`, as [`waits`] says
 /// them, each with how long it lasted and when it was up.
@@ -311,7 +322,8 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
         "SELECT w.source, w.subject,
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
-            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words
+            w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words,
+            w.person
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
          WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5
@@ -329,22 +341,24 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
                 since: row.get(3)?,
                 words: row.get(6)?,
             };
-            Ok((on, row.get(4)?, row.get(5)?))
+            Ok((on, row.get(4)?, row.get(5)?, row.get(7)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)
 }
 
-pub type Waiter = (ThreadId, Option<String>, Option<String>);
+pub type Waiter = (ThreadId, Option<String>, Option<String>, Option<PersonId>);
 
 /// The Tasks that wait on `subject` of `source`'s facts, the first to
 /// wait first, each with its wait's label, if its App gave one, and what
-/// its Agent meant to do as it ends, if it said. A Task that just
+/// its Agent meant to do as it ends, if it said, and whose it is: the
+/// Person's whose turn asked for it (#5369), none for one kept before
+/// waits said it. A Task that just
 /// arrived here may still have a remote watch awaiting move news.
 /// Its local turns cannot take that watch.
 pub fn waiting(sql: &Connection, source: &str, subject: &str) -> Result<Vec<Waiter>, Error> {
     let mut statement = sql.prepare(
-        "SELECT thread, label, words FROM agents_waits w
+        "SELECT thread, label, words, person FROM agents_waits w
          WHERE source = ?1 AND subject = ?2
            AND (source != ?3 OR NOT EXISTS (
                SELECT 1 FROM agents_remote_waits r WHERE r.thread = w.thread AND r.subject = w.subject
@@ -366,9 +380,11 @@ pub struct FactWait {
     pub words: Option<String>,
     /// Where in the log its Agent was told last, or its wait began.
     pub place: i64,
+    /// Whose it is, as [`waiting`] says it.
+    pub person: Option<PersonId>,
 }
 
-const FACT_WAIT: &str = "SELECT thread, source, subject, words, COALESCE(place, 0)
+const FACT_WAIT: &str = "SELECT thread, source, subject, words, COALESCE(place, 0), person
      FROM agents_waits";
 
 fn fact_wait(row: &rusqlite::Row<'_>) -> rusqlite::Result<FactWait> {
@@ -378,6 +394,7 @@ fn fact_wait(row: &rusqlite::Row<'_>) -> rusqlite::Result<FactWait> {
         subject: row.get(2)?,
         words: row.get(3)?,
         place: row.get(4)?,
+        person: row.get(5)?,
     })
 }
 
@@ -458,4 +475,16 @@ pub fn unread_on(sql: &Connection, thread: ThreadId, name: &str) -> Result<usize
         |row| row.get(0),
     )?;
     Ok(usize::try_from(count).unwrap_or(usize::MAX))
+}
+
+/// A wait as [`every_wait`] reads it: its Task, its source and subject, when
+/// it was set, and whose it is ([`waiting`]).
+pub type Set = (ThreadId, String, String, i64, Option<PersonId>);
+
+/// Every wait of the Project.
+pub fn every_wait(sql: &Connection) -> Result<Vec<Set>, Error> {
+    let mut statement =
+        sql.prepare("SELECT thread, source, subject, set_at, person FROM agents_waits")?;
+    let waits = statement.query_map([], |row| row.try_into())?;
+    Ok(waits.collect::<Result<_, _>>()?)
 }

@@ -196,7 +196,7 @@ fn give(
     (subject, label): (&str, &str),
 ) -> Result<(), Error> {
     let on = (TASKS, subject, Some(label));
-    keep(tx, by, arc, on, Some((0, FOR_GOOD))).map(drop)
+    keep(tx, by, arc, on, Some((0, FOR_GOOD)), None).map(drop)
 }
 
 /// `arc`, whose Agent is `agent`, becomes its Person's main Arc, and is told

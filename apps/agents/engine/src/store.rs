@@ -49,29 +49,31 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use threads::{
-    HELD_BY_MOVE, agent_of, archived, arrival, every_thread, evidence, fill_harnesses, forget_copy,
-    forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread, keep_copy,
-    keep_left, latest_offer, left, offer, parent_of, rename, sessions, set_archived, set_arrival,
-    set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind, set_offer,
-    set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage, settings,
-    settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title, title_and_agent,
-    title_settled, told, told_from, told_text, touch_thread, unsettled_copies, usage, went_to,
+    HELD_BY_MOVE, agent_of, archived, arrival, every_arc, every_thread, evidence, fill_harnesses,
+    forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
+    keep_copy, keep_left, latest_offer, left, offer, parent_of, rename, sessions, set_archived,
+    set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind,
+    set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage,
+    settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title,
+    title_and_agent, title_settled, told, told_from, told_text, touch_thread, unsettled_copies,
+    usage, went_to,
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
-    Turn, account_uses, any_ongoing, awaited, ended_since, every_running, forget_turns, goes_on,
-    going_on, insert_turn, last_changed_lines, last_failed, latest_openers, news_of, note,
-    on_its_way, ongoing_threads, openers, person_joined, person_message, queued, queued_word,
-    ran_before, ran_since, run_on, running, set_changed_lines, set_note, set_restarted,
-    set_stopping, set_turn, set_turn_settings, starts_last, stopped_word, told_since, turn,
+    Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running,
+    forget_turns, goes_on, going_on, insert_turn, last_changed_lines, last_failed, latest_openers,
+    latest_run, news_of, note, on_its_way, ongoing_threads, openers, person_joined, person_message,
+    person_of_message, persons_of_turns, queued, queued_word, ran_before, ran_since, run_by,
+    run_on, running, set_changed_lines, set_note, set_person, set_restarted, set_stopping,
+    set_turn, set_turn_settings, starts_last, stopped_word, told_for, told_since, turn,
     turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
     waiting_for,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
-pub use views::{cleared, hidden, later, laters, marks_of, seen, unread};
+pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
-    Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, fact_waits,
-    forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait,
+    Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, every_wait,
+    fact_waits, forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait,
     renew_unconfirmed, renew_waits, take_earlier_watch, take_untold, unconfirmed, unread_on,
     wait_ends, waiting, waiting_on_fact, waits, waits_on, waits_up, watch_agreed,
 };
@@ -816,7 +818,7 @@ mod tests {
         let (sql, thread, name) = (migrated(), ThreadId::new(), "basket.wanted@1");
         for (subject, place) in [("item-7", 10), ("", 22)] {
             let on = (name, subject, None);
-            keep_wait(&sql, thread, on, Some((0, i64::MAX)), 1).unwrap();
+            keep_wait(&sql, thread, on, Some((0, i64::MAX)), None, 1).unwrap();
             begin_place(&sql, thread, (name, subject), place).unwrap();
         }
         let places = || {
@@ -1339,6 +1341,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                person: None,
                 token_of: None,
             };
             insert_turn(&sql, &turn, by_person, at, &Settings::default()).unwrap();
@@ -1513,6 +1516,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            person: None,
             token_of: None,
         };
         let settings = Settings::default();
@@ -1578,6 +1582,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                person: None,
                 token_of: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
@@ -1762,6 +1767,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                person: None,
                 token_of: None,
             };
             insert_turn(&sql, &turn, author, at, &settings).unwrap();
@@ -2281,6 +2287,7 @@ mod tests {
                 stopping: false,
                 news: None,
                 times: Vec::new(),
+                person: None,
                 token_of: None,
             };
             let author = message.author;
@@ -2538,6 +2545,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            person: None,
             token_of: None,
         };
         let author = Participant::Agent(kept.agent);
@@ -3481,6 +3489,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            person: None,
             token_of: None,
         };
         insert_turn(&sql, &turn, author, 1, &Settings::default()).unwrap();
@@ -3601,6 +3610,7 @@ mod tests {
             stopping: false,
             news: None,
             times: Vec::new(),
+            person: None,
             token_of: None,
         };
         insert_turn(sql, &turn, author, 1, &Settings::default()).unwrap();

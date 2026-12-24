@@ -25,7 +25,7 @@ pub(crate) fn tell_within(
 ) -> Result<(), Error> {
     let most = match bound {
         Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
-        _ => return tell_both(tx, thread, says, Some(reads), task, meant, None),
+        _ => return tell_both(tx, (thread, None), says, Some(reads), task, meant, None),
     };
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());

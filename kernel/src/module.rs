@@ -79,7 +79,8 @@ pub enum Arrives {
     /// tells the Agent it goes as nothing: an answer to one that asked, the
     /// end of a wait, a wake, or the read of whom to wake. It goes to
     /// another machine whoever that Agent's Task is for, as the one there
-    /// asked for it; that read is for who began the Task alone (#5302).
+    /// asked for it; that read is for who began the Task alone (#5302). So
+    /// it is between two Projects of one machine (#5429).
     NewsFromProjects,
     /// Another machine's own, as it says one in its own name by the host
     /// key its door proved, and with no Person's rights (ADR 0182): the
@@ -336,8 +337,11 @@ pub struct Wall {
 struct Delivered {
     project: ProjectId,
     machine: Option<DeviceId>,
-    /// Who began its Agent's Task, a member here or one who was, as that
-    /// machine says (`Members::said_to_begin`).
+    /// Whose own it reads, where that is not whom its Agent works for now:
+    /// who began its Task, as another machine says, a member here or one who
+    /// was (`Members::said_to_begin`), and for news from a Project beside;
+    /// whom such a machine names first; and whose a word from a Project
+    /// beside is that waited (#5369).
     began: Option<PersonId>,
 }
 
@@ -416,7 +420,7 @@ impl Call {
 
     /// The call, a command or a read carried from `project`, another
     /// Project of this machine or, with `machine`, of another machine of
-    /// the Person's network, which says who `began` its Agent's Task.
+    /// the Person's network, which reads the own of who `began` it.
     pub(crate) fn delivered(
         self,
         project: ProjectId,
@@ -530,16 +534,16 @@ impl Call {
     /// what `right` names: its Person's, or its Agent's Person's, where an
     /// Agent may do it there (`access::Members::own_to`). An Agent of
     /// another machine reads the own of who that machine says began its Task
-    /// (#5302), and no one's once they were removed; with one member here,
+    /// (#5302), and so does news of a Project beside; a word that waited, of
+    /// whose it is; no one's once they were removed; with one member here,
     /// that member's where it names one this machine never had.
     pub async fn own(&self, right: Right) -> Result<PersonId, Refusal> {
         let trusts = self.participant.agent().is_some() && self.trusts().await;
         let members = self.project.project.members();
         match self.from.and_then(|from| from.began) {
             Some(began) if !members.has(began) => Err(members.no_member()),
-            Some(began) if right == Right::Read => {
-                (members.allows(&self.participant, right, trusts)).map(|()| began)
-            }
+            // Every role reads.
+            Some(began) if right == Right::Read => Ok(began),
             _ => members.own_to(&self.participant, right, trusts),
         }
     }
