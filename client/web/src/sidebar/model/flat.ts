@@ -117,6 +117,7 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
         put(block)
         break
       case "arc":
+      case "arc-others":
       case "new-arc":
         // The Arcs' folder is a region of its own, above every place.
         at = { region: ARCS_REGION, place: ARCS }

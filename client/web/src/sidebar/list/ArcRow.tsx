@@ -1,13 +1,16 @@
+import { useEngineOf } from "@banda/core/react"
 import { ArcOrb, BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { cn } from "@banda/ui/lib/utils"
 import { lookOf } from "@banda/ui/status"
-import { ChevronDownIcon, PlusIcon } from "lucide-react"
-import { useContext } from "react"
+import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
+import { useContext, useMemo } from "react"
 import { rowLook } from "../cards/row"
 import { type ArcCalls, type Block, sectionKey } from "../model/inbox"
+import type { Row } from "../model/rows"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
@@ -32,6 +35,7 @@ const FOLD = sectionKey("arcs")
  * the Tasks it leads (`[arcs] tasks`, row 17), one that asks the Person
  * shows the loudest one's mark before the count, as a folded Project's
  * header does (#4106); a click on it opens that Task, as its card would.
+ * Another member's Arc says whose it is at its end (#5370).
  */
 export function ArcRow({
   arc,
@@ -54,6 +58,7 @@ export function ArcRow({
   const { listed } = row
   const away = listed.away === true
   const said = count !== undefined || partial
+  const whose = useWhose(row)
   const field = useNameField(
     row,
     "-ml-1.5 h-6 min-w-0 flex-1 text-ui font-normal"
@@ -86,6 +91,14 @@ export function ArcRow({
         <FadeText tip={listed.title} className="min-w-0 flex-1">
           {listed.title}
         </FadeText>
+      )}
+      {whose && (
+        <span
+          data-arc-of=""
+          className="max-w-1/2 shrink-0 truncate text-meta font-normal text-muted-foreground"
+        >
+          {whose}
+        </span>
       )}
       {calls && (
         <span data-arc-calls="" title={callsSaid(calls)} className="flex">
@@ -148,12 +161,7 @@ export function ArcRow({
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => view?.toggle(FOLD)}
         >
-          <ChevronDownIcon
-            className={cn(
-              "transition-[rotate] duration-150 ease-(--ease)",
-              !folds && "rotate-180"
-            )}
-          />
+          <FoldIcon folded={folds} />
         </Button>
       )}
     </div>
@@ -161,12 +169,86 @@ export function ArcRow({
   return field ? line : <CardMenu row={row}>{line}</CardMenu>
 }
 
+/** Whose the Arc of `row` is, where it is another member's (#5370): the
+ * name its machine's members see them by. None while it is not read, for
+ * one who left, and while that machine is out of reach. */
+function useWhose({ project, listed }: Row): string | undefined {
+  const of = listed.arc?.of
+  const engineOf = useEngineOf()
+  let engine: ReturnType<typeof engineOf> | undefined
+  try {
+    if (of) engine = engineOf(project.id, listed.pane)
+  } catch {
+    // Its machine is away.
+  }
+  const members = useRead(
+    useMemo(
+      () => (engine ? () => engine.call("members.list", {}) : null),
+      [engine]
+    )
+  )
+  if (members.state !== "ready") return undefined
+  const member = members.value.find((one) => one.person === of)
+  return member?.name || (member?.owner ? "Owner" : undefined)
+}
+
 /** What an Arc's calls' mark says, in its tip and to a screen reader. */
 const callsSaid = ({ count, first }: ArcCalls): string =>
   count === 1 ? `${first.listed.title} asks you` : `${count} Tasks ask you`
 
 /**
- * "New Arc", the last line of the Arcs' folder (#2742, row 73): a click,
+ * "Other members'", the last line of the Arcs' folder (#5370): how many
+ * Arcs its machines' other members have. A click, or Enter on the pick,
+ * shows them after it, each a line with whose it is, and hides them.
+ */
+export function OthersRow({
+  others,
+  stop,
+  picked,
+}: {
+  others: Extract<Block, { kind: "arc-others" }>
+  /** Its key among the list's stops. */
+  stop: string
+  picked: boolean
+}) {
+  const view = useContext(ViewContext)
+  const { key, count, folded } = others
+  return (
+    <button
+      type="button"
+      {...pickProps(stop, picked)}
+      aria-expanded={!folded}
+      data-group={key}
+      tabIndex={-1}
+      {...rowLook(
+        {},
+        "flex min-h-7 w-full items-center gap-2 pr-1 pl-2 text-left text-ui text-muted-foreground outline-none hover:text-foreground"
+      )}
+      // The focus stays where it was: on the list, or in a Pane.
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => view?.toggle(key)}
+    >
+      <UsersIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">Other members' · {count}</span>
+      <span aria-hidden className="grid size-5 shrink-0 place-items-center">
+        <FoldIcon folded={folded} />
+      </span>
+    </button>
+  )
+}
+
+/** The chevron of what folds in the folder. */
+const FoldIcon = ({ folded }: { folded: boolean }) => (
+  <ChevronDownIcon
+    className={cn(
+      "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
+      !folded && "rotate-180"
+    )}
+  />
+)
+
+/**
+ * "New Arc", the last of the Person's own lines in the Arcs' folder (#2742, row 73): a click,
  * or Enter on the pick, asks for one by its verb, whose page the agents'
  * App opens. While one is a `draft` the line says so, and goes to it.
  * The `first` Arc's line is "Arc", with its orb, as the main Arc's line

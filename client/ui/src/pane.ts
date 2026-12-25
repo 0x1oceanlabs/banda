@@ -9,7 +9,7 @@
  */
 import type { ComponentType, ReactNode } from "react"
 import type { LucideIcon } from "lucide-react"
-import type { Engine, JsonValue, ProjectId } from "@banda/contract"
+import type { Engine, JsonValue, PersonId, ProjectId } from "@banda/contract"
 import type { Inbox } from "@banda/contract/calls"
 import type {
   ChangedLines,
@@ -502,8 +502,10 @@ export type Listed = {
   /** It is an Arc (ADR 0185): whether it is its Person's main one, and
    * how many messages its Agent wrote them that they have not seen, as
    * its engine counted them (ADR 0187, decision 8); none at 0. The
-   * Window counts no message itself. None for an ordinary Task. */
-  arc?: { main?: true; unread?: number }
+   * Window counts no message itself. `of` is whose it is, where it is
+   * another member's, by the ID `members.list` of its machine has (#5370;
+   * `ownArc`). None for an ordinary Task. */
+  arc?: { main?: true; unread?: number; of?: PersonId }
   mark: MarkState
   /** When it last changed, in milliseconds since the epoch. */
   changed: number

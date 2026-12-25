@@ -12462,6 +12462,63 @@ async fn an_arc_counts_what_its_agent_wrote_its_person_until_they_read_it() {
     home.until(&arc, |v| woken_for(v, &task) == 1).await;
 }
 
+/// #5370: a list says of another member's Arc whose it is, and nothing of
+/// the caller's own, nor of a Task; and its Arcs' sum is of the caller's
+/// own alone.
+#[test]
+fn a_list_says_whose_another_members_arc_is_and_counts_only_the_callers_own() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        world.finish(None, "mine").await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    let ann = PersonId::new();
+    roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+
+    let second = runtime();
+    second.block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let persons = [owner, ann];
+        let mut arcs = Vec::new();
+        for person in persons {
+            let who = Participant::Person(person);
+            let sent = world.write(who, None, "keep it in view").await.unwrap();
+            world.ended(&sent).await;
+            let task = sent["task"].clone();
+            arc_by(&world, who, project, &task, true).await.unwrap();
+            arcs.push(task);
+        }
+        // The owner wrote in Ann's too, so its reply is unread for them.
+        let hers = Some(&arcs[1]);
+        let sent = world.write(Participant::Person(owner), hers, "and this");
+        world.ended(&sent.await.unwrap()).await;
+
+        for (own, person) in persons.into_iter().enumerate() {
+            let who = Participant::Person(person);
+            let list = world.call(who, "agents.tasks", json!({})).await.unwrap();
+            let rows = list["tasks"].as_array().unwrap();
+            for row in rows {
+                let of = match arcs.iter().position(|arc| *arc == row["id"]) {
+                    Some(at) if at != own => json!(persons[at]),
+                    _ => Value::Null,
+                };
+                assert_eq!(row["of"], of, "{row}");
+            }
+            let row = |at: usize| rows.iter().find(|row| row["id"] == arcs[at]).unwrap();
+            assert!(row(1)["unread"].as_u64() > Some(0), "{list}");
+            assert_eq!(list["arcs"]["unread"], row(own)["unread"], "{list}");
+            assert_eq!(list["arcs"]["of"], json!([arcs[own]]));
+        }
+    });
+    second.shutdown_timeout(Duration::from_secs(5));
+}
+
 /// Arc's question, "what waits for me?" (#3071): `tasks` with `waits`
 /// finds a Task that waits on another machine behind more than 50 newer
 /// ones, and says which machine did not answer whole: one whose Banda
@@ -27885,8 +27942,8 @@ async fn a_task_s_row_is_said_whole_with_no_reader_s_own_part() {
     );
 
     let own = [
-        "later", "seen", "rung", "unread", "hears", "hidden", "pinned", "stands", "can", "manages",
-        "doing",
+        "later", "seen", "rung", "unread", "hears", "of", "hidden", "pinned", "stands", "can",
+        "manages", "doing",
     ];
     for fact in world.facts("thread.listed").await {
         let row = fact.payload["row"].as_object().unwrap();

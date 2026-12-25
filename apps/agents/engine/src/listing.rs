@@ -25,7 +25,7 @@ use rusqlite::Connection;
 /// Task's own Person, the owner's pins keep those past `limit`; and how
 /// it reaches that Person, as `rings` says whom ([`rings`]): one who
 /// never wrote in it sees no mark. What only a Person reads, an Arc's
-/// `hears` and a wait's words, is for the one who calls, `by`'s.
+/// `hears`, whose it is where it is another's and a wait's words, is for the one who calls, `by`'s.
 pub fn listed(
     sql: &Connection,
     doing: &AtWork,
@@ -124,6 +124,10 @@ pub fn listed(
                     (TaskKind::Arc | TaskKind::Task, _) => 0,
                 },
                 hears: starters::hears(sql, &thread, by.person)?,
+                of: match (thread.kind, by.person) {
+                    (TaskKind::Arc, Some(person)) => starters::of_another(sql, thread.id, person)?,
+                    (TaskKind::Arc | TaskKind::Task, _) => None,
+                },
                 archived,
                 hidden,
                 pinned,
