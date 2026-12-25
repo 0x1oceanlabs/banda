@@ -72,4 +72,10 @@ discusses?: ItemId | null,
  * A Person asks a side chat to draft an answer to the Question
  * in `discusses`, or a message to its Task. Sent alone.
  */
-draft?: SideDraft | null, };
+draft?: SideDraft | null, 
+/**
+ * The Question the Person saw waiting in the Task as they wrote. The
+ * message says no to it, just this once, if it is the Task's own
+ * Agent's and waits still (ADR 0103, decision 28). A window says it.
+ */
+asked?: ItemId | null, };

@@ -1991,6 +1991,7 @@ impl Agents {
             replies,
             discusses,
             draft,
+            asked,
         } = params;
         if let Some(arc) = &arc {
             arcs::may_start(&call, thread, arc).await?;
@@ -2036,6 +2037,7 @@ impl Agents {
         let fence = call.project().environment().fence();
         let project = call.project().clone();
         let starts_arc = arc.is_some();
+        let (live, here) = (self.live.clone(), project.id());
         if let Target::New(.., starts) = &mut target {
             *starts = arc.map(|arc| Box::new((arc, project.clone())));
         }
@@ -2053,6 +2055,8 @@ impl Agents {
                     draft,
                     ..Default::default()
                 };
+                // Its no goes first, with it or not at all (#4071).
+                sending::says_no(tx, &live, author, here, thread.zip(asked))?;
                 let how = (settings, steer, links);
                 let sent = send(tx, author, target, message, how, by, &fence)?;
                 if let (Some(item), Some(written)) = (sent.item, &written) {

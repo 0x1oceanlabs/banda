@@ -55,8 +55,9 @@ export function byHarness(
   return !byOther(question) && (!byApp(question) || kept(question))
 }
 
-/** The answer a message says to the Question docked, when it says one:
- * no, once, and only to the Agent's own. A sub-agent's Question stays open
+/** The answer a message says to the Question docked, when it says one, as
+ * its engine decides too (`questions::says_no`): no, once, and only to the
+ * Agent's own. A sub-agent's Question stays open
  * as the message goes to the Agent (ADR 0103, decision 28), and so does an
  * App's, whose no is the Person's to press. */
 export function declined(

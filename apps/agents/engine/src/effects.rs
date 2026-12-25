@@ -36,7 +36,8 @@ use crate::handoff;
 use crate::kept;
 use crate::live::{Live, TurnRun};
 use crate::model::{
-    Fact, Failure, Image, ItemId, Opener, OptionValue, Settings, ThreadId, TurnId, TurnState,
+    Body, Fact, Failure, Image, Item, ItemId, Opener, OptionValue, QuestionState, Settings,
+    ThreadId, TurnId, TurnState,
 };
 use crate::rules::{Ending, Event};
 use crate::transcript::{Transcript, notice, offered, used};
@@ -347,6 +348,35 @@ async fn after_questions(live: &Live, project: &ModuleProject, turn: TurnId) -> 
     Ok(())
 }
 
+/// Waits until the answers its Person gave `turn`'s Questions are handed
+/// over, so the no a message says goes before the message (#4071): a
+/// prompt the Harness takes first leaves the Question unanswered. A
+/// Question with no answer holds nothing.
+async fn after_answers(live: &Live, project: &ModuleProject, turn: TurnId) -> Result<(), Error> {
+    let asked = live.questions_of(turn);
+    if asked.is_empty() {
+        return Ok(());
+    }
+    let answered = project
+        .read(move |sql| {
+            let mut answered = Vec::new();
+            for item in asked {
+                if let Some((_, Item { body, .. })) = store::item(sql, item)?
+                    && let Body::Question {
+                        state: QuestionState::Answered,
+                        ..
+                    } = body
+                {
+                    answered.push(item);
+                }
+            }
+            Ok(answered)
+        })
+        .await?;
+    live.handed(&answered).await;
+    Ok(())
+}
+
 /// Sends a message into the turn it was sent to. A turn that cannot take
 /// it leaves it to a turn of its own: one that ended or never began, one
 /// whose Harness says no turn runs, and one whose Harness cannot take a
@@ -380,6 +410,9 @@ pub async fn steer(
     let Some(session) = begun(live, &project, &turn).await else {
         return requeued();
     };
+    if let Err(error) = after_answers(live, &project, turn.id).await {
+        return Outcome::Retry(error.to_string());
+    }
     // A turn that is stopping takes nothing more, and none takes a removed
     // member's message, nor one of theirs another's.
     let id = turn.id;

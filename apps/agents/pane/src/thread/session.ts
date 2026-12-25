@@ -72,6 +72,7 @@ import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, starts, useDraftKey } from "../composer/drafts"
 import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
+import { sendSaying } from "./say-no"
 import {
   destinationOf,
   discussed,
@@ -176,9 +177,6 @@ export function turnDiffPane(
 
 /** What Implement asks the Agent, once plan mode is off. */
 const IMPLEMENT = "Implement the plan."
-/** Why the place's message did not go where the open Question it
- * declines was not answered (#4422). */
-const UNANSWERED = "Its Question was not answered: your message was not sent."
 
 /**
  * Marks `turn` of `thread` seen once its Person is at the window, as
@@ -505,8 +503,8 @@ export function useThreadSession({
     acting.act(named(what, run))
   )
   // The Question the Agent waits on: one with a form opens on the composer,
-  // and a message sent while the Agent's own waits says no to it first, as
-  // in T3 Code; a sub-agent's stays open (ADR 0103, decision 28).
+  // and a message sent while the Agent's own waits says no to it, as in T3
+  // Code: its engine decides that, by the one shown (ADR 0103, decision 28).
   const asking = state && asked(state)
   // A plan the Agent proposed waits for Implement, or for a message that
   // refines it.
@@ -554,38 +552,36 @@ export function useThreadSession({
     went?: () => void
   ) => {
     const discussion = discussing(project, thread, state?.sideOf)
-    const no = state && declined(state)
-    if (no && text && (await answer(no.item, no.choice)) === undefined) {
-      told?.(UNANSWERED)
-      return false
-    }
+    const no = text && state ? declined(state) : undefined
     let target = project
     const run = async () => {
       target = await ensureProject()
-      return act(
-        "agents.send",
+      const message: Params<"agents.send"> = {
         // A new Thread starts as its composer shows; an existing one runs
         // with its own settings, which the bar changes as it goes.
-        {
-          ...(thread === null ? { harness } : { thread }),
-          text,
-          images: images.map(({ id }) => id),
-          settings:
-            thread === null
-              ? unplaced
-                ? await drafted(target)
-                : (settings ?? null)
-              : (next ?? null),
-          steer,
-          from,
-          // Said only as its Person chose: else its engine starts it
-          // as its Project's settings say.
-          ...(copy !== undefined && { copy }),
-          ...(newArc && { arc: newArc }),
-          ...discussion,
-          ...(replies && { replies }),
-        },
-        target
+        ...(thread === null ? { harness } : { thread }),
+        text,
+        images: images.map(({ id }) => id),
+        settings:
+          thread === null
+            ? unplaced
+              ? await drafted(target)
+              : (settings ?? null)
+            : (next ?? null),
+        steer,
+        from,
+        // Said only as its Person chose: else its engine starts it
+        // as its Project's settings say.
+        ...(copy !== undefined && { copy }),
+        ...(newArc && { arc: newArc }),
+        ...discussion,
+        ...(replies && { replies }),
+      }
+      return sendSaying(
+        no,
+        (asked) =>
+          act("agents.send", { ...message, ...(asked && { asked }) }, target),
+        (no) => act("agents.answer", no, target)
       )
     }
     // A send clears the last one's problem line, as `useAct` does.

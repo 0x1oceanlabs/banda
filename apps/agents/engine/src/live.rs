@@ -746,6 +746,25 @@ impl Live {
             .await;
     }
 
+    /// The turn's Questions its Harness waits on.
+    pub fn questions_of(&self, turn: TurnId) -> Vec<ItemId> {
+        let turns = self.turns.lock().unwrap();
+        let of = Owner::Turn(turn);
+        (turns.questions.iter())
+            .filter(|(_, (owner, _))| *owner == of)
+            .map(|(item, _)| *item)
+            .collect()
+    }
+
+    /// Returns once no Harness waits on any of `questions`.
+    pub async fn handed(&self, questions: &[ItemId]) {
+        self.until(|turns| {
+            let waits = |item| turns.questions.contains_key(item);
+            (!questions.iter().any(waits)).then_some(())
+        })
+        .await;
+    }
+
     /// The session that runs the turn, once its prompt went to it.
     pub async fn begun(&self, turn: TurnId) -> Session {
         self.until(|turns| turns.running.get(&turn).cloned()).await
@@ -768,13 +787,17 @@ impl Live {
     /// Hands a Person's answer to the Harness: a choice, or a form's
     /// values. Whether it still waited.
     pub fn answer(&self, item: ItemId, choice: String, values: Option<Values>) -> bool {
-        let waiting = self.turns.lock().unwrap().questions.remove(&item);
-        self.changed.notify_waiters();
         let given = match values {
             Some(values) => Answer::Filled(values),
             None => Answer::Chose(choice),
         };
-        waiting.is_some_and(|(_, answer)| answer.send(given).is_ok())
+        // Given as it is let go: who waits for that (`handed`) comes after.
+        let mut turns = self.turns.lock().unwrap();
+        let waited =
+            (turns.questions.remove(&item)).is_some_and(|(_, answer)| answer.send(given).is_ok());
+        drop(turns);
+        self.changed.notify_waiters();
+        waited
     }
 
     /// Lets go of Question `item`: the Harness hears nobody will answer
