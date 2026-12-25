@@ -742,10 +742,10 @@ async fn an_agent_hears_its_persons_own_once_who_wrote_is_read() {
         "filter": { "kinds": ["marked"] }
     });
     say(&mut maxs, follow).await;
-    assert_eq!(next(&mut maxs).await["ok"]["subscription"], 1);
     let early = tokio::time::timeout(Duration::from_millis(300), next(&mut maxs)).await;
     assert!(early.is_err(), "{early:?}");
     notes.unread.store(false, Ordering::SeqCst);
+    assert_eq!(next(&mut maxs).await["ok"]["subscription"], 1);
     let heard = next(&mut maxs).await;
     assert_eq!(heard["event"]["payload"]["person"], json!(max), "{heard}");
 

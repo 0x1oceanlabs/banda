@@ -80,6 +80,7 @@ pub use frames::{AsOf, EngineFrame};
 use crate::access::{Caller, Carried};
 use crate::devices::{Protocols, Proved, pick};
 use crate::events::EventFilter;
+use crate::gates::Gate;
 use crate::router::Queue;
 use crate::window::{SESSION, Session};
 use crate::{
@@ -94,11 +95,12 @@ use axum::routing::{get, put};
 use futures::future::BoxFuture;
 use futures::stream::{SplitSink, SplitStream};
 use futures::{FutureExt, SinkExt, StreamExt};
-use hearing::{follow, once_let, open_again, opened, while_held};
+use hearing::{Road, follow, once_let, open_again, opened, while_held};
 use origin::{origin_allowed, through_a_proxy};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::HashMap;
+use std::future::poll_fn;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::Duration;
@@ -249,7 +251,8 @@ pub enum ClientFrame {
         params: Value,
         /// Refused `forbidden`, it is kept, and answered a second time, `ok`
         /// before its pieces, once its caller's role lets them hear it. For
-        /// one that only watches: what acts would act late.
+        /// one that only watches: what acts would act late. An Agent's is
+        /// not kept: its next turn may be another Person's.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         #[ts(optional, as = "Option<bool>")]
         again: bool,
@@ -419,10 +422,13 @@ fn answered(id: u64, answer: Result<Answer, Refusal>) -> Outgoing {
 
 /// A frame on its way to the socket. A stream's piece says when it is
 /// written, so each stream has one piece in flight: a window that reads
-/// slowly holds the module back, and the engine queues no more.
+/// slowly holds the module back, and the engine queues no more. One an
+/// Agent's `gate` holds back as the socket would take it ([`crate::gates`])
+/// is not written, and comes back.
 struct Outgoing {
     frame: EngineFrame,
-    written: Option<oneshot::Sender<()>>,
+    written: Option<oneshot::Sender<Option<EngineFrame>>>,
+    gate: Option<Arc<Gate>>,
 }
 
 impl From<EngineFrame> for Outgoing {
@@ -430,8 +436,38 @@ impl From<EngineFrame> for Outgoing {
         Outgoing {
             frame,
             written: None,
+            gate: None,
         }
     }
+}
+
+/// Writes what is `out`going to `sink`, once that takes it, if its gate is
+/// open then; and says what became of it. Whether the socket is open still.
+async fn write(sink: &mut SplitSink<WebSocket, Message>, out: Outgoing) -> bool {
+    let Outgoing {
+        frame,
+        written,
+        gate,
+    } = out;
+    let message = text(&frame);
+    if poll_fn(|cx| sink.poll_ready_unpin(cx)).await.is_err() {
+        return false;
+    }
+    // Nothing waits between the gate's word and the socket's.
+    let gives = || sink.start_send_unpin(message);
+    let given = match &gate {
+        Some(gate) => gate.through(gives),
+        None => Some(gives()),
+    };
+    let back = match given {
+        Some(Ok(())) if sink.flush().await.is_ok() => None,
+        Some(_) => return false,
+        None => Some(frame),
+    };
+    if let Some(written) = written {
+        let _ = written.send(back);
+    }
+    true
 }
 
 pub(crate) fn text(frame: &impl Serialize) -> Message {
@@ -599,7 +635,7 @@ pub(crate) async fn session(
         let mut ping = tokio::time::interval_at(tokio::time::Instant::now() + PING, PING);
         ping.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
-            let Outgoing { frame, written } = tokio::select! {
+            let next = tokio::select! {
                 next = outgoing.recv() => match next {
                     Some(next) => next,
                     None => break,
@@ -610,13 +646,10 @@ pub(crate) async fn session(
                 },
             };
             writing.store(true, Relaxed);
-            let sent = sink.send(text(&frame)).await;
+            let open = write(&mut sink, next).await;
             writing.store(false, Relaxed);
-            if sent.is_err() {
+            if !open {
                 break;
-            }
-            if let Some(written) = written {
-                let _ = written.send(());
             }
         }
     });
@@ -728,7 +761,7 @@ pub(crate) async fn session(
                         let ok = serde_json::json!({ "subscription": id });
                         let _ = out.send(result(id, Ok(ok))).await;
                         let again = open_again(&kernel, project.id());
-                        let to = out.clone();
+                        let to = Road::new(&out, &held);
                         let hears =
                             follow(project, again, id, after, view, passed, filter, told, to);
                         let follower = tokio::spawn(while_held(id, held, out.clone(), hears));
@@ -751,7 +784,8 @@ pub(crate) async fn session(
             } => {
                 let (kernel, caller) = (kernel.clone(), caller.clone());
                 // Read before it is asked, so no change falls between.
-                let stands = again.then(|| kernel.members.stands(&caller.participant));
+                let waits = || kernel.members.waits(&caller.participant);
+                let stands = again.then(waits).flatten();
                 let opens = async move || {
                     let (caller, params) = (caller.clone(), params.clone());
                     (kernel.stream_in(caller, &method, project, copy.as_deref(), params)).await

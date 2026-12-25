@@ -25,6 +25,9 @@ use std::time::Duration;
 
 #[path = "../../../../../kernel/tests/roles/mod.rs"]
 mod roles;
+// A client's socket and its frames, as the kernel's tests have them.
+#[path = "../../../../../kernel/tests/common/mod.rs"]
+mod socket;
 
 mod accounts;
 mod agent_tools;
@@ -68,6 +71,7 @@ mod settings;
 mod short_runs;
 mod side_chats;
 mod standing;
+mod streams;
 mod sub_agents;
 mod sub_agents_end;
 mod titles;

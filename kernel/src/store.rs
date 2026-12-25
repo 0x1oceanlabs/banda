@@ -13,6 +13,7 @@
 //! [`Tx::kernel`].
 
 use crate::events::{self, Event, Source};
+use crate::gates::{Gates, Shut};
 use crate::outbox::Claim;
 use crate::tables::{AsKernel, Authorizer, Tables};
 use crate::{CommandId, Error, Participant, Refusal, now_ms};
@@ -211,6 +212,8 @@ pub(crate) struct Store {
     /// Where the Project was handed, which refuses every module's write
     /// ([`crate::handed`]); set on the writer alone, read anywhere.
     fence: Arc<Mutex<Option<crate::handed::Handed>>>,
+    /// What the Agents that work here have open.
+    gates: Arc<Gates>,
 }
 
 /// The reader connection, and who runs SQL on it. Its connection closes
@@ -368,6 +371,7 @@ impl Store {
             running: Runs::default(),
             off: std::sync::RwLock::new(off.into_iter().map(Arc::new).collect()),
             fence: Arc::default(),
+            gates: Arc::default(),
         })
     }
 
@@ -621,6 +625,11 @@ impl Store {
         self.published.subscribe()
     }
 
+    /// What the Agents that work here have open ([`crate::gates`]).
+    pub(crate) fn gates(&self) -> &Gates {
+        &self.gates
+    }
+
     /// Woken after a commit that queued a side effect.
     pub(crate) fn outbox_signal(&self) -> Arc<Notify> {
         self.outbox.clone()
@@ -656,15 +665,26 @@ fn run(job: Job, writer: &mut Connection) {
     }
 }
 
+/// What a change left: its answer, the facts it said, and whether it queued
+/// a side effect; and the `gates` it closed.
+struct Changed<T> {
+    value: T,
+    emitted: Vec<Event>,
+    enqueued: bool,
+    shut: Vec<Shut>,
+}
+
 /// Runs `change` as `module` in one transaction, which the kernel begins
-/// and ends, from `source`.
+/// and ends, from `source`. The `gates` of what it says a fact about close
+/// before it is committed.
 fn transact<T>(
     sql: &mut Connection,
     authorizer: &Authorizer,
     module: &'static str,
     source: Source,
+    gates: &Gates,
     change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error>,
-) -> Result<(T, Vec<Event>, bool), Error> {
+) -> Result<Changed<T>, Error> {
     let tx = sql.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut scope = Tx {
         tx,
@@ -688,8 +708,15 @@ fn transact<T>(
         enqueued,
         ..
     } = scope;
+    let closing = gates.close(module, &emitted);
     tx.commit()?;
-    Ok((value, emitted, enqueued))
+    let shut = closing.over();
+    Ok(Changed {
+        value,
+        emitted,
+        enqueued,
+        shut,
+    })
 }
 
 fn publish(

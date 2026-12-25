@@ -652,7 +652,7 @@ pub trait Starters: Send + Sync + 'static {
 
 /// How long a read of whom an Agent acts for may take: past it, it is as
 /// one that failed.
-const LEARNS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
+pub(crate) const LEARNS_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 
 /// Has `members` learn whom `agent` acts for, by `subject` where its pass
 /// names one, as `starters` reads it in `asked`, and that module say it
@@ -666,23 +666,40 @@ pub(crate) async fn learned(
     agent: AgentId,
     subject: Option<Uuid>,
 ) -> bool {
+    let Some(fell) = read(members, starters, asked, agent, subject).await else {
+        return false;
+    };
+    if let Some((subject, now)) = fell {
+        starters.fell(asked, subject, now).await;
+    }
+    true
+}
+
+/// [`learned`], with what is left to say: the subject whose standing fell
+/// and the role it fell to, none where it did not. None at all where it was
+/// not read.
+pub(crate) async fn read(
+    members: &Members,
+    starters: &dyn Starters,
+    asked: &ModuleProject,
+    agent: AgentId,
+    subject: Option<Uuid>,
+) -> Option<Option<(Uuid, Option<Role>)>> {
     let ask = members.asks();
     let read = starters.acts_for(asked, agent, subject);
     let Ok(Ok(read)) = tokio::time::timeout(LEARNS_WITHIN, read).await else {
         members.unread(agent, ask);
-        return false;
+        return None;
     };
     let Some((subject, persons)) = read else {
-        return true;
+        return Some(None);
     };
     let first = [0, 1].map(|at| persons.get(at).copied().flatten());
     let wrote = persons.get(2..).unwrap_or_default();
     let unknown = wrote.iter().any(Option::is_none);
     let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
-    if let Some(now) = members.acts_for(agent, ask, first, &wrote, unknown) {
-        starters.fell(asked, subject, now).await;
-    }
-    true
+    let fell = members.acts_for(agent, ask, first, &wrote, unknown);
+    Some(fell.map(|now| (subject, now)))
 }
 
 #[cfg(test)]

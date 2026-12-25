@@ -91,6 +91,7 @@ copy?: string, method: string, params: JsonValue,
 /**
  * Refused `forbidden`, it is kept, and answered a second time, `ok`
  * before its pieces, once its caller's role lets them hear it. For
- * one that only watches: what acts would act late.
+ * one that only watches: what acts would act late. An Agent's is
+ * not kept: its next turn may be another Person's.
  */
 again?: boolean, } | { "type": "ping", id: number, };

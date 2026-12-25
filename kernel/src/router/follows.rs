@@ -138,7 +138,8 @@ impl Kernel {
             }
         };
         // Reading needs no trust.
-        let held = (self.members).hold(&caller.participant, Right::Read, false)?;
+        let gate = self.opens(caller, true).await?;
+        let held = (self.members).hold(&caller.participant, Right::Read, false, gate)?;
         Ok((project, held))
     }
 }

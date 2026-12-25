@@ -5,6 +5,7 @@ use super::{EngineFrame, Outgoing, result};
 use crate::access::{Held, Stands};
 use crate::cursors::{Heard, Step};
 use crate::events::{self, EventFilter};
+use crate::gates::Gate;
 use crate::module::Stream;
 use crate::{Code, Refusal};
 use std::sync::Arc;
@@ -37,7 +38,67 @@ pub(super) async fn opened(
     // The answer goes out before the first piece.
     let ok = serde_json::json!({ "stream": id });
     let _ = out.send(result(id, Ok(ok))).await;
-    while_held(id, held, out.clone(), hear(id, pieces, out))
+    let road = Road::new(&out, &held);
+    while_held(id, held, out, hear(id, pieces, road))
+}
+
+/// The road of what one stream or subscription hears to its session's
+/// socket, past the gate of an Agent's ([`crate::gates`]).
+pub(super) struct Road {
+    out: mpsc::Sender<Outgoing>,
+    gate: Option<Arc<Gate>>,
+}
+
+impl Road {
+    pub(super) fn new(out: &mpsc::Sender<Outgoing>, held: &Held) -> Road {
+        Road {
+            out: out.clone(),
+            gate: held.gate(),
+        }
+    }
+
+    /// Queues `frame`, which goes at once where nothing stands before it,
+    /// as an Agent's does not. Whether the session goes on.
+    async fn queue(&self, frame: EngineFrame) -> bool {
+        match self.gate {
+            Some(_) => self.write(frame).await,
+            None => self.out.send(frame.into()).await.is_ok(),
+        }
+    }
+
+    /// Queues what tells the follower of a log to read anew. It says nothing
+    /// of the log, so no gate stands before it.
+    async fn resync(&self, subscription: u64) {
+        let _ = (self.out.send(EngineFrame::Resync { subscription }.into())).await;
+    }
+
+    /// Queues `frame`, and waits until it is written: whether it was. One
+    /// its gate held back goes once that opens, and waits for ever where it
+    /// is over: what holds the gate ends it then ([`while_held`]). One of a
+    /// log that closed meanwhile is let go: its follower says `resync`.
+    async fn write(&self, mut frame: EngineFrame) -> bool {
+        loop {
+            if let Some(gate) = &self.gate
+                && !gate.opens().await
+            {
+                return true;
+            }
+            let (written, sent) = oneshot::channel();
+            let next = Outgoing {
+                frame,
+                written: Some(written),
+                gate: self.gate.clone(),
+            };
+            if self.out.send(next).await.is_err() {
+                return false;
+            }
+            match sent.await {
+                Ok(None) => return true,
+                Ok(Some(back)) => frame = back,
+                Err(_) => return false,
+            }
+        }
+    }
 }
 
 /// What `opens` gives a caller it refused, once they may hear it: it is
@@ -57,18 +118,13 @@ pub(super) async fn once_let(
 }
 
 /// Forwards a stream's pieces, then says that it ended.
-pub(super) async fn hear(stream: u64, mut pieces: Stream, out: mpsc::Sender<Outgoing>) {
+async fn hear(stream: u64, mut pieces: Stream, road: Road) {
     while let Some(data) = pieces.recv().await {
-        let (written, sent) = oneshot::channel();
-        let piece = Outgoing {
-            frame: EngineFrame::Piece { stream, data },
-            written: Some(written),
-        };
-        if out.send(piece).await.is_err() || sent.await.is_err() {
+        if !road.write(EngineFrame::Piece { stream, data }).await {
             return;
         }
     }
-    let _ = out.send(EngineFrame::Ended { stream }.into()).await;
+    road.queue(EngineFrame::Ended { stream }).await;
 }
 
 /// How far behind a follower of a view is told `resync`, in the events it
@@ -100,7 +156,7 @@ pub(super) async fn follow(
     passed: bool,
     filter: EventFilter,
     told: crate::router::Told,
-    out: mpsc::Sender<Outgoing>,
+    road: Road,
 ) {
     let viewed = view.then(|| (project.store().renamed(), filter.clone()));
     let mut heard = Heard::new(&project, after, filter).passing(passed);
@@ -122,7 +178,7 @@ pub(super) async fn follow(
     drop(project);
     // Where the log cannot be read, the loop says so.
     if matches!(anew, Ok(true)) {
-        let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
+        road.resync(subscription).await;
         return;
     }
     loop {
@@ -148,11 +204,11 @@ pub(super) async fn follow(
                 break;
             }
         };
-        if out.send(frame.into()).await.is_err() {
+        if !road.queue(frame).await {
             return;
         }
     }
-    let _ = out.send(EngineFrame::Resync { subscription }.into()).await;
+    road.resync(subscription).await;
 }
 
 /// What ends once `project`, whose log closed, is open again: as a backup of
@@ -172,5 +228,37 @@ pub(super) fn open_again(
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gates::{Gates, tests as gates};
+
+    /// As the log it follows closes, a frame that waits for the gate of an
+    /// Agent's subscription is let go, and the word to read anew goes.
+    #[tokio::test]
+    async fn what_follows_a_log_that_closed_says_so_past_its_gate() {
+        let (store, task) = (Gates::default(), uuid::Uuid::now_v7());
+        let opened = gates::opened(&store, task, true);
+        let (out, mut frames) = mpsc::channel(4);
+        let road = Road {
+            out,
+            gate: Some(opened.gate().clone()),
+        };
+        drop(store);
+        let passed = EngineFrame::Passed {
+            subscription: 1,
+            at: 7,
+        };
+        assert!(road.queue(passed).await, "its follower goes on");
+        road.resync(1).await;
+        let said = frames.recv().await.unwrap();
+        assert!(matches!(
+            said.frame,
+            EngineFrame::Resync { subscription: 1 }
+        ));
+        assert!(frames.try_recv().is_err());
     }
 }

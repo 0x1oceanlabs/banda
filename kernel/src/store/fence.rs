@@ -2,7 +2,7 @@
 //! write is refused, the kernel's goes on, and the outbox takes no effect
 //! to run ([`crate::handed`]).
 
-use super::{KERNEL, Store, Tx, publish, transact};
+use super::{Changed, KERNEL, Store, Tx, publish, transact};
 use crate::Error;
 use crate::handed::{Handed, fence_of, fenced};
 use rusqlite::Connection;
@@ -19,7 +19,8 @@ impl Store {
     /// Runs `change` as `module`, as [`Store::write`] says, where `go` lets
     /// it by the fence as it stands, and then sets the fence where `sets`
     /// reads one in its answer: in one turn of the writer, so no write
-    /// slips between. Answers none where `go` passed it over.
+    /// slips between. Answers none where `go` passed it over. It answers
+    /// once each gate the change closed was read since ([`crate::gates`]).
     pub(super) async fn fenced<T: Send + 'static>(
         &self,
         module: &'static str,
@@ -31,20 +32,32 @@ impl Store {
         let (authorizer, fence) = (self.writer_authorizer.clone(), self.fence.clone());
         // Read here, in the task that asks: the writer's thread is none.
         let source = crate::events::current();
-        self.on_writer(move |sql| {
+        let gates = self.gates.clone();
+        let wrote = self.on_writer(move |sql| {
             if !go(module, &fence.lock().unwrap())? {
                 return Ok(None);
             }
-            let (value, emitted, enqueued) = transact(sql, &authorizer, module, source, change)?;
+            let Changed {
+                value,
+                emitted,
+                enqueued,
+                shut,
+            } = transact(sql, &authorizer, module, source, &gates, change)?;
             if let Some(set) = sets(&value) {
                 *fence.lock().unwrap() = set;
                 // What waited behind it may run again.
                 outbox.notify_one();
             }
             publish(&published, &outbox, emitted, enqueued);
-            Ok(Some(value))
-        })
-        .await
+            Ok(Some((value, shut)))
+        });
+        let Some((value, shut)) = wrote.await? else {
+            return Ok(None);
+        };
+        for gate in shut {
+            gate.read().await;
+        }
+        Ok(Some(value))
     }
 
     /// Fences the store as its log says, once the Project's modules picked

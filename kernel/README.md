@@ -877,17 +877,31 @@ The kernel holds only what every module needs, and it names no module.
   (`stream`) and hears its pieces (`piece`) until it ends (`ended`) or the
   window lets it go (`unsubscribe`). The access decision runs when it
   starts, and again as the machine's members change (`Held` in
-  `access.rs`): one its Person's lowered role may hear no more ends with
-  that refusal, as if they had let it go, and the session goes on. One
+  `access/held.rs`): one its Person's lowered role may hear no more ends
+  with that refusal, as if they had let it go, and the session goes on. One
   asked with `again` and refused `forbidden` is kept by its session
   (`once_let` in `api/hearing.rs`), among the streams it may hold: once
   its caller's role changed so that they may hear it (`Stands` in
-  `access.rs`), it is opened by the same decision and answered a second
-  time, `ok`. The client asks so for
-  each stream that only watches, and asks again at once for one cut as it
-  was heard, so it goes on from there; one that acts is never asked again.
+  `access/held.rs`), it is opened by the same decision and answered a
+  second time, `ok`. An Agent's is not kept, as its next turn may be
+  another Person's. The client asks so for each stream that only watches,
+  and asks again at once for one cut as it was heard, so it goes on from
+  there; one that acts is never asked again.
   Each stream has one piece on its way at a time, so a window that reads
   slowly holds the module back, which sends more in the next piece.
+  One an Agent opened, a subscription too, is of the Person whose turn it
+  was opened in (`gates.rs`). Before a change of the module that answers
+  `Starters` is committed, the store closes the gate of each stream whose
+  Task the change says a fact about, and nothing passes a closed gate: the
+  session asks it as the socket takes a frame. Once that is committed, the
+  gate's own task reads whose turn it is: the same Person's, who still may, opens it, and
+  what waited goes on in its order; another's ends it `forbidden`, one that
+  cannot be read `busy`. The write is answered once that was read, so a turn
+  starts after what the one before it opened was judged. What an
+  Agent opens is answered once that was first read. As its Project closes, a
+  subscription still says `resync` once it is open again. A change rolled
+  back reads the same, and opens it. A machine that never had another member
+  closes none.
   Nothing of a stream is logged; a window that connects again asks again
   and hears it from the start.
 - **The window's road** (ADR 0029, decision 2, amended 2026-12-14). Some
@@ -958,6 +972,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `export.rs` | An App's export: its events and tables as lines (ADR 0085, decision 10) |
 | `fence.rs` | Whether the fence around a Harness's programs holds where they run (ADR 0083) |
 | `foreign.rs` | Whether a folder looks like code the Person did not write, which decides a new Project's trust |
+| `gates.rs` | Whether what an Agent hears may still go out: closed before a change of whose turn it is, opened by a read of it |
 | `handed.rs` | A Project handed to another machine, as its log says it (ADR 0184, decision 7) |
 | `hands.rs` | What the Person has in hand on this host: open terminals, running commands, the last key |
 | `held.rs` | What waits for an older machine, held until it is newer (ADR 0183, decision 5) |

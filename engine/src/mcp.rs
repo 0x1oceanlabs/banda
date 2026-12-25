@@ -469,7 +469,7 @@ fn changes(pass: Pass) -> mpsc::UnboundedReceiver<()> {
     const AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
     let (say, hears) = mpsc::unbounded_channel();
     tokio::spawn(async move {
-        let mut heard_before = false;
+        let (mut heard_before, mut opened) = (false, false);
         loop {
             let mut client = match Client::connect_as(&pass).await {
                 Ok(client) => client,
@@ -501,10 +501,26 @@ fn changes(pass: Pass) -> mpsc::UnboundedReceiver<()> {
                         }
                         heard_before = true;
                     }
-                    // Refused, or ended: this engine says no changes.
                     Ok(EngineFrame::Result {
-                        id, error: Some(_), ..
-                    }) if id == stream => return,
+                        id, ok: Some(_), ..
+                    }) if id == stream => {
+                        opened = true;
+                    }
+                    Ok(EngineFrame::Result {
+                        id,
+                        error: Some(refusal),
+                        ..
+                    }) if id == stream => match refusal.code {
+                        // It was the last Person's turn that opened it, or
+                        // who that is was not read in time: it is opened
+                        // again. So is one refused now that was not before,
+                        // as the Person whose turn ran last is no member any
+                        // more.
+                        Code::Busy => break,
+                        Code::Forbidden if opened => break,
+                        // This engine says no changes.
+                        _ => return,
+                    },
                     Ok(EngineFrame::Ended { stream: of }) if of == stream => return,
                     Ok(_) => {}
                     Err(_) => break,
@@ -1396,6 +1412,71 @@ mod tests {
         reached(&mut reaches, 1, &["next"]).await;
         release.send("slow").unwrap();
         assert_eq!(answer(&mut from).await["id"], 2);
+    }
+
+    /// What says that the Apps changed is asked for again as it ends with the
+    /// turn of the Person it was opened in, or was not read in time; not
+    /// where the engine refused it from the start.
+    #[tokio::test]
+    async fn the_apps_are_heard_on_once_another_persons_turn_ended_their_stream() {
+        let (listener, pass) = listening().await;
+        let mut heard = changes(pass);
+        let (refused, of_refused) = listening().await;
+        let mut never = changes(of_refused);
+        let mut socket = soon(accepted(&refused)).await;
+        let id = asks_for_apps(&mut socket).await;
+        socket.send(refusal(id, Code::Forbidden)).await.unwrap();
+        assert_eq!(soon(never.recv()).await, None);
+
+        let ends = [
+            (true, Some(Code::Forbidden)),
+            (true, None),
+            // Of one who is no member now.
+            (false, Some(Code::Forbidden)),
+            (false, Some(Code::Busy)),
+            (true, None),
+        ];
+        for (n, (opens, ends)) in ends.into_iter().enumerate() {
+            let mut socket = soon(accepted(&listener)).await;
+            let id = asks_for_apps(&mut socket).await;
+            if opens {
+                let ok = result(id, json!({ "stream": id }));
+                socket.send(ok).await.unwrap();
+                let data = json!([]);
+                let piece = framed(&EngineFrame::Piece { stream: id, data });
+                socket.send(piece).await.unwrap();
+                // The first says how it is, and each after it that it changed.
+                if n > 0 {
+                    assert_eq!(soon(heard.recv()).await, Some(()));
+                }
+            }
+            if let Some(code) = ends {
+                socket.send(refusal(id, code)).await.unwrap();
+            }
+        }
+    }
+
+    /// The stream that `banda mcp` asks a fake engine for, of its Apps.
+    async fn asks_for_apps(socket: &mut Socket) -> u64 {
+        let Message::Text(text) = soon(socket.next()).await.unwrap().unwrap() else {
+            panic!("a frame");
+        };
+        let asked = serde_json::from_str(&text).unwrap();
+        let ClientFrame::Stream { id, method, .. } = asked else {
+            panic!("a stream: {asked:?}");
+        };
+        assert_eq!(method, "machine.apps");
+        id
+    }
+
+    fn refusal(id: u64, code: Code) -> Message {
+        framed(&EngineFrame::Result {
+            id,
+            ok: None,
+            error: Some(Refusal::new(code, "It ended.")),
+            at: None,
+            as_of: None,
+        })
     }
 
     #[tokio::test]

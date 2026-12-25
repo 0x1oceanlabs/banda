@@ -110,11 +110,19 @@ fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
 /// who changed one while it waited, who answered its Harness's Questions
 /// and those kept of it ([`wrote`]), each by its index
 /// (`agents_items_by_writer`, `agents_items_by_editor`,
-/// `agents_items_by_answerer`), never by the Task's every item: it is read
-/// before each of its Agent's calls.
-const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
-     UNION SELECT author FROM agents_items \
-     WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
+/// `agents_items_by_answerer`), never by the Task's every item, nor its
+/// every message, but from one author to the next: it is read before each of
+/// its Agent's calls, and as each change of its Task's is written while the
+/// Agent has a stream open.
+const AUTHORS: &str = "WITH RECURSIVE wrote (author) AS ( \
+         SELECT min(author) FROM agents_items \
+         WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
+         UNION ALL SELECT (SELECT min(author) FROM agents_items \
+             WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
+             AND author > wrote.author) \
+         FROM wrote WHERE author IS NOT NULL) \
+     SELECT author FROM agents_threads WHERE id = ?1 \
+     UNION SELECT author FROM wrote WHERE author IS NOT NULL \
      UNION SELECT json_extract(body, '$.answered_by') FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
      AND json_extract(body, '$.app') IS NULL \
@@ -1296,6 +1304,8 @@ pub(crate) mod tests {
             .collect();
         let plan = plan.join("\n");
         assert!(plan.contains("agents_items_by_writer"), "{plan}");
+        // And from one author to the next, however much each wrote.
+        assert!(plan.contains("(thread=? AND author>?)"), "{plan}");
         assert!(plan.contains("agents_items_by_answerer"), "{plan}");
         assert!(plan.contains("agents_items_by_editor"), "{plan}");
     }
