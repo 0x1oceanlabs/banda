@@ -231,6 +231,48 @@ test("narrow, a Crew of fifty agents is in bands: those at work show, the done f
   cue.go()
 })
 
+test("an agent's brief opens where its box cuts it, however few its letters, and has no button where it fits (#4067)", async () => {
+  window = await startWindow({ look: LOOK })
+  const { page } = window
+  await sized(window, 1920, 1000)
+  const { card } = await started(window, "crew rich")
+  const { pane, agent } = crewPane(page)
+  await expect(pane).toBeVisible()
+  await expect(card).toHaveAttribute("data-state", "done", { timeout: 30_000 })
+  // Whether its box shows all of a brief.
+  const whole = (brief: Locator) =>
+    brief.evaluate((box) => box.scrollHeight <= box.clientHeight)
+  // The brief's own button: the Result under it has one too.
+  const more = agent
+    .getByRole("heading", { name: "Brief" })
+    .locator("..")
+    .getByRole("button", { name: /more/i })
+
+  // Four short lines, under 120 letters.
+  await row(pane, "1.1").click()
+  const lines = agent.getByText("Read the routes.")
+  await expect(more).toBeVisible()
+  expect(await whole(lines)).toBe(false)
+  await shot(page, "brief-lines")
+  await more.click()
+  expect(await whole(lines)).toBe(true)
+  await shot(page, "brief-open")
+
+  // Many letters, cut in the narrow column beside the phases; the next
+  // agent's brief starts folded.
+  await row(pane, "3.1").click()
+  const letters = agent.getByText("Run the tests of billing")
+  await expect(more).toBeVisible()
+  expect(await whole(letters)).toBe(false)
+  await shot(page, "brief-long")
+  // Alone in a narrower Pane it has the room: two lines hold it.
+  await sized(window, 1440)
+  await expect(agent.getByRole("navigation")).toBeVisible()
+  await expect(more).toBeHidden()
+  expect(await whole(letters)).toBe(true)
+  await shot(page, "brief-fits")
+})
+
 test("in the Drawer the Crew opens over its Thread as a screen on top, and ← and Esc go back", async () => {
   const cue = cued()
   window = await startWindow({ look: LOOK, env: cue.env })
