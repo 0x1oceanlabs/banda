@@ -2,10 +2,100 @@
 //! for one move into one Project, a day at most, kept in `guests.json`;
 //! one the network removed is expected nowhere.
 
-use crate::{
-    Expect, GUEST_FOR, GUESTS_MOST, Guest, Paired, internal, keep_json, log, machine_named,
-};
-use banda_kernel::{DeviceId, PersonId, Refusal, now_ms};
+use crate::invited::person;
+use crate::{NetworkModule, Paired, asks, internal, keep_json, log, machine_named, written};
+use banda_kernel::methods::Nothing;
+use banda_kernel::{Call, DeviceId, PersonId, ProjectId, Refusal, now_ms};
+use schemars::JsonSchema;
+use serde::{Deserialize, Serialize};
+use ts_rs::TS;
+
+/// How many moves this machine expects at once, each a guest: more are
+/// refused, so the file stays small whatever asks.
+pub(crate) const GUESTS_MOST: usize = 64;
+
+/// How long a guest is expected at most, in ms: a day, for a Task that
+/// works for hours before it moves.
+pub(crate) const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
+
+/// Another machine this one expects, to bring a Task (ADR 0125, decision
+/// 4), as this machine keeps it and as `network.list` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Guest {
+    /// The device it is at this machine's door: its `hello` names it.
+    pub id: DeviceId,
+    /// What the Person reads that machine by: "arc".
+    pub name: String,
+    /// Its host key, public: Ed25519, 32 bytes, as base64url.
+    pub key: String,
+    /// The Project its Task, or its move, comes into: it acts in no other.
+    pub project: ProjectId,
+    /// It is expected to bring that Project's move, not a Task: it
+    /// reaches the kernel's methods of a move too (#3596). False in a
+    /// guests file written before.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub moves: bool,
+    /// When it was expected, in ms since the epoch.
+    #[ts(type = "number")]
+    pub expected_at: i64,
+    /// The device whose session expected it; none for this machine's
+    /// console.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub expected_by: Option<DeviceId>,
+    /// The Person who expected it, whom it stands as, never above a
+    /// member; none for one expected before it was said, the owner.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub person: Option<PersonId>,
+    /// When this machine expects it no more.
+    #[ts(type = "number")]
+    pub until: i64,
+}
+
+/// The machine `network.expect` is asked to expect.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Expect {
+    /// Its host key, public, as the device that asks pinned it: Ed25519,
+    /// 32 bytes, as base64url.
+    pub(crate) key: String,
+    /// What the Person reads that machine by.
+    pub(crate) name: String,
+    /// The Project of this machine its Task, or its move, comes into.
+    pub(crate) project: ProjectId,
+    /// It brings that Project's move here, not a Task (#3596).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) moves: bool,
+}
+
+/// What `network.expect` answers: how the machine it expects comes in.
+#[derive(Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Expected {
+    /// The guest, as this machine keeps it: `id` is the device its
+    /// `hello` names.
+    pub guest: Guest,
+    /// This machine's host key, which its door proves.
+    pub host_key: String,
+    /// Where this machine's door is served beyond loopback now; none
+    /// where nothing serves it.
+    pub doors: Vec<String>,
+    /// The port of its door on its own loopback, which an ssh to this
+    /// machine reaches; none before the engine opened it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub port: Option<u16>,
+    /// This machine's own seal key, its public half, which a Project moved
+    /// here is sealed to (ADR 0184, decision 7): said here alone, over the
+    /// door its host key proves. None where its host key has no seed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub seal: Option<String>,
+}
 
 impl Paired {
     /// The machines this one expects now, the oldest first: none the
@@ -111,5 +201,29 @@ impl Paired {
             }
         }
         expected
+    }
+}
+
+impl NetworkModule {
+    pub(super) async fn expect(&self, call: Call, expect: Expect) -> Result<Expected, Refusal> {
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        let guest = written(move || paired.expect(expect, by, person)).await?;
+        Ok(Expected {
+            guest,
+            host_key: self.paired.host_key_text(),
+            doors: self.doors().await,
+            port: self.paired.0.door.get().copied(),
+            seal: banda_kernel::Sealer::machine_key(&self.paired).ok(),
+        })
+    }
+
+    pub(super) async fn leave(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
+        let (paired, guest) = (self.paired.clone(), asks(&call)?);
+        match written(move || paired.unexpect(guest)).await? {
+            true => Ok(()),
+            false => Err(Refusal::invalid(
+                "Only a machine this one expects says it leaves.",
+            )),
+        }
     }
 }

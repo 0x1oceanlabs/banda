@@ -4,6 +4,62 @@
 
 use super::*;
 
+/// A device that asks to be paired, as `network.asking` says it.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Ask {
+    /// The code its own screen shows: the Person allows it only where
+    /// the two are the same.
+    pub code: String,
+    /// What it says it is called.
+    pub name: String,
+    pub kind: DeviceKind,
+    /// The origin of the page that asks; none for a program with no page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub origin: Option<String>,
+    /// When it asked, in ms since the epoch.
+    #[ts(type = "number")]
+    pub asked_at: i64,
+    /// When its time is out.
+    #[ts(type = "number")]
+    pub until: i64,
+}
+
+/// An asking as it waits: what the Person sees of it, the key it proved,
+/// and who hears the answer at the door.
+pub(super) struct Waiting {
+    pub(super) ask: Ask,
+    pub(super) key: String,
+    pub(super) answer: oneshot::Sender<Result<Came, Refusal>>,
+}
+
+/// The asking the Person answers, by its code.
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Answer {
+    /// As both screens show it: `4F7K-92QD`.
+    code: String,
+}
+
+/// A code as the Person typed it, as the door says them: in capitals,
+/// with its dash, and each letter that reads as a digit taken for it.
+pub(super) fn typed(code: &str) -> String {
+    let letters: String = code
+        .chars()
+        .filter(|letter| letter.is_ascii_alphanumeric())
+        .map(|letter| match letter.to_ascii_uppercase() {
+            'O' => '0',
+            'I' | 'L' => '1',
+            letter => letter,
+        })
+        .collect();
+    match letters.len() {
+        8 => format!("{}-{}", &letters[..4], &letters[4..]),
+        _ => letters,
+    }
+}
+
 impl Paired {
     /// Keeps `one` until the Person answers it or its time is out.
     pub(super) fn waits(&self, one: Waiting) -> Result<(), Refusal> {
@@ -89,5 +145,25 @@ impl Paired {
         let _ = self.answered(code)?.answer.send(Err(refused));
         self.tidy();
         Ok(())
+    }
+}
+
+impl NetworkModule {
+    pub(super) async fn asking(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
+        self.paired.tidy();
+        Ok(watching(self.paired.0.asking.subscribe()))
+    }
+
+    pub(super) async fn allow(
+        &self,
+        call: Call,
+        Answer { code }: Answer,
+    ) -> Result<PairedDevice, Refusal> {
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        written(move || paired.allow(&code, by, person)).await
+    }
+
+    pub(super) async fn refuse(&self, _: Call, Answer { code }: Answer) -> Result<(), Refusal> {
+        self.paired.refuse(&code)
     }
 }

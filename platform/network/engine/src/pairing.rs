@@ -4,6 +4,39 @@
 
 use super::*;
 
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct Remove {
+    pub(crate) device: DeviceId,
+}
+
+/// The name and the origin of the device `add` describes, as it is
+/// paired: or why it is none.
+pub(super) fn fitting(add: &Add) -> Result<(String, Option<String>), Refusal> {
+    let name = add.name.trim();
+    if name.is_empty() || name.chars().count() > NAME_MOST {
+        return Err(Refusal::invalid(format!(
+            "A device's name has 1 to {NAME_MOST} characters."
+        )));
+    }
+    if !is_key(&add.key) {
+        return Err(Refusal::invalid(
+            "A device's key is an Ed25519 public key: 32 bytes, as base64url.",
+        ));
+    }
+    // Banda's window pairs from its own origin, whoever says it.
+    let origin = match add.here {
+        true => Some(APP_ORIGIN.to_owned()),
+        false => add.origin.clone(),
+    };
+    if origin.as_ref().is_some_and(|one| one.len() > ORIGIN_MOST) {
+        return Err(Refusal::invalid(format!(
+            "A device's origin has {ORIGIN_MOST} bytes at most."
+        )));
+    }
+    Ok((name.to_owned(), origin))
+}
+
 impl PairedDevice {
     /// Only the record's public description, with the Person's name for
     /// the device quoted so even a line break stays on this line.
@@ -109,5 +142,39 @@ impl Paired {
             return Err(Refusal::not_found("This machine has no such device."));
         };
         self.record(owner, by, log::Does::Remove { key })
+    }
+}
+
+impl NetworkModule {
+    pub(super) async fn add(&self, call: Call, add: Add) -> Result<PairedDevice, Refusal> {
+        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
+        written(move || paired.add_as(add, by, person)).await
+    }
+
+    pub(super) async fn remove(
+        &self,
+        call: Call,
+        Remove { device }: Remove,
+    ) -> Result<(), Refusal> {
+        let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
+        let owner = self.owners(&call);
+        // The device in use is kept, as `remove_own` keeps it (#4169).
+        if gesture == Some(device) {
+            return Err(Refusal::conflict(
+                "This is the device you are using: remove it from another of yours.",
+            ));
+        }
+        // Said in the change that removes it: a removal refused says
+        // nothing.
+        call.command(move |tx| {
+            went::say(tx, &device.to_string(), by)?;
+            // A guest is expected no more, and keeps no record; a member's
+            // device is removed apart; the network's, only by its owner.
+            if paired.unexpect(device)? || paired.remove_apart(device, gesture)? {
+                return Ok(());
+            }
+            Ok(paired.remove(owner?, device, gesture)?)
+        })
+        .await
     }
 }

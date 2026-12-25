@@ -97,10 +97,14 @@ use address::{door_host, door_name};
 pub use bringing::{Bring, Was};
 pub use dialled::{Dial, Dialled, DialledTeam, Seed, Signer, TeamAt, TeamDoor};
 use files::{keep_json, read_or_none, read_or_set_aside, set_aside};
+pub use front::PushTo;
 pub use going::{
     ComesAs, Coming, Gone, Hello, Ping, Pinged, Reach, Reached, Step, WAITS_FIRST, WAITS_MOST,
     Welcomed,
 };
+pub use guests::{Expect, Expected, Guest};
+#[cfg(test)]
+use guests::{GUEST_FOR, GUESTS_MOST};
 use handed::{Asks, reaching};
 pub use holding::{DOOR_FIRST, DOOR_MOST, Held, Hold, PINGS_EVERY};
 pub use invited::{Add, Claimed, Invitation, InvitationId, Inviting, LetIn, Link, NEEDS, Used};
@@ -110,7 +114,8 @@ use keys::{host_key_fits, is_key, key_bytes, machine_named};
 pub use log::{Entry, SaidLogin};
 pub use mine::{Mine, RemovedOwn};
 pub use nearby::{Near, door_line};
-use pairing::actor;
+pub use pairing::Remove;
+use pairing::{actor, fitting};
 pub use push::{Pushed, Subscription};
 pub use quiet::{Carried, Carry, Quiet, Quieted, Quieting};
 pub use road::Road;
@@ -120,6 +125,10 @@ pub use trying::{
     BuildThere, EngineThere, InstallAt, InstallEnded, Installing, OpenPort, PortHere, StopThere,
     StoppedThere, Tried, TrySsh,
 };
+use waiting::Waiting;
+#[cfg(test)]
+use waiting::typed;
+pub use waiting::{Answer, Ask};
 
 use banda_kernel::access::{GuestFor, Role};
 use banda_kernel::api::APP_ORIGIN;
@@ -172,14 +181,6 @@ const MEMBERS_DEVICES: &str = "members-devices.json";
 
 /// What this Banda served on the tailnet, in the engine's state.
 const SERVED: &str = "served-door.json";
-
-/// How many moves this machine expects at once, each a guest: more are
-/// refused, so the file stays small whatever asks.
-const GUESTS_MOST: usize = 64;
-
-/// How long a guest is expected at most, in ms: a day, for a Task that
-/// works for hours before it moves.
-const GUEST_FOR: i64 = 24 * 60 * 60 * 1000;
 
 banda_kernel::facts! {
     /// What the network module writes, each about a device or a machine
@@ -314,73 +315,6 @@ pub struct PairedDevice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub seal: Option<String>,
-}
-
-/// Another machine this one expects, to bring a Task (ADR 0125, decision
-/// 4), as this machine keeps it and as `network.list` says it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Guest {
-    /// The device it is at this machine's door: its `hello` names it.
-    pub id: DeviceId,
-    /// What the Person reads that machine by: "arc".
-    pub name: String,
-    /// Its host key, public: Ed25519, 32 bytes, as base64url.
-    pub key: String,
-    /// The Project its Task, or its move, comes into: it acts in no other.
-    pub project: ProjectId,
-    /// It is expected to bring that Project's move, not a Task: it
-    /// reaches the kernel's methods of a move too (#3596). False in a
-    /// guests file written before.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    #[ts(optional, as = "Option<bool>")]
-    pub moves: bool,
-    /// When it was expected, in ms since the epoch.
-    #[ts(type = "number")]
-    pub expected_at: i64,
-    /// The device whose session expected it; none for this machine's
-    /// console.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub expected_by: Option<DeviceId>,
-    /// The Person who expected it, whom it stands as, never above a
-    /// member; none for one expected before it was said, the owner.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub person: Option<PersonId>,
-    /// When this machine expects it no more.
-    #[ts(type = "number")]
-    pub until: i64,
-}
-
-/// A device that asks to be paired, as `network.asking` says it.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize, Serialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Ask {
-    /// The code its own screen shows: the Person allows it only where
-    /// the two are the same.
-    pub code: String,
-    /// What it says it is called.
-    pub name: String,
-    pub kind: DeviceKind,
-    /// The origin of the page that asks; none for a program with no page.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub origin: Option<String>,
-    /// When it asked, in ms since the epoch.
-    #[ts(type = "number")]
-    pub asked_at: i64,
-    /// When its time is out.
-    #[ts(type = "number")]
-    pub until: i64,
-}
-
-/// An asking as it waits: what the Person sees of it, the key it proved,
-/// and who hears the answer at the door.
-struct Waiting {
-    ask: Ask,
-    key: String,
-    answer: oneshot::Sender<Result<Came, Refusal>>,
 }
 
 struct Kept {
@@ -1016,33 +950,6 @@ fn tell_changed<T: PartialEq>(sender: &watch::Sender<T>, now: T) {
     });
 }
 
-/// The name and the origin of the device `add` describes, as it is
-/// paired: or why it is none.
-fn fitting(add: &Add) -> Result<(String, Option<String>), Refusal> {
-    let name = add.name.trim();
-    if name.is_empty() || name.chars().count() > NAME_MOST {
-        return Err(Refusal::invalid(format!(
-            "A device's name has 1 to {NAME_MOST} characters."
-        )));
-    }
-    if !is_key(&add.key) {
-        return Err(Refusal::invalid(
-            "A device's key is an Ed25519 public key: 32 bytes, as base64url.",
-        ));
-    }
-    // Banda's window pairs from its own origin, whoever says it.
-    let origin = match add.here {
-        true => Some(APP_ORIGIN.to_owned()),
-        false => add.origin.clone(),
-    };
-    if origin.as_ref().is_some_and(|one| one.len() > ORIGIN_MOST) {
-        return Err(Refusal::invalid(format!(
-            "A device's origin has {ORIGIN_MOST} bytes at most."
-        )));
-    }
-    Ok((name.to_owned(), origin))
-}
-
 /// A machine's name: its own, else its first door's, as the network's
 /// first machine was admitted by none.
 fn machine_name(name: Option<String>, doors: &[String]) -> Option<String> {
@@ -1378,24 +1285,6 @@ impl Devices for Paired {
     }
 }
 
-/// A code as the Person typed it, as the door says them: in capitals,
-/// with its dash, and each letter that reads as a digit taken for it.
-fn typed(code: &str) -> String {
-    let letters: String = code
-        .chars()
-        .filter(|letter| letter.is_ascii_alphanumeric())
-        .map(|letter| match letter.to_ascii_uppercase() {
-            'O' => '0',
-            'I' | 'L' => '1',
-            letter => letter,
-        })
-        .collect();
-    match letters.len() {
-        8 => format!("{}-{}", &letters[..4], &letters[4..]),
-        _ => letters,
-    }
-}
-
 /// The network module.
 pub struct NetworkModule {
     paired: Paired,
@@ -1725,56 +1614,6 @@ banda_kernel::methods! {
     }
 }
 
-/// The asking the Person answers, by its code.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Answer {
-    /// As both screens show it: `4F7K-92QD`.
-    code: String,
-}
-
-/// The machine `network.expect` is asked to expect.
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Expect {
-    /// Its host key, public, as the device that asks pinned it: Ed25519,
-    /// 32 bytes, as base64url.
-    key: String,
-    /// What the Person reads that machine by.
-    name: String,
-    /// The Project of this machine its Task, or its move, comes into.
-    project: ProjectId,
-    /// It brings that Project's move here, not a Task (#3596).
-    #[serde(default)]
-    #[ts(optional, as = "Option<bool>")]
-    moves: bool,
-}
-
-/// What `network.expect` answers: how the machine it expects comes in.
-#[derive(Debug, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Expected {
-    /// The guest, as this machine keeps it: `id` is the device its
-    /// `hello` names.
-    pub guest: Guest,
-    /// This machine's host key, which its door proves.
-    pub host_key: String,
-    /// Where this machine's door is served beyond loopback now; none
-    /// where nothing serves it.
-    pub doors: Vec<String>,
-    /// The port of its door on its own loopback, which an ssh to this
-    /// machine reaches; none before the engine opened it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub port: Option<u16>,
-    /// This machine's own seal key, its public half, which a Project moved
-    /// here is sealed to (ADR 0184, decision 7): said here alone, over the
-    /// door its host key proves. None where its host key has no seed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub seal: Option<String>,
-}
-
 /// What `network.list` answers.
 #[derive(Debug, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "network/")]
@@ -1846,21 +1685,6 @@ pub struct Listed {
     #[serde(default)]
     #[ts(optional, as = "Option<bool>")]
     pub makes_recovery: bool,
-}
-
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct PushTo {
-    /// None to take pushes from this machine no more.
-    #[serde(default)]
-    #[ts(optional)]
-    subscription: Option<Subscription>,
-}
-
-#[derive(Debug, Deserialize, JsonSchema, TS)]
-#[ts(export, export_to = "network/")]
-pub struct Remove {
-    device: DeviceId,
 }
 
 /// A machine of the network, as `network.list` says it.
@@ -1990,34 +1814,6 @@ impl NetworkModule {
         })
     }
 
-    async fn add(&self, call: Call, add: Add) -> Result<PairedDevice, Refusal> {
-        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
-        written(move || paired.add_as(add, by, person)).await
-    }
-
-    async fn remove(&self, call: Call, Remove { device }: Remove) -> Result<(), Refusal> {
-        let (paired, by, gesture) = (self.paired.clone(), call.participant(), call.device());
-        let owner = self.owners(&call);
-        // The device in use is kept, as `remove_own` keeps it (#4169).
-        if gesture == Some(device) {
-            return Err(Refusal::conflict(
-                "This is the device you are using: remove it from another of yours.",
-            ));
-        }
-        // Said in the change that removes it: a removal refused says
-        // nothing.
-        call.command(move |tx| {
-            went::say(tx, &device.to_string(), by)?;
-            // A guest is expected no more, and keeps no record; a member's
-            // device is removed apart; the network's, only by its owner.
-            if paired.unexpect(device)? || paired.remove_apart(device, gesture)? {
-                return Ok(());
-            }
-            Ok(paired.remove(owner?, device, gesture)?)
-        })
-        .await
-    }
-
     async fn log(&self, _: Call, _: Nothing) -> Result<Vec<Entry>, Refusal> {
         Ok(self.paired.entries())
     }
@@ -2043,42 +1839,6 @@ impl NetworkModule {
         written(move || paired.remove_machine(owner, &host_key, by)).await
     }
 
-    async fn expect(&self, call: Call, expect: Expect) -> Result<Expected, Refusal> {
-        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
-        let guest = written(move || paired.expect(expect, by, person)).await?;
-        Ok(Expected {
-            guest,
-            host_key: self.paired.host_key_text(),
-            doors: self.doors().await,
-            port: self.paired.0.door.get().copied(),
-            seal: banda_kernel::Sealer::machine_key(&self.paired).ok(),
-        })
-    }
-
-    async fn leave(&self, call: Call, _: Nothing) -> Result<(), Refusal> {
-        let (paired, guest) = (self.paired.clone(), asks(&call)?);
-        match written(move || paired.unexpect(guest)).await? {
-            true => Ok(()),
-            false => Err(Refusal::invalid(
-                "Only a machine this one expects says it leaves.",
-            )),
-        }
-    }
-
-    async fn asking(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
-        self.paired.tidy();
-        Ok(watching(self.paired.0.asking.subscribe()))
-    }
-
-    async fn allow(&self, call: Call, Answer { code }: Answer) -> Result<PairedDevice, Refusal> {
-        let (paired, by, person) = (self.paired.clone(), call.device(), person(&call)?);
-        written(move || paired.allow(&code, by, person)).await
-    }
-
-    async fn refuse(&self, _: Call, Answer { code }: Answer) -> Result<(), Refusal> {
-        self.paired.refuse(&code)
-    }
-
     async fn serving(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
         Ok(watching(self.paired.0.serving.subscribe()))
     }
@@ -2089,45 +1849,6 @@ impl NetworkModule {
 
     async fn machines(&self, call: Call, whose: Reaching) -> Result<Stream, Refusal> {
         Ok((self.paired).machines_of(reaching(call.device(), whose.device)?))
-    }
-
-    async fn shown(&self, call: Call, _: Nothing) -> Result<Shown, Refusal> {
-        // This machine's doors as they are served now, as `list` says
-        // them: the log says them later, and only while it has room.
-        let served = self.doors().await;
-        let members = self.paired.0.members.borrow().clone();
-        let machines = (members.into_iter())
-            .map(|one| {
-                let doors = if one.here { served.clone() } else { one.doors };
-                ShownMachine {
-                    // The network's first was admitted by no name: its
-                    // door says one.
-                    name: machine_name(one.name, &doors),
-                    here: one.here,
-                    doors,
-                    added_at: one.added_at,
-                }
-            })
-            .collect();
-        let devices = (self.shown_devices(&call).await.into_iter())
-            .map(|one| ShownDevice {
-                name: one.name,
-                kind: one.kind,
-                here: one.here,
-                invited: one.invited,
-                added_at: one.added_at,
-            })
-            .collect();
-        let mut shown = Shown {
-            machines,
-            devices,
-            relay: self.paired.relay(),
-        };
-        // One who only reads is told of this machine (#3418).
-        if call.allowed(Right::Write).await.is_err() {
-            shown.machines.retain(|one| one.here);
-        }
-        Ok(shown)
     }
 
     async fn unmet(&self, _: Call, _: Nothing) -> Result<Stream, Refusal> {
@@ -2146,33 +1867,6 @@ impl NetworkModule {
                 serde_json::to_value(told).ok()
             },
         ))
-    }
-
-    async fn quiet(&self, call: Call, quieting: Quieting) -> Result<Quieted, Refusal> {
-        // `at` is the Person's own engine's, carrying their Quiet (#2867):
-        // an Agent's would outlast the Quiet they set next.
-        if quieting.at.is_some() && call.participant().agent().is_some() {
-            return Err(Refusal::invalid(
-                "`at` is for a Person's own engine carrying their Quiet; an Agent sets it now.",
-            ));
-        }
-        let whose = self.whose_quiet(&call, Right::Manage).await?;
-        let (paired, by) = (self.paired.clone(), call.device());
-        written(move || paired.say_quiet_of(whose, by, quieting)).await
-    }
-
-    async fn quieted(&self, call: Call, _: Nothing) -> Result<Stream, Refusal> {
-        Ok(watching(self.quieted_for(&call).await?))
-    }
-
-    async fn hand(&self, call: Call, hand: Hand) -> Result<PairedDevice, Refusal> {
-        let (owner, paired) = (self.owners(&call)?, self.paired.clone());
-        written(move || paired.hand(owner, hand.device, hand.machines)).await
-    }
-
-    async fn unhand(&self, call: Call, unhand: Unhand) -> Result<PairedDevice, Refusal> {
-        let (owner, paired) = (self.owners(&call)?, self.paired.clone());
-        written(move || paired.unhand(owner, unhand.device, &unhand.host_key)).await
     }
 }
 
