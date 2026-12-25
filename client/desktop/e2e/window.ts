@@ -1908,3 +1908,65 @@ export async function pictures(
   }
   await page.setViewportSize({ width: 1440, height: 900 })
 }
+
+/** What the Person's message with `words` in it sent, as its Copy takes
+ * it: the text as written, which its bubble draws as the box did. Polled,
+ * as the clipboard is read after the press. */
+export function sent(window: Window, thread: Locator, words: string) {
+  const message = thread.locator("[data-slot=message]").filter({
+    // A locator of the page's: one of the Thread's is not inside a message.
+    has: window.page.locator("[data-slot=bubble]", { hasText: words }),
+  })
+  return async () => {
+    // By keys, as its button shows only while the message is hovered;
+    // the focus goes back where it was, as the test types on there.
+    const was = await window.page.evaluateHandle(() => document.activeElement)
+    try {
+      await message
+        .getByRole("button", { name: "Copy the message" })
+        .press("Enter")
+    } finally {
+      await was.evaluate((el) => {
+        if (el instanceof HTMLElement && el.isConnected) el.focus()
+      })
+      await was.dispose()
+    }
+    return window.app.evaluate(({ clipboard }) => clipboard.readText())
+  }
+}
+
+/** Opens the latest turn's work, which folds once the turn is done. */
+export async function openWork(thread: Locator) {
+  await thread
+    .getByRole("button", { name: /^Worked for/ })
+    .last()
+    .click()
+}
+
+/** A terminal's tile: its title follows what runs in it. */
+export function terminalTile(page: Page): Locator {
+  return page.locator("section[data-tile]").filter({
+    has: page.getByRole("region", { name: "Terminal screen" }),
+  })
+}
+
+export function running(pid: number): boolean {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** The tile of `thread` by its own mark, as another Thread's tile has
+ * a composer too; and its composer. */
+export async function ownTile(page: Page, thread: Locator) {
+  const tile = page.locator(
+    `[data-tile="${await thread.getAttribute("data-tile")}"]`
+  )
+  return {
+    thread: tile,
+    composer: tile.getByRole("textbox", { name: "Message to Fake AI" }),
+  }
+}

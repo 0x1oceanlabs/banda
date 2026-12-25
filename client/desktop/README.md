@@ -362,6 +362,13 @@ page is one part of. A change to main changes this page in the same PR.
   the same Task and tabs again. `e2e/keys.spec.ts` and `e2e/motion.spec.ts`
   measure the live card, including a change between two Tasks.
 
+- **A file for each subject.** An end-to-end test goes in its subject's
+  file in `e2e/`: `calls.spec.ts` (toasts, sounds, the bell),
+  `composer-text.spec.ts`, `modes.spec.ts`. `window.spec.ts` is the
+  window's start and its engine's end. What two files use is in
+  `e2e/window.ts`. The desktop architecture test holds that no file
+  passes 2,000 lines but the two it lists (#2924).
+
 - **The page under test.** `e2e/window.ts` sets `BANDA_PAGE_FILES` to this
   checkout's `client/web/dist`. A shared engine may have been compiled
   elsewhere. `door.spec.ts` checks that the browser and the desktop load
