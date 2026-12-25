@@ -288,6 +288,26 @@ pub(crate) fn keep<'a>(
 /// The most other machines a device is handed.
 pub(crate) const MACHINES_MOST: usize = 64;
 
+impl crate::NetworkModule {
+    pub(super) async fn hand(
+        &self,
+        call: banda_kernel::Call,
+        hand: Hand,
+    ) -> Result<PairedDevice, Refusal> {
+        let (owner, paired) = (self.owners(&call)?, self.paired.clone());
+        crate::written(move || paired.hand(owner, hand.device, hand.machines)).await
+    }
+
+    pub(super) async fn unhand(
+        &self,
+        call: banda_kernel::Call,
+        unhand: Unhand,
+    ) -> Result<PairedDevice, Refusal> {
+        let (owner, paired) = (self.owners(&call)?, self.paired.clone());
+        crate::written(move || paired.unhand(owner, unhand.device, &unhand.host_key)).await
+    }
+}
+
 impl crate::Paired {
     /// Keeps other machines `device` was let in on, beside those it had
     /// (ADR 0152, decision 6): one handed again by its host key is as

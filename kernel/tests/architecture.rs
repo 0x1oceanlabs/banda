@@ -635,7 +635,7 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     ("platform/settings/engine/src/module.rs", 1),
     // A Person's Quiet, the screen an Agent looks at, and a Pane of its
     // own.
-    ("platform/network/engine/src/lib.rs", 1),
+    ("platform/network/engine/src/quiet.rs", 1),
     ("platform/screen/engine/src/lib.rs", 1),
     ("platform/workspaces/engine/src/lib.rs", 1),
 ];

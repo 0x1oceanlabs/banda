@@ -2265,7 +2265,7 @@ mod tests {
         ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
         ("platform/harnesses/engine/src/list.rs", 1350),
         ("platform/look/engine/src/lib.rs", 1500),
-        ("platform/network/engine/src/lib.rs", 2300),
+        ("platform/network/engine/src/lib.rs", 2000),
         ("platform/tiling/src/model.rs", 1450),
         ("platform/updates/engine/src/lib.rs", 1550),
         ("platform/workspaces/engine/src/lib.rs", 1950),

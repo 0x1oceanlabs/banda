@@ -5,10 +5,22 @@
 //! the `notifications` module's to say: this one has the facts, and sends.
 
 use crate::invited::person;
-use crate::{NetworkModule, Paired, PushTo, Pushed, Subscription, asks, written};
+use crate::{NetworkModule, Paired, Pushed, Subscription, asks, written};
 use banda_kernel::{Call, DeviceId, Nothing, PersonId, Refusal, Stream, watching_as};
+use schemars::JsonSchema;
+use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use ts_rs::TS;
+
+#[derive(Debug, Deserialize, JsonSchema, TS)]
+#[ts(export, export_to = "network/")]
+pub struct PushTo {
+    /// None to take pushes from this machine no more.
+    #[serde(default)]
+    #[ts(optional)]
+    subscription: Option<Subscription>,
+}
 
 impl Paired {
     /// The devices that take pushes from this machine, by whose they are:

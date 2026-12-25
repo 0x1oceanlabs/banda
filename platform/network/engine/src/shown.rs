@@ -1,10 +1,12 @@
 //! The network as `network.shown` says it to whoever may read: its
 //! machines, its devices and its relay, with no key in it.
 
+use banda_kernel::methods::Nothing;
+use banda_kernel::{Call, Refusal, Right};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use crate::DeviceKind;
+use crate::{DeviceKind, NetworkModule, machine_name};
 
 /// The network, as `network.shown` says it to whoever may read: with no
 /// key in it. One who only reads the machine that answers is told that
@@ -65,4 +67,45 @@ pub struct ShownDevice {
     /// When it was paired, in ms since the epoch.
     #[ts(type = "number")]
     pub added_at: i64,
+}
+
+impl NetworkModule {
+    pub(super) async fn shown(&self, call: Call, _: Nothing) -> Result<Shown, Refusal> {
+        // This machine's doors as they are served now, as `list` says
+        // them: the log says them later, and only while it has room.
+        let served = self.doors().await;
+        let members = self.paired.0.members.borrow().clone();
+        let machines = (members.into_iter())
+            .map(|one| {
+                let doors = if one.here { served.clone() } else { one.doors };
+                ShownMachine {
+                    // The network's first was admitted by no name: its
+                    // door says one.
+                    name: machine_name(one.name, &doors),
+                    here: one.here,
+                    doors,
+                    added_at: one.added_at,
+                }
+            })
+            .collect();
+        let devices = (self.shown_devices(&call).await.into_iter())
+            .map(|one| ShownDevice {
+                name: one.name,
+                kind: one.kind,
+                here: one.here,
+                invited: one.invited,
+                added_at: one.added_at,
+            })
+            .collect();
+        let mut shown = Shown {
+            machines,
+            devices,
+            relay: self.paired.relay(),
+        };
+        // One who only reads is told of this machine (#3418).
+        if call.allowed(Right::Write).await.is_err() {
+            shown.machines.retain(|one| one.here);
+        }
+        Ok(shown)
+    }
 }

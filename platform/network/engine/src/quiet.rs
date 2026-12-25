@@ -215,6 +215,31 @@ impl crate::NetworkModule {
     ) -> Result<watch::Receiver<Quieted>, Refusal> {
         Ok(self.paired.quieted_of(call.own(Right::Read).await?))
     }
+
+    pub(super) async fn quiet(
+        &self,
+        call: banda_kernel::Call,
+        quieting: Quieting,
+    ) -> Result<Quieted, Refusal> {
+        // `at` is the Person's own engine's, carrying their Quiet (#2867):
+        // an Agent's would outlast the Quiet they set next.
+        if quieting.at.is_some() && call.participant().agent().is_some() {
+            return Err(Refusal::invalid(
+                "`at` is for a Person's own engine carrying their Quiet; an Agent sets it now.",
+            ));
+        }
+        let whose = self.whose_quiet(&call, Right::Manage).await?;
+        let (paired, by) = (self.paired.clone(), call.device());
+        crate::written(move || paired.say_quiet_of(whose, by, quieting)).await
+    }
+
+    pub(super) async fn quieted(
+        &self,
+        call: banda_kernel::Call,
+        _: banda_kernel::methods::Nothing,
+    ) -> Result<banda_kernel::Stream, Refusal> {
+        Ok(banda_kernel::watching(self.quieted_for(&call).await?))
+    }
 }
 
 impl Paired {
