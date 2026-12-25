@@ -12517,20 +12517,26 @@ fn a_list_says_whose_another_members_arc_is_and_counts_only_the_callers_own() {
         }
 
         // One whose Person this machine never had, as in a Project moved
-        // here, may be the owner's: it reads as theirs, and never as a
-        // member's.
+        // here, may be the owner's, and one that acts for no Person is: each
+        // reads as theirs, and never as a member's.
         let nobody = PersonId::new();
-        began_by(&store_of(root), &arcs[1], &Participant::Person(nobody));
-        let hers = world.call(Participant::Person(ann), "agents.tasks", json!({}));
-        let list = hers.await.unwrap();
-        let rows = list["tasks"].as_array().unwrap();
-        let row = rows.iter().find(|row| row["id"] == arcs[1]).unwrap();
-        assert_eq!(row["of"], json!(nobody), "{list}");
-        let who = Participant::Person(owner);
-        let list = world.call(who, "agents.tasks", json!({})).await.unwrap();
-        let rows = list["tasks"].as_array().unwrap();
-        assert!(rows.iter().all(|row| row["of"].is_null()), "{list}");
-        assert_eq!(list["arcs"]["of"].as_array().unwrap().len(), 2, "{list}");
+        let begun = [
+            (Participant::Person(nobody), nobody),
+            (Participant::Agent(AgentId::new()), owner),
+        ];
+        for (by, of) in begun {
+            began_by(&store_of(root), &arcs[1], &by);
+            let hers = world.call(Participant::Person(ann), "agents.tasks", json!({}));
+            let list = hers.await.unwrap();
+            let rows = list["tasks"].as_array().unwrap();
+            let row = rows.iter().find(|row| row["id"] == arcs[1]).unwrap();
+            assert_eq!(row["of"], json!(of), "{list}");
+            let who = Participant::Person(owner);
+            let list = world.call(who, "agents.tasks", json!({})).await.unwrap();
+            let rows = list["tasks"].as_array().unwrap();
+            assert!(rows.iter().all(|row| row["of"].is_null()), "{list}");
+            assert_eq!(list["arcs"]["of"].as_array().unwrap().len(), 2, "{list}");
+        }
     });
     second.shutdown_timeout(Duration::from_secs(5));
 }

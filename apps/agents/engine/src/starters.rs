@@ -644,7 +644,7 @@ pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Resu
 /// The Person Arc `arc` acts for where they are another than `person`
 /// (#5370). None for `person`'s own, and for the owner for one this machine
 /// never had, as a Project moved or restored here may name them so
-/// ([`left`]).
+/// ([`left`]). One that acts for no Person is the owner's.
 pub fn of_another(
     sql: &Connection,
     project: &ModuleProject,
@@ -654,7 +654,8 @@ pub fn of_another(
     // The owner by another name of theirs, or one it may be.
     let may_own = |of: &PersonId| project.known(*of).is_none_or(|(owner, _)| owner);
     let own = |of: &PersonId| *of == person || (may_own(of) && owns(project, person));
-    Ok(acts_for(sql, arc)?.filter(|of| !own(of)))
+    let of = acts_for(sql, arc)?.unwrap_or_else(|| crate::effects::banda(project));
+    Ok((!own(&of)).then_some(of))
 }
 
 /// Says of each Arc of `threads` whose it is, where it is another's than
