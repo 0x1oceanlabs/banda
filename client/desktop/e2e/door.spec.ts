@@ -9,6 +9,7 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { challengeMessage } from "@banda/contract/door"
+import type { Role } from "@banda/contract"
 import {
   expect,
   type Locator,
@@ -869,13 +870,15 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
     return tab
   }
 
-  /** Makes the member `name` a viewer: no invitation gives that role. */
-  const lowers = (name: string) => {
+  /** Gives the member `name` the role, as an admin does. */
+  const gives = (name: string, role: Role) => {
     const members = call("members.list") as { person: string; name?: string }[]
     const { person } = members.find((one) => one.name === name)!
-    call("members.role", { person, role: "viewer" })
+    call("members.role", { person, role })
   }
-  return { call, opens, lowers }
+  /** Makes the member `name` a viewer: no invitation gives that role. */
+  const lowers = (name: string) => gives(name, "viewer")
+  return { call, opens, gives, lowers }
 }
 
 /** Anna writes too, from her own Window, so the Task can be closed. */
@@ -1098,6 +1101,31 @@ test("a viewer's Task offers what reads it alone, by its card, its title and the
   await anna.waitForTimeout(500)
   await expect(anna.getByRole("textbox", { name: "Title" })).toHaveCount(0)
   await expect(pickerOf(anna)).toHaveCount(0)
+})
+
+test("a role changed while a member's window is open reaches its Tasks with no reload (#5470)", async () => {
+  test.setTimeout(120_000)
+  const host = await invitingWindow()
+  const title = "shared notes"
+  await cardTask(window, title)
+  const { anna } = await share(host, title)
+  const line = lineOf(anna, title)
+  const menu = anna.getByRole("menu")
+  const archive = menu.getByRole("menuitem", { name: /^Archive/ })
+  /** Whether her Task's menu offers Archive, opened anew each time. */
+  const offers = async () => {
+    await line.click({ button: "right" })
+    await expect(menu.getByRole("menuitem").first()).toBeVisible()
+    const offered = (await archive.count()) > 0
+    await anna.keyboard.press("Escape")
+    await expect(menu).toHaveCount(0)
+    return offered
+  }
+  expect(await offers()).toBe(true)
+  host.gives("Anna", "viewer")
+  await expect.poll(offers).toBe(false)
+  host.gives("Anna", "member")
+  await expect.poll(offers).toBe(true)
 })
 
 test("Close covers an open side chat and holds Try again and Continue until Reopen (#3425)", async () => {
