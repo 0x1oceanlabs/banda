@@ -159,6 +159,42 @@ test("a Crew's Pane opens by itself as a tab of its Task's card, wide in columns
   )
 })
 
+test("a Task's next Crew opens in the same place anew: on its phases, unfiltered, its script shut (#4068)", async () => {
+  window = await startWindow({ look: LOOK })
+  const { page } = window
+  await sized(window, 1920, 1000)
+  const { thread, composer, card } = await started(window, "crew rich")
+  const { pane } = crewPane(page)
+  await expect(pane).toBeVisible()
+  await expect(card).toHaveAttribute("data-state", "done", { timeout: 30_000 })
+  const failed = pane.getByRole("radio", { name: "Failed" })
+  await failed.click()
+  await expect(failed).toBeChecked()
+  await pane.getByRole("tab", { name: "Timeline" }).click()
+  await pane.getByRole("button", { name: "Crew menu" }).click()
+  await page.getByRole("menuitem", { name: "View script" }).click()
+  const script = pane.locator("[data-slot=crew-script]")
+  await expect(script).toBeVisible()
+
+  await composer.fill("crew rich once more")
+  await composer.press("Enter")
+  // The Person is back in the Pane as the next Crew opens in it.
+  await failed.focus()
+  await expect(thread.locator("[data-slot=crew]")).toHaveCount(2)
+  await expect(script).toHaveCount(0)
+  await expect(pane.getByRole("tab", { name: "Phases" })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  )
+  await expect(pane.getByRole("radio", { name: "All" })).toBeChecked()
+  const inside = () =>
+    pane.evaluate(
+      (own) =>
+        own.closest("[data-tile]")?.contains(document.activeElement) ?? false
+    )
+  await expect.poll(inside).toBe(true)
+})
+
 test("narrow, a Crew of fifty agents is in bands: those at work show, the done fold, the queued wait for a slot", async () => {
   const cue = cued()
   window = await startWindow({ look: LOOK, env: cue.env })
