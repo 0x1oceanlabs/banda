@@ -422,6 +422,7 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
                 Some(Hears::Projects(projects)) => Some(projects),
                 Some(Hears::Every) | None => None,
             },
+            asked: None,
             main: row.get(3)?,
             asleep: false,
         };
@@ -429,8 +430,10 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
     })?;
     let mut arcs = Vec::new();
     for row in rows {
-        let (agent, arc) = row?;
+        let (agent, mut arc) = row?;
         if let Some(person) = acts_for(sql, arc.task)? {
+            let asked = store::asked_tasks(sql, arc.task)?.into_iter();
+            arc.asked = Some(asked.map(|one| one.subject).collect());
             arcs.push((person, agent, arc));
         }
     }

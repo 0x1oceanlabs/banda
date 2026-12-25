@@ -7,7 +7,7 @@ import type { ProjectId } from "../ProjectId";
  */
 export type NewArc = { 
 /**
- * The Projects whose Tasks wake it; none for every Project. Where it
+ * The Projects it may read and be told of; none for every one. Where it
  * is elected its Person's main Arc, as their first one is, it hears
  * every Project all the same (ADR 0187, decision 3).
  */

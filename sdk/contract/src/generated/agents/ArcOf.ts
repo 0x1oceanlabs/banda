@@ -8,6 +8,12 @@ import type { ThreadId } from "./ThreadId";
  */
 export type ArcOf = { task: ThreadId, project: ProjectId, hears?: Array<ProjectId>, 
 /**
+ * What it asked to be told of other Tasks (ADR 0220): `started`,
+ * `person`, or a Project's ID; not said by an engine before, whose
+ * Arcs are told of every Project they hear.
+ */
+asked?: Array<string>, 
+/**
  * Whether it is its Person's main Arc (ADR 0187).
  */
 main?: boolean, 

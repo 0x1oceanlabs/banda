@@ -152,7 +152,8 @@ const ONLY_AN_ARC_STARTS: &str = "Only an Arc starts a Task in another Project, 
                                   (ADR 0207). Ask a Task there with `send`, by its `task` as \
                                   `tasks` lists it.";
 
-/// What an Agent tells a Task, with no reply asked.
+// What an Agent tells a Task, with no reply asked. No doc: each Agent would
+// pay for it.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct Tell {

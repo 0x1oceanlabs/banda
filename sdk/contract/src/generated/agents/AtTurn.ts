@@ -20,7 +20,12 @@ since?: number,
  */
 stood?: number, 
 /**
+ * Whether the Agent of the Arc that asked started it: said where the
+ * Arc named itself ([`AtTurnFor`]), by no older engine.
+ */
+started?: boolean, 
+/**
  * It carries an Arc's conversation, so its Project's Arcs alone hear
- * it (`picked`, #3418): answered to no other Project's.
+ * it ([`super::to_arcs`], #3418): answered to no other Project's.
  */
 home?: boolean, };

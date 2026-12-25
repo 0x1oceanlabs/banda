@@ -112,12 +112,14 @@ export function listedOf(
   const mark = markSaid(stands)
   const planned = progress(thread.plan)
   // What it waits on, all of it: its engine says whether it stands
-  // Waits on (ADR 0168, decision 1).
+  // Waits on (ADR 0168, decision 1), never on what an Arc asked to be told
+  // of other Tasks (ADR 0220).
   const waits = thread.waits?.length
-    ? thread.waits.map(({ label, since, words }) => ({
+    ? thread.waits.map(({ source, label, since, words }) => ({
         label,
         since,
         ...(words && { words }),
+        ...(source === "agents.tasks" && { news: true as const }),
       }))
     : undefined
   // Its row says what a step that waits needs wherever its engine keeps

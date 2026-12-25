@@ -488,6 +488,16 @@ test("a Thread whose Agent went into a wait carries what it told its Person of i
   expect(listedOf(called, "Claude").mark).toBe("done")
 })
 
+// ADR 0220: its row says which of its waits is news an Arc asked for.
+test("an Arc's row tells the news it asked for from what it waits on", () => {
+  const every = { source: "agents.tasks", subject: "person", since: 4 }
+  const waits = [{ ...every, label: "every Task" }]
+  const listed = listedOf(thread({ waits, stands: OPEN }), "Claude")
+  expect(listed.waitsOn).toEqual([
+    { label: "every Task", since: 4, news: true },
+  ])
+})
+
 test("an Arc lists that it is one, whether it is the main one, and its engine's count of unread messages; an ordinary Task says none of it (ADR 0187, decision 8)", () => {
   expect(listedOf(thread(), "Claude").arc).toBeUndefined()
   expect(listedOf(thread({ kind: "task", unread: 3 }), "Claude").arc).toBe(

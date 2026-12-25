@@ -49,14 +49,13 @@ pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
 pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use threads::{
-    HELD_BY_MOVE, agent_of, arc_since, archived, arrival, every_thread, evidence, fill_harnesses,
-    forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
-    keep_copy, keep_left, latest_offer, left, offer, rename, sessions, set_arc_since, set_archived,
-    set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind,
-    set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage,
-    settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title,
-    title_and_agent, title_settled, told, told_from, told_text, touch_thread, unsettled_copies,
-    usage, went_to,
+    HELD_BY_MOVE, agent_of, archived, arrival, every_thread, evidence, fill_harnesses, forget_copy,
+    forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread, keep_copy,
+    keep_left, latest_offer, left, offer, parent_of, rename, sessions, set_archived, set_arrival,
+    set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind, set_offer,
+    set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage, settings,
+    settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title, title_and_agent,
+    title_settled, told, told_from, told_text, touch_thread, unsettled_copies, usage, went_to,
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
@@ -71,10 +70,10 @@ pub use turns::{
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
-    Unconfirmed, Wait, begin_place, begin_watch, begin_watch_series, fact_waits,
+    Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, fact_waits,
     forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait,
-    renew_unconfirmed, renew_waits, take_earlier_watch, unconfirmed, unread_on, wait_ends, waiting,
-    waiting_on_fact, waits, waits_up, watch_agreed,
+    renew_unconfirmed, renew_waits, take_earlier_watch, take_untold, unconfirmed, unread_on,
+    wait_ends, waiting, waiting_on_fact, waits, waits_on, waits_up, watch_agreed,
 };
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -659,9 +658,13 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_held", "thread = ?1"), // what waits for its Person's yes (ADR 0166)
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
-    // Its times alone (ADR 0159): what else it waits on is not where it
-    // goes, and ends as it leaves (`crate::waits::tasks_gone`, #2297).
-    ("agents_waits", "thread = ?1 AND source = 'agents.time'"),
+    // Its times (ADR 0159) and what an Arc asked to be told of other Tasks
+    // (ADR 0220) alone: what else it waits on is not where it goes, and
+    // ends as it leaves (`crate::waits::tasks_gone`, #2297).
+    (
+        "agents_waits",
+        "thread = ?1 AND source IN ('agents.time', 'agents.tasks')",
+    ),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),
     // Its Crews (ADR 0103).
@@ -2354,6 +2357,56 @@ mod tests {
     use banda_kernel::PersonId;
     use serde_json::json;
 
+    /// ADR 0220, decision 4: at the update the main Arc is told of every
+    /// Task, since it is one, and every other Arc is to read once that it is
+    /// told of none; a plain Task neither.
+    #[test]
+    fn the_update_asks_every_task_for_the_main_arc_alone() {
+        let sql = Connection::open_in_memory().unwrap();
+        let asks = |m: &&str| m.contains("agents_arcs_untold");
+        let at = MIGRATIONS.iter().position(asks).unwrap();
+        let (before, from) = MIGRATIONS.split_at(at);
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        let person = Participant::Person(PersonId::new());
+        let made = |kind, main| {
+            let summary = ThreadSummary {
+                kind,
+                main,
+                id: ThreadId::new(),
+                harness: "fake".to_owned(),
+                title: "Hello".to_owned(),
+                updated_at: 0,
+                was: None,
+                copy: None,
+                plan: Vec::new(),
+            };
+            insert_thread(&sql, &summary, AgentId::new(), person, &Settings::default()).unwrap();
+            let marks =
+                "UPDATE agents_threads SET kind = ?2, main = ?3, arc_since = 7 WHERE id = ?1";
+            let kind = if kind == TaskKind::Arc { "arc" } else { "task" };
+            sql.execute(marks, params![summary.id, kind, main]).unwrap();
+            summary.id
+        };
+        let main = made(TaskKind::Arc, true);
+        let other = made(TaskKind::Arc, false);
+        let plain = made(TaskKind::Task, false);
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
+        let of = |arc| {
+            let asked = asked_tasks(&sql, arc).unwrap().into_iter();
+            asked
+                .map(|one| (one.subject, one.since))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(of(main), [("person".to_owned(), 7)]);
+        assert!(of(other).is_empty() && of(plain).is_empty());
+        assert_eq!(take_untold(&sql).unwrap(), [other]);
+        assert!(take_untold(&sql).unwrap().is_empty(), "once");
+    }
+
     #[test]
     fn the_lanes_migration_keeps_every_thread() {
         let sql = Connection::open_in_memory().unwrap();
@@ -3886,9 +3939,10 @@ mod tests {
         // And the pointers of another machine at its Questions (#4096): they
         // go as it leaves, and their cards read it anew where it lands.
         // And the other IDs of the owner's its rows name: the Project's own
-        // word, learned again where a Task lands (#5215).
+        // word, learned again where a Task lands (#5215). And the Arcs the
+        // update is still to tell a line, which it does as the engine starts.
         // THREAD_LEAVES names the rows discarded by a move already.
-        const APART: [&str; 10] = [
+        const APART: [&str; 11] = [
             "agents_queued",
             "agents_woken",
             "agents_drains",
@@ -3899,6 +3953,7 @@ mod tests {
             "agents_copies",
             "agents_left",
             "agents_owner_names",
+            "agents_arcs_untold",
         ];
         let sql = migrated();
         let mut statement = sql

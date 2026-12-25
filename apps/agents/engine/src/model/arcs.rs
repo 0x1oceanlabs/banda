@@ -40,6 +40,12 @@ pub struct ArcOf {
     #[serde(default)]
     #[ts(optional)]
     pub hears: Option<Vec<ProjectId>>,
+    /// What it asked to be told of other Tasks (ADR 0220): `started`,
+    /// `person`, or a Project's ID; not said by an engine before, whose
+    /// Arcs are told of every Project they hear.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub asked: Option<Vec<String>>,
     /// Whether it is its Person's main Arc (ADR 0187).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]

@@ -2,9 +2,6 @@
 import type { Scope } from "./Scope";
 import type { ThreadId } from "./ThreadId";
 
-/**
- * What `tasks` takes.
- */
 export type Listing = { scope?: Scope, 
 /**
  * Each list's latest so many, and the pinned.

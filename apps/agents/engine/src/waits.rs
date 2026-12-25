@@ -61,7 +61,8 @@
 //! the Agent knows what it waited for.
 //!
 //! A wait may be on what an installed App publishes, by an `app.toml` line
-//! that names no App ([`facts`], ADR 0217).
+//! that names no App ([`facts`], ADR 0217). And an Arc's may be on other
+//! Tasks, all of a kind at once ([`tasks`], ADR 0220).
 //!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
@@ -72,11 +73,14 @@
 mod facts;
 mod own;
 mod remote;
+pub mod tasks;
+mod within;
 
 pub use facts::listen;
 use facts::{off_fact, on_fact};
 pub use own::{WaitAsk, Waiting, answer, owed};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
+pub(crate) use within::tell_within;
 
 use crate::elsewhere::{Place, RemoteWatch};
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
@@ -123,6 +127,14 @@ pub const TASK: &str = "agents";
 /// until that moment, and how long it lasts its period, none for one
 /// that comes once.
 pub const TIME: &str = "agents.time";
+
+/// The source of what an Arc asked to be told of other Tasks, which no
+/// module can be called ([`tasks`]).
+pub const TASKS: &str = "agents.tasks";
+
+/// The waits that go with a Task as it moves, as `store::THREAD_TABLES` has
+/// them: the others end where it leaves.
+pub const TRAVEL: [&str; 2] = [TIME, TASKS];
 
 /// How late a moment may come and its line not say so: the clock looks
 /// once a minute at least.
@@ -423,7 +435,7 @@ pub fn tasks_gone(
 /// Person's again but leaves.
 fn own_waits_end(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
     let waits = store::waits(tx.sql(), thread)?.into_iter();
-    for on in waits.filter(|on| ![TASK, TIME].contains(&on.source.as_str())) {
+    for on in waits.filter(|on| ![TASK, TIME, TASKS].contains(&on.source.as_str())) {
         let (source, subject) = (on.source, on.subject);
         emit(tx, by, thread, &Fact::WaitEnded { source, subject })?;
     }
@@ -553,6 +565,7 @@ fn keep(
     {
         store::set_calls_from(tx.sql(), turn, now)?;
     }
+    let ended_one = !waits && source != TASKS;
     let (source, subject) = (source.to_owned(), subject.to_owned());
     let label = label.map(str::to_owned);
     let fact = match waits {
@@ -567,7 +580,7 @@ fn keep(
     // The last it waited on ended: put off by its Agent, it is its
     // Person's again; one its Person put off sleeps on, as a Person's
     // Later is stronger than an Agent's (ADR 0159, decision 8).
-    if !waits && store::waits(tx.sql(), thread)?.is_empty() {
+    if ended_one && !store::waits_on(tx.sql(), thread)? {
         laters::wake_each(tx, by, (thread, None), Wake::Waited)?;
     }
     Ok(place)
@@ -593,12 +606,12 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         let ends = (on.source.as_str(), on.subject.as_str(), None);
         wait(tx, Participant::Agent(agent), thread, ends, None)?;
     }
-    let rest = match store::waits(tx.sql(), thread)?.is_empty() {
-        true => {
+    let rest = match store::waits_on(tx.sql(), thread)? {
+        true => "Your Task still waits on the rest.",
+        false => {
             "Your Task waits on nothing more: tell your Person where things stand, what was \
              done and what you need of them."
         }
-        false => "Your Task still waits on the rest.",
     };
     let labels: Vec<&str> = up.iter().map(|(on, ..)| on.label.as_str()).collect();
     let (labels, hours) = (labels.join(", "), (lasted / HOUR).max(1));
@@ -649,48 +662,6 @@ fn several(mut names: Vec<String>) -> String {
         true => last,
         false => format!("{} and {last}", names.join(", ")),
     }
-}
-
-/// [`tell`], of a wake no one asked for, for an Arc whose Person bounds
-/// the turns Banda opens for it a day (`[arc] turns-a-day`, ADR 0185,
-/// decision 8): once Banda opened `bound` of its turns since this
-/// machine's midnight, those of the Arc's own waits among them, the line
-/// is only posted, for the Agent's next turn. News the Arc waits on
-/// asked for its turn, as its Person's message does: it counts, and is
-/// not held. With no bound, as [`tell`]. The Person reads `says`, the
-/// Agent `reads` (#4581); a line of one Task says which, `task` (#4613).
-pub(crate) fn tell_within(
-    tx: &mut Tx<'_>,
-    thread: ThreadId,
-    (says, reads): (&str, &str),
-    task: Option<ThreadId>,
-    bound: Option<u32>,
-) -> Result<(), Error> {
-    let most = match bound {
-        Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
-        _ => return tell_both(tx, thread, says, Some(reads), task, "", None),
-    };
-    let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
-        return Ok(());
-    };
-    let held = |line: &str, whom: &str| {
-        format!(
-            "{} It waits: Banda opened as many turns of this Arc today as {whom} ({most}).",
-            short(line)
-        )
-    };
-    let (says, reads) = (held(says, "you let it"), held(reads, "its Person lets it"));
-    put(tx, Participant::Agent(by), thread, &says, Some(reads), task)
-}
-
-/// When `now`'s day began on this machine's clock, both in ms: its
-/// midnight, or the hour after where a change of time skipped it
-/// ([`times::local`]); a day before `now` where its clock knows neither.
-fn midnight(now: i64) -> i64 {
-    use chrono::{Local, NaiveTime, TimeZone};
-    let day = Local.timestamp_millis_opt(now).single();
-    let began = day.and_then(|at| times::local(&Local, at.date_naive().and_time(NaiveTime::MIN)));
-    began.unwrap_or(now - LASTS)
 }
 
 /// The moments of `thread`'s waits on a time came, each as `due` at first,
@@ -1036,13 +1007,14 @@ mod tests {
     }
 
     #[test]
-    fn a_move_takes_along_its_times_alone_by_their_source() {
+    fn a_move_takes_along_its_times_and_what_it_asked_of_tasks_alone() {
         let tables = store::THREAD_TABLES.iter();
         let (_, carried) = tables
             .clone()
             .find(|(table, _)| *table == "agents_waits")
             .unwrap();
-        assert!(carried.contains(&format!("source = '{TIME}'")));
+        let [time, tasks] = TRAVEL;
+        assert!(carried.contains(&format!("source IN ('{time}', '{tasks}')")));
     }
 
     #[test]

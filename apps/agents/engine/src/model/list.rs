@@ -207,7 +207,7 @@ pub struct ChangedLines {
     pub removed: u32,
 }
 
-/// What `tasks` takes.
+// What `tasks` takes. No doc: each Agent would pay for it.
 #[derive(Clone, Copy, Debug, Default, Serialize, TS, schemars::JsonSchema)]
 #[ts(export, export_to = "agents/")]
 pub struct Listing {

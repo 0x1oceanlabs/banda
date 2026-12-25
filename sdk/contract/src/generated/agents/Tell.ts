@@ -2,9 +2,6 @@
 import type { ProjectId } from "../ProjectId";
 import type { ThreadId } from "./ThreadId";
 
-/**
- * What an Agent tells a Task, with no reply asked.
- */
 export type Tell = { 
 /**
  * The Task to tell, as `tasks` lists it.

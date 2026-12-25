@@ -20,7 +20,7 @@ use crate::model::{
     ThreadId, ThreadSummary, WrittenFrom,
 };
 use crate::rings::Rings;
-use crate::{Sent, arcs, effects, emit, full_access, queue, rules, starters, store, talk, wakes};
+use crate::{Sent, arcs, effects, emit, full_access, queue, rules, starters, store, talk};
 use banda_kernel::{
     AgentId, Error, Fence, ModuleProject, Participant, ProjectId, Refusal, Tx, WORDS_MOST,
 };
@@ -510,7 +510,8 @@ fn names(table: &toml::Table, key: &str) -> bool {
             .any(|inner| names(inner, key))
 }
 
-/// A message in a Task, or the first one of a new Task on a Harness.
+// A message in a Task, or the first one of a new Task on a Harness. No doc:
+// each Agent would pay for it.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub(crate) struct Send {
@@ -749,8 +750,6 @@ pub(crate) fn send(
                 if named {
                     store::settle_title(tx.sql(), thread)?;
                 }
-                // It is not told of what stood before it.
-                wakes::made(tx, thread)?;
             }
             (thread, agent)
         }

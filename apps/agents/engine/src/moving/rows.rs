@@ -37,8 +37,12 @@ impl TableRows {
 
     /// Every row must name this value in the given column.
     fn only(&self, column: &str, value: &rusqlite::types::Value) -> bool {
+        self.only_in(column, std::slice::from_ref(value))
+    }
+
+    fn only_in(&self, column: &str, values: &[rusqlite::types::Value]) -> bool {
         self.at(column)
-            .is_some_and(|at| self.rows.iter().all(|row| &row[at] == value))
+            .is_some_and(|at| self.rows.iter().all(|row| values.contains(&row[at])))
     }
 }
 
@@ -242,6 +246,7 @@ impl ThreadRows {
         use rusqlite::types::Value;
         let id = Value::Text(id.to_string());
         let parent = parent.map_or(Value::Null, |id| Value::Text(id.to_string()));
+        let waits = crate::waits::TRAVEL.map(|w| Value::Text(w.to_owned()));
         self.0.len() == shape.len()
             && self.0.iter().zip(shape).all(|(table, (name, columns))| {
                 if table.table != name || &table.columns != columns {
@@ -255,13 +260,13 @@ impl ThreadRows {
                         && table.at("side_of").is_some_and(|at| own[at] == parent);
                 }
                 // Mirror THREAD_TABLES. A turn alone identifies each
-                // asker, and only the tab's times travel with it.
+                // asker, and of the tab's waits only its times and an Arc's
+                // Tasks travel with it.
                 if table.table == "agents_askers" {
                     return self.owns_askers(table);
                 }
                 table.only("thread", &id)
-                    && (table.table != "agents_waits"
-                        || table.only("source", &Value::Text(crate::waits::TIME.to_owned())))
+                    && (table.table != "agents_waits" || table.only_in("source", &waits))
             })
     }
 
@@ -624,6 +629,24 @@ impl ThreadRows {
             *was = title.as_str().into();
             true
         });
+        self
+    }
+
+    /// These rows, what an Arc asked to be told of other Tasks asked at no
+    /// time: since when it asked says which Tasks are news to it (ADR 0220),
+    /// and the other machine's clock may be ahead. So it catches up anew
+    /// here, with what came to its turn while it was carried (#4778).
+    pub fn tasks_asked_before(mut self) -> ThreadRows {
+        use rusqlite::types::Value;
+        for table in self.0.iter_mut().filter(|t| t.table == "agents_waits") {
+            let (Some(source), Some(at)) = (table.at("source"), table.at("set_at")) else {
+                continue;
+            };
+            let tasks = Value::Text(crate::waits::TASKS.to_owned());
+            for row in table.rows.iter_mut().filter(|row| row[source] == tasks) {
+                row[at] = Value::Integer(0);
+            }
+        }
         self
     }
 

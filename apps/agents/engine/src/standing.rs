@@ -15,7 +15,7 @@
 
 use crate::doing::AtWork;
 use crate::model::{
-    Asking, Calls, Does, Fact, Failure, ListedThread, Stand, Stands, TaskCan, ThreadId,
+    Asking, Calls, Does, Fact, Failure, ListedThread, Stand, Stands, TaskCan, ThreadId, WaitsOn,
 };
 use crate::rings::Rings;
 use crate::rules::later::{asleep, woke_by_itself};
@@ -128,10 +128,8 @@ fn stands_for(thread: &ListedThread, now: i64, holds: bool, theirs: bool) -> Sta
     if thread.works() {
         return Stands::at(Stand::Working);
     }
-    let quiet = match thread.waits.is_empty() {
-        true => Stand::Open,
-        false => Stand::WaitsOn,
-    };
+    let waits = thread.waits.iter().any(WaitsOn::holds);
+    let quiet = if waits { Stand::WaitsOn } else { Stand::Open };
     let ended = ended(thread, theirs).map(|calls| (calls, unrung));
     (if unrung {
         woken.or(ended)

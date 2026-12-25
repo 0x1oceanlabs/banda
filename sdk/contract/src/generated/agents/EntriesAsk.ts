@@ -3,9 +3,6 @@ import type { ProjectId } from "../ProjectId";
 import type { ItemId } from "./ItemId";
 import type { ThreadId } from "./ThreadId";
 
-/**
- * What `read` is asked: a Task, and which of its entries.
- */
 export type EntriesAsk = { 
 /**
  * The Task's ID, as `tasks` lists it.

@@ -19,6 +19,7 @@ import type { AskPerson } from "./AskPerson";
 import type { AskSwitch } from "./AskSwitch";
 import type { Asked } from "./Asked";
 import type { AtTurn } from "./AtTurn";
+import type { AtTurnFor } from "./AtTurnFor";
 import type { Attach } from "./Attach";
 import type { Cards } from "./Cards";
 import type { CardsOf } from "./CardsOf";
@@ -298,7 +299,7 @@ arcs: CallMethod<Nothing, Array<ArcOf>>,
 /**
  * This Project's Tasks at their Person's turn, for an Arc that catches up.
  */
-at_turn: CallMethod<Nothing, Array<AtTurn>>, 
+at_turn: CallMethod<AtTurnFor, Array<AtTurn>>, 
 /**
  * A waiting message's new text.
  */
@@ -492,8 +493,9 @@ wake: CommandMethod<WakeAsk, null>,
  * another of your Person's on any machine: as its turn ends or it
  * goes, Banda wakes you once, with its last reply's start if its
  * Project is trusted. End your turn; never poll. `goes_on`: its
- * turn goes on now. Or a time. Or a `fact` an App says: told at
- * each, until `off` with it. Nothing asked: your waits.
+ * turn goes on now. Or a time. Or a `fact` an App says, or, as an
+ * Arc, other `tasks` at their turn: told at each, until `off` with
+ * it. Nothing asked: your waits.
  */
 wait: CommandMethod<WaitAsk, Waiting>, 
 /**

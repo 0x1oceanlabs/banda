@@ -715,3 +715,17 @@ pub struct WaitsOn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
 }
+
+impl WaitsOn {
+    /// Whether its Task stands waiting on it: not on what an Arc asked to be
+    /// told of other Tasks, which no turn's end waits for (ADR 0220).
+    pub fn holds(&self) -> bool {
+        self.source != crate::waits::TASKS
+    }
+
+    /// Since when it is, by this machine's clock: none where it came with an
+    /// Arc from another (`ThreadRows::tasks_asked_before`), and so kept as 0.
+    pub fn since_here(&self) -> Option<i64> {
+        (self.since > 0).then_some(self.since)
+    }
+}
