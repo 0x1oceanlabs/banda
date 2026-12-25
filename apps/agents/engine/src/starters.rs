@@ -12,7 +12,7 @@
 pub mod names;
 
 use crate::model::{
-    ArcOf, Body, Hears, ItemId, TaskKind, ThreadId, ThreadSummary, TurnId, gathered,
+    ArcOf, Body, Hears, ItemId, ListedThread, TaskKind, ThreadId, ThreadSummary, TurnId, gathered,
 };
 use crate::moving::{Carries, GIVEN_WITHIN};
 use crate::rules::{self, Event};
@@ -639,14 +639,42 @@ pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Resu
     Ok(caller.is_some() && acts_for(sql, thread)? == caller)
 }
 
-/// The Person `thread` acts for where they are another than `person`
-/// (#5370); none for `person`'s own, and for one whose Person is not known.
+/// The Person Arc `arc` acts for where they are another than `person`
+/// (#5370): a member of this machine, or one who was. None for `person`'s
+/// own, and for one this machine never had, as a Project moved or restored
+/// here may name its owner so ([`left`]).
 pub fn of_another(
     sql: &Connection,
-    thread: ThreadId,
+    project: &ModuleProject,
+    arc: ThreadId,
     person: PersonId,
 ) -> Result<Option<PersonId>, Error> {
-    Ok(acts_for(sql, thread)?.filter(|of| *of != person))
+    let of = acts_for(sql, arc)?.filter(|of| *of != person);
+    Ok(of.filter(|of| match project.known(*of) {
+        // The owner, by another name of theirs.
+        Some((true, _)) => !owns(project, person),
+        Some((false, _)) => true,
+        None => false,
+    }))
+}
+
+/// Says of each Arc of `threads` whose it is, where it is another's than
+/// `caller`, a Person ([`of_another`]).
+pub fn say_whose(
+    sql: &Connection,
+    project: &ModuleProject,
+    caller: Option<PersonId>,
+    threads: &mut [ListedThread],
+) -> Result<(), Error> {
+    let Some(person) = caller else {
+        return Ok(());
+    };
+    for listed in threads {
+        if listed.thread.kind == TaskKind::Arc {
+            listed.of = of_another(sql, project, listed.thread.id, person)?;
+        }
+    }
+    Ok(())
 }
 
 /// What Arc `arc` hears as its row keeps it, as JSON; none for every

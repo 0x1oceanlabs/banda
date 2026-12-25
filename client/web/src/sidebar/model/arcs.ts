@@ -136,12 +136,9 @@ export function folderOf(
         : []),
       ...others,
     ]
-  const own = (row: Row) =>
-    line(
-      row,
-      row.listed.away ? undefined : row.listed.arc?.unread,
-      callsAt(row)
-    )
+  const countOf = ({ listed }: Row) =>
+    listed.away ? undefined : listed.arc?.unread
+  const own = (row: Row) => line(row, countOf(row), callsAt(row))
   const made: ArcBlock[] = main
     ? [{ kind: "new-arc", key: NEW_ARC, ...(draft ? { draft } : {}) }]
     : []
@@ -156,8 +153,13 @@ export function folderOf(
     ]
   return [
     {
-      // One Arc alone says its own count, folded too.
-      ...(under.length === 0 ? own(head) : line(head, sum?.unread, callsAt())),
+      // One Arc alone says its own count, folded too; its calls are the
+      // whole folder's all the same, other members' among them.
+      ...line(
+        head,
+        under.length === 0 ? countOf(head) : sum?.unread,
+        callsAt()
+      ),
       ...(under.length > 0 && sum?.partial && { partial: true as const }),
       folds: true,
     },

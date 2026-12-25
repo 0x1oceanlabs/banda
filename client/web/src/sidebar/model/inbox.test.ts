@@ -1320,14 +1320,16 @@ test("another member's Arcs are no part of the folder's head, count or New Arc: 
   const asks = listed("anns", "asking", ago(MINUTE), {
     arc: { main: true, of: "ann" as PersonId },
   })
-  const called = (view: InboxView) =>
-    pieces(folder(view, { lists: { p1: [asks, ...WITH_ARCS.p1] } })).flatMap(
-      (one) =>
-        "calls" in one && one.calls
-          ? [`${one.kind}: ${one.calls.mark} ${one.calls.first.listed.id}`]
-          : []
+  const called = (view: InboxView, own = WITH_ARCS.p1) =>
+    pieces(folder(view, { lists: { p1: [asks, ...own] } })).flatMap((one) =>
+      "calls" in one && one.calls
+        ? [`${one.kind}: ${one.calls.mark} ${one.calls.first.listed.id}`]
+        : []
     )
   expect(called(SECTIONS)).toEqual(["arc: asking anns"])
+  // So where the Person has the main Arc alone.
+  const chief = WITH_ARCS.p1.filter((one) => one.arc?.main)
+  expect(called(SECTIONS, chief)).toEqual(["arc: asking anns"])
   expect(called(turned("arcs"))).toEqual(["arc-others: asking anns"])
   expect(called(turned("arcs", "others"))).toEqual([])
   // With none of their own, the first one's line stands before them.
