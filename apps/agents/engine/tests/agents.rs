@@ -12517,9 +12517,15 @@ fn a_list_says_whose_another_members_arc_is_and_counts_only_the_callers_own() {
         }
 
         // One whose Person this machine never had, as in a Project moved
-        // here, may be the owner's: it reads as the caller's own.
-        let nobody = Participant::Person(PersonId::new());
-        began_by(&store_of(root), &arcs[1], &nobody);
+        // here, may be the owner's: it reads as theirs, and never as a
+        // member's.
+        let nobody = PersonId::new();
+        began_by(&store_of(root), &arcs[1], &Participant::Person(nobody));
+        let hers = world.call(Participant::Person(ann), "agents.tasks", json!({}));
+        let list = hers.await.unwrap();
+        let rows = list["tasks"].as_array().unwrap();
+        let row = rows.iter().find(|row| row["id"] == arcs[1]).unwrap();
+        assert_eq!(row["of"], json!(nobody), "{list}");
         let who = Participant::Person(owner);
         let list = world.call(who, "agents.tasks", json!({})).await.unwrap();
         let rows = list["tasks"].as_array().unwrap();
