@@ -3554,6 +3554,7 @@ async fn a_member_reads_who_is_signed_in_to_their_own_account_alone() {
     let ask = json!({ "type": "call", "id": 1, "method": "harnesses.accounts" });
     let told = called(&mut session, ask.clone()).await["ok"]["refused"].clone();
     assert_eq!(told["accounts"], json!(["claude", "bobs"]), "{told}");
+    assert_eq!(told["adds"], true, "{told}");
     let refused = called(&mut session, of("claude")).await;
     assert_eq!(told["why"], refused["error"]["message"], "{refused}");
 
@@ -3580,6 +3581,7 @@ async fn a_member_reads_who_is_signed_in_to_their_own_account_alone() {
         json!(["claude", "anns", "bobs"]),
         "{told}"
     );
+    assert_eq!(told["adds"], false, "{told}");
 }
 
 /// A Person keeps a GitHub token of their own, replaces it and lets it go,

@@ -536,6 +536,7 @@ impl HarnessesModule {
                 .map(|one| one.id.clone());
             list.refused = Some(AccountsRefused {
                 accounts: not_theirs.collect(),
+                adds: !reads && call.person().is_some(),
                 why: no.message,
             });
             // Built-ins, and the logins of other machines and Omarchy's,

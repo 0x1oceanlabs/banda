@@ -204,9 +204,11 @@ function Machine({
   const info = answer.harnesses.find((one) => one.id === harness)
   const Icon = remote ? ServerIcon : LaptopIcon
   const label = several ? target.name : undefined
-  // Any other entry is written in the machine's file, an admin's.
-  const canAdd =
-    info?.profiles || (!info?.signs_in && actions && !answer.refused)
+  // One with no profiles is written in the machine's file, an admin's. An
+  // engine from before `adds` refuses a viewer at the last press.
+  const canAdd = info?.profiles
+    ? answer.refused?.adds !== false
+    : !info?.signs_in && actions && !answer.refused
   return (
     <div className="flex flex-col gap-1 px-2 py-2">
       {(label || available || canAdd) && (

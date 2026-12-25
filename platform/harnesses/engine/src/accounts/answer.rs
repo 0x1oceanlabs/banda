@@ -78,6 +78,12 @@ pub struct AccountsRefused {
     /// The IDs of the Accounts whose sign-in, name, emblem and switch are
     /// not theirs to change either.
     pub accounts: Vec<String>,
+    /// Whether they may add an Account of their own, which a Person who
+    /// works here may: by a new sign-in alone, as a folder already on the
+    /// machine, a key and a gateway are an admin's to add (#5529).
+    #[serde(default)]
+    #[ts(optional, as = "Option<bool>")]
+    pub adds: bool,
 }
 
 /// A Harness whose accounts the list holds.

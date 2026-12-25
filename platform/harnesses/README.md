@@ -120,8 +120,9 @@ PR.
   and a member Person only the one kept for them. `accounts` tells each
   caller what is not theirs to change, and why (`refused`), and is said
   to read otherwise as a member's role changes: Settings offers none of
-  it, and no login or built-in to add is told them (#5526). Theirs on is
-  their
+  it, and no login or built-in to add is told them (#5526). It says too
+  whether they may add one of their own (`adds`), which **Add account**
+  offers by a new sign-in alone (#5529). Theirs on is their
   choice: `starts_on`, asked by them or their Agent, answers the first of
   their own that is on, and while it is out or signed out the first of
   the rest of theirs, the machine's default and its fallback that has room
