@@ -42,7 +42,7 @@ import {
 } from "../edits"
 import { HeaderButton } from "../HeaderButton"
 import { useThreads } from "../live"
-import { useText } from "../read"
+import { useText, writeTo } from "../read"
 import { useHolding } from "../work"
 
 /** Edit, where nothing else takes the key. */
@@ -99,9 +99,7 @@ export function useEditing(props: PreviewProps) {
   const path = file.path
   useEffect(() => {
     if (!holds) return
-    const write = (text: string, base: string | null) =>
-      engine.command("files.write", { path, text, base }, project)
-    return holdDraft(key, write)[1]
+    return holdDraft(key, writeTo(engine, project, path))[1]
   }, [engine, project, key, path, holds])
   useEffect(() => {
     if (disk) draftOf(key)?.read(disk)

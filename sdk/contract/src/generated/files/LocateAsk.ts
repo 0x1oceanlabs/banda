@@ -15,4 +15,8 @@ paths: Array<string>,
  * path is also tried at the root of the repository each one is in,
  * for the first 200 of them and at most 16 such folders.
  */
-worked: Array<string>, };
+worked: Array<string>, 
+/**
+ * Whether a folder is found too, as Files asks for the one it shows.
+ */
+folders?: boolean, };

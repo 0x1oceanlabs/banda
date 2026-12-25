@@ -9,7 +9,7 @@ use banda_kernel::{
 };
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 pub struct World {
@@ -20,20 +20,22 @@ pub struct World {
     pub root: tempfile::TempDir,
 }
 
+/// The engine on the Projects and data in `root`.
+async fn open(root: &Path, owner: PersonId) -> Arc<Kernel> {
+    let files = Files::new()
+        .config_in(root.join("config"))
+        .thumbs_in(root.join(".cache"), Some(root.join(".thumbnails")));
+    (Kernel::builder(root, root.join(".data"), owner).module(files))
+        .open()
+        .await
+        .unwrap()
+}
+
 impl World {
     pub async fn new() -> World {
         let root = tempfile::tempdir().unwrap();
         let owner = PersonId::new();
-        let config = root.path().join("config");
-        let files = Files::new().config_in(config).thumbs_in(
-            root.path().join(".cache"),
-            Some(root.path().join(".thumbnails")),
-        );
-        let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner)
-            .module(files)
-            .open()
-            .await
-            .unwrap();
+        let kernel = open(root.path(), owner).await;
         let made = (kernel.call(
             Participant::Person(owner),
             "projects.create",
@@ -53,6 +55,25 @@ impl World {
             folder,
             root,
         }
+    }
+
+    /// The engine starts again, after `meanwhile`.
+    pub async fn restart(&mut self, meanwhile: impl FnOnce()) {
+        let data = self.root.path().join("none");
+        let none = Kernel::builder(&data, data.join(".data"), self.owner);
+        let was = std::mem::replace(&mut self.kernel, none.open().await.unwrap());
+        drop(was);
+        meanwhile();
+        // One the engine before holds a moment more is closed.
+        for _ in 0..500 {
+            self.kernel = open(self.root.path(), self.owner).await;
+            let listed = self.kernel.projects().await;
+            if listed.iter().all(|one| one.closed.is_none()) {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("the Projects never opened again");
     }
 
     pub fn write(&self, path: &str, text: &str) {

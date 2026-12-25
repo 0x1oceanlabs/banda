@@ -91,7 +91,7 @@ export class Draft {
   #timer: ReturnType<typeof setTimeout> | undefined
   /** A save is owed as soon as the one under way lands. */
   #due = false
-  readonly #write: Write
+  #write: Write
   readonly #changed: () => void
   readonly #now: () => number
 
@@ -156,6 +156,32 @@ export class Draft {
     this.#save()
   }
 
+  /** Saves by `write` from now, as its file is at another path: a save
+   * that failed at the old one, or found nothing there, goes again. */
+  writeBy(write: Write): void {
+    this.#write = write
+    if (this.#state.moved?.hash === null) this.#set({ moved: null })
+    this.#later()
+  }
+
+  /** Takes the text not saved of `other`, the draft its file had where it
+   * was before, when it has none of its own; says whether it did. */
+  adopt(other: Draft): boolean {
+    const { mine, held, base, disk } = other.#state
+    const was = this.#state
+    if (mine === null || was.mine !== null) return false
+    clearTimeout(other.#timer)
+    other.#due = false
+    other.#set({ mine: null })
+    // Not read yet, it goes by what the other read: the next read tells.
+    const seen = was.disk === undefined ? disk : was.disk
+    const taken = was.taken + 1
+    this.#set({ disk, held, base, mine, taken, moved: null, failed: null })
+    if (seen !== undefined) this.read(seen)
+    this.#later()
+    return true
+  }
+
   /** Drops the Person's text for what the disk holds. */
   takeTheirs(): void {
     const disk = this.#state.disk
@@ -200,7 +226,8 @@ export class Draft {
     const text = was.mine
     if (text === null || was.moved) return
     this.#set({ saving: true, failed: null })
-    this.#write(text, was.base).then(
+    const write = this.#write
+    write(text, was.base).then(
       (written) => {
         const now = this.#state
         if (written.kind === "written")
@@ -212,6 +239,9 @@ export class Draft {
             saved: this.#now(),
             reads: now.reads + 1,
           })
+        else if (written.hash === null && write !== this.#write)
+          // Sent to where the file was as it moved: `writeBy` sends it again.
+          this.#set({ saving: false })
         else
           this.#set({
             saving: false,
@@ -230,16 +260,19 @@ export class Draft {
       (error: unknown) => {
         this.#due = false
         this.#set({ saving: false, failed: failedWords(error) })
+        if (write !== this.#write) this.#later()
       }
     )
   }
 }
 
-/** A draft, and how many Panes hold it. */
-type Kept = { draft: Draft; holders: number }
+/** A draft, what it is kept by, and how many Panes hold it. */
+type Kept = { draft: Draft; key: string; holders: number }
 
 /** The drafts kept, by Project and file. */
 const drafts = new Map<string, Kept>()
+/** Where each draft carried is kept now, by what it was kept by. */
+const went = new Map<string, string>()
 /** What hears any draft change, or one come or go. */
 const hearing = new Set<() => void>()
 
@@ -252,14 +285,44 @@ export function draftKey(project: string, path: string): string {
   return `${project}\0${path}`
 }
 
-/** Forgets the draft of `key` once no Pane holds it and nothing of it is
- * left to save. One the disk moved under, or whose save failed, stays
- * while the window runs, so a Pane of its file opened again has it. */
-function forgetIfDone(key: string): void {
-  const kept = drafts.get(key)
-  if (!kept || kept.holders > 0) return
-  const { saving, mine } = kept.draft.state
-  if (!saving && mine === null) drafts.delete(key)
+/** The files of `project` a draft is kept of that are named as the one at
+ * `path` is, in another folder. */
+export function draftsNamedAs(project: string, path: string): string[] {
+  const name = (path: string) => path.split(/[\\/]/).at(-1)
+  const all = draftKey(project, "")
+  return [...drafts.keys()]
+    .filter((key) => key.startsWith(all))
+    .map((key) => key.slice(all.length))
+    .filter((kept) => kept !== path && name(kept) === name(path))
+}
+
+/** Keeps the draft of `from` by `to`, where its file is now, with its text
+ * not saved, which `write` saves there. A Pane that has not heard yet
+ * finds it by `from` still. One kept of `to` already takes that text,
+ * unless it has its own. */
+export function carryDraft(from: string, to: string, write: Write): void {
+  const kept = drafts.get(from)
+  if (!kept) return
+  const there = drafts.get(to)
+  if (there && !there.draft.adopt(kept.draft)) return
+  drafts.delete(from)
+  for (const [first, then] of went) if (then === from) went.set(first, to)
+  went.set(from, to)
+  kept.key = to
+  if (there) return
+  drafts.set(to, kept)
+  kept.draft.writeBy(write)
+}
+
+/** Forgets a draft once no Pane holds it and nothing of it is left to
+ * save. One the disk moved under, or whose save failed, stays while the
+ * window runs, so a Pane of its file opened again has it. */
+function forgetIfDone({ draft, key, holders }: Kept): void {
+  if (holders > 0 || drafts.get(key)?.draft !== draft) return
+  const { saving, mine } = draft.state
+  if (saving || mine !== null) return
+  drafts.delete(key)
+  for (const [from, to] of went) if (to === key) went.delete(from)
 }
 
 /**
@@ -268,22 +331,22 @@ function forgetIfDone(key: string): void {
  * waits to be.
  */
 export function holdDraft(key: string, write: Write): [Draft, () => void] {
-  let kept = drafts.get(key)
+  const kept = drafts.get(key)
+  const held: Kept = kept ?? {
+    draft: new Draft({
+      write,
+      changed: () => {
+        forgetIfDone(held)
+        tell()
+      },
+    }),
+    key,
+    holders: 0,
+  }
   if (!kept) {
-    kept = {
-      draft: new Draft({
-        write,
-        changed: () => {
-          forgetIfDone(key)
-          tell()
-        },
-      }),
-      holders: 0,
-    }
-    drafts.set(key, kept)
+    drafts.set(key, held)
     tell()
   }
-  const held = kept
   held.holders++
   let holding = true
   return [
@@ -294,7 +357,7 @@ export function holdDraft(key: string, write: Write): [Draft, () => void] {
       held.holders--
       if (held.holders > 0) return
       held.draft.flush()
-      forgetIfDone(key)
+      forgetIfDone(held)
       tell()
     },
   ]
@@ -302,7 +365,7 @@ export function holdDraft(key: string, write: Write): [Draft, () => void] {
 
 /** The draft kept of `key`, if one is. */
 export function draftOf(key: string): Draft | undefined {
-  return drafts.get(key)?.draft
+  return (drafts.get(key) ?? drafts.get(went.get(key) ?? key))?.draft
 }
 
 /** Hears every draft's changes; returns how to stop. */

@@ -7,7 +7,7 @@ use banda_files::model::{
 use banda_kernel::{AgentId, Caller, Code, Participant};
 use serde_json::json;
 use std::io::Write;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -872,4 +872,63 @@ fn an_agent_opens_a_file_by_its_path_and_a_line_alone() {
     ] {
         assert_eq!(asked(args.clone()), Err(Code::Invalid), "{args}");
     }
+}
+
+/// `path` as the engine names it, with this machine's separator alone.
+fn shown_as(path: &Path) -> String {
+    let path: PathBuf = path.components().collect();
+    path.to_string_lossy().into_owned()
+}
+
+/// A path kept from before the Project's folder moved, as a Pane and a
+/// link keep one, is located in the folder now, by the Person and by an
+/// Agent held to it; every other call reads it as it is (#5466).
+#[tokio::test]
+async fn a_path_from_before_the_folder_moved_is_located_where_it_is_now() {
+    let mut world = World::new().await;
+    let made = (world.command("projects.create", json!({ "scratch": true }))).await;
+    let made = made.unwrap();
+    world.project = serde_json::from_value(made["id"].clone()).unwrap();
+    let old = PathBuf::from(made["folder"].as_str().unwrap());
+    std::fs::create_dir(old.join("src")).unwrap();
+    std::fs::write(old.join("src/a.md"), "one").unwrap();
+    let kept = old.join("src/a.md");
+    let new = dunce::canonicalize(world.root.path()).unwrap().join("Shop");
+    let project = json!({
+        "project": world.project, "scratch": false, "name": "Shop", "folder": new,
+    });
+    world.command("projects.update", project).await.unwrap();
+
+    let ask = json!({ "paths": [kept, old.join("src/none.md"), old.join("src")] });
+    let found: Vec<Located> = world.ask("files.locate", ask.clone()).await;
+    let [one] = found.as_slice() else {
+        panic!("{found:?}");
+    };
+    assert_eq!(one.file, shown_as(&new.join("src/a.md")));
+    assert!(one.inside && Path::new(&one.relative) == Path::new("src/a.md"));
+    assert_eq!(one.moved, Some(true));
+    let agent = world.call_as_agent("files.locate", ask).await.unwrap();
+    assert_eq!(agent, json!(found));
+    // A folder, for who asks for one.
+    let ask = json!({ "paths": [old, old.join("src")], "folders": true });
+    let found: Vec<Located> = world.ask("files.locate", ask).await;
+    let found: Vec<&str> = found.iter().map(|one| one.file.as_str()).collect();
+    assert_eq!(found, [shown_as(&new), shown_as(&new.join("src"))]);
+    // What changes a file is asked by where it is.
+    let trash = json!({ "paths": [old] });
+    let refused = world.command("files.trash", trash).await.unwrap_err();
+    assert_eq!(refused.code, Code::NotFound);
+
+    // Its folder moved again by hand, and located: by either old path.
+    let third = new.with_file_name("Third");
+    world
+        .restart(|| std::fs::rename(&new, &third).unwrap())
+        .await;
+    let locate = json!({ "project": world.project, "folder": third });
+    world.command("projects.locate", locate).await.unwrap();
+    let paths = [old.join("src/a.md"), new.join("src/a.md")];
+    let found: Vec<Located> = world.ask("files.locate", json!({ "paths": paths })).await;
+    let now = shown_as(&third.join("src/a.md"));
+    let found: Vec<&str> = found.iter().map(|one| one.file.as_str()).collect();
+    assert_eq!(found, [&now, &now]);
 }

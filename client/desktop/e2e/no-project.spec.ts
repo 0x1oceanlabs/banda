@@ -1,7 +1,13 @@
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Page, test } from "@playwright/test"
 import {
+  addWork,
+  besideTab,
+  cardTab,
+  nextCard,
+  openBeside,
+  pictures,
   scratchTask,
   draftTask,
   lineOf,
@@ -112,6 +118,20 @@ test("No Project keeps its first attachment and message in one folder", async ()
   expect(readdirSync(join(dir, "root", "scratch"))).toHaveLength(1)
 })
 
+/** Makes the Project "Promoted" from the Task "promote this". */
+async function promoted(page: Page) {
+  await lineOf(page, "promote this").click({ button: "right" })
+  await page.getByRole("menuitem", { name: "Make a Project from it…" }).click()
+  const dialog = page.getByRole("dialog", {
+    name: "Make a Project from this Task",
+  })
+  await dialog.getByLabel("Name", { exact: true }).fill("Promoted")
+  await dialog
+    .getByRole("button", { name: "Make Project", exact: true })
+    .click()
+  await expect(dialog).toBeHidden()
+}
+
 test("a No Project Thread becomes a Project and keeps working after its folder moves", async () => {
   window = await startWindow()
   const { page, dir } = window
@@ -126,19 +146,7 @@ test("a No Project Thread becomes a Project and keeps working after its folder m
   const scratch = join(dir, "root", "scratch")
   const original = join(scratch, readdirSync(scratch)[0])
   writeFileSync(join(original, "notes.txt"), "keep my files")
-  await page
-    .getByRole("complementary", { name: "Sidebar" })
-    .getByRole("option", { name: /promote this/ })
-    .click({ button: "right" })
-  await page.getByRole("menuitem", { name: "Make a Project from it…" }).click()
-  const dialog = page.getByRole("dialog", {
-    name: "Make a Project from this Task",
-  })
-  await dialog.getByLabel("Name", { exact: true }).fill("Promoted")
-  await dialog
-    .getByRole("button", { name: "Make Project", exact: true })
-    .click()
-  await expect(dialog).toBeHidden()
+  await promoted(page)
   expect(existsSync(original)).toBe(false)
   expect(readFileSync(join(dir, "root", "Promoted", "notes.txt"), "utf8")).toBe(
     "keep my files"
@@ -149,6 +157,45 @@ test("a No Project Thread becomes a Project and keeps working after its folder m
   await composer.fill("after moving")
   await composer.press("Enter")
   await expect(thread.getByText("You said: after moving")).toBeVisible()
+})
+
+test("a file and Files open beside a No Project Task stay as its folder moves with its Project (#5466)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await addWork(window)
+  const { composer } = await scratchTask(window)
+  await composer.fill("promote this")
+  await composer.press("Enter")
+  await expect(page.getByRole("button", { name: /^Worked for/ })).toBeVisible()
+  const scratch = join(dir, "root", "scratch")
+  const original = join(scratch, readdirSync(scratch)[0]!)
+  writeFileSync(join(original, "notes.txt"), "keep my files")
+  await openBeside(page, "Files")
+  const row = nextCard(page).getByRole("treeitem", { name: "notes.txt" })
+  await row.dblclick()
+  const notes = nextCard(page).getByRole("region", { name: "notes.txt" })
+  await expect(notes).toContainText("keep my files")
+
+  await promoted(page)
+  expect(existsSync(original)).toBe(false)
+  // It follows the file where it is now, and a page drawn anew finds it.
+  const moved = join(dir, "root", "Promoted")
+  writeFileSync(join(moved, "notes.txt"), "written after the move")
+  await expect(notes).toContainText("written after the move")
+  await page.reload()
+  await expect(notes).toContainText("written after the move")
+  writeFileSync(join(moved, "later.txt"), "new")
+  // Files is named by the folder it is in now.
+  await besideTab(page, "Promoted")
+  await expect(row).toBeVisible()
+  await expect(
+    nextCard(page).getByRole("treeitem", { name: "later.txt" })
+  ).toBeVisible()
+  // The file opened again is the Pane there already.
+  await row.dblclick()
+  await expect(notes).toBeVisible()
+  await expect(cardTab(page, "notes.txt")).toHaveCount(1)
+  await pictures(window, "folder-moved", [1440])
 })
 
 test("promotion can keep the folder where it is", async () => {

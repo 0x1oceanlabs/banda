@@ -30,7 +30,9 @@ mod archive;
 #[cfg(target_os = "linux")]
 mod beneath;
 mod carried;
+mod entry;
 mod find;
+mod formerly;
 mod info;
 mod list;
 mod locate;
@@ -47,9 +49,11 @@ mod walled;
 mod write;
 
 use banda_kernel::{
-    Call, Code, Kind, Module, Nothing, Participant, ProjectId, Reach, Refusal, Right, Stream,
+    Call, Code, Error, Kind, Module, ModuleProject, Nothing, Participant, ProjectId, Reach,
+    Refusal, Right, Stream,
 };
 use banda_system::{Changed, host};
+use entry::entry;
 use model::{
     Archive, ArchiveAsk, BringAsk, CancelAsk, Counted, Done, FindAsk, Found, Info, InfoAsk,
     ItemsAsk, Job, ListAsk, Listing, LocateAsk, Located, Locked, MakeAsk, Making, MoveAsk, Opened,
@@ -146,6 +150,8 @@ const WROTE: usize = 256;
 #[derive(Default)]
 pub struct Files {
     walks: Arc<find::Walks>,
+    /// Where each Project's folder was before.
+    formerly: formerly::Formerly,
     /// Banda's settings folder, where Files writes nothing (ADR 0073,
     /// decision 8).
     config: Option<PathBuf>,
@@ -329,7 +335,16 @@ impl Module for Files {
     }
 
     fn migrations(&self) -> &'static [&'static str] {
-        &[recent::MIGRATION]
+        &[recent::MIGRATION, formerly::MIGRATION]
+    }
+
+    async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        self.formerly.seen(&project).await;
+        Ok(())
+    }
+
+    async fn closing(&self, project: ModuleProject) {
+        self.formerly.closing(project.id());
     }
 
     fn right(&self, method: &str) -> Option<Right> {
@@ -348,6 +363,7 @@ impl Module for Files {
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        self.formerly.seen(call.project()).await;
         self.dispatch(call, method, params).await
     }
 
@@ -441,41 +457,6 @@ fn windows_refused(asked: &str, error: &std::io::Error) -> Option<Refusal> {
         _ => return None,
     };
     Some(Refusal::conflict(why))
-}
-
-/// What is at `asked` itself, not where its link leads: its folder goes
-/// through the guard, then its name. On Windows a name it refuses is
-/// refused here too, as `.git.` opens `.git`; and an entry there is named
-/// as the system names it, as `GIT~1`, a short name, is `.git`, so the
-/// fence sees what the name opens.
-fn entry(call: &Call, asked: &str) -> Result<PathBuf, Refusal> {
-    let path = Path::new(asked);
-    let (Some(name), Some(folder)) = (path.file_name(), path.parent()) else {
-        return Err(Refusal::invalid(format!(
-            "{asked} names no file nor folder."
-        )));
-    };
-    if let Some(why) = host::refused_name(&name.to_string_lossy()) {
-        return Err(Refusal::invalid(format!("{asked}: {why}")));
-    }
-    Ok(long_named(Reach::of(call, folder)?.into_path().join(name)))
-}
-
-/// `path`, when it is there and no link, with the name Windows keeps for
-/// it, not a short one it was asked by; as it is elsewhere.
-fn long_named(path: PathBuf) -> PathBuf {
-    let plain = |path: &Path| std::fs::symlink_metadata(path).is_ok_and(|meta| !meta.is_symlink());
-    if !cfg!(windows) || !plain(&path) {
-        return path;
-    }
-    match dunce::canonicalize(&path)
-        .ok()
-        .as_deref()
-        .and_then(Path::file_name)
-    {
-        Some(name) => path.with_file_name(name),
-        None => path,
-    }
 }
 
 /// Whether a path is one `call` may take from the Trash or put there:
@@ -731,6 +712,7 @@ impl Files {
 
     async fn locate(&self, call: Call, ask: LocateAsk) -> Result<Vec<Located>, Refusal> {
         let folder = call.project().folder();
+        let had = self.formerly.of(call.project());
         let home = dirs::home_dir();
         let walled = !call.reaches_whole();
         reaching_in(walls(&call), move || {
@@ -743,6 +725,8 @@ impl Files {
                 folder: &folder,
                 home: home.as_deref(),
                 reaches: &reaches,
+                had: &had,
+                folders: ask.folders == Some(true),
             };
             locate::located(&look, &ask.paths, &ask.worked)
         })
