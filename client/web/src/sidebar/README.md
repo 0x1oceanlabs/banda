@@ -126,7 +126,8 @@ them under one more line, "Other members' · 6", folded at first (its fold
 is a section's, `others`), each with its member's name, as its machine's
 `members.list` has it, and with no count. Where one calls the Person, who
 wrote in it, the folded line has its mark, and so has the folded folder's
-head; the bar's count goes to it through both folds. While the list hides what Arcs
+head. With Projects grouped, the bar's count goes to it through both
+folds. While the list hides what Arcs
 lead (`[arcs] tasks`), it keeps what another's leads, as no line of the
 Person's own would show that it asks. With one member there is no such
 line.

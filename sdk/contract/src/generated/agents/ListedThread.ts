@@ -99,9 +99,10 @@ hears?: Hears,
 /**
  * Of an Arc of another Person than the one who calls, whose it is
  * (#5370): a window keeps it apart from the caller's own and names
- * them by `members.list`. Left out for the caller's own, for one
- * whose Person this machine never had, for any other Task, and by an engine
- * from before, whose every Arc a window takes for the caller's.
+ * them by `members.list`. Left out for the caller's own, for the
+ * owner for one whose Person this machine never had, for any other
+ * Task, and by an engine from before, whose every Arc a window
+ * takes for the caller's.
  */
 of?: PersonId, 
 /**

@@ -640,9 +640,9 @@ pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Resu
 }
 
 /// The Person Arc `arc` acts for where they are another than `person`
-/// (#5370): a member of this machine, or one who was. None for `person`'s
-/// own, and for one this machine never had, as a Project moved or restored
-/// here may name its owner so ([`left`]).
+/// (#5370). None for `person`'s own, and for the owner for one this machine
+/// never had, as a Project moved or restored here may name them so
+/// ([`left`]).
 pub fn of_another(
     sql: &Connection,
     project: &ModuleProject,
@@ -651,10 +651,9 @@ pub fn of_another(
 ) -> Result<Option<PersonId>, Error> {
     let of = acts_for(sql, arc)?.filter(|of| *of != person);
     Ok(of.filter(|of| match project.known(*of) {
-        // The owner, by another name of theirs.
-        Some((true, _)) => !owns(project, person),
         Some((false, _)) => true,
-        None => false,
+        // The owner, by another name of theirs, or one it may be.
+        Some((true, _)) | None => !owns(project, person),
     }))
 }
 
