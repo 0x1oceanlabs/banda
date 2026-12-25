@@ -14,8 +14,12 @@ import {
 } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
+  answersLate,
   cardTask,
+  draftTask,
+  nextCard,
   pictures,
+  scratchTask,
   sidebarOf,
   startWindow,
   type Window,
@@ -146,6 +150,50 @@ async function waitingPair() {
   const edit = queue.getByRole("textbox", { name: "Waiting message" })
   return { card, composer, rows, edit, keyboard: window.page.keyboard }
 }
+
+for (const project of ["Work", "No Project"])
+  test(`what is typed while a new Task's first message goes stays in its box, and what went does not, in ${project} (#4066)`, async () => {
+    window = await startWindow()
+    const { page } = window
+    await (project === "Work" ? draftTask : scratchTask)(window)
+    const { box, button } = composerOf(nextCard(page))
+    await box.fill("hello")
+    // A comment on a file's lines, as Files leaves it in the draft.
+    const commented = () =>
+      page.evaluate(() => {
+        const draft = "banda.agents.draft."
+        const key = Object.keys(localStorage)
+          .find((key) => key.startsWith(`${draft}new-`))
+          ?.slice(draft.length)
+        if (!key) return false
+        const one = { id: "c1", path: "a.ts", lines: [2, 3], comment: "Why?" }
+        const all = JSON.stringify({ [key]: [one] })
+        localStorage.setItem("banda.agents.draft-comments", all)
+        return true
+      })
+    await expect.poll(commented).toBe(true)
+    const answers = await answersLate(page, "agents.send")
+    await page.reload()
+    const comments = nextCard(page).getByRole("list", { name: "Comments" })
+    await expect(comments).toBeVisible()
+    await expect(box).toHaveText("hello")
+
+    await box.press("Enter")
+    await expect.poll(answers.held).toBe(1)
+    await expect(button("Send")).toBeDisabled()
+    await box.press("ControlOrMeta+End")
+    await box.pressSequentially(" and the docs")
+    answers.release()
+    await expect(nextCard(page).getByText("You said: hello")).toBeVisible()
+    await expect(box).toHaveText("hello and the docs")
+    await expect(comments).toHaveCount(0)
+    // It is the Task's own draft, and its Send sends it.
+    await box.press("Enter")
+    await expect(
+      nextCard(page).getByText("You said: hello and the docs")
+    ).toBeVisible()
+    await expect(box).toHaveText("")
+  })
 
 test("switching waiting messages keeps each edit until Save or Cancel (#4501)", async () => {
   const { composer, rows, edit } = await waitingPair()

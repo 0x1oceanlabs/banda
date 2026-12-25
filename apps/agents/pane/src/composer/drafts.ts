@@ -72,6 +72,32 @@ function written(key: string) {
 export const draftKey = (thread: string | null, id: string) =>
   thread ?? `new-${id}`
 
+/** The new Tasks' keys whose Tasks started, each with its Task's own, by
+ * which their drafts are kept now ({@link starts}). */
+const started = new Map<string, string>()
+
+/** The key the draft of `thread` is kept under now. */
+const at = (thread: string) => started.get(thread) ?? thread
+
+function useAt(thread: string | null): string | null {
+  const now = () => (thread === null ? null : at(thread))
+  return useSyncExternalStore(listen, now, now)
+}
+
+/** The new Task whose draft is under `key` started as `task`: what the
+ * draft holds yet, typed while its first message went, is the Task's own.
+ * So is all still written under `key`, as an image that was on its way,
+ * until a Pane takes that key for a new Task again (#4066). */
+export function starts(key: string, task: string) {
+  putBack(task, read(key), images.read()[key])
+  const said = comments.read()[key]
+  if (said) changeList(comments, task, (all) => [...all, ...said])
+  images.drop(key)
+  comments.drop(key)
+  keep(key, "")
+  started.set(key, task)
+}
+
 /** Calls `keep` once something is first written in the draft under
  * `key`, as a new Thread's Pane then keeps its key in its args; returns
  * how to stop waiting for it. */
@@ -105,6 +131,9 @@ export function useDraftKey(
     if (thread !== null || kept !== undefined) return
     return onFirstWrite(key, () => keepNow.current(id))
   }, [thread, kept, key, id])
+  useEffect(() => {
+    if (thread === null && started.delete(key)) heard.forEach((hear) => hear())
+  }, [thread, key])
   return key
 }
 
@@ -164,14 +193,16 @@ export function useDraft(
   const [unstarted, setUnstarted] = useState("")
   const kept = useSyncExternalStore(
     listen,
-    () => (thread === null ? "" : read(thread)),
+    () => (thread === null ? "" : read(at(thread))),
     () => ""
   )
   if (thread === null) return [unstarted, setUnstarted]
   return [
     kept,
-    (next) =>
-      keep(thread, typeof next === "function" ? next(read(thread)) : next),
+    (next) => {
+      const key = at(thread)
+      keep(key, typeof next === "function" ? next(read(key)) : next)
+    },
   ]
 }
 
@@ -185,6 +216,20 @@ const NONE: never[] = []
 const images = draftList<Image>("banda.agents.draft-images")
 const comments = draftList<Comment>("banda.agents.draft-comments")
 
+/** Changes what `store` keeps for `thread`'s draft. */
+function changeList<T>(
+  store: Kept<T[]>,
+  thread: string,
+  to: (all: T[]) => T[]
+) {
+  const key = at(thread)
+  const next = to(store.read()[key] ?? NONE)
+  if (next.length > 0) {
+    written(key)
+    store.put(key, next)
+  } else store.drop(key)
+}
+
 /** What `store` keeps for `thread`'s draft, in the order it was added,
  * and how to change it; with none, only while its Pane is open. */
 function useDraftList<T>(
@@ -193,18 +238,15 @@ function useDraftList<T>(
 ): [T[], (to: (all: T[]) => T[]) => void] {
   const [unstarted, setUnstarted] = useState<T[]>(NONE)
   const all = store.use()
+  const now = useAt(thread)
   const change = useCallback(
     (to: (all: T[]) => T[]) => {
-      if (thread === null) return setUnstarted(to)
-      const next = to(store.read()[thread] ?? NONE)
-      if (next.length > 0) {
-        written(thread)
-        store.put(thread, next)
-      } else store.drop(thread)
+      if (thread === null) setUnstarted(to)
+      else changeList(store, thread, to)
     },
     [store, thread]
   )
-  return [thread === null ? unstarted : (all[thread] ?? NONE), change]
+  return [now === null ? unstarted : (all[now] ?? NONE), change]
 }
 
 /** Whether an image a draft carries is gone for good, as its engine says
@@ -268,14 +310,13 @@ export function putBack(
   carried: readonly Image[] = []
 ): void {
   if (text !== "") {
-    readAgain(thread)
-    const now = read(thread)
-    keep(thread, now.trim() === "" ? text : `${text}\n\n${now}`)
+    const key = at(thread)
+    readAgain(key)
+    const now = read(key)
+    keep(key, now.trim() === "" ? text : `${text}\n\n${now}`)
   }
   if (carried.length === 0) return
-  const all = images.read()[thread] ?? NONE
-  images.put(
-    thread,
+  changeList(images, thread, (all) =>
     [
       ...all,
       ...carried.filter((one) => !all.some((k) => k.id === one.id)),

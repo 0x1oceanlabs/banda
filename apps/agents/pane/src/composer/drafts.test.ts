@@ -101,6 +101,37 @@ test("a new Thread's draft is kept under the key its Pane keeps once something i
   expect(drafted("new-p2")).toBe(false)
 })
 
+test("what was typed while a new Task's first message went is the Task's own draft as it starts, and so is what still comes under the old key (#4066)", async () => {
+  vi.resetModules()
+  stored.set("banda.agents.draft-images", JSON.stringify({ t1: [image("i0")] }))
+  const { drafted, putBack, starts } = await import("./drafts")
+  putBack("new-p1", "run the tests, and the slow ones", [image("i1")])
+  stored.set(
+    "banda.agents.draft-comments",
+    JSON.stringify({ t1: [{ id: "c0" }], "new-p1": [{ id: "c1" }] })
+  )
+  starts("new-p1", "t1")
+  vi.advanceTimersByTime(300)
+  expect(stored.get("banda.agents.draft.t1")).toBe(
+    "run the tests, and the slow ones"
+  )
+  expect(stored.has("banda.agents.draft.new-p1")).toBe(false)
+  expect(imagesIn("t1")).toEqual(["i0", "i1"])
+  expect(imagesIn("new-p1")).toBeUndefined()
+  expect(JSON.parse(stored.get("banda.agents.draft-comments")!)).toEqual({
+    t1: [{ id: "c0" }, { id: "c1" }],
+  })
+
+  // An image whose upload ended after it.
+  putBack("new-p1", "", [image("i2")])
+  expect(imagesIn("t1")).toEqual(["i0", "i1", "i2"])
+  expect(drafted("new-p1")).toBe(false)
+
+  // With nothing typed, the Task has no draft.
+  starts("new-p2", "t2")
+  expect(drafted("t2")).toBe(false)
+})
+
 test("what goes with Tasks says how many, and how many hold a message not sent, so none typed is lost unsaid as their Project is removed (#3970)", async () => {
   vi.resetModules()
   stored.set("banda.agents.draft.t1", "half a thought")

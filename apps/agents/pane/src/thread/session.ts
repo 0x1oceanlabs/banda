@@ -62,7 +62,7 @@ import { type WhenPresent, whenPresent } from "./presence"
 import { lastOf, rewindTo, type Unsure, useUnsure } from "./rewind"
 import { useLooking } from "./looking"
 import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
-import { putBack, useDraftKey } from "../composer/drafts"
+import { putBack, starts, useDraftKey } from "../composer/drafts"
 import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
 import {
@@ -560,7 +560,8 @@ export function useThreadSession({
     next?: Settings,
     what = "your message",
     replies?: string,
-    told?: (why: string) => void
+    told?: (why: string) => void,
+    went?: () => void
   ) => {
     const discussion = discussing(project, thread, state?.sideOf)
     const no = state && declined(state)
@@ -605,6 +606,8 @@ export function useThreadSession({
     if (sent && thread && discussion.discusses)
       discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {
+      went?.()
+      starts(draft, sent.task)
       // Its words keep the size they were given before it was made.
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
       keepZoom(zoomKey(null), 1)
@@ -820,7 +823,8 @@ export function useThreadSession({
       images: Image[],
       steer: boolean,
       replies?: string,
-      told?: (why: string) => void
+      told?: (why: string) => void,
+      went?: () => void
     ) => {
       if (told && machineChooses && (!harness || first.refusal)) {
         told(
@@ -838,7 +842,7 @@ export function useThreadSession({
         return false
       }
       return whenBack === undefined
-        ? go(text, images, steer, undefined, undefined, replies, told)
+        ? go(text, images, steer, undefined, undefined, replies, told, went)
         : sendWhenBack(text, images, replies)
     },
     /** Send's tooltip at `now` while a message waits for the machine, as
