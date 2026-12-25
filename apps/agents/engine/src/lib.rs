@@ -1581,15 +1581,17 @@ impl Agents {
             Participant::Person(_) => Some(call.allowed(Right::Manage).await.is_ok()),
             _ => None,
         };
+        let here = call.project().clone();
         let listed = move |sql: &_| {
-            let threads = listing::listed(sql, &doing, (only, read), (by, reader, rings))?;
+            let mut threads = listing::listed(sql, &doing, (only, read), (by, reader, rings))?;
+            starters::say_whose(sql, &here, by.person, &mut threads)?;
             let went = if only.is_some_and(|_| !short) {
                 Vec::new()
             } else {
                 store::left(sql)?
             };
             let asked = cards::asked(sql, &listing, author.agent())?;
-            let unread = arcs::unread(sql, reader, queued::waiting_by(sql)?)?;
+            let unread = arcs::unread(sql, &here, reader, queued::waiting_by(sql)?)?;
             let arcs = (unread, reader.person());
             let arc = wakes::reading(sql, author.agent())?;
             // Who wrote is asked only where its reader may close (#3425).

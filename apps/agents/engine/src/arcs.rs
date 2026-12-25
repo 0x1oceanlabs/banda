@@ -492,6 +492,7 @@ fn set_main(
 /// keeps ([`ArcsUnread`]).
 pub fn unread(
     sql: &Connection,
+    project: &ModuleProject,
     reader: Reader,
     waiting: Vec<WaitsFor>,
 ) -> Result<ArcsUnread, Error> {
@@ -511,7 +512,7 @@ pub fn unread(
     for arc in arcs {
         let arc = arc?;
         let unread = store::unread(sql, arc, person)?;
-        if unread > 0 && starters::of_another(sql, arc, person)?.is_none() {
+        if unread > 0 && starters::of_another(sql, project, arc, person)?.is_none() {
             sum.unread = sum.unread.saturating_add(unread);
             sum.of.push(arc);
         }
