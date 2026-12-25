@@ -262,9 +262,12 @@ impl Pulls {
                 ));
             }
         };
-        let (t, p) = (thread.clone(), pull.clone());
-        call.command(move |tx| store::link(tx, author, &t, &p, by, None))
-            .await?;
+        let linked = call.command(move |tx| {
+            store::link(tx, author, &thread, &pull, by, None)?;
+            // Another spelling of it may be linked since it was read.
+            store::as_linked(tx.sql(), &pull)
+        });
+        let pull = linked.await?;
         let live = self.live(call.project());
         // Read first and the loop woken after: it finds it read (#2280).
         let listed = live.list().await;
@@ -453,18 +456,23 @@ async fn issue_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusa
 }
 
 /// A pull request by its URL, or by `#42` in the Project's repository on
-/// GitHub, as its remote says.
+/// GitHub, as its remote says; spelled as the Project links it.
 async fn pull_of(project: &ModuleProject, text: &str) -> Result<PullRef, Refusal> {
-    if let Some(pull) = banda_forge::parse_url(text) {
-        return Ok(pull);
-    }
-    let Some(number) = shell::parse_number(text) else {
-        return Err(Refusal::invalid(
-            "A pull request is its URL, or #42 in the Project's own repository.",
-        ));
+    let pull = match (banda_forge::parse_url(text), shell::parse_number(text)) {
+        (Some(pull), _) => pull,
+        (None, Some(number)) => {
+            let (host, repo) = remote(project).await?;
+            PullRef { host, repo, number }
+        }
+        (None, None) => {
+            return Err(Refusal::invalid(
+                "A pull request is its URL, or #42 in the Project's own repository.",
+            ));
+        }
     };
-    let (host, repo) = remote(project).await?;
-    Ok(PullRef { host, repo, number })
+    Ok(project
+        .read(move |sql| store::as_linked(sql, &pull))
+        .await?)
 }
 
 /// Refuses a pull request that is neither of the Project's repository nor
