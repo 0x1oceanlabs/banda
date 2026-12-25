@@ -16,22 +16,21 @@ import { useHeldUrl } from "./held"
 const QUIET = "nodownload noplaybackrate noremoteplayback"
 
 export function Video({ file, local }: PreviewProps) {
-  const { url, broke } = useHeldUrl(file.url, file)
+  const { url, player } = useHeldUrl(file.url, file)
   if (url === undefined) return <Loading />
   if (url === null) return <Unplayable file={file} local={local} />
   return (
     <div className="flex min-h-0 flex-1 items-center justify-center bg-black">
       <video
         // A new file plays from its start.
-        key={url}
-        src={url}
+        key={file.path}
         controls
         controlsList={QUIET}
         disablePictureInPicture
         disableRemotePlayback
         preload="metadata"
         aria-label={file.name}
-        onError={broke}
+        {...player}
         className="size-full object-contain outline-none"
       />
     </div>
@@ -39,7 +38,7 @@ export function Video({ file, local }: PreviewProps) {
 }
 
 export function Audio({ file, local }: PreviewProps) {
-  const { url, broke } = useHeldUrl(file.url, file)
+  const { url, player } = useHeldUrl(file.url, file)
   if (url === undefined) return <Loading />
   if (url === null) return <Unplayable file={file} local={local} />
   return (
@@ -48,13 +47,12 @@ export function Audio({ file, local }: PreviewProps) {
         {file.name}
       </p>
       <audio
-        key={url}
-        src={url}
+        key={file.path}
         controls
         controlsList={QUIET}
         preload="metadata"
         aria-label={file.name}
-        onError={broke}
+        {...player}
         className="w-full max-w-md"
       />
     </div>

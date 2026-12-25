@@ -24,7 +24,6 @@ export default function PageView(props: PreviewProps) {
     file.modified ?? undefined,
     "page"
   )
-  const { url, broke } = useHeldUrl(minted, file)
   return (
     <>
       <InHeader>
@@ -36,24 +35,34 @@ export default function PageView(props: PreviewProps) {
           <CodeIcon />
         </HeaderButton>
       </InHeader>
-      {source ? (
-        <CodeView {...props} />
-      ) : url === undefined ? (
-        <Loading />
-      ) : url === null ? (
-        <Facts stat={file} note="This page cannot be shown." />
-      ) : (
-        // Its scripts run, and nothing else: no origin of its own.
-        <iframe
-          key={url}
-          src={url}
-          title={file.name}
-          sandbox="allow-scripts"
-          referrerPolicy="no-referrer"
-          onError={broke}
-          className="min-h-0 w-full flex-1 border-0 bg-white"
-        />
-      )}
+      {source ? <CodeView {...props} /> : <Frame file={file} minted={minted} />}
     </>
+  )
+}
+
+/** The page in its frame, from the URL it is first drawn with: one drawn
+ * again, as its source is left, takes the newest, for the first may be
+ * dead by then (#3858). */
+function Frame({
+  file,
+  minted,
+}: {
+  file: PreviewProps["file"]
+  minted: string | null | undefined
+}) {
+  const { url } = useHeldUrl(minted, file)
+  if (url === undefined) return <Loading />
+  if (url === null)
+    return <Facts stat={file} note="This page cannot be shown." />
+  // Its scripts run, and nothing else: no origin of its own.
+  return (
+    <iframe
+      key={url}
+      src={url}
+      title={file.name}
+      sandbox="allow-scripts"
+      referrerPolicy="no-referrer"
+      className="min-h-0 w-full flex-1 border-0 bg-white"
+    />
   )
 }
