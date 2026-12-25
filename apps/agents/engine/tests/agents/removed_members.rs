@@ -23,10 +23,22 @@ impl World {
         method: &str,
         params: Value,
     ) -> Result<Value, banda_kernel::Refusal> {
+        let agent = agent_of(&self.thread(task).await);
+        self.in_task(agent, task, method, params).await
+    }
+
+    /// `agent` calls `method` by the pass of its Task, `task`.
+    async fn in_task(
+        &self,
+        agent: Participant,
+        task: &Value,
+        method: &str,
+        params: Value,
+    ) -> Result<Value, banda_kernel::Refusal> {
         let passed = Caller {
             only: Some(self.project),
             subject: Some(task.as_str().unwrap().parse().unwrap()),
-            ..Caller::from(agent_of(&self.thread(task).await))
+            ..Caller::from(agent)
         };
         let command = Some(CommandId::new());
         (self.kernel)
@@ -509,5 +521,111 @@ fn another_member_goes_on_with_the_task_of_one_who_was_removed() {
         let stopped = "SELECT stopped FROM agents_queued WHERE id = 'since'";
         let stopped = store_of(root).query_row(stopped, [], |row| row.get::<_, bool>(0));
         assert!(!stopped.unwrap());
+    });
+}
+
+/// Whom a Task is for stays as the words that say so go (#3374): a member
+/// wrote in a Task whose Agent began another, for the owner. That one's
+/// Agent stands no higher than the member, a viewer by now, after a start
+/// too, though the first Task is deleted or rewound, or either moves; and a
+/// side chat's Agent no higher than its Task's.
+#[test]
+fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    let ann = PersonId::new();
+    let machine = root.join(".machine");
+    roles::write_role(&machine, owner, ann, json!("member"));
+
+    let second = runtime();
+    let (home, stay, went, alone) = second.block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let (home, _) = world.beside("Home").await;
+        let person = world.person();
+        // A Task she wrote in, and one its Agent began in the owner's turn.
+        let chain = async || {
+            // The reply it names is one to go back to.
+            let (first, _) = world.finish(None, "remember apples").await;
+            let hers = world.write(Participant::Person(ann), Some(&first), "hello");
+            let hers = hers.await.unwrap();
+            world.ended(&hers).await;
+            world.finish(Some(&first), "hello").await;
+            let start = json!({ "harness": "fake", "text": "hello there" });
+            let begun = world.by_its_agent(&first, "agents.send", start).await;
+            let begun = begun.unwrap();
+            world.ended(&begun).await;
+            // It answers.
+            world.until(&first, settled(4)).await;
+            (first, begun["task"].clone(), hers["turn"].clone())
+        };
+        let (deleted, of_deleted, _) = chain().await;
+        world.archive(person, &deleted, true).await.unwrap();
+        world.delete(person, &deleted).await.unwrap();
+        let (rewound, of_rewound, hers) = chain().await;
+        (world.on_turn("agents.rewind", &hers).await).unwrap();
+        let (left, of_left, _) = chain().await;
+        (world.move_to(person, &left, home.project).await).unwrap();
+        let (beside, moved, _) = chain().await;
+        (world.move_to(person, &moved, home.project).await).unwrap();
+        let side = world.side_chat(&beside).await.unwrap();
+        let (_, view) = world.finish(Some(&side), "remember apples").await;
+        let last = json!(view.turns.last().unwrap().id);
+        let fork = world.on_turn("agents.fork", &last).await.unwrap();
+        // As a window carries it, between two Projects of one machine.
+        let (_, carried, _) = chain().await;
+        let packed = carry(&world, &home, &carried).await;
+        let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+        (home.call(person, "agents.unpack_task", unpack).await).unwrap();
+        let leave = json!({ "move": packed["move"], "project": home.project });
+        (world.call(person, "agents.leave_task", leave).await).unwrap();
+        // It stays where the Project it goes to does not have who wrote.
+        let (_, stays, _) = chain().await;
+        let packed = carry(&world, &home, &stays).await;
+        let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+        (home.call(person, "agents.unpack_task", unpack).await).unwrap();
+        let lost = store_in(root, home.project).0;
+        let forget = "DELETE FROM agents_wrote WHERE thread = ?1";
+        assert!(lost.execute(forget, [stays.as_str()]).unwrap() > 0);
+        let leave = json!({ "move": packed["move"], "project": home.project });
+        let refused = world.call(person, "agents.leave_task", leave).await;
+        assert_eq!(refused.unwrap_err().code, Code::Conflict);
+        let (alone, _) = world.finish(None, "hello").await;
+        let fork = fork["thread"].clone();
+        let stay = [of_deleted, rewound, of_rewound, of_left, side, fork];
+        (home.project, stay, [moved, carried], alone)
+    });
+    second.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+
+    roles::write_role(&machine, owner, ann, json!("viewer"));
+    runtime().block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let home = world.of(home);
+        let waits = async |world: &World, task: &Value| {
+            let wait = json!({ "after": "1h", "to": "look again" });
+            // Its own Agent: the first that wrote in it may be another Task's.
+            let sql = store_in(root, world.project).0;
+            let own = "SELECT agent FROM agents_threads WHERE id = ?1";
+            let own = sql.query_row(own, [task.as_str()], |row| row.get(0));
+            let own = Participant::Agent(own.unwrap());
+            world.in_task(own, task, "agents.wait", wait).await.is_ok()
+        };
+        let mut may = Vec::new();
+        for task in &stay {
+            may.push(waits(&world, task).await);
+        }
+        for task in &went {
+            may.push(waits(&home, task).await);
+        }
+        assert_eq!(may, [false; 8]);
+        assert!(waits(&world, &alone).await);
     });
 }

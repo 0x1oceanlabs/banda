@@ -372,7 +372,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   for no one. The kernel asks before each of the Agent's calls, and its
   Agent stands as the Person it works for now does, or lower where another
   of them does. Each time that fell, the Task says so, in a line its Agent
-  reads too.
+  reads too. Who wrote stays known as the words go: `agents_wrote` keeps
+  the authors of a Task, and the Tasks above it, as it is deleted, leaves
+  for another Project or is rewound (`starters/wrote.rs`), by its ID and
+  its Agent's, so a Task its Agent began is for them still. A Task that
+  moves takes those of its whole chain along, and is refused as changed
+  where another wrote there meanwhile; another machine keeps none of it,
+  as it is wholly its bringer's there. A fork keeps its source's, and a
+  side chat is for whom its Task is, as it knows what was said there, and
+  so is a fork of it. A row has the author as the entry named them, never
+  a role, and rows are only added: a Task that comes back is also for
+  those who wrote in it before it left.
 
 - **A turn is one Person's** (`starters::whose_turn`, #5369). A Person's
   message runs as its writer's, or as theirs who changed it last while it

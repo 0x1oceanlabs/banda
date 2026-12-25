@@ -1,0 +1,328 @@
+//! Who wrote in a Task or up its chain, kept in `agents_wrote` as those
+//! words go: as it is deleted, as it leaves for another Project and as it is
+//! rewound. A Task whose Agent they reached is for them still. A row
+//! ([`Kept`]) is one who wrote, never a role: whom an Agent stands for, and
+//! what a Person may, is read anew; or the Task above, by its ID, so what is
+//! kept grows with what was written in the Task alone. No row is ever taken
+//! back.
+
+use super::*;
+use rusqlite::ToSql;
+
+/// A row, in JSON. The Tasks above alone are no objects, so a fork leaves
+/// them out by that ([`keep_forked`]).
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(untagged)]
+enum Kept {
+    /// As the entry named them.
+    Author(Participant),
+    /// An Agent whose Task was here as its words went. Who wrote in that
+    /// Task is kept as it goes in its turn, so it stays known; not where
+    /// nothing was, as of the copy of a move that failed.
+    Here {
+        here: AgentId,
+    },
+    Above(ThreadId),
+}
+
+/// Whom a Task is for, as [`wrote`] read it, each as a row or an entry has them.
+#[derive(Clone, Default)]
+pub struct Wrote {
+    /// A Person, a machine, and an Agent whose Task went elsewhere, who may
+    /// be known where, or when, it is.
+    pub authors: BTreeSet<String>,
+    /// The Agents whose Tasks are here, read as who wrote there.
+    here: BTreeSet<String>,
+}
+
+/// [`wrote`] of each of the `members` of a move.
+pub fn of_each(sql: &Connection, members: &[ThreadId]) -> Result<Vec<(ThreadId, Wrote)>, Error> {
+    let members = members.iter();
+    members.map(|&one| Ok((one, wrote(sql, one)?))).collect()
+}
+
+/// The Tasks `thread` is for whom they are: its parent, and the Task it is a
+/// side chat of, whose session it knows.
+fn above(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, Error> {
+    let mut above =
+        sql.prepare_cached("SELECT parent, side_of FROM agents_threads WHERE id = ?1")?;
+    let above = above.query_row(params![thread], |row| {
+        Ok([row.get::<_, Option<ThreadId>>(0)?, row.get(1)?])
+    });
+    Ok(above.optional()?.into_iter().flatten().flatten().collect())
+}
+
+/// Who wrote into `thread` itself, and what was kept of it.
+fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<String>, Error> {
+    authors(sql, AUTHORS, thread)
+}
+
+/// The authors `query` reads `of` a Task or an Agent.
+fn authors(sql: &Connection, query: &str, of: impl ToSql) -> Result<Vec<String>, Error> {
+    let mut authors = sql.prepare_cached(query)?;
+    let authors = authors.query_map(params![of], |row| row.get(0))?;
+    Ok(authors.collect::<Result<_, _>>()?)
+}
+
+/// Who wrote into `thread` or up its chain, each Agent whose Task is here as
+/// who wrote there.
+pub fn wrote(sql: &Connection, thread: ThreadId) -> Result<Wrote, Error> {
+    let mut wrote = Wrote::default();
+    let (mut tasks, mut passed) = (vec![thread], HashSet::new());
+    let mut seen = HashSet::new();
+    let kept = "SELECT author FROM agents_wrote WHERE agent = ?1";
+    while let Some(task) = tasks.pop() {
+        if !passed.insert(task) {
+            continue;
+        }
+        tasks.extend(above(sql, task)?);
+        let mut heard = own(sql, task)?;
+        while let Some(author) = heard.pop() {
+            if !seen.insert(author.clone()) {
+                continue;
+            }
+            let (agent, known) = match serde_json::from_str(&author) {
+                Ok(Kept::Author(Participant::Agent(agent))) => (agent, false),
+                Ok(Kept::Here { here }) => (here, true),
+                Ok(Kept::Above(above)) => {
+                    tasks.push(above);
+                    continue;
+                }
+                _ => {
+                    wrote.authors.insert(author);
+                    continue;
+                }
+            };
+            let read = authors(sql, kept, agent)?;
+            let known = known && !read.is_empty();
+            heard.extend(read);
+            let of = store::thread_of(sql, agent)?;
+            tasks.extend(of);
+            if of.is_some() {
+                wrote.here.insert(author);
+            } else if !known {
+                wrote.authors.insert(author);
+            }
+        }
+    }
+    Ok(wrote)
+}
+
+/// Keeps who wrote in `thread`, and the Tasks above it, before their words go
+/// from it, or it goes.
+pub fn keep_writers(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    let itself = store::agent_of(sql, thread)?;
+    let mut wrote = own(sql, thread)?;
+    for author in &mut wrote {
+        if let Ok(Participant::Agent(here)) = serde_json::from_str(author)
+            && Some(here) != itself
+            && store::thread_of(sql, here)?.is_some()
+        {
+            *author = store::json(&Kept::Here { here })?;
+        }
+    }
+    for above in above(sql, thread)? {
+        wrote.push(store::json(&Kept::Above(above))?);
+    }
+    keep(sql, thread, &wrote)
+}
+
+fn keep<'a>(
+    sql: &Connection,
+    thread: ThreadId,
+    authors: impl IntoIterator<Item = &'a String>,
+) -> Result<(), Error> {
+    let Some(agent) = store::agent_of(sql, thread)? else {
+        return Ok(());
+    };
+    let mut keeps = sql.prepare_cached(
+        "INSERT OR IGNORE INTO agents_wrote (thread, agent, author) VALUES (?1, ?2, ?3)",
+    )?;
+    // Its own Agent says nothing of whom it is for, and is another's word in
+    // a fork.
+    let itself = store::json(&Participant::Agent(agent))?;
+    for author in authors.into_iter().filter(|author| **author != itself) {
+        keeps.execute(params![thread, agent, author])?;
+    }
+    Ok(())
+}
+
+/// `to`, a fork of `from`, is for those kept of `from`, as its entries go
+/// along, and not for the Tasks above it; of a side chat, whose fork is
+/// beside no Task, for whom it was.
+pub fn keep_forked(sql: &Connection, to: ThreadId, from: ThreadId) -> Result<(), Error> {
+    if store::sides::of(sql, from)?.is_some() {
+        return keep(sql, to, &wrote(sql, from)?.authors);
+    }
+    let kept = "SELECT author FROM agents_wrote WHERE thread = ?1 AND author LIKE '{%'";
+    keep(sql, to, &authors(sql, kept, from)?)
+}
+
+/// The `members` came from another Project of this machine, each with who
+/// `wrote` in it there.
+pub fn came(sql: &Connection, members: &[(ThreadId, Wrote)]) -> Result<(), Error> {
+    for (member, went) in members {
+        keep(sql, *member, &went.authors)?;
+    }
+    Ok(())
+}
+
+/// Whether all who wrote in each of the `members` or up its chain `went`
+/// along to another Project of this machine: false where another did since.
+/// An Agent whose Task went meanwhile is known by who wrote there.
+pub fn all_went(sql: &Connection, members: &[(ThreadId, Wrote)]) -> Result<bool, Error> {
+    for (member, went) in members {
+        let known = |author| went.authors.contains(author) || went.here.contains(author);
+        if !wrote(sql, *member)?.authors.iter().all(known) {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::tests::{migrated, task};
+    use super::*;
+
+    /// Whom a Task is for stays known as the words that say so go: of a Task
+    /// deleted or moved, by its ID and its Agent's, a Task one of its Agent's
+    /// began in turn too; and, moved, in the Project it came to.
+    #[test]
+    fn who_wrote_up_a_task_s_chain_is_kept_as_their_words_go() {
+        let sql = migrated();
+        let [owner, ann] = [(); 2].map(|()| PersonId::new());
+        let [first, second, third] = [(); 3].map(|()| AgentId::new());
+        let began = task(&sql, Participant::Person(ann), first);
+        let next = task(&sql, Participant::Agent(first), second);
+        let last = task(&sql, Participant::Agent(second), third);
+        // Begun in the owner's turn there: her words alone lower it.
+        for of in [next, last] {
+            let keeps = "UPDATE agents_threads SET person = ?2 WHERE id = ?1";
+            sql.execute(keeps, params![of, owner]).unwrap();
+        }
+        let theirs = |sql: &Connection, of| writers(sql, of).unwrap().contains(&Some(ann));
+        assert!(theirs(&sql, last));
+        // It moves: there, by what went with it.
+        let there = migrated();
+        task(&there, Participant::Agent(second), third);
+        let went = wrote(&sql, last).unwrap();
+        let landed = store::thread_of(&there, third).unwrap().unwrap();
+        assert!(!theirs(&there, landed));
+        let went = [(landed, went)];
+        came(&there, &went).unwrap();
+        came(&there, &went).unwrap();
+        assert!(theirs(&there, landed));
+        let rows = "SELECT COUNT(*) FROM agents_wrote";
+        let rows = there.query_row(rows, [], |row| row.get::<_, i64>(0));
+        assert_eq!(
+            rows.unwrap(),
+            i64::try_from(went[0].1.authors.len()).unwrap(),
+            "each once"
+        );
+        let fork = task(&there, Participant::Person(owner), AgentId::new());
+        keep_forked(&there, fork, landed).unwrap();
+        assert!(theirs(&there, fork));
+        // And here, as each above it goes.
+        for of in [began, next] {
+            keep_writers(&sql, of).unwrap();
+            store::delete_thread(&sql, of).unwrap();
+            assert!(theirs(&sql, last));
+        }
+        // One whose Agent is not here is not known until its Task is, here
+        // or where it went.
+        let (gone, came) = (AgentId::new(), AgentId::new());
+        let waits = task(&sql, Participant::Agent(gone), came);
+        let keeps = "UPDATE agents_threads SET person = ?2 WHERE id = ?1";
+        sql.execute(keeps, params![waits, owner]).unwrap();
+        keep_writers(&sql, waits).unwrap();
+        assert_eq!(writers(&sql, waits).unwrap(), [Some(owner), None]);
+        task(&sql, Participant::Person(owner), gone);
+        assert_eq!(writers(&sql, waits).unwrap(), [Some(owner)]);
+        // What its own Agent wrote says nothing of it, nor of a fork.
+        let (author, source) = (AgentId::new(), Participant::Person(owner));
+        let source = task(&sql, source, author);
+        let itself = store::json(&Participant::Agent(author)).unwrap();
+        keep(&sql, source, &[itself]).unwrap();
+        keep_writers(&sql, source).unwrap();
+        let fork = task(&sql, Participant::Person(owner), AgentId::new());
+        keep_forked(&sql, fork, source).unwrap();
+        store::delete_thread(&sql, source).unwrap();
+        assert_eq!(writers(&sql, fork).unwrap(), [Some(owner)]);
+        // A side chat is for whom its Task is, and so is a fork of it.
+        let side = task(&sql, Participant::Person(owner), AgentId::new());
+        store::sides::link(&sql, side, last, None).unwrap();
+        let fork = task(&sql, Participant::Person(owner), AgentId::new());
+        keep_forked(&sql, fork, side).unwrap();
+        assert!(theirs(&sql, side) && theirs(&sql, fork));
+        // Who writes in the Task since is not in what the fork knows.
+        let max = Participant::Person(PersonId::new());
+        let started = "UPDATE agents_threads SET author = ?2 WHERE id = ?1";
+        let max = store::json(&max).unwrap();
+        sql.execute(started, params![side, max]).unwrap();
+        let known = |of| wrote(&sql, of).unwrap().authors.contains(&max);
+        assert!(known(side) && !known(fork));
+        // A Task up the chain that goes as one moves changes nothing of who
+        // wrote, nor does one that comes; another who writes there does, and
+        // an Agent not known here.
+        let (top, low) = (AgentId::new(), AgentId::new());
+        let up = task(&sql, Participant::Person(ann), top);
+        let moves = task(&sql, Participant::Agent(top), low);
+        let went = [(moves, wrote(&sql, moves).unwrap())];
+        keep_writers(&sql, up).unwrap();
+        store::delete_thread(&sql, up).unwrap();
+        assert!(all_went(&sql, &went).unwrap());
+        let gone = [(moves, wrote(&sql, moves).unwrap())];
+        let up = task(&sql, Participant::Person(ann), top);
+        assert!(all_went(&sql, &gone).unwrap());
+        sql.execute(started, params![up, max]).unwrap();
+        assert!(!all_went(&sql, &gone).unwrap());
+        let other = store::json(&Participant::Agent(AgentId::new())).unwrap();
+        sql.execute(started, params![up, other]).unwrap();
+        assert!(!all_went(&sql, &went).unwrap());
+        // What is kept of each is its own, however long the chain is.
+        let each =
+            "SELECT MAX(kept) FROM (SELECT COUNT(*) AS kept FROM agents_wrote GROUP BY thread)";
+        let first = task(&sql, Participant::Person(owner), AgentId::new());
+        let mut above = first;
+        for _ in 0..20 {
+            let next = task(&sql, Participant::Person(owner), AgentId::new());
+            store::set_parent(&sql, next, above).unwrap();
+            above = next;
+        }
+        let mut goes = Some(above);
+        while let Some(of) = goes {
+            goes = store::parent_of(&sql, of).unwrap();
+            keep_writers(&sql, of).unwrap();
+            store::delete_thread(&sql, of).unwrap();
+        }
+        let each: i64 = sql.query_row(each, [], |row| row.get(0)).unwrap();
+        assert!(each < 6, "{each}");
+        // An Agent whose Task was here as its words went is known by who
+        // wrote there, as that Task goes too.
+        for by in [owner, ann] {
+            let agent = AgentId::new();
+            let other = task(&sql, Participant::Person(by), agent);
+            let of = task(&sql, Participant::Agent(agent), AgentId::new());
+            keep_writers(&sql, of).unwrap();
+            let own = store::json(&Participant::Person(owner)).unwrap();
+            sql.execute(started, params![of, own]).unwrap();
+            keep_writers(&sql, other).unwrap();
+            store::delete_thread(&sql, other).unwrap();
+            let theirs = [Some(owner), Some(ann)];
+            let known = if by == owner { &theirs[..1] } else { &theirs };
+            assert_eq!(writers(&sql, of).unwrap(), known);
+        }
+        // Not where nobody was kept of it, as of a copy taken back.
+        let agent = AgentId::new();
+        let other = task(&sql, Participant::Person(ann), agent);
+        let of = task(&sql, Participant::Agent(agent), AgentId::new());
+        keep_writers(&sql, of).unwrap();
+        store::delete_thread(&sql, other).unwrap();
+        assert!(writers(&sql, of).unwrap().contains(&None));
+        // One who wrote in none of them is not among them.
+        let alone = task(&sql, Participant::Person(owner), AgentId::new());
+        keep_writers(&sql, alone).unwrap();
+        assert_eq!(writers(&sql, alone).unwrap(), [Some(owner)]);
+    }
+}

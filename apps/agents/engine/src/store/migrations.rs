@@ -761,4 +761,13 @@ UPDATE agents_waits SET given = 1
     WHERE source = 'agents.tasks' AND subject = 'person' AND words IS NULL
     AND thread IN (SELECT id FROM agents_threads WHERE kind = 'arc' AND main);
 "#,
+    r#"
+-- Who wrote in a Task or up its chain, kept as those words go with a Task
+-- deleted, moved or rewound (`starters/wrote.rs`), as its entries named them.
+CREATE TABLE agents_wrote (
+    thread TEXT NOT NULL, agent TEXT NOT NULL, author TEXT NOT NULL,
+    UNIQUE (thread, author)
+);
+CREATE INDEX agents_wrote_by_agent ON agents_wrote (agent, author);
+"#,
 ];

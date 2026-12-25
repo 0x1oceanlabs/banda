@@ -76,7 +76,7 @@ async fn a_side_chat_changed_at_either_machine_keeps_the_whole_group_there() {
 
     let latest = here.side_chat(&task).await.unwrap();
     assert_ne!(latest, side);
-    let leave = json!({ "move": packed["move"], "project": there.project });
+    let leave = json!({ "move": packed["move"], "project": there.project, "machine": "studio" });
     let refused = here.call(here.person(), "agents.leave_task", leave).await;
     assert_eq!(refused.unwrap_err().code, Code::Conflict);
     assert_eq!(here.side_chat(&task).await.unwrap(), latest);
@@ -107,7 +107,7 @@ async fn a_machine_gives_the_side_chats_back_when_a_tab_went_on_at_home() {
         .unwrap();
     assert_eq!(json!(there.thread(&side).await.side_of), task);
     here.finish(Some(&side), "remember pears").await;
-    let leave = json!({ "move": packed["move"], "project": there.project });
+    let leave = json!({ "move": packed["move"], "project": there.project, "machine": "studio" });
     let refused = here.call(here.person(), "agents.leave_task", leave).await;
     assert_eq!(refused.unwrap_err().code, Code::Conflict);
     let back = json!({ "move": packed["move"] });
@@ -121,6 +121,10 @@ async fn a_machine_gives_the_side_chats_back_when_a_tab_went_on_at_home() {
         .await;
     assert_eq!(gone.unwrap_err().code, Code::NotFound);
     assert_eq!(here.side_chat(&task).await.unwrap(), side);
+    // It never came to stay, so whoever brought it wrote in no Task there.
+    let kept =
+        store_of(b.path()).query_row("SELECT COUNT(*) FROM agents_wrote", [], |row| row.get(0));
+    assert_eq!(kept, Ok(0));
     let (_, view) = here.finish(Some(&side), "what do you remember").await;
     assert_eq!(last_reply(&view), "message: I remember: apples, pears.");
 }
@@ -171,7 +175,9 @@ async fn a_machine_takes_the_side_queues_and_releases_only_what_the_move_held() 
                 .contains("for the Task alone")
         );
     }
-    let leave = json!({"move":id,"project":there.project,"words":true});
+    // Another machine, with a name too long to be kept too.
+    let studio = "the studio's big machine under the desk";
+    let leave = json!({"move":id,"project":there.project,"machine":studio,"words":true});
     here.call(here.person(), "agents.leave_task", leave)
         .await
         .unwrap();
