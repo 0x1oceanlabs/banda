@@ -15,7 +15,9 @@ import {
   cardTask,
   draftTask,
   git,
+  hold,
   newTile,
+  nextCard,
   offered,
   projectId,
   setInFront,
@@ -644,6 +646,28 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
     /no changes$/
   )
   await expect(row).toHaveCount(0)
+})
+
+test("a details card hidden while a new Task's first message goes stays hidden as the Task starts and gets its title (#4064)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await page.setViewportSize({ width: 1900, height: 900 })
+  const { composer } = await draftTask(window)
+  const card = nextCard(page)
+  const aside = card.getByRole("complementary", { name: "Task details" })
+  await expect(aside).toBeVisible()
+  const release = await hold(page, "agents.send")
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect(card.getByRole("button", { name: "Send" })).toBeDisabled()
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(aside).toBeHidden()
+  expect(await release()).toBe(1)
+  await expect(card.getByText("You said: hello")).toBeVisible()
+  await expect(card.getByRole("region", { name: "hello" })).toBeVisible()
+  await expect(aside).toBeHidden()
+  const toggle = card.getByRole("button", { name: "Task details" })
+  await expect(toggle).toHaveAttribute("aria-pressed", "false")
 })
 
 test("the git button commits every change with the message the Thread's Harness wrote, and pushes, asking first on main", async () => {
