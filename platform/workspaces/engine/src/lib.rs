@@ -860,7 +860,7 @@ impl Module for Workspaces {
             })
             .await?;
         let heard = project.listen(REMOVED, project.hears(REMOVED)?).await?;
-        tokio::spawn(stood::follow(heard));
+        tokio::spawn(stood::follow(heard, self.grouped.clone()));
         Ok(())
     }
 
@@ -937,8 +937,10 @@ impl Workspaces {
             if model::panes(list).next().is_none() {
                 return Ok(());
             }
-            let mut aside = load_aside(tx.sql(), whose)?;
-            aside.extend(std::mem::replace(list, model::start_from(seed)));
+            // The last set aside first: as they come back, it is the one
+            // kept of a Task that stands in two.
+            let mut aside = std::mem::replace(list, model::start_from(seed));
+            aside.extend(load_aside(tx.sql(), whose)?);
             aside.retain(|w| !w.columns.is_empty());
             keep_aside(tx, whose, &aside)
         };
@@ -948,15 +950,15 @@ impl Workspaces {
     }
 
     async fn bring_back(&self, call: Call, _: Nothing) -> Result<Done, Refusal> {
-        let whose = self.whose(&call);
+        let (whose, leads) = (self.whose(&call), self.grouped.clone());
         let how = move |list: &mut Arrangement, tx: &mut Tx<'_>, seed: &Seed| {
             let aside = load_aside(tx.sql(), whose)?;
             if aside.is_empty() {
                 return Ok(());
             }
-            // The ones there are now first; a Pane shown in both, once.
+            // The ones there are now first; what a Task sees in both, once.
             let now = std::mem::replace(list, aside);
-            model::take(list, now, seed)?;
+            model::take(list, now, &leads, seed)?;
             keep_aside(tx, whose, &[])
         };
         self.change(&call, Fact::BroughtBack, None, Say::Aside, how)
@@ -1266,7 +1268,7 @@ impl Workspaces {
     }
 
     async fn take(&self, call: Call, take: Take) -> Result<Done, Refusal> {
-        let row = self.whose(&call).row();
+        let (row, leads) = (self.whose(&call).row(), self.grouped.clone());
         self.change(
             &call,
             Fact::Taken,
@@ -1288,7 +1290,7 @@ impl Workspaces {
                     "UPDATE workspaces_arrangements SET taken = 1 WHERE device = ?1",
                     [&row],
                 )?;
-                Ok(model::take(list, take.workspaces, seed)?)
+                Ok(model::take(list, take.workspaces, &leads, seed)?)
             },
         )
         .await

@@ -1,0 +1,468 @@
+{
+  "about": "Where two arrangements join, two Tasks that show the same each keep theirs. A Task open in both is the first of them, and what the other's Group shows beside it goes into the Group that one stands in, but for what it shows already.",
+  "start": [
+    {
+      "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+      "columns": []
+    }
+  ],
+  "steps": [
+    {
+      "method": "workspaces.open",
+      "seed": "00000018-0000-4000-8000-000000000001",
+      "params": {
+        "args": {
+          "n": 1
+        },
+        "grouped": true,
+        "kind": "t.t",
+        "project": "a0000000-0000-4000-8000-000000000001"
+      },
+      "facts": {
+        "flow": "free",
+        "home": [],
+        "leads": [
+          "t.t"
+        ]
+      },
+      "answer": {
+        "new": true,
+        "pane": "c6ba2ea8-cc53-552d-88de-293c07961d90"
+      },
+      "after": [
+        {
+          "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+          "columns": [
+            {
+              "id": "74b628a1-b6fc-5fae-b0ca-8dc77528a20c",
+              "panes": [
+                {
+                  "id": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 1
+                  }
+                }
+              ],
+              "full": false,
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            }
+          ]
+        },
+        {
+          "id": "cb2daa62-c8b0-5cf8-99fe-a4caaab3b391",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.open",
+      "seed": "00000018-0000-4000-8000-000000000002",
+      "params": {
+        "args": {
+          "n": 9
+        },
+        "kind": "git.diff",
+        "place": {
+          "pane": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+          "to": "group"
+        },
+        "project": "a0000000-0000-4000-8000-000000000001"
+      },
+      "facts": {
+        "flow": "free",
+        "home": [],
+        "leads": [
+          "t.t"
+        ]
+      },
+      "answer": {
+        "new": true,
+        "pane": "da76ec07-39c5-5dfe-b54b-d118b18d5adf"
+      },
+      "after": [
+        {
+          "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+          "columns": [
+            {
+              "id": "74b628a1-b6fc-5fae-b0ca-8dc77528a20c",
+              "panes": [
+                {
+                  "id": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 1
+                  }
+                }
+              ],
+              "full": false,
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            },
+            {
+              "id": "c5a3f963-c070-502d-aef0-9754bd7a8475",
+              "panes": [
+                {
+                  "id": "da76ec07-39c5-5dfe-b54b-d118b18d5adf",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "git.diff",
+                  "args": {
+                    "n": 9
+                  }
+                }
+              ],
+              "full": false,
+              "display": "deck",
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            }
+          ]
+        },
+        {
+          "id": "cb2daa62-c8b0-5cf8-99fe-a4caaab3b391",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.open",
+      "seed": "00000018-0000-4000-8000-000000000003",
+      "params": {
+        "args": {
+          "n": 8
+        },
+        "kind": "files.tree",
+        "place": {
+          "pane": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+          "to": "group"
+        },
+        "project": "a0000000-0000-4000-8000-000000000001"
+      },
+      "facts": {
+        "flow": "free",
+        "home": [],
+        "leads": [
+          "t.t"
+        ]
+      },
+      "answer": {
+        "new": true,
+        "pane": "f4951cdb-8772-5902-bbae-0e51fce799bb"
+      },
+      "after": [
+        {
+          "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+          "columns": [
+            {
+              "id": "74b628a1-b6fc-5fae-b0ca-8dc77528a20c",
+              "panes": [
+                {
+                  "id": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 1
+                  }
+                }
+              ],
+              "full": false,
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            },
+            {
+              "id": "c5a3f963-c070-502d-aef0-9754bd7a8475",
+              "panes": [
+                {
+                  "id": "da76ec07-39c5-5dfe-b54b-d118b18d5adf",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "git.diff",
+                  "args": {
+                    "n": 9
+                  }
+                },
+                {
+                  "id": "f4951cdb-8772-5902-bbae-0e51fce799bb",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "files.tree",
+                  "args": {
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false,
+              "display": "deck",
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            }
+          ]
+        },
+        {
+          "id": "cb2daa62-c8b0-5cf8-99fe-a4caaab3b391",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.open",
+      "seed": "00000018-0000-4000-8000-000000000004",
+      "params": {
+        "args": {
+          "n": 2
+        },
+        "grouped": true,
+        "kind": "t.t",
+        "project": "a0000000-0000-4000-8000-000000000001"
+      },
+      "facts": {
+        "flow": "free",
+        "home": [],
+        "leads": [
+          "t.t"
+        ]
+      },
+      "answer": {
+        "new": true,
+        "pane": "965fea1a-6b32-5156-9632-904dd229daf0"
+      },
+      "after": [
+        {
+          "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+          "columns": [
+            {
+              "id": "74b628a1-b6fc-5fae-b0ca-8dc77528a20c",
+              "panes": [
+                {
+                  "id": "c6ba2ea8-cc53-552d-88de-293c07961d90",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 1
+                  }
+                }
+              ],
+              "full": false,
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            },
+            {
+              "id": "c5a3f963-c070-502d-aef0-9754bd7a8475",
+              "panes": [
+                {
+                  "id": "da76ec07-39c5-5dfe-b54b-d118b18d5adf",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "git.diff",
+                  "args": {
+                    "n": 9
+                  }
+                },
+                {
+                  "id": "f4951cdb-8772-5902-bbae-0e51fce799bb",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "files.tree",
+                  "args": {
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false,
+              "display": "deck",
+              "group": "de3a08cc-eeb4-5cd3-a5bd-d35df2c231f3"
+            },
+            {
+              "id": "71bf92d7-ed38-5e71-81fa-d4e26297cbd6",
+              "panes": [
+                {
+                  "id": "965fea1a-6b32-5156-9632-904dd229daf0",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 2
+                  }
+                }
+              ],
+              "full": false,
+              "group": "51af1861-6030-5bad-85af-111b4d2bfca9"
+            }
+          ]
+        },
+        {
+          "id": "cb2daa62-c8b0-5cf8-99fe-a4caaab3b391",
+          "columns": []
+        }
+      ]
+    },
+    {
+      "method": "workspaces.take",
+      "seed": "00000018-0000-4000-8000-000000000005",
+      "params": {
+        "workspaces": [
+          {
+            "columns": [
+              {
+                "group": "d0000000-0000-4000-8000-00000000005a",
+                "id": "d0000000-0000-4000-8000-000000000002",
+                "panes": [
+                  {
+                    "args": {
+                      "n": 1
+                    },
+                    "id": "d0000000-0000-4000-8000-000000000003",
+                    "kind": "t.t",
+                    "project": "a0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              },
+              {
+                "group": "d0000000-0000-4000-8000-00000000005a",
+                "id": "d0000000-0000-4000-8000-000000000004",
+                "panes": [
+                  {
+                    "args": {
+                      "n": 9
+                    },
+                    "id": "d0000000-0000-4000-8000-000000000005",
+                    "kind": "git.diff",
+                    "project": "a0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              },
+              {
+                "group": "d0000000-0000-4000-8000-00000000005b",
+                "id": "d0000000-0000-4000-8000-000000000006",
+                "panes": [
+                  {
+                    "args": {
+                      "n": 3
+                    },
+                    "id": "d0000000-0000-4000-8000-000000000007",
+                    "kind": "t.t",
+                    "project": "a0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              },
+              {
+                "group": "d0000000-0000-4000-8000-00000000005b",
+                "id": "d0000000-0000-4000-8000-000000000008",
+                "panes": [
+                  {
+                    "args": {
+                      "n": 9
+                    },
+                    "id": "d0000000-0000-4000-8000-000000000009",
+                    "kind": "git.diff",
+                    "project": "a0000000-0000-4000-8000-000000000001"
+                  }
+                ]
+              }
+            ],
+            "id": "d0000000-0000-4000-8000-000000000001"
+          }
+        ]
+      },
+      "facts": {
+        "flow": "free",
+        "home": [],
+        "leads": [
+          "t.t"
+        ]
+      },
+      "answer": {},
+      "after": [
+        {
+          "id": "d0000000-0000-4000-8000-000000000001",
+          "columns": [
+            {
+              "id": "d0000000-0000-4000-8000-000000000002",
+              "panes": [
+                {
+                  "id": "d0000000-0000-4000-8000-000000000003",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 1
+                  }
+                }
+              ],
+              "full": false,
+              "group": "d0000000-0000-4000-8000-00000000005a"
+            },
+            {
+              "id": "d0000000-0000-4000-8000-000000000004",
+              "panes": [
+                {
+                  "id": "d0000000-0000-4000-8000-000000000005",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "git.diff",
+                  "args": {
+                    "n": 9
+                  }
+                },
+                {
+                  "id": "f4951cdb-8772-5902-bbae-0e51fce799bb",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "files.tree",
+                  "args": {
+                    "n": 8
+                  }
+                }
+              ],
+              "full": false,
+              "group": "d0000000-0000-4000-8000-00000000005a"
+            },
+            {
+              "id": "d0000000-0000-4000-8000-000000000006",
+              "panes": [
+                {
+                  "id": "d0000000-0000-4000-8000-000000000007",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 3
+                  }
+                }
+              ],
+              "full": false,
+              "group": "d0000000-0000-4000-8000-00000000005b"
+            },
+            {
+              "id": "d0000000-0000-4000-8000-000000000008",
+              "panes": [
+                {
+                  "id": "d0000000-0000-4000-8000-000000000009",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "git.diff",
+                  "args": {
+                    "n": 9
+                  }
+                }
+              ],
+              "full": false,
+              "group": "d0000000-0000-4000-8000-00000000005b"
+            }
+          ]
+        },
+        {
+          "id": "c8981d4a-a874-5e33-a089-e591f22500f5",
+          "columns": [
+            {
+              "id": "71bf92d7-ed38-5e71-81fa-d4e26297cbd6",
+              "panes": [
+                {
+                  "id": "965fea1a-6b32-5156-9632-904dd229daf0",
+                  "project": "a0000000-0000-4000-8000-000000000001",
+                  "kind": "t.t",
+                  "args": {
+                    "n": 2
+                  }
+                }
+              ],
+              "full": false,
+              "group": "51af1861-6030-5bad-85af-111b4d2bfca9"
+            }
+          ]
+        },
+        {
+          "id": "cb2daa62-c8b0-5cf8-99fe-a4caaab3b391",
+          "columns": []
+        }
+      ]
+    }
+  ]
+}
