@@ -2,7 +2,7 @@
 // of migrations: do not edit.
 &[
     ("agents", 96),
-    ("files", 1),
+    ("files", 2),
     ("pulls", 3),
     ("terminal", 2),
     ("harnesses", 6),

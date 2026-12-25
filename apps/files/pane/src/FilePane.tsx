@@ -182,7 +182,9 @@ function FilePane({
   device,
   file: stamp,
 }: PaneProps<FileArgs>) {
-  const shown = useFile(session, project, args.path)
+  const shown = useFile(session, project, args.path, (to) =>
+    update({ ...args, path: to })
+  )
   const file = shown.state === "file" ? shown : null
   // What is asked of a file of a Copy is asked in it.
   const copy = file?.copy

@@ -1,5 +1,11 @@
 import { execFileSync } from "node:child_process"
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
@@ -380,14 +386,15 @@ test("Files says its Project's folder is not there, and lists it once it is loca
     await leaveSidebar(page)
     return { id: pane, tile: page.locator(`[data-tile="${pane}"]`) }
   }
-  const opens = async (folder = "") => {
-    const { pane } = (await window.asWindow("workspaces.open", {
+  const open = async (kind: string, args: object) => {
+    const opened = await window.asWindow("workspaces.open", {
       project,
-      kind: "files.tree",
-      args: { dir: folder },
-    })) as { pane: string }
-    return front(pane)
+      kind,
+      args,
+    })
+    return front((opened as { pane: string }).pane)
   }
+  const opens = (folder = "") => open("files.tree", { dir: folder })
   const files = await opens()
   await expect(files.tile).toContainText("This folder is not there")
   await expect(files.tile).toContainText("is gone: locate it first.")
@@ -395,6 +402,9 @@ test("Files says its Project's folder is not there, and lists it once it is loca
   // So does one that was on that folder before it went.
   const before = await opens(manifest.folder)
   await expect(before.tile).toContainText("This folder is not there")
+  // A file of it is not read either.
+  const file = await open("files.file", { path: "plan.md" })
+  await expect(file.tile).toContainText("This file cannot be read")
 
   // Located where its work is now, the same Panes list it.
   const moved = join(dir, "moved")
@@ -407,8 +417,37 @@ test("Files says its Project's folder is not there, and lists it once it is loca
     await expect(pane).not.toContainText("This folder is not there")
   }
 
+  const { tile: plan } = await front(file.id)
+  await expect(plan).toContainText("Plan")
+  await expect(plan).not.toContainText("This file cannot be read")
+
+  // Moved again, a Pane in a folder of it stays in that one (#5466). At a
+  // door no window starts the engine again, which finds the folder gone.
+  let last = moved
+  if (!atDoor()) {
+    put(moved, "src/deep.ts", "")
+    const { tile: inside } = await opens(join(moved, "src"))
+    const deep = inside.getByRole("treeitem", { name: "deep.ts" })
+    await expect(deep).toBeVisible()
+    last = join(dir, "third")
+    renameSync(moved, last)
+    const engine = window.engine()!
+    process.kill(engine, "SIGKILL")
+    await expect.poll(() => window.engine() ?? engine).not.toBe(engine)
+    await expect(() => {
+      const { ok } = JSON.parse(window.banda("call", "projects.list"))
+      expect(ok).toContainEqual(
+        expect.objectContaining({ id: project, missing: true })
+      )
+    }).toPass()
+    const again = JSON.stringify({ project, folder: last })
+    window.banda("call", "projects.locate", "--params", again)
+    await expect(inside).toContainText(join(last, "src"))
+    await expect(deep).toBeVisible()
+  }
+
   // Gone while the engine runs, which lists the Project as open still.
-  rmSync(moved, { recursive: true })
+  rmSync(last, { recursive: true })
   const later = await opens()
   await expect(later.tile).toContainText("This folder is not there")
 })

@@ -228,6 +228,10 @@ pub struct LocateAsk {
     /// for the first 200 of them and at most 16 such folders.
     #[serde(default)]
     pub worked: Vec<String>,
+    /// Whether a folder is found too, as Files asks for the one it shows.
+    #[serde(default)]
+    #[ts(optional)]
+    pub folders: Option<bool>,
 }
 
 /// A file a path names, as `files.locate` found it.
@@ -243,6 +247,10 @@ pub struct Located {
     pub relative: String,
     /// Whether it is in the Project's folder.
     pub inside: bool,
+    /// It was asked by where it was before the Project's folder moved.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub moved: Option<bool>,
 }
 
 /// What `files.watch` asks: the folders a Pane shows.

@@ -17,6 +17,13 @@ the same PR.
   is that folder, and their `files.recent` only what is in it. One who
   only reads, a viewer, reaches nothing inside a `.git` folder of it
   (#3418). It only reads; writing comes later.
+- **`files.locate` finds what moved with its Project's folder**
+  (`formerly.rs`, #5466). "Make a Project" and Locate move the folder under
+  the whole paths a Pane and a reply's link keep. The Project keeps each
+  folder it was seen in, in `files_folders`, and a path in one that is there
+  no more is looked for in the folder now. A Pane whose file or folder is
+  gone asks it, and takes the new path as its own, with its text not saved
+  yet. No other call reads an old path, so none changes a file by one.
 - **It keeps what the Person opened**, in `files_recent` (path, last
   time, count): `files.file` says each file it shows with the command
   `files.opened`, `files.recent` lists them, and `files.find` raises them

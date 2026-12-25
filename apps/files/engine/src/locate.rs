@@ -3,13 +3,16 @@
 //! the machine that has the files (ADR 0106). A path from the root or home
 //! is that file. A relative one starts at the Project's folder, and then at
 //! the root of the repository each file the Thread's tools named is in: a
-//! worktree beside the Project then works too (#492). Only a file is found,
-//! never a folder, and only on this machine: a path to a share is never
-//! looked at (ADR 0090, decision 7), as a look sends the Person's NTLM hash
+//! worktree beside the Project then works too (#492). A full one that is not
+//! there, in a folder the Project had before it moved, is looked for in the
+//! folder now ([`crate::formerly`]). Only a file is found, a folder only
+//! where the call asks for one too, and only on this machine: a path to a
+//! share is never looked at (ADR 0090, decision 7), as a look sends the Person's NTLM hash
 //! to its host. Nor is a path the caller may not reach: an Agent's call
 //! looks only inside its Project's folder, so what it finds says nothing
 //! of what is outside.
 
+use crate::formerly::moved;
 use crate::model::Located;
 use crate::shown;
 use banda_system::host::{self, on_this_machine};
@@ -28,6 +31,10 @@ pub struct Look<'a> {
     pub folder: &'a Path,
     pub home: Option<&'a Path>,
     pub reaches: &'a dyn Fn(&Path) -> bool,
+    /// The folders the Project had.
+    pub had: &'a [PathBuf],
+    /// Whether a folder is found too.
+    pub folders: bool,
 }
 
 /// The file each of `paths` names, in their order, leaving out those that
@@ -52,7 +59,17 @@ fn one(look: &Look, asked: &str, bases: &[PathBuf]) -> Option<Located> {
     }
     let path = Path::new(asked);
     if path.has_root() {
-        return found(None, folder.join(path));
+        let whole = folder.join(path);
+        return found(None, whole.clone()).or_else(|| {
+            let places = moved(look.had, folder, &resolved(&whole));
+            let mut there = places.into_iter().filter_map(|now| found(None, now));
+            // Where two may be meant, neither is guessed.
+            let one = Located {
+                moved: Some(true),
+                ..there.next()?
+            };
+            there.all(|other| other.file == one.file).then_some(one)
+        });
     }
     (std::iter::once(folder).chain(bases.iter().map(PathBuf::as_path)))
         .find_map(|base| found(Some(base), base.join(path)))
@@ -79,7 +96,8 @@ fn file_in(look: &Look, asked: &str, base: Option<&Path>, joined: &Path) -> Opti
         return None;
     }
     let file = resolved(joined);
-    if !(look.reaches)(&file) || !std::fs::metadata(&file).is_ok_and(|meta| meta.is_file()) {
+    let named = |meta: std::fs::Metadata| meta.is_file() || (look.folders && meta.is_dir());
+    if !(look.reaches)(&file) || !std::fs::metadata(&file).is_ok_and(named) {
         return None;
     }
     let folder = look.folder;
@@ -91,6 +109,7 @@ fn file_in(look: &Look, asked: &str, base: Option<&Path>, joined: &Path) -> Opti
         file: shown(&file),
         relative: shown(&relative),
         inside,
+        moved: None,
     })
 }
 
@@ -115,7 +134,7 @@ fn resolved(path: &Path) -> PathBuf {
 /// The way from the folder `from` to `to`, both whole: up to the nearest
 /// folder that holds both, then down; `to` itself when none does, as on
 /// another drive.
-fn relative(from: &Path, to: &Path) -> PathBuf {
+pub fn relative(from: &Path, to: &Path) -> PathBuf {
     let Some(shared) = from.ancestors().find(|up| host::within(to, up)) else {
         return to.to_path_buf();
     };
@@ -213,6 +232,8 @@ mod tests {
             folder: project,
             home,
             reaches: &|_| true,
+            had: &[],
+            folders: false,
         }
     }
 
@@ -231,6 +252,7 @@ mod tests {
             file: shown(file),
             relative: relative.to_owned(),
             inside,
+            moved: None,
         }
     }
 
@@ -291,6 +313,30 @@ mod tests {
                 at(&paths[1], &outside, &paths[1], false),
             ]
         );
+    }
+
+    #[test]
+    fn a_path_from_a_folder_there_no_more_is_the_one_file_it_may_name_now() {
+        let Places { dir, project, .. } = &places();
+        // The Project was in `was/src`, then in `was`, and is moved.
+        let had = [dir.join("was").join("src"), dir.join("was")];
+        let look = Look {
+            had: &had,
+            ..person(project, None)
+        };
+        let asked = strings([&shown(&had[0].join("a.ts"))]);
+        let found = || located(&look, &asked, &[]).pop().map(|one| one.file);
+        assert_eq!(found(), Some(shown(&project.join("src").join("a.ts"))));
+        // One folder kept by two names, as by its case, is one place still.
+        let twice = [had[1].clone(), had[1].clone()];
+        let look_twice = Look {
+            had: &twice,
+            ..look
+        };
+        assert_eq!(located(&look_twice, &asked, &[]).len(), 1);
+        // Named from either folder it would be another file.
+        std::fs::write(project.join("a.ts"), "").unwrap();
+        assert_eq!(found(), None);
     }
 
     #[test]
@@ -381,6 +427,8 @@ mod tests {
             folder: project,
             home: Some(home),
             reaches: &inside,
+            had: &[],
+            folders: false,
         };
         let asked = strings(["probe.txt", "~/notes.md"]);
         let probe = at(

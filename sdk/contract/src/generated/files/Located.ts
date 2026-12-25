@@ -20,4 +20,8 @@ relative: string,
 /**
  * Whether it is in the Project's folder.
  */
-inside: boolean, };
+inside: boolean, 
+/**
+ * It was asked by where it was before the Project's folder moved.
+ */
+moved?: boolean, };

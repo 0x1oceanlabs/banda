@@ -3,8 +3,9 @@
 //! makes, so none names a thing over another, answering what undoes as
 //! many as ran. The plan is pure, so plain tests cover it.
 
+use crate::entry::entry;
 use crate::model::{RenameAllAsk, RenameAsk, RenamedAll};
-use crate::{Files, entry, ops, shown};
+use crate::{Files, ops, shown};
 use banda_kernel::{Call, Refusal};
 use std::collections::HashSet;
 use std::path::Path;
