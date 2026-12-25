@@ -28,8 +28,15 @@ export type ArcBlock =
       calls?: ArcCalls
     }
   /** "Other members'", the line of the Arcs' folder after which the Arcs
-   * of its other members stand, and how many they are (#5370). */
-  | { kind: "arc-others"; key: string; count: number; folded: boolean }
+   * of its other members stand, and how many they are (#5370); folded,
+   * with the `calls` of those that call the Person, who wrote in them. */
+  | {
+      kind: "arc-others"
+      key: string
+      count: number
+      folded: boolean
+      calls?: ArcCalls
+    }
   /** "New Arc", the last of the Person's own lines in the Arcs' folder
    * (#2742, row 73): the id of the Pane that holds its `draft`, while one
    * is open. With no Arc of theirs listed it is the `first` one's line,
@@ -49,6 +56,9 @@ export type ArcsHeard = {
 /** The key of "New Arc" among the list's stops. */
 const NEW_ARC = "arcs:new"
 
+/** The key of "Other members'", a section's, as it folds as one. */
+export const OTHERS = sectionKey("others")
+
 /**
  * The Arcs' folder: a line an Arc, the main one first, the others as the
  * lists have them. Each says its own card's count, and none while its
@@ -63,14 +73,16 @@ const NEW_ARC = "arcs:new"
  * card's, the sum the stores'. All that is of the Person's own Arcs:
  * other members' are no part of its head or its count, and stand after
  * them under one line of their own, folded at first, each member's
- * together, the main one first, with no count (#5370).
+ * together, the main one first, with no count (#5370). One that calls
+ * the Person, who wrote in it, is among the calls of the folded line, and
+ * of the folded folder's head.
  */
 export function folderOf(
   all: readonly Row[],
   turned: ReadonlySet<string>,
   { sum, focus, draft }: ArcsHeard,
   none: boolean,
-  callsAt: (arc?: Row) => ArcCalls | undefined
+  callsAt: (of?: Row | string) => ArcCalls | undefined
 ): ArcBlock[] {
   const arcs = all.filter((row) => ownArc(row.listed))
   const theirs = all
@@ -94,15 +106,17 @@ export function folderOf(
     ...(calls ? { calls } : {}),
   })
   const shut = sectionFolded("others", turned)
+  const theirCalls = shut ? callsAt(OTHERS) : undefined
   const others: ArcBlock[] =
     theirs.length === 0
       ? []
       : [
           {
             kind: "arc-others",
-            key: sectionKey("others"),
+            key: OTHERS,
             count: theirs.length,
             folded: shut,
+            ...(theirCalls && { calls: theirCalls }),
           },
           ...(shut ? theirs.filter(inFocus) : theirs).map((row) => line(row)),
         ]
