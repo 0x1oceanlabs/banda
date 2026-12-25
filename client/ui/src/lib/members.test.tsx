@@ -88,6 +88,19 @@ test("a read a broken connection cut is made again while its row is drawn", asyn
   }
 })
 
+test("a connection no row is drawn from is read no more", async () => {
+  vi.useFakeTimers()
+  try {
+    const { read, engine } = machine(new Error("closed"), MEMBERS)
+    const rows = await draw({ engine }, ANN)
+    await rows.show({ engine: machine(MEMBERS).engine })
+    await act(async () => vi.advanceTimersByTimeAsync(5000))
+    expect(read.times).toBe(1)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
 test("a read that was refused is asked again by the next row drawn", async () => {
   const refused = new Refused({ code: "forbidden", message: "No." })
   const { read, engine } = machine(refused, MEMBERS)
