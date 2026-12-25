@@ -48,8 +48,9 @@ export function useSignIns(engine: Engine): readonly AccountSignIn[] {
 const NONE: readonly AccountSignIn[] = []
 
 /** A card's line of its sign-in, with Keep and Sign in again; the line
- * alone with no `onSignIn`, as for a Person who may do neither. Its
- * buttons sit over the card's own, which opens the page. */
+ * alone with no `onSignIn`, where the page it opens has no sign-in for
+ * this Person. Its buttons sit over the card's own, which opens the
+ * page. */
 export function SignInLine({
   engine,
   account,
