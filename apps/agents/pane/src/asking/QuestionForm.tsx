@@ -129,9 +129,13 @@ export function QuestionForm({
     onAnswer(main.id, filled(form, draftNow))
     return true
   }
-  // Next, or on the last question the main answer once the form can go.
+  // Whether it goes on from the question shown: from the last, as the
+  // whole form can go; from another, answered or one that need not be.
+  const goes = last ? complete : !field?.required || answered(field, values)
+  // Next, or on the last question the main answer.
   const onward = () => {
     if (answering) return true
+    if (!goes) return false
     if (!last) setPage(page + 1)
     else if (!submit(draft)) return false
     return true
@@ -208,8 +212,7 @@ export function QuestionForm({
         shortcuts="numbers"
         onSubmit={(event) => {
           event.preventDefault()
-          if (!last) setPage(page + 1)
-          else submit(draft)
+          onward()
         }}
       >
         {pages > 1 && (
@@ -312,14 +315,7 @@ export function QuestionForm({
               size="sm"
               className="pr-1.5"
               aria-keyshortcuts={keyOf("Enter")}
-              disabled={
-                answering ||
-                (last
-                  ? !complete
-                  : field !== undefined &&
-                    field.required &&
-                    !answered(field, values))
-              }
+              disabled={answering || !goes}
               onClick={onward}
             >
               {last ? main?.name : "Next"}

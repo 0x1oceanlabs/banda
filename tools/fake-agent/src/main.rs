@@ -1759,7 +1759,8 @@ async fn run(
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 /// Asks a colour as Claude Code asks its questions: the choice, and an
-/// "Other" answer beside it. What to reply.
+/// "Other" answer beside it. Asked with `drinks`, the colour must be
+/// answered. What to reply.
 async fn choose(
     cx: &ConnectionTo<Client>,
     session: &SessionId,
@@ -1811,7 +1812,7 @@ async fn choose(
     ]);
     let other = StringPropertySchema::new().title("Other");
     let mut schema = ElicitationSchema::new()
-        .property("question_0", colour, false)
+        .property("question_0", colour, drinks)
         .property("question_0_custom", other.clone(), false);
     if drinks {
         let drink = MultiSelectPropertySchema::titled(vec![
