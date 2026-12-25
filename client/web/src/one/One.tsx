@@ -182,7 +182,15 @@ function Shows({
     [project, said, fresh, kindName]
   )
   // An unsupported link has no args to give a Pane's title function.
-  const title = named ? labelOf(pane, label).title : ""
+  const drawn = named ? labelOf(pane, label).title : ""
+  // By its ID alone, one that is there is called as a new one is until it
+  // has loaded: that title is not its own, so none is said (#4476).
+  const unread =
+    !fresh &&
+    args === named &&
+    kind?.start !== undefined &&
+    drawn === labelOf({ kind: kindName, args: kind.start }).title
+  const title = unread ? "" : drawn
   useEffect(() => said.title(title), [said, title])
   const gate = gateOf(pane, there === undefined ? undefined : runs, modules)
   // It shows one thing that is there, as a Task by its ID, or a new one
@@ -200,7 +208,7 @@ function Shows({
   if ("why" in gate) return <Words>{gate.why}</Words>
   return (
     <section
-      aria-label={title}
+      aria-label={title || kind?.name}
       data-one=""
       inert={said === BEHIND}
       className={
