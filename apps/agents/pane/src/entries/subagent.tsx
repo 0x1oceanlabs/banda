@@ -245,7 +245,10 @@ function Brief({ asker, text }: { asker: string; text: string }) {
     <div {...clamp.scope} className="flex min-w-0 flex-col text-ui">
       {/* Folded, its lines run on, so two show the most of it. */}
       <p {...clamp.box("min-w-0 not-data-clamped:whitespace-pre-wrap")}>
-        <span className="mr-1 font-medium text-foreground">{asker} asked</span>
+        {/* No word of the brief's, so no copy of it takes it. */}
+        <span className="mr-1 font-medium text-foreground select-none">
+          {asker} asked
+        </span>
         {text}
       </p>
       {clamp.toggle}

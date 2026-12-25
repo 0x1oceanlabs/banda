@@ -153,7 +153,8 @@ export function tableCopied(table: HTMLTableElement): Required<Copied> | null {
  * is hidden from them, hints that cannot be selected, hover titles, a
  * note's way back. What Streamdown and Banda draw their own way becomes
  * what it stands for: a code block or a diagram its code, a formula its
- * TeX, a path its words, a link or a picture what was written.
+ * TeX, a path its words, a link or a picture what was written, and words
+ * shown as written those words.
  */
 function plain(parent: Root | HastElement): void {
   parent.children = parent.children.flatMap((child): ElementContent[] => {
@@ -203,6 +204,13 @@ function plain(parent: Root | HastElement): void {
     }
     delete properties.title
     plain(child)
+    // In a property, as spaces and lines between tags are joined first.
+    if (isAsWritten(child, classes))
+      return [
+        element("div", {
+          dataAsWritten: textOf(child).replace(/^\n+/, "").trimEnd(),
+        }),
+      ]
     if (properties.dataWritten !== undefined)
       return [
         element("a", { href: String(properties.dataWritten) }, child.children),
@@ -214,8 +222,34 @@ function plain(parent: Root | HastElement): void {
   })
 }
 
-/** What plain HTML cannot say: a formula, a note and its citation. */
+/** Whether `node` shows words as they were written, as an Agent's brief:
+ * words alone, in what keeps their lines on the page. Drawn in blocks, as
+ * the Person's message is, or as code, it says its lines itself. */
+const isAsWritten = (node: HastElement, classes: string[]) =>
+  (node.tagName === "div" || node.tagName === "p") &&
+  classes.some((name) => /(^|:)whitespace-pre-wrap$/.test(name)) &&
+  node.children.every((child) => child.type === "text")
+
+/** What plain HTML cannot say: a formula, a note and its citation, and
+ * words shown as written. */
 const handlers: Record<string, Handle> = {
+  div(state, node) {
+    if (node.properties.dataAsWritten === undefined)
+      return defaultHandlers.div(state, node)
+    const value = String(node.properties.dataAsWritten)
+    if (!value) return
+    const hChildren = value
+      .split("\n")
+      .flatMap((line) => [
+        element("br", {}),
+        { type: "text" as const, value: line },
+      ])
+      .slice(1)
+    // Markdown takes what is HTML as it is: no mark of it is escaped.
+    const children = [{ type: "html" as const, value }]
+    return { type: "paragraph", children, data: { hChildren } }
+  },
+
   span(state, node) {
     const classes = classesOf(node)
     if (classes.includes("katex-display")) return formula("math", textOf(node))

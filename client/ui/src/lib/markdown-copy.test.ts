@@ -86,6 +86,34 @@ describe("copying a reply", () => {
     )
   })
 
+  it("keeps words shown as written as they are, beside a reply (#5474)", () => {
+    const words = "# Title\n- one\n  a_b *c* &lt;x&gt;\n\nthe end"
+    for (const shown of [
+      `<div class="text-prose whitespace-pre-wrap">${words}</div>`,
+      // Folded, with a label of the page's before it.
+      `<p class="not-data-clamped:whitespace-pre-wrap"><span class="select-none">Claude asked</span>${words}\n</p>`,
+    ]) {
+      const both = copied(
+        `<div data-slot="markdown"><p>A <em>reply</em>.</p></div>${shown}<p>next</p>`
+      )!
+      expect(both.text).toBe(
+        "A *reply*.\n\n# Title\n- one\n  a_b *c* <x>\n\nthe end\n\nnext"
+      )
+      expect(both.html).toContain(
+        "<p># Title<br>- one<br>  a_b *c* &#x3C;x><br><br>the end</p>"
+      )
+    }
+  })
+
+  it("reads what keeps its lines but is drawn in blocks, or as code, as those (#5474)", () => {
+    expect(
+      markdown(
+        `<div class="whitespace-pre-wrap"><h1>Title</h1><p>a <strong>b</strong></p></div><pre class="whitespace-pre-wrap">{\n  a\n}</pre>`
+      )
+    ).toBe("# Title\n\na **b**\n\n```\n{\n  a\n}\n```")
+    expect(markdown(`<div class="whitespace-pre-wrap"> \n</div>`)).toBeFalsy()
+  })
+
   it("is nothing where nothing is written", () => {
     expect(copied(`<div><button>Copy</button><svg></svg></div>`)).toBeNull()
   })

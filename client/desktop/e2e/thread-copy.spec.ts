@@ -121,3 +121,35 @@ test("what a command printed, a change and what a failed turn said each have a C
   await thread.getByRole("button", { name: "Copy what it said" }).click()
   await expect.poll(copied).toBe("Fake AI reported an error.")
 })
+
+test("a selection across a reply and words shown as written keeps their lines and marks (#5474)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  const say = async (words: string) => {
+    await composer.fill(words)
+    await composer.press("Enter")
+  }
+  await say("a **bold** word")
+  await expect(thread.getByText("You said: a bold word")).toBeVisible()
+  // Too deep to draw, so shown as it was written (#5185).
+  await say(`look\n# Title\n- one a_b\n${">".repeat(600)} deep`)
+  const written = thread.locator('[data-slot="as-written"]')
+  await expect(written).toContainText("deep")
+  await thread.evaluate((element) => {
+    const range = document.createRange()
+    range.setStartBefore(element.querySelector("[data-quotable]")!)
+    range.setEndAfter(element.querySelector('[data-slot="as-written"]')!)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    getSelection()!.removeAllRanges()
+    getSelection()!.addRange(range)
+  })
+  await page.keyboard.press("Control+C")
+  await expect
+    .poll(window.clipboard.text)
+    .toContain("You said: a **bold** word")
+  expect(await window.clipboard.text()).toContain(
+    `You said: look\n# Title\n- one a_b\n${">".repeat(600)} deep`
+  )
+  expect(await window.clipboard.html()).toContain("# Title<br>- one a_b<br>")
+})
