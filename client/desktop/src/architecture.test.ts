@@ -95,6 +95,26 @@ test("main's root keeps under its ceiling, and the ceiling follows it down", () 
 })
 
 /**
+ * The window's end-to-end tests are a file for each subject, and none
+ * passes `LONG_SPEC` lines, where every PR would meet and no Agent read it
+ * whole: `window.spec.ts` alone held 125 tests in 6,320 (#2924). What two
+ * use is in `window.ts`. These two were longer before the check and are
+ * not cut yet; the list only falls.
+ */
+const LONG_SPEC = 2000
+// list: long-specs
+const LONG_SPECS = ["browser.spec.ts", "hosts.spec.ts"]
+
+test("no file of the end-to-end tests grows past what one reads", () => {
+  const folder = join(root, "client/desktop/e2e")
+  const long = readdirSync(folder)
+    .filter((name) => name.endsWith(".spec.ts"))
+    .filter((name) => linesOf(join(folder, name)) > LONG_SPEC)
+  const road = `over ${LONG_SPEC} lines: give a subject of its tests a file of its own`
+  expect(long.toSorted(), road).toEqual(LONG_SPECS)
+})
+
+/**
  * The parts of the bridge's table `main.ts` still answers itself, written
  * out in its `serve(…)`: a part answered beside its code, as `acts.ts`
  * answers `act` and `device/files.ts` `files`, is named there by its
