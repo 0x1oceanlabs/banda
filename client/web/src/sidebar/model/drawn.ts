@@ -19,17 +19,16 @@ import { loudest, type MarkState, works } from "@banda/ui/lib/mark-state"
 import type { Lists } from "@banda/ui/pane"
 import { isAway, lookOf, takes } from "@banda/ui/status"
 import { type Item, itemsOf, panesSection } from "./flat"
+import type { ArcsHeard } from "./arcs"
 import {
-  type ArcsHeard,
   inboxOf,
   PROJECT_LOOK,
   projectCallsOf,
-  sectionFolded,
-  sectionKey,
   type Tab,
   type TabCount,
   type Zero,
 } from "./inbox"
+import { sectionFolded, sectionKey } from "./sections"
 import { type Open, panesOf, withPanes } from "./panes"
 import { type Elsewhere, type Row, rowsOf } from "./rows"
 import type { Jumps } from "./groups"

@@ -13,6 +13,7 @@
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc, STAND_WORDS, type Stand } from "@banda/ui/status"
+import { type ArcBlock, type ArcsHeard, callsOf, folderOf } from "./arcs"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, liveWork, pieceKey, type Row, rowKey } from "./rows"
 import {
@@ -27,6 +28,7 @@ import {
   type Parts,
   type Summary,
 } from "./groups"
+import { sectionFolded, sectionKey, type Section } from "./sections"
 import type { Settings } from "./settings"
 import { dayAt } from "../../calls/later-time"
 import { folderGone } from "@banda/ui/lib/projects"
@@ -121,30 +123,8 @@ export type ProjectsHeard = {
 export type Block =
   /** A part's or a bucket's heading, with how many it holds. */
   | { kind: "head"; key: string; label: string; count?: number }
-  /** An Arc's line in the Arcs' folder, the list's first part where
-   * every place stands in one list (ADR 0187, decision 6; #2742, rows 77,
-   * 78 and 91): its `count` of unread messages, its card's, as its engine
-   * counted them. The folder's first line, the main Arc's, says whether
-   * it `folds` where Arcs stand under it; folded, its count is the whole
-   * folder's, the lists' sums added, `partial` where that is at least so
-   * many. */
-  | {
-      kind: "arc"
-      key: string
-      row: Row
-      count?: number
-      partial?: true
-      folds?: boolean
-      calls?: ArcCalls
-    }
-  /** "Other members'", the line of the Arcs' folder after which the Arcs
-   * of its other members stand, and how many they are (#5370). */
-  | { kind: "arc-others"; key: string; count: number; folded: boolean }
-  /** "New Arc", the last of the Person's own lines in the Arcs' folder (#2742, row 73): the
-   * id of the Pane that holds its `draft`, while one is open. With no Arc
-   * listed it is the `first` one's line, "Arc", alone in the folder
-   * (#3892). */
-  | { kind: "new-arc"; key: string; draft?: string; first?: true }
+  /** A line of the Arcs' folder, the list's first part (`arcs.ts`). */
+  | ArcBlock
   /** A section's head, where every place stands in one list (ADR 0188):
    * its word, how many it holds where it says so, and whether it is
    * folded; unless it is, what it holds follows it. */
@@ -231,50 +211,6 @@ export const ARCHIVE_SHOWN = 200
 /** How many archived Threads the Archive's section shows before "All in
  * the archive". */
 export const ARCHIVE_FIRST = 3
-
-/** The sections of the list with every place in it, in their order (ADR
- * 0188): the Arcs' folder and in it the other members', what the Person pinned, the Inbox's parts, the
- * open Panes that are no Task's, then Later and the Archive. The folder,
- * its others and the last two first show folded. */
-export type Section =
-  | "arcs"
-  | "others"
-  | "pinned"
-  | "turn"
-  | "open"
-  | "working"
-  | "panes"
-  | "later"
-  | "archive"
-const SHUT: ReadonlySet<Section> = new Set([
-  "arcs",
-  "others",
-  "later",
-  "archive",
-])
-
-/** The Arcs' folder as the sidebar is given it: its sum, the lists'
- * added where they are joined (`ArcsSum` of the stores), the Task in
- * focus by its `project:thing` key, and the Pane that holds the `draft`
- * of a new Arc, by its id, while one is open. */
-export type ArcsHeard = {
-  sum?: { unread: number; partial: boolean }
-  focus?: string
-  draft?: string
-}
-
-/** The key of "New Arc" among the list's stops. */
-const NEW_ARC = "arcs:new"
-
-/** A section's key, its head's and its fold's. */
-export const sectionKey = (section: Section): string => `section:${section}`
-
-/** Whether `section` is folded, by what the Person `turned` from how it
- * first shows. */
-export const sectionFolded = (
-  section: Section,
-  turned?: ReadonlySet<string>
-): boolean => (turned?.has(sectionKey(section)) ?? false) !== SHUT.has(section)
 
 /** The word of the open Panes that are no Task's, a section's or the
  * list's last part's. */
@@ -626,125 +562,6 @@ export function inboxOf(
       ]),
     ].map(({ row }) => rowKey(row)),
   }
-}
-
-/**
- * The Arcs' folder: a line an Arc, the main one first, the others as the
- * lists have them. Each says its own card's count, and none while its
- * machine is out of reach. Folded, the first line stands for the folder,
- * with the sum the lists said, and under it only the Arc that is open.
- * "New Arc" is its last line, and while one is a draft it stands in the
- * folded folder too. A Person with no main Arc listed is offered none
- * here: their first Arc is their main one and hears every Project,
- * whatever it was asked to hear. With no Arc listed at all, the folder
- * is that first one's line, "Arc", which asks for it as "New Arc" does,
- * with nothing to fold (#3892). It counts no message: a count is a
- * card's, the sum the stores'. All that is of the Person's own Arcs:
- * other members' are no part of its head or its count, and stand after
- * them under one line of their own, folded at first, each member's
- * together, the main one first, with no count (#5370).
- */
-function folderOf(
-  all: readonly Row[],
-  turned: ReadonlySet<string>,
-  { sum, focus, draft }: ArcsHeard,
-  none: boolean,
-  callsAt: (arc?: Row) => ArcCalls | undefined
-): Block[] {
-  const arcs = all.filter((row) => ownArc(row.listed))
-  const theirs = all
-    .filter((row) => !ownArc(row.listed))
-    .toSorted(
-      ({ listed: { arc: a } }, { listed: { arc: b } }) =>
-        (a?.of ?? "").localeCompare(b?.of ?? "") ||
-        Number(b?.main ?? false) - Number(a?.main ?? false)
-    )
-  const inFocus = (row: Row) => rowKey(row) === focus
-  const main = arcs.find((row) => row.listed.arc?.main)
-  const [head, ...under] = main
-    ? [main, ...arcs.filter((row) => row !== main)]
-    : arcs
-  // Its calls are its own; the folded head's, its whole branch's.
-  const line = (row: Row, count?: number, calls?: ArcCalls) => ({
-    kind: "arc" as const,
-    key: itemKey(row),
-    row,
-    ...(count ? { count } : {}),
-    ...(calls ? { calls } : {}),
-  })
-  const shut = sectionFolded("others", turned)
-  const others: Block[] =
-    theirs.length === 0
-      ? []
-      : [
-          {
-            kind: "arc-others",
-            key: sectionKey("others"),
-            count: theirs.length,
-            folded: shut,
-          },
-          ...(shut ? theirs.filter(inFocus) : theirs).map((row) => line(row)),
-        ]
-  // With no Arc listed at all, archived or not, the first one's line
-  // alone (#3892); with some only archived, none of the Person's.
-  if (!head)
-    return [
-      ...(none
-        ? [
-            {
-              kind: "new-arc" as const,
-              key: NEW_ARC,
-              first: true,
-              ...(draft ? { draft } : {}),
-            },
-          ]
-        : []),
-      ...others,
-    ]
-  const own = (row: Row) =>
-    line(
-      row,
-      row.listed.away ? undefined : row.listed.arc?.unread,
-      callsAt(row)
-    )
-  const made: Block[] = main
-    ? [{ kind: "new-arc", key: NEW_ARC, ...(draft ? { draft } : {}) }]
-    : []
-  // One Arc alone with nothing under it is no folder to fold.
-  if (under.length + made.length + others.length === 0) return [own(head)]
-  if (!sectionFolded("arcs", turned))
-    return [
-      { ...own(head), folds: false },
-      ...under.map(own),
-      ...made,
-      ...others,
-    ]
-  return [
-    {
-      // One Arc alone says its own count, folded too.
-      ...(under.length === 0 ? own(head) : line(head, sum?.unread, callsAt())),
-      ...(under.length > 0 && sum?.partial && { partial: true as const }),
-      folds: true,
-    },
-    ...[...under, ...theirs].filter(inFocus).map((row) => line(row)),
-    ...(draft ? made : []),
-  ]
-}
-
-/** What an Arc's line shows of the Tasks it leads that ask the Person
- * while the list hides them (#2742, row 17; #4106): the loudest look,
- * as a folded Project's header shows it, how many, and the one a click
- * on it opens, the loudest, the one that asked first of those. */
-export type ArcCalls = { mark: MarkState; count: number; first: Row }
-
-function callsOf(rows: readonly Row[], now: number): ArcCalls | undefined {
-  const looks = rows.map((row) => ({ row, look: lookOf(row.listed, now).look }))
-  const mark = loudest(looks.map(({ look }) => look))
-  // The first that asked of the loudest; where none has its look, as
-  // one put off here still, the first of all.
-  const oldest = looks.toSorted((a, b) => atOf(a.row) - atOf(b.row))
-  const first = oldest.find(({ look }) => look === mark) ?? oldest[0]
-  return first && { mark, count: rows.length, first: first.row }
 }
 
 /** Whether the Person pinned the Task of `row`. One archived is put away,
