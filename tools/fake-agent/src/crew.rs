@@ -534,9 +534,15 @@ impl Agent {
             "fake-small"
         });
         frame["attempt"] = json!(self.attempt);
-        frame["promptPreview"] = json!(format!(
-            "Add the access check to {route}. Scan found that it reads the session before it checks the caller's rights; move the check first and keep the rest."
-        ));
+        // Few letters on many lines, many on two, and many letters that fit
+        // two lines where there is room.
+        frame["promptPreview"] = json!(match self.phase {
+            1 => "Read the routes.\nList each check.\nName the dead ones.\nChange nothing.".to_owned(),
+            2 => format!(
+                "Add the access check to {route}. Scan found that it reads the session before it checks the caller's rights; move the check first and keep the rest."
+            ),
+            _ => "Run the tests of billing and auth, then the build, and say what failed, with its file and its line; change nothing in the routes.".to_owned(),
+        });
         frame["tokens"] =
             json!(8_000 + u64::from(self.index) * 1_300 + if self.at_work() { 0 } else { 30_000 });
         frame["toolCalls"] = json!(3 + self.index);

@@ -1188,7 +1188,8 @@ function AgentDetail({
   onClose: () => void
 }) {
   const keyFor = useKeyLabel()
-  const [whole, setWhole] = useState(false)
+  // Two lines: its last one's end fades, its first stays whole.
+  const brief = useClamp("max-h-10", "scroll-fade-b-5")
   return (
     <section
       data-slot="crew-agent"
@@ -1261,23 +1262,14 @@ function AgentDetail({
         </p>
       )}
       {detail.brief && (
-        <div>
+        <div {...brief.scope} className="flex flex-col">
           <h4 className="mb-0.5 text-meta font-medium text-muted-foreground">
             Brief
           </h4>
-          <p className={cn("whitespace-pre-wrap", !whole && "line-clamp-2")}>
+          <p {...brief.box("wrap-anywhere whitespace-pre-wrap")}>
             {detail.brief}
           </p>
-          {detail.brief.length > 120 && (
-            <Button
-              variant="link"
-              size="xs"
-              className="-ml-1.5 text-muted-foreground"
-              onClick={() => setWhole(!whole)}
-            >
-              {whole ? "less" : "more"}
-            </Button>
-          )}
+          {brief.toggle}
         </div>
       )}
       {detail.last && (
