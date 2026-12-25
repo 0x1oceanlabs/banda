@@ -1,7 +1,8 @@
 //! What the machine kept for a member goes as they are removed (#4643):
 //! their accounts, each removed and then signed out, and the GitHub token
 //! they kept of their own. The kernel's outbox runs each, so one that does
-//! not go is tried again, after a restart too, and holds up no other.
+//! not go is tried again, after a restart too, and holds up no other. And
+//! the list is said to read otherwise as a member's role changes (#5526).
 
 use super::*;
 use crate::module::Removed;
@@ -53,11 +54,13 @@ impl Accounts {
                     return;
                 }
             };
-            if gone(&fact).is_some() {
-                // A call of theirs the kernel let through before ends first.
+            let late = heard.late(&fact);
+            if !late && !freed(&fact) {
+                // A call of theirs the kernel let through before ends first,
+                // and a new role, said before it holds, holds. Neither is
+                // left from before a restart.
                 tokio::time::sleep(CALLS_END).await;
             }
-            let late = heard.late(&fact);
             let left = heard.prepare(|project| self.left_by(project, &fact, late));
             let left = match left.await {
                 Ok(left) => left,
@@ -66,7 +69,11 @@ impl Accounts {
                     return;
                 }
             };
-            let queued = heard.react(fact, move |tx, _| {
+            let queued = heard.react(fact, move |tx, fact| {
+                // What one may change of the list goes by their role.
+                if !out(fact) {
+                    tx.say(&Fact::ListChanged, None, fact.author)?;
+                }
                 (left.iter()).try_for_each(|one| tx.enqueue(REMOVE, &one.account, one))
             });
             if let Err(error) = queued.await {

@@ -20,12 +20,12 @@ import { ChevronRightIcon } from "lucide-react"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { SetupAction } from "./setup/SetupRow"
-import { rowOf } from "./setup/setup"
+import { installed, rowOf } from "./setup/setup"
 import { useSetup } from "./setup/use-setup"
 import { outOf } from "@banda/ui/hooks/use-starts-on"
 import type { AccountUsed } from "@banda/ui/slots"
 import { percent } from "../limits"
-import { Meter, type Roles } from "./AccountPage"
+import { AccountRole, Meter, type Roles } from "./AccountPage"
 import { MachinesLine } from "./Elsewhere"
 import { SignInLine } from "./SignInLine"
 import type { Said } from "./signins"
@@ -49,6 +49,10 @@ export type CardProps = {
   now: number
   use?: AccountUsed
   roles: Roles
+  /** Why its Person may not change it, as its engine says. */
+  refused?: string
+  /** Whether its Person may set up the machine's Harnesses. */
+  setsUp: boolean
   /** Where else its login is signed in, as the engine says. */
   machines?: AccountMachines
   /** What its sign-in needs of the Person, if anything (ADR 0158). */
@@ -65,23 +69,25 @@ export function AccountCard(props: CardProps) {
     <Frame {...props} dim>
       <div className="flex items-center justify-between gap-2 text-meta text-muted-foreground">
         Off for new Tasks
-        <Button
-          size="xs"
-          variant="outline"
-          className="relative"
-          onClick={() =>
-            write(
-              props.engine
-                .command("harnesses.update_account", {
-                  harness: props.harness.id,
-                  enabled: true,
-                })
-                .then(() => [])
-            )
-          }
-        >
-          Enable
-        </Button>
+        {!props.refused && (
+          <Button
+            size="xs"
+            variant="outline"
+            className="relative"
+            onClick={() =>
+              write(
+                props.engine
+                  .command("harnesses.update_account", {
+                    harness: props.harness.id,
+                    enabled: true,
+                  })
+                  .then(() => [])
+              )
+            }
+          >
+            Enable
+          </Button>
+        )}
       </div>
       {refused.map((message) => (
         <p key={message} className="text-meta text-destructive">
@@ -111,7 +117,7 @@ function Reading(props: CardProps) {
   const stuck =
     read.state === "refused" ||
     (read.state === "ready" && !who) ||
-    (signedOut && !props.remote)
+    (signedOut && !props.remote && props.setsUp)
   const setup = useSetup(engine, stuck || sheet ? harness.id : undefined)
   const settingUp =
     setup && setup.steps.length > 0 && (sheet || !setup.ready)
@@ -124,6 +130,11 @@ function Reading(props: CardProps) {
     (read.state === "refused" && !failed && !settingUp)
   const words =
     settingUp && rowOf(settingUp, props.remote ? props.machine : undefined)
+  const signIn = (
+    <Button size="xs" className="relative" onClick={onOpen}>
+      Sign in
+    </Button>
+  )
   const middle =
     settingUp && words ? (
       <div className="flex items-center justify-between gap-2">
@@ -135,27 +146,31 @@ function Reading(props: CardProps) {
         >
           {words.line}
         </span>
-        <SetupAction
-          engine={engine}
-          account={harness}
-          setup={settingUp}
-          machine={props.machine}
-          className="relative"
-          open={sheet}
-          onSheet={(show) => {
-            setSheet(show)
-            if (!show) setRound((n) => n + 1)
-          }}
-        />
+        {props.setsUp || settingUp.sign_in_unknown ? (
+          <SetupAction
+            engine={engine}
+            account={harness}
+            setup={settingUp}
+            machine={props.machine}
+            className="relative"
+            setsUp={props.setsUp}
+            open={sheet}
+            onSheet={(show) => {
+              setSheet(show)
+              if (!show) setRound((n) => n + 1)
+            }}
+          />
+        ) : (
+          // Their own is not theirs to set up, but to sign in to.
+          !props.refused && installed(settingUp) && signIn
+        )}
       </div>
     ) : failed ? (
       <p className="text-meta text-destructive">Does not start</p>
     ) : signedOut ? (
       <div className="flex items-center justify-between gap-2">
         <span className="text-meta text-destructive">Not signed in</span>
-        <Button size="xs" className="relative" onClick={onOpen}>
-          Sign in
-        </Button>
+        {signIn}
       </div>
     ) : windows.length > 0 ? (
       <div className="grid grid-cols-2 gap-3">
@@ -273,23 +288,4 @@ function Frame({
       <MachinesLine machines={machines} />
     </div>
   )
-}
-
-export function AccountRole({ roles, id }: { roles: Roles; id: string }) {
-  const role =
-    roles.default === id
-      ? "Default"
-      : roles.fallback === id
-        ? "Fallback"
-        : undefined
-  return role ? (
-    <span
-      className={cn(
-        "rounded-control bg-secondary px-1.5 py-0.5 text-small",
-        role === "Fallback" && "text-muted-foreground"
-      )}
-    >
-      {role}
-    </span>
-  ) : null
 }

@@ -21,6 +21,10 @@ const at = (setup: Setup, state: SetupStep["state"]) =>
 /** The id of the history's step, Git's: a Harness runs without it. */
 export const HISTORY = "git"
 
+/** Whether its CLI is there, so signing in is what is left. */
+export const installed = (setup: Setup) =>
+  setup.steps.some((step) => step.id === "install" && step.state === "done")
+
 /** What a Harness's row says of its setup. */
 export function rowOf(setup: Setup, machine?: string): RowWords {
   const { steps } = setup
@@ -50,10 +54,7 @@ export function rowOf(setup: Setup, machine?: string): RowWords {
       // The next act, as the sheet's button says it too.
       button: AGAIN[stopped.id] ?? "Try again",
     }
-  const installed = steps.some(
-    (step) => step.id === "install" && step.state === "done"
-  )
-  return installed
+  return installed(setup)
     ? { line: "Not signed in", button: "Sign in" }
     : {
         line: machine ? "Not installed on " + machine : "Not on this computer",

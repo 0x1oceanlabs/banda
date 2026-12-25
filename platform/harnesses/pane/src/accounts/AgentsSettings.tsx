@@ -66,6 +66,7 @@ import {
   limitNote,
   machineAccounts,
   pickStart,
+  refusedOf,
   startSummary,
 } from "./accounts"
 
@@ -164,6 +165,8 @@ export function AgentsSettings({
   if (shown)
     return (
       <AccountPage
+        // Another role is told another thing of the same Account.
+        key={String(!answer.refused)}
         {...props}
         harness={shown}
         of={of(shown)}
@@ -172,6 +175,8 @@ export function AgentsSettings({
         now={now}
         use={uses?.get(shown.id)}
         roles={roles}
+        refused={refusedOf(answer, shown.id)}
+        setsUp={!answer.refused}
         onBack={() => open(undefined)}
       />
     )
@@ -187,11 +192,16 @@ export function AgentsSettings({
           limits={limits}
           on={on}
           chosen={roles}
+          still={answer.refused?.why}
           engine={engine}
         />
       )}
       <EndingStrip
-        ending={endingSoon(signIns, on, now)}
+        ending={endingSoon(
+          signIns,
+          on.filter((one) => !refusedOf(answer, one.id)),
+          now
+        )}
         now={now}
         onRenew={open}
       />
@@ -220,14 +230,16 @@ export function AgentsSettings({
             said: signInSaid(signInOf(one.id), nameOf, now),
           })}
         />
-        <Button
-          variant="outline"
-          className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
-          onClick={() => setAdding({})}
-        >
-          <PlusIcon />
-          Add an Agent that speaks ACP{scoped && " on " + scoped}
-        </Button>
+        {!answer.refused && (
+          <Button
+            variant="outline"
+            className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
+            onClick={() => setAdding({})}
+          >
+            <PlusIcon />
+            Add an Agent that speaks ACP{scoped && " on " + scoped}
+          </Button>
+        )}
       </Keyed>
       {signing && (
         <SignInHere
@@ -275,6 +287,7 @@ function StartAccounts({
   refusal,
   on,
   chosen,
+  still,
   engine,
 }: {
   machine?: string
@@ -284,6 +297,8 @@ function StartAccounts({
   /** The entries that are on. */
   on: readonly HarnessView[]
   chosen: Roles
+  /** Why its Person may not choose them, as the engine says. */
+  still?: string
   engine: Engine
 }) {
   const { refused, write } = useWrite()
@@ -318,7 +333,11 @@ function StartAccounts({
                 label="Default account"
                 value={chosen.default}
                 accounts={choices}
-                onChange={(id) => write(pickStart(engine, "account", id))}
+                onChange={
+                  still
+                    ? undefined
+                    : (id) => write(pickStart(engine, "account", id))
+                }
               />
             </Row>
           </Keyed>
@@ -332,20 +351,23 @@ function StartAccounts({
                 value={chosen.fallback ?? NO_FALLBACK}
                 accounts={choices.filter((one) => one.id !== chosen.default)}
                 none="None"
-                onChange={(id) =>
-                  write(
-                    pickStart(
-                      engine,
-                      "fallback",
-                      id === NO_FALLBACK ? undefined : id
-                    )
-                  )
+                onChange={
+                  still
+                    ? undefined
+                    : (id) =>
+                        write(
+                          pickStart(
+                            engine,
+                            "fallback",
+                            id === NO_FALLBACK ? undefined : id
+                          )
+                        )
                 }
               />
             </Row>
           </Keyed>
           <p className="pt-2 text-meta text-muted-foreground">
-            Running Tasks stay on their current account.
+            Running Tasks stay on their current account.{still && ` ${still}`}
           </p>
           {refused.map((message) => (
             <Problem key={message}>{message}</Problem>
@@ -357,7 +379,7 @@ function StartAccounts({
 }
 
 /** A choice of one of `accounts`, each by its emblem and name; with
- * `none`, of none of them too. */
+ * `none`, of none of them too. Without `onChange`, only what is chosen shows. */
 function AccountSelect({
   label,
   value,
@@ -369,12 +391,22 @@ function AccountSelect({
   value: string
   accounts: readonly HarnessView[]
   none?: string
-  onChange: (id: string) => void
+  onChange?: (id: string) => void
 }) {
   const named = (id: string) => {
     const one = accounts.find((account) => account.id === id)
     return one ? <Emblem of={one} named /> : none
   }
+  if (!onChange)
+    return (
+      <span
+        role="group"
+        aria-label={label}
+        className="text-ui text-muted-foreground"
+      >
+        {named(value)}
+      </span>
+    )
   return (
     <Select value={value} onValueChange={(id) => onChange(id as string)}>
       <SelectTrigger aria-label={label} className="min-w-44">

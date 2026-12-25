@@ -9,9 +9,9 @@ use std::collections::BTreeMap;
 use ts_rs::TS;
 
 /// The list of a machine's Accounts as of its log's position `at`: a
-/// window reads it again on a `list_changed` after it. One who only reads
-/// the machine is told no login to sign in with: `elsewhere`, `machines`
-/// and `omarchy` come empty to them.
+/// window reads it again on a `list_changed` after it. What only an admin
+/// may add, `available`, `elsewhere` and `omarchy`, comes empty to anyone
+/// else, and `machines` too to one who only reads the machine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "harnesses/")]
 pub struct AccountList {
@@ -59,6 +59,25 @@ pub struct AccountList {
     #[serde(default)]
     #[ts(optional, as = "Option<Vec<super::LoginElsewhere>>")]
     pub omarchy: Vec<super::LoginElsewhere>,
+    /// What the caller may not change of it, as a change would be refused:
+    /// none for who may change it all, and from an engine from before.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<AccountsRefused>,
+}
+
+/// What a caller who is no admin may not change of a machine's Accounts:
+/// where new Tasks start, what is added to them but an Account of their
+/// own, how each starts, and the `accounts` that are not theirs (ADR
+/// 0179, decision 18).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "harnesses/")]
+pub struct AccountsRefused {
+    /// Why, in the words a change is refused with.
+    pub why: String,
+    /// The IDs of the Accounts whose sign-in, name, emblem and switch are
+    /// not theirs to change either.
+    pub accounts: Vec<String>,
 }
 
 /// A Harness whose accounts the list holds.
@@ -145,6 +164,7 @@ pub(super) fn answer(
         elsewhere: Vec::new(),
         machines: Vec::new(),
         omarchy: Vec::new(),
+        refused: None,
     }
 }
 

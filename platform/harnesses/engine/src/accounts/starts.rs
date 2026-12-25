@@ -145,6 +145,7 @@ mod tests {
             elsewhere: vec![],
             machines: vec![],
             omarchy: vec![],
+            refused: None,
         }
     }
 

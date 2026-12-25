@@ -4,6 +4,7 @@ import {
   copyFileSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -881,6 +882,21 @@ printf '{"Web":{"team.example.ts.net:443":{"Handlers":{"/":{"Proxy":"http://127.
   return { call, opens, gives, lowers }
 }
 
+/** `tab`'s Settings, opened by its key. */
+async function settingsOf(tab: Page) {
+  // Its first card's composer takes the keys as it comes in, and closes
+  // the Settings opened before it (#4575): they wait for it.
+  await expect(
+    tab.getByRole("textbox", { name: /^Message to / }).first()
+  ).toBeFocused({ timeout: 30_000 })
+  const settings = tab.getByRole("region", { name: "Settings", exact: true })
+  await expect(async () => {
+    await tab.keyboard.press("Alt+Comma")
+    await expect(settings).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 30_000 })
+  return settings
+}
+
 /** Anna writes too, from her own Window, so the Task can be closed. */
 async function share(
   host: Awaited<ReturnType<typeof invitingWindow>>,
@@ -1210,16 +1226,7 @@ test("a member sees their own devices, invites one and removes it, a viewer sees
   /** `tab`'s Settings, at Devices. */
   const devices = async (tab: Page) => {
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
-    // Its first card's composer takes the keys as it comes in, and closes
-    // the Settings opened before it (#4575): they wait for it.
-    await expect(
-      tab.getByRole("textbox", { name: /^Message to / }).first()
-    ).toBeFocused({ timeout: 30_000 })
-    const settings = tab.getByRole("region", { name: "Settings", exact: true })
-    await expect(async () => {
-      await tab.keyboard.press("Alt+Comma")
-      await expect(settings).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 30_000 })
+    const settings = await settingsOf(tab)
     await toSection(settings, "Devices")
     return settings
   }
@@ -1279,16 +1286,7 @@ test("a tab changes what its engine lets it of the machine's settings: the owner
     const { links } = call("network.invitation", { id }) as { links: string[] }
     const tab = await opens(links[0]!, who)
     await expect(tab.locator("html[data-phone]")).toHaveCount(0)
-    // Its first card's composer takes the keys as it comes in, and closes
-    // the Settings opened before it (#4575): they wait for it.
-    await expect(
-      tab.getByRole("textbox", { name: /^Message to / }).first()
-    ).toBeFocused({ timeout: 30_000 })
-    const settings = tab.getByRole("region", { name: "Settings", exact: true })
-    await expect(async () => {
-      await tab.keyboard.press("Alt+Comma")
-      await expect(settings).toBeVisible({ timeout: 2_000 })
-    }).toPass({ timeout: 30_000 })
+    const settings = await settingsOf(tab)
     return { tab, settings }
   }
   // Each names the machine, by the name its engine found for it.
@@ -1406,4 +1404,102 @@ test("a tab at #one shows one Task's Thread and nothing of the window, with no c
   })
   await expect(stranger.locator("[data-one]")).toHaveCount(0)
   await expect(stranger.getByText("Hello from the phone")).toHaveCount(0)
+})
+
+test("a member is offered of the machine's Accounts what is theirs to do, and signs in to their own (#5526)", async () => {
+  test.setTimeout(120_000)
+  const { call, opens } = await invitingWindow()
+  const harnesses = join(window.dir, "config/harnesses.toml")
+  const listed = readFileSync(harnesses, "utf8")
+  const command = /^command = .*$/m.exec(listed)![0]
+  /** An Account of Claude Code's whose sign-in ends tomorrow. */
+  const entry = (id: string, name: string, more = "") => {
+    const home = join(window.dir, `home-${id}`)
+    mkdirSync(home)
+    const claudeAiOauth = {
+      accessToken: "at",
+      refreshToken: `rt-${id}`,
+      accountUuid: id,
+      refreshTokenExpiresAt: Date.now() + 86_400_000,
+    }
+    writeFileSync(
+      join(home, ".credentials.json"),
+      JSON.stringify({ claudeAiOauth })
+    )
+    return `\n[[harness]]\nid = "${id}"\nof = "claude"\nname = "${name}"\n${command}\nenv = { CLAUDE_CONFIG_DIR = ${JSON.stringify(home)}, FAKE_AGENT_HOME = ${JSON.stringify(home)} }\n${more}`
+  }
+  const { id } = call("network.invite", { role: "member", name: "Lena" }) as {
+    id: string
+  }
+  const { links } = call("network.invitation", { id }) as { links: string[] }
+  const lena = await opens(links[0]!, "lena")
+  let person = ""
+  await expect(() => {
+    const members = call("members.list") as { person: string; name?: string }[]
+    person = members.find((one) => one.name === "Lena")!.person
+  }).toPass({ timeout: 10_000 })
+  writeFileSync(
+    harnesses,
+    listed +
+      entry("work", "Work Claude") +
+      entry("lenas", "Lena's Claude", `person = "${person}"\n`)
+  )
+  const settings = await settingsOf(lena)
+  await toSection(settings, "Agents")
+
+  // The list: where new Tasks start is to read, and nothing of the
+  // machine's is offered to add.
+  const starts = settings.getByRole("group", { name: "New Tasks" })
+  await expect(
+    starts.getByText(/Only the owner or an admin of \S.* changes this\./)
+  ).toBeVisible()
+  await expect(starts.getByRole("combobox")).toHaveCount(0)
+  await expect(
+    settings.getByRole("button", { name: /^Add an Agent that speaks ACP/ })
+  ).toHaveCount(0)
+  await expect(settings.getByText("Available to add")).toHaveCount(0)
+  await expect(
+    settings.getByRole("button", { name: "Add a Fake AI account" })
+  ).toHaveCount(0)
+  await expect(
+    settings.getByRole("button", { name: "Add a Claude Code account" })
+  ).toBeVisible()
+  const work = settings.getByRole("group", { name: "Work Claude" })
+  await expect(work.getByText("Not signed in")).toBeVisible()
+  await expect(work.getByRole("button")).toHaveCount(1)
+  const hers = settings.getByRole("group", { name: "Lena's Claude" })
+  await expect(hers.getByRole("button", { name: "Sign in" })).toBeVisible()
+  const strip = settings.getByRole("status", { name: "Sign-ins that end soon" })
+  await expect(strip.getByText("Lena's Claude tomorrow")).toBeVisible()
+  await expect(strip.getByText(/Work Claude/)).toHaveCount(0)
+  await shot(lena, "agents-member")
+
+  // The machine's Account is to read.
+  await work.getByRole("button", { name: "Open Work Claude" }).click()
+  await expect(
+    settings.getByText(/^Only the owner or an admin of \S.* changes this\.$/)
+  ).toHaveCount(1)
+  await expect(work.getByRole("button")).toHaveText(["Accounts"])
+  await expect(work.getByRole("switch")).toHaveCount(0)
+  await expect(work.getByRole("textbox")).toHaveCount(0)
+  await shot(lena, "agents-member-machines")
+  await work.getByRole("button", { name: "Accounts" }).click()
+
+  // Renew goes to her own, where she signs in.
+  await strip.getByRole("button", { name: "Renew sign-ins" }).click()
+  await expect(
+    hers.getByText("Agents of this machine’s members can read this sign-in.")
+  ).toBeVisible()
+  await expect(hers.getByRole("textbox")).toHaveCount(1)
+  await shot(lena, "agents-member-own")
+  await hers.getByRole("button", { name: "Fake browser" }).click()
+  await expect(hers.getByRole("button", { name: "Sign out" })).toBeVisible()
+
+  // Made an admin, she is offered the machine's with no reload.
+  await hers.getByRole("button", { name: "Accounts" }).click()
+  call("members.role", { person, role: "admin" })
+  await expect(starts.getByRole("combobox")).toHaveCount(2)
+  await expect(work.getByRole("button")).toHaveCount(2)
+  await work.getByRole("button", { name: "Open Work Claude" }).click()
+  await expect(work.getByRole("switch")).toHaveCount(1)
 })

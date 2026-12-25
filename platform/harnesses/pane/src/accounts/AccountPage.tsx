@@ -86,6 +86,10 @@ type PageProps = Props & {
   now: number
   use?: AccountUsed
   roles: Roles
+  /** Why its Person may not change it, as the engine says. */
+  refused?: string
+  /** Whether its Person may change what the machine starts it with. */
+  setsUp: boolean
 }
 
 /** An account's page. */
@@ -93,7 +97,7 @@ export function AccountPage({
   onBack,
   ...props
 }: PageProps & { onBack: () => void }) {
-  const { engine, harness, harnesses, roles, project } = props
+  const { engine, harness, harnesses, roles, project, setsUp } = props
   const { refused, write } = useWrite({ against: harness })
   const starts = useSlot("account.starts")
   const update = (change: Omit<UpdateAccount, "harness">) =>
@@ -124,25 +128,34 @@ export function AccountPage({
       <Hero
         harness={harness}
         of={props.of}
-        onName={(name) => update({ name })}
+        onName={props.refused ? undefined : (name) => update({ name })}
         toggle={
-          <Switch
-            label={`${harness.name} on`}
-            on={harness.enabled}
-            onChange={(enabled) => update({ enabled })}
-          />
+          props.refused ? (
+            <AccountRole roles={roles} id={harness.id} />
+          ) : (
+            <Switch
+              label={`${harness.name} on`}
+              on={harness.enabled}
+              onChange={(enabled) => update({ enabled })}
+            />
+          )
         }
       />
+      {props.refused && (
+        <p className="text-ui text-muted-foreground">{props.refused}</p>
+      )}
       {refused.map((message) => (
         <Problem key={message}>{message}</Problem>
       ))}
       {harness.enabled ? (
-        <>
-          {!harness.person && (
-            <RoleButtons harness={harness} roles={roles} engine={engine} />
-          )}
-          <Reading {...props} />
-        </>
+        !props.refused && (
+          <>
+            {!harness.person && (
+              <RoleButtons harness={harness} roles={roles} engine={engine} />
+            )}
+            <Reading {...props} />
+          </>
+        )
       ) : (
         <p className="text-ui text-muted-foreground">
           Off: no new Task starts on it.
@@ -165,14 +178,16 @@ export function AccountPage({
           ]}
         />
       </Section>
-      <Section title="Emblem">
-        <EmblemPicker
-          harness={harness}
-          onIcon={(icon) => update({ icon })}
-          onColour={(colour) => update({ colour })}
-        />
-      </Section>
-      {harness.enabled && project && starts.length > 0 && (
+      {!props.refused && (
+        <Section title="Emblem">
+          <EmblemPicker
+            harness={harness}
+            onIcon={(icon) => update({ icon })}
+            onColour={(colour) => update({ colour })}
+          />
+        </Section>
+      )}
+      {harness.enabled && project && setsUp && starts.length > 0 && (
         <Section title="New Tasks on it">
           {starts.map(({ id, Fill }) => (
             <Fill
@@ -188,27 +203,34 @@ export function AccountPage({
           ))}
         </Section>
       )}
-      <Row
-        title="Remove"
-        about="Moves its Tasks to the default after their current Turn. Keeps its profile signed in."
-      >
-        <Remove
-          engine={props.engine}
-          harness={harness}
-          roles={roles}
-          count={props.use?.threads}
-          onRemoved={onBack}
-        />
-      </Row>
+      {!props.refused && (
+        <Row
+          title="Remove"
+          about="Moves its Tasks to the default after their current Turn. Keeps its profile signed in."
+        >
+          <Remove
+            engine={props.engine}
+            harness={harness}
+            roles={roles}
+            count={props.use?.threads}
+            onRemoved={onBack}
+          />
+        </Row>
+      )}
       <Section title="How it starts">
-        <HowItStarts harness={harness} file={harnesses} write={write} />
+        <HowItStarts
+          harness={harness}
+          file={harnesses}
+          write={write}
+          setsUp={setsUp}
+        />
       </Section>
     </div>
   )
 }
 
-/** The emblem large on its colour, the name to edit in place, and its
- * Harness and kind. */
+/** The emblem large on its colour, the name, to edit in place with
+ * `onName`, and its Harness and kind. */
 function Hero({
   harness,
   of,
@@ -217,12 +239,12 @@ function Hero({
 }: {
   harness: HarnessView
   of: string
-  onName: (name: string) => void
+  onName?: (name: string) => void
   toggle: ReactNode
 }) {
   const commit = (text: string) => {
     const name = text.trim()
-    if (name && name !== harness.name) onName(name)
+    if (name && name !== harness.name) onName?.(name)
   }
   return (
     <div
@@ -233,17 +255,21 @@ function Hero({
     >
       <Emblem of={harness} className="size-10" />
       <div className="min-w-0 flex-1">
-        <Input
-          // A new name from the file starts the field afresh.
-          key={harness.name}
-          aria-label="Account name"
-          defaultValue={harness.name}
-          className="-ml-2 h-8 border-transparent bg-transparent px-2 text-title font-semibold shadow-none hover:border-input focus-visible:bg-background dark:bg-transparent"
-          onBlur={(event) => commit(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit(event.currentTarget.value)
-          }}
-        />
+        {onName ? (
+          <Input
+            // A new name from the file starts the field afresh.
+            key={harness.name}
+            aria-label="Account name"
+            defaultValue={harness.name}
+            className="-ml-2 h-8 border-transparent bg-transparent px-2 text-title font-semibold shadow-none hover:border-input focus-visible:bg-background dark:bg-transparent"
+            onBlur={(event) => commit(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") commit(event.currentTarget.value)
+            }}
+          />
+        ) : (
+          <p className="truncate text-title font-semibold">{harness.name}</p>
+        )}
         <p className="text-meta text-muted-foreground">
           {of} · {KIND_WORDS[harness.kind]}
         </p>
@@ -251,6 +277,26 @@ function Hero({
       {toggle}
     </div>
   )
+}
+
+/** Whether new Tasks start on the Account `id`, or fall back to it. */
+export function AccountRole({ roles, id }: { roles: Roles; id: string }) {
+  const role =
+    roles.default === id
+      ? "Default"
+      : roles.fallback === id
+        ? "Fallback"
+        : undefined
+  return role ? (
+    <span
+      className={cn(
+        "rounded-control bg-secondary px-1.5 py-0.5 text-small",
+        role === "Fallback" && "text-muted-foreground"
+      )}
+    >
+      {role}
+    </span>
+  ) : null
 }
 
 /** "Make default" and "Use as fallback", as New Threads chooses them. */
@@ -571,10 +617,13 @@ function HowItStarts({
   harness,
   file,
   write,
+  setsUp,
 }: {
   harness: HarnessView
   file: Props["harnesses"]
   write: (said: Promise<string[]>) => void
+  /** Without it only to read: it is the machine's to change. */
+  setsUp: boolean
 }) {
   const [program = "", ...args] = harness.command
   const line = commandLine({ program, args, env: {} })
@@ -590,17 +639,23 @@ function HowItStarts({
         title="Command"
         about="The program that speaks ACP, then its arguments."
       >
-        <Input
-          // A new value from the file starts the field afresh.
-          key={line}
-          aria-label={`${harness.name} command`}
-          defaultValue={line}
-          className="h-8 w-72 max-w-full font-mono text-meta"
-          onBlur={(event) => commit(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") commit(event.currentTarget.value)
-          }}
-        />
+        {setsUp ? (
+          <Input
+            // A new value from the file starts the field afresh.
+            key={line}
+            aria-label={`${harness.name} command`}
+            defaultValue={line}
+            className="h-8 w-72 max-w-full font-mono text-meta"
+            onBlur={(event) => commit(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") commit(event.currentTarget.value)
+            }}
+          />
+        ) : (
+          <code className="max-w-72 truncate text-meta" title={line}>
+            {line}
+          </code>
+        )}
       </Row>
       <Row
         title="Environment"
@@ -610,7 +665,7 @@ function HowItStarts({
             : `${harness.env.join(", ")}: their values stay in the file.`
         }
       >
-        {file.reveal && (
+        {file.reveal && setsUp && (
           <Button variant="outline" size="sm" onClick={file.reveal}>
             <FileCogIcon />
             Edit in harnesses.toml
