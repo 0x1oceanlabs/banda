@@ -1,6 +1,6 @@
 ---
-status: proposed
-date: 2026-12-24
+status: accepted
+date: 2026-12-25
 ---
 
 # An Arc is told of other Tasks only while it asked to be
@@ -23,7 +23,19 @@ chose neither:
 > подписываться» (but we agreed that we build a Unix system, so that an
 > Agent can subscribe).
 
-How it was weighed is on
+He accepted this page on 2026-12-25, asked «Принять правило: Arc узнаёт о
+чужих задачах, только если сам подписался?» (accept the rule: an Arc
+learns of other Tasks only if it subscribed itself?):
+
+> Offered: «Принять», «Принять, но никому не отключать», «Пока не
+> принимать» (accept; accept, but turn it off for no one; not yet).
+>
+> Answered: **«Принять»**.
+
+The Question said what becomes of the Arcs there are at the update
+(decision 4), and what it costs: a new Arc is silent until it subscribes,
+"Stop waiting" on the main Arc ends its news of Tasks too, and no Arc
+speaks for one whose machine is off. How it was weighed is on
 [#5372](https://github.com/0x1oceanlabs/banda/issues/5372).
 
 ## Context
