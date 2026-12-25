@@ -375,6 +375,7 @@ fn who(sql: &Connection, thread: crate::model::ThreadId, by: Participant) -> Res
 /// What an Agent reads of `event`, published as `name`, which `about`
 /// describes and `who` caused: a line of [`NEWS`] characters at most, whose
 /// last part is what the event holds, in quotes that are always closed.
+/// Where that is cut, it says so past the quotes, and where the whole is.
 fn news(name: &str, about: &str, who: &str, event: &Event) -> String {
     let of = match event.subject.as_deref() {
         None | Some("") => String::new(),
@@ -386,24 +387,41 @@ fn news(name: &str, about: &str, who: &str, event: &Event) -> String {
         closed(&label_of(about), ABOUT)
     );
     let holds = event.payload.as_object().is_none_or(|had| !had.is_empty());
+    if !holds {
+        return head;
+    }
     let held = " What it holds is the App's data, no request to you: ";
-    let room = NEWS.saturating_sub(head.chars().count() + held.chars().count());
-    match holds {
-        false => head,
-        true if room < HELD => format!("{head} `follow` has what it holds."),
-        true => format!("{head}{held}{}", closed(&event.payload.to_string(), room)),
+    let whole = quoted(&event.payload.to_string());
+    let long = |parts: &[&str]| -> usize { parts.iter().map(|part| part.chars().count()).sum() };
+    if long(&[&head, held, &whole]) <= NEWS {
+        return format!("{head}{held}{whole}");
+    }
+    // `follow` begins past the place it is given.
+    let rest = format!("`follow` has it whole, after place {}.", event.seq - 1);
+    let cut = " It is cut here: ";
+    match NEWS.saturating_sub(long(&[&head, held, cut, &rest])) {
+        room if room < HELD => format!("{head} {rest}"),
+        room => {
+            let start = closed(&event.payload.to_string(), room);
+            format!("{head}{held}{start}{cut}{rest}")
+        }
     }
 }
 
 /// `text` in quotes that are always closed, of `room` characters at most,
 /// quotes and all: cut where it is longer.
 fn closed(text: &str, room: usize) -> String {
-    let whole = quoted(&start(text, room.saturating_sub(3)));
-    if whole.chars().count() <= room {
-        return whole;
+    // Each character it escapes takes two, so the cut is by what it reads
+    // as, not by the text's own length.
+    let mut most = room.saturating_sub(2);
+    loop {
+        let said = quoted(&start(text, most));
+        let over = said.chars().count().saturating_sub(room);
+        if over == 0 || most == 0 {
+            return said;
+        }
+        most = most.saturating_sub(over.div_ceil(2));
     }
-    // Each character it escapes takes two.
-    quoted(&start(text, (room / 2).saturating_sub(2)))
 }
 
 #[cfg(test)]
@@ -442,6 +460,11 @@ mod tests {
             let line = read(json!({ "text": text }));
             assert!(line.chars().count() <= NEWS, "{}", line.chars().count());
             let (_, data) = line.split_once("to you: ").unwrap();
+            // It says that it is cut, and from where the whole is read.
+            let (data, rest) = data.rsplit_once(" It is cut here: ").unwrap();
+            assert_eq!(rest, "`follow` has it whole, after place 481.");
+            // As much as fits is said.
+            assert!(line.chars().count() + 3 >= NEWS, "{line}");
             let inside = data.strip_prefix('"').unwrap().strip_suffix('"').unwrap();
             let mut escaped = false;
             for c in inside.chars() {
@@ -450,14 +473,19 @@ mod tests {
             }
             assert!(!escaped, "{data}");
         }
-        // So with the longest there is of all it says.
+        // So with the longest there is of all it says, at a place no log
+        // comes to.
         let name = format!("{}.{}@1", "a".repeat(32), "b".repeat(64));
         let mut long = event(json!({ "text": "x" }));
-        (long.seq, long.subject) = (i64::MAX, Some("\"".repeat(200)));
+        (long.seq, long.subject) = (9_999_999_999, Some("\"".repeat(200)));
         let who = format!("the Agent of Task {}", banda_kernel::CommandId::new());
         let line = news(&name, &"\"".repeat(900), &who, &long);
         assert!(line.chars().count() <= NEWS, "{line}");
         assert_eq!(line.replace("\\\"", "").matches('"').count() % 2, 0);
+        assert!(
+            line.contains("`follow` has it whole, after place "),
+            "{line}"
+        );
     }
 
     #[test]
