@@ -185,6 +185,24 @@ const said = () => ({
   },
 })
 
+/** That Thread as its engine reads it, with nothing said in it. */
+const READ = {
+  at: 0,
+  task: { id: "t1", title: "Work", harness: "fake" },
+  items: [],
+  turns: [],
+  now: "starts",
+  settings: { mode: "supervised", plan: false, options: {} },
+  offer: {
+    options: [],
+    plans: false,
+    slash_commands: [],
+    skills: [],
+    no_images: false,
+  },
+  held: false,
+}
+
 test("the route names a Pane by its Project, its kind and the ID of what it shows, and nothing else", () => {
   expect(oneOf(oneRoute(THREAD))).toEqual(THREAD)
   const writing: Shown = {
@@ -208,7 +226,9 @@ test("it draws the Pane alone: no tile, header or sidebar, nothing in focus, no 
     expect(document.querySelector(shell), shell).toBeNull()
   expect(document.activeElement).toBe(document.body)
   expect(asked).not.toContain("workspaces.open")
-  expect(told.title).toHaveBeenCalledWith("New Task")
+  // Not read yet, so its title is not known (#4476).
+  expect(told.title.mock.calls).toEqual([[""]])
+  expect(one?.getAttribute("aria-label")).toBe("Task")
   expect(document.querySelector("[contenteditable]")).toBeNull()
   // Its Thread hands the place its send, for what the place writes (#4422).
   expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
@@ -322,6 +342,23 @@ test("the first message waits for a new Account while the same Task stays open (
   act(() => root.unmount())
 })
 
+test.each([
+  ["its own title", "Work", "Work"],
+  ["a new one's where it has none", "", "New Task"],
+])(
+  "a Task that is there says %s, and only once it is read (#4476)",
+  async (_, title, told) => {
+    const place = said()
+    const { root } = await drawn(place, THREAD, undefined, (method) =>
+      method === "agents.task"
+        ? { ...READ, task: { ...READ.task, title } }
+        : undefined
+    )
+    expect(place.title.mock.calls).toEqual([[""], [told]])
+    act(() => root.unmount())
+  }
+)
+
 test("the phone's own Send follows Close and Reopen without changing the open Task (#3425)", async () => {
   const place = said()
   const told = { ...place, writes: { ...place.writes, tabs: "front" as const } }
@@ -336,8 +373,7 @@ test("the phone's own Send follows Close and Reopen without changing the open Ta
       if (method === "agents.task")
         return {
           // Read while closed, before the list sees it open at 1.
-          at: 0,
-          task: { id: "t1", title: "Work", harness: "fake" },
+          ...READ,
           items: [
             {
               id: "m",
@@ -356,16 +392,6 @@ test("the phone's own Send follows Close and Reopen without changing the open Ta
               can: { fork: true, rewind: false },
             },
           ],
-          now: "starts",
-          settings: { mode: "supervised", plan: false, options: {} },
-          offer: {
-            options: [],
-            plans: false,
-            slash_commands: [],
-            skills: [],
-            no_images: false,
-          },
-          held: false,
         }
       if (method === "agents.tasks")
         return {
