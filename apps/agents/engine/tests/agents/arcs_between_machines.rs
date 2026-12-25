@@ -431,7 +431,7 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
         for who in persons {
             ended(&on_arc, who, "while apart").await;
         }
-        drop(on_mac);
+        on_mac
     };
     let told = async |on_mac: &World, newer: &Value| {
         let view = on_mac.thread(newer).await;
@@ -443,8 +443,15 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
         );
         told.len()
     };
+    // Alone for so long, the Mac elects its own Arcs main, till it meets the
+    // others: what their Agents asked for is theirs still (#5511).
     let third = runtime();
-    third.block_on(apart());
+    third.block_on(async {
+        let on_mac = apart().await;
+        for (_, newer) in &arcs {
+            on_mac.until(newer, |v| v.thread.main).await;
+        }
+    });
     restart(third);
     let fourth = runtime();
     fourth.block_on(async {
@@ -452,6 +459,7 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
         for (_, newer) in &arcs {
             on_mac.until(newer, |v| !caught_up(v).is_empty()).await;
             assert_eq!(told(&on_mac, newer).await, 1);
+            on_mac.until(newer, |v| !v.thread.main).await;
         }
 
         // Her Arc on the Mac, which hears arc's Project alone now, is told
@@ -475,7 +483,7 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
     restart(fourth);
 
     let fifth = runtime();
-    fifth.block_on(apart());
+    drop(fifth.block_on(apart()));
     restart(fifth);
     let sixth = runtime();
     sixth.block_on(async {

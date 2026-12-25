@@ -8,10 +8,11 @@
 //! takes it off or its Person stops the Task waiting. No turn's end waits
 //! for it, so the Arc that has it alone stands Open (`store::waits_on`).
 //!
-//! Banda gives the main Arc every Task's as it becomes main, and takes it
-//! from one that is main no more; every other Arc begins with none.
+//! Banda gives the main Arc every Task's as it becomes main, marked `given`,
+//! and takes that from one that is main no more: what its Agent asked for
+//! itself stays (#5511). Every other Arc begins with none.
 
-use super::{FOR_GOOD, TASKS, keep, meant, off, own};
+use super::{FOR_GOOD, TASKS, keep, meant, off, own, wait};
 use crate::model::{TaskKind, ThreadId, WaitsOn};
 use crate::notices::put;
 use crate::rules::message::own_thread;
@@ -130,7 +131,8 @@ pub async fn ask(
     let waits = call.command(move |tx| {
         let arc = own_thread(store::thread_of(tx.sql(), agent)?)?;
         may_ask(tx.sql(), arc, (asks.1, home))?;
-        // Asked already, only what it means to do then may be new.
+        // Asked already, only what it means to do then may be new; and what
+        // Banda gave is its own from now.
         let asked = store::asked_tasks(tx.sql(), arc)?;
         if !asked.iter().any(|on| on.subject == subject) {
             give(tx, by, arc, (&subject, label))?;
@@ -201,7 +203,9 @@ fn give(
 
 /// `arc`, whose Agent is `agent`, becomes its Person's main Arc, and is told
 /// of every Task from now; or, not `main`, is it no more, as another is: it
-/// is told of every Task no more, and its Agent reads so.
+/// is told of every Task no more, and its Agent reads so. Where its Agent
+/// asked for them itself, it is told of them either way: an Arc whose machine
+/// is alone for a while is main meanwhile.
 pub fn turned_main(
     tx: &mut Tx<'_>,
     agent: AgentId,
@@ -210,12 +214,19 @@ pub fn turned_main(
 ) -> Result<(), Error> {
     let by = Participant::Agent(agent);
     if main {
-        return give(tx, by, arc, (PERSON, EVERY));
-    }
-    let every = |on: &WaitsOn| !on.holds() && on.subject == PERSON;
-    if off(tx, by, arc, every)?.is_empty() {
+        let asked = store::asked_tasks(tx.sql(), arc)?;
+        // Said again where it asked too: it hears every Project from now, and
+        // catches up with them.
+        give(tx, by, arc, (PERSON, EVERY))?;
+        if !asked.iter().any(|on| on.subject == PERSON) {
+            store::mark_given(tx.sql(), arc, PERSON)?;
+        }
         return Ok(());
     }
+    if !store::given(tx.sql(), arc, PERSON)? {
+        return Ok(());
+    }
+    wait(tx, by, arc, (TASKS, PERSON, None), None)?;
     let says = "Another Arc is your main one now: this one is told of your other Tasks no more \
                 by itself.";
     let reads = "Your Person's main Arc is another one now, and this one is told of every Task \

@@ -495,9 +495,10 @@ pub async fn alone(call: &Call) -> Result<PersonId, Refusal> {
 /// with the Person it acts for and its Agent (ADR 0185): what `wakes.rs`
 /// and `arcs.rs` read alike.
 pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId, ArcOf)>, Error> {
-    let mut read = sql.prepare(
-        "SELECT id, agent, hears, main FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
-    )?;
+    let mut read = sql.prepare(&format!(
+        "SELECT id, agent, {HEARS}, main
+         FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
+    ))?;
     let rows = read.query_map(params![], |row| {
         let arc = ArcOf {
             task: row.get(0)?,
@@ -859,9 +860,21 @@ pub fn say_whose(
     Ok(())
 }
 
+/// What an Arc hears, of its row: the main one every Project, whatever its
+/// Person named before it was main (ADR 0187, decision 3).
+const HEARS: &str = "iif(main, NULL, hears)";
+
 /// What Arc `arc` hears as its row keeps it, as JSON; none for every
 /// Project.
 pub fn kept_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {
+    Ok(sql
+        .prepare_cached(&format!("SELECT {HEARS} FROM agents_threads WHERE id = ?1"))?
+        .query_row(params![arc], |row| row.get(0))?)
+}
+
+/// The Projects its Person named for Arc `arc`, as JSON, kept while it is
+/// main and hears every one.
+pub fn named_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {
     Ok(sql
         .prepare_cached("SELECT hears FROM agents_threads WHERE id = ?1")?
         .query_row(params![arc], |row| row.get(0))?)
@@ -1320,7 +1333,7 @@ pub(crate) mod tests {
         let (person, other) = (PersonId::new(), PersonId::new());
         let arc = task(&sql, Participant::Person(person), AgentId::new());
         let kept = |hears: Option<&str>| {
-            store::set_kind(&sql, arc, TaskKind::Arc, false, hears).unwrap();
+            store::set_kind(&sql, arc, TaskKind::Arc, hears).unwrap();
         };
         let said = |caller| {
             let arc = store::thread(&sql, arc).unwrap().unwrap();
@@ -1330,7 +1343,14 @@ pub(crate) mod tests {
         assert_eq!(said(Some(person)), Some(Hears::Every));
         let heard = vec![ProjectId::new()];
         kept(Some(&store::json(&heard).unwrap()));
-        assert_eq!(said(Some(person)), Some(Hears::Projects(heard)));
+        let named = Some(Hears::Projects(heard));
+        assert_eq!(said(Some(person)), named);
+        // Main for a while, as its machine was alone, it hears every one, and
+        // then those named again (#5511).
+        store::set_main(&sql, arc, true).unwrap();
+        assert_eq!(said(Some(person)), Some(Hears::Every));
+        store::set_main(&sql, arc, false).unwrap();
+        assert_eq!(said(Some(person)), named);
         assert_eq!(said(Some(other)), None);
         assert_eq!(said(None), None);
         kept(Some(r#"{"newer":1}"#));

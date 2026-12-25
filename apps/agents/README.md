@@ -257,9 +257,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Arc's own Person's, whoever's turn asked (#5369). It is no end
   a turn waits for, so the Arc that has it alone stands Open
   (`store::waits_on`), and "Stop waiting" ends it with the rest. Banda
-  gives `person` to an Arc as it becomes main and takes it, with a quiet
-  line, from one that is main no more (`tasks::turned_main`); every other
-  Arc begins with none. The update gave it to the main Arc there was, and
+  gives `person` to an Arc as it becomes main (`agents_waits.given`) and
+  takes it, with a quiet line, from one that is main no more
+  (`tasks::turned_main`). One its Agent asked for stays, and so do the
+  Projects its Person named for it, as when its machine was alone and
+  elected it for a while (#5511). Every other Arc begins with none. The update gave it to the main Arc there was, and
   told the others so once (`tasks::untold`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
   the same transaction, marked with the Task's latest turn and why it

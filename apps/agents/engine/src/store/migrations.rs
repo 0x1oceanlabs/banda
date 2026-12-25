@@ -751,4 +751,14 @@ CREATE INDEX agents_turns_by_person ON agents_turns (person) WHERE person IS NOT
 CREATE INDEX agents_turns_by_message ON agents_turns (message);
 CREATE INDEX agents_turns_waiting ON agents_turns (state, thread) WHERE state = 'queued';
 "#,
+    r#"
+-- Whether Banda gave an Arc the news it is told, as it does the main Arc,
+-- and takes back alone (#5511; `waits/tasks.rs`). What an Agent meant to do
+-- at each says it asked for that itself; an ask of a main Arc's with no such
+-- words, made in the hours since the update above, reads as given.
+ALTER TABLE agents_waits ADD COLUMN given INTEGER NOT NULL DEFAULT 0;
+UPDATE agents_waits SET given = 1
+    WHERE source = 'agents.tasks' AND subject = 'person' AND words IS NULL
+    AND thread IN (SELECT id FROM agents_threads WHERE kind = 'arc' AND main);
+"#,
 ];
