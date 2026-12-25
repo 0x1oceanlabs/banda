@@ -139,16 +139,34 @@ function reveal(root: HTMLElement, range: Range) {
   view.scrollTo({ top: view.scrollTop + found.top - box.top - box.height / 3 })
 }
 
-function unmark() {
-  CSS.highlights.delete(FOUND)
-  CSS.highlights.delete(CURRENT)
+/** The page's highlight `name`: one for every Thread's words, as the CSS
+ * names it once. */
+function highlight(name: string): Highlight {
+  const kept = CSS.highlights.get(name) ?? new Highlight()
+  CSS.highlights.set(name, kept)
+  return kept
 }
 
-/** While the Person is in Find, its highlighted words are their place. */
-export function focusedMatch() {
+/** Marks what one Thread's Find found, beside another's; what takes just
+ * that off again. */
+function mark(found: Range[], current?: Range): () => void {
+  const all = highlight(FOUND)
+  // Named after the other, so it shows over it.
+  const now = highlight(CURRENT)
+  for (const range of found) all.add(range)
+  if (current) now.add(current)
+  return () => {
+    for (const range of found) all.delete(range)
+    if (current) now.delete(current)
+  }
+}
+
+/** While the Person is in Find, its highlighted words in `view` are their
+ * place. */
+export function focusedMatch(view: HTMLElement) {
   if (!document.activeElement?.closest("[data-find-skip]")) return
-  const hit = CSS.highlights.get(CURRENT)?.values().next().value
-  if (hit instanceof Range) return hit
+  for (const hit of CSS.highlights.get(CURRENT) ?? [])
+    if (hit instanceof Range && view.contains(hit.startContainer)) return hit
 }
 
 /**
@@ -166,6 +184,7 @@ function useFound(
   // keeps.
   const [counted] = useState(countStore)
   const shown = useRef<string>(undefined)
+  const unmark = useRef<() => void>(undefined)
   const show = useRevealMatch()
   useEffect(() => {
     const element = root.current
@@ -173,32 +192,31 @@ function useFound(
       counted.set(0)
       shown.current = undefined
       show()
-      return unmark()
+      return unmark.current?.()
     }
     // It scrolls when the Person looks for something new, not as the
     // Thread grows.
     const looking = `${query}\n${at}`
     const fresh = shown.current !== looking
-    const mark = () => {
+    const look = () => {
       const ranges = rangesOf(element, query)
       counted.set(ranges.length)
-      CSS.highlights.set(FOUND, new Highlight(...ranges))
       shown.current = looking
-      const current = ranges[round(at, ranges.length)]
+      const current = ranges.at(round(at, ranges.length))
+      unmark.current?.()
+      unmark.current = mark(ranges, current)
       show(current)
-      if (!current) return CSS.highlights.delete(CURRENT)
-      CSS.highlights.set(CURRENT, new Highlight(current))
-      if (fresh) reveal(element, current)
+      if (fresh && current) reveal(element, current)
     }
-    const frame = requestAnimationFrame(mark)
+    const frame = requestAnimationFrame(look)
     // And once what it opened stands at its height.
-    const opened = fresh ? setTimeout(mark, OPENED_AFTER) : undefined
+    const opened = fresh ? setTimeout(look, OPENED_AFTER) : undefined
     return () => {
       cancelAnimationFrame(frame)
       clearTimeout(opened)
     }
   }, [counted, root, query, at, version, show])
-  useEffect(() => unmark, [])
+  useEffect(() => () => unmark.current?.(), [])
   const count = useSyncExternalStore(counted.listen, counted.get)
   return { count, current: round(at, count) }
 }

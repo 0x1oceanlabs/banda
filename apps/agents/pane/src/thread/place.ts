@@ -69,7 +69,7 @@ function holdReading(view: HTMLElement) {
   const range =
     selection?.rangeCount && !selection.isCollapsed
       ? selection.getRangeAt(0)
-      : focusedMatch()
+      : focusedMatch(view)
   // The arrow goes away as soon as the trip to the end starts. Let it
   // finish even when the browser kept the selection across the click.
   const marked = view.matches('[data-scrollable~="end"]')
