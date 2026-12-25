@@ -15,7 +15,7 @@ use crate::model::{By, PullRef};
 use crate::reader::Live;
 use crate::shell;
 use crate::store;
-use banda_kernel::{Event, Listener, Participant};
+use banda_kernel::{Error, Event, Listener, Participant, Tx};
 use serde_json::Value;
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -49,38 +49,27 @@ struct Shell {
 /// Hears the agents module's facts until the Project closes; then wakes
 /// the reader, which finds it closed and ends the list.
 pub async fn follow_agents(mut heard: Listener, live: Arc<Live>) {
+    match hear_agents(&mut heard, &live).await {
+        Ok(()) | Err(Error::Closed) => live.poke(false),
+        Err(error) => tracing::warn!(%error, "pulls stopped hearing the Tasks"),
+    }
+}
+
+/// The same, until it fails for good. What it writes that the store would
+/// not take is written again before it hears the next fact, so its place
+/// never passes a link not kept (#4906).
+async fn hear_agents(heard: &mut Listener, live: &Arc<Live>) -> Result<(), Error> {
     let mut calls: HashMap<String, Shell> = HashMap::new();
     let mut agents: HashMap<String, String> = HashMap::new();
     let mut acked = 0;
-    loop {
-        let event = match heard.next().await {
-            Ok(Some(event)) => event,
-            Ok(None) => return live.poke(false),
-            Err(error) => {
-                tracing::warn!(%error, "pulls stopped hearing the Tasks");
-                return;
-            }
-        };
+    while let Some(event) = heard.next().await? {
         let Some(thread) = event.subject.clone() else {
             continue;
         };
-        if let Participant::Agent(agent) = event.author {
-            let agent = agent.to_string();
-            if agents.get(&agent) != Some(&thread)
-                && let Some(project) = heard.project()
-            {
-                let (a, t) = (agent.clone(), thread.clone());
-                let kept = project.write(move |tx| store::agent_in(tx.sql(), &a, &t));
-                if let Err(error) = kept.await {
-                    tracing::warn!(%error, "an Agent's Task was not kept");
-                }
-                agents.insert(agent, thread.clone());
-            }
-        }
         let mut linked = false;
         match event.kind.as_str() {
             "turn.started" => {
-                live.working.lock().unwrap().insert(thread);
+                live.working.lock().unwrap().insert(thread.clone());
                 live.poke(false);
             }
             "turn.ended" => {
@@ -89,22 +78,26 @@ pub async fn follow_agents(mut heard: Listener, live: Arc<Live>) {
                 live.poke(false);
             }
             _ => {
-                if let Some((thread, made)) = shell_call(&mut calls, thread, &event)
-                    && let Some(project) = heard.project()
+                if let Some((thread, (pull, item))) = shell_call(&mut calls, thread.clone(), &event)
                 {
                     linked = true;
-                    let author = event.author;
-                    let key = format!("tool:{}", made.1);
-                    let pull = made.0;
-                    let linked = project.write(move |tx| {
+                    let (author, key) = (event.author, format!("tool:{item}"));
+                    let link = move |tx: &mut Tx<'_>| {
                         store::link(tx, author, &thread, &pull, By::Agent, Some(&key))
-                    });
-                    match linked.await {
-                        Ok(true) => live.poke(true),
-                        Ok(false) => {}
-                        Err(error) => tracing::warn!(%error, "a pull request was not linked"),
+                    };
+                    if write(heard, link).await? {
+                        live.poke(true);
                     }
                 }
+            }
+        }
+        // Last: whose turn it is waits for no store.
+        if let Participant::Agent(agent) = event.author {
+            let agent = agent.to_string();
+            if agents.get(&agent) != Some(&thread) {
+                let kept = (agent.clone(), thread.clone());
+                write(heard, move |tx| store::agent_in(tx.sql(), &kept.0, &kept.1)).await?;
+                agents.insert(agent, thread);
             }
         }
         if let Some(through) = place(&calls, &event, linked, acked) {
@@ -114,6 +107,22 @@ pub async fn follow_agents(mut heard: Listener, live: Arc<Live>) {
             }
         }
     }
+    Ok(())
+}
+
+/// Writes `change` in the Project, again after a while each time its store
+/// fails: `heard` gives nothing meanwhile.
+async fn write<T: Send + 'static>(
+    heard: &mut Listener,
+    change: impl Fn(&mut Tx<'_>) -> Result<T, Error> + Send + Sync + 'static,
+) -> Result<T, Error> {
+    let change = Arc::new(change);
+    heard
+        .prepare(|project| {
+            let change = change.clone();
+            async move { project.write(move |tx| change(tx)).await }
+        })
+        .await
 }
 
 /// Where its place in the log may move after `event`, from `acked`. A

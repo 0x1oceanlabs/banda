@@ -674,6 +674,105 @@ async fn a_pull_request_made_as_the_engine_stopped_is_linked_once_it_starts_agai
     assert_eq!(pulls[0]["by"], "agent");
 }
 
+/// The facts of a turn in `thread` whose shell call `item` made the pull
+/// request `number`: its start, then the call's start, words and end.
+#[cfg(unix)]
+fn made(thread: &str, item: &str, number: u32) -> [Value; 4] {
+    let say = |kind: &str, payload| json!({ "kind": kind, "thread": thread, "payload": payload });
+    let text = format!("https://github.com/o/r/pull/{number}\n");
+    [
+        say("turn.started", json!({ "turn": "u1" })),
+        say(
+            "tool.started",
+            json!({ "item": item, "turn": "u1", "title": "gh pr create --fill",
+                    "tool": "execute", "status": "running", "content": [] }),
+        ),
+        say(
+            "tool.output",
+            json!({ "item": item, "text": text, "cut": false }),
+        ),
+        say(
+            "tool.changed",
+            json!({ "item": item, "status": "done", "exit": { "code": 0 } }),
+        ),
+    ]
+}
+
+/// What the store would not take is written once it does, with no restart:
+/// whose Task an Agent works in, and the link of what it made (#4906).
+#[cfg(unix)]
+#[tokio::test]
+async fn what_the_store_refused_of_a_made_pull_request_is_written_once_it_can() {
+    let world = World::new(|root| gh(root, &answer(7))).await;
+    let agent = Participant::Agent(AgentId::new());
+    for table in ["pulls_agents", "pulls_links"] {
+        world.store().execute_batch(&refuses(table)).unwrap();
+    }
+    for fact in made("t2", "i1", 7) {
+        world.call(agent, "agents.say", fact).await.unwrap();
+    }
+    let kept = |table: &str| -> i64 {
+        let count = format!("SELECT count(*) FROM {table}");
+        (world.store().query_row(&count, [], |row| row.get(0))).unwrap()
+    };
+    for table in ["pulls_agents", "pulls_links"] {
+        // It tries again each second at first: long enough for one more.
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert_eq!(kept(table), 0);
+        let takes = format!("DROP TRIGGER refuses_{table}");
+        world.store().execute_batch(&takes).unwrap();
+        eventually("the write", async || kept(table) == 1).await;
+    }
+    asked_to_wait(&world, "https://github.com/o/r/pull/7").await;
+    let mine = world.call(agent, "pulls.list_task", json!({})).await;
+    assert_eq!(mine.unwrap()[0]["number"], 7);
+}
+
+/// Two calls at once, whose links the store would not take as the engine
+/// stopped, are each linked once it starts again, and once (#4906).
+#[cfg(unix)]
+#[tokio::test]
+async fn links_the_store_refused_before_a_restart_are_each_made_once_after_it() {
+    let world = World::new(|root| gh(root, &answer(7))).await;
+    let [one, two] = [(); 2].map(|()| Participant::Agent(AgentId::new()));
+    world
+        .store()
+        .execute_batch(&refuses("pulls_links"))
+        .unwrap();
+    for (first, second) in made("t2", "i1", 7).into_iter().zip(made("t3", "i2", 8)) {
+        world.call(one, "agents.say", first).await.unwrap();
+        world.call(two, "agents.say", second).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let world = world.restart().await;
+    let linked = || -> Vec<(String, u32)> {
+        let store = world.store();
+        let mut links = store
+            .prepare("SELECT thread, number FROM pulls_links ORDER BY number")
+            .unwrap();
+        let rows = links.query_map([], |row| Ok((row.get(0)?, row.get(1)?)));
+        rows.unwrap().map(Result::unwrap).collect()
+    };
+    assert!(linked().is_empty());
+    let takes = "DROP TRIGGER refuses_pulls_links";
+    world.store().execute_batch(takes).unwrap();
+    let both = [("t2".to_owned(), 7), ("t3".to_owned(), 8)];
+    eventually("both links", async || linked() == both).await;
+    for number in [7, 8] {
+        let url = format!("https://github.com/o/r/pull/{number}");
+        asked_to_wait(&world, &url).await;
+    }
+}
+
+/// A trigger that lets nothing into `table`, as a disk with no room.
+#[cfg(unix)]
+fn refuses(table: &str) -> String {
+    format!(
+        "CREATE TRIGGER refuses_{table} BEFORE INSERT ON {table}
+         BEGIN SELECT RAISE(ABORT, 'no room'); END;"
+    )
+}
+
 /// A removed Project closes: nothing pulls keeps of it holds it open, so
 /// its data goes, and a window's watch of its list ends.
 #[tokio::test]
