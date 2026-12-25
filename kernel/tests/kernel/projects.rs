@@ -514,6 +514,45 @@ async fn a_scratch_project_is_a_new_folder_with_no_name() {
     }
 }
 
+/// A command gets the Project it made, and no other's, however two meet.
+#[tokio::test]
+async fn a_command_that_makes_a_project_gets_its_own_alone_twice_at_once_too() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let (kernel, _, max) = members::beside_max(root.path(), owner, &notes).await;
+    let make = async |person: PersonId, command: CommandId, params: &Value| {
+        let (person, params) = (Participant::Person(person), params.clone());
+        let made = kernel.call(person, "projects.create", None, Some(command), params);
+        let made = serde_json::from_value::<ProjectSummary>(made.await?).unwrap();
+        Ok::<_, Refusal>(made.id)
+    };
+    let conflicts = |made: &Result<ProjectId, Refusal>| {
+        let refused = made.as_ref().err();
+        refused.is_some_and(|refused| refused.code == Code::Conflict)
+    };
+    let named = json!({ "name": "Arc", "trusted": true });
+    let scratch = json!({ "scratch": true });
+    for asked in [&named, &scratch] {
+        // One Person, from two devices at once; another's by that command;
+        // and the first's again.
+        let command = CommandId::new();
+        let (one, two) = tokio::join!(make(owner, command, asked), make(owner, command, asked));
+        let made = one.unwrap();
+        assert_eq!(two.unwrap(), made, "{asked}");
+        let same = make(max, command, asked).await;
+        assert!(conflicts(&same), "{asked}: {same:?}");
+        assert_eq!(make(owner, command, asked).await.unwrap(), made, "{asked}");
+    }
+    // Two at once, by one command or by two: it is one's alone.
+    for shared in [true, false] {
+        let name = json!({ "name": format!("Met {shared}") });
+        let hers = CommandId::new();
+        let his = if shared { hers } else { CommandId::new() };
+        let (one, two) = tokio::join!(make(owner, hers, &name), make(max, his, &name));
+        assert!(one.is_ok() && conflicts(&two), "{one:?} {two:?}");
+    }
+}
+
 #[tokio::test]
 async fn a_scratch_project_becomes_a_project_once_named_and_stays_one() {
     let root = tempfile::tempdir().unwrap();

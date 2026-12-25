@@ -678,7 +678,7 @@ async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_tas
 
 /// A machine of `owner`, with `notes`, a Project, and Max, a member beside
 /// them.
-async fn beside_max(
+pub(super) async fn beside_max(
     root: &Path,
     owner: PersonId,
     notes: &Notes,

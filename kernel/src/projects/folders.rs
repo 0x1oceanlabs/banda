@@ -4,7 +4,7 @@
 
 use super::BrowsedFolder;
 use crate::{Error, Refusal};
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 /// The most folders `projects.browse` answers.
 const BROWSED: usize = 200;
@@ -28,13 +28,27 @@ pub(crate) fn folder_found(folder: &Path) -> Result<PathBuf, Refusal> {
 
 /// The folder at `folder`, resolved; or, when it is not made yet, where it
 /// will be: the nearest folder above it, resolved, with the rest as given.
+/// A `..` after one that is not there leaves it, and that is never made.
 pub(crate) fn folder_to_be(folder: &Path) -> Result<PathBuf, Refusal> {
-    let Some(there) = (folder.ancestors()).find(|dir| dir.exists()) else {
-        return folder_found(folder);
+    let mut to = PathBuf::new();
+    for part in folder.components() {
+        if part == Component::ParentDir {
+            // Back from a link is where the link leads, but on Windows,
+            // which reads a `..` before it follows any.
+            if cfg!(unix) {
+                to = dunce::canonicalize(&to).unwrap_or(to);
+            }
+            to.pop();
+        } else {
+            to.push(part);
+        }
+    }
+    let Some(there) = (to.ancestors()).find(|dir| dir.exists()) else {
+        return folder_found(&to);
     };
-    match folder.strip_prefix(there) {
+    match to.strip_prefix(there) {
         Ok(rest) if !rest.as_os_str().is_empty() => Ok(folder_found(there)?.join(rest)),
-        _ => folder_found(folder),
+        _ => folder_found(&to),
     }
 }
 
@@ -118,5 +132,30 @@ mod tests {
         assert!(from_home("~/~/code").is_err());
         assert!(from_home("~/~").is_err());
         assert!(from_home("code").is_err());
+    }
+
+    #[test]
+    fn a_folder_to_be_that_goes_back_is_where_it_comes_to() {
+        let root = tempfile::tempdir().unwrap();
+        let there = dunce::canonicalize(root.path()).unwrap();
+        std::fs::create_dir(there.join("work")).unwrap();
+        for (given, to) in [
+            ("work", "work"),
+            ("new/deep", "new/deep"),
+            ("new/../work", "work"),
+            ("new/../work/new", "work/new"),
+            ("new/deep/../../other", "other"),
+            (&("new/../".repeat(4000) + "work"), "work"),
+        ] {
+            let found = folder_to_be(&root.path().join(given)).unwrap();
+            assert_eq!(found, there.join(to), "{given}");
+        }
+        #[cfg(unix)]
+        {
+            std::fs::create_dir(there.join("work/in")).unwrap();
+            std::os::unix::fs::symlink(there.join("work/in"), there.join("link")).unwrap();
+            let found = folder_to_be(&root.path().join("new/../link/../other")).unwrap();
+            assert_eq!(found, there.join("work/other"));
+        }
     }
 }

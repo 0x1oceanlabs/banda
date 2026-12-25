@@ -516,6 +516,13 @@ fn only_a_person_trusts(participant: &Participant, trusted: Option<bool>) -> Res
     }
 }
 
+/// A new Project's folder that is there already, and is not its command's.
+fn taken(name: &str) -> Refusal {
+    Refusal::conflict(format!(
+        "A folder named \"{name}\" already exists in this place."
+    ))
+}
+
 fn only_a_person() -> Refusal {
     Refusal::forbidden("Only a Person says whether a Project is trusted.")
 }
@@ -737,17 +744,19 @@ impl Kernel {
         Ok(self.runs().tools.to_vec())
     }
 
-    async fn create(&self, ask: Own<'_>, create: CreateProject) -> Result<ProjectSummary, Refusal> {
+    async fn create(
+        &self,
+        mut ask: Own<'_>,
+        create: CreateProject,
+    ) -> Result<ProjectSummary, Refusal> {
         only_a_person_trusts(&ask.participant, create.trusted)?;
-        let (author, command) = (ask.participant, ask.command_id()?);
+        ask.participant = self.members.author_named(ask.participant);
         match (create.name, create.scratch == Some(true)) {
             (None, true) if create.trusted == Some(false) => Err(Refusal::invalid(SCRATCH_TRUSTED)),
-            (None, true) => self.create_scratch(author, command).await,
+            (None, true) => self.create_scratch(&ask).await,
             // A new folder can gain a source after it opens.
             (Some(name), false) => {
-                let made = self
-                    .create_project(&name, create.trusted, author, command)
-                    .await?;
+                let made = self.create_project(&name, create.trusted, &ask).await?;
                 self.discover_source(made.id).await;
                 Ok(self.lettered(made).await)
             }
@@ -759,30 +768,31 @@ impl Kernel {
     }
 
     /// A Project for one Thread in No Project: a new folder
-    /// `scratch/<date>-<id8>` under the root, by the command, and no name. The same command
-    /// again gets the Project it made.
-    async fn create_scratch(
-        &self,
-        author: Participant,
-        command: CommandId,
-    ) -> Result<ProjectSummary, Refusal> {
+    /// `scratch/<date>-<id8>` under the root, by the command, and no name.
+    /// The same command again gets the Project it made, closed or not; a
+    /// folder another Project has is refused.
+    async fn create_scratch(&self, ask: &Own<'_>) -> Result<ProjectSummary, Refusal> {
+        let command = ask.command_id()?;
         let _adding = self.adding.lock().await;
         let projects = self.projects.read().await;
-        let made = projects.values().find_map(|entry| match entry {
-            Entry::Open(project) if project.command() == command => Some(project.summary()),
-            _ => None,
-        });
-        drop(projects);
-        if let Some(made) = made {
-            return Ok(made);
+        let own = |entry: &&Entry| self.made_by(entry, ask.participant, command);
+        if let Some(made) = projects.values().find(own) {
+            return Ok(made.summary());
         }
+        drop(projects);
         // A UUIDv7 ends in its random part.
         let id = command.to_string();
         let date = crate::utc_date(crate::now_ms());
-        let folder = (self.root.join(SCRATCH)).join(format!("{date}-{}", &id[id.len() - 8..]));
+        let name = format!("{date}-{}", &id[id.len() - 8..]);
+        let folder = self.root.join(SCRATCH).join(&name);
+        if let Ok(canonical) = dunce::canonicalize(&folder)
+            && self.at(&canonical).await.is_some()
+        {
+            return Err(taken(&name));
+        }
         std::fs::create_dir_all(&folder).map_err(Error::from)?;
         let placed = async {
-            let mut manifest = Manifest::new(&folder_found(&folder)?, "", author, command);
+            let mut manifest = Manifest::new(&folder_found(&folder)?, "", ask.participant, command);
             manifest.scratch = true;
             self.place_project(manifest).await
         }
@@ -793,15 +803,22 @@ impl Kernel {
         placed
     }
 
+    /// Whether `command` of `author`'s made the Project `entry` is.
+    fn made_by(&self, entry: &Entry, author: Participant, command: CommandId) -> bool {
+        let (by, made) = entry.made();
+        made == command && self.members.author_named(by) == author
+    }
+
     /// `projects.add` of a new folder `~/Banda/<name>`; one already there
-    /// is refused, unless this command made its Project.
+    /// is refused, unless this command made its Project. Looked for and made
+    /// under one lock, so the same command twice at once makes one.
     async fn create_project(
         &self,
         name: &str,
         trusted: Option<bool>,
-        author: Participant,
-        command: CommandId,
+        ask: &Own<'_>,
     ) -> Result<ProjectSummary, Refusal> {
+        let (author, command) = (ask.participant, ask.command_id()?);
         let name = Project::plain_name(name)?;
         if banda_s_own(name) {
             return Err(Refusal::invalid(format!(
@@ -809,38 +826,39 @@ impl Kernel {
             )));
         }
         let folder = self.root.join(name);
+        let _adding = self.adding.lock().await;
         if let Ok(canonical) = dunce::canonicalize(&folder) {
             return match self.at(&canonical).await {
-                Some(Entry::Open(made)) if made.command() == command => Ok(made.summary()),
-                _ => Err(Refusal::conflict(format!(
-                    "A folder named \"{name}\" already exists in this place."
-                ))),
+                Some(own @ Entry::Open(_)) if self.made_by(&own, author, command) => {
+                    Ok(own.summary())
+                }
+                _ => Err(taken(name)),
             };
         }
-        self.add_at(&folder, Some(name), true, trusted, author, command)
-            .await
+        // One that misses its folder opens there again, but not another
+        // member's; for an Agent, as its pass reaches (`add_at`).
+        if let Some(missing) = self.at(&folder_to_be(&folder)?).await
+            && let by @ Participant::Person(person) = self.members.author_named(missing.made().0)
+            && let Participant::Person(_) = author
+            && by != author
+            && self.members.has(person)
+        {
+            return Err(Refusal::conflict(format!(
+                "Another member's Project uses the name \"{name}\", but its folder is missing."
+            )));
+        }
+        self.add_at(&folder, Some(name), true, trusted, ask).await
     }
 
-    async fn add(&self, ask: Own<'_>, add: AddProject) -> Result<ProjectSummary, Refusal> {
+    async fn add(&self, mut ask: Own<'_>, add: AddProject) -> Result<ProjectSummary, Refusal> {
         only_a_person_trusts(&ask.participant, add.trusted)?;
-        let command = ask.command_id()?;
+        ask.participant = self.members.author_named(ask.participant);
         let folder = from_home(&add.folder)?;
-        // A pass reaches no Project but its own by its folder either.
-        if let Ok(canonical) = folder_found(&folder)
-            && let Some(entry) = self.at(&canonical).await
-        {
-            access::within(ask.only, Some(entry.summary().id))?;
-        }
         let create = add.create == Some(true);
-        let added = (self.add_at(
-            &folder,
-            add.name.as_deref(),
-            create,
-            add.trusted,
-            ask.participant,
-            command,
-        ))
-        .await?;
+        let adding = self.adding.lock().await;
+        let added = self.add_at(&folder, add.name.as_deref(), create, add.trusted, &ask);
+        let added = added.await?;
+        drop(adding);
         self.find_sign_now(added).await
     }
 
@@ -849,27 +867,38 @@ impl Kernel {
     /// this call made is taken back when the Project is not. A Project is
     /// trusted as `trusted` says. Not said, a Project that already was
     /// keeps its own, and a new one is trusted unless its folder looks
-    /// foreign: one this call made, by the repository it is in.
+    /// foreign: one this call made, by the repository it is in. Who calls
+    /// holds `adding`.
     async fn add_at(
         &self,
         folder: &Path,
         name: Option<&str>,
         create: bool,
         trusted: Option<bool>,
-        author: Participant,
-        command: CommandId,
+        ask: &Own<'_>,
     ) -> Result<ProjectSummary, Refusal> {
-        let _adding = self.adding.lock().await;
+        let (author, command) = (ask.participant, ask.command_id()?);
         // Before anything is made: a folder made in Banda's own is left
         // there, with the folders above it.
-        self.not_bandas(&folder_to_be(folder)?)?;
+        let folder = &folder_to_be(folder)?;
+        self.not_bandas(folder)?;
+        // Nor does a pass reach another Project by its folder, there or
+        // missing. Both are asked of what is then found too.
+        let reached = |there: &Option<Entry>| match there {
+            Some(there) => access::within(ask.only, Some(there.summary().id)),
+            None => Ok(()),
+        };
+        reached(&self.at(folder).await)?;
         let made = create && !folder.exists();
         if made {
             std::fs::create_dir_all(folder).map_err(Error::from)?;
         }
         let added = async {
             let canonical = folder_found(folder)?;
-            let already = match self.at(&canonical).await {
+            self.not_bandas(&canonical)?;
+            let there = self.at(&canonical).await;
+            reached(&there)?;
+            let already = match there {
                 Some(Entry::Open(project)) => Some(match project.summary().archived {
                     true => project.change(|manifest| manifest.archived = false)?,
                     false => project.summary(),
@@ -1353,6 +1382,7 @@ impl Kernel {
             && other.summary().id != locate.project
         {
             let name = other.summary().name;
+            access::within(ask.only, Some(other.summary().id))?;
             return Err(Refusal::conflict(format!(
                 "{} already is the Project \"{name}\".",
                 folder.display()
@@ -1465,6 +1495,7 @@ pub(crate) fn say_trust(manifest: &mut Manifest, trusted: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::PersonId;
 
     /// Its readers name its kind by [`PROJECT_CHANGED`]: the kind its
     /// declaration writes.
@@ -1476,6 +1507,133 @@ mod tests {
         });
         let said = serde_json::to_value(changed).unwrap();
         assert_eq!(said["kind"], PROJECT_CHANGED);
+    }
+
+    fn asks(participant: Participant, command: CommandId) -> Own<'static> {
+        Own {
+            participant,
+            method: "projects.create",
+            only: None,
+            command: Some(command),
+            strict: true,
+            guest: false,
+        }
+    }
+
+    fn new(create: serde_json::Value) -> CreateProject {
+        serde_json::from_value(create).unwrap()
+    }
+
+    fn named(name: &str) -> CreateProject {
+        new(serde_json::json!({ "name": name }))
+    }
+
+    /// A Project `by` made with `command` in `folder`, which is gone.
+    async fn missing(
+        kernel: &Kernel,
+        folder: &Path,
+        by: Participant,
+        command: CommandId,
+    ) -> ProjectId {
+        let manifest = Manifest::new(folder, "Gone", by, command);
+        let aside = project::Aside::write(&kernel.projects_data, &manifest, |_| Ok(()));
+        let data = aside.unwrap().place().unwrap();
+        kernel.open_or_closed(data, manifest).await.id
+    }
+
+    /// A command finds the Project it made whichever name its Person came
+    /// by, and once the machine has that name no more. One that misses its
+    /// folder opens there again by its name, but not while
+    /// another member made it.
+    #[tokio::test]
+    async fn a_project_is_its_persons_by_each_name_they_have() {
+        let root = tempfile::tempdir().unwrap();
+        let (owner, network) = (PersonId::new(), PersonId::new());
+        let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner).open();
+        let kernel = kernel.await.unwrap();
+        let [owner, by_network] = [owner, network].map(Participant::Person);
+        kernel.members.also_named(vec![network]);
+        let [arc, old] = [(); 2].map(|()| CommandId::new());
+        let made = kernel.create(asks(by_network, arc), named("Arc")).await;
+        let made = made.unwrap().id;
+        // Kept by that name, as before it was read as the owner's.
+        let folder = dunce::canonicalize(root.path()).unwrap().join("Old");
+        std::fs::create_dir(&folder).unwrap();
+        let kept = Manifest::new(&folder, "Old", by_network, old);
+        let kept = kernel.place_project(kept).await.unwrap().id;
+        let again = kernel.create(asks(owner, old), named("Old")).await;
+        assert_eq!(again.unwrap().id, kept);
+        kernel.members.also_named(Vec::new());
+        let again = kernel.create(asks(owner, arc), named("Arc")).await;
+        assert_eq!(again.unwrap().id, made);
+        let gone = folder.with_file_name("Gone");
+        let gone = missing(&kernel, &gone, owner, CommandId::new()).await;
+        let scratch = CommandId::new();
+        let closed = missing(&kernel, &folder.with_file_name("Closed"), owner, scratch).await;
+        let again = new(serde_json::json!({ "scratch": true }));
+        let again = kernel.create(asks(owner, scratch), again).await;
+        assert_eq!(again.unwrap().id, closed);
+        let other = asks(Participant::Person(PersonId::new()), CommandId::new());
+        let refused = kernel.create(other, named("Gone")).await.unwrap_err();
+        assert_eq!(refused.code, crate::Code::Conflict);
+        let again = kernel.create(asks(owner, CommandId::new()), named("Gone"));
+        assert_eq!(again.await.unwrap().id, gone);
+        // Who made this one is a member no more.
+        let max = PersonId::new();
+        (kernel.members).change_about(|about| _ = about.insert(max, Default::default()));
+        let left = folder.with_file_name("Left");
+        let left = missing(&kernel, &left, Participant::Person(max), CommandId::new()).await;
+        let again = kernel.create(asks(owner, CommandId::new()), named("Left"));
+        assert_eq!(again.await.unwrap().id, left);
+    }
+
+    /// An Agent that adds the folder of a Project being made, or of one that
+    /// misses it, or goes there and back, is told of it no more than of one
+    /// that was there.
+    #[tokio::test]
+    async fn a_pass_does_not_reach_a_project_as_it_is_made() {
+        let root = tempfile::tempdir().unwrap();
+        let owner = PersonId::new();
+        let kernel = Kernel::builder(root.path(), root.path().join(".data"), owner).open();
+        let kernel = kernel.await.unwrap();
+        let person = Participant::Person(owner);
+        let gone = dunce::canonicalize(root.path()).unwrap().join("Gone");
+        missing(&kernel, &gone, person, CommandId::new()).await;
+        let agent = Participant::Agent(crate::AgentId::new());
+        let held = |command| Own {
+            only: Some(ProjectId::new()),
+            ..asks(agent, command)
+        };
+        let add = |folder: &str| {
+            let add = serde_json::json!({ "folder": root.path().join(folder), "create": true });
+            kernel.add(held(CommandId::new()), serde_json::from_value(add).unwrap())
+        };
+        let refused = |added: Result<ProjectSummary, Refusal>| {
+            assert_eq!(added.unwrap_err().code, crate::Code::Forbidden);
+        };
+        refused(add("Gone").await);
+        refused(add("nowhere/../Gone").await);
+        refused(kernel.create(held(CommandId::new()), named("Gone")).await);
+        assert!(!gone.exists() && !root.path().join("nowhere").exists());
+        // One it made itself it gets by the same command, while it is there.
+        let own = CommandId::new();
+        let its = kernel.create(held(own), named("Its")).await.unwrap().id;
+        let again = kernel.create(held(own), named("Its")).await;
+        assert_eq!(again.unwrap().id, its);
+        refused(add("Its").await);
+        let making = kernel.create(asks(person, CommandId::new()), named("Arc"));
+        let (made, added) = tokio::join!(making, add("Arc"));
+        let arc = made.unwrap();
+        refused(added);
+        // Nor is it named as an Agent locates its own Project there.
+        let locate = serde_json::json!({ "project": its, "folder": arc.folder });
+        let only = Some(its);
+        let locates = Own { only, ..held(own) };
+        refused(
+            kernel
+                .locate(locates, serde_json::from_value(locate).unwrap())
+                .await,
+        );
     }
 
     /// A guest, a machine expected for one move, reaches of the kernel's

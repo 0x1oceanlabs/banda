@@ -550,9 +550,10 @@ impl Project {
         &self.data
     }
 
-    /// The command that made it.
-    pub(crate) fn command(&self) -> CommandId {
-        self.manifest.lock().unwrap().command
+    /// Who made it, as its file names them, and by which command.
+    pub(crate) fn made(&self) -> (Participant, CommandId) {
+        let manifest = self.manifest.lock().unwrap();
+        (manifest.author, manifest.command)
     }
 
     /// Its data, now at `data`, is deleted once the last holder lets go
