@@ -698,6 +698,51 @@ fn made(thread: &str, item: &str, number: u32) -> [Value; 4] {
     ]
 }
 
+/// GitHub reads a repository's name in any case, so a pull request is one
+/// link however it is named: it keeps the spelling it was first linked by,
+/// which the Tasks' waits are by (#3819).
+#[cfg(unix)]
+#[tokio::test]
+async fn a_pull_request_named_in_two_cases_is_one_link() {
+    let world = World::new(|root| gh(root, &answer(7))).await;
+    let person = world.person();
+    let (first, other) = (
+        "https://github.com/O/R/pull/7",
+        "https://github.com/o/r/pull/7",
+    );
+    let linked = async || {
+        let listed = world.list().await;
+        let pulls = listed["pulls"].as_array().unwrap().clone();
+        let of = |pull: &Value| (pull["url"].clone(), pull["owner"].clone());
+        pulls.iter().map(of).collect::<Vec<_>>()
+    };
+    let link = |pull: &str, thread: &str| json!({ "pull": pull, "thread": thread });
+    world
+        .call(person, "pulls.link", link(first, "t1"))
+        .await
+        .unwrap();
+    // The Person names it in the other case, and an Agent's own
+    // `gh pr create` prints it so.
+    let again = world.call(person, "pulls.link", link(other, "t1")).await;
+    assert_eq!(again.unwrap()["repo"], "O/R");
+    let agent = Participant::Agent(AgentId::new());
+    for fact in made("t2", "i1", 7) {
+        world.call(agent, "agents.say", fact).await.unwrap();
+    }
+    asked_to_wait(&world, first).await;
+    assert_eq!(linked().await, [(json!(first), json!("t2"))]);
+    assert_eq!(news(&world, other).await, []);
+
+    // Its switch and its Tasks answer to either name.
+    let tell = json!({ "pull": other, "on": false });
+    world.call(person, "pulls.tell", tell).await.unwrap();
+    for thread in ["t1", "t2"] {
+        let unlink = world.call(person, "pulls.unlink", link(other, thread));
+        unlink.await.unwrap();
+    }
+    assert_eq!(linked().await, []);
+}
+
 /// What the store would not take is written once it does, with no restart:
 /// whose Task an Agent works in, and the link of what it made (#4906).
 #[cfg(unix)]

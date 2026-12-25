@@ -986,6 +986,8 @@ async fn a_pull_requests_wait_takes_words_by_its_name_and_says_them_with_each_ne
     for address in [pull, other] {
         assert!(refused.message.contains(address), "{}", refused.message);
     }
+    // Its address in the case GitHub or a tool writes it in (#3819).
+    let other = "https://github.com/Acme/Site/pull/7";
     let waits = wait(&va, json!({ "on": other, "to": "ask Ann" }));
     let waits = waits.await.unwrap();
     assert_eq!(waits["waits"][0]["to"], to, "{waits}");

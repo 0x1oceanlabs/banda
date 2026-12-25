@@ -284,8 +284,9 @@ pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> 
 
 /// Sets what `agent` means to do, `to`, on the wait its own Task has that
 /// is called `on`, as [`read`] names it, or whose subject that is, as a
-/// pull request's address. Answers the Task's waits as they are then. It
-/// sets and ends no wait.
+/// pull request's address, in whatever case it is written: its wait is by
+/// the one the Project first linked it by (#3819). Answers the Task's waits
+/// as they are then. It sets and ends no wait.
 pub async fn worded(
     call: &Call,
     agent: AgentId,
@@ -295,8 +296,14 @@ pub async fn worded(
     let waits = call.command(move |tx| {
         let thread = own_thread(store::thread_of(tx.sql(), agent)?)?;
         let all = store::waits(tx.sql(), thread)?;
-        let named = all.iter().filter(|w| w.label == on || w.subject == on);
-        let named: Vec<&WaitsOn> = named.collect();
+        let exact = all.iter().filter(|w| w.label == on || w.subject == on);
+        let mut named: Vec<&WaitsOn> = exact.collect();
+        if named.is_empty()
+            && let Some(pull) = banda_forge::parse_url(&on).map(|pull| pull.url())
+        {
+            let same = |w: &&WaitsOn| w.subject.eq_ignore_ascii_case(&pull);
+            named = all.iter().filter(same).collect();
+        }
         let [wait] = named[..] else {
             let all: Vec<_> = all.iter().collect();
             return Err(unnamed(&all, &named, "give in `on` what is in brackets").into());

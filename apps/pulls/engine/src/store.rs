@@ -63,6 +63,27 @@ pub struct Row {
     pub auto_fix: bool,
 }
 
+/// `pull` as this Project spells it: as it was first linked, in whatever
+/// case its repository is named now, which GitHub reads in any (#3819).
+/// The Tasks' waits are by that spelling, so it never changes. Where a
+/// Project linked two spellings before this held, the one named is that
+/// one, while it is linked.
+pub fn as_linked(sql: &Connection, pull: &PullRef) -> Result<PullRef, Error> {
+    let repo = sql
+        .query_row(
+            "SELECT repo FROM pulls_links
+             WHERE host = ?1 AND repo = ?2 COLLATE NOCASE AND number = ?3
+             ORDER BY unlinked_at IS NOT NULL, repo <> ?2, linked_at, rowid LIMIT 1",
+            params![pull.host, pull.repo, pull.number],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(PullRef {
+        repo: repo.unwrap_or_else(|| pull.repo.clone()),
+        ..pull.clone()
+    })
+}
+
 /// Links `pull` to `thread`, unless it is linked, or `made` already
 /// linked it once. Says whether it linked it, with `pull.linked`, and
 /// asks that the Task wait on one its Agent or Create PR made (ADR 0076,
@@ -83,6 +104,7 @@ pub fn link(
             return Ok(false);
         }
     }
+    let pull = &as_linked(tx.sql(), pull)?;
     let live: Option<Option<i64>> = tx
         .sql()
         .query_row(
