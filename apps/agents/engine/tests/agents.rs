@@ -2953,6 +2953,14 @@ async fn a_fact_an_app_publishes_wakes_the_task_that_waits_on_it() {
     let read = agent_reads(&view);
     let by = format!("by the Agent of Task {}", other.as_str().unwrap());
     assert!(read.len() == 2 && read[1].contains(&by), "{read:?}");
+    // An Arc is told which news the turn was on, with none of the subject,
+    // which is the Agent's word.
+    let (sql, _) = store_in(root.path(), world.project);
+    let on = "SELECT news FROM agents_turns WHERE thread = ?1 AND news IS NOT NULL";
+    let on = (sql.prepare(on).unwrap())
+        .query_map([task.as_str().unwrap()], |row| row.get(0))
+        .and_then(Iterator::collect::<Result<Vec<String>, _>>);
+    assert_eq!(on.unwrap(), ["basket: wanted"; 2]);
     wait(json!({ "fact": "basket.wanted" })).await.unwrap();
     say(world.person(), json!({ "subject": "item-7" })).await;
     world.until(&task, settled(4)).await;
