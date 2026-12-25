@@ -502,11 +502,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   The App keeps the Copies it has to settle (`agents_copies`):
   one it makes, from before the folder is until its Thread is written,
   and one whose last Thread it deletes, until the folder went or was
-  kept. One left there, as the engine stopped meanwhile, is settled as
-  its Project first opens (`deleting::sweep_copies`), as a deleted
-  Thread's is: it goes when nothing would be lost, and stays otherwise.
-  Each is settled once, and is the Project's from then on: Banda never
-  comes back for a Copy it kept. A Copy made by hand is never there.
+  kept. One left there, as the engine stopped meanwhile or its store
+  failed, is settled as its Project first opens (`task_copies::sweep`), as
+  a deleted Thread's is: it goes when nothing would be lost, and stays
+  otherwise.
+  One kept for its work is the Project's from then on: Banda never comes
+  back for it. One that could not be judged or removed, as while another
+  git worked there, stays there, and is looked at again as the Project
+  opens after the next start. A Copy made by hand is never there.
   `agents.send` that says no `copy` starts a new Task as its Project's
   settings say (`starts_in_copy`), in the folder where a Copy cannot be
   made; the start's line shows that, its menu's foot says it and leads to

@@ -278,6 +278,120 @@ fn a_copy_no_task_works_in_is_removed_as_its_project_opens_unless_it_has_work() 
     );
 }
 
+/// The Copies `store` keeps as the App's to settle.
+fn to_settle(store: &rusqlite::Connection) -> Vec<String> {
+    let mut kept = (store.prepare("SELECT name FROM agents_copies")).unwrap();
+    let names = kept.query_map([], |row| row.get(0)).unwrap();
+    names.collect::<Result<_, _>>().unwrap()
+}
+
+/// A Copy nobody can say a Task works in, or not, is left as it is with
+/// its record, which is what the sweep finds it by (#4094).
+#[tokio::test]
+async fn a_copy_the_store_cannot_judge_is_left_for_the_sweep() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (store, _) = store_in(root.path(), world.project);
+    let rename = |from: &str, to: &str| {
+        let sql = format!("ALTER TABLE agents_threads RENAME COLUMN {from} TO {to}");
+        store.execute_batch(&sql).unwrap();
+    };
+    rename("copy", "away");
+    let params = json!({ "harness": world.harness, "text": "hello", "copy": true });
+    let refused = world.call(world.person(), "agents.send", params).await;
+    assert!(refused.is_err());
+    rename("away", "copy");
+    let copies = world.copies().await;
+    let names: Vec<_> = copies.into_iter().map(|copy| copy.name).collect();
+    assert_eq!(names.len(), 1);
+    assert_eq!(to_settle(&store), names);
+}
+
+/// A Copy that could not be removed as another git worked there, and not
+/// for work in it, keeps its record too: the sweep tries again (#4094).
+#[tokio::test]
+async fn a_copy_not_removed_for_what_passes_is_left_for_the_sweep() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    std::fs::write(world.folder().await.join("locked"), "").unwrap();
+    let (store, _) = store_in(root.path(), world.project);
+    let cut = "CREATE TRIGGER cut BEFORE INSERT ON agents_threads
+               BEGIN SELECT RAISE(ABORT, 'cut'); END";
+    store.execute_batch(cut).unwrap();
+    let params = json!({ "harness": world.harness, "text": "hello", "copy": true });
+    let refused = world.call(world.person(), "agents.send", params).await;
+    assert!(refused.is_err());
+    let copies = world.copies().await;
+    let names: Vec<_> = copies.into_iter().map(|copy| copy.name).collect();
+    assert_eq!(names.len(), 1);
+    assert_eq!(to_settle(&store), names);
+}
+
+/// A Task whose Copy cannot be made starts in the folder, though the
+/// record of that Copy could not be let go of (#4094).
+#[tokio::test]
+async fn a_record_that_stays_hides_not_why_no_copy_was_made() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let set = json!({ "project": world.project, "starts_in_copy": true });
+    let command = Some(CommandId::new());
+    let update = (world.kernel).call(world.person(), "projects.update", None, command, set);
+    update.await.unwrap();
+    std::fs::write(world.folder().await.join("plain"), "").unwrap();
+    let (store, _) = store_in(root.path(), world.project);
+    let cut = "CREATE TRIGGER cut BEFORE DELETE ON agents_copies
+               BEGIN SELECT RAISE(ABORT, 'cut'); END";
+    store.execute_batch(cut).unwrap();
+    let (_, view) = world.finish(None, "hello").await;
+    assert_eq!(view.thread.copy, None);
+    assert_eq!(to_settle(&store).len(), 1);
+}
+
+/// A send sent again that finds the Copy its first try made settles it as
+/// one it made: refused, it leaves none. One that is not its own, though
+/// named the same, stays; and so does one a Task works in (#4094).
+#[tokio::test]
+async fn a_send_sent_again_settles_the_copy_its_first_try_made() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let person = world.person();
+    let send = |command: CommandId| {
+        let params = json!({ "harness": world.harness, "text": "hello", "copy": true });
+        let (project, command) = (Some(world.project), Some(command));
+        (world.kernel).call(person, "agents.send", project, command, params)
+    };
+    let (store, _) = store_in(root.path(), world.project);
+
+    let cut = "CREATE TRIGGER cut BEFORE INSERT ON agents_threads
+               BEGIN SELECT RAISE(ABORT, 'cut'); END";
+    store.execute_batch(cut).unwrap();
+    for first_try in [true, false] {
+        let command = CommandId::new();
+        let name = banda_kernel::copy_named("hello", &command.to_string());
+        let made = json!({ "project": world.project, "name": name });
+        let copy = (world.kernel).call(person, "projects.copy", None, Some(CommandId::new()), made);
+        copy.await.unwrap();
+        // What a try that ended there left: its Copy, and no Task.
+        if first_try {
+            let keep = "INSERT INTO agents_copies (name, made_at) VALUES (?1, 0)";
+            store.execute(keep, [&name]).unwrap();
+        }
+        send(command).await.unwrap_err();
+        let left = world.copies().await.iter().any(|copy| copy.name == name);
+        assert_eq!(left, !first_try);
+        assert_eq!(to_settle(&store), Vec::<String>::new());
+    }
+
+    store.execute_batch("DROP TRIGGER cut").unwrap();
+    let command = CommandId::new();
+    let sent = send(command).await.unwrap();
+    world.ended(&sent).await;
+    let copies = world.copies().await.len();
+    assert_eq!(send(command).await.unwrap()["task"], sent["task"]);
+    assert_eq!(world.copies().await.len(), copies);
+    assert_eq!(to_settle(&store), Vec::<String>::new());
+}
+
 /// Deleting a Task removes its Copy when nothing would be lost; one with
 /// work that is nowhere else stays, unless its Person says it goes too
 /// (ADR 0145, decision 5). And a Task in a Copy does not move to another

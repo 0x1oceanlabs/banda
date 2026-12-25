@@ -227,7 +227,7 @@ pub struct Agents {
     /// The moves asked and not ended (ADR 0125).
     moves: Arc<moving::Moves>,
     /// The Projects whose Copies were looked over as they first opened
-    /// ([`deleting::sweep_copies`]).
+    /// ([`task_copies::sweep`]).
     swept: Arc<std::sync::Mutex<std::collections::HashSet<banda_kernel::ProjectId>>>,
     /// The Arcs a fact of this engine's Projects wakes (`wakes.rs`).
     arcs: Arc<wakes::Known>,
@@ -1966,8 +1966,7 @@ impl Agents {
             start,
         };
         let arrived = elsewhere::asked(call, asked, on, Some(new)).await;
-        let sent = arrived.as_ref().map(|arrived| &arrived.sent);
-        task_copies::settle(&project, made, sent).await;
+        task_copies::settle(&project, made).await;
         arrived
     }
 
@@ -2069,7 +2068,7 @@ impl Agents {
         if starts_arc && sent.is_ok() {
             self.arcs.forget();
         }
-        task_copies::settle(&project, made, sent.as_ref()).await;
+        task_copies::settle(&project, made).await;
         sent
     }
 
@@ -2790,7 +2789,7 @@ impl Module for Agents {
         // Once for a Project, as the engine starts: nothing of this run
         // is in its way then.
         if self.swept.lock().unwrap().insert(project.id()) {
-            tokio::spawn(deleting::sweep_copies(project.clone()));
+            tokio::spawn(task_copies::sweep(project.clone()));
         }
         let (agents, draining) = (old_agents::read(project.data()), self.working.draining());
         let (owner, here) = (effects::banda(&project), project.clone());
