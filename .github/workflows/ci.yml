@@ -398,7 +398,9 @@ jobs:
     needs: [changes, build]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    # The longest of 825 that passed took 18: a shard whose runner froze
+    # keeps the merge queue no longer than this (#5493).
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
