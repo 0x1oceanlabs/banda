@@ -5,6 +5,8 @@
 use crate::model::{HarnessOption, PlanStep, StepState};
 use banda_kernel::Refusal;
 
+pub mod plain;
+
 /// The longest title a Person gives a Thread, in characters.
 pub const LONGEST: usize = 120;
 /// The longest title a model suggests, in characters.

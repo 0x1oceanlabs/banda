@@ -1,6 +1,7 @@
 //! What a message may hold: its text, its images, the files it carries
 //! and the settings it is sent with, and the Thread's title it gives.
 
+use super::title::{one_line, plain};
 use crate::model::{Body, Field, Image, ImageId, Input, ThreadId, WrittenFrom};
 use banda_kernel::{Participant, Refusal, clean_name};
 use std::collections::HashSet;
@@ -47,16 +48,22 @@ pub fn clears_by(text: &str) -> Option<&str> {
     ["clear", "reset", "new"].contains(&name).then_some(name)
 }
 
-/// A Thread's title: the start of its first message, on one line.
+/// A Thread's title: the start of its first message, on one line, as it
+/// reads (#4334).
 pub fn title(text: &str, images: &[Image]) -> String {
-    const LONGEST: usize = 60;
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if line.is_empty() {
+    if text.trim().is_empty() {
         return match images {
             [one] => one.name.clone().unwrap_or_else(|| "An image".to_owned()),
             _ => format!("{} images", images.len()),
         };
     }
+    short(&plain::text(text))
+}
+
+/// `text` on one line of at most 60 characters, as a list says it.
+pub fn short(text: &str) -> String {
+    const LONGEST: usize = 60;
+    let line = one_line(text);
     if line.chars().count() <= LONGEST {
         return line;
     }
@@ -360,6 +367,9 @@ mod tests {
         let long = title(&"word ".repeat(30), &[]);
         assert_eq!(long.chars().count(), 60);
         assert!(long.ends_with('…'));
+        // Cut as it reads, not as it is written.
+        let link = format!("**See** [it](https://{}) now", "x".repeat(80));
+        assert_eq!(title(&link, &[]), "See it now");
     }
 
     #[test]

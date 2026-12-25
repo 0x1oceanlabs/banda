@@ -99,6 +99,8 @@ process-wrap = { version = "10.0.1", default-features = false, features = ["toki
 # shows, as a browser takes a site to be (ADR 0132; ADR 0029, decision 7).
 psl = "2.1.265"
 pty-process = { version = "0.5.4", features = ["async"] }
+# Markdown, as events: a Task's title says its words (#4334).
+pulldown-cmark = { version = "0.13.6", default-features = false }
 schemars = { version = "1.2.3", features = ["uuid1"] }
 rusqlite = { version = "0.41.1", features = ["bundled"] }
 # The few requests the engine makes itself, from its host: Claude Code's
