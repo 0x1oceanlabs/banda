@@ -183,7 +183,7 @@ git.unpack_folder	run	act	call	-	-	yes	-
 git.unstage	run	act	call	-	-	-	-
 git.watch	read	read	stream	-	-	-	-
 git.written	write	read	call	-	-	-	-
-harnesses.account	administer	read	call	-	-	-	-
+harnesses.account	write	read	call	-	-	-	-
 harnesses.account_profiles	write	read	call	account_profiles	-	-	-
 harnesses.account_status	write	read	call	account_status	-	-	-
 harnesses.accounts	read	read	call	-	yes	-	-

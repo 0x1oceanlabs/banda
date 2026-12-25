@@ -212,9 +212,11 @@ banda_kernel::methods! {
         /// admin's, and no pass answers.
         command set_models(SetModels) -> (), Administer;
         /// A Harness as it says: its program, who is signed in, how to sign
-        /// in, at the machine's log's position it is current at.
-        // It needs Administer, and only asks the Harness who is signed in.
-        call account(OneHarness) -> Accounted, Administer, read;
+        /// in, at the machine's log's position it is current at. An
+        /// admin's for any Account; a member's for the one kept for them,
+        /// with no ways: `account_status` names those.
+        // ADR 0179, decision 18. It only asks the Harness who is signed in.
+        call account(OneHarness) -> Accounted, Write, read;
         /// Who is signed in, as the Harness says. No sign-in program,
         /// environment or credentials are returned.
         // ADR 0104. It starts the Harness to ask it, so no viewer's.
@@ -617,7 +619,17 @@ impl HarnessesModule {
         call: Call,
         OneHarness { harness }: OneHarness,
     ) -> Result<Accounted, Refusal> {
-        self.accounts.account(call, harness).await
+        self.yours(&call, || self.kept(&harness)).await?;
+        // A way's program holds the values of its entry's environment, and
+        // a member's entry has the machine's: they are for one who may
+        // read the file they stand in. A member signs in by the ways
+        // `account_status` names.
+        let admin = call.allowed(Right::Administer).await.is_ok();
+        let mut read = self.accounts.account(call, harness).await?;
+        if !admin {
+            read.account.ways.clear();
+        }
+        Ok(read)
     }
     async fn account_status(
         &self,

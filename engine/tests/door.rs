@@ -3514,6 +3514,44 @@ async fn a_member_changes_their_own_account_and_starts_on_it() {
     assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
 }
 
+/// A member reads who is signed in to the account kept for them, as its
+/// page shows it, with nothing of the machine's environment, and is
+/// refused the machine's (#5522).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn a_member_reads_who_is_signed_in_to_their_own_account_alone() {
+    let dir = signed_in_as(&[]);
+    let home = dir.path().join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let listed = format!(
+        "[[harness]]\nid = \"claude\"\ncommand = {:?}\nenv = {{ FAKE_AGENT_HOME = {:?}, A_KEY = \"the-owners-key\" }}\n",
+        common::fake_agent(),
+        home,
+    );
+    std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
+    let engine = Engine::start_served_in(dir);
+    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let mine = json!({ "harness": "claude", "id": "anns", "name": "Ann's" });
+    let made = commanded(&mut session, "harnesses.connect_account", None, mine).await;
+    assert_eq!(made["ok"]["id"], "anns", "{made}");
+    let of = |id: &str| json!({ "type": "call", "id": 1, "method": "harnesses.account", "params": { "harness": id } });
+
+    let read = called(&mut session, of("anns")).await;
+    assert!(read["ok"]["account"].is_object(), "{read}");
+    assert!(!read.to_string().contains("the-owners-key"), "{read}");
+    // One that is not there is refused as the machine's is.
+    for not_hers in ["claude", "nobodys"] {
+        let refused = called(&mut session, of(not_hers)).await;
+        assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
+    }
+    // The owner reads both, and how each signs in in a terminal.
+    for any in ["claude", "anns"] {
+        let harness = json!({ "harness": any }).to_string();
+        let read = engine.banda(&["call", "harnesses.account", "--params", &harness]);
+        assert!(read.to_string().contains("the-owners-key"), "{read}");
+    }
+}
+
 /// A Person keeps a GitHub token of their own, replaces it and lets it go,
 /// and reads whether they keep one: another Person's is not theirs to
 /// read, and no Agent keeps one, an admin's in a Project they trust
