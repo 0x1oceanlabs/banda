@@ -85,8 +85,13 @@ test("a Person works in a terminal in the Project, and closing it stops the shel
   const shell = Number(read(join(project, "shell.pid")))
   await page.keyboard.press("Alt+KeyW")
   // What still runs in it is said first.
-  await expect(page.getByText("cat still runs. Closing ends it.")).toBeVisible()
+  // Each step a check of its own: once the Pane stood after Enter, and
+  // nothing said at which (#5499).
+  const ask = page.getByRole("dialog", { name: "Close this Pane?" })
+  await expect(ask).toContainText("cat still runs. Closing ends it.")
+  await expect(ask.getByRole("button", { name: /^Close/ })).toBeFocused()
   await page.keyboard.press("Enter")
+  await expect(ask).toBeHidden()
   await expect(terminal).toBeHidden()
   await expect.poll(() => running(shell)).toBe(false)
 })
