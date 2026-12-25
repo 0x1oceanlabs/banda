@@ -1310,6 +1310,66 @@ test("on a machine with other members, a key's field and a sign-in say that thei
   await look(true)
 })
 
+test("an Account whose Person may not ask who is signed in is not said to fail to start (#3804)", async () => {
+  window = await startWindow({ account: true })
+  const { page } = window
+  // The engine's answer to `harnesses.account`, refused as it refuses a
+  // member of the machine, or as for a Harness that does not start.
+  const member = {
+    code: "forbidden",
+    message: "Only the owner or an admin of this machine changes this.",
+  }
+  const broken = { code: "conflict", message: "Its program is gone." }
+  let error = member
+  await page.routeWebSocket(/.*/, (socket) => {
+    const engine = socket.connectToServer()
+    socket.onMessage((message) => {
+      const { method, id } = JSON.parse(String(message)) as {
+        method?: string
+        id: number
+      }
+      const answer = (said: object) =>
+        socket.send(JSON.stringify({ type: "result", id, ...said }))
+      if (method === "harnesses.account") return answer({ error })
+      // Who may not ask who is signed in still hears that it ended.
+      if (method === "harnesses.sign_ins")
+        return answer({ ok: [{ account: "fake", ends: 1 }] })
+      engine.send(message)
+    })
+    engine.onMessage((message) => socket.send(message))
+  })
+  await page.reload()
+  await expect(
+    page.getByRole("complementary", { name: "Sidebar" })
+  ).toBeVisible()
+  const settings = await openSettings(page)
+  await toSection(settings, "Agents")
+  const fake = settings.getByRole("group", { name: "Fake AI" })
+  await expect(fake.getByText("Default")).toBeVisible()
+  await expect(fake.getByText("Checking…")).toHaveCount(0)
+  await expect(fake.getByText("Does not start")).toHaveCount(0)
+  await expect(fake.getByText(/^Sign-in/)).toBeVisible()
+  await expect(fake.getByRole("button", { name: "Sign in again" })).toHaveCount(
+    0
+  )
+  await page.screenshot({ path: test.info().outputPath("card.png") })
+  await settings.getByRole("button", { name: "Open Fake AI" }).click()
+  await expect(
+    settings.getByText(member.message, { exact: true })
+  ).toBeVisible()
+  await expect(settings.getByText(/does not start/)).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("page.png") })
+
+  // Any other refusal is of the Account, and is said so in both.
+  error = broken
+  await settings.getByRole("button", { name: "Check Fake AI again" }).click()
+  await expect(
+    settings.getByText(`Fake AI does not start: ${broken.message}`)
+  ).toBeVisible()
+  await settings.getByRole("button", { name: "Accounts", exact: true }).click()
+  await expect(fake.getByText("Does not start")).toBeVisible()
+})
+
 test("Settings opened before the card is drawn, as just after a start, keeps the keys; the card takes them once Settings goes (#4563)", async () => {
   window = await startWindow()
   const { page } = window

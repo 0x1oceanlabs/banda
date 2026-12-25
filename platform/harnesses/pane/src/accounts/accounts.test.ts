@@ -14,6 +14,7 @@ import {
   limitPreview,
   limitNote,
   limitsFor,
+  startFailed,
   startSummary,
   pickStart,
   threadsWords,
@@ -421,4 +422,12 @@ test("the summary follows the actual start, even for a member, without guessing 
       shared
     ).detail
   ).not.toContain("share")
+})
+
+test("an Account whose Person may not ask who is signed in does not fail to start (#3804)", () => {
+  const refused = (code: "forbidden" | "conflict") =>
+    ({ state: "refused", refusal: { code, message: "No." } }) as const
+  expect(startFailed(refused("forbidden"))).toBeUndefined()
+  expect(startFailed(refused("conflict"))?.message).toBe("No.")
+  expect(startFailed({ state: "loading" })).toBeUndefined()
 })

@@ -47,8 +47,9 @@ export function useSignIns(engine: Engine): readonly AccountSignIn[] {
 
 const NONE: readonly AccountSignIn[] = []
 
-/** A card's line of its sign-in, with Keep and Sign in again. Its buttons
- * sit over the card's own, which opens the page. */
+/** A card's line of its sign-in, with Keep and Sign in again; the line
+ * alone with no `onSignIn`, as for a Person who may do neither. Its
+ * buttons sit over the card's own, which opens the page. */
 export function SignInLine({
   engine,
   account,
@@ -58,7 +59,7 @@ export function SignInLine({
   engine: Engine
   account: string
   said: Said
-  onSignIn: () => void
+  onSignIn?: () => void
 }) {
   const { busy, problem, act } = useAct()
   const keep = () =>
@@ -81,27 +82,29 @@ export function SignInLine({
           <p className="truncate text-muted-foreground">{said.more}</p>
         )}
       </div>
-      <div className="flex shrink-0 items-center gap-1">
-        {said.keep && (
+      {onSignIn && (
+        <div className="flex shrink-0 items-center gap-1">
+          {said.keep && (
+            <Button
+              size="xs"
+              variant="ghost"
+              className="relative"
+              disabled={busy}
+              onClick={keep}
+            >
+              Keep
+            </Button>
+          )}
           <Button
             size="xs"
-            variant="ghost"
+            variant="outline"
             className="relative"
-            disabled={busy}
-            onClick={keep}
+            onClick={onSignIn}
           >
-            Keep
+            Sign in again
           </Button>
-        )}
-        <Button
-          size="xs"
-          variant="outline"
-          className="relative"
-          onClick={onSignIn}
-        >
-          Sign in again
-        </Button>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

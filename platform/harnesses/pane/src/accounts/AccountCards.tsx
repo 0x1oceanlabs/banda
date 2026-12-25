@@ -33,6 +33,7 @@ import {
   cardWindows,
   measured,
   lastWords,
+  startFailed,
   threadsWords,
   whoWords,
 } from "./accounts"
@@ -98,6 +99,7 @@ function Reading(props: CardProps) {
   const who =
     read.state === "ready" ? read.view.account.signed_in_as : undefined
   const signedOut = who?.signed_in === false
+  const failed = startFailed(read)
   const out = outOf(limits, now)
   const windows = cardWindows(limits)
   // One that does not start or is signed out may be one Banda can set
@@ -115,6 +117,11 @@ function Reading(props: CardProps) {
     setup && setup.steps.length > 0 && (sheet || !setup.ready)
       ? setup
       : undefined
+  // Where this Person may not ask who is signed in, it shows what the
+  // machine says of it all the same.
+  const known =
+    read.state === "ready" ||
+    (read.state === "refused" && !failed && !settingUp)
   const words =
     settingUp && rowOf(settingUp, props.remote ? props.machine : undefined)
   const middle =
@@ -141,7 +148,7 @@ function Reading(props: CardProps) {
           }}
         />
       </div>
-    ) : read.state === "refused" ? (
+    ) : failed ? (
       <p className="text-meta text-destructive">Does not start</p>
     ) : signedOut ? (
       <div className="flex items-center justify-between gap-2">
@@ -184,25 +191,22 @@ function Reading(props: CardProps) {
           ? "Checking…"
           : whoWords(limits, who) || (who?.signed_in ? "Ready" : undefined)
       }
-      dim={read.state === "refused" || signedOut || out !== undefined}
+      dim={failed !== undefined || signedOut || out !== undefined}
     >
       {middle}
-      {!settingUp &&
-        !signedOut &&
-        read.state === "ready" &&
-        props.limitNote && (
-          <p className="text-meta text-muted-foreground">{props.limitNote}</p>
-        )}
-      {!signedOut && read.state !== "refused" && said ? (
+      {!settingUp && !signedOut && known && props.limitNote && (
+        <p className="text-meta text-muted-foreground">{props.limitNote}</p>
+      )}
+      {said && (read.state === "refused" ? known : !signedOut) ? (
         <SignInLine
           engine={engine}
           account={harness.id}
           said={said}
-          onSignIn={onOpen}
+          onSignIn={read.state === "refused" ? undefined : onOpen}
         />
       ) : (
         !signedOut &&
-        read.state === "ready" &&
+        known &&
         (use || out) && (
           <p className="flex justify-between gap-2 text-meta text-muted-foreground">
             {out ? (
