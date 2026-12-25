@@ -78,13 +78,15 @@ const STEP_WORDS: Readonly<Record<Step, string>> = {
   gateway: "Its address and key",
 }
 
-/** How an account of `harness` pays, as the first step offers it. */
-function kindsOf(harness: string) {
+/** How an account of `harness` pays, as the first step offers it. One of a
+ * member's `own` is by a new sign-in alone, as the engine lets them add:
+ * no gateway, and no key, which Codex asks for. */
+function kindsOf(harness: string, own: boolean) {
   const claude = harness === "claude"
   const gateways = gatewaysOf(harness)
     .filter((gateway) => gateway.urls[harness])
     .map((gateway) => gateway.name)
-  return [
+  const kinds = [
     {
       kind: "subscription",
       about: claude
@@ -105,6 +107,9 @@ function kindsOf(harness: string) {
       Icon: WaypointsIcon,
     },
   ] as const
+  return kinds.filter(
+    ({ kind }) => !own || kind === "subscription" || (kind === "api" && claude)
+  )
 }
 
 export function AccountSetup({
@@ -126,7 +131,12 @@ export function AccountSetup({
   const fresh = of?.next ?? { id: base.harness, name: "", colour: 1 }
   const title = of?.title ?? base.harness
   const codex = base.harness === "codex"
-  const [kind, setKind] = useState<AccountKind>()
+  // As it opened: another role meanwhile moves no step under its Person.
+  const [own] = useState(() => !!answer.refused)
+  const kinds = kindsOf(base.harness, own)
+  // The one way there is needs no choice.
+  const only = kinds.length === 1 ? kinds[0]!.kind : undefined
+  const [kind, setKind] = useState<AccountKind | undefined>(only)
   const [at, setAt] = useState(0)
   const [existing, setExisting] = useState(false)
   const [folder, setFolder] = useState("")
@@ -143,8 +153,13 @@ export function AccountSetup({
     () => engine.call("harnesses.account_profiles", {}),
     [engine]
   )
-  const profiles = useRead(kind === "subscription" ? readProfiles : null)
-  const steps = kind ? STEPS[kind] : []
+  // Their own is in a folder Banda makes: no profile to choose.
+  const profiles = useRead(
+    kind === "subscription" && !own ? readProfiles : null
+  )
+  const steps = (kind ? STEPS[kind] : []).filter(
+    (one) => !own || one !== "profile"
+  )
   const step = steps[at]
   const { id } = fresh
   const draft = { ...base, id, name, icon, colour, kind: kind ?? base.kind }
@@ -207,7 +222,7 @@ export function AccountSetup({
         </DialogHeader>
         {!kind && (
           <ItemGroup className="gap-2">
-            {kindsOf(base.harness).map((one) => (
+            {kinds.map((one) => (
               <Item
                 key={one.kind}
                 variant="outline"
@@ -375,7 +390,7 @@ export function AccountSetup({
           ))}
         {refused && <Problem>{refused}</Problem>}
         <DialogFooter>
-          {kind && !made && (
+          {kind && !made && (at > 0 || !only) && (
             <Button
               variant="outline"
               disabled={busy || running}

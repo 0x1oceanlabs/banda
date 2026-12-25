@@ -1406,13 +1406,18 @@ test("a tab at #one shows one Task's Thread and nothing of the window, with no c
   await expect(stranger.getByText("Hello from the phone")).toHaveCount(0)
 })
 
-test("a member is offered of the machine's Accounts what is theirs to do, and signs in to their own (#5526)", async () => {
-  test.setTimeout(120_000)
-  const { call, opens } = await invitingWindow()
+/** Lena, a member with an Account of Claude Code's of her own beside the
+ * machine's, whose sign-ins end tomorrow, and `more` entries. */
+async function lenaComesIn(
+  {
+    call,
+    opens,
+  }: Pick<Awaited<ReturnType<typeof invitingWindow>>, "call" | "opens">,
+  more = ""
+) {
   const harnesses = join(window.dir, "config/harnesses.toml")
   const listed = readFileSync(harnesses, "utf8")
   const command = /^command = .*$/m.exec(listed)![0]
-  /** An Account of Claude Code's whose sign-in ends tomorrow. */
   const entry = (id: string, name: string, more = "") => {
     const home = join(window.dir, `home-${id}`)
     mkdirSync(home)
@@ -1442,8 +1447,16 @@ test("a member is offered of the machine's Accounts what is theirs to do, and si
     harnesses,
     listed +
       entry("work", "Work Claude") +
-      entry("lenas", "Lena's Claude", `person = "${person}"\n`)
+      entry("lenas", "Lena's Claude", `person = "${person}"\n`) +
+      more.replaceAll("$command", command)
   )
+  return { lena, person }
+}
+
+test("a member is offered of the machine's Accounts what is theirs to do, and signs in to their own (#5526)", async () => {
+  test.setTimeout(120_000)
+  const { call, opens } = await invitingWindow()
+  const { lena, person } = await lenaComesIn({ call, opens })
   const settings = await settingsOf(lena)
   await toSection(settings, "Agents")
 
@@ -1502,4 +1515,68 @@ test("a member is offered of the machine's Accounts what is theirs to do, and si
   await expect(work.getByRole("button")).toHaveCount(2)
   await work.getByRole("button", { name: "Open Work Claude" }).click()
   await expect(work.getByRole("switch")).toHaveCount(1)
+})
+
+test("a member adds an Account by the ways that are theirs, and starts a Task on it; a viewer adds none (#5529)", async () => {
+  test.setTimeout(120_000)
+  const { call, opens, lowers } = await invitingWindow()
+  // Each Harness's own entry, which a new Account is made after.
+  const of = (id: string) =>
+    `\n[[harness]]\nid = "${id}"\n$command\nenv = { FAKE_AGENT_HOME = ${JSON.stringify(window.dir)} }\n`
+  const { lena } = await lenaComesIn(
+    { call, opens },
+    of("claude") + of("codex")
+  )
+  const settings = await settingsOf(lena)
+  await toSection(settings, "Agents")
+  const dialog = lena.getByRole("dialog", { name: /^Add a .+ account$/ })
+  const add = (name: string) =>
+    settings.getByRole("button", { name: `Add a ${name} account` })
+
+  // Codex's one way is a new sign-in: nothing to choose.
+  await add("Codex").click()
+  await expect(dialog.getByText("1 of 2 · Name and emblem")).toBeVisible()
+  await expect(dialog.getByRole("button", { name: "Back" })).toHaveCount(0)
+  await shot(lena, "add-member-codex")
+  await dialog.getByRole("button", { name: "Cancel" }).click()
+
+  await add("Claude Code").click()
+  await expect(dialog.getByText("How does this account pay?")).toBeVisible()
+  await expect(
+    dialog.getByRole("button", { name: /^Subscription/ })
+  ).toBeVisible()
+  await expect(dialog.getByRole("button", { name: /^API/ })).toBeVisible()
+  await expect(dialog.getByRole("button", { name: /^Gateway/ })).toHaveCount(0)
+  await shot(lena, "add-member-claude")
+  await dialog.getByRole("button", { name: /^Subscription/ }).click()
+  await expect(dialog.getByText("1 of 2 · Name and emblem")).toBeVisible()
+  await dialog.getByRole("textbox", { name: "Account name" }).fill("Second")
+  await dialog.getByRole("button", { name: "Connect account" }).click()
+  await expect(dialog.getByText(/^Second is connected\./)).toBeVisible()
+  await expect(
+    dialog.getByRole("button", { name: "Fake browser" })
+  ).toBeVisible()
+  await shot(lena, "add-member-sign-in")
+  await dialog.getByRole("button", { name: "Done" }).click()
+  await expect(settings.getByRole("group", { name: "Second" })).toBeVisible()
+
+  // A Task of hers starts where this says, not on the machine's default.
+  await expect(
+    settings.getByText("New Tasks start on Lena's Claude")
+  ).toBeVisible()
+  await settings.getByRole("button", { name: "Close" }).click()
+  const box = nextCard(lena).getByRole("textbox", { name: /^Message to / })
+  await box.fill("whose is it")
+  await box.press("Enter")
+  // Hers is not signed in yet, so it asks her, and not the machine's.
+  await expect(
+    nextCard(lena).getByText("Lena's Claude needs you to sign in.")
+  ).toBeVisible()
+
+  lowers("Lena")
+  await lena.reload()
+  const read = await settingsOf(lena)
+  await toSection(read, "Agents")
+  await expect(read.getByRole("group", { name: "Work Claude" })).toBeVisible()
+  await expect(read.getByRole("button", { name: /^Add / })).toHaveCount(0)
 })
