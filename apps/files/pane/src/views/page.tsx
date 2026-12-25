@@ -7,12 +7,12 @@
  */
 import { InHeader } from "@banda/ui/components/pane-header"
 import { useFileUrl } from "@banda/ui/hooks/use-file-url"
+import { useHeldUrl } from "@banda/ui/hooks/use-held-url"
 import type { PreviewProps } from "@banda/ui/module"
 import { CodeIcon } from "lucide-react"
 import { Facts, Loading } from "../Facts"
 import { HeaderButton } from "../HeaderButton"
 import CodeView from "./code"
-import { useHeldUrl } from "./held"
 
 export default function PageView(props: PreviewProps) {
   const { file, engine, project, kept, keep } = props
@@ -50,7 +50,7 @@ function Frame({
   file: PreviewProps["file"]
   minted: string | null | undefined
 }) {
-  const { url } = useHeldUrl(minted, file)
+  const { url } = useHeldUrl(minted, file.path, file.modified)
   if (url === undefined) return <Loading />
   if (url === null)
     return <Facts stat={file} note="This page cannot be shown." />

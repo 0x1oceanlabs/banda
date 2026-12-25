@@ -6,7 +6,6 @@
  * stands (#3858).
  */
 import { type SyntheticEvent, useState } from "react"
-import type { PreviewFile } from "@banda/ui/module"
 
 type Held = {
   version: string
@@ -19,17 +18,18 @@ type Held = {
 }
 
 /**
- * What to show this version of `file` from, of the URLs `given` for it in
- * turn: undefined while one is asked for, null when it is refused, or
+ * What to show a file from, of the URLs `given` for it in turn, while
+ * `names`, what tells it from any other file and from itself changed, stay
+ * the same: undefined while one is asked for, null when it is refused, or
  * broke with none newer. `player` goes on the `<video>` or `<audio>` that
- * plays it, whose key is the file's path: it stays the same one as its URL
+ * plays it, whose key names the file: it stays the same one as its URL
  * changes, so its sound and what the Person does meanwhile stay too.
  */
 export function useHeldUrl(
   given: string | null | undefined,
-  file: Pick<PreviewFile, "path" | "modified">
+  ...names: unknown[]
 ) {
-  const version = `${file.path}\0${file.modified}`
+  const version = names.join("\0")
   const [kept, setKept] = useState<Held>()
   const held = kept?.version === version ? kept : undefined
   if (given && (!held || (held.is !== "enough" && held.url !== given)))
