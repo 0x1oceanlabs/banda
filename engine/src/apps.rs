@@ -1131,7 +1131,7 @@ mod tests {
         use Right::{Administer, Manage, Read};
         // The method, its right before ADR 0179 being `Manage`, and now.
         let moved: &[(&str, Right)] = &[
-            ("harnesses.account", Administer),
+            ("harnesses.account", Right::Write),
             ("harnesses.setup_start", Administer),
             ("harnesses.setup_cancel", Administer),
             ("harnesses.sign_in", Administer),
@@ -1227,6 +1227,7 @@ mod tests {
         // refused at the call where it may not. A running sign-in is read
         // by who may run it (#3418), by the pass of an Agent of theirs too.
         let own = [
+            "harnesses.account",
             "harnesses.connect_account",
             "harnesses.keep_login",
             "harnesses.login_account",
@@ -1243,6 +1244,7 @@ mod tests {
             assert_eq!(methods[name].right, Right::Write, "{name}");
         }
         let watched = [
+            "harnesses.account",
             "harnesses.login_watch",
             "harnesses.update_account",
             "harnesses.sign_out",

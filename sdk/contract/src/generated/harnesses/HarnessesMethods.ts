@@ -113,7 +113,9 @@ set_start: CommandMethod<SetStart, null>,
 set_models: CommandMethod<SetModels, null>, 
 /**
  * A Harness as it says: its program, who is signed in, how to sign
- * in, at the machine's log's position it is current at.
+ * in, at the machine's log's position it is current at. An
+ * admin's for any Account; a member's for the one kept for them,
+ * with no ways: `account_status` names those.
  */
 account: CallMethod<OneHarness, Accounted>, 
 /**

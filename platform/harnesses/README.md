@@ -113,7 +113,8 @@ PR.
   removed one's Tasks move to the machine's default. A member signs in
   to theirs (`login_account`, `login_watch`, `login_input`,
   `login_status`, `login_cancel`, `login_finish`, `keep_login`,
-  `sign_out`), renames it,
+  `sign_out`), reads who is signed in on its page (`account`, without
+  the ways, whose programs hold the machine's environment), renames it,
   turns it off and removes it: the module's one guard, `yours`, lets an
   admin, and their Agent where they trust its Project, change any entry,
   and a member Person only the one kept for them. Theirs on is their
