@@ -20,6 +20,8 @@ banda-kernel = { path = "../../../kernel" }
 banda-system = { path = "../../../kernel/system" }
 banda-tiling = { path = "../../../platform/tiling" }
 banda-look = { path = "../../../platform/look/engine" }
+# A message's words without markdown's marks, for a Task's title.
+pulldown-cmark.workspace = true
 rusqlite.workspace = true
 schemars.workspace = true
 serde.workspace = true

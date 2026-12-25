@@ -190,7 +190,7 @@ pub fn target(kind: ToolKind, title: &str, file: Option<&str>) -> Option<String>
         ToolKind::Execute | ToolKind::Think | ToolKind::Other => None,
     };
     let said = said.unwrap_or(title);
-    (!said.trim().is_empty()).then(|| crate::rules::message::title(said, &[]))
+    (!said.trim().is_empty()).then(|| crate::rules::message::short(said))
 }
 
 /// The last part of `path`, by either kind of slash.
@@ -860,6 +860,13 @@ mod tests {
                 "Load skill: banda",
                 None,
                 Some("Load skill: banda"),
+            ),
+            // A command says its own marks (#4334).
+            (
+                ToolKind::Execute,
+                "ls `pwd` *a*",
+                None,
+                Some("ls `pwd` *a*"),
             ),
             (ToolKind::Other, "  ", None, None),
         ];

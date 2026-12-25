@@ -6,10 +6,11 @@
 
 use crate::doing::AtWork;
 use crate::model::{
-    Asking, CrewBrief, CrewId, LatestTurn, ListedThread, Ring, SubagentId, Subagents, TaskKind,
-    ThreadId, WaitsOn,
+    Asking, CrewBrief, CrewId, LISTED_MESSAGE, LatestTurn, ListedThread, Ring, SubagentId,
+    Subagents, TaskKind, ThreadId, WaitsOn,
 };
 use crate::rings::{self, Rings};
+use crate::rules::title::{one_line, plain};
 use crate::starters::{self, By, Reader};
 use crate::store;
 use banda_kernel::{Error, PersonId};
@@ -112,7 +113,8 @@ pub fn listed(
                 latest,
                 starting: store::on_its_way(sql, thread.id)?,
                 asking,
-                message: store::latest_message(sql, thread.id)?,
+                message: store::latest_message(sql, thread.id)?
+                    .map(|text| said(&text, &thread.title)),
                 waits: worded(sql, store::waits(sql, thread.id)?, thread.id, by.person)?,
                 later,
                 seen,
@@ -134,6 +136,20 @@ pub fn listed(
             })
         })
         .collect()
+}
+
+/// The start of `text`, a Task's latest message, as it reads (#4334); as
+/// it is written where its `title` is so, from before titles were said as
+/// they read, so a list sees that it says nothing new.
+fn said(text: &str, title: &str) -> String {
+    let titled = text.lines().next().map(str::trim) == Some(title);
+    let plain = (!titled).then(|| {
+        // Its spaces as a title's, also where a mark stood between two.
+        let plain = plain::text(text);
+        plain.lines().map(one_line).collect::<Vec<_>>().join("\n")
+    });
+    let said = plain.as_deref().unwrap_or(text);
+    said.chars().take(LISTED_MESSAGE).collect()
 }
 
 /// `thread`'s `waits`, with what its Agent meant to do as each ends only
@@ -226,4 +242,20 @@ fn subagents(
 /// the one that started last.
 fn crew(sql: &Connection, thread: ThreadId) -> Result<Option<CrewBrief>, Error> {
     Ok(store::working_crew(sql, thread)?.map(|crew| crate::crews::brief(&crew)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_listed_message_reads_as_its_title_does() {
+        let text = "Do **it**\nnow";
+        assert_eq!(said(text, "Do it now"), "Do it\nnow");
+        assert_eq!(said(text, "Do **it**"), text, "a title from before");
+        assert_eq!(said("run `` `a` `` now", ""), "run `a` now");
+        let long = format!("{}**a**", "b ".repeat(98));
+        assert_eq!(said(&long, "Bees"), format!("{}a", "b ".repeat(98)));
+        assert_eq!(said(&"b".repeat(300), "").len(), LISTED_MESSAGE);
+    }
 }

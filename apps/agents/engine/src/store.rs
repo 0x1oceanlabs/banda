@@ -2,8 +2,8 @@
 //! through these functions.
 
 use crate::model::{
-    Body, Image, Item, ItemId, LISTED_MESSAGE, Opener, PlanStep, SubagentId, ThreadId, TurnId,
-    VisualId, WrittenFrom,
+    Body, Image, Item, ItemId, Opener, PlanStep, SubagentId, ThreadId, TurnId, VisualId,
+    WrittenFrom,
 };
 use crate::search;
 use banda_kernel::{AgentId, Error, Participant, Refusal};
@@ -508,8 +508,8 @@ const LATEST_MESSAGE: &str = "SELECT json_extract(body, '$.text') FROM agents_it
              AND t.opener NOT IN (?2, ?3) AND i.thread = ?1 AND i.sub IS NULL
          ORDER BY i.at DESC, i.rowid DESC LIMIT 1)";
 
-/// The start of the latest message sent into the Thread: one a turn of
-/// its was asked for, not an Agent's reply, a notice of Banda's, or one
+/// The latest message sent into the Thread, as it was written: one a turn
+/// of its was asked for, not an Agent's reply, a notice of Banda's, or one
 /// whose own turn was taken back, though the turn that ran took it in.
 pub fn latest_message(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
     let [itself, told] = Opener::BY_NOTICE.map(word);
@@ -518,9 +518,7 @@ pub fn latest_message(sql: &Connection, thread: ThreadId) -> Result<Option<Strin
             row.get(0)
         })
         .optional()?;
-    Ok(text
-        .flatten()
-        .map(|text| text.chars().take(LISTED_MESSAGE).collect()))
+    Ok(text.flatten())
 }
 
 /// A message item of `thread`'s that its Agent, `agent`, did not write,
