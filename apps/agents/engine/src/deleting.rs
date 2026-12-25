@@ -10,8 +10,8 @@
 //! Thread worked in is settled once (ADR 0145, decision 5): it goes when
 //! no other Thread works there and nothing would be lost, or its Person
 //! said it goes; else it stays, the Project's from then on. [`let_go`]
-//! does it after the delete, and [`sweep_copies`] as the Project opens,
-//! for one the engine's stop left unsettled.
+//! does it after the delete, and `task_copies::sweep` as the Project
+//! opens, for one the engine's stop left unsettled.
 
 use crate::images::Images;
 use crate::live::Live;
@@ -80,51 +80,6 @@ fn take(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Er
     crate::moving::gone(tx, thread)?;
     store::delete_thread(tx.sql(), thread)?;
     emit(tx, author, thread, &Fact::ThreadDeleted { thread })
-}
-
-/// How old a Copy no Thread works in is before the sweep takes it: one
-/// just made is a Task's that is being written.
-const SETTLED_MS: i64 = 10 * 60 * 1000;
-
-/// Settles the Copies this App left unsettled, as a Project first opens
-/// (ADR 0145, decision 5): one whose Task was deleted as the engine
-/// stopped, or was never written. As a deleted Task's, it goes when
-/// nothing would be lost, and stays otherwise, the Project's from then
-/// on: each is looked at once. One a Thread works in by now is left.
-pub async fn sweep_copies(project: ModuleProject) {
-    let before = banda_kernel::now_ms() - SETTLED_MS;
-    let unused = project
-        .read(move |sql| store::unsettled_copies(sql, before))
-        .await;
-    let Ok(unused) = unused else {
-        return;
-    };
-    for name in unused {
-        // One a Thread works in, as a send sent again took it, is that
-        // Task's: nothing to do but forget it.
-        let asked = name.clone();
-        let taken = project
-            .read(move |sql| store::threads_in_copy(sql, &asked))
-            .await;
-        let Ok(taken) = taken else {
-            continue;
-        };
-        if taken == 0 && project.copies().iter().any(|copy| copy.name == name) {
-            match project.remove_copy(&name, false).await {
-                Ok(()) => tracing::info!(copy = %name, "a Copy no Task works in was removed"),
-                Err(kept) if kept.code == banda_kernel::Code::Conflict => {
-                    tracing::info!(copy = %name, why = %kept.message, "a Copy no Task works in stays");
-                }
-                Err(failed) => {
-                    tracing::warn!(copy = %name, why = %failed.message, "a Copy no Task works in was not removed");
-                }
-            }
-        }
-        let settled = name.clone();
-        let _ = project
-            .write(move |tx| store::forget_copy(tx.sql(), &settled))
-            .await;
-    }
 }
 
 /// The Copy a deleted Thread leaves, which no other works in, and whether

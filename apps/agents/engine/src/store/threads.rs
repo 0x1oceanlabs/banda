@@ -399,6 +399,12 @@ pub fn keep_copy(sql: &Connection, name: &str, at: i64) -> Result<(), Error> {
     Ok(())
 }
 
+/// Whether the Copy `name` is this App's to settle ([`keep_copy`]).
+pub fn keeps_copy(sql: &Connection, name: &str) -> Result<bool, Error> {
+    let mut kept = sql.prepare("SELECT 1 FROM agents_copies WHERE name = ?1")?;
+    Ok(kept.exists(params![name])?)
+}
+
 /// Forgets the Copy `name`: it is gone, was never made, or was settled
 /// once, and is the Project's from then on.
 pub fn forget_copy(sql: &Connection, name: &str) -> Result<(), Error> {

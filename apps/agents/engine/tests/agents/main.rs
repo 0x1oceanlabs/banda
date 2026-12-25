@@ -1633,7 +1633,8 @@ impl World {
 
 /// What makes a Project's Copies in these tests (ADR 0145): a folder,
 /// with a note of where it came from. A file `made.txt` in it, as the
-/// fake agent's shell makes one, is work that is nowhere else.
+/// fake agent's shell makes one, is work that is nowhere else. None can be
+/// made of a folder with a file `plain`, nor removed while it has `locked`.
 struct Folders;
 
 #[async_trait::async_trait]
@@ -1689,11 +1690,14 @@ impl banda_kernel::Copier for Folders {
 
     async fn remove(
         &self,
-        _: &Path,
+        of: &Path,
         _: Arc<dyn banda_kernel::Environment>,
         copy: &banda_kernel::ProjectCopy,
         _: bool,
     ) -> Result<(), banda_kernel::Refusal> {
+        if of.join("locked").exists() {
+            return Err(banda_kernel::Refusal::conflict("Another git works here."));
+        }
         std::fs::remove_dir_all(&copy.folder).unwrap();
         Ok(())
     }
