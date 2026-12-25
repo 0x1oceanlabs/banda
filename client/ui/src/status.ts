@@ -298,21 +298,24 @@ export function awayAtWork(
   return away
 }
 
-/** Whether a main Arc is listed, on any machine. Without one no Arc is
+/** Whether `listed` is an Arc, and the Person's own: no other member's
+ * (#5370). */
+export const ownArc = ({ arc }: Pick<Listed, "arc">): boolean =>
+  arc !== undefined && arc.of === undefined
+
+/** Whether the Person's main Arc is listed, on any machine. Without one no Arc is
  * offered: a Person's first is their main one and hears every Project,
  * whatever it was asked to hear (#3892). */
 export function hasMainArc(lists: Lists): boolean {
   return Object.values(lists).some((items) =>
-    items?.some((one) => one.arc?.main)
+    items?.some((one) => ownArc(one) && one.arc?.main)
   )
 }
 
-/** Whether no Arc is listed at all, on any machine, archived or not:
+/** Whether no Arc of the Person's is listed at all, on any machine, archived or not:
  * then the Arc offered is the Person's first, their main one (#3892). */
 export function noArcYet(lists: Lists): boolean {
-  return !Object.values(lists).some((items) =>
-    items?.some((one) => one.arc !== undefined)
-  )
+  return !Object.values(lists).some((items) => items?.some(ownArc))
 }
 
 /** The other machines whose Threads stand as last heard in `lists`

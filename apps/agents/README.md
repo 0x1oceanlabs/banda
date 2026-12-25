@@ -131,13 +131,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its Person's, which no turn takes over. An Arc hears every
   Project, or those `hears` names (none named is every one).
   Its row in its own Person's list says which (`ListedThread::hears`,
-  #3912), so a window has it while the Arc's machine is away.
+  #3912), so a window has it while the Arc's machine is away. In
+  another's list its row says whose it is (`ListedThread::of`, #5370).
   An Arc's row and card count its `unread` (ADR 0187, decision 8): the
   messages its own Agent wrote its Person in the turns after `seen`, or
   in its latest turn that began when none is seen, but a turn another
   Task asked (`store::unread`, for Arcs alone in `listing::listed`).
-  `tasks` says the sum of the Project's Arcs not archived, whatever its
-  limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
+  `tasks` says the sum of the reader's own Arcs in the Project not
+  archived, whatever its limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
   adds every list's, of each Project and machine, and counts nothing.
   Beside it, `arcs.waiting` counts the messages the Project's Tasks sent
   that wait in its outbox for another machine, by the Task they wait for

@@ -8,6 +8,7 @@ import type { CrewEnded } from "./CrewEnded";
 import type { Doing } from "./Doing";
 import type { Hears } from "./Hears";
 import type { Later } from "./Later";
+import type { PersonId } from "../PersonId";
 import type { LatestTurn } from "./LatestTurn";
 import type { Ring } from "./Ring";
 import type { Shows } from "./Shows";
@@ -95,6 +96,14 @@ unread?: number,
  * before.
  */
 hears?: Hears, 
+/**
+ * Of an Arc of another Person than the one who calls, whose it is
+ * (#5370): a window keeps it apart from the caller's own and names
+ * them by `members.list`. Left out for the caller's own, for one
+ * whose Person is not known, for any other Task, and by an engine
+ * from before, whose every Arc a window takes for the caller's.
+ */
+of?: PersonId, 
 /**
  * When its Person archived it (ADR 0096), for everyone in it, unless
  * one brought it back or put it off since, or something happened in

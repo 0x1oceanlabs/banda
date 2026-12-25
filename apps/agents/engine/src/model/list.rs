@@ -271,7 +271,8 @@ impl<'de> Deserialize<'de> for Listing {
     }
 }
 
-/// The unread messages of a Project's Arcs not archived, added, and what
+/// The unread messages of a Project's Arcs not archived, added, but those
+/// of another Person's Arcs than the reader (`ListedThread::of`), and what
 /// waits in its outbox for another machine's Tasks (ADR 0187, decision 8,
 /// which says how the Arcs' folder adds every list's).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]

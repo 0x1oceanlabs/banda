@@ -483,11 +483,13 @@ fn set_main(
     Ok(true)
 }
 
-/// The Project's Arcs not archived, their unread messages added
+/// The Project's Arcs not archived, but another Person's
+/// ([`starters::of_another`]), their unread messages added
 /// (`store::unread`) by the marks of the Person the list is read for,
-/// none where it is read for no one, and those that have any, the latest first, with what waits in its outbox for a
-/// machine away, `waiting` (#3188): what its list says for the Arcs'
-/// folder, whatever the list keeps ([`ArcsUnread`]).
+/// none where it is read for no one, and those that have any, the latest
+/// first, with what waits in its outbox for a machine away, `waiting`
+/// (#3188): what its list says for the Arcs' folder, whatever the list
+/// keeps ([`ArcsUnread`]).
 pub fn unread(
     sql: &Connection,
     reader: Reader,
@@ -509,7 +511,7 @@ pub fn unread(
     for arc in arcs {
         let arc = arc?;
         let unread = store::unread(sql, arc, person)?;
-        if unread > 0 {
+        if unread > 0 && starters::of_another(sql, arc, person)?.is_none() {
             sum.unread = sum.unread.saturating_add(unread);
             sum.of.push(arc);
         }

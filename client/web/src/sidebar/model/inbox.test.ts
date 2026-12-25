@@ -1,4 +1,4 @@
-import type { ProjectId, ProjectSummary } from "@banda/contract"
+import type { PersonId, ProjectId, ProjectSummary } from "@banda/contract"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import type { Listed, Lists } from "@banda/ui/pane"
@@ -168,6 +168,8 @@ function line(block: Piece): string {
       const fold = folds === undefined ? "" : folds ? " ▸" : " ▾"
       return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${partial ? "+" : ""}${fold}`
     }
+    case "arc-others":
+      return `others: ${block.count}${block.folded ? " ▸" : " ▾"}`
     case "new-arc":
       return `${block.first ? "first arc" : "new arc"}${block.draft ? ", draft" : ""}`
     case "pane":
@@ -1270,6 +1272,70 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
   expect(open.yours).toBe(1)
   expect(open.keys).toEqual(["p1:asks"])
   expect(open.tabs.archive.count).toBe(1)
+})
+
+test("another member's Arcs are no part of the folder's head, count or New Arc: they stand after it under one line, folded at first, each member's together, the main one first, with no count; the one open shows, folded too (#5370)", () => {
+  const of = (person: string, id: string, main?: true) =>
+    arc(id, 7, {
+      arc: { unread: 7, of: person as PersonId, ...(main && { main }) },
+    })
+  const theirs = [
+    of("bob", "releases"),
+    of("ann", "garden"),
+    of("ann", "anns", true),
+    of("bob", "bobs", true),
+  ]
+  const lists: Lists = { ...WITH_ARCS, p1: [...theirs, ...WITH_ARCS.p1] }
+  const lines = (
+    view: InboxView,
+    more: Partial<Parameters<typeof sidebarOf>[0]> = {}
+  ) =>
+    shape(folder(view, { lists, ...more })).filter((line) =>
+      /arc|^others/.test(line)
+    )
+  const sum = { unread: 9, partial: false }
+  const own = ["arc: chief* 1 ▾", "arc: ops 2", "arc: away", "new arc"]
+  expect(lines(SECTIONS, { arcs: sum })).toEqual(["arc: chief* 9 ▸"])
+  expect(lines(turned("arcs"))).toEqual([...own, "others: 4 ▸"])
+  expect(lines(turned("arcs", "others"))).toEqual([
+    ...own,
+    "others: 4 ▾",
+    "arc: anns*",
+    "arc: garden",
+    "arc: bobs*",
+    "arc: releases",
+  ])
+  const focus = "p1:garden"
+  expect(lines(SECTIONS, { focus, arcs: sum })).toEqual([
+    "arc: chief* 9 ▸",
+    "arc: garden",
+  ])
+  expect(lines(turned("arcs"), { focus })).toEqual([
+    ...own,
+    "others: 4 ▸",
+    "arc: garden",
+  ])
+  // With none of their own, the first one's line stands before them.
+  expect(lines(SECTIONS, { lists: { p1: theirs } })).toEqual([
+    "first arc",
+    "others: 4 ▸",
+  ])
+  // A Task another's Arc leads stays in the list, as no line of the
+  // Person's own shows that it asks.
+  const led = (parent: string) =>
+    listed(`by-${parent}`, "asking", ago(MINUTE), { parent })
+  const hidden = folder(SECTIONS, {
+    lists: { p1: [...lists.p1, led("garden"), led("ops")] },
+    settings: {
+      group: "none",
+      inbox: { order: "oldest", open: true, working: true },
+      arcs: { tasks: false },
+    },
+  })
+  expect(cards(hidden).map(({ row }) => row.listed.id)).toEqual([
+    "asks",
+    "by-garden",
+  ])
 })
 
 test("a new Arc's draft stands in the Arcs' folder, folded too, and not among the open Panes; with no Arc listed, in the first one's line; with no main Arc, and for a second one, it is an open Pane (#3842, #3892; #2742, row 73)", () => {

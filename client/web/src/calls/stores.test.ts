@@ -1,4 +1,4 @@
-import type { ProjectId } from "@banda/contract"
+import type { PersonId, ProjectId } from "@banda/contract"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { emptyIn, type HostState, shownOf } from "@banda/core"
 import { afterEach, expect, test, vi } from "vitest"
@@ -434,8 +434,10 @@ test("the Arcs' sum is the lists' sums added as the lists are joined, the engine
   expect(stores.arcs.get()).toEqual({ unread: 7, partial: true })
   takeLists(stores, { [r]: [arc("c")] }, "arc", { [r]: 0 })
   expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
-  // A host away whose list holds no Arc leaves the sum whole.
-  takeLists(stores, { [r]: [thread("d")] }, "arc", { [r]: 0 })
+  // A host away whose list holds no Arc, but another member's, leaves the
+  // sum whole.
+  const theirs = thread("e", { arc: { of: "ann" as PersonId } })
+  takeLists(stores, { [r]: [thread("d"), theirs] }, "arc", { [r]: 0 })
   markAway(stores, ["arc"])
   expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
   // Let go of, its sum goes with its rows.

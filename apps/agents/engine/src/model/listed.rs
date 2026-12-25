@@ -6,6 +6,7 @@ use super::{
     AgentId, Archived, Asking, ChangedLines, CrewBrief, CrewEnded, DoingNow, Hears, Later,
     LatestTurn, Ring, Stands, Subagents, TaskCan, ThreadId, ThreadSummary, TurnId, WaitsOn,
 };
+use banda_kernel::PersonId;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -83,6 +84,14 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hears: Option<Hears>,
+    /// Of an Arc of another Person than the one who calls, whose it is
+    /// (#5370): a window keeps it apart from the caller's own and names
+    /// them by `members.list`. Left out for the caller's own, for one
+    /// whose Person is not known, for any other Task, and by an engine
+    /// from before, whose every Arc a window takes for the caller's.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub of: Option<PersonId>,
     /// When its Person archived it (ADR 0096), for everyone in it, unless
     /// one brought it back or put it off since, or something happened in
     /// it. An older engine leaves the mark then, so it is archived only
@@ -163,7 +172,8 @@ impl ListedThread {
 
     /// The row with only what is the Task's, the same for every reader, as
     /// `thread.listed` says it (P4-5): its reader's own parts left out,
-    /// their marks, how it reaches them, an Arc's unread count, where it
+    /// their marks, how it reaches them, an Arc's unread count and whose it
+    /// is where it is another's, where it
     /// stands for them and what they may do with it, what its Agent meant
     /// to do as a wait ends, which only its Person reads (#3446), and what
     /// it does now, which `agents.doing` says. Each field is named, so one
@@ -184,6 +194,7 @@ impl ListedThread {
             rung: _,
             unread: _,
             hears: _,
+            of: _,
             archived,
             hidden: _,
             pinned: _,
@@ -213,6 +224,7 @@ impl ListedThread {
             rung: Ring::default(),
             unread: 0,
             hears: None,
+            of: None,
             archived,
             hidden: None,
             pinned: None,
@@ -249,7 +261,7 @@ mod tests {
             "message": "Hello",
             "waits": [{ "source": "github", "subject": "#1", "label": "PR #1", "since": 1 }],
             "later": { "at": 1, "by": { "kind": "agent", "id": id }, "until": 5 },
-            "seen": id, "rung": "unread", "unread": 2, "hears": "every",
+            "seen": id, "rung": "unread", "unread": 2, "hears": "every", "of": id,
             "archived": { "at": 3 }, "hidden": { "at": 4 }, "pinned": 6,
             "doing": { "what": "think", "since": 1 }, "stepped": 2, "compacting": true,
             "limit_until": 7, "shows": "doing",

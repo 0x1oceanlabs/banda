@@ -120,6 +120,14 @@ draft (`PaneKind.draft`) is that line and no row of "Panes": the line says
 Arc listed there is no such line, as a Person's first Arc is their main
 one and hears every Project (#3892). One Arc alone says its own count,
 and is no folder where it is not the main one. A line is a stop of the pick, and Enter opens it as a click does.
+Another member's Arc is no part of all this (#5370; `ownArc`): the head,
+its count and "New Arc" are of the Person's own. The others stand after
+them under one more line, "Other members' · 6", folded at first (its fold
+is a section's, `others`), each with its member's name, as its machine's
+`members.list` has it, and with no count. While the list hides what Arcs
+lead (`[arcs] tasks`), it keeps what another's leads, as no line of the
+Person's own would show that it asks. With one member there is no such
+line.
 An Arc is in the folder and in no section: Your turn's count and Alt+U
 hold Tasks alone, an Arc archived is put away as a Task is, and an
 Arc's open Panes stand in "Panes", as the lines hold no row under them.

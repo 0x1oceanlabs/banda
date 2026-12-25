@@ -639,6 +639,16 @@ pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Resu
     Ok(caller.is_some() && acts_for(sql, thread)? == caller)
 }
 
+/// The Person `thread` acts for where they are another than `person`
+/// (#5370); none for `person`'s own, and for one whose Person is not known.
+pub fn of_another(
+    sql: &Connection,
+    thread: ThreadId,
+    person: PersonId,
+) -> Result<Option<PersonId>, Error> {
+    Ok(acts_for(sql, thread)?.filter(|of| *of != person))
+}
+
 /// What Arc `arc` hears as its row keeps it, as JSON; none for every
 /// Project.
 pub fn kept_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {

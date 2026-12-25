@@ -23,7 +23,7 @@ import {
   type PaneState,
   QUIET,
 } from "@banda/ui/pane"
-import { atRest, attentionOf, callsOf } from "@banda/ui/status"
+import { atRest, attentionOf, callsOf, ownArc } from "@banda/ui/status"
 import { nextWake, wakeAfter } from "./later"
 
 /** What calls the Person now. */
@@ -198,7 +198,7 @@ function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
  * counted; this adds, and says where the whole is not known: a list of
  * Tasks that said no sum, as an engine's from before (one with no Task
  * yet, as before its Tasks are read, has no Arc to miss), and a host out
- * of reach whose list holds an Arc, which may have been written to since.
+ * of reach whose list holds an Arc of theirs, which may have been written to since.
  */
 function arcsIn({ hosts, sums }: Stores): ArcsSum {
   let unread = 0
@@ -207,7 +207,7 @@ function arcsIn({ hosts, sums }: Stores): ArcsSum {
     const said = sums.get(host)?.[project]
     unread += said ?? 0
     partial ||= listed.some((one) => one.away)
-      ? listed.some((one) => one.arc !== undefined)
+      ? listed.some(ownArc)
       : said === undefined && listed.some((one) => one.task !== false)
   }
   return { unread, partial }
