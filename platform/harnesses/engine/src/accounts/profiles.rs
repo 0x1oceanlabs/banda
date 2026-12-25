@@ -480,14 +480,17 @@ impl Profiles {
         let variable = variable.ok_or_else(|| {
             Refusal::invalid("Accounts can be connected to Claude Code or Codex.")
         })?;
-        let harness = self
-            .harnesses
-            .get(&account.harness)
-            .map_err(Refusal::invalid)?;
         self.harnesses.check_free(owned, &account.id)?;
         let views = self.harnesses.views();
-        let theirs: Vec<_> = (views.iter()).filter(|h| h.harness == harness.id).collect();
-        let (default_name, default_colour) = fresh(&title(&views, &harness.id), &theirs);
+        let theirs: Vec<_> = (views.iter())
+            .filter(|h| h.harness == account.harness)
+            .collect();
+        // It starts as its Harness does, whichever entry of it is on: its
+        // first may be off, or not in the file (#5535).
+        if !theirs.iter().any(|one| one.enabled) {
+            (self.harnesses.get(&account.harness)).map_err(Refusal::invalid)?;
+        }
+        let (default_name, default_colour) = fresh(&title(&views, &account.harness), &theirs);
         let name = account.name.unwrap_or(default_name);
         let colour = account.colour.unwrap_or(default_colour);
         check_colour(colour)?;
@@ -673,6 +676,30 @@ pub(super) mod tests {
             login: None,
             person: None,
         }
+    }
+
+    #[test]
+    fn an_account_is_added_while_any_of_its_harness_is_on() {
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("config");
+        std::fs::create_dir_all(&config).unwrap();
+        let added = |listed: &str, id: &str| {
+            let text = format!("[omarchy]\nenabled = false\n{listed}");
+            std::fs::write(config.join("harnesses.toml"), text).unwrap();
+            let made = accounts(root.path()).connect(add(id, None));
+            made.map(|one| one.harness).map_err(|error| error.message)
+        };
+        let codex = "[[harness]]\nid = \"codex\"\n";
+        let off = "[[harness]]\nid = \"claude\"\nenabled = false\n";
+        let work = "[[harness]]\nid = \"work\"\nof = \"claude\"\n";
+        // Its first is off, or is not there.
+        for (listed, id) in [(format!("{off}{work}"), "a"), (work.into(), "b")] {
+            assert_eq!(added(&listed, id).as_deref(), Ok("claude"), "{listed}");
+        }
+        let refused = added(off, "c").unwrap_err();
+        assert!(refused.contains("is turned off"), "{refused}");
+        let refused = added(codex, "d").unwrap_err();
+        assert!(refused.contains("has no Agent named"), "{refused}");
     }
 
     #[test]
