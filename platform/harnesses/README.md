@@ -73,6 +73,17 @@ PR.
   (`useAccountList`), read again on that fact and kept as of while the
   machine is away; it works out none of it. A rename is a `list_changed`
   and never an `account_changed`, which ends processes.
+- **Where a new Task starts is read with no program run**
+  (`harnesses.starts_on`): from the limits as last read and each
+  folder's sign-in. Antigravity's folder says nothing of it, so what
+  `agy login --status` last said counts, for fifteen minutes and in
+  memory (`src/accounts/answered.rs`, #4884): a read of its limits asks
+  it too, and a sign-in or sign-out by Banda forgets it. That it is not
+  signed in counts as not known, as it may work by a key. While the
+  default is out, the read has it asked behind it, and `list_changed`
+  has the windows read again where the answer is another. Grok's is not
+  known until its word was seen on a real sign-in (#2546), so a Task
+  never moves to it by itself.
 - **A machine says its logins in the network's log and answers the
   others'** (ADR 0174; `src/accounts/network.rs`): as it starts, as the
   list or a sign-in changes and every five minutes, it reads who its

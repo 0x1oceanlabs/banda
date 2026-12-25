@@ -3,6 +3,7 @@
 //! reads its own sign-in; Banda reads none of its credential files.
 
 use super::{Failure, Found, instant, window};
+use crate::accounts::answered::Answered;
 use crate::model::{LimitWindow, SignedInAs, WindowKind};
 use crate::{Harness, cli};
 use banda_kernel::Environment;
@@ -84,6 +85,7 @@ pub(crate) fn parse_login_status(stdout: &str, stderr: &str, ok: bool) -> Option
 pub(super) async fn read(
     environment: &dyn Environment,
     harness: &Harness,
+    answered: &Answered,
 ) -> Result<Found, Failure> {
     let program = harness
         .cli
@@ -98,10 +100,11 @@ pub(super) async fn read(
         })
         .ok_or_else(|| Failure::new(format!("`{program}` is not installed on this computer.")))?;
     let path = path.display().to_string();
+    let asked = answered.asking();
     let status = login_status(environment, &path, harness).await;
-    if let Some(who) = &status
-        && !who.signed_in
-    {
+    let signed_in = status.as_ref().map(|who| who.signed_in);
+    if signed_in == Some(false) {
+        answered.keep(asked, harness, signed_in);
         return Ok(Found::none("No one is signed in to Antigravity."));
     }
     let email = status.as_ref().and_then(|who| who.email.clone());
@@ -112,18 +115,38 @@ pub(super) async fn read(
         harness,
         ASKING,
     )
-    .await
-    .ok_or_else(|| Failure {
-        email: email.clone(),
-        ..Failure::new("Antigravity's `agy usage --json` did not answer in time.")
-    })?;
+    .await;
+    let read = match &output {
+        Some(output) => usage(output, email),
+        None => Err(Failure {
+            email,
+            ..Failure::new("Antigravity's `agy usage --json` did not answer in time.")
+        }),
+    };
+    match &read {
+        Ok(_) => answered.used(asked, harness, false),
+        Err(_) if output.as_ref().is_some_and(refused) => {
+            answered.used(asked, harness, true);
+            return Ok(Found::none("No one is signed in to Antigravity."));
+        }
+        Err(_) => _ = answered.keep(asked, harness, signed_in),
+    }
+    read
+}
+
+/// Whether `agy usage --json` failed for want of a sign-in.
+fn refused(output: &std::process::Output) -> bool {
+    let said = [&output.stdout, &output.stderr]
+        .map(|said| String::from_utf8_lossy(said).to_ascii_lowercase());
+    !output.status.success()
+        && (said.iter()).any(|said| said.contains("not signed in") || said.contains("agy login"))
+}
+
+/// The limits `agy usage --json` answered.
+fn usage(output: &std::process::Output, email: Option<String>) -> Result<Found, Failure> {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     if !output.status.success() {
-        let combined = format!("{stdout} {stderr}").to_ascii_lowercase();
-        if combined.contains("not signed in") || combined.contains("agy login") {
-            return Ok(Found::none("No one is signed in to Antigravity."));
-        }
         let why = stderr
             .lines()
             .chain(stdout.lines())
@@ -227,6 +250,22 @@ fn windows(body: &Value) -> Vec<LimitWindow> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[cfg(unix)]
+    fn only_a_failure_for_want_of_a_sign_in_is_a_refusal() {
+        use std::os::unix::process::ExitStatusExt;
+        let refused = |code: i32, stderr: &str| {
+            refused(&std::process::Output {
+                status: std::process::ExitStatus::from_raw(code << 8),
+                stdout: Vec::new(),
+                stderr: stderr.into(),
+            })
+        };
+        assert!(refused(1, "Run `agy login` first.") && refused(1, "Not signed in."));
+        assert!(!refused(1, "No network."));
+        assert!(!refused(0, "An MCP server is not signed in."));
+    }
 
     #[test]
     fn parses_agy_login_status() {

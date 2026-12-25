@@ -3,10 +3,11 @@
 //! fallback has room and a sign-in. The engine says it, and the window,
 //! the CLI and an Agent read it; none works it out.
 
-use super::AccountList;
-use crate::model::Limits;
-use banda_kernel::PersonId;
+use super::{AccountList, Accounts, answered, sign_ins};
+use crate::model::{AccountKind, Limits};
+use banda_kernel::{ModuleProject, PersonId};
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 use ts_rs::TS;
 
 /// Where a new Task starts as of the machine's log's position `at`: a
@@ -51,6 +52,85 @@ pub struct Out {
     /// Its folder keeps no sign-in.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_out: bool,
+}
+
+impl Accounts {
+    /// Where a new Task starts as of the log's position `at`, by the
+    /// default, the fallback, their `limits` as last read and whether
+    /// their folders keep a sign-in (ADR 0167, decision 5). It runs no
+    /// program itself: while the default is out, what only a Harness says
+    /// of its sign-in is asked behind it, where the caller `asks`.
+    pub(crate) async fn starts_on(
+        self: &Arc<Self>,
+        project: &ModuleProject,
+        at: i64,
+        limits: &[Limits],
+        person: Option<PersonId>,
+        asks: bool,
+    ) -> StartsOnNow {
+        let chain = chain(&self.list(at), person);
+        let mut signed = Vec::new();
+        for id in &chain {
+            signed.push((id.clone(), self.signed_in(id).await));
+        }
+        let signed_in = |id: &str| {
+            signed
+                .iter()
+                .find(|(one, _)| one == id)
+                .and_then(|(_, is)| *is)
+        };
+        let starts = starts_on(&chain, limits, signed_in);
+        if asks && starts.as_ref().is_some_and(|starts| starts.out.is_some()) {
+            self.ask_anew(project, &chain);
+        }
+        StartsOnNow { at, starts }
+    }
+
+    /// Asks each entry of `chain` that is due whether it is signed in
+    /// ([`answered`]).
+    fn ask_anew(self: &Arc<Self>, project: &ModuleProject, chain: &[String]) {
+        let due: Vec<_> = (chain.iter())
+            .filter_map(|id| self.harnesses.get(id).ok())
+            .filter(|one| answered::only_asked(one) && self.answered.due(one))
+            .collect();
+        if due.is_empty() {
+            return;
+        }
+        let (accounts, project) = (self.clone(), project.downgrade());
+        tokio::spawn(async move {
+            // One asked by the round before is due again where a sign-in
+            // ended meanwhile.
+            let _one = accounts.asking.lock().await;
+            for harness in due {
+                if !accounts.answered.due(&harness) {
+                    continue;
+                }
+                let Some(project) = project.upgrade() else {
+                    return;
+                };
+                // One that fails is kept as not known.
+                let _ = accounts.account_in(&project, harness.id).await;
+            }
+        });
+    }
+
+    /// Whether entry `id`'s folder keeps a sign-in that has not ended, or
+    /// its Harness said so of late: an account of a key or a gateway is;
+    /// none when it is not known.
+    async fn signed_in(&self, id: &str) -> Option<bool> {
+        let entry = self.harnesses.find(id)?;
+        if entry.kind != AccountKind::Subscription {
+            return Some(true);
+        }
+        if answered::only_asked(&entry) {
+            // That it is not signed in may be the want of a plan's sign-in
+            // alone: whether it then works by a key it does not say.
+            return self.answered.of(&entry).filter(|signed_in| *signed_in);
+        }
+        let held = sign_ins::held(&entry).await?;
+        let now = banda_kernel::now_ms();
+        Some(held.is_some_and(|held| held.ends.is_none_or(|ends| ends > now)))
+    }
 }
 
 /// When `limits` are out, a window of them spent: the last of their spent

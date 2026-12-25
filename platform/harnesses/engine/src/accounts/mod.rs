@@ -3,6 +3,7 @@
 //! connection; providers keep their credentials and report identity.
 pub(crate) mod ahead;
 mod answer;
+pub(crate) mod answered;
 pub(crate) mod entries;
 pub(crate) mod gone;
 mod keys;
@@ -19,7 +20,7 @@ mod ways;
 use crate::acp::Process;
 use crate::hosts::{Activity, Held, Host, Hosts};
 use crate::kinds::Kind;
-use crate::model::{Account, AccountKind, HarnessView, Limits, SignedInAs};
+use crate::model::{Account, AccountKind, HarnessView, SignedInAs};
 use crate::module::Fact;
 use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
@@ -103,6 +104,11 @@ pub struct Accounts {
     network: Option<Paired>,
     /// Woken as a sign-in changes, so the logins are said at once.
     signed: Arc<tokio::sync::Notify>,
+    /// What each Harness whose folder says nothing of its sign-in last
+    /// answered of it (#4884).
+    pub(crate) answered: answered::Answered,
+    /// Held while they are asked anew: one round at a time.
+    asking: tokio::sync::Mutex<()>,
     /// The logins this machine's Accounts hold, as last read to say them.
     mine: tokio::sync::watch::Sender<Vec<network::Mine>>,
 }
@@ -116,6 +122,8 @@ impl Accounts {
             hosts: Hosts::new(IDLE),
             network: None,
             signed: Default::default(),
+            answered: Default::default(),
+            asking: Default::default(),
             mine: tokio::sync::watch::channel(Vec::new()).0,
         }
     }
@@ -220,44 +228,6 @@ impl Accounts {
             one.enabled.then(|| one.name.clone())
         };
         ahead::due(&sign_ins, named, now)
-    }
-
-    /// Where a new Task starts as of the log's position `at`, by the
-    /// default, the fallback, their `limits` as last read and whether
-    /// their folders keep a sign-in (ADR 0167, decision 5).
-    pub async fn starts_on(
-        &self,
-        at: i64,
-        limits: &[Limits],
-        person: Option<PersonId>,
-    ) -> StartsOnNow {
-        let chain = starts::chain(&self.list(at), person);
-        let mut signed = Vec::new();
-        for id in &chain {
-            signed.push((id.clone(), self.signed_in(id).await));
-        }
-        let signed_in = |id: &str| {
-            signed
-                .iter()
-                .find(|(one, _)| one == id)
-                .and_then(|(_, is)| *is)
-        };
-        StartsOnNow {
-            at,
-            starts: starts::starts_on(&chain, limits, signed_in),
-        }
-    }
-
-    /// Whether entry `id`'s folder keeps a sign-in that has not ended: an
-    /// account of a key or a gateway is; none when it is not known.
-    async fn signed_in(&self, id: &str) -> Option<bool> {
-        let entry = self.harnesses.find(id)?;
-        if entry.kind != AccountKind::Subscription {
-            return Some(true);
-        }
-        let held = sign_ins::held(&entry).await?;
-        let now = banda_kernel::now_ms();
-        Some(held.is_some_and(|held| held.ends.is_none_or(|ends| ends > now)))
     }
 
     /// Keeps the login `harness`'s folder holds now as the one it was signed
@@ -383,16 +353,7 @@ impl Accounts {
                 let Some(project) = project.upgrade() else {
                     return;
                 };
-                let owner = Participant::Person(project.owner());
-                let wrote = project
-                    .write(move |tx| {
-                        tx.say(&Fact::ListChanged, None, owner)?;
-                        Ok(())
-                    })
-                    .await;
-                if let Err(error) = wrote {
-                    tracing::warn!(%error, "a change of the Accounts was not told");
-                }
+                tell_list(&project).await;
             }
         });
     }
@@ -693,11 +654,31 @@ impl Accounts {
             };
             return Ok(Accounted { at, account });
         }
-        let (harness, asker, _asking) = self.asker(project, &harness).await?;
+        let harness = self.harnesses.get(&harness).map_err(Refusal::invalid)?;
+        let asked = self.answered.asking();
         // Another machine's window signs in by `login_account` too, by the
         // ways `status` marks for it (ADR 0186, decision 1).
-        let account = asker.process.account(&harness).await?;
-        Ok(Accounted { at, account })
+        let account = self.ask(project, &harness).await;
+        if answered::only_asked(&harness) {
+            let said = account
+                .as_ref()
+                .ok()
+                .and_then(|one| one.signed_in_as.as_ref());
+            let signed_in = said.map(|one| one.signed_in);
+            if self.answered.keep(asked, &harness, signed_in) {
+                tell_list(project).await;
+            }
+        }
+        Ok(Accounted {
+            at,
+            account: account?,
+        })
+    }
+
+    /// What `harness` itself says of its account.
+    async fn ask(&self, project: &ModuleProject, harness: &Harness) -> Result<Account, Refusal> {
+        let (asker, _asking) = self.asker_of(project, harness).await?;
+        Ok(asker.process.account(harness).await?)
     }
 
     /// `harness`'s status; with the sign-in that runs for it when `runs`,
@@ -984,7 +965,8 @@ impl Accounts {
         by: Participant,
         harness: &str,
     ) -> impl Future<Output = ()> + Send + 'static {
-        let hosts = self.hosts.clone();
+        let (hosts, answered) = (self.hosts.clone(), self.answered.clone());
+        let entry = self.harnesses.find(harness);
         let project = project.downgrade();
         let subject = harness.to_owned();
         async move {
@@ -992,6 +974,9 @@ impl Accounts {
                 return;
             };
             hosts.let_go(project.id(), Some(&subject));
+            if let Some(entry) = entry {
+                answered.forget(&entry);
+            }
             let told = subject.clone();
             match project.write(move |tx| tell_changed(tx, by, &told)).await {
                 Ok(()) => heard(&project, &subject).await,
@@ -1074,6 +1059,9 @@ impl Accounts {
     /// and the kernel answers the same command, sent again, from it.
     async fn changed(&self, call: &Call, harness: &str) -> Result<(), Refusal> {
         self.hosts.let_go(call.project().id(), Some(harness));
+        if let Some(entry) = self.harnesses.find(harness) {
+            self.answered.forget(&entry);
+        }
         self.signed.notify_one();
         let (by, subject) = (call.participant(), harness.to_owned());
         call.command(move |tx| tell_changed(tx, by, &subject))
@@ -1117,6 +1105,18 @@ fn id_of(name: &str) -> String {
     match id.trim_end_matches('-') {
         "" => "gateway".into(),
         id => id.into(),
+    }
+}
+
+/// Says that the list of Accounts, or where a new Task starts by it, reads
+/// otherwise.
+async fn tell_list(project: &ModuleProject) {
+    let owner = Participant::Person(project.owner());
+    let wrote = project
+        .write(move |tx| tx.say(&Fact::ListChanged, None, owner).map(|_| ()))
+        .await;
+    if let Err(error) = wrote {
+        tracing::warn!(%error, "a change of the Accounts was not told");
     }
 }
 

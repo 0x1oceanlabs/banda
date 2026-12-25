@@ -58,10 +58,11 @@ fn keeper(call: &Call) -> Result<PersonId, Refusal> {
 
 impl HarnessesModule {
     pub fn new(harnesses: Harnesses) -> Self {
+        let accounts = Accounts::new(harnesses.clone());
         Self {
-            limits: Reader::new(harnesses.clone()),
+            limits: Reader::new(harnesses.clone(), accounts.answered.clone()),
             usage: crate::usage::Reader::new(harnesses.clone()),
-            accounts: Arc::new(Accounts::new(harnesses.clone())),
+            accounts: Arc::new(accounts),
             setups: Default::default(),
             harnesses,
         }
@@ -556,7 +557,10 @@ impl HarnessesModule {
         let at = project.at().await?;
         let (limits, _) = self.limits.now(project, false).await?;
         let person = call.own(Right::Read).await.ok();
-        Ok(self.accounts.starts_on(at, &limits, person).await)
+        // One who only reads the machine starts no read of an Account.
+        let asks = !only_reads(&call).await;
+        let starts = (self.accounts).starts_on(project, at, &limits, person, asks);
+        Ok(starts.await)
     }
 
     async fn sign_ins(&self, call: Call, _: Nothing) -> Result<Vec<AccountSignIn>, Refusal> {

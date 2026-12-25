@@ -23,6 +23,7 @@ mod codex;
 
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
+use crate::accounts::answered::Answered;
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, WindowKind};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
@@ -150,14 +151,17 @@ pub(crate) struct Reader {
     harnesses: Harnesses,
     /// Where Claude Code's are asked for.
     anthropic: claude::Anthropic,
+    /// What a read learns of a sign-in only the Harness says.
+    answered: Answered,
     tried: Arc<Mutex<HashMap<String, Tried>>>,
 }
 
 impl Reader {
-    pub fn new(harnesses: Harnesses) -> Self {
+    pub fn new(harnesses: Harnesses, answered: Answered) -> Self {
         Self {
             harnesses,
             anthropic: claude::Anthropic::at(claude::USAGE),
+            answered,
             tried: Arc::default(),
         }
     }
@@ -307,7 +311,9 @@ impl Reader {
                 Kind::Claude => claude::read(&harness, &reader.anthropic).await,
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
                 Kind::Grok => unreachable!("no limits reader for Grok"),
-                Kind::Antigravity => antigravity::read(&*project.environment(), &harness).await,
+                Kind::Antigravity => {
+                    antigravity::read(&*project.environment(), &harness, &reader.answered).await
+                }
             };
             let (good, wait) = (
                 read.is_ok(),
