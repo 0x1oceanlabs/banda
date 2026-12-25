@@ -14,7 +14,7 @@ agents.decisions	the Project's Questions, their answers and who gave them	-
 agents.defaults	what a new Task starts with on a Harness	-
 agents.doing	what the Project's Tasks do now	-
 agents.entries	a Task's messages, calls and their output	-
-agents.entries_for	a Task's messages and its calls by their titles, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents.rs::only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
+agents.entries_for	a Task's messages and its calls by their titles, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents/arcs_reading.rs::only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
 agents.image	an image of a Task, or a token for its bytes	-
 agents.inbound	what other Projects' messages to this one say, and their names	-
 agents.keeps	what version of a Task this machine takes	-
@@ -22,9 +22,9 @@ agents.may_move_here	whether a Task may move here	-
 agents.may_rewind	whether a turn may be rewound	-
 agents.moving	the Tasks on their way, without their moves' IDs	-
 agents.pointed	the Question a Task's Agent pointed at, read where it is asked, to the Person that Task works for alone	-
-agents.pointing	which of the Questions a Task's Agent pointed at wait, read where each is asked, to the Person that Task works for alone	apps/agents/engine/tests/agents.rs::a_task_says_which_of_its_pointers_wait
+agents.pointing	which of the Questions a Task's Agent pointed at wait, read where each is asked, to the Person that Task works for alone	apps/agents/engine/tests/agents/decisions.rs::a_task_says_which_of_its_pointers_wait
 agents.search	lines of the Project's Tasks	-
-agents.search_for	lines of the Project's Tasks but an Arc's, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents.rs::an_arc_searches_a_project_it_hears_as_it_reads_it
+agents.search_for	lines of the Project's Tasks but an Arc's, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents/arcs_reading.rs::an_arc_searches_a_project_it_hears_as_it_reads_it
 agents.subagent	a sub-agent's entries, part of its Task	-
 agents.task	a Task whole	-
 agents.tasks	the Tasks of this machine's Projects, with the caller's own marks	-

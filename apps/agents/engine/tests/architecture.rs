@@ -7,15 +7,23 @@ mod cut;
 
 use std::path::{Path, PathBuf};
 
-/// Every file of the engine's code, with what it says.
+/// Every Rust file of the engine's code, with what it says.
 fn code() -> Vec<(PathBuf, String)> {
+    rust_in("src")
+}
+
+/// Every Rust file in the engine's `folder`, with what it says.
+fn rust_in(folder: &str) -> Vec<(PathBuf, String)> {
     let mut found = Vec::new();
-    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join("src")];
+    let mut folders = vec![Path::new(env!("CARGO_MANIFEST_DIR")).join(folder)];
     while let Some(folder) = folders.pop() {
         for entry in std::fs::read_dir(&folder).unwrap() {
             let path = entry.unwrap().path();
             if path.is_dir() {
                 folders.push(path);
+                continue;
+            }
+            if path.extension().is_none_or(|kind| kind != "rs") {
                 continue;
             }
             let code = std::fs::read_to_string(&path).unwrap();
@@ -38,6 +46,24 @@ fn only_the_acp_adapter_names_the_protocol() {
         assert!(
             !code.contains("agent_client_protocol"),
             "{} names the ACP crate; only acp.rs and acp/ speak ACP",
+            path.display()
+        );
+    }
+}
+
+/// The tests through the kernel's interface are a file for each subject,
+/// `tests/agents/<subject>.rs`, and what more than one uses is in
+/// `main.rs` or a helper's file beside it (#2924). They were one file of
+/// over 31,000 lines, where every PR met and no Agent read it whole. One that
+/// passes this is cut by what it tests: there is no list of longer ones.
+#[test]
+fn no_file_of_the_tests_grows_past_what_one_reads() {
+    const LONG: usize = 3000;
+    for (path, code) in rust_in("tests") {
+        let lines = code.lines().count();
+        assert!(
+            lines <= LONG,
+            "{} has {lines} lines, over {LONG}: give a subject of its tests a file of its own in tests/agents/",
             path.display()
         );
     }
@@ -620,9 +646,6 @@ fn the_contexts_reach_each_other_only_as_listed() {
     let src = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut found = std::collections::BTreeSet::new();
     for (path, code) in code() {
-        if path.extension().is_none_or(|extension| extension != "rs") {
-            continue;
-        }
         let file = path.strip_prefix(&src).unwrap().with_extension("");
         let file = file.to_string_lossy().replace('\\', "/");
         let module = match file.split_once('/') {

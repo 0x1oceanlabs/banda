@@ -2335,6 +2335,12 @@ The bytes behind those URLs are in
   closed set in its schema, is in the list `agents-carried-words` with
   the door it goes through, which only falls too (#3035): a new one
   fails by its name. It reads what a method takes, not what it answers.
+- **The tests through the kernel's interface** (`engine/tests/agents/`)
+  are one binary with a file for each subject: `waits.rs`,
+  `side_chats.rs`, `moves.rs`. A new test goes in its subject's file.
+  What more than one subject uses is in `main.rs` (`World`), `road.rs`
+  (two machines), `lanes.rs` or `clis.rs`; what one uses stays with it.
+  No file passes 3,000 lines (#2924).
 - **Adapter tests** run the real engine. Only the Harness's transport is
   replayed: the fake agent plays a recorded conversation
   (`FAKE_AGENT_REPLAY`).
