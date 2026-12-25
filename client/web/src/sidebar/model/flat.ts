@@ -12,7 +12,8 @@
  */
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { STAND_WORDS, type Stand } from "@banda/ui/status"
-import { type Block, type Entry, PANES, sectionKey } from "./inbox"
+import { type Block, type Entry, PANES } from "./inbox"
+import { sectionKey } from "./sections"
 import { paneKey, type PaneRow } from "./panes"
 import { itemKey } from "./rows"
 

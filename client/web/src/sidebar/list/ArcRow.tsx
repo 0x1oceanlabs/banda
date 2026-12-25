@@ -9,8 +9,9 @@ import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
 import { useContext, useMemo } from "react"
 import { rowLook } from "../cards/row"
-import { type ArcCalls, type Block, sectionKey } from "../model/inbox"
+import type { ArcBlock, ArcCalls } from "../model/arcs"
 import type { Row } from "../model/rows"
+import { sectionKey } from "../model/sections"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
@@ -44,7 +45,7 @@ export function ArcRow({
   picked,
   current,
 }: {
-  arc: Extract<Block, { kind: "arc" }>
+  arc: Extract<ArcBlock, { kind: "arc" }>
   now: number
   /** Its key among the list's stops. */
   stop: string
@@ -206,7 +207,7 @@ export function OthersRow({
   stop,
   picked,
 }: {
-  others: Extract<Block, { kind: "arc-others" }>
+  others: Extract<ArcBlock, { kind: "arc-others" }>
   /** Its key among the list's stops. */
   stop: string
   picked: boolean

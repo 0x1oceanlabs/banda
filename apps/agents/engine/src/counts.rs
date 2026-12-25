@@ -448,6 +448,7 @@ mod tests {
             rung: Default::default(),
             unread: 0,
             hears: None,
+            of: None,
             archived: None,
             hidden: None,
             pinned: None,

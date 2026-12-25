@@ -10,7 +10,8 @@
  */
 import { createContext, useContext, useLayoutEffect, useState } from "react"
 import { type Readable, Store, useStore } from "@banda/core/react"
-import { sectionFolded, sectionKey, type Tab } from "../model/inbox"
+import type { Tab } from "../model/inbox"
+import { sectionFolded, sectionKey } from "../model/sections"
 import type { Target } from "../model/groups"
 import type { Picks } from "../model/pick"
 import type { Row } from "../model/rows"
