@@ -8,7 +8,7 @@ export type Read<T> =
 
 const LOADING = { state: "loading" } as const
 /** How long to wait before reading again after the connection broke. */
-const AGAIN = 500
+export const AGAIN = 500
 
 /**
  * Reads something once: a list to pick from, say. A refusal is kept to

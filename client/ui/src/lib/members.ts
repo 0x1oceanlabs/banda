@@ -10,7 +10,8 @@ import {
   Refused,
 } from "@banda/contract"
 import { type Reach, unreached } from "@banda/core/react"
-import { useEffect, useSyncExternalStore } from "react"
+import { useCallback, useSyncExternalStore } from "react"
+import { AGAIN } from "../hooks/use-read"
 
 /** What the others read `member` by on the machine `machine`: the
  * owner as "You" on their own window, named or not; another by their
@@ -26,36 +27,42 @@ export const calledOf = (member: Member, machine: string): string =>
         ? `${machine}'s Person`
         : `Person ${member.person.slice(-8)}`))
 
-/** What each session said last of its machine's members. */
-const kept = new WeakMap<Engine, readonly Member[]>()
-const reading = new WeakSet<Engine>()
-const heard = new Set<() => void>()
-/** How long to wait before reading again after the connection broke. */
-const AGAIN = 500
+/** What a session said last of its machine's members, and who draws it. */
+type Said = {
+  members?: readonly Member[]
+  reading: boolean
+  drawn: Set<() => void>
+}
+const sessions = new WeakMap<Engine, Said>()
 
-function read(engine: Engine): void {
-  if (reading.has(engine)) return
-  reading.add(engine)
+function read(engine: Engine, said: Said): void {
+  if (said.reading) return
+  said.reading = true
   engine
     .call("members.list", {})
     .then(
       (members) => {
-        kept.set(engine, members)
-        heard.forEach((hear) => hear())
+        said.members = members
+        said.drawn.forEach((draw) => draw())
       },
-      // A broken connection reads again while a row is drawn, as `useRead`
-      // does; a refusal is asked again by the next row drawn.
+      // A broken connection reads again while a row of it is drawn, as
+      // `useRead` does; a refusal is asked again by the next row drawn.
       (error: unknown) => {
         if (!(error instanceof Refused))
-          setTimeout(() => heard.size > 0 && read(engine), AGAIN)
+          setTimeout(() => said.drawn.size > 0 && read(engine, said), AGAIN)
       }
     )
-    .finally(() => reading.delete(engine))
+    .finally(() => (said.reading = false))
 }
 
-function listen(hear: () => void): () => void {
-  heard.add(hear)
-  return () => heard.delete(hear)
+/** Reads the members of `engine`'s machine, and calls `draw` as they are
+ * said, until let go. */
+function follow(engine: Engine, draw: () => void): () => void {
+  const said = sessions.get(engine) ?? { reading: false, drawn: new Set() }
+  sessions.set(engine, said)
+  said.drawn.add(draw)
+  read(engine, said)
+  return () => said.drawn.delete(draw)
 }
 
 /** Member `person` of the machine `reach` is, read as a row of them is
@@ -67,12 +74,13 @@ export function useMember(
 ): Member | undefined {
   const { engine } = reach
   const from = person === undefined || unreached(reach) ? undefined : engine
-  useEffect(() => {
-    if (from) read(from)
-  }, [from])
+  const listen = useCallback(
+    (draw: () => void) => (from ? follow(from, draw) : () => {}),
+    [from]
+  )
   const now = () =>
     person === undefined || !engine
       ? undefined
-      : kept.get(engine)?.find((one) => one.person === person)
+      : sessions.get(engine)?.members?.find((one) => one.person === person)
   return useSyncExternalStore(listen, now, now)
 }
