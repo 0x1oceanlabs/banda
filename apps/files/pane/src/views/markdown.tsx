@@ -225,7 +225,7 @@ export function MarkdownIn({
   // A diagram opens larger as a reply's does (#3636).
   const diagram = useShowDiagram(run, runs, project)
   return (
-    <MarkdownMedia resolve={resolve} show={show}>
+    <MarkdownMedia from={`${project}\0${file}`} resolve={resolve} show={show}>
       <MarkdownLinks open={open} hint={hint}>
         <MarkdownDiagrams show={diagram}>
           <Markdown>{text}</Markdown>

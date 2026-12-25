@@ -1,7 +1,8 @@
 import { copyFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import { expect, test } from "@playwright/test"
-import { cardTask, startWindow, type Window } from "./window"
+import { playsOnPastRestart, putLongSound } from "./restart"
+import { atDoor, cardTask, startWindow, type Window } from "./window"
 
 // What a Thread draws of the files its messages name, in the window and
 // in a browser at a door, where their bytes come by the engine's (P1-3;
@@ -99,4 +100,14 @@ test("markdown shows local images, video and audio, with an image preview and wo
   await expect(preview.getByRole("img")).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(preview).toBeHidden()
+})
+
+test("a sound that plays in a reply plays on as its engine restarts, and goes on where it is sought to (#5531)", async () => {
+  test.skip(atDoor(), "at a door no window starts the engine again")
+  window = await startWindow()
+  const { card, composer } = await cardTask(window)
+  putLongSound(join(window.dir, "root", "Work", "long.wav"))
+  await composer.fill("![A sound](long.wav)")
+  await composer.press("Enter")
+  await playsOnPastRestart(window, card.locator("audio"))
 })

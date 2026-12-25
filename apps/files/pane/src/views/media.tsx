@@ -6,17 +6,17 @@
  * AVI, shows its facts and opens in its app.
  */
 import { Button } from "@banda/ui/components/button"
+import { useHeldUrl } from "@banda/ui/hooks/use-held-url"
 import { openWithSystem } from "@banda/ui/lib/outside"
 import type { PreviewProps } from "@banda/ui/module"
 import { AppWindowIcon } from "lucide-react"
 import { Facts, Loading } from "../Facts"
-import { useHeldUrl } from "./held"
 
 /** What a player leaves out of its controls. */
 const QUIET = "nodownload noplaybackrate noremoteplayback"
 
 export function Video({ file, local }: PreviewProps) {
-  const { url, player } = useHeldUrl(file.url, file)
+  const { url, player } = useHeldUrl(file.url, file.path, file.modified)
   if (url === undefined) return <Loading />
   if (url === null) return <Unplayable file={file} local={local} />
   return (
@@ -38,7 +38,7 @@ export function Video({ file, local }: PreviewProps) {
 }
 
 export function Audio({ file, local }: PreviewProps) {
-  const { url, player } = useHeldUrl(file.url, file)
+  const { url, player } = useHeldUrl(file.url, file.path, file.modified)
   if (url === undefined) return <Loading />
   if (url === null) return <Unplayable file={file} local={local} />
   return (

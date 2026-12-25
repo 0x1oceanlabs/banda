@@ -56,7 +56,11 @@ export function ThreadMedia({
   const image = useMemo(() => lookThrough(run, project), [run, project])
   const table = useMemo(() => tablesThrough(run, project), [run, project])
   return (
-    <MarkdownMedia resolve={resolve} show={show}>
+    <MarkdownMedia
+      from={`${project}\0${copy ?? ""}`}
+      resolve={resolve}
+      show={show}
+    >
       <ImageLook look={image}>
         <TableLook look={table}>{children}</TableLook>
       </ImageLook>

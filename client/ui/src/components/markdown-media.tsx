@@ -1,5 +1,6 @@
 import type { JsonValue, ProjectId } from "@banda/contract"
 import { type Mint, useMinted } from "../hooks/use-file-url"
+import { useHeldUrl } from "../hooks/use-held-url"
 import { localPath } from "../lib/file-links"
 import { createContext, useContext, useMemo, useState } from "react"
 import { LookButtons, lookedFrom } from "./look-buttons"
@@ -29,18 +30,17 @@ export function showFile(
 /** The engine gives a token for a local path, which the Pane names as a
  * URL; markdown never reads the filesystem. The host says how a picture
  * is looked at whole, as its Pane runs actions; without that, it opens
- * nothing. */
-const Host = createContext<{ resolve: Mint; show?: ShowPicture } | null>(null)
+ * nothing. `from` says what the paths are read from: as it changes, the
+ * same path names another file. */
+type Host = { from: string; resolve: Mint; show?: ShowPicture }
+const Host = createContext<Host | null>(null)
 export function MarkdownMedia({
+  from,
   resolve,
   show,
   children,
-}: {
-  resolve: Mint
-  show?: ShowPicture
-  children: React.ReactNode
-}) {
-  const host = useMemo(() => ({ resolve, show }), [resolve, show])
+}: Host & { children: React.ReactNode }) {
+  const host = useMemo(() => ({ from, resolve, show }), [from, resolve, show])
   return <Host value={host}>{children}</Host>
 }
 
@@ -85,9 +85,12 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
   const kind = kindOf(path)
   // Renewed while mounted; a persisted reply never keeps an expired URL.
   const given = useMinted(kind ? resolve : null, path)
-  // The URL the file failed to load from, until the next.
+  // A player holds its URL, so a renewed one does not start it again.
+  const file = `${host?.from}\0${path}`
+  const { url: held, player } = useHeldUrl(given, file)
+  // The URL a picture failed to load from, until the next.
   const [broken, setBroken] = useState<string | null>(null)
-  const url = given === broken ? null : given
+  const url = kind !== "image" ? held : given === broken ? null : given
   const name = alt || path.split("/").at(-1) || path
   if (url === null)
     return (
@@ -106,15 +109,14 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
         Loading {name}…
       </span>
     )
-  const unavailable = () => setBroken(url)
   if (kind === "video")
     return (
       <video
-        src={url}
+        key={file}
         aria-label={name}
         controls
         preload="metadata"
-        onError={unavailable}
+        {...player}
         className="my-2 max-h-96 max-w-full rounded-control"
       />
     )
@@ -123,11 +125,11 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
       <span className="my-2 flex max-w-full flex-col gap-1">
         <span className="text-meta text-muted-foreground">{name}</span>
         <audio
-          src={url}
+          key={file}
           aria-label={name}
           controls
           preload="metadata"
-          onError={unavailable}
+          {...player}
           className="max-w-full"
         />
       </span>
@@ -136,7 +138,7 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
     <img
       src={url}
       alt={alt}
-      onError={unavailable}
+      onError={() => setBroken(url)}
       loading="lazy"
       className="max-h-96 max-w-full rounded-control object-contain"
     />
