@@ -228,13 +228,22 @@ function useCrew(
 /** The view a tab shows. */
 type Tab = "phases" | "timeline"
 
+/** State of the header over Crew `of`: another Crew that comes in its
+ * place, as a Pane shows each of its Thread's, starts from `first`. The
+ * body under it has the Crew as its key. */
+function useStateOf<T>(of: CrewId, first: T): [T, (value: T) => void] {
+  const [kept, keep] = useState({ of, value: first })
+  if (kept.of !== of) keep({ of, value: first })
+  return [kept.value, (value) => keep({ of, value })]
+}
+
 function CrewPane(props: PaneProps<CrewArgs>) {
   const { engine, project, args, update, close, label, run, focused } = props
   const { thread, crew: id, pick } = args
   const read = useCrew(engine, project, thread, id)
   const { crew } = read
-  const [tab, setTab] = useState<Tab>("phases")
-  const [script, setScript] = useState(false)
+  const [tab, setTab] = useStateOf<Tab>(id, "phases")
+  const [script, setScript] = useStateOf(id, false)
   const root = useRef<HTMLDivElement>(null)
 
   // Its tab and the overview name it as its header does.
@@ -280,6 +289,14 @@ function CrewPane(props: PaneProps<CrewArgs>) {
     if (focused && tile && !tile.contains(document.activeElement))
       tile.focus({ preventScroll: true })
   }, [pick, focused])
+  // Another Crew took the place of what had the focus, which nothing has
+  // now: a menu or a field elsewhere keeps its own.
+  useEffect(() => {
+    if (focused && document.activeElement === document.body)
+      root.current
+        ?.closest<HTMLElement>("[data-tile]")
+        ?.focus({ preventScroll: true })
+  }, [id, focused])
 
   // Under its tab in a card the tab says the name the Pane told it,
   // which is this Crew's only once it was read (#3208).
@@ -314,6 +331,7 @@ function CrewPane(props: PaneProps<CrewArgs>) {
         <Read read={read}>
           {(crew) => (
             <CrewBody
+              key={crew.id}
               crew={crew}
               short={read.short}
               tab={tab}
@@ -563,7 +581,12 @@ export function CrewBody({
       )}
       <SummaryRow crew={crew} filter={filter} onFilter={setFilter} />
       {alone ? (
-        <AgentDetail detail={detail} crumbs onClose={() => onPick(undefined)} />
+        <AgentDetail
+          key={detail.key}
+          detail={detail}
+          crumbs
+          onClose={() => onPick(undefined)}
+        />
       ) : (
         <>
           <Strip
@@ -598,6 +621,7 @@ export function CrewBody({
             {detail && (
               <div className="w-[min(24rem,42%)] shrink-0 border-l pl-4">
                 <AgentDetail
+                  key={detail.key}
                   detail={detail}
                   onClose={() => onPick(undefined)}
                 />
