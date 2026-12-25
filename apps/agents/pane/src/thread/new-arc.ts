@@ -4,14 +4,17 @@
  * it goes; the engine owns the rest: who may start one, where, and which
  * is the main Arc (ADR 0187).
  */
+import { useEffect, useLayoutEffect, useRef } from "react"
 import {
   type Engine,
+  newId,
   type Params,
   type ProjectId,
   type ProjectSummary,
   Refused,
 } from "@banda/contract"
 import { useProjects } from "@banda/ui/hooks/use-projects"
+import type { PaneProps } from "@banda/ui/pane"
 import type { ThreadArgs } from "./session"
 
 /** What `agents.send` is asked of a Task that is an Arc from its first
@@ -99,4 +102,43 @@ export async function draftsProject(
     command
   )
   return made.id
+}
+
+/** How the draft a Pane shows gets the Project its first message, image
+ * or file goes to: the Pane's own; for one in none yet (`unplaced`), the
+ * one it makes once ({@link draftsProject}), which its args keep. They
+ * keep its command from the start, so a reload makes none again. */
+export function useDraftsProject(
+  pane: Pick<PaneProps<ThreadArgs>, "engine" | "project" | "args" | "update">,
+  unplaced: boolean
+): () => Promise<ProjectId> {
+  const { engine, project, args, update } = pane
+  const command = useRef(args.scratchCommand ?? newId())
+  const pending = useRef<Promise<ProjectId>>(undefined)
+  // What the Person changed while the Project was made stays (#4072).
+  const now = useRef(pane)
+  useLayoutEffect(() => {
+    now.current = pane
+  })
+  useEffect(() => {
+    if (unplaced && !args.scratchCommand)
+      update({ ...args, scratchCommand: command.current })
+  }, [unplaced, args, update])
+  return () => {
+    if (!unplaced) return Promise.resolve(project)
+    // No Project is made for an Arc: its Person says which it hears. The
+    // first one's is "Arc", made as a No Project draft's is (#3892).
+    if (args.arc && !args.first) return Promise.reject(noProjectYet())
+    pending.current ??= draftsProject(engine, command.current, args.first)
+      .then((made) => {
+        const { args, update } = now.current
+        update({ ...args, scratchCommand: command.current, scratch: made })
+        return made
+      })
+      .catch((error: unknown) => {
+        pending.current = undefined
+        throw error
+      })
+    return pending.current
+  }
 }
