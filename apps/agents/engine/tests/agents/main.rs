@@ -2478,9 +2478,22 @@ async fn opened_as(root: &Path, owner: PersonId, project: ProjectId) -> World {
 
 /// As [`opened_as`], by `agents`.
 async fn opened_with(root: &Path, owner: PersonId, project: ProjectId, agents: Agents) -> World {
+    opened_named(root, owner, project, agents, Vec::new()).await
+}
+
+/// As [`opened_with`], the kernel knowing the owner by `names` too.
+async fn opened_named(
+    root: &Path,
+    owner: PersonId,
+    project: ProjectId,
+    agents: Agents,
+    names: Vec<PersonId>,
+) -> World {
     let agents = agents.config_in(tells_all(root));
+    let named = |kernel: banda_kernel::KernelBuilder| kernel.also_named(names);
+    let opened = World::open_beside(root, owner, agents, holds(), named);
     World {
-        kernel: World::open_with(root, owner, agents).await,
+        kernel: opened.await.0,
         owner,
         project,
         harness: "fake".to_owned(),

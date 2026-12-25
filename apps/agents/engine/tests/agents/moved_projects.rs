@@ -44,9 +44,9 @@ fn begun_elsewhere<T>(
 /// A Project another machine of the owner's began names them by the ID
 /// they had there. Here its Tasks call no one until this machine learns
 /// that ID is its owner's, while the Project is open too; then they call
-/// them again and wake their Arc, and do as the engine starts again,
-/// before the network said the ID once more. Where it says it no more by
-/// the time the engine is up, they do not (#5215).
+/// them again and wake their Arc, and do as the engine starts again, which
+/// gives the kernel the names it knows before a Project opens (#5272). Where
+/// the network says the ID no more, they do not (#5215).
 #[test]
 fn a_task_of_a_moved_project_calls_its_owner_once_their_id_there_is_known() {
     let root = tempfile::tempdir().unwrap();
@@ -81,18 +81,15 @@ fn a_task_of_a_moved_project_calls_its_owner_once_their_id_there_is_known() {
     let_go(root.path());
     let runtime = tokio::runtime::Runtime::new().unwrap();
     runtime.block_on(async {
-        let carries = banda_agents::moving::Carries::new();
-        let agents = Agents::new(harnesses()).carried_by(carries.clone());
-        let world = opened_with(root.path(), owner, project, agents).await;
-        tokio::time::sleep(Duration::from_millis(500)).await;
-        assert!(world.calls(&left).await, "it calls them still");
+        let agents = Agents::new(harnesses());
+        let world = opened_named(root.path(), owner, project, agents, vec![there]).await;
+        assert!(
+            world.calls(&left).await,
+            "it calls them from the first read"
+        );
 
         let (_names, said) = tokio::sync::watch::channel(vec![owner]);
         let door = banda_kernel::devices::router(world.kernel.clone(), Named(said), "test");
-        carries.by(Arc::new(Given {
-            stuck: false,
-            said: given().0,
-        }));
         world.calls_by(&left, false).await;
         drop(door);
     });
