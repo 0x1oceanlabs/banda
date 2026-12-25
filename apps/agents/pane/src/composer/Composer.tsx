@@ -177,7 +177,16 @@ export function Composer({
   onEditLast?: (back: () => void) => void
   /** Sends the text and the images, into the turn that runs if `steer`;
    * resolves whether it went. */
-  onSend: (text: string, images: Image[], steer: boolean) => Promise<boolean>
+  onSend: (
+    text: string,
+    images: Image[],
+    steer: boolean,
+    told: undefined,
+    /** Takes what went out of the draft. A new Task's calls it itself,
+     * before the rest joins what the Task's own draft holds by then, as
+     * from another Pane, and what went could no longer be told (#4066). */
+    went: () => void
+  ) => Promise<boolean>
   /** Says whether the Stop went through. */
   onStop: (turn: TurnView) => Promise<boolean>
   /** Escape stops the running turn unless a suggestion list takes it. */
@@ -300,14 +309,20 @@ export function Composer({
       return
     }
     const sending = images.attached
-    const commented = comments
-    if (await onSend(message, sending, steer && steering)) {
+    let cleared = false
+    const went = () => {
+      // Once: a new Task's draft is by then the Task's own (#4066).
+      if (cleared) return
+      cleared = true
       // What the Person wrote while it went stays.
       setText((now) => (now === text ? "" : now))
       setBack(0)
       images.sent(sending)
-      setComments((all) => all.filter((one) => !commented.includes(one)))
+      const gone = new Set(comments.map((one) => one.id))
+      setComments((all) => all.filter((one) => !gone.has(one.id)))
     }
+    if (await onSend(message, sending, steer && steering, undefined, went))
+      went()
   }
 
   const recalled = (up: boolean) => {

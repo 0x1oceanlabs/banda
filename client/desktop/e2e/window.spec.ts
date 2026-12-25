@@ -11,6 +11,7 @@ import { join, resolve } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   addWork,
+  scratchTask,
   threadNamed,
   call,
   toSection,
@@ -5926,26 +5927,6 @@ flowchart LR
   await expect(thread.getByText(/Mermaid Error:/)).toBeVisible()
   await expect(composer).toBeEditable()
 })
-
-/** A New Task of no Project, as the Person picks it on the draft, and its
- * Message box. */
-async function scratchTask(window: Window) {
-  const { page } = window
-  await draftTask(window)
-  // By its name: moved to another Project, a draft is another Pane.
-  const thread = page.getByRole("region", { name: "New Task" })
-  await thread.getByRole("button", { name: "Project: Work" }).click()
-  await page
-    .getByRole("menu")
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .first()
-    .click()
-  await expect(
-    thread.getByRole("button", { name: "Project: No Project" })
-  ).toBeVisible()
-  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
-  return { thread, composer }
-}
 
 test("No Project creates a folder only on the first message", async () => {
   window = await startWindow()

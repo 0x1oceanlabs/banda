@@ -78,7 +78,8 @@ type Send = (
   images: Image[],
   steer: boolean,
   replies?: string,
-  told?: (why: string) => void
+  told?: (why: string) => void,
+  went?: () => void
 ) => Promise<boolean>
 
 /** The message the next one answers in an Arc's chat; none where the
@@ -115,9 +116,10 @@ export function useReplying(
       text: string,
       images: Image[],
       steer: boolean,
-      told?: (why: string) => void
+      told?: (why: string) => void,
+      went?: () => void
     ) =>
-      send(text, images, steer, to?.id, told).then((sent) => {
+      send(text, images, steer, to?.id, told, went).then((sent) => {
         if (sent) setReplying((now) => (now?.item === to?.id ? undefined : now))
         return sent
       }),

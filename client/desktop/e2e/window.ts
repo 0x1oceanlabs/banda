@@ -1128,6 +1128,28 @@ export async function draftTask(
   return { thread, composer }
 }
 
+/** A New Task of no Project, as the Person picks it on the draft, and its
+ * Message box. */
+export async function scratchTask(
+  window: Window
+): Promise<{ thread: Locator; composer: Locator }> {
+  const { page } = window
+  await draftTask(window)
+  // By its name: moved to another Project, a draft is another Pane.
+  const thread = page.getByRole("region", { name: "New Task" })
+  await thread.getByRole("button", { name: "Project: Work" }).click()
+  await page
+    .getByRole("menu")
+    .getByRole("menuitemradio", { name: /^No Project/ })
+    .first()
+    .click()
+  await expect(
+    thread.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
+  return { thread, composer }
+}
+
 /** A New Task's Thread in the Drawer, where it is alone and nothing is
  * drawn beside it, and its Message box. */
 export async function drawerTask(
