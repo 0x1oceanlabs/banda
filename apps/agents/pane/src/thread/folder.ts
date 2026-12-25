@@ -59,7 +59,8 @@ export function useWorkFolder(
 export function useAttachments(
   composerRef: RefObject<ComposerHandle | null>,
   folder: string | undefined,
-  register: PaneProps<unknown>["composer"]
+  register: PaneProps<unknown>["composer"],
+  project: ProjectId
 ) {
   const take = useCallback(
     (chips: readonly Chip[]) => {
@@ -77,8 +78,8 @@ export function useAttachments(
   )
   useLayoutEffect(() => {
     if (!register) return
-    register(take)
+    register(take, project)
     return () => register(null)
-  }, [register, take])
+  }, [register, take, project])
   return take
 }

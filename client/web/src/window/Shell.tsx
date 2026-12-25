@@ -43,6 +43,7 @@ import { PageLayer } from "./PageLayer"
 import { placed } from "../tiling/opening"
 import { useWindowApi } from "./actions"
 import { useAsked } from "./asked"
+import { folderFirst } from "./draft-folder"
 import { useFrame } from "./frame"
 import { KeysInForce } from "@banda/ui/hooks/use-key-of"
 import { ThreadMenus } from "../titles/ThreadMenu"
@@ -126,6 +127,7 @@ export function Shell({
   const marked = useMarked(workspaces, front && !overview)
 
   const kept = useContext(HostsContext)
+  const folder = useMemo(() => folderFirst(kept), [kept])
 
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws
@@ -179,6 +181,7 @@ export function Shell({
     here,
     told,
     tiling,
+    folder,
     placing: placingNow,
     docked,
     toggleOverview,
@@ -214,7 +217,14 @@ export function Shell({
     if (entry) change((w) => placed(w, entry.project, entry.pane, placing))
   }, [drawer, change, placing])
   const chosen = useChosen(parts, here, opening, projects, onCreated)
-  const frame = useFrame({ tiling, parts, stores, popOut, away: awayNow })
+  const frame = useFrame({
+    tiling,
+    parts,
+    stores,
+    popOut,
+    away: awayNow,
+    folder,
+  })
   const menus = useListedMenus(frame, tiling.change)
   const tiles = { modules, projectOf, shows, marked, away, frame }
   const covered = overview || drawer.shown
@@ -308,12 +318,14 @@ export function Shell({
                       drawer: drawer.drawn && (
                         <Drawer
                           entry={drawer.drawn}
+                          now={drawer.now}
                           shown={drawer.shown}
                           height={drawerLook.height}
                           modules={modules}
                           shows={shows}
                           projectOf={projectOf}
                           frame={frame}
+                          folder={folder}
                           onLift={drawer.lift}
                           onPin={pinDrawer}
                           onChange={drawer.change}

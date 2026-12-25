@@ -5,6 +5,7 @@ import type { Stores } from "../calls/stores"
 import type { Plan } from "../tiling/arrange"
 import { focused, start, type Workspaces } from "../tiling/model"
 import { closing, type Placing } from "../tiling/opening"
+import type { FolderFirst } from "./draft-folder"
 import { openerOf } from "./opening"
 
 const P = "p1" as ProjectId
@@ -25,7 +26,9 @@ function stepOf(
   pane: PaneState,
   how: Parameters<ReturnType<typeof openerOf>>[2],
   state = start(),
-  hideList = () => false
+  hideList = () => false,
+  folder: FolderFirst = () => undefined,
+  project = P
 ) {
   let step: ((w: Workspaces) => unknown) | undefined
   const open = openerOf({
@@ -35,16 +38,21 @@ function stepOf(
     },
     sheet: { show: () => undefined },
     peek: { peekNow: { current: null }, setPeek: () => undefined },
-    change: (how) => {
-      step = how as (w: Workspaces) => unknown
-      return Promise.resolve(undefined)
+    tiling: {
+      change: (how) => {
+        step = how as (w: Workspaces) => unknown
+        return Promise.resolve(undefined)
+      },
+      drawnNow: () => state,
+      update: () => undefined,
     },
     stores: {} as Stores,
     home: P,
     placing: { scratch: () => false } as unknown as Placing,
     hideList,
+    folder,
   })
-  open(pane, P, how)
+  open(pane, project, how)
   return step?.(state)
 }
 
@@ -203,4 +211,45 @@ test("in the card, what a key or the Banda menu opens while a Task is there is a
     "via",
     "click"
   )
+})
+
+test("a key's terminal, with the focus beside a new Task in No Project, opens in that Task's folder and Group once it is made (#1664)", () => {
+  const none = "machine" as ProjectId
+  const own = "own" as ProjectId
+  const column = (id: string, pane: PaneState) => ({
+    id: `c-${id}`,
+    entries: [{ id, project: none, pane }],
+    active: 0,
+    group: "g",
+  })
+  const state = {
+    list: [
+      {
+        id: "w",
+        columns: [
+          column("d", { kind: "agents.task", args: { thread: null } }),
+          column("b", { kind: "browser.browser", args: {} }),
+        ],
+        focus: 1,
+      },
+    ],
+    current: 0,
+  } as unknown as Workspaces
+  const folder: FolderFirst = (project, _, draft, open) => {
+    if (project !== none || draft?.entry.id !== "d") return undefined
+    open(own, draft.now(own)!)
+    return Promise.resolve()
+  }
+  const from = (how: Parameters<typeof stepOf>[1]) =>
+    stepOf(terminal, how, state, () => false, folder, none)
+  expect(from({ via: "key" })).toMatchObject({
+    command: {
+      method: "workspaces.open",
+      params: { project: own, from: "d", via: "click", again: true },
+    },
+  })
+  // Asked by a click in a tab, from that tab.
+  expect(from({ via: "click", from: "b" })).toMatchObject({
+    command: { params: { project: own, from: "b", via: "click" } },
+  })
 })

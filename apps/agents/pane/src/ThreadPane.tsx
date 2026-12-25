@@ -11,7 +11,7 @@ import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
 import { MessageSquareIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
-import { FIRST_ARC, NEW_ARC } from "./thread/new-arc"
+import { draftsFolder, FIRST_ARC, NEW_ARC } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
@@ -35,6 +35,9 @@ export const threadPane = definePane<ThreadArgs>({
   // A new Task's args keep its draft's key once something is written in
   // it, and alone find it: on every device, though one has the words.
   unsent: (args) => !args.thread && args.draft !== undefined,
+  // In No Project its folder is its own, made before its first message
+  // where a terminal, the Diff or Files opens beside it.
+  folder: (args, engine) => draftsFolder(engine, args),
   icon: MessageSquareIcon,
   // No line under it: the messages fade out under it (ADR 0031).
   header: "bare",

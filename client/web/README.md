@@ -592,6 +592,18 @@ PR.
   files first (`engine/src/page.rs`). The desktop's window loads the
   page's own, whichever Banda it is.
 
+### A draft's own folder
+
+A new Task in No Project stands in its machine's own ID, where the engine
+has no Project, until it makes a folder of its own (ADR 0046, decision
+2). Its kind says how (`PaneKind.folder`). A Pane that works in a folder
+(`inCopy`, or `inFolder` as Files' two) waits for it: `window/draft-folder.ts`
+has the draft make it, writes in its args what it keeps, and then opens
+the Pane in that Project, in the draft's Group. The Window's three doors
+ask it first: a tile's (`window/frame.ts`), a key's or an action's
+(`window/opening.ts`) and the drawer's. One refused opens nothing and a
+notice says why; one whose draft is closed or moved by then opens nothing. A browser works in no folder, and makes none.
+
 ### A Pane in a Copy
 
 A Pane may work in a Copy of its Project's folder (ADR 0145, decision

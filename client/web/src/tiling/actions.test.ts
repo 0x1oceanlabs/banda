@@ -408,6 +408,23 @@ test("a draft in the machine's own ID is of no Project: its Thread opens on the 
   expect(window.state.list[1].project).toBeUndefined()
 })
 
+test("what opens in a tile's place with no focus takes none, moved to another Project or not (#3497)", () => {
+  const window = windowIn("row", [A])
+  const draft: PaneState = { kind: "agents.task", args: { n: 1 } }
+  const from = window.change((w, placing) => placed(w, A, draft, placing))!
+  for (const [project, pane] of [
+    [A, terminal(2)],
+    [B, draft],
+  ] as const)
+    window.change((w, placing) => {
+      const how = { update: true, focus: false } as const
+      const at = "instead"
+      const step = openingFrom(w, project, pane, placing, from, at, how)
+      expect(step).toMatchObject({ focus: false })
+      return undefined
+    })
+})
+
 test("a draft moved to another Project says so and names no place: the engine has it leave a workspace that is not its Project's, in the row and solo, and take its place on a free one or in the Flow free (ADR 0102, decision 3)", () => {
   const draft = (n: number): PaneState => ({
     kind: "agents.task",
@@ -461,6 +478,18 @@ test("a draft moved to another Project says so and names no place: the engine ha
   expect(paramsOf(sent)).not.toHaveProperty("moved")
   const same = openingFrom(state, "work", draft(1), row, from, "instead")
   expect(paramsOf(same)).not.toHaveProperty("moved")
+  // A terminal picked in its place, in the folder made for it: another
+  // thing too, on a machine whose scratch Projects are not listed here.
+  const picked = openingFrom(
+    state,
+    "scratch",
+    terminal(1),
+    row,
+    from,
+    "instead"
+  )
+  expect(paramsOf(picked)).toMatchObject({ project: "scratch", instead: from })
+  expect(paramsOf(picked)).not.toHaveProperty("moved")
   // From one in no workspace, as the drawer's: beside the Pane in focus.
   const drawer = openingFrom(state, "brand", draft(1), row, "", "instead")
   expect(paramsOf(drawer)).not.toHaveProperty("moved")

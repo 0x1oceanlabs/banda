@@ -38,6 +38,7 @@ import { namingOf, type useKeptHere, useTiled } from "./here"
 import { openUpdates, useKeptUpdates } from "../bar/update/heard"
 import { byHand } from "./keys"
 import type { useMenuOpening } from "./menu"
+import type { FolderFirst } from "./draft-folder"
 import { openerOf, sightNow } from "./opening"
 import type { usePeek } from "./Peek"
 import { type usePlacing, writeFlow } from "./placing"
@@ -62,7 +63,8 @@ export function useParts({
   stores,
   here,
   told,
-  tiling: { change, drawnNow },
+  tiling: { change, drawnNow, update },
+  folder,
   placing: { placing, projectOf },
   docked: { over, hideOver, setShown, showSidebar },
   toggleOverview,
@@ -92,7 +94,8 @@ export function useParts({
   stores: Stores
   here: ReturnType<typeof useKeptHere>
   told: ReturnType<Parts["look"]>
-  tiling: Pick<ReturnType<typeof useTiling>, "change" | "drawnNow">
+  tiling: Pick<ReturnType<typeof useTiling>, "change" | "drawnNow" | "update">
+  folder: FolderFirst
   placing: Pick<ReturnType<typeof usePlacing>, "placing" | "projectOf">
   docked: Pick<
     ReturnType<typeof useDocked>,
@@ -139,11 +142,12 @@ export function useParts({
       drawer,
       sheet,
       peek: { peekNow, setPeek },
-      change,
+      tiling: { change, drawnNow, update },
       stores,
       home,
       placing,
       hideList,
+      folder,
     }),
     here,
     // The window's own entry, `from`, stays the window's.

@@ -289,7 +289,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const take = useAttachments(
     composer,
     folder,
-    place || closed ? undefined : says
+    place || closed ? undefined : says,
+    project
   )
   const details = useDetailsSwitch(
     wide,

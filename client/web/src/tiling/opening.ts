@@ -153,13 +153,13 @@ export function placed(
     : entries(workspaces).find((entry) => samePane(entry, wanted, identityOf))
   if (shown) return toShown(workspaces, shown, wanted, update, how.focus)
   if (how.place !== undefined) return opening(workspaces, project, pane, how)
-  const plan = asking(workspaces, wanted, {
+  return asking(workspaces, wanted, {
     ...saidOf(project, pane, placing),
     from: how.from,
     agents,
     via,
+    focus: how.focus,
   })
-  return how.focus === false ? { ...plan, focus: false } : plan
 }
 
 /** To a Pane already `shown`: with `update`, it takes the args wanted
@@ -287,10 +287,16 @@ export function openingFrom(
     place === "instead" &&
     was !== undefined &&
     was.project !== project &&
+    was.pane.kind === pane.kind &&
     showsOf(was.pane) === showsOf(pane)
-  if (!moved) return opening(workspaces, project, pane, { from, place })
+  const { focus } = shown
+  if (!moved) return opening(workspaces, project, pane, { from, place, focus })
   const said = saidOf(project, pane, placing)
-  return asking(workspaces, { project, pane }, { ...said, instead: from })
+  return asking(
+    workspaces,
+    { project, pane },
+    { ...said, instead: from, focus }
+  )
 }
 
 /**

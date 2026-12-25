@@ -10,7 +10,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import type { Chip } from "@banda/ui/module"
 
-/** A Pane's composer, and the Project the Pane is in. */
+/** A Pane's composer, and the Project whose files it takes. */
 export type Composer = {
   project: ProjectId
   take: (chips: readonly Chip[]) => void
@@ -25,7 +25,7 @@ let history: string[] = []
 /** How many entries {@link history} keeps. */
 const KEPT = 64
 
-/** Keeps the composer the Pane of `entry` in `project` says it has, or
+/** Keeps the composer the Pane of `entry` says it has for `project`, or
  * with `null` forgets it. */
 export function sayComposer(
   entry: string,
