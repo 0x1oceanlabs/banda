@@ -248,7 +248,14 @@ test("in the row, banda moves no Pane onto another Project's workspace: the engi
     return { workspace: workspace.id, pane: column.panes[0].id }
   }
   const [ours, theirs] = [files(work), files(play)]
-  const before = kept(window)
+  // But for the names the window gives them meanwhile, once each has stood.
+  const placed = () =>
+    JSON.parse(
+      JSON.stringify(kept(window), (key, value: unknown) =>
+        key === "named" ? undefined : value
+      )
+    ) as unknown
+  const before = placed()
 
   // By every command that moves, and a Pane brought there.
   const there = { to: "column", workspace: theirs.workspace, index: 0 }
@@ -269,7 +276,7 @@ test("in the row, banda moves no Pane onto another Project's workspace: the engi
     place: there,
   }
   expect(refusedBy(window, ...call("open", brought))).toEqual(refused)
-  expect(kept(window)).toEqual(before)
+  expect(placed()).toEqual(before)
 
   // In the Flow free every workspace takes any Pane.
   window.banda("settings", "set", "tiling.toml", "flow", "free")
