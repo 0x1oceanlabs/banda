@@ -48,7 +48,7 @@ Your Person's `[arc] tells` says which news of those Tasks opens your turn
 
 - `needs`, the default: a Task that asks, as with a Question; one that
   waits for its Person on a step of its Plan; one whose turn failed; an
-  account near its limit.
+  account near its limit, where you asked for `person`.
 - `all`: all of `needs`, and a Task whose turn ended or that woke from
   Later, as when a pull request it watches ends its checks.
 - `asked`: none of these.
