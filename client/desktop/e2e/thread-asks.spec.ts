@@ -58,6 +58,17 @@ test("a Person fills in the form an Agent asks with", async () => {
   const both = thread.getByRole("group", { name: "Which colour?" }).last()
   const steps = both.getByRole("navigation", { name: "Questions" })
   await expect(steps.getByRole("button")).toHaveText(["1Colour", "2Drinks"])
+  // The first must be answered: with nothing written in its own words,
+  // Enter stays there, as Next does (#4069).
+  await both.getByRole("radio", { name: /^Red/ }).focus()
+  await page.keyboard.press("3")
+  await expect(both.getByLabel("In your own words").first()).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(both.getByRole("button", { name: "Next" })).toBeDisabled()
+  await expect(steps.getByRole("button", { name: /Colour/ })).toHaveAttribute(
+    "aria-current",
+    "step"
+  )
   // A pick moves on to the next question, and its step is ticked.
   await both.getByRole("radio", { name: /^Red/ }).focus()
   await page.keyboard.press("2")
