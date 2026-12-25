@@ -17,6 +17,7 @@ import {
   startFailed,
   startSummary,
   pickStart,
+  refusedOf,
   threadsWords,
   whoWords,
 } from "./accounts"
@@ -430,4 +431,12 @@ test("an Account whose Person may not ask who is signed in does not fail to star
   expect(startFailed(refused("forbidden"))).toBeUndefined()
   expect(startFailed(refused("conflict"))?.message).toBe("No.")
   expect(startFailed({ state: "loading" })).toBeUndefined()
+})
+
+test("a member is refused what is not theirs in the engine's words (#5526)", () => {
+  const refused = { why: "Only the owner or an admin.", accounts: ["work"] }
+  expect(refusedOf({ refused }, "work")).toBe(refused.why)
+  expect(refusedOf({ refused }, "mine")).toBeUndefined()
+  // An admin's, and an older engine's.
+  expect(refusedOf({}, "work")).toBeUndefined()
 })

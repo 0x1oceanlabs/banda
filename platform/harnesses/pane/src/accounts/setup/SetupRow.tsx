@@ -34,7 +34,8 @@ type Shown = {
 }
 
 /** The row's one button, and the sheet it opens; nothing where there is
- * nothing to do and no sheet open. */
+ * nothing to do and no sheet open. One who may not set it up may still
+ * have it checked again, with no sheet: `onSheet` hears it was. */
 export function SetupAction({
   engine,
   account,
@@ -47,27 +48,33 @@ export function SetupAction({
   onTry,
   className,
   machine,
-}: Shown & { className?: string }) {
+  setsUp = true,
+}: Shown & { className?: string; setsUp?: boolean }) {
   const words = rowOf(setup)
+  const checks = setup.sign_in_unknown && !setup.running
+  const check = () =>
+    engine
+      .call("harnesses.setup", { harness: account.id })
+      .catch((error: unknown) => toast.error(problem(error)))
   const show = (next: boolean) => {
     onSheet(next)
     // Only the open sheet follows the result. A late reply must not
     // select an Agent after the Person has moved on.
-    if (next && setup.sign_in_unknown && !setup.running)
-      void engine
-        .call("harnesses.setup", { harness: account.id })
-        .catch((error: unknown) => toast.error(problem(error)))
+    if (next && checks) void check()
     if (!next && setup.ready) onReady?.()
   }
+  const act = setsUp
+    ? () => show(true)
+    : checks && (() => void check().then(() => onSheet(false)))
   return (
     <>
-      {words.button && (
+      {words.button && act && (
         <Button
           size="xs"
           variant={done || setup.running ? "outline" : "default"}
           className={className}
           aria-label={`${words.button}: ${account.name}`}
-          onClick={() => show(true)}
+          onClick={act}
         >
           {words.button}
         </Button>

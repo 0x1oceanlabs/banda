@@ -3218,15 +3218,16 @@ async fn a_viewer_is_answered_of_this_machine_alone() {
     call(&arc, "network.add", laptop);
     let (ann, _, mut session) = a_member_comes_in(&arc, &key()).await;
 
-    // A member is answered all of it, once the Mac's logins are read,
-    // but devices that are not theirs.
+    // A member is answered of the others too, once the Mac's logins are
+    // read, but of no login to add, an admin's (#5526), nor of devices
+    // that are not theirs.
     common::wait_for(Duration::from_secs(10), || {
         let read = call(&arc, "harnesses.accounts", json!({}))["ok"].clone();
         let home = read["elsewhere"][0]["login"]["id"] == "home";
         (home && read["machines"] != json!([])).then_some(())
     });
     let read = commanded(&mut session, "harnesses.accounts", None, json!({})).await["ok"].clone();
-    assert_eq!(read["elsewhere"][0]["login"]["id"], "home", "{read}");
+    assert_eq!(read["elsewhere"], json!([]), "{read}");
     assert_ne!(read["machines"], json!([]), "{read}");
     let shown = commanded(&mut session, "network.shown", None, json!({})).await["ok"].clone();
     assert_eq!(
@@ -3530,17 +3531,37 @@ async fn a_member_reads_who_is_signed_in_to_their_own_account_alone() {
     );
     std::fs::write(dir.path().join("config/harnesses.toml"), listed).unwrap();
     let engine = Engine::start_served_in(dir);
-    let (_, _, mut session) = a_member_comes_in(&engine, &key()).await;
+    let (ann, _, mut session) = a_member_comes_in(&engine, &key()).await;
     let mine = json!({ "harness": "claude", "id": "anns", "name": "Ann's" });
     let made = commanded(&mut session, "harnesses.connect_account", None, mine).await;
     assert_eq!(made["ok"]["id"], "anns", "{made}");
     let of = |id: &str| json!({ "type": "call", "id": 1, "method": "harnesses.account", "params": { "harness": id } });
+    // One kept for another member.
+    let file = engine.dir.path().join("config/harnesses.toml");
+    let entries = std::fs::read_to_string(&file).unwrap();
+    let anothers = format!(
+        "{entries}\n[[harness]]\nid = \"bobs\"\nof = \"claude\"\nperson = \"{}\"\n",
+        banda_kernel::PersonId::new(),
+    );
+    std::fs::write(&file, anothers).unwrap();
+    let list = || engine.banda(&["call", "harnesses.accounts"])["ok"].clone();
+    let read = common::wait_for(Duration::from_secs(10), || {
+        (list()["accounts"].as_array()?.len() == 3).then(list)
+    });
+    assert!(read.unwrap().get("refused").is_none(), "the owner's all");
+    // Her list says which are not hers to change, in the words a change is
+    // refused with.
+    let ask = json!({ "type": "call", "id": 1, "method": "harnesses.accounts" });
+    let told = called(&mut session, ask.clone()).await["ok"]["refused"].clone();
+    assert_eq!(told["accounts"], json!(["claude", "bobs"]), "{told}");
+    let refused = called(&mut session, of("claude")).await;
+    assert_eq!(told["why"], refused["error"]["message"], "{refused}");
 
     let read = called(&mut session, of("anns")).await;
     assert!(read["ok"]["account"].is_object(), "{read}");
     assert!(!read.to_string().contains("the-owners-key"), "{read}");
     // One that is not there is refused as the machine's is.
-    for not_hers in ["claude", "nobodys"] {
+    for not_hers in ["claude", "bobs", "nobodys"] {
         let refused = called(&mut session, of(not_hers)).await;
         assert_eq!(refused["error"]["code"], "forbidden", "{refused}");
     }
@@ -3550,6 +3571,15 @@ async fn a_member_reads_who_is_signed_in_to_their_own_account_alone() {
         let read = engine.banda(&["call", "harnesses.account", "--params", &harness]);
         assert!(read.to_string().contains("the-owners-key"), "{read}");
     }
+    // A viewer changes none, one kept for them from before neither.
+    let lower = json!({ "person": ann, "role": "viewer" }).to_string();
+    engine.banda(&["call", "members.role", "--params", &lower]);
+    let told = called(&mut session, ask).await["ok"]["refused"].clone();
+    assert_eq!(
+        told["accounts"],
+        json!(["claude", "anns", "bobs"]),
+        "{told}"
+    );
 }
 
 /// A Person keeps a GitHub token of their own, replaces it and lets it go,

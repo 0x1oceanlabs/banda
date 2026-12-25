@@ -18,10 +18,11 @@ import {
   ServerIcon,
   PlusIcon,
 } from "lucide-react"
-import { AccountRole, AccountCard, type CardProps } from "./AccountCards"
+import { AccountCard, type CardProps } from "./AccountCards"
+import { AccountRole } from "./AccountPage"
 import { AccountSetup } from "./AccountSetup"
 import { ElsewhereCard } from "./Elsewhere"
-import { addBuiltIn, byAgent, limitPreview } from "./accounts"
+import { addBuiltIn, byAgent, limitPreview, refusedOf } from "./accounts"
 
 type Target = {
   key: string
@@ -203,7 +204,9 @@ function Machine({
   const info = answer.harnesses.find((one) => one.id === harness)
   const Icon = remote ? ServerIcon : LaptopIcon
   const label = several ? target.name : undefined
-  const canAdd = info?.profiles || (!info?.signs_in && actions)
+  // Any other entry is written in the machine's file, an admin's.
+  const canAdd =
+    info?.profiles || (!info?.signs_in && actions && !answer.refused)
   return (
     <div className="flex flex-col gap-1 px-2 py-2">
       {(label || available || canAdd) && (
@@ -251,13 +254,16 @@ function Machine({
       ))}
       {accounts.map((one) => (
         <AccountCard
-          key={one.id}
+          // Another role is told another thing of the same Account.
+          key={`${one.id} ${!answer.refused} ${!refusedOf(answer, one.id)}`}
           engine={engine}
           machine={label}
           remote={remote}
           single={accounts.length === 1 && one.name === name}
           harness={one}
           roles={{ default: answer.default, fallback: answer.fallback }}
+          refused={refusedOf(answer, one.id)}
+          setsUp={!answer.refused}
           {...(actions?.details(one) ?? { now: 0 })}
           onOpen={() => target.show(one.id)}
         />

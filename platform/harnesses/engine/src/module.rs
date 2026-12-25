@@ -17,8 +17,9 @@ use crate::accounts::gone::{self, GONE_MEMBERS};
 use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
     AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
-    Accounts, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount, LoginId, LoginInput,
-    LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnNow, UpdateAccount,
+    Accounts, AccountsRefused, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount,
+    LoginId, LoginInput, LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnNow,
+    UpdateAccount,
 };
 use crate::github::{self, GithubToken};
 use crate::limits::Reader;
@@ -528,13 +529,23 @@ impl HarnessesModule {
         // Where the log is first: a change after it is told after it.
         let at = call.project().at().await?;
         let mut list = self.accounts.list(at);
-        if only_reads(&call).await {
+        let reads = only_reads(&call).await;
+        if let Err(no) = call.allowed(Right::Administer).await {
+            let not_theirs = (list.accounts.iter())
+                .filter(|one| reads || !theirs(&call, one.person))
+                .map(|one| one.id.clone());
+            list.refused = Some(AccountsRefused {
+                accounts: not_theirs.collect(),
+                why: no.message,
+            });
+            // Built-ins, and the logins of other machines and Omarchy's,
+            // are an admin's to add.
+            (list.available, list.elsewhere, list.omarchy) = Default::default();
+        }
+        if reads {
             without_arguments(&mut list.accounts);
-            list.available.clear();
             list.setup_notes.clear();
-            // The logins of other machines, and Omarchy's, are to sign in
-            // with.
-            (list.elsewhere, list.machines, list.omarchy) = Default::default();
+            list.machines.clear();
         }
         Ok(list)
     }

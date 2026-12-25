@@ -18,7 +18,7 @@ PR.
   ones follow the explicit entries. Disabled entries, retirements and
   separate profiles win. On custom-only lists the Person adds built-ins
   by hand. `harnesses.accounts` offers missing entries in `available`
-  and per-machine help in `setup_notes`. Neither is sent to viewers.
+  to an admin, and per-machine help in `setup_notes` to all but viewers.
   The first Task and Arc use the same catalog as Settings. While no
   enabled Account is ready, each Agent has one row. Adding a missing
   built-in writes its entry on the Project machine and opens its setup
@@ -117,7 +117,11 @@ PR.
   the ways, whose programs hold the machine's environment), renames it,
   turns it off and removes it: the module's one guard, `yours`, lets an
   admin, and their Agent where they trust its Project, change any entry,
-  and a member Person only the one kept for them. Theirs on is their
+  and a member Person only the one kept for them. `accounts` tells each
+  caller what is not theirs to change, and why (`refused`), and is said
+  to read otherwise as a member's role changes: Settings offers none of
+  it, and no login or built-in to add is told them (#5526). Theirs on is
+  their
   choice: `starts_on`, asked by them or their Agent, answers the first of
   their own that is on, and while it is out or signed out the first of
   the rest of theirs, the machine's default and its fallback that has room

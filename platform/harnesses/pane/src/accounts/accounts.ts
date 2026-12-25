@@ -245,6 +245,16 @@ export function addBuiltIn(engine: Engine, id: string): Promise<string[]> {
     .then(() => [])
 }
 
+/** Why the Person may not change the Account `id` of `answer`, in the
+ * engine's words; none where they may, and from an older engine, which
+ * says no at the change. Without it, `answer.refused` says so of what is
+ * the machine's: where new Tasks start, and what is added. */
+export const refusedOf = (
+  answer: Pick<AccountList, "refused">,
+  id: string
+): string | undefined =>
+  answer.refused?.accounts.includes(id) ? answer.refused.why : undefined
+
 /** Configured Agents and the built-ins this machine offers to add. */
 export function catalog(
   answer: Pick<AccountList, "accounts" | "harnesses" | "available">

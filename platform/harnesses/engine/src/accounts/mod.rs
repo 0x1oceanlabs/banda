@@ -25,7 +25,7 @@ use crate::{Failed, Harness, Harnesses};
 use agent_client_protocol::Client;
 use agent_client_protocol::schema::v1 as acp;
 pub use ahead::{Ending, Word};
-pub use answer::{AccountList, HarnessOf, NewAccount};
+pub use answer::{AccountList, AccountsRefused, HarnessOf, NewAccount};
 use banda_kernel::{
     Call, Environment, EventFilter, ModuleProject, Participant, PersonId, Refusal, Right, Stream,
 };
