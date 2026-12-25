@@ -152,6 +152,72 @@ async fn an_arc_made_under_a_main_that_loses_stays_under_the_one_that_remains() 
     assert!(main_arc(&on_mac, &oldest).await);
 }
 
+/// #5511: an Arc that is main for a while, as its machine is alone, hears
+/// every Project meanwhile. What its Agent asked for, and the Projects its
+/// Person named for it, are its own again once another is main; unless its
+/// Person had it hear every one.
+#[tokio::test]
+async fn an_arc_main_for_a_while_keeps_what_it_asked_for_and_the_projects_named_for_it() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let within = Duration::from_secs(30);
+    let (oldest, _) = on_mac.finish(None, "oldest").await;
+    make_arc(&on_mac, &oldest, None).await;
+    on_mac
+        .until_within(within, &oldest, |v| v.thread.main)
+        .await;
+
+    let (newer, _) = on_arc.finish(None, "newer").await;
+    arc_alone(&on_arc, &newer, Some(&vec![on_arc.project])).await;
+    asks(
+        &on_arc,
+        &newer,
+        json!({ "tasks": "person", "to": "say so" }),
+    )
+    .await;
+    let (beside, _) = on_arc.beside("Beside").await;
+    let (left_out, _) = beside.finish(None, "of a Project not named").await;
+    let named = json!({ "projects": [on_arc.project] });
+    let hears = async || json!(on_arc.listed(&newer).await)["hears"].clone();
+    assert_eq!(hears().await, named);
+    assert_eq!(woken_for(&on_arc.thread(&newer).await, &left_out), 0);
+
+    // Another Arc made has an election read who is main.
+    let elects = async |away: bool| {
+        to_mac.away.store(away, SeqCst);
+        let (another, _) = on_arc.finish(None, "another").await;
+        arc_alone(&on_arc, &another, None).await;
+        let main = |v: &ThreadView| v.thread.main == away;
+        on_arc.until_within(within, &newer, main).await;
+    };
+    let asked = async || {
+        let waits = on_arc.listed(&newer).await.waits.into_iter();
+        json!(waits.map(|on| (on.subject, on.since)).collect::<Vec<_>>())
+    };
+    let before = asked().await;
+    elects(true).await;
+    assert_eq!(hears().await, json!("every"));
+    // It catches up with what it hears from now.
+    on_arc
+        .until_within(within, &newer, |v| lines_of(v).contains(&left_out))
+        .await;
+    elects(false).await;
+    assert_eq!(hears().await, named);
+    assert_eq!(asked().await, before);
+
+    elects(true).await;
+    arc_asked(
+        &on_arc,
+        on_arc.person(),
+        on_arc.project,
+        json!({ "task": newer, "arc": true }),
+    )
+    .await
+    .unwrap();
+    elects(false).await;
+    assert_eq!(hears().await, json!("every"));
+}
+
 /// "The lower ID is the main" holds whichever machine held its main
 /// longer (ADR 0187; central, #3206). arc's main, elected while both
 /// answered, meets an older Arc the Mac elected alone: arc reads on, and
@@ -169,7 +235,8 @@ async fn a_main_held_long_steps_down_for_an_older_arc_elected_alone_and_keeps_al
     let (older, _) = on_mac.finish(None, "older").await;
     let (held, _) = on_arc.finish(None, "held long").await;
     let (made, _) = on_arc.finish(None, "made by the held main").await;
-    make_arc(&on_arc, &held, None).await;
+    // Told of every Task as its main Arc alone: its Agent asked for none.
+    arc_alone(&on_arc, &held, None).await;
     on_arc.until_within(within, &held, |v| v.thread.main).await;
     let by_held = Participant::Agent(on_arc.listed(&held).await.agent);
     arc_by(&on_arc, by_held, on_arc.project, &made, true)

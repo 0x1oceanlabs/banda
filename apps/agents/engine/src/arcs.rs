@@ -165,10 +165,10 @@ pub fn make(
         rules::kept(made.main, "narrowed to some Projects")?;
     }
     let (kind, was) = (if arc { TaskKind::Arc } else { TaskKind::Task }, made.kind);
-    if kind == was && hears == starters::kept_hears(tx.sql(), task)? {
+    if kind == was && hears == starters::named_hears(tx.sql(), task)? {
         return Ok(Changed::Not);
     }
-    store::set_kind(tx.sql(), task, kind, made.main, hears.as_deref())?;
+    store::set_kind(tx.sql(), task, kind, hears.as_deref())?;
     emit(tx, author, task, &Fact::ThreadKind { thread: task, kind })?;
     Ok(match (was, kind) {
         (TaskKind::Task, TaskKind::Arc) => {
@@ -489,9 +489,7 @@ fn set_main(
     if stands {
         return Ok(true);
     }
-    // The main Arc hears every Project (ADR 0187, decision 3), and so does
-    // one turned back from it.
-    store::set_kind(tx.sql(), arc, TaskKind::Arc, main, None)?;
+    store::set_main(tx.sql(), arc, main)?;
     // No one asked it: the fact is the Arc's own.
     let (author, kind) = (Participant::Agent(agent), TaskKind::Arc);
     emit(tx, author, arc, &Fact::ThreadKind { thread: arc, kind })?;
@@ -643,9 +641,10 @@ mod tests {
         let (mine, _) = task(&sql, person);
         let (theirs, _) = task(&sql, other);
         let (their_main, by_their_main) = task(&sql, other);
-        store::set_kind(&sql, main, TaskKind::Arc, true, None).unwrap();
-        store::set_kind(&sql, under, TaskKind::Arc, false, None).unwrap();
-        store::set_kind(&sql, their_main, TaskKind::Arc, true, None).unwrap();
+        for (arc, is_main) in [(main, true), (under, false), (their_main, true)] {
+            store::set_kind(&sql, arc, TaskKind::Arc, None).unwrap();
+            store::set_main(&sql, arc, is_main).unwrap();
+        }
 
         by_main_arc(&sql, by_main, mine, true).unwrap();
         // Nor turns one back, nor changes what one hears.

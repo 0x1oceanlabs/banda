@@ -630,18 +630,26 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
     Ok(())
 }
 
-/// Makes a Thread of `kind` (ADR 0185), its Person's `main` Arc or not
-/// (ADR 0187), hearing the Projects in `hears`, as JSON, or every one.
+/// Writes that Arc `arc` is its Person's main one, or is it no more. The
+/// Projects its Person named for it stay kept, and are what it hears once it
+/// is main no more (`starters::kept_hears`).
+pub fn set_main(sql: &Connection, arc: ThreadId, main: bool) -> Result<(), Error> {
+    let set = "UPDATE agents_threads SET main = ?2 WHERE id = ?1";
+    sql.execute(set, params![arc, main])?;
+    Ok(())
+}
+
+/// Makes a Thread of `kind` (ADR 0185), hearing the Projects in `hears`, as
+/// JSON, or every one.
 pub fn set_kind(
     sql: &Connection,
     thread: ThreadId,
     kind: TaskKind,
-    main: bool,
     hears: Option<&str>,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_threads SET kind = ?2, main = ?3, hears = ?4 WHERE id = ?1",
-        params![thread, word(kind), main, hears],
+        "UPDATE agents_threads SET kind = ?2, hears = ?3 WHERE id = ?1",
+        params![thread, word(kind), hears],
     )?;
     if kind == TaskKind::Arc {
         arc_talk::mark(sql, thread)?;

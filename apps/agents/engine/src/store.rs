@@ -53,10 +53,10 @@ pub use threads::{
     forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
     keep_copy, keep_left, latest_offer, left, offer, parent_of, rename, sessions, set_archived,
     set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held, set_kind,
-    set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from, set_usage,
-    settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy, title,
-    title_and_agent, title_settled, told, told_from, told_text, touch_thread, unsettled_copies,
-    usage, went_to,
+    set_main, set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from,
+    set_usage, settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy,
+    title, title_and_agent, title_settled, told, told_from, told_text, touch_thread,
+    unsettled_copies, usage, went_to,
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
@@ -73,9 +73,10 @@ pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_i
 pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
     Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, every_wait,
-    fact_waits, forget_unconfirmed, forget_watches, keep_wait, keep_words, move_place, remote_wait,
-    renew_unconfirmed, renew_waits, take_earlier_watch, take_untold, unconfirmed, unread_on,
-    wait_ends, waiting, waiting_on_fact, waits, waits_on, waits_up, watch_agreed,
+    fact_waits, forget_unconfirmed, forget_watches, given, keep_wait, keep_words, mark_given,
+    move_place, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch, take_untold,
+    unconfirmed, unread_on, wait_ends, waiting, waiting_on_fact, waits, waits_on, waits_up,
+    watch_agreed,
 };
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -1328,7 +1329,7 @@ mod tests {
         };
         let arc = summary.id;
         insert_thread(&sql, &summary, agent, by_person, &Settings::default()).unwrap();
-        set_kind(&sql, arc, TaskKind::Arc, false, None).unwrap();
+        set_kind(&sql, arc, TaskKind::Arc, None).unwrap();
         let turn = |at, opener| {
             let turn = Turn {
                 id: TurnId::new(),
@@ -2409,6 +2410,10 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(of(main), [("person".to_owned(), 7)]);
+        assert!(given(&sql, main, "person").unwrap(), "Banda's to take");
+        let every = ("agents.tasks", "person");
+        keep_words(&sql, main, every, Some("say so")).unwrap();
+        assert!(!given(&sql, main, "person").unwrap(), "its Agent's own");
         assert!(of(other).is_empty() && of(plain).is_empty());
         assert_eq!(take_untold(&sql).unwrap(), [other]);
         assert!(take_untold(&sql).unwrap().is_empty(), "once");
