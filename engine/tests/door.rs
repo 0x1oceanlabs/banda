@@ -1817,6 +1817,98 @@ fn signed_in_as(logins: &[&str]) -> tempfile::TempDir {
     dir
 }
 
+/// The Harnesses of `dir`: a default, `claude`, whose folder keeps no
+/// sign-in, and Antigravity as the fallback, whose `agy login --status`
+/// says that it is signed in while the file `signed-in` is there. `more`
+/// ends its entry. Each time it is asked is a line of the file `asked`.
+#[cfg(unix)]
+fn with_antigravity(dir: &std::path::Path, more: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let agy = dir.join("agy");
+    let script = format!(
+        "#!/bin/sh\nif [ \"$1 $2\" = 'login --status' ]; then\n  echo one >> {:?}\n  \
+         [ -e {:?} ] && echo 'Signed in as ann@example.com (Google OAuth).' || echo 'Not signed in.'\n  \
+         exit\nfi\nexec {:?} \"$@\"\n",
+        dir.join("asked"),
+        dir.join("signed-in"),
+        common::fake_agent(),
+    );
+    std::fs::write(&agy, script).unwrap();
+    std::fs::set_permissions(&agy, PermissionsExt::from_mode(0o755)).unwrap();
+    let listed = format!(
+        "[[harness]]\nid = \"claude\"\ncommand = \"true\"\nenv = {{ CLAUDE_CONFIG_DIR = {:?} }}\n\
+         [[harness]]\nid = \"antigravity\"\ncommand = {agy:?}\n{more}",
+        dir.join("none"),
+    );
+    std::fs::write(dir.join("config/harnesses.toml"), listed).unwrap();
+    let start = "[start]\naccount = \"claude\"\nfallback = \"antigravity\"\n";
+    std::fs::write(dir.join("config/agents.toml"), start).unwrap();
+}
+
+/// Where a new Task starts, once that is `id`, or as it is after a while.
+#[cfg(unix)]
+fn starts_on(engine: &Engine, id: &str) -> Value {
+    let read = || engine.banda(&["call", "harnesses.starts_on"])["ok"]["starts"].clone();
+    common::wait_for(Duration::from_secs(20), || {
+        Some(read()).filter(|now| now["id"] == id)
+    })
+    .unwrap_or_else(read)
+}
+
+/// A new Task starts on Antigravity as the fallback once it said that it is
+/// signed in, asked behind the read as the default is out, and once: its
+/// folder says nothing of it (#4884). A read of its limits that finds no
+/// one signed in takes it back.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_is_the_fallback_while_it_says_it_is_signed_in() {
+    let dir = signed_in_as(&[]);
+    with_antigravity(dir.path(), "");
+    let (signed_in, asked) = (dir.path().join("signed-in"), dir.path().join("asked"));
+    std::fs::write(&signed_in, "yes").unwrap();
+    let engine = Engine::start_in(dir);
+    let first = engine.banda(&["call", "harnesses.starts_on"])["ok"]["starts"].clone();
+    assert_eq!(first["id"], "claude", "not known yet: {first}");
+    assert_eq!(first["out"]["signed_out"], true, "{first}");
+    let now = starts_on(&engine, "antigravity");
+    assert_eq!(now["id"], "antigravity", "{now}");
+    assert_eq!(now["fallback"], true, "{now}");
+    let times = std::fs::read_to_string(&asked).unwrap().lines().count();
+    assert_eq!(times, 1, "asked once while its answer is fresh");
+
+    std::fs::remove_file(&signed_in).unwrap();
+    engine.banda(&["call", "harnesses.limits", "--params", r#"{"read":true}"#]);
+    let now = starts_on(&engine, "claude");
+    assert_eq!(now["id"], "claude", "signed out: {now}");
+}
+
+/// A sign-in that ends takes the place of what Antigravity said before it:
+/// a new Task starts there at once, not when that answer is old (#4884).
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn antigravity_is_the_fallback_as_its_sign_in_ends() {
+    let dir = signed_in_as(&[]);
+    // With a home the fake says itself who is signed in, and signs in.
+    let home = format!(
+        "env = {{ FAKE_AGENT_HOME = {:?} }}\n[limits]\nread = false\n",
+        dir.path(),
+    );
+    with_antigravity(dir.path(), &home);
+    let engine = Engine::start_in(dir);
+    let one = r#"{"harness":"antigravity"}"#;
+    let account = engine.banda(&["call", "harnesses.account", "--params", one]);
+    let who = &account["ok"]["account"]["signed_in_as"];
+    assert_eq!(who["signed_in"], false, "{account}");
+    let now = engine.banda(&["call", "harnesses.starts_on"])["ok"]["starts"].clone();
+    assert_eq!(now["id"], "claude", "{now}");
+
+    let way = r#"{"harness":"antigravity","way":"fake-browser"}"#;
+    let login = engine.banda(&["call", "harnesses.login_account", "--params", way]);
+    assert!(login["ok"]["login"].is_string(), "{login}");
+    let now = starts_on(&engine, "antigravity");
+    assert_eq!(now["id"], "antigravity", "{now}");
+}
+
 /// The last name the Person gave a login, on whichever machine, is its
 /// name on every machine that holds it (ADR 0174, decision 5).
 #[tokio::test(flavor = "multi_thread")]
