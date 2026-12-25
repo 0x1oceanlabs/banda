@@ -59,7 +59,7 @@ pub const ELECT_WAITS: Retry =
 pub struct MakeArc {
     pub(crate) task: ThreadId,
     arc: bool,
-    /// The Projects whose Tasks wake it; none for every Project.
+    /// The Projects it may read and be told of; none for every Project.
     #[serde(default)]
     #[ts(optional)]
     hears: Option<Vec<ProjectId>>,
@@ -70,7 +70,7 @@ pub struct MakeArc {
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct NewArc {
-    /// The Projects whose Tasks wake it; none for every Project. Where it
+    /// The Projects it may read and be told of; none for every one. Where it
     /// is elected its Person's main Arc, as their first one is, it hears
     /// every Project all the same (ADR 0187, decision 3).
     #[serde(default)]
@@ -251,6 +251,10 @@ pub fn elect_later(tx: &mut Tx<'_>, started: bool) -> Result<(), Error> {
     Ok(())
 }
 
+/// What the core writes as an Arc, by its Agent, becomes its Person's main
+/// one, or is main no more.
+pub type Turned = fn(&mut Tx<'_>, AgentId, ThreadId, bool) -> Result<(), Error>;
+
 /// This Project's Arcs, by Person: each with its Agent, and those of them
 /// that are main.
 type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
@@ -268,7 +272,12 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// more after it elected, an election that did not hear every machine
 /// reads again its hour long while one is main here, and [`read_on`]
 /// reads after that, electing where none is main any more.
-pub async fn elect(project: ModuleProject, gone: &Gone, effect: &Effect) -> Outcome {
+pub async fn elect(
+    project: ModuleProject,
+    gone: &Gone,
+    turned: Turned,
+    effect: &Effect,
+) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
     };
@@ -279,7 +288,7 @@ pub async fn elect(project: ModuleProject, gone: &Gone, effect: &Effect) -> Outc
         return Outcome::Retry("the network joins first".into());
     }
     let partly = !started || effect.attempts >= ELECT_EARLY;
-    match pass(&project, gone, Pass::Elects { partly }).await {
+    match pass(&project, gone, turned, Pass::Elects { partly }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -308,7 +317,7 @@ impl crate::Agents {
 /// answered twice running and none is main any more (#5412), as once its
 /// Person was removed from the machine theirs is on. What is not written is
 /// tried at the next.
-pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
+pub async fn read_on(project: WeakModuleProject, gone: Gone, turned: Turned, every: Duration) {
     // Who had no main Arc at the last read, known from that one alone.
     let mut without = BTreeSet::new();
     loop {
@@ -323,7 +332,7 @@ pub async fn read_on(project: WeakModuleProject, gone: Gone, every: Duration) {
                     before,
                     without: &mut without,
                 };
-                pass(&open, &gone, reads_on).await?;
+                pass(&open, &gone, turned, reads_on).await?;
             }
             Ok::<_, Error>(())
         };
@@ -368,7 +377,12 @@ impl Pass<'_> {
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
 /// Those of a member who was removed stay as they are.
-async fn pass(project: &ModuleProject, gone: &Gone, mut how: Pass<'_>) -> Result<bool, Error> {
+async fn pass(
+    project: &ModuleProject,
+    gone: &Gone,
+    turned: Turned,
+    mut how: Pass<'_>,
+) -> Result<bool, Error> {
     let id = project.id();
     let here = project.read(move |sql| arcs_here(sql, id)).await?;
     let mut waits = false;
@@ -391,7 +405,7 @@ async fn pass(project: &ModuleProject, gone: &Gone, mut how: Pass<'_>) -> Result
         waits |= reads;
         for (arc, main) in writes {
             // Not written, it reads again: the Arc may be archived since.
-            let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, arc, main);
+            let set = move |tx: &mut Tx<'_>| set_main(tx, id, person, (arc, main), turned);
             match project.write(set).await {
                 Ok(written) => waits |= !written,
                 Err(error) => {
@@ -452,14 +466,15 @@ fn arcs_here(sql: &Connection, id: ProjectId) -> Result<Here, Error> {
 /// Makes `arc` its `person`'s main Arc, while it is an Arc of theirs here
 /// and none of theirs here is main since: the oldest of all may be another
 /// Project's, which elects it itself. Or, not `main`, turns `arc`, a main
-/// Arc of theirs here, back to one under it, as a lower one is main. False
-/// when `arc` is no longer here: the election reads again.
+/// Arc of theirs here, back to one under it, as a lower one is main. What
+/// else comes of it `turned` writes with it. False when `arc` is no longer
+/// here: the election reads again.
 fn set_main(
     tx: &mut Tx<'_>,
     id: ProjectId,
     person: PersonId,
-    arc: ThreadId,
-    main: bool,
+    (arc, main): (ThreadId, bool),
+    turned: Turned,
 ) -> Result<bool, Error> {
     let Some((arcs, mains)) = arcs_here(tx.sql(), id)?.remove(&person) else {
         return Ok(false);
@@ -480,6 +495,7 @@ fn set_main(
     // No one asked it: the fact is the Arc's own.
     let (author, kind) = (Participant::Agent(agent), TaskKind::Arc);
     emit(tx, author, arc, &Fact::ThreadKind { thread: arc, kind })?;
+    turned(tx, agent, arc, main)?;
     Ok(true)
 }
 
@@ -549,6 +565,7 @@ mod tests {
             task,
             project: ProjectId::new(),
             hears: None,
+            asked: Some(Vec::new()),
             main,
             asleep: false,
         }

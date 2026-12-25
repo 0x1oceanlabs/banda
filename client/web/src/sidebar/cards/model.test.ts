@@ -145,6 +145,32 @@ test("a card that waits on its own pull request says its Agent's words, not the 
   ).toEqual([{ kind: "says", word: "Waits on", text: "#7" }])
 })
 
+// ADR 0220: what an Arc asked to be told of other Tasks is no end it waits
+// for: its card says it on hover alone, and never in place of what is.
+test("an Arc's card says what it waits on, and the news it asked for on hover", () => {
+  const news = {
+    label: "every Task",
+    since: NOW,
+    words: "tell them",
+    news: true as const,
+  }
+  const of = (lines: 3 | 1, on: Partial<Listed>) =>
+    card(row("waits_on", { mark: "rest", pulls: [pull(7)], ...on }), {
+      view: { group: "none", lines },
+    })
+  const waitsOn = [{ label: "#7", since: NOW - 60_000 }, news]
+  const says = of(3, { waitsOn, waitNote: "merges on green" })
+  expect(says.lines[1]!.left).toEqual([
+    {
+      kind: "says",
+      word: "Waits on",
+      text: "merges on green",
+      tip: "Waits on: #7, every Task",
+    },
+  ])
+  expect(of(1, { waitsOn }).time).toEqual({ kind: "on", label: "#7", more: 0 })
+})
+
 // #3446: where its Agent said what it does as the wait ends, "Waits:"
 // and those words, the label still on the right and the whole in the tip;
 // where it said nothing, "Waits on" as before.

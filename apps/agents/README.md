@@ -247,15 +247,26 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).
 
-- **A Task at its Person's turn wakes their Arcs** (ADR 0185, decisions
-  6 and 7; `wakes.rs`). The listener `arc-wakes` hears `thread.stands`;
+- **A Task at its Person's turn wakes the Arcs that asked for it** (ADR
+  0185, decision 6; ADR 0220; `wakes.rs`). An Arc's Agent asks with `wait`
+  and `tasks`: `started`, the Tasks it started in any Project; `project`,
+  its own Project's or the one `project` names, which the Arc hears;
+  `person`, every one's it hears; and with `off` for no more of that. Each
+  is a wait of its own (`waits/tasks.rs`, a row of `agents_waits` under
+  `agents.tasks`), which no time ends and `off` alone leaves. It is no end
+  a turn waits for, so the Arc that has it alone stands Open
+  (`store::waits_on`), and "Stop waiting" ends it with the rest. Banda
+  gives `person` to an Arc as it becomes main and takes it, with a quiet
+  line, from one that is main no more (`tasks::turned_main`); every other
+  Arc begins with none. The update gave it to the main Arc there was, and
+  told the others so once (`tasks::untold`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
   the same transaction, marked with the Task's latest turn and why it
   calls (`Calls`): a turn that ended well with a step of its Plan
   waiting for its Person calls as that step, Held, at once, where
   `waits-in-inbox` keeps such a Task in Your turn, though its Person's
   card says Done until they see it; so an Arc that hears only what needs
-  it hears it then, and one that hears all hears it once (`cause_of`;
+  it hears it then, and one told of all hears it once (`cause_of`;
   an Arc's read of `tasks` counts a Done as that Held too, #4730). The
   effect reads the Arcs of the Task's Person with
   `agents.arcs`, on this machine and on the others of the network, each
@@ -266,9 +277,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   unread; a new Arc here reads again, and so does an
   `agents.at_turn` asked, as an Arc of another machine, made now or met
   again, catches up (#4580). It carries
-  `agents.wake_arc` to those that name the Task's Project, else to those
-  that hear every one, and to these too where one of the first is away.
-  The Arc's engine (`wakes::woken`) opens a turn with Banda's own line,
+  `agents.wake_arc` to each that asked for the Task (`ArcOf.asked`;
+  `tasks::covers`), and none is told in the place of one that is away. The
+  Arc's engine judges it anew by what the Arc asks there now, whatever the
+  other said: once, where two of its waits cover the Task. It
+  (`wakes::woken`) opens a turn with Banda's own line,
   no words of the Task's: its notice names the Task by its ID alone
   (`Body::Notice.task`, as the catch-up's of one Task does), and the
   Pane reads its title by the Person's own `tasks` across their
@@ -285,10 +298,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Project's Person holds or refuses the other's words by name
   (`elsewhere::named_out`, #3518), no wake goes between them: the Task's
   Project wakes none of that one's Arcs, and answers its `agents.at_turn`
-  with none, so a Task it names goes to the Arcs that hear every Project
-  instead; the Arc's Project lets none in, nor reads one as it catches
-  up, and an Arc of it that names that Project hears nothing of it, as
-  naming it kept it from the Arcs that hear all. With
+  with none; the Arc's Project lets none in, nor reads one as it catches
+  up. With
   `[arc] turns-a-day` in its machine's `agents.toml` (decision 8), once
   Banda opened that many of the Arc's turns since midnight there, a
   wake's or catch-up's line is only posted, for its next turn
@@ -305,8 +316,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   this machine that passes `[limits] warn` wakes them too (#3449,
   `wakes/limits.rs`): the listener `arc-limits` hears the machine's
   `limits.warned` in each Project; one with a Task on that account, not
-  in the Archive, carries `agents.warn_arc` by the same rule, for each
-  Person who has one, and the Arc is told once for a window. The line
+  in the Archive, carries `agents.warn_arc` for each Person who has one, to
+  their Arcs that asked for every Task, `person`, and no other word
+  (ADR 0220, decision 5), and each is told once for a window. The line
   names a Task on the account, the limit, the share and when it starts
   anew, not the account. It has no catch-up: an Arc no machine reached
   then, or made since, is not told. An Arc's own
@@ -317,21 +329,21 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   at their turn, why and which turn, no words) on this machine and the
   others, again while a machine does not answer, some thirty seconds,
   and is told in one turn of those `agents_woken` does not hold yet, of
-  the Projects a wake would pick it for. What it was told is kept by
+  those it asked for. What it was told is kept by
   Task, cause and turn, never by a time of another machine, and while
   the Task stands so: a week after it stands so no more. The turn is the
   one the standing counts from, not one begun since. A standing heard
   after a later turn began wakes no Arc: that turn says its own as it
-  ends. What came to its turn before the Arc was one (`arc_since`) no
-  catch-up tells it of
-  (#4778): as an Arc is made, a quiet one keeps that as told, and tells it
-  of a Task that came to its turn since, as `at_turn` says it, as by its
+  ends. What came to its turn before the Arc asked for it no catch-up tells
+  it of (#4778): as an Arc asks, a quiet one keeps that as told, and tells
+  it of a Task that came to its turn since, as `at_turn` says it, as by its
   wake, once whichever comes first (#4756). A machine away then is read so
   as it is met. A Task marked unread or brought out of the Archive counts
   from when it first called, and so does one of a Project the Arc comes
   to hear later: it is told of what comes to its turn there since, and
-  reads the rest with `tasks`. An Arc that lands from another machine is
-  woken anew, as that time was by the other's clock. The network coming back under a running
+  reads the rest with `tasks`. What an Arc asked goes with it to another
+  machine, as its times do, but not since when, which was by the other's
+  clock: there it is woken anew (`ThreadRows::tasks_asked_before`). The network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not
   reach the other, which listener `arc-met` hears, and the Arc's line says

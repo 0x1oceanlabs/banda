@@ -428,6 +428,13 @@ pub fn threads_in_copy(sql: &Connection, copy: &str) -> Result<usize, Error> {
     Ok(usize::try_from(count).unwrap_or_default())
 }
 
+/// The Task whose Agent started `thread`, if one's did.
+pub fn parent_of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>, Error> {
+    let parent = "SELECT parent FROM agents_threads WHERE id = ?1";
+    let parent = sql.query_row(parent, params![thread], |row| row.get(0));
+    Ok(parent.optional()?.flatten())
+}
+
 /// Keeps that the Agent of `parent` started `thread` (ADR 0098, decision
 /// 24), as it starts: a Thread's parent never changes.
 pub fn set_parent(sql: &Connection, thread: ThreadId, parent: ThreadId) -> Result<(), Error> {
@@ -639,21 +646,6 @@ pub fn set_kind(
     if kind == TaskKind::Arc {
         arc_talk::mark(sql, thread)?;
     }
-    Ok(())
-}
-
-/// Since when a Thread is the Arc it is, by this machine's clock: none for
-/// one made by an engine before #4778, or landed from another machine.
-pub fn arc_since(sql: &Connection, thread: ThreadId) -> Result<Option<i64>, Error> {
-    let since = "SELECT arc_since FROM agents_threads WHERE id = ?1";
-    let since = sql.query_row(since, params![thread], |row| row.get(0));
-    Ok(since.optional()?.flatten())
-}
-
-/// Keeps that a Thread is an Arc since `now`.
-pub fn set_arc_since(sql: &Connection, thread: ThreadId, now: i64) -> Result<(), Error> {
-    let since = "UPDATE agents_threads SET arc_since = ?2 WHERE id = ?1";
-    sql.execute(since, params![thread, now])?;
     Ok(())
 }
 

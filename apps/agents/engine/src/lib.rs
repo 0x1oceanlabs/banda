@@ -778,7 +778,7 @@ banda_kernel::methods! {
         /// This Project's Arcs, for the engine that picks whom a fact wakes.
         call arcs(Nothing) -> Vec<model::ArcOf>, Read;
         /// This Project's Tasks at their Person's turn, for an Arc that catches up.
-        call at_turn(Nothing) -> Vec<wakes::AtTurn>, Read;
+        call at_turn(wakes::AtTurnFor) -> Vec<wakes::AtTurn>, Read;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -919,8 +919,9 @@ banda_kernel::methods! {
         /// another of your Person's on any machine: as its turn ends or it
         /// goes, Banda wakes you once, with its last reply's start if its
         /// Project is trusted. End your turn; never poll. `goes_on`: its
-        /// turn goes on now. Or a time. Or a `fact` an App says: told at
-        /// each, until `off` with it. Nothing asked: your waits.
+        /// turn goes on now. Or a time. Or a `fact` an App says, or, as an
+        /// Arc, other `tasks` at their turn: told at each, until `off` with
+        /// it. Nothing asked: your waits.
         command wait(WaitAsk) -> Waiting, Write, tool "wait";
         /// Marks that its Person saw a Thread wake by itself, or dismissed
         /// that it did (ADR 0074): its row no longer says it woke, and,
@@ -2386,8 +2387,12 @@ impl Agents {
         wakes::answer(&call).await
     }
 
-    async fn at_turn(&self, call: Call, _: Nothing) -> Result<Vec<wakes::AtTurn>, Refusal> {
-        wakes::at_turn(&call, &self.arcs, self.holds()).await
+    async fn at_turn(
+        &self,
+        call: Call,
+        by: wakes::AtTurnFor,
+    ) -> Result<Vec<wakes::AtTurn>, Refusal> {
+        wakes::at_turn(&call, by, &self.arcs, self.holds()).await
     }
 
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
@@ -2397,12 +2402,12 @@ impl Agents {
             call.allowed(Right::Trust).await?;
         }
         let data = call.project().data().to_owned();
-        // An Arc made now is not told of what stood before it.
         let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
-            arcs::Changed::Became => {
-                wakes::made(tx, task).and_then(|()| memory::became(tx, author, task, &data))
+            arcs::Changed::Became => memory::became(tx, author, task, &data),
+            arcs::Changed::TurnedBack => {
+                waits::tasks::no_arc(tx, author, task)?;
+                memory::turned_back(tx, author, task)
             }
-            arcs::Changed::TurnedBack => memory::turned_back(tx, author, task),
             arcs::Changed::Not => Ok(()),
         };
         call.command(make).await?;
@@ -2763,7 +2768,10 @@ impl Module for Agents {
                 let (known, gone) = (&self.arcs, &starters::Gone::new(&self.carries));
                 wakes::run(project, &effect, known, gone, self.arc(), self.holds()).await
             }
-            arcs::ELECT => arcs::elect(project, &starters::Gone::new(&self.carries), &effect).await,
+            arcs::ELECT => {
+                let gone = starters::Gone::new(&self.carries);
+                arcs::elect(project, &gone, waits::tasks::turned_main, &effect).await
+            }
             memory::LOG => memory::carry(project, &effect).await,
             queued::ASK => queued::carry(project, &effect).await,
             leaving::PACKS => leaving::pack(&self.harnesses, &project, &effect).await,
@@ -2848,7 +2856,13 @@ impl Module for Agents {
         tokio::spawn(search::backfill(project.downgrade()));
         // A main Arc here meets one another machine elected apart (#3206).
         let gone = starters::Gone::new(&self.carries);
-        tokio::spawn(arcs::read_on(project.downgrade(), gone, self.reads_on));
+        let turned = waits::tasks::turned_main;
+        tokio::spawn(arcs::read_on(
+            project.downgrade(),
+            gone,
+            turned,
+            self.reads_on,
+        ));
         Ok(())
     }
 

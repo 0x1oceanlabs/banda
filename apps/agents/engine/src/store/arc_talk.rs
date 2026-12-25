@@ -12,7 +12,7 @@
 //! `pointer_watch`), or the card of a copy (`agents.cards`: the Arc's own
 //! stays, to be sent to, with only what finds it,
 //! `Cards::only_to_find`), and no other Project's Arc is woken for it
-//! (`wakes::picked`, `wakes::at_turn`).
+//! (`wakes::to_arcs`, `wakes::at_turn`).
 
 use crate::model::{ListedThread, ThreadId};
 use crate::waits::{ELSEWHERE, TASK};

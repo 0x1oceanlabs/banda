@@ -17,7 +17,8 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
 
-/// What `later` is asked: a Task, and until when.
+// What `later` is asked: a Task, and until when. No doc: each Agent would
+// pay for it.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 pub struct LaterAsk {

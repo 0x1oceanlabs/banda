@@ -4,6 +4,7 @@
 //! here ([`WaitAsk::asked`]); the waits are its parent's to keep.
 
 use super::on_time;
+use super::tasks::{self, Asks, TasksOf};
 use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
@@ -25,6 +26,9 @@ pub struct WaitAsk {
     /// Its Project, as `tasks` names it.
     #[ts(optional = nullable)]
     pub project: Option<ProjectId>,
+    /// Or, an Arc's: those you started, `project`'s, or your Person's.
+    #[ts(optional)]
+    tasks: Option<TasksOf>,
     /// Or a moment: `09:00`, `2026-12-14 09:00` (local), or RFC 3339.
     #[ts(optional)]
     at: Option<String>,
@@ -40,7 +44,7 @@ pub struct WaitAsk {
     /// Only of this subject.
     #[ts(optional)]
     subject: Option<String>,
-    /// Ends your times, or `fact`'s wait.
+    /// Ends your times, or `fact`'s or `tasks`' wait.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
@@ -52,7 +56,7 @@ pub struct WaitAsk {
     to: Option<String>,
 }
 
-/// What `wait` asks, of the seven it may.
+/// What `wait` asks, of the nine it may.
 pub enum Asked {
     /// A turn of that Task, of that Project or this one, and what its
     /// Agent means to do as it ends.
@@ -65,6 +69,11 @@ pub enum Asked {
     Fact((String, Option<String>), Option<String>),
     /// No more of that.
     FactOff((String, Option<String>)),
+    /// Other Tasks, all of a kind (ADR 0220), and what its Agent means to do
+    /// at each.
+    Tasks(Asks, Option<String>),
+    /// No more of those.
+    TasksOff(Asks),
     /// A wait its Task has, by its name, and the words it takes.
     On(String, String),
     /// Nothing: what its Task waits on (#3446).
@@ -81,6 +90,7 @@ impl WaitAsk {
         let Self {
             thread,
             project,
+            tasks,
             at,
             after,
             every,
@@ -96,6 +106,16 @@ impl WaitAsk {
         let (on, to) = (given(on), given(to));
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
         let timed = at.is_some() || after.is_some() || every.is_some();
+        if let Some(which) = tasks {
+            let asks = (which, project);
+            let of_one = project.is_none() || which == TasksOf::Project;
+            let alone = on.is_none() && thread.is_none() && !timed && of_one;
+            return match (given(fact).or(given(subject)), alone, off, to) {
+                (None, true, false, to) => Ok(Asked::Tasks(asks, to)),
+                (None, true, true, None) => Ok(Asked::TasksOff(asks)),
+                _ => Err(misasked()),
+            };
+        }
         if let Some(fact) = given(fact) {
             let fact = (fact, given(subject));
             return match (on, thread, project, timed, off, to) {
@@ -127,9 +147,9 @@ impl WaitAsk {
 /// The refusal for what is none of those [`Asked`] names.
 fn misasked() -> Refusal {
     Refusal::invalid(
-        "Give `task`, a time (`at`, `after`, `every`) or a `fact` with its `subject` or not, each \
-         with `to` or not; `on`, a wait you have, with the `to` to set; `off` alone or with the \
-         `fact` to end; or nothing, to read your waits.",
+        "Give `task`, a time (`at`, `after`, `every`), a `fact` with its `subject` or not, or, as \
+         an Arc, `tasks`, each with `to` or not; `on`, a wait you have, with the `to` to set; \
+         `off` alone or with the `fact` or `tasks` to end; or nothing, to read your waits.",
     )
 }
 
@@ -178,6 +198,8 @@ pub async fn answer(call: &Call, agent: AgentId, wait: WaitAsk) -> Result<Waitin
         Asked::Time(time) => timed(call, agent, time).await,
         Asked::Fact(fact, to) => super::on_fact(call, agent, fact, to).await,
         Asked::FactOff(fact) => super::off_fact(call, agent, fact).await,
+        Asked::Tasks(asks, to) => tasks::ask(call, agent, asks, to).await,
+        Asked::TasksOff(asks) => tasks::ask_no_more(call, agent, asks).await,
         Asked::On(on, to) => worded(call, agent, on, to).await,
         Asked::Read => read(call, agent).await,
     }
@@ -239,16 +261,19 @@ fn owes(waits: &[OwnWait], plan: &[TaskStep]) -> Option<String> {
 pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> {
     let waits = store::waits_up(sql, thread, i64::MAX)?.into_iter();
     let own = waits.map(|(on, _, until)| OwnWait {
-        on: on.label,
-        to: on.words,
-        since: times::whole(on.since),
+        since: on
+            .since_here()
+            .map_or("it came to this machine".to_owned(), times::whole),
         ends: match until {
+            _ if on.source == super::TASKS => tasks::ends(&on.subject),
             super::FOR_GOOD => {
                 "with `fact` and `off`, or as its App goes; what is changed past the App says none"
                     .to_owned()
             }
             until => times::whole(until),
         },
+        on: on.label,
+        to: on.words,
     });
     Ok(Waiting {
         goes_on: false,

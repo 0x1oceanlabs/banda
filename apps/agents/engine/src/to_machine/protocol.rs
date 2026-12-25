@@ -22,7 +22,8 @@ use uuid::Uuid;
 /// 2: a Thread works in a Copy where it arrives (ADR 0150).
 /// 3: the turns that wait in it go with it, and `moved_on` starts them.
 /// 4: a Task and all its side chats travel as one (ADR 0209).
-pub(super) const CARRIED: u32 = 4;
+/// 5: what an Arc asked to be told of other Tasks goes with it (ADR 0220).
+pub(super) const CARRIED: u32 = 5;
 
 /// What `agents.leave_task` is asked: the move, and the Project the
 /// Thread went to, as its machine names it.

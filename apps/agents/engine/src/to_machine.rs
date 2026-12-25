@@ -395,8 +395,7 @@ impl Landing<'_> {
                 .persons_as(self.author)?
                 .seen_from(self.from_machine, self.on, self.members)?
                 .held_asked_again()
-                // An Arc wakes anew by this machine's clock (#4778).
-                .with_own_or_none("arc_since", None);
+                .tasks_asked_before();
             images = images
                 .into_iter()
                 .map(|image| image.persons_as(self.author))

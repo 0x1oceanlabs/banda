@@ -260,6 +260,28 @@ pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> R
     Ok(())
 }
 
+/// Whether `thread` waits on anything its turn's end waits for
+/// ([`WaitsOn::holds`]).
+pub fn waits_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    Ok(waits(sql, thread)?.iter().any(WaitsOn::holds))
+}
+
+/// What Arc `arc` asked to be told of other Tasks (`crate::waits::tasks`),
+/// the first first.
+pub fn asked_tasks(sql: &Connection, arc: ThreadId) -> Result<Vec<WaitsOn>, Error> {
+    let mut asked = waits(sql, arc)?;
+    asked.retain(|on| !on.holds());
+    Ok(asked)
+}
+
+/// Takes the Arcs there were as this engine learned that an Arc asks to be
+/// told of other Tasks, but the main one: each once.
+pub fn take_untold(sql: &Connection) -> Result<Vec<ThreadId>, Error> {
+    let mut statement = sql.prepare("DELETE FROM agents_arcs_untold RETURNING arc")?;
+    let arcs = statement.query_map([], |row| row.get(0))?;
+    Ok(arcs.collect::<Result<_, _>>()?)
+}
+
 /// Each Task that waits, and when the first of its waits ends with no
 /// news, in milliseconds since the epoch.
 pub fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
@@ -269,9 +291,10 @@ pub fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
     Ok(ends.collect::<Result<_, _>>()?)
 }
 
-/// What `thread` waits on, the first set first: each by its label, a
-/// Task of this Project by its title, or by its subject where it has
-/// neither.
+/// What `thread` waits on, the first set first, and what an Arc asked to be
+/// told of other Tasks after the rest, as the first says what it stands
+/// waiting on and since when: each by its label, a Task of this Project by
+/// its title, or by its subject where it has neither.
 pub fn waits(sql: &Connection, thread: ThreadId) -> Result<Vec<WaitsOn>, Error> {
     let all = waits_up(sql, thread, i64::MAX)?;
     Ok(all.into_iter().map(|(on, ..)| on).collect())
@@ -291,11 +314,13 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
             w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
-         WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5 ORDER BY w.set_at, w.rowid",
+         WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5
+         ORDER BY w.source = ?6, w.set_at, w.rowid",
     )?;
     let (task, elsewhere) = (crate::waits::TASK, crate::waits::ELSEWHERE);
+    let (untitled, tasks) = (crate::model::UNTITLED, crate::waits::TASKS);
     let waits = statement.query_map(
-        params![thread, task, crate::model::UNTITLED, elsewhere, now],
+        params![thread, task, untitled, elsewhere, now, tasks],
         |row| {
             let on = WaitsOn {
                 source: row.get(0)?,

@@ -457,23 +457,28 @@ function saysOf(
     case "Waits:":
     case "Waits on": {
       const words = meant(listed)
+      const labels = ends(listed).map(({ label }) => label)
+      const all = (listed.waitsOn ?? []).map(({ label }) => label).join(", ")
       if (words) {
-        const on = (listed.waitsOn ?? []).map(({ label }) => label).join(", ")
         return {
           kind: "says",
           word: "Waits:",
-          text: sections ? `${words} · ${on}` : words,
-          tip: [`Waits: ${words}`, on, listed.waitNote]
+          text: sections ? `${words} · ${labels.join(", ")}` : words,
+          tip: [`Waits: ${words}`, all, listed.waitNote]
             .filter(Boolean)
             .join(" · "),
         }
       }
       const text =
-        listed.waitsOn
-          ?.map((on) => on.label)
-          .filter((label) => label !== shown)
-          .join(", ") || listed.waitNote
-      return { kind: "says", word, ...(text ? { text } : {}) }
+        labels.filter((label) => label !== shown).join(", ") || listed.waitNote
+      // An Arc's news shows on hover alone, as it does not wait on it.
+      const news = listed.waitsOn?.some((on) => on.news)
+      return {
+        kind: "says",
+        word,
+        ...(text ? { text } : {}),
+        ...(news ? { tip: `Waits on: ${all}` } : {}),
+      }
     }
     case undefined: {
       const text = calls ?? said
@@ -484,8 +489,16 @@ function saysOf(
 
 /** What its Agent meant to do as each of its waits ends, where it said:
  * a Person's own Task's alone has them (#3446). */
-const meant = ({ waitsOn }: Row["listed"]): string =>
-  (waitsOn ?? []).flatMap((on) => (on.words ? [on.words] : [])).join(" · ")
+const meant = (listed: Row["listed"]): string =>
+  ends(listed)
+    .flatMap((on) => (on.words ? [on.words] : []))
+    .join(" · ")
+
+/** What it stands waiting on: not the news an Arc asked for of other
+ * Tasks (ADR 0220), which its line's tip says and "Stop waiting" ends
+ * with the rest. */
+const ends = ({ waitsOn }: Row["listed"]) =>
+  (waitsOn ?? []).filter((on) => !on.news)
 
 /** What line 2 says past its word: who put it off and how long ago, by
  * `ago`'s words for that, then what it says. */
@@ -587,7 +600,7 @@ export function timeOf(
   }
   // Where line 2 says its Agent's words, the label stays here, as on a
   // card of one line, unless its pull's chip shows it already (#3446).
-  const waits = (stand === "waits_on" && listed.waitsOn) || []
+  const waits = stand === "waits_on" ? ends(listed) : []
   const chip = listed.pulls?.length === 1 && `#${listed.pulls[0]!.number}`
   const [on, ...more] = !says
     ? waits

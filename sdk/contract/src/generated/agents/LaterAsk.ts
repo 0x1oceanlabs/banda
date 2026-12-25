@@ -2,9 +2,6 @@
 import type { ThreadId } from "./ThreadId";
 import type { TurnId } from "./TurnId";
 
-/**
- * What `later` is asked: a Task, and until when.
- */
 export type LaterAsk = { 
 /**
  * The Task's ID, as `tasks` lists it; an Agent's own by default.

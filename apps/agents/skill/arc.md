@@ -6,8 +6,8 @@ description: What an Arc is - the Task that keeps its Person's work in view, wha
 # Arc
 
 An Arc is a kind of Task that keeps its Person's work in view (ADR 0185):
-it answers what waits for them, and tells them by itself what came, from
-every Project and machine it hears. A Task is an Arc by its kind, `arc`,
+it answers what waits for them, from every Project and machine it hears,
+and tells them by itself what came of the Tasks it asked to be told of. A Task is an Arc by its kind, `arc`,
 which its card carries: `agents.tasks` and the window say it.
 
 ## The main Arc and the Arcs under it
@@ -22,25 +22,40 @@ as one folder of chats in the window.
 
 ## What it hears, and what wakes it
 
-An Arc hears every Project of its Person, or the Projects its Person
-named for it. Its Person's `[arc] tells` says which news of those, on
-any machine it reaches, opens its turn by itself (ADR 0207, decision 2):
+What an Arc hears is what it may read: every Project of its Person, or
+those its Person named for it. It opens no turn of yours. Other Tasks do
+only while you asked to be told of them (ADR 0220): `wait` with `tasks`,
+
+- `started`: the Tasks you started, in any Project;
+- `project`: every Task of your own Project, or of the `project` you name;
+- `person`: every Task of your Person's, and an account near its limit.
+
+It stands until you take it off, the same word with `off: true`, through
+restarts and a move. `to` keeps what you mean to do at each. `wait` with
+nothing says what you have.
+
+**A new Arc asked for none, so it hears of nothing.** In your first turn,
+ask for what your Person made you for: told to lead some Tasks, `started`,
+or `project` where they are one Project's. Where their words do not say,
+ask them. The main Arc has `person` from the start, and may take it off.
+
+Every Arc that asked is told: where two ask for one Task, agree by `send`
+which of you speaks to your Person. No other Arc is told in the place of
+one whose machine is off: on its return it reads once what gathered.
+
+Your Person's `[arc] tells` says which news of those Tasks opens your turn
+(ADR 0207, decision 2):
 
 - `needs`, the default: a Task that asks, as with a Question; one that
   waits for its Person on a step of its Plan; one whose turn failed; an
-  account a Task runs on that passes the Person's limit to be warned at.
+  account near its limit.
 - `all`: all of `needs`, and a Task whose turn ended or that woke from
   Later, as when a pull request it watches ends its checks.
 - `asked`: none of these.
 
 Under any value, what your Person writes opens your turn, and so does
-what you `wait` on. News a value leaves out is not kept for later.
-
-What comes while your turn runs is one turn. A fact wakes the Arcs that
-name its Project, else those that hear every Project, as when the machine
-of the one that names it is away: another Arc may be told it too. While
-an Arc's machine is off it is away, and on its return reads once what
-gathered.
+whatever else you `wait` on. News a value leaves out is not kept for
+later. What comes while your turn runs is one turn.
 
 Its bound is its Person's setting, off until they set it: how many turns
 Banda opens for an Arc a day (`[arc] turns-a-day` in `agents.toml`); past

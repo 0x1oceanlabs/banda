@@ -8,6 +8,6 @@ import type { ThreadId } from "./ThreadId";
  */
 export type MakeArc = { task: ThreadId, arc: boolean, 
 /**
- * The Projects whose Tasks wake it; none for every Project.
+ * The Projects it may read and be told of; none for every Project.
  */
 hears?: Array<ProjectId>, };

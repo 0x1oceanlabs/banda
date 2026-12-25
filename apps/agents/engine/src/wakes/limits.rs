@@ -3,7 +3,8 @@
 //! before a limit stops them. `harnesses` says `limits.warned` on the
 //! machine's log as an account passes it. Each Project hears it; one that
 //! has a Task on that account, not in the Archive, wakes the Arcs of that
-//! Task's Person by the rule every wake has ([`super::to_arcs`]). An Arc
+//! Task's Person that asked for every Task (ADR 0220, decision 5;
+//! [`super::to_arcs`]). An Arc
 //! that several Projects, entries or machines would wake for one window is
 //! told once, by the window's ID, the same from all of them.
 //!
@@ -16,6 +17,7 @@ use super::{Known, Once, Wake, to_arcs};
 use crate::model::{Calls, ThreadId};
 use crate::sending::ArcSettings;
 use crate::starters::Gone;
+use crate::waits::tasks::News;
 use crate::{starters, store, times};
 use banda_harnesses::Warned;
 use banda_harnesses::model::WindowKind;
@@ -75,6 +77,10 @@ impl Wake for ArcWarning {
 
     fn cause(&self) -> Option<Calls> {
         None
+    }
+
+    fn news(&self) -> News {
+        News::Limit
     }
 
     fn says(&self, from: ProjectId) -> (String, String) {

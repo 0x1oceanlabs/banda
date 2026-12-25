@@ -297,15 +297,15 @@ pub fn last_changed_lines(
 
 /// What `crate::waits::into_wait` reads of `turn`: its Task, who opened it,
 /// whether what its Task waits on was set since it began, and whether
-/// its Task waits on anything.
+/// its Task waits on anything, as [`super::waits_on`] reads it.
 pub fn turn_waits(sql: &Connection, turn: TurnId) -> Result<(ThreadId, Opener, bool, bool), Error> {
     Ok(sql.query_row(
         "SELECT t.thread, t.opener,
             EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread
-                AND w.set_at > COALESCE(t.started_at, t.created_at)),
-            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread)
+                AND w.source != ?2 AND w.set_at > COALESCE(t.started_at, t.created_at)),
+            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread AND w.source != ?2)
          FROM agents_turns t WHERE t.id = ?1",
-        params![turn],
+        params![turn, crate::waits::TASKS],
         |row| Ok((row.get(0)?, word_of(row, 1)?, row.get(2)?, row.get(3)?)),
     )?)
 }

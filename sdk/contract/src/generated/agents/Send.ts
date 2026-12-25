@@ -8,9 +8,6 @@ import type { SideDraft } from "./SideDraft";
 import type { ThreadId } from "./ThreadId";
 import type { WrittenFrom } from "./WrittenFrom";
 
-/**
- * A message in a Task, or the first one of a new Task on a Harness.
- */
 export type Send = { 
 /**
  * The Task to write into, as `tasks` lists it.

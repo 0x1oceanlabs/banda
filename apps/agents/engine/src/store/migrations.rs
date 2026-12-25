@@ -602,7 +602,7 @@ ALTER TABLE agents_pointer_watches ADD COLUMN answer TEXT;
 CREATE INDEX agents_pointer_watches_answered ON agents_pointer_watches (thread)
     WHERE answer IS NOT NULL;
 "#,
-    "ALTER TABLE agents_threads ADD COLUMN arc_since INTEGER;", // when a Task became the Arc it is: what came to its Person's turn before is no news to it (#4778; `wakes/catch_up.rs`)
+    "ALTER TABLE agents_threads ADD COLUMN arc_since INTEGER;", // when a Task became the Arc it is: what came to its Person's turn before was no news to it (#4778); unread since ADR 0220, whose step takes it into what the main Arc asks
     // The Question discussed by a side chat's message (ADR 0209).
     "ALTER TABLE agents_items ADD COLUMN side_question TEXT;",
     "ALTER TABLE agents_turns ADD COLUMN forgotten INTEGER NOT NULL DEFAULT 0;", // whether its Thread's session holds nothing of it, lost or cleared since (#4733; `divider.rs`)
@@ -722,4 +722,18 @@ CREATE INDEX agents_turns_in_order ON agents_turns (thread);
     // Where in the log a wait on an App's fact began, or its Agent was told
     // last (ADR 0217; `waits/facts.rs`); NULL on every other wait.
     "ALTER TABLE agents_waits ADD COLUMN place INTEGER;",
+    r#"
+-- An Arc is told of other Tasks only while it asked to be (ADR 0220;
+-- `waits/tasks.rs`). The main Arc there asks for every Task, since it is an
+-- Arc: what came while Banda was off is told, once, and with it what stands
+-- still of which another Arc was told in its place. Every other reads once,
+-- as the engine starts, that it is told no more by itself.
+INSERT INTO agents_waits (thread, source, subject, set_at, label, lasts, until)
+    SELECT id, 'agents.tasks', 'person', COALESCE(arc_since, created_at),
+        'every Task', 0, 9223372036854775807
+    FROM agents_threads WHERE kind = 'arc' AND main;
+CREATE TABLE agents_arcs_untold (arc TEXT PRIMARY KEY);
+INSERT INTO agents_arcs_untold
+    SELECT id FROM agents_threads WHERE kind = 'arc' AND NOT main;
+"#,
 ];

@@ -238,7 +238,10 @@ pub fn of(
             now: line(doing),
             next: line(plans::next(steps)),
             needs: waiting.and_then(|step| step.needs.clone()),
-            waits_on: task.waits.iter().map(|on| on.label.clone()).collect(),
+            waits_on: (task.waits.iter())
+                .filter(|on| on.holds())
+                .map(|on| on.label.clone())
+                .collect(),
             quiet: task.latest.as_ref().is_some_and(|turn| turn.quiet),
             parent: task.parent,
             updated_at: task.thread.updated_at,

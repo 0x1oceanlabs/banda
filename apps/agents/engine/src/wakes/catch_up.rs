@@ -1,28 +1,30 @@
 //! An Arc catches up (ADR 0185, decision 9): as its engine opens its
 //! Project, or a machine of the network is met again, it reads what stands
 //! at its Person's turn on each machine and is told, in one turn, of what
-//! no wake told it, but not of what stood before it was an Arc, which it
-//! keeps as told (#4778); one made now keeps it at once, quietly, and is
-//! told of what came since (#4756); and one that changed what it hears
-//! makes the other machines read their Arcs again at once (#4606).
+//! no wake told it: of what it asked for (ADR 0220), and not of what stood
+//! before it asked, which it keeps as told (#4778). One that asks now keeps
+//! it at once, quietly, and is told of what came since (#4756); and one that
+//! changed what it hears, or asks for less, makes the other machines read
+//! their Arcs again at once (#4606).
 
 use super::{
-    ArcWake, AtTurn, CATCH_UP, CATCH_UP_TRIES, Known, LIMIT_KEPT, WOKEN_KEPT, arcs_in, at_turn_in,
-    by_turn, limits, live, named_out, picked, told, woken,
+    ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, LIMIT_KEPT, WOKEN_KEPT, asked_of,
+    at_turn::at_turn_in, by_turn, limits, live, named_out, told, woken,
 };
-use crate::model::{ThreadId, gathered};
+use crate::model::{ThreadId, WaitsOn, gathered};
 use crate::sending::ArcSettings;
 use crate::starters::Gone;
+use crate::waits::tasks::{self, News};
 use crate::{starters, store, waits};
 use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
-/// was not told; `quiet`, as an Arc is [`made`], keeps what stood before it
-/// as told and says no line of its own; `back`, as a machine is met
+/// was not told; `quiet`, as an Arc asked now to be told, keeps what stood
+/// before as told and says no line of its own; `back`, as a machine is met
 /// again, says so to it; `only_read` reads alone, so the other machines
-/// read their Arcs again ([`read_elsewhere`]).
+/// read their Arcs again ([`again_elsewhere`]).
 #[derive(Deserialize, Serialize)]
 struct CatchUp {
     arc: ThreadId,
@@ -62,25 +64,13 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
     Ok(())
 }
 
-/// Keeps, for `task` made an Arc now, since when it is one, and what stood
-/// at its Person's turn before as told, by a quiet catch-up: a machine
-/// away now is read so as it is met.
-pub fn made(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
-    store::set_arc_since(tx.sql(), task, tx.now())?;
-    quietly(tx, task, false)
-}
-
 /// Makes the other machines read their Arcs again at once, not after
-/// [`super::FRESH`], as `task`, an Arc or one till now, changed what it hears,
-/// its kind or its archive (#4606): `at_turn` read there as an Arc's
-/// catch-up reads it, which keeps and tells nothing here. A machine not
-/// reached reads them again as it is met, by the catch-up then.
-pub(super) fn read_elsewhere(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
-    quietly(tx, task, true)
-}
-
-/// Queues `task`'s quiet catch-up, or its read alone.
-fn quietly(tx: &mut Tx<'_>, task: ThreadId, only_read: bool) -> Result<(), Error> {
+/// [`super::FRESH`], as `task`, an Arc or one till now, changed what it asked
+/// or hears, its kind or its archive (#4606): `at_turn` read there as an Arc's
+/// catch-up reads it. Where it is `quiet`, as it asked now to be told of other
+/// Tasks, it catches up by that read; else that keeps and tells nothing here.
+/// A machine not reached reads them again as it is met, by the catch-up then.
+pub(super) fn again_elsewhere(tx: &mut Tx<'_>, task: ThreadId, quiet: bool) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
     };
@@ -89,20 +79,19 @@ fn quietly(tx: &mut Tx<'_>, task: ThreadId, only_read: bool) -> Result<(), Error
         agent,
         quiet: true,
         back: false,
-        only_read,
+        only_read: !quiet,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
 
-/// Catches an Arc up: what stands at its Person's turn on each machine,
-/// in the Projects it hears, of which it was not told, in one turn. While
+/// Catches an Arc up: what stands at its Person's turn on each machine
+/// that it asked to be told of, and was not, in one turn. While
 /// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
 /// then goes on with what it has. One of a member who was removed catches
 /// up on nothing.
 pub(super) async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
-    known: &Known,
     gone: &Gone,
     rule: ArcSettings,
     holds: bool,
@@ -135,26 +124,21 @@ pub(super) async fn catch_up(
         read.await;
         return Outcome::Done;
     }
+    // One that asked for no other Task reads none, on any machine.
+    let told_of = project
+        .read(move |sql| Ok(live(sql, arc, person)? && !store::asked_tasks(sql, arc)?.is_empty()));
+    if !matches!(told_of.await, Ok(true)) {
+        return Outcome::Done;
+    }
     if !quiet && effect.attempts == 0 {
         return Outcome::Retry("the network joins first".into());
     }
-    // The Arc as `agents.arcs` says it, while it is one, not archived, and
-    // since when.
     let here = project.id();
-    let one = project.read(move |sql| {
-        let this = arcs_in(sql, here, person, false)?
-            .into_iter()
-            .find(|one| one.task == arc);
-        let made = store::arc_since(sql, arc)?;
-        Ok(this.map(|this| (this, made)))
-    });
-    let Ok(Some((this, made))) = one.await else {
-        return Outcome::Done;
-    };
     let mine = project
-        .read(move |sql| at_turn_in(sql, (here, false), person, holds))
+        .read(move |sql| at_turn_in(sql, (here, false), (person, Some(arc)), holds))
         .await;
-    let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
+    let by = serde_json::json!(AtTurnFor { arc: Some(arc) });
+    let read = project.read_everywhere("at_turn", author, by);
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
     let heard = now_ms();
     let whole = mine.is_ok() && answered && reached;
@@ -170,14 +154,9 @@ pub(super) async fn catch_up(
         Ok(out) => out,
         Err(retry) => return retry,
     };
-    // A Task goes to the Arcs a wake of it would pick (decision 7), this
-    // one among them though those read are older than it.
-    let mut arcs = known.of(&project, agent, person).await;
-    if !arcs.iter().any(|known| known.task == arc) {
-        arcs.push(this);
-    }
-    let to = |one: &AtTurn| picked(&arcs, (Some(one.task), one.home), one.project).0;
-    found.retain(|one| !out.contains(&one.project) && to(one).iter().any(|to| to.task == arc));
+    // Nor, of another Project, one that carries an Arc's conversation
+    // (#3418).
+    found.retain(|one| !out.contains(&one.project) && (!one.home || one.project == here));
     // Each is kept as told, and counted only where its Person's `[arc]
     // tells` lets it in, as a wake (ADR 0207, decision 2).
     let tells = rule.tells();
@@ -185,11 +164,17 @@ pub(super) async fn catch_up(
         if !live(tx.sql(), arc, person)? {
             return Ok(());
         }
-        let mut fresh = Vec::new();
+        let (mut fresh, mut asked_for) = (Vec::new(), Vec::new());
         for one in found {
-            let came = made.and_then(|made| came_since(&one, made, heard));
+            let started = one.started;
+            let asked = asked_of(tx.sql(), (here, arc), one.project, News::Task { started })?;
+            // Since when it is told of such a Task.
+            let Some(since) = asked.iter().map(WaitsOn::since_here).min() else {
+                continue;
+            };
+            let came = came_since(&one, since, heard);
             // Its own wake may have come first, come next, or have gone
-            // to the Arcs its machine had read before this one was made.
+            // to the Arcs its machine had read before this one asked.
             if quiet && came == Some(true) {
                 let wake = ArcWake {
                     arc,
@@ -197,13 +182,15 @@ pub(super) async fn catch_up(
                     cause: one.cause,
                     mark: one.mark,
                     told: None,
+                    started,
                 };
-                woken(tx, one.project, true, person, &wake, rule)?;
+                woken(tx, (here, one.project), true, person, &wake, rule)?;
                 continue;
             }
             let first = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
             if !quiet && came != Some(false) && first && tells.lets(Some(one.cause)) {
                 fresh.push(one.task);
+                asked_for.extend(asked);
             }
         }
         let new = fresh.len();
@@ -244,7 +231,8 @@ pub(super) async fn catch_up(
             [one] => Some(one),
             _ => None,
         };
-        waits::tell_within(tx, arc, (&says, &agent), task, rule.turns_a_day)
+        let meant = tasks::meant_by(&asked_for);
+        waits::tell_within(tx, arc, (&says, &agent), task, &meant, rule.turns_a_day)
     };
     match project.write(caught).await {
         Ok(()) => Outcome::Done,
@@ -252,13 +240,15 @@ pub(super) async fn catch_up(
     }
 }
 
-/// Whether `one`, read by `heard`, came to its Person's turn after `made`:
-/// none where its engine does not say since when it stands. One of another
+/// Whether `one`, read by `heard`, came to its Person's turn after `asked`,
+/// since when the Arc is told of such Tasks:
+/// none where its engine does not say since when it stands, and where the
+/// Arc came from another machine with what it asked ([`WaitsOn::since_here`]). One of another
 /// machine may be taken for later than it is, by the wait for the answers:
 /// told of a Task some seconds older than itself, an Arc misses nothing.
-fn came_since(one: &AtTurn, made: i64, heard: i64) -> Option<bool> {
+fn came_since(one: &AtTurn, asked: Option<i64>, heard: i64) -> Option<bool> {
     let since = one.since.or(one.stood.map(|stood| heard - stood));
-    since.map(|since| since >= made)
+    Some(since? >= asked?)
 }
 
 #[cfg(test)]
@@ -267,11 +257,11 @@ mod tests {
     use crate::model::Calls;
     use banda_kernel::ProjectId;
 
-    // Kept as told, one that ended as the Arc was made would never be told
+    // Kept as told, one that ended as the Arc asked would never be told
     // (#4756).
     #[test]
-    fn a_new_arc_keeps_as_told_only_what_stood_before_it() {
-        let came = |since, stood| {
+    fn an_arc_keeps_as_told_only_what_stood_before_it_asked() {
+        let came_to = |asked, since, stood| {
             let one = AtTurn {
                 task: ThreadId::new(),
                 project: ProjectId::new(),
@@ -279,14 +269,17 @@ mod tests {
                 mark: None,
                 since,
                 stood,
+                started: None,
                 home: false,
             };
-            came_since(&one, 1_000, 1_500)
+            came_since(&one, asked, 1_500)
         };
+        let came = |since, stood| came_to(Some(1_000), since, stood);
         assert_eq!(came(Some(900), None), Some(false), "it stood before");
         assert_eq!(came(Some(1_000), None), Some(true), "it came after");
         assert_eq!(came(None, Some(600)), Some(false), "another machine's");
         assert_eq!(came(None, Some(300)), Some(true), "another machine's");
         assert_eq!(came(None, None), None, "an engine before says none");
+        assert_eq!(came_to(None, Some(900), None), None, "asked by another's");
     }
 }
