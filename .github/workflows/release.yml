@@ -42,6 +42,7 @@ on:
       - scripts/package.sh
       - scripts/release.mjs
       - scripts/version.mjs
+      - scripts/again.mjs
       - sdk/contract/src/version.ts
       - .github/release.toml
       - scripts/engine.mjs

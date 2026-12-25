@@ -17,7 +17,7 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import { afterEach, expect, test, vi } from "vitest"
 
 const root = resolve(import.meta.dirname, "../../..")
@@ -79,6 +79,27 @@ test("no workflow starts on a tag", () => {
       `${name}: its push names its branches`
     ).toBe(true)
   }
+})
+
+test("a workflow that checks out scripts by name names all they import (#5480)", () => {
+  const list = /^( +)sparse-checkout: \|\n((?:\1 +.+\n)+)/gm
+  const from = /^(?:import|export|\})(?:.* from)? "(\.[^"]+)"/gm
+  const lists = workflows.flatMap((name) =>
+    [...text(`.github/workflows/${name}`).matchAll(list)].map(
+      ([, , paths]) => ({ name, paths: paths!.trim().split(/\s+/) })
+    )
+  )
+  expect(lists.map(({ name }) => name)).toContain("due.yml")
+  const lacking = lists.flatMap(({ name, paths }) =>
+    paths
+      .filter((path) => /\.(mjs|ts)$/.test(path))
+      .flatMap((path) =>
+        [...text(path).matchAll(from)].map(([, to]) => join(dirname(path), to!))
+      )
+      .filter((path) => !paths.includes(path))
+      .map((path) => `${name}: ${path}`)
+  )
+  expect(lacking).toEqual([])
 })
 
 test("the release workflow publishes only a Dev, which Banda Dev's pack alone makes, numbered with no tag read", () => {
@@ -382,13 +403,13 @@ test("a file nobody attested is told from a GitHub that does not answer", async 
   })
 })
 
-test("a call GitHub answers 5xx or the network drops goes once more, and a release made though it answered 5xx is not made twice (#2915)", async () => {
+test("a call GitHub answers 5xx or the network drops goes again, and a release made though it answered 5xx is not made twice (#2915)", async () => {
   const { githubWith } = (await import(
     resolve(root, "scripts/releases.mjs")
   )) as {
     githubWith: (
       token: string,
-      pause: number
+      pauses: number[]
     ) => (
       method: string,
       path: string,
@@ -432,7 +453,7 @@ test("a call GitHub answers 5xx or the network drops goes once more, and a relea
     return answer(404)
   })
   try {
-    const github = githubWith("token", 0)
+    const github = githubWith("token", [0])
     const path = "/repos/o/r/releases"
     const draft = (await github(
       "POST",
