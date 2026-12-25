@@ -173,7 +173,8 @@ test("on a first run Files beside the first Arc's draft opens the Project Arc, a
     .click({ button: "right" })
   await page.getByRole("menuitem", { name: "Add to chat" }).click()
   await expect(box.locator("[data-value='plan.md']")).toBeVisible()
-  // Closed with nothing sent, the next first draft is of that Project too.
+  // Closed with nothing sent, the next first draft is of that Project too,
+  // from a page that keeps nothing of it, as another device's (#5495).
   const [draft] = JSON.parse(window.banda("call", "workspaces.list"))
     .ok.workspaces.flatMap((one: { columns: { panes: Pane[] }[] }) =>
       one.columns.flatMap(({ panes }) => panes)
@@ -181,6 +182,7 @@ test("on a first run Files beside the first Arc's draft opens the Project Arc, a
     .filter(({ kind }: Pane) => kind === "agents.task")
   await window.asWindow("workspaces.close", { pane: draft.id })
   await expect(box).toHaveCount(0)
+  await page.evaluate(() => localStorage.clear())
   await sidebarOf(page).locator("[data-new-arc=first]").click()
   await expect(box).toBeVisible()
   await box.fill("I build a landing page")
