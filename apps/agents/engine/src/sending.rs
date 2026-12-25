@@ -15,12 +15,15 @@
 //! (`start_thread`) and what with, as the composer shows it (`fresh`).
 
 use crate::arcs::NewArc;
+use crate::live::Live;
 use crate::model::{
     Calls, Fact, HarnessOption, ImageId, ItemId, Mode, Offer, OptionValue, Settings, SideDraft,
     ThreadId, ThreadSummary, WrittenFrom,
 };
 use crate::rings::Rings;
-use crate::{Sent, arcs, effects, emit, full_access, queue, rules, starters, store, talk};
+use crate::{
+    Sent, arcs, effects, emit, full_access, points, questions, queue, rules, starters, store, talk,
+};
 use banda_kernel::{
     AgentId, Error, Fence, ModuleProject, Participant, ProjectId, Refusal, Tx, WORDS_MOST,
 };
@@ -587,6 +590,13 @@ pub(crate) struct Send {
     #[ts(optional = nullable)]
     #[schemars(skip)]
     pub(crate) draft: Option<SideDraft>,
+    /// The Question the Person saw waiting in the Task as they wrote. The
+    /// message says no to it, just this once, if it is the Task's own
+    /// Agent's and waits still (ADR 0103, decision 28). A window says it.
+    #[serde(default)]
+    #[ts(optional = nullable)]
+    #[schemars(skip)]
+    pub(crate) asked: Option<ItemId>,
 }
 
 impl Send {
@@ -600,6 +610,15 @@ impl Send {
             return Err(Refusal::invalid(
                 "A Person discusses a Question or asks for a draft in a side chat.",
             ));
+        }
+        if self.asked.is_some() && !matches!(author, Participant::Person(_)) {
+            return Err(Refusal::invalid(
+                "Only a Person's message says no to a Question.",
+            ));
+        }
+        // Pictures alone, or a draft asked for, say no to nothing.
+        if self.text.is_empty() {
+            self.asked = None;
         }
         let Some(draft) = self.draft else {
             return rules::message::may_send(&self.text, &self.images);
@@ -624,6 +643,25 @@ impl Send {
         .to_owned();
         Ok(())
     }
+}
+
+/// The message of `author`'s says no to the Question they `saw` in its
+/// Thread, if they saw one and it takes such a no
+/// ([`questions::says_no`]); the Arcs that pointed at it hear it, as of an
+/// answer given by itself.
+pub(crate) fn says_no(
+    tx: &mut Tx<'_>,
+    live: &Live,
+    author: Participant,
+    here: ProjectId,
+    saw: Option<(ThreadId, ItemId)>,
+) -> Result<(), Error> {
+    if let Some((thread, asked)) = saw
+        && questions::says_no(tx, live, author, thread, asked)?
+    {
+        points::tell(tx, here, asked)?;
+    }
+    Ok(())
 }
 
 /// What a Person writes to an Agent: text, images, or both.
@@ -884,6 +922,28 @@ mod tests {
     use banda_look::Places;
     use banda_look::Problem;
     use banda_look::keyed::Keyed;
+
+    /// Words say no to the Question their Person saw; pictures alone, and a
+    /// draft asked for, say no to nothing (#4071).
+    #[test]
+    fn only_words_say_no_to_a_question() {
+        let (author, asked) = (
+            Participant::Person(banda_kernel::PersonId::new()),
+            ItemId::new(),
+        );
+        let says_no = |more: serde_json::Value| {
+            let mut said = serde_json::json!({ "thread": ThreadId::new(), "asked": asked });
+            (said.as_object_mut().unwrap()).extend(more.as_object().unwrap().clone());
+            let mut send: Send = serde_json::from_value(said).unwrap();
+            send.prepare(author).unwrap();
+            send.asked == Some(asked)
+        };
+        assert!(says_no(serde_json::json!({ "text": "no, this" })));
+        let picture = serde_json::json!({ "text": "", "images": [ImageId::new()] });
+        assert!(!says_no(picture));
+        let draft = serde_json::json!({ "text": "", "draft": { "kind": "message" } });
+        assert!(!says_no(draft));
+    }
 
     /// What each of `[arc] tells` lets open an Arc's turn (ADR 0207,
     /// decision 2): `needs` all but a turn that ended well and a Task that

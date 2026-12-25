@@ -258,6 +258,41 @@ pub fn answer(
     Ok((thread, found.body))
 }
 
+/// A message of `author`'s in `thread` says no to Question `item`, just
+/// this once: only to the Task's own Agent's, by its Harness, that waits
+/// still and offers such an answer. A sub-agent's and a Crew's stay open,
+/// as the message goes to the Agent (ADR 0103, decision 28), and so does
+/// an App's, whose no may hold for more. Whether it did.
+pub fn says_no(
+    tx: &mut Tx<'_>,
+    live: &Live,
+    author: Participant,
+    thread: ThreadId,
+    item: ItemId,
+) -> Result<bool, Error> {
+    let no = match store::item(tx.sql(), item)? {
+        Some((
+            of,
+            Item {
+                body:
+                    Body::Question {
+                        state: QuestionState::Open,
+                        sub: None,
+                        crew: None,
+                        app: None,
+                        choices,
+                        ..
+                    },
+                ..
+            },
+        )) if of == thread => refuse_once(&choices).map(str::to_owned),
+        _ => None,
+    };
+    let Some(no) = no else { return Ok(false) };
+    answer(tx, live, author, item, no, None)?;
+    Ok(true)
+}
+
 /// Hands a Person's answer to the Harness that waits for it.
 pub fn reply(live: &Live, effect: &Effect) -> Outcome {
     let Ok(reply) = serde_json::from_value::<ReplyEffect>(effect.payload.clone()) else {
