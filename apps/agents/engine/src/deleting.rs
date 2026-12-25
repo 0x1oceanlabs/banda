@@ -19,7 +19,7 @@ use crate::model::{Fact, ThreadId};
 use crate::rules::Event;
 use crate::rules::archive::{idle, may_delete};
 use crate::visuals::Visuals;
-use crate::{emit, images, marks, store, visuals, writer};
+use crate::{emit, images, marks, starters, store, visuals, writer};
 use banda_kernel::{Error, ModuleProject, Participant, Refusal, Tx};
 use std::sync::Arc;
 
@@ -78,6 +78,7 @@ fn take(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Er
     // The Tasks that wait for it wait no longer (ADR 0166, decision 5).
     crate::waits::tasks_gone(tx, author, &[thread], "was deleted")?;
     crate::moving::gone(tx, thread)?;
+    starters::wrote::keep_writers(tx.sql(), thread)?;
     store::delete_thread(tx.sql(), thread)?;
     emit(tx, author, thread, &Fact::ThreadDeleted { thread })
 }

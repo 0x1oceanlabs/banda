@@ -150,14 +150,15 @@ fn kept(sql: &Connection) -> Result<BTreeSet<(PersonId, PersonId)>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Every Person this Project's rows name: who started a Task or wrote in
-/// one, as [`super::AUTHORS`] reads it of one Task, whose marks it keeps,
-/// and whose a Task an Agent began is, or a turn, a wait or a message that
-/// waits for a yes or for its machine. The Agents, most of the authors of a
-/// long log, are left in it.
+/// Every Person this Project's rows name: who started a Task, wrote in one
+/// or is kept as one who did, as [`super::AUTHORS`] reads it of one Task,
+/// whose marks it keeps, and whose a Task an Agent began is, or a turn, a
+/// wait or a message that waits for a yes or for its machine. The Agents,
+/// most of the authors of a long log, are left in it.
 fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
     let mut read = sql.prepare(
         r#"SELECT author FROM agents_threads WHERE author LIKE '{"kind":"person"%'
+         UNION SELECT author FROM agents_wrote WHERE author LIKE '{"kind":"person"%'
          UNION SELECT author FROM agents_items INDEXED BY agents_items_by_writer
            WHERE json_extract(body, '$.kind') = 'message' AND author LIKE '{"kind":"person"%'
          UNION SELECT json_extract(body, '$.answered_by') FROM agents_items

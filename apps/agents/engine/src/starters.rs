@@ -12,6 +12,7 @@
 
 pub mod gone;
 pub mod names;
+pub mod wrote;
 
 use crate::model::{
     ArcOf, Body, Hears, ItemId, ListedThread, TaskKind, ThreadId, ThreadSummary, gathered,
@@ -26,7 +27,7 @@ use banda_kernel::{
     Right, Tx,
 };
 use rusqlite::{Connection, OptionalExtension, params};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 /// The port the kernel asks.
 pub struct Starters;
@@ -106,10 +107,11 @@ fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error
 }
 
 /// Who wrote into one Task: who started it, the authors of its messages,
-/// who changed one while it waited and who answered its Harness's
-/// Questions, each by its index (`agents_items_by_writer`,
-/// `agents_items_by_editor`, `agents_items_by_answerer`), never by the
-/// Task's every item: it is read before each of its Agent's calls.
+/// who changed one while it waited, who answered its Harness's Questions
+/// and those kept of it ([`wrote`]), each by its index
+/// (`agents_items_by_writer`, `agents_items_by_editor`,
+/// `agents_items_by_answerer`), never by the Task's every item: it is read
+/// before each of its Agent's calls.
 const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
      UNION SELECT author FROM agents_items \
      WHERE thread = ?1 AND json_extract(body, '$.kind') = 'message' \
@@ -117,16 +119,17 @@ const AUTHORS: &str = "SELECT author FROM agents_threads WHERE id = ?1 \
      WHERE thread = ?1 AND json_extract(body, '$.answered_by') IS NOT NULL \
      AND json_extract(body, '$.app') IS NULL \
      UNION SELECT edited.value FROM agents_items, json_each(body, '$.edited_by') AS edited \
-     WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL";
+     WHERE thread = ?1 AND json_extract(body, '$.edited_by') IS NOT NULL \
+     UNION SELECT author FROM agents_wrote WHERE thread = ?1";
 
 /// Whom `thread` is for: the Person who started it first ([`acts_for`]),
 /// then each other who wrote a message into it, changed one while it
 /// waited (#3407), or answered one of its Questions, in it or in a Task
-/// up its chain, an Agent as the Persons of
-/// its own Task; none in place of one not known here, as an Agent whose
-/// Task this Project does not keep, a machine's message, an author it
-/// cannot read, or a starter it cannot name. A notice
-/// a Person's act left, as a card's step, counts for no one.
+/// up its chain ([`wrote::wrote`]), an Agent as the Persons of its own
+/// Task; none in place of one not known here, as an Agent whose Task this
+/// Project does not keep, a machine's message, an author it cannot read, or
+/// a starter it cannot name. A notice a Person's act left, as a card's
+/// step, counts for no one.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
     (as_written(sql, thread)?.into_iter())
         .map(|one| one.map(|person| names::of(sql, person)).transpose())
@@ -135,46 +138,18 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, 
 
 /// [`writers`], each by the ID the rows have for them.
 fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
-    let mut writers = vec![began(sql, thread)?];
-    let (mut tasks, mut passed) = (vec![thread], std::collections::HashSet::new());
-    let mut authors = sql.prepare_cached(AUTHORS)?;
-    let mut parents = sql.prepare_cached("SELECT parent FROM agents_threads WHERE id = ?1")?;
-    while let Some(task) = tasks.pop() {
-        if !passed.insert(task) {
-            continue;
-        }
-        let parent = (parents.query_row(params![task], |row| row.get::<_, Option<ThreadId>>(0)))
-            .optional()?
-            .flatten();
-        tasks.extend(parent);
-        let read = authors.query_map(params![task], |row| row.get::<_, String>(0))?;
-        for author in read {
-            let one = match serde_json::from_str::<Participant>(&author?) {
-                Ok(Participant::Person(person)) => Some(person),
-                Ok(Participant::Agent(agent)) => match store::thread_of(sql, agent)? {
-                    Some(of) => {
-                        tasks.push(of);
-                        continue;
-                    }
-                    None => None,
-                },
-                // A machine's word, which has no role (ADR 0182), or an
-                // author this build cannot read: one not known here.
-                Ok(Participant::Machine(_)) | Err(_) => None,
-            };
-            // One not known among the writers is kept though the starter,
-            // first, is not known either.
-            let seen = if one.is_some() {
-                &writers[..]
-            } else {
-                &writers[1..]
-            };
-            if !seen.contains(&one) {
-                writers.push(one);
-            }
-        }
-    }
-    Ok(writers)
+    let began = began(sql, thread)?;
+    // A machine's word, which has no role (ADR 0182), an Agent whose Task
+    // is not here, or an author this build cannot read: one not known here.
+    let known = |author: &String| match serde_json::from_str(author) {
+        Ok(Participant::Person(person)) => Some(person),
+        _ => None,
+    };
+    let wrote = wrote::wrote(sql, thread)?;
+    let others: BTreeSet<_> = wrote.authors.iter().map(known).collect();
+    // One not known is kept though the starter, first, is not known either.
+    let others = (others.into_iter()).filter(|one| one.is_none() || *one != began);
+    Ok(std::iter::once(began).chain(others).collect())
 }
 
 /// The one Person the message `item` works for, whose own GitHub token its

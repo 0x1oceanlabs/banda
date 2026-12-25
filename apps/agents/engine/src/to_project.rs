@@ -50,6 +50,7 @@ use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
 use crate::starters::names;
+use crate::starters::wrote::{self, Wrote};
 use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
@@ -104,7 +105,13 @@ pub async fn move_task(
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
     crate::leaving::land(harnesses, here, thread, None).await?;
-    let members = here.read(move |sql| group(sql, thread, false)).await?;
+    let (members, wrote) = here
+        .read(move |sql| {
+            let members = group(sql, thread, false)?;
+            let ids: Vec<_> = members.iter().map(|(member, _)| *member).collect();
+            Ok((members, wrote::of_each(sql, &ids)?))
+        })
+        .await?;
     let mut originals = Vec::new();
     let mut arriving = Vec::new();
     let mut files = Vec::new();
@@ -161,6 +168,7 @@ pub async fn move_task(
     copied.await.map_err(refusal)?;
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let whose = there.clone();
+    let went = wrote.clone();
     let arrived = there
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
@@ -177,12 +185,14 @@ pub async fn move_task(
                 )?;
                 arrived.push(member);
             }
+            wrote::came(tx.sql(), &went)?;
             same_sides(tx.sql(), thread, arrived.iter().skip(1).copied())?;
             named(tx, &whose, arrived)
         })
         .await?;
     let left = call
         .command(move |tx| {
+            writers_leave(tx.sql(), &gone, &wrote)?;
             let how = format!("moved to the Project {project}");
             crate::waits::tasks_gone(tx, author, &gone, &how)?;
             crate::moving::left(tx, thread, project, id, waits, words)?;
@@ -654,8 +664,7 @@ fn leave(
     // waited for ends, and that is no reason for it to stay. It arrives
     // as it was packed, to be seen there.
     if ThreadRows::read(tx.sql(), thread)?.map(ThreadRows::unseen) != Some(rows.unseen()) {
-        let changed = "The Task changed as it moved, and stays here: move it again.";
-        return Err(Refusal::conflict(changed).into());
+        return Err(changed().into());
     }
     check_move(tx.sql(), thread)?;
     store::forget_thread(tx.sql(), thread, tx.now())?;
@@ -666,6 +675,47 @@ fn leave(
         machine,
     };
     emit(tx, author, thread, &left)
+}
+
+/// Who wrote in each of the `members` stays known here as they leave; not as
+/// the copy of a move that failed is taken back, which was never here to
+/// stay. The move is refused if one wrote in one of them or up its chain who
+/// is not among those kept `there`: moved again, it goes as it is.
+pub(crate) fn writers_leave(
+    sql: &Connection,
+    members: &[ThreadId],
+    there: &[(ThreadId, Wrote)],
+) -> Result<(), Error> {
+    if !wrote::all_went(sql, there)? {
+        return Err(changed().into());
+    }
+    for member in members {
+        wrote::keep_writers(sql, *member)?;
+    }
+    Ok(())
+}
+
+/// Who wrote in each of the `members` as `project`, where their copies
+/// landed, has it. Nothing where that is `across`, on another machine, which
+/// keeps none of it: there a Task is wholly its bringer's (ADR 0116,
+/// decision 5).
+pub(crate) async fn wrote_there(
+    call: &Call,
+    project: ProjectId,
+    across: bool,
+    members: &[ThreadId],
+) -> Result<Vec<(ThreadId, Wrote)>, Refusal> {
+    if across {
+        return Ok(Vec::new());
+    }
+    let there = call.other(project).await?;
+    let members = members.to_owned();
+    Ok(there.read(move |sql| wrote::of_each(sql, &members)).await?)
+}
+
+/// A move refused, as the Task is not as it was read to go.
+fn changed() -> Refusal {
+    Refusal::conflict("The Task changed as it moved, and stays here: move it again.")
 }
 
 /// Takes the copy of `thread` back out of `there`, as it stayed `here`:

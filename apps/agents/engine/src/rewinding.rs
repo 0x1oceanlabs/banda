@@ -6,7 +6,7 @@ use crate::model::{Fact, Moved, ThreadId, ThreadSummary, TurnId};
 use crate::queue::turn_of;
 use crate::rules::Event;
 use crate::sending::{Starting, start_thread};
-use crate::{Forked, acp, effects, emit, held, rules, store};
+use crate::{Forked, acp, effects, emit, held, rules, starters, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
@@ -90,6 +90,7 @@ pub(crate) fn rewind(
             store::set_evidence(tx.sql(), thread, &back)?;
         }
     }
+    starters::wrote::keep_writers(tx.sql(), thread)?;
     store::rewind(tx.sql(), thread, turn, tx.now())?;
     store::sides::rewound(tx.sql(), thread, turn)?;
     // A held message whose Question went with those entries is refused.
@@ -114,6 +115,7 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
     let title = format!("{} fork", source.title);
     let (thread, agent) = forked(tx, author, (source, Some(turn)), &title, None)?;
     store::set_forked_from(tx.sql(), thread, from)?;
+    starters::wrote::keep_forked(tx.sql(), thread, from)?;
     store::copy_turns(tx.sql(), (from, found.agent), turn, (thread, agent))?;
     Ok(Forked { thread, title })
 }

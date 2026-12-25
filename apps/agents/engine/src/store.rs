@@ -3735,7 +3735,8 @@ mod tests {
     /// but those here, each with its reason.
     #[test]
     fn a_thread_gone_leaves_no_row_in_a_table_that_names_it() {
-        const STAYS: [&str; 1] = ["agents_left"]; // where it went
+        // Where it went, and whom it was for, for what its Agent began here.
+        const STAYS: [&str; 2] = ["agents_left", "agents_wrote"];
         let sql = migrated();
         let named = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c
              WHERE m.type = 'table' AND m.name LIKE 'agents_%' AND c.name = 'thread'";
@@ -3955,7 +3956,10 @@ mod tests {
         // word, learned again where a Task lands (#5215). And the Arcs the
         // update is still to tell a line, which it does as the engine starts.
         // THREAD_LEAVES names the rows discarded by a move already.
-        const APART: [&str; 11] = [
+        // And who wrote in a Task (`starters::wrote`): it stays for what its
+        // Agent began here, and a move takes a copy along.
+        const APART: [&str; 12] = [
+            "agents_wrote",
             "agents_queued",
             "agents_woken",
             "agents_drains",

@@ -38,6 +38,7 @@ use crate::moving::came;
 use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
 use crate::rules::to_project::{may_go_to, notice, notice_across};
+use crate::starters::wrote;
 use crate::store;
 use crate::to_project::{self, Files, Leaving, hold};
 use banda_harnesses::{Harness, Harnesses, claude_sessions};
@@ -673,7 +674,13 @@ pub async fn unpack(
     // Its Person and accounts are this machine's with a move from
     // another machine. A retry or a move between two Projects here keeps
     // every tab's identity.
-    let elsewhere = from.project != here.id() && call.other(from.project).await.is_err();
+    let source = call.other(from.project).await;
+    let elsewhere = from.project != here.id() && source.is_err();
+    let whose = members.clone();
+    let wrote = match source {
+        Ok(source) => source.read(move |sql| wrote::of_each(sql, &whose)).await?,
+        Err(_) => Vec::new(),
+    };
     let (from_machine, on) = (machine(from_machine), machine(on));
     let mut landing = Landing {
         here,
@@ -756,6 +763,7 @@ pub async fn unpack(
             };
             arrived.push(tab.write(tx, author, home.clone(), &said, note, retry)?);
         }
+        wrote::came(tx.sql(), &wrote)?;
         to_project::same_sides(tx.sql(), thread, members.iter().skip(1).copied())?;
         let came = Came::Together {
             from: from.project,
@@ -778,7 +786,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
         folder: went,
         words,
     } = ask;
-    let to = (project, machine(to));
+    let (across, to) = (to.is_some(), (project, machine(to)));
     person_only(call)?;
     let here = call.project();
     let (author, id) = (call.participant(), named(&id)?);
@@ -787,6 +795,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let thread = members[0];
     let copy = carried.tabs[0].rows.own("copy").map(str::to_owned);
     let _held = hold(live, &members).map_err(Hold::refused)?;
+    let wrote = to_project::wrote_there(call, project, across, &members).await?;
     let originals: Vec<_> = carried
         .tabs
         .into_iter()
@@ -798,6 +807,7 @@ pub async fn leave(live: &Live, call: &Call, ask: Leave) -> Result<(), Refusal> 
     let gone = members.clone();
     let lone = call
         .command(move |tx| {
+            to_project::writers_leave(tx.sql(), &gone, &wrote)?;
             crate::waits::tasks_gone(tx, author, &gone, "moved to another machine")?;
             crate::moving::left(tx, thread, project, id, false, words)?;
             to_project::leave_together(tx, author, thread, originals, to)?;
