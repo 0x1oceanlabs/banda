@@ -293,7 +293,9 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         let who = who(tx.sql(), thread, event.author)?;
         let reads = news(&name, about, &who, event);
         let meant = meant(None, wait.words.as_deref());
-        let label = label(&name, &wait.subject);
+        // An Arc reads what the turn is on as Banda's words: the event's
+        // alone, not the subject, which the Task's Agent wrote.
+        let on = label(&name, "");
         tell_both(
             tx,
             thread,
@@ -301,7 +303,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
             Some(&reads),
             None,
             &meant,
-            Some((label.as_str(), Vec::new())),
+            Some((on.as_str(), Vec::new())),
         )?;
         store::move_place(tx.sql(), thread, (&name, subject), event.seq)?;
     }
