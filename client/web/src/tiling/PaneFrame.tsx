@@ -74,6 +74,9 @@ import { type PaneMenus, useKeptName } from "./kept"
 import { PaneSlot } from "./PaneSlot"
 import { PLAIN_TITLE, Title } from "../titles/Title"
 
+/** Where a framed Pane asks another to open; none, where the engine places it. */
+export type OpenPlace = Place | "apart"
+
 /** What a framed Pane asks of the workspaces. */
 export type Frame = {
   /** Done once the tile has the focus, where the window waits for it. */
@@ -82,7 +85,7 @@ export type Frame = {
     project: ProjectId,
     pane: PaneState,
     from: string,
-    place?: Place | "apart"
+    place?: OpenPlace
   ) => void
   update: (entry: string, pane: PaneState) => void
   /** The Pane said what it shows, or that it shows none: the engine
@@ -180,7 +183,7 @@ export function handleOf(
       if (sayLabel(entry, label)) frame.name?.(entry)
     },
     // Its composer, the same between draws, so the Pane says it once.
-    composer: (take) => sayComposer(entry, project, take),
+    composer: (take, of = project) => sayComposer(entry, of, take),
   }
 }
 

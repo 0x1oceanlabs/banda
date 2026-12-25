@@ -269,9 +269,14 @@ export type PaneProps<A> = {
   /**
    * Says the Pane has a composer, and how it takes what an App puts in a
    * message (`WindowApi.attach`); `null` takes it back. A Thread says so.
-   * None where nothing attaches, as in a dialog of the settings.
+   * `project`, whose files it takes where that is not the Pane's own: a new
+   * Task's in No Project, once it has its folder (`PaneKind.folder`). None
+   * where nothing attaches, as in a dialog of the settings.
    */
-  composer?: (take: ((chips: readonly Chip[]) => void) | null) => void
+  composer?: (
+    take: ((chips: readonly Chip[]) => void) | null,
+    project?: ProjectId
+  ) => void
   /**
    * It is drawn in the tile that floats over the desk (`WindowApi.peek`),
    * in no workspace: the focus stays where it was, and the tile opens it
@@ -400,6 +405,24 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * beside a Pane in a Copy, or by that Pane, it takes that Copy.
    */
   inCopy?: true
+  /**
+   * It works in its Project's folder, and takes no Copy of it as its
+   * engine, as Files. Beside a new Task in No Project such a Pane, as one
+   * that says `inCopy`, opens once the Task has its folder (`folder`).
+   */
+  inFolder?: true
+  /**
+   * The folder of its own that a new Task makes in No Project (ADR 0046,
+   * decision 2): the Project it is, made on its machine's `engine` if none
+   * is yet, and what the Pane's args are to keep of it, so asked again it
+   * makes none. Asked as the first Pane that works in a folder opens beside it.
+   * Refused, that Pane does not open. None for a kind that makes no folder,
+   * and never asked of a Pane in a Project.
+   */
+  folder?: (
+    args: A,
+    engine: Engine
+  ) => Promise<{ project: ProjectId; keeps?: Partial<A> }>
   /**
    * What makes it this one Pane where its args also hold what changes as
    * it is used, as a Diff's scope: one Diff per Project. Args that change

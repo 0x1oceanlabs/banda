@@ -15,8 +15,9 @@ import { PinIcon } from "lucide-react"
 import { boxOf } from "@banda/ui/lib/tile"
 import { type Shows, useItemShown } from "../tiling/shows"
 import type { Entry } from "../tiling/model"
-import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import { type Frame, type OpenPlace, PaneFrame } from "../tiling/PaneFrame"
 import { keepDrawer, loadDrawer } from "../tiling/store"
+import type { FolderFirst } from "./draft-folder"
 import { useTop } from "./top"
 
 /**
@@ -25,7 +26,7 @@ import { useTop } from "./top"
  * first drop in this one. `toggle` drops or lifts it, and with none has
  * `start` open one in it; `into` drops a Pane in it, in place of what it
  * held; `change` has its Pane change its entry; `take` closes it and
- * gives what it held, as its pin does.
+ * gives what it held, as its pin does; `now`, what it holds by then.
  */
 export function useDrawer() {
   const [entry, setEntry] = useState(loadDrawer)
@@ -65,7 +66,7 @@ export function useDrawer() {
   }, [close])
   const drawn = dropped ? entry : undefined
   return useMemo(
-    () => ({ drawn, shown, toggle, into, lift, close, change, take }),
+    () => ({ now, drawn, shown, toggle, into, lift, close, change, take }),
     [drawn, shown, toggle, into, lift, close, change, take]
   )
 }
@@ -81,18 +82,22 @@ export function useDrawer() {
  */
 export const Drawer = memo(function Drawer({
   entry,
+  now,
   shown,
   height,
   modules,
   shows,
   projectOf,
   frame,
+  folder,
   onLift,
   onPin,
   onChange,
   onClose,
 }: {
   entry: Entry
+  /** What the drawer holds by then (`useDrawer`). */
+  now: ReturnType<typeof useDrawer>["now"]
   shown: boolean
   /** How far down it drops: a share of the room under the bar. */
   height: number
@@ -102,6 +107,7 @@ export const Drawer = memo(function Drawer({
   projectOf: (id: ProjectId) => ProjectSummary | undefined
   /** The workspaces' frame: what its Pane opens goes there. */
   frame: Frame
+  folder: FolderFirst
   onLift: () => void
   onPin: () => void
   /** Its entry, as `how` changes it. */
@@ -110,25 +116,37 @@ export const Drawer = memo(function Drawer({
 }) {
   const item = useItemShown(shows, entry)
   useTop(shown, { part: "drawer", layer: "drawer", keys: true, close: onLift })
-  const own: Frame = useMemo(
-    () => ({
+  const own: Frame = useMemo(() => {
+    const update = (pane: PaneState) => onChange((was) => ({ ...was, pane }))
+    const open = (project: ProjectId, pane: PaneState, place?: OpenPlace) =>
+      place === "instead"
+        ? onChange(() => ({ id: newId(), project, pane }))
+        : frame.open(project, pane, "", place)
+    return {
       // The focus is the drawer's while it shows; the workspace keeps its own.
       focus: () => undefined,
       // What it opens in its own place stays in it, under a new ID, as a
       // draft that changes Project; the rest opens on the workspace.
-      open: (project, pane, _from, place) =>
-        place === "instead"
-          ? onChange(() => ({ id: newId(), project, pane }))
-          : frame.open(project, pane, "", place),
-      update: (_entry, pane) => onChange((was) => ({ ...was, pane })),
+      open: (project, pane, _from, place) => {
+        const entry = now.current
+        const draft = entry && {
+          entry,
+          now: () => now.current && { lead: now.current, from: now.current.id },
+          update,
+        }
+        const first = folder(project, pane, draft, (into, at) => {
+          void open(into, pane, at.sent ? undefined : place)
+        })
+        return first ?? open(project, pane, place)
+      },
+      update: (_entry, pane) => update(pane),
       close: onClose,
       run: frame.run,
       arrange: frame.arrange,
       // It is no workspace's, so it has no place to keep for a window of
       // its own: it has no pop-out.
-    }),
-    [frame, onChange, onClose]
-  )
+    }
+  }, [now, frame, folder, onChange, onClose])
   // Lifted, its Tile is hidden once it slid away; dropped, it shows at
   // once, before it slides in (ADR 0088, decision 4).
   const dialog = useRef<HTMLDivElement>(null)

@@ -538,7 +538,7 @@ export function opened(
  * the engine has it take that Pane's place, or open where the Flow says
  * while that Pane leaves. `agents`, it is opened for an Agent; `scratch`,
  * its Project is of no Project, which the engine takes of another
- * machine's alone.
+ * machine's alone; `focus` false, it takes none.
  */
 export function asking(
   state: Workspaces,
@@ -550,6 +550,7 @@ export function asking(
     agents?: boolean
     scratch?: boolean
     via?: Via
+    focus?: boolean
   } = {}
 ): Plan {
   const from = how.from ?? focused(state)?.id
@@ -571,6 +572,7 @@ export function asking(
         ...(how.via && { via: how.via }),
       },
     },
+    ...(how.focus === false && { focus: false }),
   }
 }
 

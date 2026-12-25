@@ -200,6 +200,7 @@ export const treePane = definePane<TreeArgs>({
   // The launcher's Files: the Project's folder.
   start: { dir: "" },
   narrow: true,
+  inFolder: true,
   // One to go back to in a Project: the Banda menu's Files and "Show in
   // Files" find it again. A Copy's is its own, as its Diff is.
   identity: (args) => (args.copy ? `files ${args.copy}` : "files"),

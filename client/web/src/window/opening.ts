@@ -35,6 +35,7 @@ import {
 } from "../tiling/opening"
 import type { useTiling } from "../tiling/useTiling"
 import type { Shell } from "./actions"
+import { draftAt, type FolderFirst } from "./draft-folder"
 import type { useDrawer } from "./Drawer"
 import type { usePeek } from "./Peek"
 import type { useSheet } from "./Sheet"
@@ -48,24 +49,27 @@ export function openerOf({
   drawer,
   sheet,
   peek: { peekNow, setPeek },
-  change,
+  tiling,
   stores,
   home,
   placing,
   hideList,
+  folder,
 }: {
   drawer: Pick<ReturnType<typeof useDrawer>, "into" | "drawn">
   sheet: Pick<ReturnType<typeof useSheet>, "show">
   peek: Pick<ReturnType<typeof usePeek>, "peekNow" | "setPeek">
-  change: ReturnType<typeof useTiling>["change"]
+  tiling: Pick<ReturnType<typeof useTiling>, "change" | "drawnNow" | "update">
   stores: Stores
   home: ProjectId
   placing: Placing
   /** Takes away the list a narrow window shows over the Panes; false
    * when it shows none. */
   hideList: () => boolean
+  folder: FolderFirst
 }): Shell["open"] {
-  return (
+  const { change, drawnNow } = tiling
+  const open: Shell["open"] = (
     asked,
     project,
     { beside, again = true, update, toggle, drawer: inDrawer, ...how } = {}
@@ -83,6 +87,22 @@ export function openerOf({
     // Asked as by a key, it is to be seen (#4870), but for one opened
     // without the focus. The Sheet goes as the Pane takes the keys.
     const listed = how.via === "key" && how.focus !== false && hideList()
+    // Beside a new Task in No Project, as a click in it opens one, once
+    // it has the folder this Pane works in.
+    const into = project ?? projectIn(drawnNow()) ?? home
+    const draft = beside ? undefined : draftAt(tiling, how.from)
+    const first = folder(into, asked, draft, (project, { from, focus }) => {
+      const left = focus === false
+      const shown = again ? {} : { again, update: left ? undefined : update }
+      open(asked, project, {
+        ...how,
+        ...shown,
+        ...(left && { focus }),
+        from,
+        via: "click",
+      })
+    })
+    if (first) return
     change((w) => {
       const at = beside
         ? besideOf(w, stores.items.get(), beside, showsOf)
@@ -143,6 +163,7 @@ export function openerOf({
       })
     })
   }
+  return open
 }
 
 /** The Agent of the Group the focus is in, in `project`, that a key's

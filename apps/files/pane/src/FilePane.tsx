@@ -94,6 +94,7 @@ export const filePane = definePane<FileArgs>({
   icon: FileIcon,
   // One Pane per file: opened again, it goes to the line asked for.
   identity: (args) => args.path,
+  inFolder: true,
   // A file of another machine, on that machine's engine; what draws it is
   // a previewer that says `elsewhere` (ADR 0106, step 3b).
   elsewhere: true,

@@ -2,7 +2,8 @@
  * A new Arc's draft (#3842; #2742, row 73): what its first message asks
  * of the engine besides. The page gives it its name and shows it before
  * it goes; the engine owns the rest: who may start one, where, and which
- * is the main Arc (ADR 0187).
+ * is the main Arc (ADR 0187). And the folder of any draft in No Project
+ * (`draftsFolder`, #3497), which the first Arc's is one of.
  */
 import { type RefObject, useEffect, useRef } from "react"
 import {
@@ -14,6 +15,7 @@ import {
   Refused,
 } from "@banda/contract"
 import { useProjects } from "@banda/ui/hooks/use-projects"
+import { kept } from "@banda/ui/lib/kept"
 import type { PaneProps } from "@banda/ui/pane"
 import type { ThreadArgs } from "./session"
 
@@ -27,6 +29,21 @@ export const NEW_ARC = "New Arc"
 /** The first Arc's name, and its Project's (ADR 0185, decision 3; #3892). */
 export const FIRST_ARC = "Arc"
 
+/** The one command this device makes that Project by, for every first
+ * draft: one closed with nothing sent, after a Pane beside it made the
+ * Project, leaves it to the next one. The device's, so never another
+ * member's of the machine, whose "Arc" is their own. */
+const makes = kept(
+  "banda.agents.first-arc",
+  (value): value is string => typeof value === "string",
+  1
+)
+function makesArc(): string {
+  const { command = newId() } = makes.readAgain()
+  makes.put("command", command)
+  return command
+}
+
 /** What its empty composer asks for. */
 export const ARC_ASKS = "What should it watch and lead?"
 
@@ -34,7 +51,7 @@ export const ARC_ASKS = "What should it watch and lead?"
 export const ARC_HELD = "Choose the Project it hears first"
 
 /** The same, to a file or an image attached meanwhile. */
-export const noProjectYet = () =>
+const noProjectYet = () =>
   new Refused({ code: "conflict", message: `${ARC_HELD}.` })
 
 /** The longest title an engine takes. */
@@ -70,12 +87,14 @@ export function useNewArc(
   return { hears: [project], ...(heard && { title: arcNamed(heard) }) }
 }
 
-/** The Project a No Project draft's first message makes, by its one
- * `command`, so the same draft sent again makes none again: the first
- * Arc's "Arc" (#3892), else a scratch one (ADR 0046). The first Arc
- * takes no Project by its name: one of the Person's own may be called
- * so. Where a folder "Arc" is there already, it starts in No Project. */
-export async function draftsProject(
+/** The Project a No Project draft makes (`draftsFolder`): the first Arc's
+ * "Arc" (#3892), else a scratch one (ADR 0046) by its one `command`, so
+ * the same draft sent again makes none again. The first Arc takes no
+ * Project by its name: one of the Person's own may be called so. Where a
+ * folder "Arc" is there already, or its Person has since renamed or
+ * archived the one made for it, or trusts it no more, it starts in No
+ * Project. */
+async function draftsProject(
   engine: Engine,
   command: string,
   first?: boolean
@@ -86,14 +105,15 @@ export async function draftsProject(
         "projects.create",
         { name: FIRST_ARC, trusted: true },
         undefined,
-        command
+        makesArc()
       )
       .catch((error: unknown) => {
         if (error instanceof Refused && error.refusal.code === "conflict")
           return null
         throw error
       })
-    if (made) return made.id
+    if (made?.name === FIRST_ARC && made.trusted && !made.archived)
+      return made.id
   }
   const made = await engine.command(
     "projects.create",
@@ -104,10 +124,39 @@ export async function draftsProject(
   return made.id
 }
 
+/** The folder of the draft of `args` in No Project: the Project its first
+ * message, an attachment or a Pane beside it makes, whichever comes
+ * first, and what its args are to keep of it, if they do not yet. One
+ * they keep stays the draft's, whatever its Person calls it, as its Panes
+ * and files are there; another is made for one removed since, and for the
+ * first Arc's archived or not trusted any more, as no Arc starts there.
+ * No Project is made for an Arc: its Person says which it hears. The
+ * first one's is "Arc" (#3892). */
+export async function draftsFolder(
+  engine: Engine,
+  { scratch, scratchCommand = newId(), arc, first }: ThreadArgs
+): Promise<{ project: ProjectId; keeps?: Partial<ThreadArgs> }> {
+  if (arc && !first) throw noProjectYet()
+  if (scratch) {
+    // Part of the act: refused at once while its machine is away, never
+    // sent by itself once it is back (ADR 0082, decision 16).
+    const projects = await engine.call("projects.list", {}, { once: true })
+    const own = projects.find(({ id }) => id === scratch)
+    if (own && !own.missing && (!first || (own.trusted && !own.archived)))
+      return { project: scratch }
+    // One listed still keeps its place: the next is by a command of its
+    // own, the same for all who ask meanwhile.
+    if (own) scratchCommand = scratch
+  }
+  const project = await draftsProject(engine, scratchCommand, first)
+  return { project, keeps: { scratchCommand, scratch: project } }
+}
+
 /** How the draft a Pane shows gets the Project its first message, image
- * or file goes to: the Pane's own; for one in none yet (`unplaced`), the
- * one it makes once ({@link draftsProject}), which its args keep. They
- * keep its command from the start, so a reload makes none again. */
+ * or file goes to: the Pane's own; for one in none yet (`unplaced`), or
+ * whose own may be removed since, the one it makes once (`draftsFolder`),
+ * which its args keep. They keep its command from the start, so a reload
+ * makes none again. */
 export function useDraftsProject(
   pane: Pick<PaneProps<ThreadArgs>, "engine" | "project" | "args" | "update">,
   unplaced: boolean,
@@ -122,19 +171,17 @@ export function useDraftsProject(
       update({ ...args, scratchCommand: command.current })
   }, [unplaced, args, update])
   return () => {
-    if (!unplaced) return Promise.resolve(project)
-    // No Project is made for an Arc: its Person says which it hears. The
-    // first one's is "Arc", made as a No Project draft's is (#3892).
-    if (args.arc && !args.first) return Promise.reject(noProjectYet())
-    pending.current ??= draftsProject(engine, command.current, args.first)
-      .then((made) => {
-        const scratchCommand = command.current
-        update({ ...now.current, scratchCommand, scratch: made })
-        return made
+    // Asked again though it keeps one: that one may be removed since.
+    if (!unplaced && (args.thread !== null || !args.scratch))
+      return Promise.resolve(project)
+    const { scratchCommand = command.current } = now.current
+    pending.current ??= draftsFolder(engine, { ...now.current, scratchCommand })
+      .then(({ project, keeps }) => {
+        if (keeps) update({ ...now.current, ...keeps })
+        return project
       })
-      .catch((error: unknown) => {
+      .finally(() => {
         pending.current = undefined
-        throw error
       })
     return pending.current
   }
