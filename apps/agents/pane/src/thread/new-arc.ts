@@ -15,7 +15,6 @@ import {
   Refused,
 } from "@banda/contract"
 import { useProjects } from "@banda/ui/hooks/use-projects"
-import { kept } from "@banda/ui/lib/kept"
 import type { PaneProps } from "@banda/ui/pane"
 import type { ThreadArgs } from "./session"
 
@@ -29,19 +28,14 @@ export const NEW_ARC = "New Arc"
 /** The first Arc's name, and its Project's (ADR 0185, decision 3; #3892). */
 export const FIRST_ARC = "Arc"
 
-/** The one command this device makes that Project by, for every first
- * draft: one closed with nothing sent, after a Pane beside it made the
- * Project, leaves it to the next one. The device's, so never another
- * member's of the machine, whose "Arc" is their own. */
-const makes = kept(
-  "banda.agents.first-arc",
-  (value): value is string => typeof value === "string",
-  1
-)
-function makesArc(): string {
-  const { command = newId() } = makes.readAgain()
-  makes.put("command", command)
-  return command
+/** The one command that Project is made by, for every first draft: one
+ * closed with nothing sent, after a Pane beside it made the Project, leaves
+ * it to the next one, from any device (#5495). It is the Person's own ID on
+ * the machine, so never another member's, whose "Arc" is their own; the
+ * `draft`'s own command where an older engine does not say who asks. */
+async function makesArc(engine: Engine, draft: string): Promise<string> {
+  const members = await engine.call("members.list", {}, { once: true })
+  return members.find(({ you }) => you)?.person ?? draft
 }
 
 /** What its empty composer asks for. */
@@ -100,12 +94,13 @@ async function draftsProject(
   first?: boolean
 ): Promise<ProjectId> {
   if (first) {
+    const makes = await makesArc(engine, command)
     const made = await engine
       .command(
         "projects.create",
         { name: FIRST_ARC, trusted: true },
         undefined,
-        makesArc()
+        makes
       )
       .catch((error: unknown) => {
         if (error instanceof Refused && error.refusal.code === "conflict")

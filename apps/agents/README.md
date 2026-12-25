@@ -1298,12 +1298,13 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **A Person's first Arc is made by their first message to it** (#3892).
   With no Arc listed at all, the Arcs' folder is one line, "Arc", and New Arc
   opens the first Arc's draft (`ThreadArgs.first`) in this machine's No
-  Project; a first run's card shows it at once. Its first message, as a No
-  Project draft's, places it first: in the Project "Arc" that
-  `projects.create` makes, trusted, under the draft's one command id
-  (`draftsProject`). It takes no Project by its name, which may be one of
-  the Person's own; where a folder "Arc" is there already, it starts in
-  No Project. Then `agents.send` asks an Arc named "Arc" that names
+  Project; a first run's card shows it at once. Its first message, or a Pane
+  opened beside it before, places it: in the Project "Arc" that
+  `projects.create` makes, trusted, by one command, the Person's own ID
+  there (`draftsProject`), so their next first draft finds it again from any
+  device (#5495). It takes no Project by its name, which may be one of
+  the Person's own; where another folder "Arc" is there already, it starts
+  in No Project. Then `agents.send` asks an Arc named "Arc" that names
   nothing to hear: the election makes it main, and a main Arc hears every
   Project (ADR 0187, decision 3).
 - **A Question is one module** (`questions.rs`): asking it, its answer and

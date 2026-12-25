@@ -17,6 +17,17 @@ const kept = (scratch: string, scratchCommand: string) => ({
   keeps: { scratch, scratchCommand },
 })
 
+/** An engine that answers `projects.list` with `projects`, and names
+ * `person` as who asks, beside another member. */
+const answers =
+  (projects: () => unknown, person = "roma") =>
+  (method: string) =>
+    Promise.resolve(
+      method === "members.list"
+        ? [{ person: "ann" }, { person, you: true }]
+        : projects()
+    )
+
 test("an Arc is named by the Project it hears, cut where an engine would not take it", () => {
   expect(arcNamed({ name: "banda" })).toBe("banda arc")
   const long = arcNamed({ name: "я".repeat(300) })
@@ -24,27 +35,40 @@ test("an Arc is named by the Project it hears, cut where an engine would not tak
   expect(long.endsWith(" arc")).toBe(true)
 })
 
-test("the first Arc's draft makes the Project Arc, trusted, by one command every first draft asks by, and takes none of the Person's by its name (#3892)", async () => {
+test("the first Arc's draft makes the Project Arc, trusted, by one command every first draft of its Person asks by, and takes none of the Person's by its name (#3892)", async () => {
   const made = { id: "made", name: "Arc", archived: false, trusted: true }
   const command = vi.fn((_: string, asked: object) =>
     Promise.resolve("name" in asked ? made : { id: "s1" })
   )
-  const call = vi.fn(() => Promise.resolve([made]))
-  const engine = { command, call } as unknown as Engine
+  const listed = vi.fn(() => [made])
+  const engine = { command, call: answers(listed) } as unknown as Engine
   expect(await draftsFolder(engine, first)).toEqual(kept("made", "c1"))
   // Another first draft, as after this one closed with nothing sent, asks
-  // by the same command, so it finds the same Project.
+  // by the same command, so it finds the same Project: from another of the
+  // Person's devices too, which keeps nothing of the first (#5495).
   const next = { ...first, scratchCommand: "c2" }
   expect(await draftsFolder(engine, next)).toEqual(kept("made", "c2"))
-  expect(command).toHaveBeenCalledTimes(2)
-  const [one, other] = command.mock.calls
-  expect(one).toEqual([
+  const asked = (by: string) => [
     "projects.create",
     { name: "Arc", trusted: true },
     undefined,
-    expect.any(String),
-  ])
-  expect(other).toEqual(one)
+    by,
+  ]
+  expect(command.mock.calls).toEqual([asked("roma"), asked("roma")])
+  // Another member's is by a command of their own.
+  const member = {
+    command,
+    call: answers(listed, "kim"),
+  } as unknown as Engine
+  await draftsFolder(member, first)
+  expect(command).toHaveBeenLastCalledWith(...asked("kim"))
+  // An older engine does not say who asks: by the draft's, sent again too.
+  const older = {
+    command,
+    call: () => Promise.resolve([{ person: "roma" }]),
+  } as unknown as Engine
+  await draftsFolder(older, first)
+  expect(command).toHaveBeenLastCalledWith(...asked("c1"))
   // Its Person's own since, renamed, archived or not trusted, which no Arc
   // starts in: the draft leaves it.
   for (const since of [
@@ -58,10 +82,10 @@ test("the first Arc's draft makes the Project Arc, trusted, by one command every
   // Kept already, by a Pane beside it, it is the draft's by any name; one
   // archived or not trusted takes no Arc.
   const keeps = { ...first, scratch: "made" as ProjectId }
-  call.mockResolvedValueOnce([{ ...made, name: "Shop" }])
+  listed.mockReturnValueOnce([{ ...made, name: "Shop" }])
   expect(await draftsFolder(engine, keeps)).toEqual({ project: "made" })
   for (const since of [{ archived: true }, { trusted: false }]) {
-    call.mockResolvedValueOnce([{ ...made, ...since }])
+    listed.mockReturnValueOnce([{ ...made, ...since }])
     command.mockResolvedValueOnce({ ...made, ...since })
     expect(await draftsFolder(engine, keeps)).toEqual(kept("s1", "made"))
   }
@@ -73,7 +97,8 @@ test("where a folder Arc is there already, the first Arc starts in No Project, b
     .fn()
     .mockRejectedValueOnce(taken)
     .mockResolvedValueOnce({ id: "s1" })
-  const engine = { command } as unknown as Engine
+  const call = answers(() => [])
+  const engine = { command, call } as unknown as Engine
   expect(await draftsFolder(engine, first)).toEqual(kept("s1", "c1"))
   expect(command).toHaveBeenLastCalledWith(
     "projects.create",
@@ -84,9 +109,15 @@ test("where a folder Arc is there already, the first Arc starts in No Project, b
   const denied = new Refused({ code: "forbidden", message: "no" })
   const refusing = vi.fn().mockRejectedValue(denied)
   await expect(
-    draftsFolder({ command: refusing } as unknown as Engine, first)
+    draftsFolder({ command: refusing, call } as unknown as Engine, first)
   ).rejects.toBe(denied)
   expect(refusing).toHaveBeenCalledOnce()
+  // A machine that does not say who asks makes nothing for them.
+  const away = vi.fn().mockRejectedValue(denied)
+  await expect(
+    draftsFolder({ command, call: away } as unknown as Engine, first)
+  ).rejects.toBe(denied)
+  expect(command).toHaveBeenCalledTimes(2)
 })
 
 test("a draft that is no first Arc's makes a scratch Project by its command (ADR 0046)", async () => {
