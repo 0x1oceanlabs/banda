@@ -54,7 +54,7 @@ import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf, keepFile } from "@banda/ui/lib/upload"
-import { draftsProject, noProjectYet, useNewArc } from "./new-arc"
+import { useDraftsProject, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import { stopTurn } from "./turns"
 import { mark, type PersonMark } from "../list/sent"
@@ -292,35 +292,11 @@ export function useThreadSession({
   )
   const machine = useMachine(engine)
   const unplaced = project === machine && !args.scratch
-  const creation = useRef(args.scratchCommand ?? newId())
-  useEffect(() => {
-    if (unplaced && !args.scratchCommand)
-      update({ ...args, scratchCommand: creation.current })
-  }, [unplaced, args, update])
   const newArc = useNewArc(engine, project, args, unplaced)
-  const pending = useRef<Promise<ProjectId> | null>(null)
-  const ensureProject = (): Promise<ProjectId> => {
-    if (!unplaced) return Promise.resolve(project)
-    // No Project is made for an Arc: its Person says which it hears. The
-    // first one's is "Arc", made as a No Project draft's is (#3892).
-    if (newArc && !args.first) return Promise.reject(noProjectYet())
-    if (!pending.current)
-      pending.current = draftsProject(engine, creation.current, args.first)
-        .then((made) => {
-          update({
-            ...args,
-            ask: undefined,
-            scratchCommand: creation.current,
-            scratch: made,
-          })
-          return made
-        })
-        .catch((error: unknown) => {
-          pending.current = null
-          throw error
-        })
-    return pending.current
-  }
+  const ensureProject = useDraftsProject(
+    { engine, project, args, update },
+    unplaced
+  )
   const live = useThread(engine, project, thread)
   const state = live.state === "ready" ? live.view : undefined
   const sending = useAct()

@@ -17,6 +17,7 @@ import {
   answersLate,
   cardTask,
   draftTask,
+  hold,
   nextCard,
   pictures,
   scratchTask,
@@ -194,6 +195,31 @@ for (const project of ["Work", "No Project"])
     ).toBeVisible()
     await expect(box).toHaveText("")
   })
+
+test("an Agent picked while No Project's draft makes its Project stays picked (#4072)", async () => {
+  window = await startWindow({ other: true })
+  const { page } = window
+  const { thread: draft } = await scratchTask(window)
+  const card = nextCard(page)
+  const to = (name: string) =>
+    card.getByRole("textbox", { name: `Message to ${name}` })
+  const buffer = await page.screenshot()
+  const release = await hold(page, "projects.create")
+  await draft
+    .locator('input[type="file"]')
+    .setInputFiles({ name: "shot.png", mimeType: "image/png", buffer })
+  await draft.getByRole("button", { name: "Account: Fake AI" }).click()
+  await page.getByRole("button", { name: /^Other AI/ }).click()
+  await expect(to("Other AI")).toBeVisible()
+  expect(await release()).toBe(1)
+  // The image is there once the Project is.
+  await expect(draft.getByRole("button", { name: "Send" })).toBeEnabled()
+  await to("Other AI").press("Enter")
+  await expect(
+    card.getByRole("log").getByRole("button", { name: "Quick Look shot.png" })
+  ).toBeVisible()
+  await expect(to("Other AI")).toBeVisible()
+})
 
 test("switching waiting messages keeps each edit until Save or Cancel (#4501)", async () => {
   const { composer, rows, edit } = await waitingPair()
