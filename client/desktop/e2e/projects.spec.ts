@@ -104,9 +104,13 @@ async function labInFront() {
       "--params",
       JSON.stringify({ harness: "fake", text, settings: null })
     )
-  await lineOf(page, "Facts first").click()
   const card = nextCard(page)
-  await expect(card).toContainText("Facts first")
+  // Again, where the click came as the other Task's line did and only
+  // picked this one, as in `cardTask`.
+  await expect(async () => {
+    await lineOf(page, "Facts first").click()
+    await expect(card).toContainText("Facts first", { timeout: 3000 })
+  }).toPass()
   const message = card.getByRole("textbox", { name: "Message to Fake AI" })
   await message.fill("and then the tests")
   return { page, folder, project, card, message }
