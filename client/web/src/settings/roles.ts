@@ -12,6 +12,7 @@
  */
 import type { Member, Right, Role } from "@banda/contract"
 import type { PairedDevice } from "@banda/contract/network"
+import { calledOf } from "@banda/ui/lib/members"
 import { monthDay } from "@banda/ui/lib/words"
 
 /** The roles, as a picker offers them (decision 3). */
@@ -67,20 +68,6 @@ export type ShownMember = Member & {
 /** How many `n` devices are, in words. */
 const devicesWords = (n: number) =>
   n === 0 ? "no device here" : n === 1 ? "1 device" : `${n} devices`
-
-/** What the others read `member` by on the machine `machine`: the
- * owner as "You" on their own window, named or not; another by their
- * name; the owner who has named no one as "{machine}'s Person" (ADR
- * 0179, decision 23), never as a role; another from before names were
- * said by the end of their ID: a UUIDv7 starts with its time, which
- * many share. */
-const calledOf = (member: Member, machine: string): string =>
-  member.owner && member.you
-    ? "You"
-    : (member.name ??
-      (member.owner
-        ? `${machine}'s Person`
-        : `Person ${member.person.slice(-8)}`))
 
 /**
  * Each member of `members` as their row shows them, in the engine's

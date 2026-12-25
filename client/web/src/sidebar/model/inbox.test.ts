@@ -1315,6 +1315,21 @@ test("another member's Arcs are no part of the folder's head, count or New Arc: 
     "others: 4 ▸",
     "arc: garden",
   ])
+  // One that calls the Person, who wrote in it, has its look on the folded
+  // line, and on the folded folder's head; opened, on its own line alone.
+  const asks = listed("anns", "asking", ago(MINUTE), {
+    arc: { main: true, of: "ann" as PersonId },
+  })
+  const called = (view: InboxView) =>
+    pieces(folder(view, { lists: { p1: [asks, ...WITH_ARCS.p1] } })).flatMap(
+      (one) =>
+        "calls" in one && one.calls
+          ? [`${one.kind}: ${one.calls.mark} ${one.calls.first.listed.id}`]
+          : []
+    )
+  expect(called(SECTIONS)).toEqual(["arc: asking anns"])
+  expect(called(turned("arcs"))).toEqual(["arc-others: asking anns"])
+  expect(called(turned("arcs", "others"))).toEqual([])
   // With none of their own, the first one's line stands before them.
   expect(lines(SECTIONS, { lists: { p1: theirs } })).toEqual([
     "first arc",

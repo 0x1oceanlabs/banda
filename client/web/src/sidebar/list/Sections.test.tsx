@@ -1,5 +1,10 @@
 // @vitest-environment happy-dom
-import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type {
+  Engine,
+  PersonId,
+  ProjectId,
+  ProjectSummary,
+} from "@banda/contract"
 import { DEFAULT_SIDEBAR } from "@banda/contract/sidebar"
 import { type Here, HereContext, type Run, RunContext } from "@banda/core/react"
 import { Store } from "@banda/core/react"
@@ -468,6 +473,28 @@ test("the bar reveals the Arc when its Task is deliberately hidden", async () =>
   )
   expect(document.activeElement?.getAttribute("role")).toBe("listbox")
   expect(document.body.textContent).not.toContain("Background")
+})
+
+test.each([
+  ["another member's, through both folds", [], "Garden"],
+  [
+    "the Person's own before another's",
+    [one("Ops", { mark: "working", arc: {} })],
+    "Ops",
+  ],
+])("the bar reveals an Arc at work: %s (#5370)", async (_, own, picked) => {
+  const tasks = {
+    [WORK]: [
+      one("Garden", { mark: "working", arc: { of: "ann" as PersonId } }),
+      one("Chief", { mark: "idle", arc: { main: true } }),
+      ...own,
+    ],
+  }
+  await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  await act(async () => askTab("working"))
+  expect(
+    document.querySelector('[data-arcs] [aria-selected="true"]')?.textContent
+  ).toContain(picked)
 })
 
 test("the bar skips a quiet Task when another calls its reader", async () => {

@@ -1,9 +1,10 @@
-import { useEngineOf } from "@banda/core/react"
+import { useEngineOf, useMachineOf } from "@banda/core/react"
 import { ArcOrb, BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { useRead } from "@banda/ui/hooks/use-read"
+import { calledOf } from "@banda/ui/lib/members"
 import { cn } from "@banda/ui/lib/utils"
 import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
@@ -101,16 +102,7 @@ export function ArcRow({
           {whose}
         </span>
       )}
-      {calls && (
-        <span data-arc-calls="" title={callsSaid(calls)} className="flex">
-          <BandaMark
-            variant="agent"
-            state={calls.mark}
-            playful={0}
-            className="size-3.5"
-          />
-        </span>
-      )}
+      {calls && <CallsMark calls={calls} />}
       {said && (
         <Badge
           data-arc-count=""
@@ -170,12 +162,13 @@ export function ArcRow({
   return field ? line : <CardMenu row={row}>{line}</CardMenu>
 }
 
-/** Whose the Arc of `row` is, where it is another member's (#5370): the
- * name its machine's members see them by. None while it is not read, for
+/** Whose the Arc of `row` is, where it is another member's (#5370), as its
+ * machine's members see them (`calledOf`). None while it is not read, for
  * one who left, and while that machine is out of reach. */
 function useWhose({ project, listed }: Row): string | undefined {
   const of = listed.arc?.of
   const engineOf = useEngineOf()
+  const machine = useMachineOf(project.id, listed.host)?.shown?.named.name
   let engine: ReturnType<typeof engineOf> | undefined
   try {
     if (of) engine = engineOf(project.id, listed.pane)
@@ -190,8 +183,20 @@ function useWhose({ project, listed }: Row): string | undefined {
   )
   if (members.state !== "ready") return undefined
   const member = members.value.find((one) => one.person === of)
-  return member?.name || (member?.owner ? "Owner" : undefined)
+  return member && calledOf(member, machine ?? "this machine")
 }
+
+/** The mark of what calls the Person under a line of the folder. */
+const CallsMark = ({ calls }: { calls: ArcCalls }) => (
+  <span data-arc-calls="" title={callsSaid(calls)} className="flex">
+    <BandaMark
+      variant="agent"
+      state={calls.mark}
+      playful={0}
+      className="size-3.5"
+    />
+  </span>
+)
 
 /** What an Arc's calls' mark says, in its tip and to a screen reader. */
 const callsSaid = ({ count, first }: ArcCalls): string =>
@@ -213,12 +218,13 @@ export function OthersRow({
   picked: boolean
 }) {
   const view = useContext(ViewContext)
-  const { key, count, folded } = others
+  const { key, count, folded, calls } = others
   return (
     <button
       type="button"
       {...pickProps(stop, picked)}
       aria-expanded={!folded}
+      aria-description={calls && callsSaid(calls)}
       data-group={key}
       tabIndex={-1}
       {...rowLook(
@@ -231,6 +237,7 @@ export function OthersRow({
     >
       <UsersIcon aria-hidden className="size-4 shrink-0" />
       <span className="min-w-0 flex-1 truncate">Other members' · {count}</span>
+      {calls && <CallsMark calls={calls} />}
       <span aria-hidden className="grid size-5 shrink-0 place-items-center">
         <FoldIcon folded={folded} />
       </span>
