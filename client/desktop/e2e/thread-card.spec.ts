@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, test } from "@playwright/test"
 import {
   agentSays,
   call,
@@ -305,6 +305,45 @@ test("Find shows the current hit in a folded message and respects a manual expan
   await expect(tail).toBeInViewport({ ratio: 0.99 })
   await find.press("Escape")
   await expect(card.getByRole("button", { name: "Show less" })).toBeVisible()
+})
+
+test("Find in one Thread keeps its marks while another beside it is written to, finds words and closes (#4063)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card, composer } = await cardTask(window, "amber one")
+  await expect(card.getByText("You said: amber one")).toBeVisible()
+  // The words marked in one Thread, and the one found now.
+  const marks = (thread: Locator) =>
+    thread.evaluate((root) =>
+      ["find", "find-current"].map(
+        (name) =>
+          Array.from(CSS.highlights.get(name) ?? []).filter(
+            (hit) => hit instanceof Range && root.contains(hit.startContainer)
+          ).length
+      )
+    )
+  await composer.press("ControlOrMeta+f")
+  await card.getByRole("textbox", { name: "Find in thread" }).fill("amber")
+  await expect.poll(() => marks(card)).toEqual([2, 1])
+
+  // The Drawer's Thread, whose Find is closed, says something.
+  await page.keyboard.press("Alt+Backquote")
+  const drawer = page.getByRole("dialog", { name: "Drawer" })
+  const other = drawer.getByRole("textbox", { name: "Message to Fake AI" })
+  await other.fill("amber two")
+  await other.press("Enter")
+  await expect(drawer.getByText("You said: amber two")).toBeVisible()
+  expect(await marks(card)).toEqual([2, 1])
+
+  // It finds words of its own, then closes its Find.
+  await other.press("ControlOrMeta+f")
+  const find = drawer.getByRole("textbox", { name: "Find in thread" })
+  await find.fill("two")
+  await expect.poll(() => marks(drawer)).toEqual([2, 1])
+  expect(await marks(card)).toEqual([2, 1])
+  await find.press("Escape")
+  await expect.poll(() => marks(drawer)).toEqual([0, 0])
+  expect(await marks(card)).toEqual([2, 1])
 })
 
 test("Find marks a phrase across inline styles but keeps paragraphs apart (#4502)", async () => {
