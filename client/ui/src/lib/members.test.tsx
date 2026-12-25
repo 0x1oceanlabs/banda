@@ -1,9 +1,14 @@
 // @vitest-environment happy-dom
-import type { Engine, Member, PersonId } from "@banda/contract"
+import {
+  type Engine,
+  type Member,
+  type PersonId,
+  Refused,
+} from "@banda/contract"
 import type { Reach } from "@banda/core/react"
 import { act } from "react"
 import { createRoot } from "react-dom/client"
-import { afterEach, beforeEach, expect, test } from "vitest"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { useMember } from "./members"
 
 const flags = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
@@ -69,11 +74,26 @@ test("a row of the Person's own Arc reads none", async () => {
   expect(read.times).toBe(0)
 })
 
-test("a read that failed is asked again by the next row drawn", async () => {
-  const { read, engine } = machine(new Error("away"), MEMBERS)
+test("a read a broken connection cut is made again while its row is drawn", async () => {
+  vi.useFakeTimers()
+  try {
+    const { read, engine } = machine(new Error("closed"), MEMBERS)
+    const rows = await draw({ engine }, ANN)
+    expect(rows.said()).toEqual(["?"])
+    await act(async () => vi.advanceTimersByTimeAsync(500))
+    expect(rows.said()).toEqual(["Ann"])
+    expect(read.times).toBe(2)
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+test("a read that was refused is asked again by the next row drawn", async () => {
+  const refused = new Refused({ code: "forbidden", message: "No." })
+  const { read, engine } = machine(refused, MEMBERS)
   expect((await draw({ engine }, ANN)).said()).toEqual(["?"])
+  expect(read.times).toBe(1)
   expect((await draw({ engine }, ANN)).said()).toEqual(["Ann"])
-  expect(read.times).toBe(2)
 })
 
 test("a machine out of reach keeps the names it said, and says them anew once back", async () => {

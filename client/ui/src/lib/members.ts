@@ -3,7 +3,12 @@
  * members a list's rows read: once for the rows drawn together, kept by
  * session, as each session is its machine's.
  */
-import type { Engine, Member, PersonId } from "@banda/contract"
+import {
+  type Engine,
+  type Member,
+  type PersonId,
+  Refused,
+} from "@banda/contract"
 import { type Reach, unreached } from "@banda/core/react"
 import { useEffect, useSyncExternalStore } from "react"
 
@@ -25,6 +30,8 @@ export const calledOf = (member: Member, machine: string): string =>
 const kept = new WeakMap<Engine, readonly Member[]>()
 const reading = new WeakSet<Engine>()
 const heard = new Set<() => void>()
+/** How long to wait before reading again after the connection broke. */
+const AGAIN = 500
 
 function read(engine: Engine): void {
   if (reading.has(engine)) return
@@ -36,8 +43,12 @@ function read(engine: Engine): void {
         kept.set(engine, members)
         heard.forEach((hear) => hear())
       },
-      // The next row drawn asks again.
-      () => {}
+      // A broken connection reads again while a row is drawn, as `useRead`
+      // does; a refusal is asked again by the next row drawn.
+      (error: unknown) => {
+        if (!(error instanceof Refused))
+          setTimeout(() => heard.size > 0 && read(engine), AGAIN)
+      }
     )
     .finally(() => reading.delete(engine))
 }
