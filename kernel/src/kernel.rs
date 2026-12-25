@@ -13,7 +13,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{CommandId, Named, Participant, PersonId, ProjectId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -232,6 +232,14 @@ impl Entry {
         match self {
             Entry::Open(project) => project.folder(),
             Entry::Closed { manifest, .. } => manifest.folder.clone(),
+        }
+    }
+
+    /// Who made it, as its file names them, and by which command.
+    pub(crate) fn made(&self) -> (Participant, CommandId) {
+        match self {
+            Entry::Open(project) => project.made(),
+            Entry::Closed { manifest, .. } => (manifest.author, manifest.command),
         }
     }
 

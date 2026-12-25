@@ -318,6 +318,15 @@ impl Reads for Asked<'_> {
 }
 
 impl Members {
+    /// `participant`, a Person by the ID this machine has for them
+    /// ([`Members::named`]).
+    pub(crate) fn author_named(&self, participant: Participant) -> Participant {
+        match participant {
+            Participant::Person(person) => Participant::Person(self.named(person)),
+            other => other,
+        }
+    }
+
     pub(crate) async fn call(
         &self,
         ask: Asked<'_>,
