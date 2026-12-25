@@ -883,7 +883,7 @@ impl Kernel {
         params: Value,
     ) -> Result<(Stream, Held), Refusal> {
         // As a call is (#3374): a stream is decided by the standing read now.
-        self.learn(&caller).await?;
+        let gate = self.opens(&caller, false).await?;
         let Caller {
             participant,
             only,
@@ -899,12 +899,12 @@ impl Kernel {
         if let Some(own) = method.strip_prefix("window.")
             && let Some(right) = Window::method_right(own)
         {
-            let held = self.members.hold(&participant, right, false)?;
+            let held = self.members.hold(&participant, right, false, gate)?;
             let asks = self.window.stream(participant, own, params).await?;
             return Ok((asks, held));
         }
         if let Some(says) = self.says(method) {
-            let held = self.members.hold(&participant, Right::Read, false)?;
+            let held = self.members.hold(&participant, Right::Read, false, gate)?;
             return Ok((says, held));
         }
         let (module, rest, right) = self.method(method)?;
@@ -921,7 +921,7 @@ impl Kernel {
             trusts,
         )?;
         let trusted = trusted_for(&*module, right, trusts);
-        let held = self.members.hold(&participant, right, trusted)?;
+        let held = self.members.hold(&participant, right, trusted, gate)?;
         let call = Call::new(
             participant,
             seen(&project, &*module, copy, own_copy.as_deref())?,

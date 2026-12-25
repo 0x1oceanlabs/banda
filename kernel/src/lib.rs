@@ -59,6 +59,7 @@ mod events;
 mod export;
 mod fence;
 mod foreign;
+mod gates;
 mod handed;
 mod hands;
 mod held;

@@ -6,12 +6,14 @@
 
 mod acting;
 mod away;
+mod held;
 
 use crate::{AgentId, Code, DeviceId, Participant, PersonId, ProjectId, Refusal};
 use acting::Acting;
+pub(crate) use held::{Held, Stands};
 use std::collections::BTreeMap;
+use std::sync::RwLock;
 use std::sync::atomic::AtomicU64;
-use std::sync::{Arc, RwLock};
 use uuid::Uuid;
 
 /// What a method needs.
@@ -147,7 +149,6 @@ fn decide(
     }
 }
 
-/// What a machine is told of anything its word may not run.
 /// A read of whom an Agent acts for that failed, or did not end in time.
 pub(crate) fn unread() -> Refusal {
     Refusal::new(
@@ -156,6 +157,7 @@ pub(crate) fn unread() -> Refusal {
     )
 }
 
+/// What a machine is told of anything its word may not run.
 fn only_marked_for_a_machine() -> Refusal {
     Refusal::forbidden("A machine's word runs only a method marked as coming from a machine.")
 }
@@ -364,36 +366,6 @@ impl Members {
         }
     }
 
-    /// What `participant` stands by, followed from now on: read before
-    /// something is asked as them, to ask it again once it is another.
-    pub(crate) fn stands(self: &Arc<Self>, participant: &Participant) -> Stands {
-        Stands {
-            members: self.clone(),
-            participant: *participant,
-            // Heard from before it is read, so no change falls between.
-            changes: self.changes(),
-            moves: self.moves.subscribe(),
-            by: self.role_by(participant),
-        }
-    }
-
-    /// What `participant` may do, as [`Members::allows`] decides it, held
-    /// for as long as it lasts: a stream is ([`Held::lost`]).
-    pub(crate) fn hold(
-        self: &Arc<Self>,
-        participant: &Participant,
-        right: Right,
-        trusted: bool,
-    ) -> Result<Held, Refusal> {
-        let stands = self.stands(participant);
-        self.allows(participant, right, trusted)?;
-        Ok(Held {
-            stands,
-            right,
-            trusted,
-        })
-    }
-
     /// The Person whose own `participant` acts on, to do what `right`
     /// names (ADR 0181, decision 5): [`Members::own`], where an Agent may
     /// do it in a Project that is `trusted` or not (to change it,
@@ -486,7 +458,7 @@ impl Members {
     /// whose Person is not known, as a Harness process's shells, whose
     /// pass names no Task, stands as the owner while the owner is the
     /// machine's one member, and as no one once it has more (#2813).
-    fn stands_as(&self, participant: &Participant) -> Option<PersonId> {
+    pub(crate) fn stands_as(&self, participant: &Participant) -> Option<PersonId> {
         match participant {
             Participant::Person(person) => Some(self.named(*person)),
             Participant::Agent(agent) => match self.acting_for(*agent) {
@@ -682,62 +654,6 @@ impl Members {
     }
 }
 
-/// A right its caller was let in by, as [`Members::hold`] found it.
-pub(crate) struct Held {
-    stands: Stands,
-    right: Right,
-    trusted: bool,
-}
-
-impl Held {
-    /// Waits until its caller may do it no more, and says why. Whether the
-    /// Project is trusted stays as it was found: trust taken back ends its
-    /// Agents' sessions by itself.
-    pub(crate) async fn lost(mut self) -> Refusal {
-        loop {
-            let by = &self.stands;
-            if let Err(why) = (by.members).allows(&by.participant, self.right, self.trusted) {
-                return why;
-            }
-            self.stands.changed().await;
-        }
-    }
-}
-
-/// The role a caller stands by, as [`Members::stands`] found it: the one
-/// place that knows what moves it.
-pub(crate) struct Stands {
-    members: Arc<Members>,
-    participant: Participant,
-    by: Option<Role>,
-    changes: tokio::sync::watch::Receiver<BTreeMap<PersonId, Role>>,
-    moves: tokio::sync::watch::Receiver<()>,
-}
-
-impl Stands {
-    /// Waits until the role its caller stands by is another: a change of
-    /// another member says nothing to them. One that came since it was
-    /// last read counts whatever it was: what was asked meanwhile may have
-    /// been decided by a role that came and went.
-    pub(crate) async fn changed(&mut self) {
-        let mut moved = self.changes.borrow_and_update().has_changed();
-        moved |= self.moves.borrow_and_update().has_changed();
-        loop {
-            let now = self.members.role_by(&self.participant);
-            moved |= now != self.by;
-            self.by = now;
-            if moved {
-                return;
-            }
-            // The members it holds keep who says either.
-            tokio::select! {
-                _ = self.changes.changed() => {}
-                _ = self.moves.changed() => {}
-            }
-        }
-    }
-}
-
 /// What a call says when it is a command a Project of the calling machine
 /// delivers to a Project of this one (ADR 0166, decision 6): the Project
 /// it comes from and the Agent that wrote it, or none when the machine
@@ -858,6 +774,12 @@ pub enum GuestFor {
 }
 
 impl Caller {
+    /// Where it works, if it is an Agent whose pass says it: the Project,
+    /// and which Agent on what subject.
+    pub(crate) fn works(&self) -> Option<(ProjectId, (AgentId, Uuid))> {
+        Some((self.only?, (self.participant.agent()?, self.subject?)))
+    }
+
     /// `agent` under a pass that keeps it in `project`, and names no
     /// Thread, as a Harness process's.
     pub fn agent(agent: AgentId, project: ProjectId) -> Caller {
@@ -995,11 +917,12 @@ pub fn within(only: Option<ProjectId>, project: Option<ProjectId>) -> Result<(),
 mod tests {
     use super::*;
     use crate::Code;
+    use std::sync::Arc;
 
     impl Members {
         /// Says `agent` works for `started`, who began its subject, as a
         /// read from now says it ([`Members::acts_for`]).
-        fn is_for(
+        pub(super) fn is_for(
             &self,
             agent: AgentId,
             started: Option<PersonId>,
@@ -1347,85 +1270,6 @@ mod tests {
         assert_eq!(may(anns, Right::Read), Ok(()));
         assert!(may(anns, Right::Write).is_err());
         assert!(may(strangers, Right::Read).is_err());
-    }
-
-    /// A right held is lost as the role it stands on no more gives it, an
-    /// Agent's with its Person's (#3722), and not before.
-    #[tokio::test]
-    async fn a_held_right_is_lost_once_the_role_it_stands_on_falls() {
-        use futures::FutureExt;
-        let (owner, ann) = (PersonId::new(), PersonId::new());
-        let members = Arc::new(Members::of(owner));
-        let role = |role| members.read_as(BTreeMap::from([(owner, Role::Admin), (ann, role)]));
-        role(Role::Admin);
-        let anns = AgentId::new();
-        members.is_for(anns, Some(ann), &[], false);
-        let hold = |participant: Participant, right| {
-            let held = members.hold(&participant, right, true).unwrap();
-            Box::pin(held.lost())
-        };
-        let mut hers = hold(Participant::Person(ann), Right::Run);
-        let mut its = hold(Participant::Agent(anns), Right::Administer);
-        let mut reads = hold(Participant::Agent(anns), Right::Read);
-        for held in [&mut hers, &mut its, &mut reads] {
-            assert!(held.now_or_never().is_none());
-        }
-        role(Role::Member);
-        assert!((&mut hers).now_or_never().is_none(), "a member runs too");
-        // Ann, a member now, writes to a Task of an admin's Agent.
-        let admins = AgentId::new();
-        members.is_for(admins, Some(owner), &[], false);
-        let mut lowered = hold(Participant::Agent(admins), Right::Administer);
-        assert!((&mut lowered).now_or_never().is_none());
-        members.is_for(admins, Some(owner), &[ann], false);
-        assert!(lowered.now_or_never().is_some());
-        assert_eq!(
-            its.now_or_never().unwrap().message,
-            "Only the owner or an admin of this machine changes this."
-        );
-        role(Role::Viewer);
-        assert!(hers.now_or_never().is_some());
-        assert!((&mut reads).now_or_never().is_none(), "a viewer reads");
-        members.read_as(BTreeMap::from([(owner, Role::Admin)]));
-        assert!(reads.now_or_never().is_some());
-    }
-
-    /// The role a caller stands by changes with their own alone, an
-    /// Agent's with its Person's (#3739): not as another member comes, nor
-    /// where it is the same again before it is heard, but where it moved
-    /// before the wait.
-    #[tokio::test]
-    async fn the_role_a_caller_stands_by_changes_with_their_own_alone() {
-        use futures::FutureExt;
-        let (owner, ann, bo) = (PersonId::new(), PersonId::new(), PersonId::new());
-        let members = Arc::new(Members::of(owner));
-        let roles = |role, more: &[(PersonId, Role)]| {
-            let all = [(owner, Role::Admin), (ann, role)];
-            members.read_as(all.iter().chain(more).copied().collect());
-        };
-        roles(Role::Viewer, &[]);
-        let anns = AgentId::new();
-        members.is_for(anns, Some(ann), &[], false);
-        for participant in [Participant::Person(ann), Participant::Agent(anns)] {
-            roles(Role::Viewer, &[]);
-            let mut stands = members.stands(&participant);
-            let mut waits = Box::pin(stands.changed());
-            assert!((&mut waits).now_or_never().is_none());
-            roles(Role::Viewer, &[(bo, Role::Member)]);
-            assert!((&mut waits).now_or_never().is_none(), "another came");
-            roles(Role::Member, &[]);
-            roles(Role::Viewer, &[]);
-            assert!((&mut waits).now_or_never().is_none(), "as before");
-            roles(Role::Member, &[]);
-            assert!(waits.now_or_never().is_some());
-            assert!(stands.changed().now_or_never().is_none(), "said once");
-            // It fell and rose while something was asked, which the fall
-            // may have refused.
-            roles(Role::Viewer, &[]);
-            roles(Role::Member, &[]);
-            assert!(stands.changed().now_or_never().is_some());
-            assert!(stands.changed().now_or_never().is_none(), "said once");
-        }
     }
 
     /// An Agent changes a Person's own only where its subject is theirs

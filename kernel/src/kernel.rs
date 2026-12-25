@@ -5,6 +5,7 @@
 use crate::access::{self, Caller, Members};
 use crate::apps::App;
 use crate::environment::Environment;
+use crate::gates::Opened;
 use crate::listens::{Own, Readers};
 use crate::methods::Tool;
 use crate::module::{Module, Scope, Stream};
@@ -13,7 +14,7 @@ use crate::passes::{Audience, Passes};
 use crate::project::{Manifest, Project};
 use crate::sign::{self, Kept, Sign};
 use crate::window::Window;
-use crate::{CommandId, Named, Participant, PersonId, ProjectId, Refusal};
+use crate::{CommandId, Named, Participant, PersonId, ProjectId, Refusal, Starters};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
@@ -79,7 +80,7 @@ pub struct Kernel {
     /// What carries a Project's move to another machine (#3064).
     pub(crate) mover: Option<Arc<dyn crate::Mover>>,
     /// What says who started a Task (ADR 0179, decision 21).
-    pub(crate) starters: Option<Arc<dyn crate::Starters>>,
+    pub(crate) starters: Option<Arc<dyn Starters>>,
     /// What this host is called and drawn by, as it is now; none when the
     /// engine names it nothing.
     pub(crate) named: Option<watch::Receiver<Named>>,
@@ -380,15 +381,38 @@ impl Kernel {
         }
     }
 
+    /// The gate of what `caller` opens now, where it is an Agent whose pass
+    /// names what it works on: it ends as another Person's turn starts there
+    /// ([`crate::gates`]). It `follows` its Project's log, or hears a stream.
+    /// Whom it acts for is learned here, as before a call ([`Kernel::learn`]),
+    /// by the gate's own read where there is or was another member, so no
+    /// turn starts between unseen.
+    pub(crate) async fn opens(
+        &self,
+        caller: &Caller,
+        follows: bool,
+    ) -> Result<Option<Opened>, Refusal> {
+        let gate = match self.starters.as_ref().zip(caller.works()) {
+            Some((starters, (project, works))) => {
+                let project = open_in(&self.projects, project).await.ok();
+                let project = project.as_ref();
+                Opened::new(&self.members, starters, project, works, follows)
+            }
+            None => return Ok(None),
+        };
+        gate.judged().await?;
+        if !follows && self.members.had_one() {
+            self.learn(caller).await?;
+        }
+        Ok(Some(gate))
+    }
+
     /// Reads whom `caller` acts for, as [`Kernel::learn`] says, and whether
     /// that went well; one with nothing to read, as a Person, is read well.
     pub(crate) async fn learned(&self, caller: &Caller) -> bool {
-        let (Participant::Agent(agent), Some(project), Some(subject)) =
-            (caller.participant, caller.only, caller.subject)
+        let Some((starters, (project, (agent, subject)))) =
+            self.starters.as_ref().zip(caller.works())
         else {
-            return true;
-        };
-        let Some(starters) = &self.starters else {
             return true;
         };
         let ask = self.members.asks();

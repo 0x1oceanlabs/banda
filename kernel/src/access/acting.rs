@@ -163,6 +163,15 @@ impl Members {
         self.unknown().is_some() && !self.some_left()
     }
 
+    /// Waits until this machine has, or had, another member.
+    pub(crate) async fn another(&self) {
+        let mut members = self.changes();
+        while self.had_one() {
+            // What it is asked of keeps who says it.
+            let _ = members.changed().await;
+        }
+    }
+
     /// Whether one who was a member here is none now.
     fn some_left(&self) -> bool {
         (self.roots().into_keys())
