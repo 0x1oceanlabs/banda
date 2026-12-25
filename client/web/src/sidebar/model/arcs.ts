@@ -6,6 +6,7 @@
  */
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc } from "@banda/ui/status"
+import { jumpFor } from "./groups"
 import { itemKey, type Row, rowKey } from "./rows"
 import { sectionFolded, sectionKey } from "./sections"
 
@@ -56,18 +57,15 @@ export type ArcsHeard = {
 /** The key of "New Arc" among the list's stops. */
 const NEW_ARC = "arcs:new"
 
-/** The key of "Other members'", a section's, as it folds as one. */
-export const OTHERS = sectionKey("others")
-
 /**
  * The Arcs' folder: a line an Arc, the main one first, the others as the
  * lists have them. Each says its own card's count, and none while its
  * machine is out of reach. Folded, the first line stands for the folder,
  * with the sum the lists said, and under it only the Arc that is open.
- * "New Arc" is its last line, and while one is a draft it stands in the
- * folded folder too. A Person with no main Arc listed is offered none
- * here: their first Arc is their main one and hears every Project,
- * whatever it was asked to hear. With none of theirs listed, the folder
+ * "New Arc" is the last of the Person's own lines, and while one is a
+ * draft it stands in the folded folder too. A Person with no main Arc
+ * listed is offered none here: their first Arc is their main one and
+ * hears every Project, whatever it was asked to hear. With none of theirs listed, the folder
  * is that first one's line, "Arc", which asks for it as "New Arc" does,
  * with nothing to fold (#3892). It counts no message: a count is a
  * card's, the sum the stores'. All that is of the Person's own Arcs:
@@ -82,7 +80,8 @@ export function folderOf(
   turned: ReadonlySet<string>,
   { sum, focus, draft }: ArcsHeard,
   none: boolean,
-  callsAt: (of?: Row | string) => ArcCalls | undefined
+  asking: Readonly<Record<string, readonly Row[]>>,
+  now: number
 ): ArcBlock[] {
   const arcs = all.filter((row) => ownArc(row.listed))
   const theirs = all
@@ -106,42 +105,36 @@ export function folderOf(
     ...(calls ? { calls } : {}),
   })
   const shut = sectionFolded("others", turned)
-  const theirCalls = shut ? callsAt(OTHERS) : undefined
+  // Those of theirs that call the Person, who wrote in them.
+  const calling = theirs.filter((row) => jumpFor(row) === "inbox")
+  const theirCalls = shut ? callsOf(calling, now) : undefined
   const others: ArcBlock[] =
     theirs.length === 0
       ? []
       : [
           {
             kind: "arc-others",
-            key: OTHERS,
+            key: sectionKey("others"),
             count: theirs.length,
             folded: shut,
             ...(theirCalls && { calls: theirCalls }),
           },
           ...(shut ? theirs.filter(inFocus) : theirs).map((row) => line(row)),
         ]
-  // With no Arc listed at all, archived or not, the first one's line
-  // alone (#3892); with some only archived, none of the Person's.
+  const newArc = {
+    kind: "new-arc" as const,
+    key: NEW_ARC,
+    ...(draft ? { draft } : {}),
+  }
+  // With none of the Person's own listed, archived or not, the first one's
+  // line (#3892); with some only archived, none. Others' follow either way.
   if (!head)
-    return [
-      ...(none
-        ? [
-            {
-              kind: "new-arc" as const,
-              key: NEW_ARC,
-              first: true as const,
-              ...(draft ? { draft } : {}),
-            },
-          ]
-        : []),
-      ...others,
-    ]
+    return [...(none ? [{ ...newArc, first: true as const }] : []), ...others]
   const countOf = ({ listed }: Row) =>
     listed.away ? undefined : listed.arc?.unread
-  const own = (row: Row) => line(row, countOf(row), callsAt(row))
-  const made: ArcBlock[] = main
-    ? [{ kind: "new-arc", key: NEW_ARC, ...(draft ? { draft } : {}) }]
-    : []
+  const own = (row: Row) =>
+    line(row, countOf(row), callsOf(asking[itemKey(row)] ?? [], now))
+  const made: ArcBlock[] = main ? [newArc] : []
   // One Arc alone with nothing under it is no folder to fold.
   if (under.length + made.length + others.length === 0) return [own(head)]
   if (!sectionFolded("arcs", turned))
@@ -158,7 +151,7 @@ export function folderOf(
       ...line(
         head,
         under.length === 0 ? countOf(head) : sum?.unread,
-        callsAt()
+        callsOf([...Object.values(asking).flat(), ...calling], now)
       ),
       ...(under.length > 0 && sum?.partial && { partial: true as const }),
       folds: true,
@@ -174,10 +167,7 @@ export function folderOf(
  * on it opens, the loudest, the one that asked first of those. */
 export type ArcCalls = { mark: MarkState; count: number; first: Row }
 
-export function callsOf(
-  rows: readonly Row[],
-  now: number
-): ArcCalls | undefined {
+function callsOf(rows: readonly Row[], now: number): ArcCalls | undefined {
   const looks = rows.map((row) => ({ row, look: lookOf(row.listed, now).look }))
   const mark = loudest(looks.map(({ look }) => look))
   // The first that asked of the loudest; where none has its look, as

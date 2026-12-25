@@ -13,13 +13,7 @@
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc, STAND_WORDS, type Stand } from "@banda/ui/status"
-import {
-  type ArcBlock,
-  type ArcsHeard,
-  callsOf,
-  folderOf,
-  OTHERS,
-} from "./arcs"
+import { type ArcBlock, type ArcsHeard, folderOf } from "./arcs"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, liveWork, pieceKey, type Row, rowKey } from "./rows"
 import {
@@ -319,7 +313,6 @@ export function inboxOf(
   let away = 0
   const asking: Record<string, Row[]> = {}
   const viaArc: Jumps = {}
-  const viaOthers: Jumps = {}
   for (const row of rows) {
     const arc = arcOf(row)
     if (!arc) {
@@ -329,20 +322,26 @@ export function inboxOf(
     // The small inbox counts an Arc's hidden work. If it has no card
     // to show, point to the Arc without changing the Person's setting.
     const tab = jumpFor(row)
-    const others = !ownArc(arc.listed)
-    if (tab)
-      (others ? viaOthers : viaArc)[tab] ??= {
+    if (tab && ownArc(arc.listed))
+      viaArc[tab] ??= {
         group: sectionKey("arcs"),
         key: pieceKey(undefined, itemKey(arc)),
-        // Another member's stands under a line that folds (#5370).
-        ...(others && { parent: sectionKey("others") }),
       }
-    // Another member's that calls the Person says so on that line.
-    if (others && tab === "inbox") (asking[OTHERS] ??= []).push(row)
     if (row !== arc && (row.stand === "turn" || row.stand === "open")) {
       away++
       if (tab === "inbox") (asking[itemKey(arc)] ??= []).push(row)
     }
+  }
+  // Another member's Arc only where none of the Person's own has it: its
+  // line stands under one more fold (#5370).
+  for (const row of rows) {
+    const tab = jumpFor(row)
+    if (tab && inFolder(row) && !ownArc(row.listed))
+      viaArc[tab] ??= {
+        group: sectionKey("arcs"),
+        key: pieceKey(undefined, itemKey(row)),
+        parent: sectionKey("others"),
+      }
   }
   const entryOf = (row: Row): Entry => {
     const parent = parentOf(row)
@@ -456,7 +455,7 @@ export function inboxOf(
           {
             pinned: sectionKey("pinned"),
             cut,
-            viaArc: { ...viaOthers, ...viaArc },
+            viaArc,
           }
         )
       }
@@ -468,13 +467,8 @@ export function inboxOf(
           folded,
           arcs,
           !rows.some((row) => ownArc(row.listed)),
-          (of) =>
-            callsOf(
-              of === undefined
-                ? Object.values(asking).flat()
-                : (asking[typeof of === "string" ? of : itemKey(of)] ?? []),
-              now
-            )
+          asking,
+          now
         ),
         // No inbox zero: a place with nothing in it is not drawn, and the
         // first run is the first Arc's line alone, and its draft (#3892;

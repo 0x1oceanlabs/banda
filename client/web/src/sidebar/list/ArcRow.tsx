@@ -1,14 +1,14 @@
-import { useEngineOf, useMachineOf } from "@banda/core/react"
+import { useMachineOf, useReach } from "@banda/core/react"
 import { ArcOrb, BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
-import { useRead } from "@banda/ui/hooks/use-read"
-import { calledOf } from "@banda/ui/lib/members"
+import { HeadingCount } from "@banda/ui/components/heading"
+import { calledOf, useMember } from "@banda/ui/lib/members"
 import { cn } from "@banda/ui/lib/utils"
 import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
-import { useContext, useMemo } from "react"
+import { useContext } from "react"
 import { rowLook } from "../cards/row"
 import type { ArcBlock, ArcCalls } from "../model/arcs"
 import type { Row } from "../model/rows"
@@ -163,26 +163,11 @@ export function ArcRow({
 }
 
 /** Whose the Arc of `row` is, where it is another member's (#5370), as its
- * machine's members see them (`calledOf`). None while it is not read, for
- * one who left, and while that machine is out of reach. */
+ * machine's members see them (`calledOf`). None until it is read, and for
+ * one who left. */
 function useWhose({ project, listed }: Row): string | undefined {
-  const of = listed.arc?.of
-  const engineOf = useEngineOf()
+  const member = useMember(useReach(project.id, listed.host), listed.arc?.of)
   const machine = useMachineOf(project.id, listed.host)?.shown?.named.name
-  let engine: ReturnType<typeof engineOf> | undefined
-  try {
-    if (of) engine = engineOf(project.id, listed.pane)
-  } catch {
-    // Its machine is away.
-  }
-  const members = useRead(
-    useMemo(
-      () => (engine ? () => engine.call("members.list", {}) : null),
-      [engine]
-    )
-  )
-  if (members.state !== "ready") return undefined
-  const member = members.value.find((one) => one.person === of)
   return member && calledOf(member, machine ?? "this machine")
 }
 
@@ -236,7 +221,10 @@ export function OthersRow({
       onClick={() => view?.toggle(key)}
     >
       <UsersIcon aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">Other members' · {count}</span>
+      <span className="min-w-0 flex-1 truncate">
+        Other members'
+        <HeadingCount count={count} />
+      </span>
       {calls && <CallsMark calls={calls} />}
       <span aria-hidden className="grid size-5 shrink-0 place-items-center">
         <FoldIcon folded={folded} />

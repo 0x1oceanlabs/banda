@@ -634,7 +634,9 @@ pub fn hears(
 
 /// Whether `caller` is a Person, the one `thread` acts for ([`acts_for`]):
 /// what of a Task its own Person alone reads, as an Arc's `hears` and a
-/// wait's words (#3446).
+/// wait's words (#3446). Of one whose Person this machine never had, no
+/// one reads that, the owner neither, whose own it stands among
+/// ([`of_another`]).
 pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Result<bool, Error> {
     Ok(caller.is_some() && acts_for(sql, thread)? == caller)
 }
@@ -649,12 +651,10 @@ pub fn of_another(
     arc: ThreadId,
     person: PersonId,
 ) -> Result<Option<PersonId>, Error> {
-    let of = acts_for(sql, arc)?.filter(|of| *of != person);
-    Ok(of.filter(|of| match project.known(*of) {
-        Some((false, _)) => true,
-        // The owner, by another name of theirs, or one it may be.
-        Some((true, _)) | None => !owns(project, person),
-    }))
+    // The owner by another name of theirs, or one it may be.
+    let may_own = |of: &PersonId| project.known(*of).is_none_or(|(owner, _)| owner);
+    let own = |of: &PersonId| *of == person || (may_own(of) && owns(project, person));
+    Ok(acts_for(sql, arc)?.filter(|of| !own(of)))
 }
 
 /// Says of each Arc of `threads` whose it is, where it is another's than
