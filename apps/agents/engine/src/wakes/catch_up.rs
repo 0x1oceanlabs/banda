@@ -13,7 +13,6 @@ use super::{
 };
 use crate::model::{ThreadId, WaitsOn, gathered};
 use crate::sending::ArcSettings;
-use crate::starters::Gone;
 use crate::waits::tasks::{self, News};
 use crate::{starters, store, waits};
 use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
@@ -101,7 +100,6 @@ pub(super) async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    gone: &Gone,
     rule: ArcSettings,
     holds: bool,
 ) -> Outcome {
@@ -125,8 +123,8 @@ pub(super) async fn catch_up(
         Ok(None) => return Outcome::Done,
         Err(error) => return Outcome::Retry(error.to_string()),
     };
-    if let Err(ends) = gone.still_here(&project, person).await {
-        return ends;
+    if starters::left(&project, person) {
+        return Outcome::Done;
     }
     let author = Participant::Agent(agent);
     if only_read {

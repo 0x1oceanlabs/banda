@@ -46,7 +46,6 @@ use crate::model::{
     WaitsOn,
 };
 use crate::sending::{self, ArcSettings};
-use crate::starters::Gone;
 use crate::waits::tasks::{self, News, Of};
 use crate::{elsewhere, plans, starters, store, waits};
 use banda_kernel::{
@@ -311,14 +310,13 @@ pub async fn run(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    gone: &Gone,
     rule: ArcSettings,
     holds: bool,
 ) -> Outcome {
     match effect.kind.as_str() {
-        limits::WARN => limits::carry(project, effect, known, gone, rule).await,
-        CATCH_UP => catch_up(project, effect, known, gone, rule, holds).await,
-        WAKE => carry(project, effect, known, gone, rule).await,
+        limits::WARN => limits::carry(project, effect, known, rule).await,
+        CATCH_UP => catch_up(project, effect, known, rule, holds).await,
+        WAKE => carry(project, effect, known, rule).await,
         other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
 }
@@ -618,7 +616,6 @@ async fn carry(
     project: ModuleProject,
     effect: &Effect,
     known: &Known,
-    gone: &Gone,
     rule: ArcSettings,
 ) -> Outcome {
     let Ok(Woke {
@@ -656,7 +653,7 @@ async fn carry(
         started: Some(parent == Some(arc)),
     };
     let whose = (agent, person);
-    to_arcs(&project, known, gone, whose, (Some(task), home), wake, rule).await
+    to_arcs(&project, known, whose, (Some(task), home), wake, rule).await
 }
 
 /// Carries a fact of `project` to the Arcs of `person` that asked for it
@@ -669,14 +666,13 @@ async fn carry(
 async fn to_arcs<W: Wake>(
     project: &ModuleProject,
     known: &Known,
-    gone: &Gone,
     (agent, person): (AgentId, PersonId),
     (task, home): (Option<ThreadId>, bool),
     wake: impl Fn(ThreadId) -> W,
     rule: ArcSettings,
 ) -> Outcome {
-    if let Err(ends) = gone.still_here(project, person).await {
-        return ends;
+    if starters::left(project, person) {
+        return Outcome::Done;
     }
     let mut arcs = known.of(project, agent, person).await;
     // An Arc of a Project whose words this one holds or refuses by name

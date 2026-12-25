@@ -194,7 +194,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`devices::NAMES_PERSONS`) is not asked for a member's, and reads as
   one that did not answer. A member who was removed has none elected
   anew, and nothing of this machine wakes an Arc of theirs elsewhere
-  (`starters::Gone`). Of a Project not trusted,
+  (`starters::left`). Of a Project not trusted,
   `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
   no other is elected beside it. The main Arc is never turned back,
   archived, by the Person or a window's marks, nor deleted
@@ -477,11 +477,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   messages. `agents_owner_names` keeps which of the Persons the rows name
   are the owner, as the kernel says it (`ModuleProject::known`), read as
   the Project opens, every 5 s while the rows name another Person, and as a
-  Task comes in. One kept is let go only once the engine is up, as the
-  kernel hears the network's names only after every Project opened. Who a
-  Task acts for, who wrote in it and whom it rings read each Person through
-  it; the kernel is told each as written, and knows their names itself. The
-  rows stay as written, but the marks under the other IDs, which join the
+  Task comes in: the kernel knows the network's names before a Project
+  opens (#5272). Who a Task acts for,
+  who wrote in it and whom it rings read each Person through it; the kernel
+  is told each as written, and knows their names itself. The rows stay as
+  written, but the marks under the other IDs, which join the
   owner's (`marks::joined`): what they saw is the later turn, and a Later
   and an archive are as they left them last, by whichever ID, never one of
   each. A change is said (`marks.moved`), and the lists show the

@@ -6,7 +6,6 @@
 
 use super::{begins_anew, owns};
 use crate::model::Fact;
-use crate::moving::Carries;
 use crate::{arcs, effects, emit_in_project, marks};
 use banda_kernel::{Error, EventFilter, ModuleProject, Participant, PersonId, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
@@ -37,8 +36,8 @@ const LISTENER: &str = "owner-names";
 /// again only then, or as it opens again: what is written here names the
 /// owner by their ID here. Answers whom its rows name that were ever removed
 /// from this machine.
-pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<Vec<PersonId>, Error> {
-    let mut others = learn(project, carries.given()).await?;
+pub async fn start(project: &ModuleProject) -> Result<Vec<PersonId>, Error> {
+    let mut others = learn(project).await?;
     let named = others.iter().map(|&(person, _)| person);
     let removed = named.filter(|person| begins_anew(project, *person).is_some());
     let removed = removed.collect();
@@ -48,7 +47,6 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<Vec<Per
         kinds: Some(vec!["thread.arrived".into()]),
     };
     let mut came = project.listen(LISTENER, came).await?;
-    let carries = carries.clone();
     tokio::spawn(async move {
         // The place of the last Task that came, whose rows are to be read.
         let mut due = None;
@@ -61,12 +59,11 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<Vec<Per
                 () = tokio::time::sleep(LOOKS), if due.is_some() || !others.is_empty() => {}
             }
             let Some(open) = came.project() else { return };
-            let up = carries.given();
-            let moved = |&(person, theirs)| owners(&open, up, person, theirs) != theirs;
+            let moved = |&(person, theirs)| owns(&open, person) != theirs;
             if due.is_none() && !others.iter().any(moved) {
                 continue;
             }
-            match learn(&open, up).await {
+            match learn(&open).await {
                 Ok(learned) => others = learned,
                 Err(error) => {
                     tracing::warn!(%error, "a name of the owner's is not learned");
@@ -84,21 +81,14 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<Vec<Per
     Ok(removed)
 }
 
-/// Whether `person` is the owner, as the kernel says. One `kept` as theirs
-/// stays so until the engine is `up`: the kernel hears the network's names
-/// only once every Project opened (#5272 would have it know them before).
-fn owners(project: &ModuleProject, up: bool, person: PersonId, kept: bool) -> bool {
-    owns(project, person) || (kept && !up)
-}
-
 /// Reads the names of `project`'s rows anew, as [`learned`] says them.
-async fn learn(project: &ModuleProject, up: bool) -> Result<Vec<(PersonId, bool)>, Error> {
+async fn learn(project: &ModuleProject) -> Result<Vec<(PersonId, bool)>, Error> {
     let asked = project.clone();
-    (project.write(move |tx| learned(tx, &asked, up))).await
+    (project.write(move |tx| learned(tx, &asked))).await
 }
 
 /// Each Person the rows of `project` name but the owner by their ID here,
-/// and whether that is the owner too ([`owners`]). Those that are, are
+/// and whether that is the owner too, as the kernel says. Those that are, are
 /// kept, and the marks under them join the owner's; where that changes,
 /// every list is read anew, and an Arc here may be of a Person who has
 /// their main one elsewhere. A Task that called the other ID is said to no
@@ -107,22 +97,20 @@ async fn learn(project: &ModuleProject, up: bool) -> Result<Vec<(PersonId, bool)
 pub(crate) fn learned(
     tx: &mut Tx<'_>,
     project: &ModuleProject,
-    up: bool,
 ) -> Result<Vec<(PersonId, bool)>, Error> {
     let owner = effects::banda(project);
-    let kept = kept(tx.sql())?;
     let (mut others, mut names) = (Vec::new(), BTreeSet::new());
     for person in named(tx.sql())? {
         if person == owner {
             continue;
         }
-        let theirs = owners(project, up, person, kept.contains(&(person, owner)));
+        let theirs = owns(project, person);
         if theirs {
             names.insert((person, owner));
         }
         others.push((person, theirs));
     }
-    let renamed = names != kept;
+    let renamed = names != kept(tx.sql())?;
     if renamed {
         keep(tx.sql(), &names)?;
         arcs::elect_later(tx, true)?;

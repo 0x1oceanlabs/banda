@@ -248,7 +248,7 @@ pub(crate) fn named(
     arrived: Vec<ThreadId>,
 ) -> Result<Vec<(ThreadId, ThreadRows)>, Error> {
     // What each Person had here from before ends now, and what came is new.
-    for (person, _) in names::learned(tx, project, false)? {
+    for (person, _) in names::learned(tx, project)? {
         gone::first(tx, project, person, &arrived)?;
     }
     let read = |member| {

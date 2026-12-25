@@ -13,7 +13,7 @@
 //! come to the same one without talking ([`elect`]).
 
 use crate::model::{ArcOf, ArcsUnread, Fact, TaskKind, ThreadId, WaitsFor};
-use crate::starters::{Gone, Reader};
+use crate::starters::Reader;
 use crate::{emit, rules, starters, store};
 use banda_kernel::{
     AgentId, Call, Effect, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId,
@@ -272,12 +272,7 @@ type Here = BTreeMap<PersonId, (Vec<(ThreadId, AgentId)>, Vec<ThreadId>)>;
 /// more after it elected, an election that did not hear every machine
 /// reads again its hour long while one is main here, and [`read_on`]
 /// reads after that, electing where none is main any more.
-pub async fn elect(
-    project: ModuleProject,
-    gone: &Gone,
-    turned: Turned,
-    effect: &Effect,
-) -> Outcome {
+pub async fn elect(project: ModuleProject, turned: Turned, effect: &Effect) -> Outcome {
     let Ok(Elect { started }) = Elect::deserialize(&effect.payload) else {
         return Outcome::Fail("an election of a main Arc that reads amiss".into());
     };
@@ -288,7 +283,7 @@ pub async fn elect(
         return Outcome::Retry("the network joins first".into());
     }
     let partly = !started || effect.attempts >= ELECT_EARLY;
-    match pass(&project, gone, turned, Pass::Elects { partly }).await {
+    match pass(&project, turned, Pass::Elects { partly }).await {
         Ok(true) if effect.attempts + 1 < ELECT_TRIES => {
             Outcome::Retry("a machine of the Person's did not answer".into())
         }
@@ -317,7 +312,7 @@ impl crate::Agents {
 /// answered twice running and none is main any more (#5412), as once its
 /// Person was removed from the machine theirs is on. What is not written is
 /// tried at the next.
-pub async fn read_on(project: WeakModuleProject, gone: Gone, turned: Turned, every: Duration) {
+pub async fn read_on(project: WeakModuleProject, turned: Turned, every: Duration) {
     // Who had no main Arc at the last read, known from that one alone.
     let mut without = BTreeSet::new();
     loop {
@@ -332,7 +327,7 @@ pub async fn read_on(project: WeakModuleProject, gone: Gone, turned: Turned, eve
                     before,
                     without: &mut without,
                 };
-                pass(&open, &gone, turned, reads_on).await?;
+                pass(&open, turned, reads_on).await?;
             }
             Ok::<_, Error>(())
         };
@@ -377,12 +372,7 @@ impl Pass<'_> {
 /// Reads this Project's Arcs and every other's of their Persons, and
 /// writes which here are main as [`decide`] says: whether it reads again.
 /// Those of a member who was removed stay as they are.
-async fn pass(
-    project: &ModuleProject,
-    gone: &Gone,
-    turned: Turned,
-    mut how: Pass<'_>,
-) -> Result<bool, Error> {
+async fn pass(project: &ModuleProject, turned: Turned, mut how: Pass<'_>) -> Result<bool, Error> {
     let id = project.id();
     let here = project.read(move |sql| arcs_here(sql, id)).await?;
     let mut waits = false;
@@ -390,10 +380,7 @@ async fn pass(
         let Some(&(_, agent)) = arcs.first() else {
             continue;
         };
-        let left = gone.is(project, person).await;
-        if !matches!(left, Ok(false)) {
-            // Not sure yet: it reads again.
-            waits |= left.is_err();
+        if starters::left(project, person) {
             continue;
         }
         let (listed, answered, reached) = starters::arcs_elsewhere(project, agent).await;

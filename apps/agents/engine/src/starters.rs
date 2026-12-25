@@ -19,14 +19,13 @@ pub mod wrote;
 use crate::model::{
     ArcOf, Body, Hears, ItemId, ListedThread, TaskKind, ThreadId, ThreadSummary, gathered,
 };
-use crate::moving::{Carries, GIVEN_WITHIN};
 use crate::rules::{self, Event};
 use crate::sent::{self, SentState, SentWent};
 use crate::{notices, store, writer};
 use banda_kernel::access::Role;
 use banda_kernel::{
-    AgentId, Call, Code, Error, EventId, ModuleProject, Outcome, Participant, PersonId, ProjectId,
-    Refusal, Right, Tx,
+    AgentId, Call, Code, Error, EventId, ModuleProject, Participant, PersonId, ProjectId, Refusal,
+    Right, Tx,
 };
 pub use over::{asked_before, is_from_before, made_anew, rewritten, sent_before};
 use over::{is_all_over, over_in};
@@ -578,42 +577,6 @@ pub fn left(project: &ModuleProject, person: PersonId) -> bool {
 fn begins_anew(project: &ModuleProject, person: PersonId) -> Option<EventId> {
     let (owner, _, anew) = project.known(person)?;
     anew.filter(|_| !owner)
-}
-
-/// Who of the Persons this machine had left it, once the engine is up. Who
-/// asks need not know what it waits for.
-#[derive(Clone)]
-pub struct Gone(Carries);
-
-impl Gone {
-    pub fn new(carries: &Carries) -> Self {
-        Self(carries.clone())
-    }
-
-    /// Whether `person` [`left`]. It fails where the engine does not say in
-    /// time, to be asked again.
-    pub async fn is(&self, project: &ModuleProject, person: PersonId) -> Result<bool, Error> {
-        if !left(project, person) {
-            return Ok(false);
-        }
-        self.0.carrier(GIVEN_WITHIN).await?;
-        Ok(left(project, person))
-    }
-
-    /// Goes on where `person` did not leave ([`Gone::is`]); else how the
-    /// effect that is for them ends: done, or again where that is not sure
-    /// yet.
-    pub async fn still_here(
-        &self,
-        project: &ModuleProject,
-        person: PersonId,
-    ) -> Result<(), Outcome> {
-        match self.is(project, person).await {
-            Ok(false) => Ok(()),
-            Ok(true) => Err(Outcome::Done),
-            Err(error) => Err(Outcome::Retry(error.to_string())),
-        }
-    }
 }
 
 /// What an Arc says once it starts no turn, as its Person left.
