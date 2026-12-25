@@ -69,6 +69,7 @@ import {
   lastWords,
   pickStart,
   threadsWords,
+  startFailed,
 } from "./accounts"
 
 /** Which account new Threads start on, and which while it is out. */
@@ -318,6 +319,7 @@ function Reading(props: PageProps) {
   const [checks, setChecks] = useState(0)
   const read = useAccount(engine, harness.id, checks)
   const account = read.state === "ready" ? read.view.account : undefined
+  const failed = startFailed(read)
   return (
     <Section
       title="Signed in"
@@ -340,10 +342,13 @@ function Reading(props: PageProps) {
           <Spinner /> Starting {harness.name}…
         </span>
       )}
-      {read.state === "refused" && (
+      {failed && (
         <Problem>
-          {harness.name} does not start: {read.refusal.message}
+          {harness.name} does not start: {failed.message}
         </Problem>
+      )}
+      {read.state === "refused" && !failed && (
+        <p className="text-ui text-muted-foreground">{read.refusal.message}</p>
       )}
       {account?.cli?.outdated && <Warning>{account.cli.outdated}</Warning>}
       {account && <AccountState {...props} account={account} />}

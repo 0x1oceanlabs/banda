@@ -3,8 +3,9 @@
  * account, by Harness, with its plan, its limits and what Banda knows of
  * it. The words and sums here are plain data, so plain tests cover them.
  */
-import type { Engine } from "@banda/contract"
+import type { Engine, Refusal } from "@banda/contract"
 import type {
+  Accounted,
   AccountKind,
   AccountList,
   HarnessView,
@@ -17,6 +18,7 @@ import type {
 import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { awaiting, percent } from "../limits"
 import { clock } from "@banda/core/react"
+import type { Live } from "@banda/ui/hooks/use-live"
 import { DAY, ago } from "@banda/ui/lib/words"
 import { groupedByHarness, harnessTitle } from "@banda/ui/hooks/use-harnesses"
 
@@ -30,6 +32,15 @@ export function groupsOf(
     accounts,
     name: harnessTitle(answer, harness),
   }))
+}
+
+/** Why an Account does not start, as `read` of who is signed in to it says,
+ * which starts it. None where the engine did not let this Person ask
+ * (#3804): that says nothing of the Account. */
+export function startFailed(read: Live<Accounted>): Refusal | undefined {
+  return read.state === "refused" && read.refusal.code !== "forbidden"
+    ? read.refusal
+    : undefined
 }
 
 /** A gateway the Add account step knows (ADR 0078, decision 1): its
