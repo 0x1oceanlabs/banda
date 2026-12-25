@@ -8,7 +8,14 @@
  * Only a message waits for that machine, as the Person sends it when back
  * (ADR 0105).
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   newId,
   type Engine,
@@ -285,6 +292,12 @@ export function useThreadSession({
   run,
 }: PaneProps<ThreadArgs>) {
   const { thread } = args
+  // As they are when an answer comes: what the Person changed while it
+  // was awaited stays (#4072).
+  const now = useRef(args)
+  useLayoutEffect(() => {
+    now.current = args
+  })
   // Where the composer keeps its draft: a new Thread's under a key its
   // args keep once something is written, as there after a restart (#838).
   const draft = useDraftKey(thread, args.draft, (id) =>
@@ -295,7 +308,8 @@ export function useThreadSession({
   const newArc = useNewArc(engine, project, args, unplaced)
   const ensureProject = useDraftsProject(
     { engine, project, args, update },
-    unplaced
+    unplaced,
+    now
   )
   const live = useThread(engine, project, thread)
   const state = live.state === "ready" ? live.view : undefined
@@ -359,12 +373,12 @@ export function useThreadSession({
         state.copy !== args.worksIn)
     )
       update({
-        thread,
+        ...args,
         harness: state.harness,
         title: state.title,
-        ...(state.copy !== undefined && { worksIn: state.copy }),
+        worksIn: state.copy,
       })
-  }, [thread, state, args.title, args.harness, args.worksIn, update])
+  }, [thread, state, args, update])
 
   // A Person who looks at the Thread, its Pane focused in the window in
   // front, sees how its latest turn ended, which settles its mark in the
@@ -588,7 +602,13 @@ export function useThreadSession({
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
       keepZoom(zoomKey(null), 1)
       const title = newArc?.title ?? args.title
-      const next = { thread: sent.task, harness, title }
+      // What is a draft's alone goes; its hidden details card stays so.
+      const next = {
+        thread: sent.task,
+        harness,
+        title,
+        ...(now.current.details === false && { details: false as const }),
+      }
       if (target !== project || args.scratch)
         open({ kind: "agents.task", args: next }, "instead", target)
       else update(next)

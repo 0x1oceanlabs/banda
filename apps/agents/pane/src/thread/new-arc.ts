@@ -4,7 +4,7 @@
  * it goes; the engine owns the rest: who may start one, where, and which
  * is the main Arc (ADR 0187).
  */
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { type RefObject, useEffect, useRef } from "react"
 import {
   type Engine,
   newId,
@@ -110,16 +110,13 @@ export async function draftsProject(
  * keep its command from the start, so a reload makes none again. */
 export function useDraftsProject(
   pane: Pick<PaneProps<ThreadArgs>, "engine" | "project" | "args" | "update">,
-  unplaced: boolean
+  unplaced: boolean,
+  /** The Pane's args as they are once it is made. */
+  now: RefObject<ThreadArgs>
 ): () => Promise<ProjectId> {
   const { engine, project, args, update } = pane
   const command = useRef(args.scratchCommand ?? newId())
   const pending = useRef<Promise<ProjectId>>(undefined)
-  // What the Person changed while the Project was made stays (#4072).
-  const now = useRef(pane)
-  useLayoutEffect(() => {
-    now.current = pane
-  })
   useEffect(() => {
     if (unplaced && !args.scratchCommand)
       update({ ...args, scratchCommand: command.current })
@@ -131,8 +128,8 @@ export function useDraftsProject(
     if (args.arc && !args.first) return Promise.reject(noProjectYet())
     pending.current ??= draftsProject(engine, command.current, args.first)
       .then((made) => {
-        const { args, update } = now.current
-        update({ ...args, scratchCommand: command.current, scratch: made })
+        const scratchCommand = command.current
+        update({ ...now.current, scratchCommand, scratch: made })
         return made
       })
       .catch((error: unknown) => {
