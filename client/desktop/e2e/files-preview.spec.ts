@@ -1,4 +1,10 @@
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import {
+  copyFileSync,
+  mkdirSync,
+  readFileSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { crc32 } from "node:zlib"
@@ -290,6 +296,98 @@ test("a video plays from the file host with its controls, and seeks in ranges", 
   expect(seeked[0]).toBeGreaterThan(0)
   expect(seeked[1]).toBeGreaterThan(0)
   await page.screenshot({ path: "test-results/files-video.png" })
+})
+
+/** Writes six minutes of silence at `path`, a WAV of 64 MB: more than a
+ * player reads ahead, so a seek to its end asks the file host again. */
+function putLongSound(path: string) {
+  const rate = 44_100
+  const data = 64_000_000
+  const head = Buffer.alloc(44)
+  head.write("RIFF", 0)
+  head.writeUInt32LE(36 + data, 4)
+  head.write("WAVEfmt ", 8)
+  head.writeUInt32LE(16, 16)
+  head.writeUInt16LE(1, 20)
+  head.writeUInt16LE(2, 22)
+  head.writeUInt32LE(rate, 24)
+  head.writeUInt32LE(rate * 4, 28)
+  head.writeUInt16LE(4, 32)
+  head.writeUInt16LE(16, 34)
+  head.write("data", 36)
+  head.writeUInt32LE(data, 40)
+  writeFileSync(path, head)
+  truncateSync(path, head.length + data)
+}
+
+/** Kills this machine's engine, which main starts again. */
+async function restartsEngine() {
+  const engine = window.engine()!
+  process.kill(engine, "SIGKILL")
+  await expect.poll(() => window.engine() ?? engine).not.toBe(engine)
+}
+
+test("a sound that plays goes on where it was sought to, by its new address, once its engine restarted, and a broken one says so (#3858)", async () => {
+  test.skip(atDoor(), "at a door no window starts the engine again")
+  window = await startWindow()
+  const { page, dir } = window
+  await cardTask(window)
+  const project = join(dir, "root", "Work")
+  putLongSound(join(project, "long.wav"))
+  put(project, "broken.wav", "no sound at all")
+  const broken = await openFromMenu(page, "broken.wav", "broken.wav")
+  await expect(broken).toContainText("Banda cannot play this file.")
+
+  const pane = await openFromMenu(page, "long.wav", "long.wav")
+  const audio = pane.locator("audio")
+  const stands = () =>
+    audio.evaluate((media: HTMLAudioElement) => ({
+      src: media.src,
+      at: media.currentTime,
+      plays: !media.paused,
+      muted: media.muted,
+    }))
+  await audio.evaluate((media: HTMLAudioElement) => {
+    media.muted = true
+    return media.play()
+  })
+  await expect.poll(async () => (await stands()).at).toBeGreaterThan(0)
+  const first = await stands()
+  await restartsEngine()
+  // It plays on from what it has read, by the address it had.
+  await expect(audio).toHaveAttribute("src", first.src)
+  await audio.evaluate((media: HTMLAudioElement) => {
+    media.currentTime = 300
+  })
+  await expect
+    .poll(async () => {
+      const { src, at, plays, muted } = await stands()
+      return src !== first.src && at > 300 && plays && muted
+    })
+    .toBe(true)
+})
+
+test("a page is drawn again as its source is left, by its new address, once its engine restarted (#3858)", async () => {
+  test.skip(atDoor(), "at a door no window starts the engine again")
+  window = await startWindow()
+  const { page, dir } = window
+  await cardTask(window)
+  const project = join(dir, "root", "Work")
+  put(project, "page.html", "<!doctype html><h1>Hello from a page</h1>")
+  const pane = await openFromMenu(page, "page.html", "page.html")
+  const frame = pane.locator("iframe")
+  const heading = frame.contentFrame().getByRole("heading")
+  await expect(heading).toHaveText("Hello from a page")
+  const first = (await frame.getAttribute("src"))!
+  await restartsEngine()
+  const source = pane.getByRole("button", { name: "Source" })
+  await source.click()
+  await expect(pane.locator('[data-line="1"]').first()).toContainText(
+    "<!doctype html>"
+  )
+  await source.click()
+  await expect(heading).toHaveText("Hello from a page")
+  await expect(frame).not.toHaveAttribute("src", first)
 })
 
 test("an HTML file runs in the sandbox host, where its script reaches neither Banda nor the file host, and its source is a toggle away", async () => {
