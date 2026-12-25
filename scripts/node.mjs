@@ -7,15 +7,15 @@
 //
 //   node scripts/node.mjs [win-x64|win-arm64|linux-x64|darwin-arm64]
 //
-// It downloads a pinned Node release from nodejs.org, and Node's LICENSE
-// from the release's tag, into target/node/<platform>/, each checked
-// against the SHA-256 pinned below; one already there as pinned is kept.
+// It downloads a pinned Node release from nodejs.org into
+// target/node/<platform>/, with Node's LICENSE, each checked against the
+// SHA-256 pinned below; one already there as pinned is kept.
 // - Windows: node.exe, which electron-builder.config.mjs packs as
-//   resources/node/node.exe.
+//   resources/node/node.exe, and the LICENSE from the release's tag.
 // - Linux and macOS: the release's tarball, whose bin/node is taken out as
 //   node/node, which scripts/engine.mjs puts in the engine bundle as it is
 //   (platform/harnesses' carried::NODE_FOLDER), and
-//   electron-builder.config.mjs in Linux's app.
+//   electron-builder.config.mjs in Linux's app; its LICENSE beside it.
 //
 // It is the newest Node LTS that starts on a bare Linux: from 26 on, Node's
 // Linux build needs libatomic.so.1, which a fresh Ubuntu server lacks, so
@@ -45,6 +45,8 @@ import {
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { bytesAt } from "./again.mjs"
+
 export const NODE_RELEASE = {
   version: "24.24.0",
   sha256: {
@@ -66,10 +68,7 @@ const sha256 = (data) => createHash("sha256").update(data).digest("hex")
  * the one pinned, else downloaded again. */
 async function fetched(url, file, pinned) {
   if (existsSync(file) && sha256(readFileSync(file)) === pinned) return
-  const response = await fetch(url)
-  if (!response.ok)
-    throw new Error(`node.mjs: ${url} answered ${response.status}`)
-  const data = Buffer.from(await response.arrayBuffer())
+  const data = await bytesAt(url)
   if (sha256(data) !== pinned)
     throw new Error(
       `node.mjs: ${url} has SHA-256 ${sha256(data)}, not the ${pinned} pinned`
@@ -93,6 +92,11 @@ if (import.meta.main) {
       join(folder, "node.exe"),
       pins[exe]
     )
+    await fetched(
+      `https://raw.githubusercontent.com/nodejs/node/v${version}/LICENSE`,
+      join(folder, "LICENSE"),
+      pins.LICENSE
+    )
   } else if (pins[tarball]) {
     await fetched(
       `https://nodejs.org/dist/v${version}/${tarball}`,
@@ -100,24 +104,22 @@ if (import.meta.main) {
       pins[tarball]
     )
     // Its bin/node alone, as node/node: tar takes it out as it is, its
-    // mode too, on GNU's tar and macOS's.
+    // mode too, on GNU's tar and macOS's. And its LICENSE.
     rmSync(join(folder, "node"), { recursive: true, force: true })
     mkdirSync(join(folder, "node"))
-    execFileSync("tar", [
-      "-xzf",
-      join(folder, tarball),
-      "-C",
-      join(folder, "node"),
-      "--strip-components=2",
-      `node-v${version}-${platform}/bin/node`,
-    ])
+    const taken = (file, into) =>
+      execFileSync("tar", [
+        "-xzf",
+        join(folder, tarball),
+        "-C",
+        into,
+        `--strip-components=${file.split("/").length}`,
+        `node-v${version}-${platform}/${file}`,
+      ])
+    taken("bin/node", join(folder, "node"))
+    taken("LICENSE", folder)
   } else {
     throw new Error(`node.mjs: no Node is pinned for ${platform}`)
   }
-  await fetched(
-    `https://raw.githubusercontent.com/nodejs/node/v${version}/LICENSE`,
-    join(folder, "LICENSE"),
-    pins.LICENSE
-  )
   console.log(`node.mjs: Node ${version} for ${platform} in ${folder}`)
 }

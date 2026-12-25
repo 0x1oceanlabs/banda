@@ -21,14 +21,17 @@ import { execFileSync } from "node:child_process"
 import { appendFileSync, readFileSync } from "node:fs"
 
 import { inTheWay, numbersIn, versionAt } from "../sdk/contract/src/version.ts"
-
-/** Where the tap keeps Banda Dev's cask (scripts/cask.mjs). */
-const CASK =
-  "https://raw.githubusercontent.com/0x1oceanlabs/homebrew-banda/HEAD/Casks/banda-dev.rb"
+import {
+  TAP,
+  caskIn,
+  githubWith,
+  outIn,
+  tokenOf,
+  versionOf,
+} from "./releases.mjs"
 
 const [commit] = process.argv.slice(2)
 const repo = process.env.GITHUB_REPOSITORY
-const token = process.env.GITHUB_TOKEN
 if (!commit || !repo) {
   throw new Error("GITHUB_REPOSITORY=<owner/name> version.mjs <commit>")
 }
@@ -80,29 +83,13 @@ try {
 
 // The line: every published release, and the cask, which keeps a
 // withdrawn release's version.
-const releases = await fetch(
-  `https://api.github.com/repos/${repo}/releases?per_page=100`,
-  {
-    headers: {
-      accept: "application/vnd.github+json",
-      "x-github-api-version": "2022-11-28",
-      ...(token && { authorization: `Bearer ${token}` }),
-    },
-  }
-)
-if (!releases.ok) {
-  throw new Error(`the releases of ${repo}: ${releases.status}`)
-}
-const out = (await releases.json())
-  .filter((release) => !release.draft && release.tag_name.startsWith("v"))
-  .map((release) => release.tag_name.slice(1))
-const tap = await fetch(CASK)
-if (!tap.ok && tap.status !== 404) {
-  throw new Error(`the tap's cask: ${tap.status}`)
-}
-const cask = tap.ok
-  ? /^\s*version "(.+)"$/m.exec(await tap.text())?.[1]
-  : undefined
+const github = githubWith(tokenOf())
+const [releases, kept] = await Promise.all([
+  github("GET", `/repos/${repo}/releases?per_page=100`),
+  caskIn(github, TAP, "banda-dev"),
+])
+const out = outIn(releases).map(versionOf)
+const cask = kept?.version
 
 if (out.includes(version)) {
   console.log(

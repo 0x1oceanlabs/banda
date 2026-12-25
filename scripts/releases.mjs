@@ -14,6 +14,7 @@ import {
   numbersIn,
   versionSaid,
 } from "../sdk/contract/src/version.ts"
+import { PAUSES, again, answered, bytesAt } from "./again.mjs"
 
 /** Where Banda's releases are, and the tap its casks are in. */
 export const REPO = "0x1oceanlabs/banda"
@@ -49,57 +50,53 @@ export function tokenOf() {
  * found)` answers the JSON, sends `body` as JSON, or as a file when it is
  * a Buffer, and throws with the answer's `status` when it is not ok.
  *
- * A 5xx or a network error (fetch's TypeError) is tried once more, `pause`
- * ms later: GitHub's own fail now and then, and a Dev waited for the next
- * push (#2915). A POST or a PUT writes what GitHub may have written though
+ * A failure that passes is tried again (scripts/again.mjs), after each of
+ * `pauses`. A POST or a PUT writes what GitHub may have written though
  * it answered 5xx: it goes again only with `found`, which is asked first,
- * and what it finds is the answer. A DELETE that went the first time is a
- * 404 the second, or a 422 for a tag: that is done. */
-export function githubWith(token, pause = 10_000) {
+ * and what it finds is the answer. And it goes again once: `found` calls
+ * GitHub too, with pauses of its own, which would multiply. A DELETE that
+ * went the first time is a 404 the second, or a 422 for a tag: that is
+ * done. */
+export function githubWith(token, pauses = PAUSES) {
   async function once(method, path, body, base) {
-    const response = await fetch(`${base}${path}`, {
-      method,
-      headers: {
-        authorization: `Bearer ${token}`,
-        accept: "application/vnd.github+json",
-        "x-github-api-version": VERSION,
-        ...(body instanceof Buffer
-          ? { "content-type": "application/octet-stream" }
-          : body && { "content-type": "application/json" }),
+    const response = await answered(
+      `${base}${path}`,
+      {
+        method,
+        headers: {
+          authorization: `Bearer ${token}`,
+          accept: "application/vnd.github+json",
+          "x-github-api-version": VERSION,
+          ...(body instanceof Buffer
+            ? { "content-type": "application/octet-stream" }
+            : body && { "content-type": "application/json" }),
+        },
+        body:
+          body instanceof Buffer || body === undefined
+            ? body
+            : JSON.stringify(body),
       },
-      body:
-        body instanceof Buffer || body === undefined
-          ? body
-          : JSON.stringify(body),
-    })
-    if (!response.ok) {
-      const text = await response.text()
-      throw Object.assign(
-        new Error(`${method} ${path}: ${response.status} ${text}`),
-        { status: response.status }
-      )
-    }
+      `${method} ${path}`
+    )
     return response.status === 204 ? undefined : response.json()
   }
-  return async function github(method, path, body, base = API, found) {
-    try {
-      return await once(method, path, body, base)
-    } catch (error) {
-      const writes = method === "POST" || method === "PUT"
-      const failed = error.status >= 500 || error instanceof TypeError
-      if (!failed || (writes && !found)) throw error
-      console.log(`::warning::${error.message}; once more in ${pause} ms`)
-      await new Promise((done) => setTimeout(done, pause))
-      const made = writes && (await found())
+  return function github(method, path, body, base = API, found) {
+    const writes = method === "POST" || method === "PUT"
+    if (writes && !found) return once(method, path, body, base)
+    const ask = async (tries) => {
+      const made = tries > 0 && writes && (await found())
       if (made) return made
-      return once(method, path, body, base).catch((again) => {
+      try {
+        return await once(method, path, body, base)
+      } catch (error) {
         // A tag that went answers 422, not 404.
         const gone =
-          again.status === 404 ||
-          (again.status === 422 && path.includes("/git/refs/"))
-        if (method !== "DELETE" || !gone) throw again
-      })
+          error.status === 404 ||
+          (error.status === 422 && path.includes("/git/refs/"))
+        if (tries === 0 || method !== "DELETE" || !gone) throw error
+      }
     }
+    return again(ask, writes ? pauses.slice(0, 1) : pauses)
   }
 }
 
@@ -113,11 +110,11 @@ export async function orNone(call) {
   }
 }
 
-/** The `banda` cask in `tap`, Banda's: its text, the version it is at
- * and its `sha`, or nothing where there is none yet. */
-export async function caskIn(github, tap) {
+/** The cask `name` in `tap`, Banda's own by default: its text, the version
+ * it is at and its `sha`, or nothing where there is none yet. */
+export async function caskIn(github, tap, name = "banda") {
   const kept = await orNone(
-    github("GET", `/repos/${tap}/contents/Casks/banda.rb`)
+    github("GET", `/repos/${tap}/contents/Casks/${name}.rb`)
   )
   if (!kept) return undefined
   const text = Buffer.from(kept.content, "base64").toString()
@@ -130,8 +127,8 @@ export async function caskIn(github, tap) {
 
 /** The bytes of `asset`, a release's file, read through the API, so a
  * private repository's is read too. */
-export async function bytesOf(token, repo, asset) {
-  const response = await fetch(
+export const bytesOf = (token, repo, asset) =>
+  bytesAt(
     `${API}/repos/${repo}/releases/assets/${asset.id}`,
     {
       headers: {
@@ -139,11 +136,9 @@ export async function bytesOf(token, repo, asset) {
         accept: "application/octet-stream",
         "x-github-api-version": VERSION,
       },
-    }
+    },
+    asset.name
   )
-  if (!response.ok) throw new Error(`${asset.name}: ${response.status}`)
-  return Buffer.from(await response.arrayBuffer())
-}
 
 /** The files that `file`'s attestations by release.yml on main name, as gh
  * verifies them: none where GitHub holds no attestation of it. gh that

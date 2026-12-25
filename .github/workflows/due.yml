@@ -35,6 +35,7 @@ jobs:
             ci/tap.sh
             .github/release.toml
             client/desktop/src/channel.ts
+            scripts/again.mjs
             scripts/cask.mjs
             scripts/due.mjs
             scripts/promote.mjs

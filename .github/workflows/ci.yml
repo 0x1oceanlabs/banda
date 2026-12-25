@@ -130,6 +130,9 @@ jobs:
       - name: A check that passed is not failed by what it keeps
         if: github.event_name == 'pull_request'
         run: node --test scripts/artifacts.test.mjs
+      - name: A failure of GitHub's that passes stops no release
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/again.test.mjs
       - name: The lists only fall
         if: github.event_name == 'pull_request'
         shell: bash
