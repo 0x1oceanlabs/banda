@@ -33,6 +33,9 @@ use std::collections::BTreeSet;
 use ts_rs::TS;
 use uuid::Uuid;
 
+mod join;
+pub use join::take;
+
 banda_base::id!(
     /// A workspace's ID.
     WorkspaceId,
@@ -420,14 +423,17 @@ pub fn showing_asked<'a>(
     leads: &BTreeSet<String>,
     asked: &Shown,
 ) -> Option<&'a Pane> {
-    if !leads.contains(&asked.kind) || asked.args.get("thread").is_none() {
-        return showing(list, asked);
+    panes(list).find(|pane| same(leads, asked, &pane.shows))
+}
+
+/// Whether two Panes show the same: two of a Thread, whatever the window
+/// keeps beside its ID. A New Task has no Thread yet.
+fn same(leads: &BTreeSet<String>, one: &Shown, other: &Shown) -> bool {
+    let thread = one.args.get("thread").filter(|thread| !thread.is_null());
+    if !leads.contains(&one.kind) || thread.is_none() {
+        return one == other;
     }
-    panes(list).find(|pane| {
-        pane.shows.project == asked.project
-            && pane.shows.kind == asked.kind
-            && pane.shows.args.get("thread") == asked.args.get("thread")
-    })
+    one.project == other.project && one.kind == other.kind && thread == other.args.get("thread")
 }
 
 /// A Pane to open: what it shows, and how.
@@ -598,6 +604,13 @@ fn put(
             let columns = &mut list[at.workspace].columns;
             let group = *columns[at.column].group.get_or_insert_with(|| seed.group());
             let next = at.column + 1;
+            // How it stood was where it came from: it covers no Task here.
+            let mut column = Column {
+                full: false,
+                height: None,
+                ..column
+            };
+            column.panes.iter_mut().for_each(|pane| pane.height = None);
             match columns.get_mut(next).filter(|c| c.group == Some(group)) {
                 Some(deck) => deck.panes.extend(column.panes),
                 None => columns.insert(
@@ -1285,62 +1298,17 @@ pub fn fill(list: &mut Arrangement, column: ColumnId, fill: bool) -> Result<(), 
 
 /// Lets every empty workspace go but `keep`, the one the Person looks at,
 /// the last, and those of the `projects` that keep their place while they
-/// have Threads (ADR 0102, decision 2).
+/// have Threads (ADR 0102, decision 2), each its first.
 pub fn tidy(list: &mut Arrangement, keep: Option<WorkspaceId>, projects: &[ProjectId]) {
     let last = list.last().map(|w| w.id);
+    let mut owned = BTreeSet::new();
     list.retain(|w| {
+        let first = w.project.filter(|project| owned.insert(*project));
         !w.columns.is_empty()
             || Some(w.id) == keep
             || Some(w.id) == last
-            || w.project.is_some_and(|p| projects.contains(&p))
+            || first.is_some_and(|p| projects.contains(&p))
     });
-}
-
-/// Puts a window's arrangement over the engine's (ADR 0025, decision 2),
-/// with the IDs it holds. A Pane shown twice is kept the first time.
-pub fn take(list: &mut Arrangement, taken: Arrangement, seed: &Seed) -> Result<(), Refusal> {
-    let mut all: Arrangement = taken;
-    all.append(list);
-    let mut seen: Vec<Shown> = Vec::new();
-    let mut ids = std::collections::HashSet::new();
-    for workspace in &mut all {
-        for column in &mut workspace.columns {
-            column.panes.retain(|pane| {
-                let twice = seen.contains(&pane.shows);
-                if !twice {
-                    seen.push(pane.shows.clone());
-                }
-                !twice
-            });
-            for pane in &mut column.panes {
-                pane.named = kept_name(pane.named.take());
-            }
-        }
-    }
-    for workspace in &all {
-        let mut fresh = ids.insert(workspace.id.to_string());
-        for column in &workspace.columns {
-            check_width(column.width.as_deref())?;
-            fresh &= ids.insert(column.id.to_string());
-            for pane in &column.panes {
-                check_shown(&pane.shows)?;
-                check_height(pane.height.as_deref())?;
-                fresh &= ids.insert(pane.id.to_string());
-            }
-        }
-        if !fresh {
-            return Err(Refusal::invalid(
-                "Each workspace, column and Pane needs an ID of its own.",
-            ));
-        }
-    }
-    normalize(&mut all, seed);
-    // Of the empty workspaces, only the last stays.
-    // A Project's workspace, emptied, keeps its place (ADR 0102, decision 2).
-    let projects: Vec<ProjectId> = all.iter().filter_map(|w| w.project).collect();
-    tidy(&mut all, None, &projects);
-    *list = all;
-    Ok(())
 }
 
 /// `index` from the top, or past the last, the last above the empty
@@ -1446,7 +1414,7 @@ pub(crate) mod tests {
     }
 
     /// The kinds that lead a Group, as the placing takes them.
-    fn leading() -> BTreeSet<String> {
+    pub(crate) fn leading() -> BTreeSet<String> {
         leads().into_iter().collect()
     }
 
@@ -2662,7 +2630,7 @@ pub(crate) mod tests {
         let mut list = start();
         opened(&mut list, shown(work, "a.a", 2), None);
         opened(&mut list, shown(work, "a.a", 3), None);
-        take(&mut list, window.clone(), &seed()).unwrap();
+        take(&mut list, window.clone(), &leading(), &seed()).unwrap();
         // The second showings go, their columns with them, and of the
         // empty workspaces only the last stays.
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![vec![3]], vec![]]);
@@ -2674,7 +2642,7 @@ pub(crate) mod tests {
             column(vec![pane(2)]),
         ])];
         same[0].columns[1].id = same[0].columns[0].id;
-        assert!(take(&mut list, same, &seed()).is_err());
+        assert!(take(&mut list, same, &leading(), &seed()).is_err());
 
         // A name it brings is kept as `name` keeps one: as long as a line
         // of a list, what its close ends too, and of no words none.
@@ -2688,17 +2656,17 @@ pub(crate) mod tests {
             vec![workspace(vec![column(vec![one])])]
         };
         let mut list = start();
-        take(&mut list, named(&"x".repeat(300)), &seed()).unwrap();
+        take(&mut list, named(&"x".repeat(300)), &leading(), &seed()).unwrap();
         let kept = panes(&list).next().unwrap().named.as_ref().unwrap();
         assert_eq!(kept.title.chars().count(), NAME_CHARS);
         assert_eq!(kept.ends.as_ref().unwrap().chars().count(), NAME_CHARS);
         let mut list = start();
-        take(&mut list, named(" "), &seed()).unwrap();
+        take(&mut list, named(" "), &leading(), &seed()).unwrap();
         assert_eq!(panes(&list).next().unwrap().named, None);
         // Of no words as it is kept, too.
         let mut list = start();
         let spaced = format!("{}x", " ".repeat(NAME_CHARS));
-        take(&mut list, named(&spaced), &seed()).unwrap();
+        take(&mut list, named(&spaced), &leading(), &seed()).unwrap();
         assert_eq!(panes(&list).next().unwrap().named, None);
     }
 
@@ -2793,7 +2761,7 @@ pub(crate) mod tests {
             .cloned()
             .collect();
         let back = seed();
-        take(&mut aside, start(), &back).unwrap();
+        take(&mut aside, start(), &leading(), &back).unwrap();
         assert_eq!(aside.last().unwrap().id, back.bottom());
     }
 

@@ -1146,6 +1146,41 @@ fn take_over() -> Tracing {
     t
 }
 
+fn joined() -> Tracing {
+    let mut t = Tracing::new(
+        24,
+        "joined",
+        "Where two arrangements join, two Tasks that show the same each keep theirs. A Task \
+         open in both is the first of them, and what the other's Group shows beside it goes \
+         into the Group that one stands in, but for what it shows already.",
+    );
+    t.led_by_threads();
+    let led = |kind: &str, n: u32| and(shows(WORK, kind, n), json!({ "grouped": true }));
+    let beside = |pane: &str| json!({ "place": { "to": "group", "pane": pane } });
+    let one = t.opened(led(THREAD, 1));
+    t.ok("open", and(shows(WORK, "git.diff", 9), beside(&one)));
+    t.ok("open", and(shows(WORK, "files.tree", 8), beside(&one)));
+    t.ok("open", led(THREAD, 2));
+    let pane = |id: u32, kind: &str, n: u32| json!({ "id": kept(id), "project": WORK, "kind": kind, "args": { "n": n } });
+    let (first, second) = (kept(90), kept(91));
+    let window = json!([{ "id": kept(1), "columns": [
+        { "id": kept(2), "panes": [pane(3, THREAD, 1)], "group": first },
+        { "id": kept(4), "panes": [pane(5, "git.diff", 9)], "group": first },
+        { "id": kept(6), "panes": [pane(7, THREAD, 3)], "group": second },
+        { "id": kept(8), "panes": [pane(9, "git.diff", 9)], "group": second },
+    ] }]);
+    t.ok("take", json!({ "workspaces": window }));
+    assert_eq!(
+        t.layout(),
+        [
+            vec![vec![1], vec![9, 8], vec![3], vec![9]],
+            vec![vec![2]],
+            EMPTY
+        ]
+    );
+    t
+}
+
 fn ran_before() -> Tracing {
     let mut t = Tracing::new(
         11,
@@ -1966,6 +2001,7 @@ fn the_traces_the_clients_copy_replays_are_what_the_engine_does() {
         rule_lines(),
         followed(),
         reopened(),
+        joined(),
     ];
     let steps = || traces.iter().flat_map(|t| &t.trace.steps);
 

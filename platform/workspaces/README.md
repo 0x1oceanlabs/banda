@@ -90,6 +90,14 @@ the Group's column right of its first, by the name it had. It is
 forgotten once brought back, once a Pane shows the same again, with its
 Group, and for the Project a Task left as its Group follows it.
 
+Where two arrangements join (`platform/tiling/src/model/join.rs`: by
+`bring_back`, by `take` of a window's own, as a device is known by
+another's ID), the first keeps what both show. A Task is there once, by its Thread. Any other Pane repeats one its
+Task has in sight, in its Group or in none, so a Diff beside two Tasks
+stays beside both. What stood beside a Task that is open already goes
+into the Group that one is in, with what that Group closed last; where
+the Person took the Task out of its Group, those Panes stay in none.
+
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`

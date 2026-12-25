@@ -2549,6 +2549,70 @@ async fn a_call_with_no_device_arranges_this_machines_own_window() {
     assert!(said.iter().all(|(_, said)| said.get("device").is_none()));
 }
 
+/// The Panes of each Group, by their args' `n`, in the order they stand.
+fn by_group(list: &Value) -> Vec<Vec<i64>> {
+    let mut groups: Vec<(Value, Vec<i64>)> = Vec::new();
+    let workspaces = list["workspaces"].as_array().unwrap();
+    for column in (workspaces.iter()).flat_map(|w| w["columns"].as_array().unwrap()) {
+        let panes = column["panes"].as_array().unwrap();
+        let shown = panes.iter().map(|pane| pane["args"]["n"].as_i64().unwrap());
+        match groups
+            .last_mut()
+            .filter(|(group, _)| *group == column["group"])
+        {
+            Some((_, last)) => last.extend(shown),
+            None => groups.push((column["group"].clone(), shown.collect())),
+        }
+    }
+    groups.into_iter().map(|(_, panes)| panes).collect()
+}
+
+/// Two arrangements join as what was set aside comes back, and as a device
+/// is known by the ID of another (#5476).
+#[tokio::test]
+async fn as_arrangements_join_each_task_keeps_what_it_shows_and_stands_once() {
+    let root = tempfile::tempdir().unwrap();
+    let machine = Machine::open(root.path(), PersonId::new()).await;
+    let work = machine.project("Work").await;
+    let shows = |kind: &str, n: i64| json!({ "project": work, "kind": kind, "args": { "n": n } });
+    let task = async |on: &At<'_>, n: i64, beside: &[(&str, i64)]| {
+        let opened = on.command("workspaces.open", shows("agents.task", n)).await;
+        let lead = opened.unwrap()["pane"].clone();
+        for (kind, n) in beside {
+            let mut open = shows(kind, *n);
+            open["place"] = json!({ "to": "group", "pane": lead });
+            open["again"] = json!(true);
+            on.command("workspaces.open", open).await.unwrap();
+        }
+    };
+    let (diff, page) = (("git.diff", 9), ("browser.browser", 8));
+
+    let here = machine.at(DeviceId::new());
+    // One Diff beside two Tasks, one of them set aside.
+    task(&here, 1, &[diff, page]).await;
+    let aside = here.command("workspaces.set_aside", json!({}));
+    aside.await.unwrap();
+    task(&here, 2, &[diff]).await;
+    let back = || here.command("workspaces.bring_back", json!({}));
+    back().await.unwrap();
+    assert_eq!(by_group(&here.list().await), [vec![2, 9], vec![1, 9, 8]]);
+
+    // Both Tasks open again since: each stands once, with what stood
+    // beside it.
+    let aside = here.command("workspaces.set_aside", json!({}));
+    aside.await.unwrap();
+    task(&here, 1, &[diff]).await;
+    back().await.unwrap();
+    assert_eq!(by_group(&here.list().await), [vec![1, 9, 8], vec![2, 9]]);
+
+    let (was, now) = (machine.at(DeviceId::new()), machine.at(DeviceId::new()));
+    task(&was, 1, &[diff, page]).await;
+    task(&now, 2, &[diff]).await;
+    task(&now, 1, &[diff]).await;
+    id_changed(&machine, was.device, now.device).await;
+    assert_eq!(by_group(&now.list().await), [vec![1, 9, 8], vec![2, 9]]);
+}
+
 #[tokio::test]
 async fn what_a_row_keeps_beside_its_arrangement_is_its_devices() {
     let root = tempfile::tempdir().unwrap();

@@ -43,16 +43,22 @@ fn comes_back(facts: &Facts, kind: &str) -> bool {
     !facts.leads.contains(kind) && !facts.gone.contains(kind)
 }
 
+/// Whether one Task has in sight what stands in both: one Group, or
+/// either in none. Another Task's card may show the same, as its
+/// Project's Diff, and is not seen from this one.
+pub(crate) fn sees(one: Option<GroupId>, other: Option<GroupId>) -> bool {
+    one.is_none() || other.is_none() || one == other
+}
+
 /// The Panes that show the same as `shows` where the Task of `group` has
-/// them in sight: in its Group or in none. Another Task's card may show
-/// the same, as its Project's Diff, and is not seen from this one.
-fn in_sight<'a>(
+/// them in sight (`sees`).
+pub(crate) fn in_sight<'a>(
     list: &'a Arrangement,
     group: GroupId,
     shows: &'a Shown,
 ) -> impl Iterator<Item = &'a model::Pane> {
     (list.iter().flat_map(|workspace| &workspace.columns))
-        .filter(move |column| column.group.is_none_or(|one| one == group))
+        .filter(move |column| sees(Some(group), column.group))
         .flat_map(|column| &column.panes)
         .filter(move |pane| pane.shows == *shows)
 }

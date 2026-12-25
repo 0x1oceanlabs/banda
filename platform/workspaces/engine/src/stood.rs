@@ -12,7 +12,7 @@ use banda_kernel::{
 };
 use banda_tiling::model::{self, Arrangement, PaneId, Seed, Shown};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use ts_rs::TS;
 
 /// The Panes of other machines that stand here as each said it
@@ -246,8 +246,8 @@ const ID_CHANGED: &str = "id_changed";
 /// with it to another ID. Each once, acked in the change itself. This
 /// machine's own window's is kept under no device's ID, so it never goes.
 /// A machine removed is said as a device is, and takes the Panes it said
-/// stand here.
-pub(crate) async fn follow(mut heard: Listener) {
+/// stand here. `leads` are the kinds of Pane that lead a Group.
+pub(crate) async fn follow(mut heard: Listener, leads: BTreeSet<String>) {
     loop {
         let said = match heard.next().await {
             Ok(Some(said)) => said,
@@ -261,9 +261,10 @@ pub(crate) async fn follow(mut heard: Listener) {
         let now = (said.payload["now"].as_str()).and_then(|now| now.parse::<DeviceId>().ok());
         let (by, changed) = (said.author, said.kind == ID_CHANGED);
         let seed = Seed::of(&said.id.to_string());
+        let leads = leads.clone();
         let kept = heard.react(said, move |tx, _| {
             match (device, now) {
-                (Some(was), Some(now)) if changed => go_with(tx, was, now, by, &seed)?,
+                (Some(was), Some(now)) if changed => go_with(tx, was, now, by, &leads, &seed)?,
                 (Some(device), _) if !changed => let_go(tx, device, by)?,
                 _ => {}
             }
@@ -311,6 +312,7 @@ fn go_with(
     was: DeviceId,
     now: DeviceId,
     by: Participant,
+    leads: &BTreeSet<String>,
     seed: &Seed,
 ) -> Result<(), Error> {
     let (from, to) = (Whose(Some(was)), Whose(Some(now)));
@@ -318,7 +320,7 @@ fn go_with(
     let there = [load(tx.sql(), to)?, load_aside(tx.sql(), to)?];
     if model::panes(&there[0]).next().is_some() {
         let mut both = there[0].clone();
-        match model::take(&mut both, list.clone(), seed) {
+        match model::take(&mut both, list.clone(), leads, seed) {
             Ok(()) => list = both,
             // Two that cannot stand together: the one of long standing does.
             Err(refused) => tracing::warn!(
