@@ -1087,6 +1087,13 @@ const asked = (method: string) =>
 /** How a stream ended, as `onEnd` hears it. */
 type End = { code?: string; error?: Error }
 
+/** Waits until a `git.init` that went has run: that it was asked does not say
+ * it has ended, and a read may overtake it (#5489). */
+const initialized = (engine: Engine, project: ProjectId) =>
+  expect
+    .poll(() => engine.call("git.status", {}, { project }), { timeout: 10_000 })
+    .toMatchObject({ repo: true })
+
 /** Hears `git.act`, an act, in `project`; returns how it ended. */
 function committing(engine: Engine, project: ProjectId): End[] {
   const ends: End[] = []
@@ -1297,9 +1304,7 @@ test("a call and a stream that act, on their way as their machine goes, end as o
   // nothing went again once it was back.
   client.wake()
   await until(client, "open")
-  expect(
-    await client.call("git.status", {}, { project: project.id })
-  ).toMatchObject({ repo: true })
+  await initialized(client, project.id)
   await new Promise((done) => setTimeout(done, 1_200))
   expect(asked("git.init")).toHaveLength(1)
   expect(asked("git.act")).toHaveLength(1)
@@ -1326,9 +1331,7 @@ test("an act on its way as the link to this machine's own engine breaks fails as
   })
   // Each reached the engine, and went no more once it was back.
   await until(client, "open")
-  expect(
-    await client.call("git.status", {}, { project: project.id })
-  ).toMatchObject({ repo: true })
+  await initialized(client, project.id)
   await new Promise((done) => setTimeout(done, 300))
   expect(asked("git.init")).toHaveLength(1)
   expect(asked("git.act")).toHaveLength(1)
@@ -1617,9 +1620,7 @@ test("a stale engine fails a call and a stream that act on their way as ones tha
   await until(client, "open")
   expect(client.stale).toBe(false)
   await expect.poll(() => status).toBeDefined()
-  expect(
-    await client.call("git.status", {}, { project: project.id })
-  ).toMatchObject({ repo: true })
+  await initialized(client, project.id)
   await wait(300)
   expect(asked("git.init")).toHaveLength(1)
   expect(asked("git.act")).toHaveLength(1)
