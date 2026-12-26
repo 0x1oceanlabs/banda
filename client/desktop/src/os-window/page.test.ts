@@ -59,7 +59,7 @@ vi.mock("electron", () => ({
     },
   },
 }))
-import { mkdtempSync, rmSync } from "node:fs"
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, sep } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -72,6 +72,7 @@ import { windowKey } from "../key"
 import {
   cspOf,
   devPage,
+  fileFor,
   fileOf,
   fromPage,
   PAGE,
@@ -94,6 +95,45 @@ it("the page is the built page's folder, its index for the root, and nothing out
   expect(fileOf(FOLDER, "app://banda/..%2F..%2Fetc/passwd")).toBeNull()
   expect(fileOf(FOLDER, "app://banda/%2e%2e%2fdist-other/x")).toBeNull()
   expect(fileOf(FOLDER, "app://other/index.html")).toBeNull()
+})
+
+it("a view of the build that ran before the app was replaced comes from that build's copy, and nothing else does", () => {
+  const root = mkdtempSync(join(tmpdir(), "banda-page-copies-"))
+  try {
+    const write = (...path: string[]) => {
+      const file = join(root, ...path)
+      mkdirSync(join(file, ".."), { recursive: true })
+      writeFileSync(file, "")
+      return file
+    }
+    const folder = join(root, "app", "web", "dist")
+    const copies = join(root, "engine")
+    const old = ["engine", "0.4030.0", "web", "dist"]
+    write("app", "web", "dist", "index.html")
+    const both = write("app", "web", "dist", "assets", "both.js")
+    write(...old, "assets", "both.js")
+    const spend = write(...old, "assets", "Spend-old.js")
+    write(...old, "old.html")
+    write("engine", ".0.4031.0-x1", "web", "dist", "assets", "half.js")
+    const file = (path: string) =>
+      fileFor(folder, copies, `app://banda/${path}`)
+
+    expect(file("assets/Spend-old.js")).toBe(spend)
+    // The page's own goes first.
+    expect(file("assets/both.js")).toBe(both)
+    // What no name of its content tells apart, what no copy has, and what
+    // a copy still being made has: as the page's folder says.
+    for (const path of ["old.html", "assets/none.js", "assets/half.js"])
+      expect(file(path)).toBe(join(folder, path))
+    expect(file("assets/..%2F..%2F..%2Fsecret")).toBeNull()
+    // With no copies, or none made yet.
+    for (const at of [undefined, join(root, "none")])
+      expect(fileFor(folder, at, "app://banda/assets/Spend-old.js")).toBe(
+        join(folder, "assets", "Spend-old.js")
+      )
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
 })
 
 it("the glass's picture is the look's wallpaper, its dark one when asked, and no other file", () => {

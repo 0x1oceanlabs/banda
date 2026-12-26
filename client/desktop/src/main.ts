@@ -218,7 +218,8 @@ const runtime = ManagedRuntime.make(
     (services) => menusLayer(thisMenus()).pipe(Layer.provideMerge(services)),
     // Over them all, what answers `app://`: the page, the byte host and
     // the sandbox host (os-window/page.ts).
-    (services) => pageLayer(pageFolder).pipe(Layer.provideMerge(services)),
+    (services) =>
+      pageLayer(pageFolder, where.copies).pipe(Layer.provideMerge(services)),
     // A packed Banda that cannot run a copy of its own says why.
     Layer.provide(
       Program.layer(where, (why) =>
