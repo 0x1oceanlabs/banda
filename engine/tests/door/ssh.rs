@@ -1,5 +1,5 @@
 //! The engine's SSH methods, with an ssh of the test's own (#3380,
-//! #3787). The cases in door.rs go on to a real engine at the other end.
+//! #3787). The cases in door/ssh_pairing.rs go on to a real engine at the other end.
 
 use super::{Engine, Hearing, common, signed_in_as};
 use banda_kernel::devices::PROTOCOLS;
