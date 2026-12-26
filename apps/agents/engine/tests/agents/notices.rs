@@ -43,6 +43,14 @@ async fn a_turn_a_limit_stopped_puts_its_account_out_till_one_goes_through() {
     assert_eq!(out().await["until"], json!(until));
     world.finish(None, "hello").await;
     assert_eq!(out().await, Value::Null);
+
+    // An account on hold is out too, and says no time.
+    let (_, view) = failing(&world, "on hold").await;
+    let failure = view.turns[0].failure;
+    assert_eq!(failure, Some(Failure::UsageLimit { until: None }));
+    assert!(out().await.is_object());
+    world.finish(None, "hello").await;
+    assert_eq!(out().await, Value::Null);
 }
 
 #[tokio::test]

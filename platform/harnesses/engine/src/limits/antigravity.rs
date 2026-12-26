@@ -183,6 +183,7 @@ fn found(body: &Value, email: Option<String>) -> Result<Found, Failure> {
         subscription: None,
         windows,
         note: None,
+        shut: false,
     })
 }
 

@@ -34,7 +34,7 @@ use agent_client_protocol::{
 };
 use banda_harnesses::acp::Process;
 use banda_harnesses::hosts::{Activity, Held, Host};
-use banda_harnesses::{Failed, Harness};
+use banda_harnesses::{Failed, Harness, Limit};
 use banda_kernel::{Environment, Pass, PersonId, Program};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;

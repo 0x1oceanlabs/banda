@@ -73,10 +73,14 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
     };
     // Claude Code's says of the window beside it whether that rejected it.
     let window = data.and_then(|data| data.pointer("/rateLimit/status")?.as_str());
-    let brief = said("codexErrorInfo") == Some("rateLimitExceeded")
-        || said("errorKind") == Some("rate_limit") && window.is_some_and(|is| is != "rejected");
+    let limit = match said("errorKind").or_else(|| said("codexErrorInfo")) {
+        Some("billing_error" | "account_on_hold") => Limit::Account,
+        Some("rateLimitExceeded") => Limit::Brief,
+        Some("rate_limit") if window.is_some_and(|is| is != "rejected") => Limit::Brief,
+        _ => Limit::Window,
+    };
     Ending {
-        brief,
+        limit,
         ..Ending::failed(reason, Some(failure))
     }
 }
@@ -163,19 +167,20 @@ mod tests {
     }
 
     #[test]
-    fn only_a_limit_of_many_requests_at_once_is_a_brief_one() {
-        let brief = |data| failed("Fake", &acp::Error::internal_error().data(data), false).brief;
+    fn a_limit_is_of_many_requests_at_once_a_window_or_the_account() {
+        let limit = |data| failed("Fake", &acp::Error::internal_error().data(data), false).limit;
         let window = |is: &str| serde_json::json!({ "errorKind": "rate_limit", "rateLimit": { "status": is } });
-        assert!(brief(window("allowed_warning")));
-        assert!(!brief(window("rejected")));
+        assert_eq!(limit(window("allowed_warning")), Limit::Brief);
+        assert_eq!(limit(window("rejected")), Limit::Window);
         for (key, kind, is) in [
-            ("codexErrorInfo", "rateLimitExceeded", true),
-            ("codexErrorInfo", "usageLimitExceeded", false),
-            ("errorKind", "billing_error", false),
+            ("codexErrorInfo", "rateLimitExceeded", Limit::Brief),
+            ("codexErrorInfo", "usageLimitExceeded", Limit::Window),
+            ("errorKind", "billing_error", Limit::Account),
+            ("errorKind", "account_on_hold", Limit::Account),
             // It names no window, as where Claude Code said that before.
-            ("errorKind", "rate_limit", false),
+            ("errorKind", "rate_limit", Limit::Window),
         ] {
-            assert_eq!(brief(serde_json::json!({ key: kind })), is, "{kind}");
+            assert_eq!(limit(serde_json::json!({ key: kind })), is, "{kind}");
         }
     }
 

@@ -401,7 +401,9 @@ mod tests {
         let accounts = Accounts::new(harnesses.clone());
         let out = || harnesses.refusals().out(&["claude"], |_| None).is_some();
         let before = signs_in("rt-1");
-        harnesses.at_work("claude").refused(None);
+        harnesses
+            .at_work("claude")
+            .refused(crate::Limit::Window, None);
         accounts.kept_then("claude", before, async {}).await;
         assert!(out(), "the same sign-in");
         signs_in("rt-2");

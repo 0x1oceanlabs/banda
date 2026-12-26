@@ -9,6 +9,7 @@
 //! says in `transcript/output.rs`.
 
 use crate::model::{Can, Failure, Lanes, Now, Opener, TurnId, TurnState, TurnView};
+use banda_harnesses::Limit;
 use banda_kernel::Refusal;
 use std::collections::HashMap;
 
@@ -45,9 +46,8 @@ pub struct Ending {
     pub state: TurnState,
     pub reason: Option<String>,
     pub failure: Option<Failure>,
-    /// The usage limit it failed on is a short one, of many requests at
-    /// once, which says nothing of what the account has left.
-    pub brief: bool,
+    /// Which limit it was, where `failure` is a usage limit.
+    pub limit: Limit,
 }
 
 impl Ending {
@@ -56,7 +56,7 @@ impl Ending {
             state,
             reason: reason.map(str::to_owned),
             failure: None,
-            brief: false,
+            limit: Limit::Window,
         }
     }
 
@@ -109,17 +109,18 @@ impl Ending {
             state: TurnState::Failed,
             reason: Some(reason.into()),
             failure,
-            brief: false,
+            limit: Limit::Window,
         }
     }
 
-    /// A usage limit learns when it resets, `at`, if it does not know.
+    /// A spent window learns when it resets, `at`, if it does not know. That
+    /// is of no other limit: a hold would last till a window's reset, days
+    /// after its bill was paid.
     pub fn resets(mut self, at: Option<i64>) -> Ending {
-        if let Some(Failure::UsageLimit {
-            until: until @ None,
-        }) = &mut self.failure
+        if let (Limit::Window, Some(Failure::UsageLimit { until })) =
+            (self.limit, &mut self.failure)
         {
-            *until = at;
+            *until = until.or(at);
         }
         self
     }
@@ -516,6 +517,14 @@ mod tests {
             Some(Failure::UsageLimit { until: Some(3) }),
             "what the failure itself says wins"
         );
+        for limit in [Limit::Brief, Limit::Account] {
+            let other = Failure::UsageLimit { until: None };
+            let ended = Ending {
+                limit,
+                ..Ending::failed("On hold.", Some(other))
+            };
+            assert_eq!(ended.resets(Some(5)).failure, Some(other), "{limit:?}");
+        }
         let other = Ending::failed("Down.", Some(Failure::PROVIDER)).resets(Some(5));
         assert_eq!(other.failure, Some(Failure::PROVIDER));
     }

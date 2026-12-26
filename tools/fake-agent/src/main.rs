@@ -49,6 +49,8 @@
 //! - `flaky`: fails the first time this process sees the prompt, and
 //!   answers as anything else does after that.
 //! - `sign in`: answers the prompt as a Harness whose Person signed out.
+//! - `on hold`: fails the prompt as one of an account on hold, with no
+//!   time, as Claude Code's adapter does.
 //! - `limit`: says the account's limit resets in an hour, as Claude Code
 //!   does, then fails the prompt as one over its limit. `limit wait`, it
 //!   waits on its limit instead, until a message is sent into its turn,
@@ -871,6 +873,13 @@ async fn turn(
             SessionUpdate::AgentMessageChunk(text(&reply)),
         )?;
         return Ok(StopReason::EndTurn);
+    }
+    // As Claude Code's adapter says that no window is why: with no time.
+    if words.contains("on hold") {
+        return Err(
+            Error::new(-32603, "Internal error: Your account is on hold.")
+                .data(json!({ "errorKind": "account_on_hold" })),
+        );
     }
     if words.contains("limit wait") {
         limit_reached(&cx, &session)?;
