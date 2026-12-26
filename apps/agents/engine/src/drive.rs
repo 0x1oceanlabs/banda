@@ -21,7 +21,7 @@ const STOPPING: Duration = Duration::from_secs(10);
 /// went through may have asked no model, so it says nothing, also one the
 /// session does not offer.
 pub fn tell(at_work: &AtWork, ending: &Ending, slash: bool) {
-    if let Some(Failure::UsageLimit { until }) = ending.failure {
+    if let Some(Failure::UsageLimit { until, .. }) = ending.failure {
         at_work.refused(ending.limit, until);
     } else if ending.state.done() && !slash {
         at_work.went();

@@ -10,6 +10,7 @@ mod common;
 
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::accounts::{AccountFile, AccountStore};
+use banda_harnesses::model::AccountStop;
 use banda_harnesses::{Harnesses, HarnessesModule, Limit, Secrets};
 use banda_kernel::{CommandId, EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
@@ -738,7 +739,7 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
     for (limit, used, then) in [
         (Limit::Window, 10.0, ("work", false)),
         (Limit::Window, 100.0, ("home", true)),
-        (Limit::Account, 10.0, ("home", true)),
+        (Limit::Account(AccountStop::OnHold), 10.0, ("home", true)),
     ] {
         anthropic.week("token-one", Some(used));
         let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());

@@ -1,6 +1,13 @@
 import { describe, expect, test } from "vitest"
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
-import { accountsOn, keptBy, movesOf, stepped, waysOn } from "./moves"
+import {
+  accountsOn,
+  keptBy,
+  movesOf,
+  stepped,
+  stoppedOn,
+  waysOn,
+} from "./moves"
 
 const entry = (id: string, sessions: string, enabled = true): HarnessView => ({
   id,
@@ -53,6 +60,25 @@ describe("movesOf", () => {
   test("a Harness the Thread ran on before is a way back", () => {
     const { others } = movesOf(list, "work", ["codex", "work"], [], 0)
     expect(others[0]).toMatchObject({ back: true, same: false })
+  })
+})
+
+describe("stoppedOn", () => {
+  const ways = (...read: Limits[]) => {
+    const more = [...list, entry("home", "claude")]
+    const moves = movesOf(more, "claude", [], read, 1_000)
+    const { same, others } = stoppedOn({ ...moves, confirm: false, title: "" })
+    return waysOn(same, others, "work").map((move) => move.harness.id)
+  }
+
+  test("an entry of the stopped account's subscription is no way on", () => {
+    const shared = { ...limits("claude", 10), also: ["work"] }
+    expect(ways(shared)).toEqual(["home", "codex"])
+  })
+
+  test("limits not known join no entries", () => {
+    expect(ways()).toEqual(["work", "codex"])
+    expect(ways(limits("claude", 10))).toEqual(["work", "codex"])
   })
 })
 

@@ -11,6 +11,8 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { sleeps } from "@banda/ui/lib/later"
 import { useThreadAround } from "../thread/context"
 import { refusedAsAsked } from "../list/marks"
+import { stoppedOn } from "../thread/moves"
+import { stopWords } from "../thread/starts-on"
 import { LimitCard, LimitPassed } from "./limit"
 import type { LineProps } from "./types"
 import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
@@ -35,15 +37,34 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   const limit = again && failure?.class === "usage_limit" ? failure : undefined
   const now = useNow(60_000, limit !== undefined)
   if (limit) {
-    // The reset the limit said, else the one its limits read say.
+    // The reset the limit said, else the one its limits read say. No reset
+    // brings back an account that is stopped itself.
     const here = facts.moves?.same.find((move) => move.on)
-    const resets = limit.until ?? here?.out?.until
+    // The card's words are of the account the Task is on. Its Person may have
+    // put it on another since: that one goes on, or its own limit is out.
+    const moved = here !== undefined && here.harness.id !== turn.harness
+    const stop = moved && here.out ? undefined : stopWords(limit.account)
+    if (stop && moved)
+      return (
+        <LimitPassed turn={turn} stop={stop}>
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy}
+            onClick={() => acts.retryOn(turn, here.harness.id)}
+          >
+            Go on with {here.harness.name}
+          </Button>
+        </LimitPassed>
+      )
+    const resets = stop ? undefined : (limit.until ?? here?.out?.until)
     return (
       <LimitCard
         turn={turn}
-        moves={facts.moves}
+        stop={stop}
+        moves={stop && facts.moves ? stoppedOn(facts.moves) : facts.moves}
         until={resets !== undefined && resets > now ? resets : undefined}
-        waits={sleeps(later, now)}
+        waits={!stop && sleeps(later, now)}
         busy={busy}
         now={now}
       />
@@ -51,7 +72,8 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   }
   // One the Thread went on from already, on another account or by trying
   // again: a quiet line of what happened, not a failure.
-  if (failure?.class === "usage_limit") return <LimitPassed turn={turn} />
+  if (failure?.class === "usage_limit")
+    return <LimitPassed turn={turn} stop={stopWords(failure.account)} />
   const signsIn = failure?.class === "sign_in" && onRetry !== undefined
   const advice = !signsIn && failure && adviceFor(failure)
   // What a failure said, to paste elsewhere: an issue, another Task.

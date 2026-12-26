@@ -25,6 +25,9 @@ export type Move = {
   /** It is out: a window spent, named `window`, till `until` when that
    * is said. */
   out?: { until?: number; window?: string }
+  /** The subscription its limits were read of, by its first entry: two
+   * entries with the same are one account. */
+  account?: string
 }
 
 /** Where a started Thread may move, whether a move to another Harness
@@ -66,12 +69,25 @@ export function movesOf(
         back: harness.sessions !== sessions && before.has(harness.sessions),
         fullest: used.length > 0 ? Math.round(Math.max(...used)) : undefined,
         out: outOf(read, now),
+        account: read?.harness,
       }
     })
   return {
     same: moves.filter((move) => move.same),
     others: moves.filter((move) => !move.same),
   }
+}
+
+/** `moves` where the account the Thread is on is stopped itself: it is out
+ * with no reset, whatever its windows have, and so is each entry of its
+ * subscription. */
+export function stoppedOn(moves: Moves): Moves {
+  const { account } = moves.same.find((move) => move.on) ?? {}
+  const out = (move: Move): Move =>
+    move.on || (account !== undefined && move.account === account)
+      ? { ...move, out: {} }
+      : move
+  return { ...moves, same: moves.same.map(out), others: moves.others.map(out) }
 }
 
 /** The accounts a limit's card lists under its chevron (#3996), by

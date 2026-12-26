@@ -9,6 +9,7 @@ use banda_agents::model::{
 };
 use banda_agents::{Agents, Pipe, chosen_modes};
 use banda_environments::{Asks, Local, Recorded};
+use banda_harnesses::model::AccountStop;
 use banda_harnesses::{Cli, Harness, Harnesses, HarnessesModule, Secrets, account_changed};
 use banda_kernel::{
     AgentId, Caller, Code, CommandId, EventFilter, Fence, FenceLayer, FenceWhy, Holes, Kernel,

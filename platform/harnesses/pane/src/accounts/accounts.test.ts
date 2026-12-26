@@ -438,6 +438,39 @@ test("the summary follows the actual start, even for a member, without guessing 
   ).not.toContain("share")
 })
 
+test("a stopped account is said as one, with no reset", () => {
+  const accounts = [
+    entry("claude", "claude", "Work"),
+    entry("second", "claude", "Home"),
+  ]
+  const roles = { default: "claude", fallback: "second" }
+  const detail = (starts: Partial<StartsOn>, of = roles, also?: string[]) =>
+    startSummary(
+      { default: "claude", id: "claude", fallback: false, ...starts },
+      accounts,
+      of,
+      [limits({ also }), limits({ harness: "second" })]
+    ).detail
+  for (const [account, why] of [
+    ["on_hold", "Work’s account is on hold."],
+    ["billing", "Work’s account has a billing issue."],
+  ] as const) {
+    const out = { until: Date.now() + HOUR, account }
+    expect(detail({ out, id: "second", fallback: true })).toBe(
+      `${why} New Tasks try it again after a while, or once a turn on it goes through.`
+    )
+    expect(detail({ out })).toBe(
+      `${why} Check the sign-in and limits for Home.`
+    )
+    expect(detail({ out }, roles, ["second"])).toBe(
+      `${why} Home is on the same account.`
+    )
+    expect(detail({ out: { ...out, signed_out: true } })).toContain(
+      "sign-in for Work"
+    )
+  }
+})
+
 test("a fallback whose limits Banda has none of says so, only while it is used", () => {
   const accounts = [
     entry("claude", "claude", "Work"),

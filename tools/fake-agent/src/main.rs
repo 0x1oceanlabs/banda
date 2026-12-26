@@ -50,7 +50,8 @@
 //!   answers as anything else does after that.
 //! - `sign in`: answers the prompt as a Harness whose Person signed out.
 //! - `on hold`: fails the prompt as one of an account on hold, with no
-//!   time, as Claude Code's adapter does.
+//!   time, as Claude Code's adapter does; `billing issue`, as one whose
+//!   billing has one.
 //! - `limit`: says the account's limit resets in an hour, as Claude Code
 //!   does, then fails the prompt as one over its limit. `limit wait`, it
 //!   waits on its limit instead, until a message is sent into its turn,
@@ -186,6 +187,7 @@ mod commands;
 mod crew;
 mod modes;
 mod prompt;
+mod refusals;
 mod replay;
 mod subagents;
 mod toil;
@@ -218,7 +220,7 @@ use std::collections::{HashMap, HashSet};
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// `_session/steering`, as Claude Code's and Codex's adapters take it.
@@ -781,16 +783,6 @@ async fn doing(
     Ok(StopReason::EndTurn)
 }
 
-/// Says the account reached its limit, which resets in an hour, as Claude
-/// Code's adapter does.
-fn limit_reached(cx: &ConnectionTo<Client>, session: &SessionId) -> Result<(), Error> {
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let limit = json!({ "status": "rejected", "resetsAt": now.as_secs() + 3600 });
-    let meta = json!({ "_claude/rateLimit": limit });
-    let usage = UsageUpdate::new(1000, 200_000).meta(meta.as_object().cloned());
-    say(cx, session, SessionUpdate::UsageUpdate(usage))
-}
-
 /// What a turn says right after its answer, before anything else.
 type After = Pin<Box<dyn Future<Output = ()> + Send + 'static>>;
 
@@ -874,15 +866,11 @@ async fn turn(
         )?;
         return Ok(StopReason::EndTurn);
     }
-    // As Claude Code's adapter says that no window is why: with no time.
-    if words.contains("on hold") {
-        return Err(
-            Error::new(-32603, "Internal error: Your account is on hold.")
-                .data(json!({ "errorKind": "account_on_hold" })),
-        );
+    if let Some(refused) = refusals::stopped(&words) {
+        return Err(refused);
     }
     if words.contains("limit wait") {
-        limit_reached(&cx, &session)?;
+        refusals::limit_reached(&cx, &session)?;
         let Some(words) = steered_on(&fake, &session, &mut steered).await else {
             return Ok(StopReason::Cancelled);
         };
@@ -895,9 +883,8 @@ async fn turn(
         return Ok(StopReason::EndTurn);
     }
     if words.contains("limit") {
-        limit_reached(&cx, &session)?;
-        return Err(Error::new(-32603, "Internal error: You've hit your limit.")
-            .data(json!({ "errorKind": "rate_limit" })));
+        refusals::limit_reached(&cx, &session)?;
+        return Err(refusals::over_the_limit());
     }
     if words.contains("warn") && fake.notices.load(Ordering::Relaxed) {
         let notice = Notice::new(NoticeSeverity::Warning, "The model is busy.")

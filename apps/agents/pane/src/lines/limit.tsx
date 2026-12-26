@@ -3,9 +3,11 @@
  * decision 8): the turn's red line becomes a card that names the account,
  * its window and its reset, and offers the ways on, as the accounts
  * mockup has it. Each goes on with the stopped turn on the new account.
- * Banda never takes one by itself (decision 7).
+ * Banda never takes one by itself (decision 7). An account that is stopped
+ * itself, on hold or for its billing, has no reset: its card says what its
+ * Harness said, and offers to try again (#5574).
  */
-import { useState } from "react"
+import { type ReactNode, useState } from "react"
 import type { TurnView } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -42,6 +44,7 @@ import type { WhoGroup } from "../composer/who"
 import { harnessName } from "../harnesses"
 import { useThreadAround } from "../thread/context"
 import { moveAll, useWaitingOn } from "../thread/move-all"
+import type { stopWords } from "../thread/starts-on"
 import {
   accountsOn,
   keptBy,
@@ -50,8 +53,11 @@ import {
   waysOn,
 } from "../thread/moves"
 
+type Stop = ReturnType<typeof stopWords>
+
 export function LimitCard({
   turn,
+  stop,
   moves,
   until,
   waits,
@@ -59,6 +65,8 @@ export function LimitCard({
   now,
 }: {
   turn: TurnView
+  /** The account itself is stopped: what is said of it. */
+  stop: Stop
   moves?: Moves
   /** When the limit resets, still to come; none when it is not said. */
   until?: number
@@ -99,7 +107,7 @@ export function LimitCard({
     : `${said ? `${said[0].toUpperCase()}${said.slice(1)}. ` : ""}The turn goes on where it stopped.`
   const title = waits
     ? `Waiting for ${account}'s reset${until === undefined ? "" : ` · goes on at ${clock(until, now)}`}`
-    : `${account}'s limit ran out`
+    : ranOut(here?.harness.name, "This account", stop?.is)
   return (
     <div
       role="group"
@@ -110,7 +118,23 @@ export function LimitCard({
         <PauseMark />
         {title}
       </div>
-      <p className="pl-6 text-meta text-muted-foreground">{about}</p>
+      <div className="pl-6 text-meta text-muted-foreground">
+        {stop ? (
+          <>
+            {turn.reason && turn.reason !== `${title}.` && (
+              <p className="wrap-anywhere">
+                {here
+                  ? harnessTitle(accounts, here.harness.harness)
+                  : "The Agent"}{" "}
+                says: “{turn.reason}”
+              </p>
+            )}
+            <p>{stop.help}</p>
+          </>
+        ) : (
+          <p>{about}</p>
+        )}
+      </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-6">
         {ways.map((move, i) => (
           <span key={move.harness.id} className="inline-flex">
@@ -138,13 +162,28 @@ export function LimitCard({
             Wait until {clock(until, now)}
           </Button>
         )}
-        <More
-          here={here}
-          to={all[0]?.same ? all[0] : undefined}
-          onRetry={() => acts.retry(turn)}
-          onAccounts={acts.accounts}
-          busy={busy}
-        />
+        {stop && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            // Which wakes the Task too, where it was put off.
+            onClick={() =>
+              here ? acts.retryOn(turn, here.harness.id) : acts.retry(turn)
+            }
+          >
+            Try again here
+          </Button>
+        )}
+        {(!stop || acts.accounts) && (
+          <More
+            here={here}
+            to={all[0]?.same ? all[0] : undefined}
+            onRetry={stop ? undefined : () => acts.retry(turn)}
+            onAccounts={acts.accounts}
+            busy={busy}
+          />
+        )}
       </div>
       {!waits && ways.length > 0 && (
         <p className="mt-2 pl-6 text-meta text-muted-foreground/80">
@@ -253,18 +292,34 @@ function noteOf(move: Move): string {
 
 /** A limit the Thread went on from: what stopped there, in one quiet
  * line, named by the account the turn ran on, not the one it is on now. */
-export function LimitPassed({ turn }: { turn: TurnView }) {
+export function LimitPassed({
+  turn,
+  stop,
+  children,
+}: {
+  turn: TurnView
+  stop: Stop
+  children?: ReactNode
+}) {
   const { engine } = useThreadAround()
   const harnesses = useHarnesses(engine)
   const account = turn.harness
     ? harnessName(harnesses, turn.harness)
-    : "The account"
+    : undefined
   return (
     <div className="my-1 flex items-center gap-2 text-ui text-muted-foreground">
       <PauseMark quiet />
-      {account}'s limit ran out
+      {ranOut(account, "The account", stop?.was)}
+      {children}
     </div>
   )
+}
+
+/** "Work's limit ran out", or what is said of `account` stopped itself:
+ * "Work's account is on hold". `one` stands for an account not known. */
+function ranOut(account: string | undefined, one: string, stop?: string) {
+  if (!stop) return `${account ?? one}'s limit ran out`
+  return `${account ? `${account}'s account` : one} ${stop}`
 }
 
 /** The pause sign in the warning's colour: a limit waits, it did not
@@ -351,8 +406,8 @@ function WayOn({
   )
 }
 
-/** The card's ⋯: try again here, move every Thread the limit stopped,
- * and the accounts in Settings. */
+/** The card's ⋯: try again here, unless the card itself does, move every
+ * Thread the limit stopped, and the accounts in Settings. */
 function More({
   here,
   to,
@@ -364,7 +419,7 @@ function More({
   here?: Move
   /** The account of the same Harness all of them may move to. */
   to?: Move
-  onRetry: () => void
+  onRetry?: () => void
   onAccounts?: () => void
   busy: boolean
 }) {
@@ -383,14 +438,16 @@ function More({
         }
       />
       <DropdownMenuContent align="start" className="min-w-56">
-        <DropdownMenuItem disabled={busy} onClick={onRetry}>
-          <RotateCcwIcon />
-          Try again here
-        </DropdownMenuItem>
+        {onRetry && (
+          <DropdownMenuItem disabled={busy} onClick={onRetry}>
+            <RotateCcwIcon />
+            Try again here
+          </DropdownMenuItem>
+        )}
         {here && to && <MoveAll from={here} to={to} />}
         {onAccounts && (
           <>
-            <DropdownMenuSeparator />
+            {onRetry && <DropdownMenuSeparator />}
             <DropdownMenuItem onClick={onAccounts}>
               <SettingsIcon />
               Accounts…

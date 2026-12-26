@@ -108,6 +108,7 @@ The points Roma decided are marked _decided_.
    - Each way on is one command, `agents.go_on`: the Thread wakes if it was put off, moves, and the stopped turn goes again, in one write.
    - "Wait until 14:20" puts the Thread off and has it go on by itself. While it waits, the card says so and offers "Go on now with …". The Later line above the composer wakes it.
    - The ⋯ menu holds "Try again here", "Move all N Threads of Work to Personal" (when more than one waits) and "Accounts…", which opens Settings → Agents.
+   - An account that is itself stopped, on hold or with a billing issue, has no reset. The card says which, in the Harness's words too, and "Try again here" stands on the card (Roma, 2026-12-26, #5574).
    - The API account with the price of a turn waits for step 8, which adds API accounts.
 
 7. **Banda never moves a Thread by itself** (_decided_).
