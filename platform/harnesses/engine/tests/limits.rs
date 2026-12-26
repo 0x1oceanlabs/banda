@@ -743,17 +743,18 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         let chain = ["work", "home"];
         let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
         harnesses.at_work("work").refused(None);
-        let mut starts = starts_on(&kernel, owner).await;
-        assert_eq!(at(&starts).0, "home");
+        // Told a moment after it is kept, so its end is waited for too.
+        let then = (then.0.to_owned(), then.1);
+        let mut starts = Value::Null;
         for _ in 0..500 {
             let now = limits(&kernel, owner, false).await;
-            if now["limits"][0]["read_at"].is_i64() {
+            starts = starts_on(&kernel, owner).await;
+            if now["limits"][0]["read_at"].is_i64() && at(&starts) == then {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        starts = starts_on(&kernel, owner).await;
-        assert_eq!(at(&starts), (then.0.into(), then.1), "{used}");
+        assert_eq!(at(&starts), then, "{used}");
         drop(kernel);
         common::let_go(root.path()).await;
     }
