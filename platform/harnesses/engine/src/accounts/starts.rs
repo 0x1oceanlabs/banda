@@ -1,9 +1,10 @@
 //! Where a new Task starts now (ADR 0093, decision 7; ADR 0167, decision
 //! 5): the default, or the fallback while the default is out and the
-//! fallback has room and a sign-in. The engine says it, and the window,
-//! the CLI and an Agent read it; none works it out.
+//! fallback has room and a sign-in. An Account is out by its limits as last
+//! read, and by a turn refused since ([`super::refused`]). The engine says
+//! it, and the window, the CLI and an Agent read it; none works it out.
 
-use super::{AccountList, Accounts, answered, sign_ins};
+use super::{AccountList, Accounts, answered, refused, sign_ins};
 use crate::model::{AccountKind, Limits};
 use banda_kernel::{ModuleProject, PersonId};
 use serde::{Deserialize, Serialize};
@@ -32,7 +33,8 @@ pub struct StartsOn {
     pub id: String,
     /// The default it would start on.
     pub default: String,
-    /// The default is out: a limit window of it spent, or signed out.
+    /// The default is out: a limit window of it spent, a turn on it refused
+    /// for its limit, or signed out.
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub out: Option<Out>,
@@ -79,7 +81,10 @@ impl Accounts {
                 .find(|(one, _)| one == id)
                 .and_then(|(_, is)| *is)
         };
-        let starts = starts_on(&chain, limits, signed_in);
+        let refusals = self.harnesses.refusals();
+        let whose = |id: &str| refused::whose(&self.harnesses, id);
+        let refused = |one: &[&str]| refusals.out(one, whose);
+        let starts = starts_on(&chain, limits, refused, signed_in);
         if asks && starts.as_ref().is_some_and(|starts| starts.out.is_some()) {
             self.ask_anew(project, &chain);
         }
@@ -148,13 +153,15 @@ fn spent(limits: Option<&Limits>) -> Option<Option<i64>> {
 }
 
 /// Where a new Task starts on `chain`, its default first and the rest
-/// in order, as `limits` were last read and `signed_in` says of an entry:
+/// in order, as `limits` were last read, `refused` says of the entries of
+/// one subscription, as [`spent`] does, and `signed_in` says of an entry:
 /// `Some(false)` when its folder keeps no sign-in, none when not known.
 /// While the default is out, it starts on the first of the rest that has
 /// a sign-in and room: one with none, or out too, is no fallback.
 pub(super) fn starts_on(
     chain: &[String],
     limits: &[Limits],
+    refused: impl Fn(&[&str]) -> Option<Option<i64>>,
     signed_in: impl Fn(&str) -> Option<bool>,
 ) -> Option<StartsOn> {
     let (default, rest) = chain.split_first()?;
@@ -163,7 +170,17 @@ pub(super) fn starts_on(
             .iter()
             .find(|one| &one.harness == id || one.also.contains(id))
     };
-    let until = spent(of(default));
+    // Out by either, till the later of the times they say.
+    let spent = |id: &String| {
+        let limits = of(id);
+        let mut one = vec![id.as_str()];
+        if let Some(limits) = limits {
+            one = vec![&limits.harness];
+            one.extend(limits.also.iter().map(String::as_str));
+        }
+        [spent(limits), refused(&one)].into_iter().flatten().max()
+    };
+    let until = spent(default);
     let signed_out = signed_in(default) == Some(false);
     let out = (until.is_some() || signed_out).then(|| Out {
         until: until.flatten(),
@@ -178,7 +195,7 @@ pub(super) fn starts_on(
     if base.out.is_none() {
         return Some(base);
     }
-    let room = |id: &&String| signed_in(id) == Some(true) && spent(of(id)).is_none();
+    let room = |id: &&String| signed_in(id) == Some(true) && spent(id).is_none();
     match rest.iter().find(room) {
         Some(fallback) => Some(StartsOn {
             id: fallback.clone(),
@@ -208,6 +225,15 @@ pub(super) fn chain(list: &AccountList, person: Option<PersonId>) -> Vec<String>
 mod tests {
     use super::*;
     use crate::model::{LimitWindow, WindowKind};
+
+    /// [`super::starts_on`] with no turn refused.
+    fn starts_on(
+        chain: &[String],
+        limits: &[Limits],
+        signed_in: impl Fn(&str) -> Option<bool>,
+    ) -> Option<StartsOn> {
+        super::starts_on(chain, limits, |_| None, signed_in)
+    }
 
     fn chained(ids: &[&str]) -> Vec<String> {
         ids.iter().map(|id| id.to_string()).collect()
@@ -267,6 +293,46 @@ mod tests {
         assert_eq!(starts_on(&both, &out, home_out).unwrap().id, "work");
         // Not known to be signed in is no fallback either.
         assert_eq!(starts_on(&both, &out, |_| None).unwrap().id, "work");
+    }
+
+    #[test]
+    fn a_refused_turn_puts_its_account_out_as_a_spent_window_does() {
+        let both = chained(&["work", "home"]);
+        let starts = |limits: &[Limits], refused: &[(&str, Option<i64>)]| {
+            let out = |one: &[&str]| {
+                let of = refused.iter().filter(|(id, _)| one.contains(id));
+                of.map(|(_, until)| *until).max()
+            };
+            super::starts_on(&both, limits, out, |_| Some(true)).unwrap()
+        };
+        // Its limits not known, the default is out by the turn alone, with
+        // or without a time.
+        for until in [Some(9), None] {
+            let starts = starts(&[], &[("work", until)]);
+            assert_eq!((starts.id.as_str(), starts.fallback), ("home", true));
+            assert_eq!(starts.out.unwrap().until, until);
+        }
+        // Not known alone puts nothing out; a refused fallback is none.
+        assert_eq!(starts(&[], &[]).out, None);
+        assert_eq!(starts(&[], &[("home", None)]).id, "work");
+        let neither = starts(&[], &[("work", None), ("home", None)]);
+        assert_eq!((neither.id.as_str(), neither.fallback), ("work", false));
+        assert!(neither.out.is_some());
+        let spent = [limits("home", 100.0, None)];
+        assert_eq!(starts(&spent, &[("work", None)]).id, "work");
+
+        // By both, it is out till the later time, or the one there is.
+        let spent = [limits("work", 100.0, Some(9))];
+        for (refused, until) in [(Some(12), 12), (Some(5), 9), (None, 9)] {
+            let starts = starts(&spent, &[("work", refused)]);
+            assert_eq!(starts.out.unwrap().until, Some(until));
+        }
+
+        // One subscription is out as a whole, its limits read or not.
+        let mut shared = limits("work", 10.0, None);
+        shared.also = chained(&["home"]);
+        assert_eq!(starts(&[shared.clone()], &[("home", None)]).id, "work");
+        assert!(starts(&[shared], &[("home", None)]).out.is_some());
     }
 
     #[test]

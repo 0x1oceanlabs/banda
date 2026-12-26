@@ -12,6 +12,7 @@ mod model;
 mod network;
 mod omarchy;
 mod profiles;
+pub(crate) mod refused;
 pub mod secrets;
 mod sign_ins;
 mod starts;
@@ -454,7 +455,8 @@ impl Accounts {
     /// Keeps a new key for the gateway account `harness`.
     pub(crate) async fn set_key(&self, args: AccountKey) -> Result<Kept, Refusal> {
         self.gateway(&args.harness)?;
-        self.secrets()?.put(&args.harness, &args.key).await
+        let kept = self.secrets()?.put(&args.harness, &args.key).await;
+        kept.inspect(|_| self.harnesses.refusals().forget(&args.harness))
     }
 
     /// The key of the gateway account `id`, for its Harness's `banda secret
@@ -857,33 +859,6 @@ impl Accounts {
         Ok(status)
     }
 
-    /// `finish` after the login a sign-in of `harness` ended with is kept,
-    /// when the folder holds a new sign-in (`before` was another, or none)
-    /// and its entry kept none: a sign-in that failed or was cancelled
-    /// keeps nothing, and one that ended as another login is said, not
-    /// kept (ADR 0158, decisions 1 and 2).
-    fn kept_then(
-        &self,
-        harness: &str,
-        before: Option<[u8; 32]>,
-        finish: impl Future<Output = ()> + Send + 'static,
-    ) -> impl Future<Output = ()> + Send + 'static {
-        let harnesses = self.harnesses.clone();
-        let profiles = self.profiles.clone();
-        let id = harness.to_owned();
-        async move {
-            if let (Some(profiles), Some(entry)) = (profiles, harnesses.find(&id))
-                && entry.login.is_none()
-                && let Some(held) = sign_ins::held(&entry).await.flatten()
-                && held.digest.is_some_and(|now| Some(now) != before)
-                && let Err(refusal) = profiles.keep_login(&id, &held.login)
-            {
-                tracing::warn!(account = %id, ?refusal, "a sign-in's login was not kept");
-            }
-            finish.await;
-        }
-    }
-
     /// Runs `line`, the installer of `harness`'s CLI, to its end, as a
     /// sign-in runs: watched, cancelled and bounded the same
     /// way, and every process of the Harness let go of as it ends, so the
@@ -1074,6 +1049,8 @@ impl Accounts {
         call.command(move |tx| tell_changed(tx, by, &subject))
             .await?;
         heard(call.project(), harness).await;
+        // A turn may start on the sign-in before till its processes went.
+        self.harnesses.refusals().forget(harness);
         Ok(())
     }
 }

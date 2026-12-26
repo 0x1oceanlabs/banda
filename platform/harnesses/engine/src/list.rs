@@ -6,9 +6,10 @@
 mod limits;
 mod native;
 
+use crate::accounts::refused::{AtWork, Refusals};
 use crate::accounts::{entries, secrets::Secrets};
 use crate::carried::Carried;
-use crate::hosts::{Activity, Held};
+use crate::hosts::Activity;
 use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
 use crate::model::{AccountKind, Icon};
 use crate::shadow;
@@ -516,6 +517,8 @@ pub(crate) struct List {
     /// When each entry's Agents last worked, in this run of the engine
     /// ([`Harnesses::at_work`]).
     pub(crate) work: HashMap<String, Activity>,
+    /// What their turns said of its limits since.
+    refusals: Refusals,
     /// What was said of the sessions Banda ran, until Usage keeps it.
     ran: Vec<Ran>,
     /// Held by each that still reads what ran before ([`Harnesses::tells`]).
@@ -1032,10 +1035,19 @@ impl Harnesses {
 
     /// Entry `id`'s Agents work from now until the returned guard is let
     /// go: its limits are read with no window open too, while they work
-    /// and once after (ADR 0043, decision 4, amended 2026-12-17).
-    pub fn at_work(&self, id: &str) -> Held {
-        let mut list = self.0.lock().unwrap();
-        list.work.entry(id.to_owned()).or_default().hold()
+    /// and once after (ADR 0043, decision 4, amended 2026-12-17). By it the
+    /// turn says whether the account had room.
+    pub fn at_work(&self, id: &str) -> AtWork {
+        let held = {
+            let mut list = self.0.lock().unwrap();
+            list.work.entry(id.to_owned()).or_default().hold()
+        };
+        AtWork::new(self, id, held)
+    }
+
+    /// What the turns on each entry said of its limits.
+    pub(crate) fn refusals(&self) -> Refusals {
+        self.0.lock().unwrap().refusals.clone()
     }
 
     /// Whether entry `id`'s Agents work now, or worked since `at`; with no

@@ -5,14 +5,32 @@
 
 use crate::acp::Said;
 use crate::live::TurnRun;
+use crate::model::Failure;
 use crate::rules::Ending;
 use crate::transcript::{Holder, Transcript};
+use banda_harnesses::AtWork;
 use std::future::Future;
 use std::time::Duration;
 use tokio::sync::mpsc;
 
 /// How long a Harness may take to stop a turn that cannot go on.
 const STOPPING: Duration = Duration::from_secs(10);
+
+/// Tells what a turn that ended as `ending` says of its account's limits, by
+/// which its Harnesses know where a new Task starts. A `slash` command that
+/// went through may have asked no model, so it says nothing, also one the
+/// session does not offer; nor does a limit that is a brief one and
+/// names no end to come.
+pub fn tell(at_work: &AtWork, ending: &Ending, slash: bool) {
+    if let Some(Failure::UsageLimit { until }) = ending.failure {
+        let ahead = until.is_some_and(|at| at > banda_kernel::now_ms());
+        if ahead || !ending.brief {
+            at_work.refused(until);
+        }
+    } else if ending.state.done() && !slash {
+        at_work.went();
+    }
+}
 
 /// Runs `run`, which its session holds: what comes on `hear` is written
 /// by `transcript`, and `ended` says how the Harness ended the turn.

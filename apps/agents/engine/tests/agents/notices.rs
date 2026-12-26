@@ -21,6 +21,30 @@ async fn a_usage_limit_says_when_it_resets() {
     );
 }
 
+/// The turn says it to its Harness's account too, by which a new Task starts
+/// on another (#5566), till one goes through; a command that does asks no
+/// model, so it says nothing.
+#[tokio::test]
+async fn a_turn_a_limit_stopped_puts_its_account_out_till_one_goes_through() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let out = async || {
+        let starts =
+            (world.kernel).call(world.person(), "harnesses.starts_on", None, None, json!({}));
+        starts.await.unwrap()["starts"]["out"].clone()
+    };
+    assert_eq!(out().await, Value::Null);
+    let (_, view) = failing(&world, "over the limit").await;
+    let Some(Failure::UsageLimit { until }) = view.turns[0].failure else {
+        panic!("a usage limit: {:?}", view.turns[0]);
+    };
+    assert_eq!(out().await["until"], json!(until));
+    world.finish(None, "/compact").await;
+    assert_eq!(out().await["until"], json!(until));
+    world.finish(None, "hello").await;
+    assert_eq!(out().await, Value::Null);
+}
+
 #[tokio::test]
 async fn a_notice_from_the_harness_joins_the_thread() {
     let root = tempfile::tempdir().unwrap();

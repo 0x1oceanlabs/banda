@@ -11,7 +11,7 @@ mod common;
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::accounts::{AccountFile, AccountStore};
 use banda_harnesses::{Harnesses, HarnessesModule, Secrets};
-use banda_kernel::{EventFilter, Holes, Kernel, Participant, PersonId, Whose};
+use banda_kernel::{CommandId, EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -523,24 +523,7 @@ async fn warned_of(
     chain: [&str; 2],
     anthropic: &Anthropic,
 ) -> (Vec<Said>, Value, usize) {
-    let path = root.join("harnesses.toml");
-    let text = format!("[usage]\nread = false\n{entries}");
-    std::fs::write(&path, text).unwrap();
-    let [default, fallback] = chain;
-    let start = format!("[start]\naccount = {default:?}\nfallback = {fallback:?}\n");
-    std::fs::write(root.join("agents.toml"), start).unwrap();
-    let harnesses = Harnesses::load(&path).unwrap();
-    let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
-    let module = HarnessesModule::new(harnesses)
-        .with_accounts(root.join("owned"), Arc::new(Store(root.into())), secrets)
-        .anthropic_at(&anthropic.url);
-    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
-        .machine(root.join("machine"))
-        .environment(Recorded::new(Local))
-        .module(module)
-        .open()
-        .await
-        .unwrap();
+    let (kernel, _) = machine_of(owner, root, entries, chain, anthropic).await;
     let started = banda_kernel::now_ms() - 1;
     limits(&kernel, owner, true).await;
     // One listed first may stand for another not read yet.
@@ -556,8 +539,7 @@ async fn warned_of(
         })
         .collect();
     let person = Participant::Person(owner);
-    let starts = kernel.call(person, "harnesses.starts_on", None, None, json!({}));
-    let starts = starts.await.unwrap()["starts"].clone();
+    let starts = starts_on(&kernel, owner).await;
     let log = kernel
         .follow(person, kernel.machine().unwrap())
         .await
@@ -571,6 +553,43 @@ async fn warned_of(
     drop((kernel, log));
     common::let_go(root).await;
     (said, starts, warned)
+}
+
+/// The machine of `owner`, whose Harnesses are `entries` and which reads
+/// Claude Code's limits of `anthropic`, with its list.
+async fn machine_of(
+    owner: PersonId,
+    root: &Path,
+    entries: &str,
+    chain: [&str; 2],
+    anthropic: &Anthropic,
+) -> (Arc<Kernel>, Harnesses) {
+    let path = root.join("harnesses.toml");
+    let text = format!("[usage]\nread = false\n{entries}");
+    std::fs::write(&path, text).unwrap();
+    let [default, fallback] = chain;
+    let start = format!("[start]\naccount = {default:?}\nfallback = {fallback:?}\n");
+    std::fs::write(root.join("agents.toml"), start).unwrap();
+    let harnesses = Harnesses::load(&path).unwrap();
+    let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
+    let module = HarnessesModule::new(harnesses.clone())
+        .with_accounts(root.join("owned"), Arc::new(Store(root.into())), secrets)
+        .anthropic_at(&anthropic.url);
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .environment(Recorded::new(Local))
+        .module(module)
+        .open()
+        .await
+        .unwrap();
+    (kernel, harnesses)
+}
+
+/// Where a new Task of `owner` starts now.
+async fn starts_on(kernel: &Kernel, owner: PersonId) -> Value {
+    let person = Participant::Person(owner);
+    let starts = kernel.call(person, "harnesses.starts_on", None, None, json!({}));
+    starts.await.unwrap()["starts"].clone()
 }
 
 /// Claude Code's entry `id`, whose folder is `home`.
@@ -640,6 +659,135 @@ async fn an_old_address_joins_no_limits_and_a_new_task_starts_where_there_is_roo
     anthropic.week("token-two", Some(100.0));
     let (_, starts) = claudes(&folders, ["second", "first"], &anthropic).await;
     assert_eq!(starts["id"], "first", "{starts}");
+}
+
+/// A turn refused for its limit puts the default out while its limits are
+/// not known (#5566), and every entry of its subscription with it; a read
+/// that works brings it back.
+#[tokio::test]
+async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
+    let anthropic = Anthropic::start().await;
+    let entries = |root: &Path| {
+        let folders = [
+            folder("work", "token-one", "acc-1"),
+            folder("twin", "token-one", "acc-1"),
+            folder("home", "token-two", "acc-2"),
+        ];
+        let one = |one: Folder| {
+            let home = root.join(one.id);
+            one.write(&home);
+            claude_in(one.id, &home)
+        };
+        folders.map(one).concat()
+    };
+    let at = |starts: &Value| {
+        let id = starts["id"].as_str().unwrap().to_owned();
+        (id, !starts["out"].is_null())
+    };
+
+    // No read works, though each says whose its sign-in is.
+    for (chain, refused, then) in [
+        (["work", "home"], &["work"][..], ("home", true)),
+        (["work", "home"], &["twin"], ("home", true)),
+        (["work", "home"], &["home"], ("work", false)),
+        (["work", "home"], &["work", "home"], ("work", true)),
+        (["work", "twin"], &["work"], ("work", true)),
+    ] {
+        let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
+        let entries = entries(root.path());
+        let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
+        limits(&kernel, owner, true).await;
+        let mut failed = 0;
+        for _ in 0..500 {
+            let now = limits(&kernel, owner, false).await;
+            let read = now["limits"].as_array().unwrap().iter();
+            failed = read.filter(|one| one["failed"].is_object()).count();
+            // The two of one subscription are listed as one.
+            if failed == 2 && now["limits"].as_array().unwrap().len() == 2 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(failed, 2);
+        let starts = starts_on(&kernel, owner).await;
+        assert_eq!(at(&starts), ("work".into(), false), "not known is not out");
+        let until = banda_kernel::now_ms() + 3_600_000;
+        for id in refused {
+            harnesses.at_work(id).refused(Some(until));
+        }
+        let starts = starts_on(&kernel, owner).await;
+        assert_eq!(
+            at(&starts),
+            (then.0.into(), then.1),
+            "{chain:?} {refused:?}"
+        );
+        if then.1 {
+            assert_eq!(starts["out"]["until"], json!(until));
+        }
+        // A turn that goes through on it brings it back.
+        for id in refused {
+            harnesses.at_work(id).went();
+        }
+        let starts = starts_on(&kernel, owner).await;
+        assert_eq!(at(&starts), ("work".into(), false));
+        drop(kernel);
+        common::let_go(root.path()).await;
+    }
+
+    // The refusal has the limits read at once, with no window open: what
+    // they say then is what holds.
+    for (used, then) in [(10.0, ("work", false)), (100.0, ("home", true))] {
+        anthropic.week("token-one", Some(used));
+        let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
+        let entries = entries(root.path());
+        let chain = ["work", "home"];
+        let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
+        harnesses.at_work("work").refused(None);
+        let mut starts = starts_on(&kernel, owner).await;
+        assert_eq!(at(&starts).0, "home");
+        for _ in 0..500 {
+            let now = limits(&kernel, owner, false).await;
+            if now["limits"][0]["read_at"].is_i64() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        starts = starts_on(&kernel, owner).await;
+        assert_eq!(at(&starts), (then.0.into(), then.1), "{used}");
+        drop(kernel);
+        common::let_go(root.path()).await;
+    }
+}
+
+/// A gateway's limits are never read: a new key brings it back.
+#[tokio::test]
+async fn a_refused_gateway_is_back_with_a_new_key() {
+    let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
+    let anthropic = Anthropic::start().await;
+    let gateway = claude_in("work", &root.path().join("work"))
+        + "kind = \"gateway\"\nurl = \"https://gateway.example.com\"\n";
+    let home = root.path().join("home");
+    folder("home", "token-two", "acc-2").write(&home);
+    let entries = gateway + &claude_in("home", &home);
+    let (kernel, harnesses) =
+        machine_of(owner, root.path(), &entries, ["work", "home"], &anthropic).await;
+    harnesses.at_work("work").refused(None);
+    assert_eq!(starts_on(&kernel, owner).await["id"], "home");
+    let key = json!({ "harness": "work", "key": "sk-another" });
+    let person = Participant::Person(owner);
+    let set = kernel.call(
+        person,
+        "harnesses.set_key",
+        None,
+        Some(CommandId::new()),
+        key,
+    );
+    set.await.unwrap();
+    let starts = starts_on(&kernel, owner).await;
+    assert_eq!(
+        (&starts["id"], &starts["out"]),
+        (&json!("work"), &Value::Null)
+    );
 }
 
 #[tokio::test]

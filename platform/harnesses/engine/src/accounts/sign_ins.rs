@@ -4,6 +4,7 @@
 //! nowhere, and no token is among it: two folders with one sign-in are
 //! known by comparing their tokens' digests in memory.
 
+use super::Accounts;
 use crate::Harness;
 use crate::kinds::Kind;
 use crate::model::{AccountKind, SignedInAs};
@@ -12,6 +13,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::future::Future;
 use ts_rs::TS;
 
 /// An Account's sign-in on its machine, as its folder holds it now.
@@ -153,6 +155,47 @@ pub(super) async fn put_right(harness: &Harness, who: &mut SignedInAs) {
     who.organization = None;
 }
 
+impl Accounts {
+    /// `finish` after the login a sign-in of `harness` ended with is kept,
+    /// when the folder holds a new sign-in (`before` was another, or none)
+    /// and its entry kept none: a sign-in that failed or was cancelled
+    /// keeps nothing, and one that ended as another login is said, not
+    /// kept (ADR 0158, decisions 1 and 2). What the turns of the sign-in
+    /// before said of its limits is forgotten, unless that one is known to
+    /// stay.
+    pub(super) fn kept_then(
+        &self,
+        harness: &str,
+        before: Option<[u8; 32]>,
+        finish: impl Future<Output = ()> + Send + 'static,
+    ) -> impl Future<Output = ()> + Send + 'static {
+        let harnesses = self.harnesses.clone();
+        let profiles = self.profiles.clone();
+        let id = harness.to_owned();
+        async move {
+            let mut stays = false;
+            if let Some(entry) = harnesses.find(&id) {
+                let held = held(&entry).await.flatten();
+                let digest = held.as_ref().and_then(|held| held.digest);
+                let new = digest.is_some() && digest != before;
+                stays = digest.is_some() && !new;
+                if let (Some(profiles), Some(held)) = (profiles, held)
+                    && entry.login.is_none()
+                    && new
+                    && let Err(refusal) = profiles.keep_login(&id, &held.login)
+                {
+                    tracing::warn!(account = %id, ?refusal, "a sign-in's login was not kept");
+                }
+            }
+            finish.await;
+            // A turn may start on the sign-in before till its processes went.
+            if !stays {
+                harnesses.refusals().forget(&id);
+            }
+        }
+    }
+}
+
 /// The login `harness`'s folder names, read with no network: Claude
 /// Code's `.claude.json`, Codex's `auth.json`.
 pub(super) fn named(harness: &Harness) -> Option<Login> {
@@ -161,6 +204,47 @@ pub(super) fn named(harness: &Harness) -> Option<Login> {
         Kind::Codex => codex_login(harness),
         Kind::Antigravity | Kind::Grok => None,
     }
+}
+
+/// Whom a folder names, as far as its subscription hangs on it: the account,
+/// and beside it Claude Code's organization, or a Codex workspace's member.
+#[derive(Clone, Debug)]
+pub(super) struct Whose {
+    account: String,
+    of: Option<String>,
+}
+
+impl Whose {
+    #[cfg(test)]
+    pub(super) fn named(account: &str) -> Whose {
+        Whose {
+            account: account.into(),
+            of: None,
+        }
+    }
+
+    /// Whether nothing says that they are two: one not named, as while its
+    /// file is written, is no other.
+    pub(super) fn same(one: &Option<Whose>, other: &Option<Whose>) -> bool {
+        let (Some(one), Some(other)) = (one, other) else {
+            return true;
+        };
+        let apart = (one.of.as_ref().zip(other.of.as_ref())).is_some_and(|(a, b)| a != b);
+        one.account == other.account && !apart
+    }
+}
+
+/// Whom `harness`'s folder names, read with no network and no Keychain.
+pub(super) fn whose(harness: &Harness) -> Option<Whose> {
+    let (account, of) = match Kind::of(harness)? {
+        Kind::Claude => crate::limits::claude::whose(harness)?,
+        Kind::Codex => {
+            let login = codex_login(harness)?;
+            (login.id, login.email.map(|email| email.to_lowercase()))
+        }
+        Kind::Antigravity | Kind::Grok => return None,
+    };
+    Some(Whose { account, of })
 }
 
 /// The login `harness`'s `auth.json` names, a Codex entry's.
@@ -198,6 +282,7 @@ fn codex(harness: &Harness) -> Option<Held> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Harnesses;
     use serde_json::json;
 
     /// An account `id` of the Harness `of`, with its home in `home`.
@@ -296,6 +381,32 @@ mod tests {
             ..harness
         };
         assert_eq!(self::read(&other).await, None);
+    }
+
+    /// A sign-in that was cancelled, or failed, leaves the one there was, and
+    /// what its turns said of its limits (#5566).
+    #[tokio::test]
+    async fn only_a_new_sign_in_forgets_that_the_account_was_refused() {
+        let home = tempfile::tempdir().unwrap();
+        let signs_in = |renews: &str| {
+            let oauth = serde_json::json!({ "claudeAiOauth": {
+                "accessToken": "at", "refreshToken": renews, "accountUuid": "acc-1" } });
+            std::fs::write(home.path().join(".credentials.json"), oauth.to_string()).unwrap();
+            digest(Some(renews))
+        };
+        let mut entry = Harnesses::known().find("claude").unwrap();
+        let folder = home.path().display().to_string();
+        entry.env.insert("CLAUDE_CONFIG_DIR".into(), folder);
+        let harnesses = Harnesses::new(vec![entry]);
+        let accounts = Accounts::new(harnesses.clone());
+        let out = || harnesses.refusals().out(&["claude"], |_| None).is_some();
+        let before = signs_in("rt-1");
+        harnesses.at_work("claude").refused(None);
+        accounts.kept_then("claude", before, async {}).await;
+        assert!(out(), "the same sign-in");
+        signs_in("rt-2");
+        accounts.kept_then("claude", before, async {}).await;
+        assert!(!out(), "a new one");
     }
 
     #[tokio::test]
