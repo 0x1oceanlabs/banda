@@ -24,7 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::accounts::answered::Answered;
-use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, WindowKind};
+use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
 use banda_kernel::{Error, ModuleProject, Participant};
@@ -49,6 +49,10 @@ const ASKED: Duration = Duration::from_secs(60);
 
 /// How long a Harness that asked Banda to wait is left alone.
 const WAIT: Duration = Duration::from_secs(15 * 60);
+
+/// How long a Harness may take to write its sign-in anew: what a read waits
+/// before it looks at one once more.
+const WRITTEN: Duration = Duration::from_millis(200);
 
 /// How often, at most, a Harness is read with no window open.
 const ALONE: Duration = Duration::from_secs(15 * 60);
@@ -92,6 +96,10 @@ struct Kept {
     /// None in a row from before #3449.
     #[serde(default)]
     warned: Vec<LimitId>,
+    /// Whose windows those were, as the last read that learned it says: one
+    /// that did not is taken to be of the same.
+    #[serde(default)]
+    whose: Option<String>,
 }
 
 /// What a read found.
@@ -100,6 +108,8 @@ struct Found {
     plan: Option<String>,
     /// The address the account is signed in with.
     email: Option<String>,
+    /// The subscription they are of, where the sign-in names it.
+    subscription: Option<SubscriptionId>,
     windows: Vec<LimitWindow>,
     note: Option<String>,
 }
@@ -122,6 +132,9 @@ struct Failure {
     /// The address the account is signed in with, when the read still
     /// said it, as an expired sign-in does.
     email: Option<String>,
+    /// The subscription it is signed in to, where it named that: only then
+    /// do the limits read before may still be its.
+    subscription: Option<SubscriptionId>,
 }
 
 impl Failure {
@@ -130,7 +143,14 @@ impl Failure {
             why: why.into(),
             wait: None,
             email: None,
+            subscription: None,
         }
+    }
+
+    /// Another signed in each time the limits were read, so whose those
+    /// are is not known.
+    fn changed() -> Failure {
+        Failure::new("The sign-in changed while its limits were read.")
     }
 }
 
@@ -266,8 +286,7 @@ impl Reader {
                 }
             }
         }
-        let kinds = harnesses.iter().map(Kind::of);
-        Ok((shared(kept.into_iter().zip(kinds)), settings))
+        Ok((shared(kept), settings))
     }
 
     /// Reads `harness` on its own, unless it was within `since`, it is
@@ -319,7 +338,7 @@ impl Reader {
                 read.is_ok(),
                 read.as_ref().err().and_then(|failure| failure.wait),
             );
-            if let Err(error) = keep(&project, (&harness.id, kind), read, warn).await {
+            if let Err(error) = keep(&project, &harness.id, read, warn).await {
                 tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
             }
             let mut tried = reader.tried.lock().unwrap();
@@ -331,12 +350,13 @@ impl Reader {
     }
 }
 
-/// Keeps a read of Harness `id`'s limits, over the one before when it
-/// failed, and says so; and each window of it at `warn` or over it not
-/// said yet.
+/// Keeps a read of Harness `id`'s limits and says so; and each window of it
+/// at `warn` or over it not said yet. One that failed keeps the windows
+/// there were only while the sign-in names the subscription they are of
+/// (ADR 0221, decision 4).
 async fn keep(
     project: &ModuleProject,
-    (id, kind): (&str, Kind),
+    id: &str,
     read: Result<Found, Failure>,
     warn: u8,
 ) -> Result<(), Error> {
@@ -346,24 +366,35 @@ async fn keep(
     project
         .write(move |tx| {
             let now = banda_kernel::now_ms();
-            let Kept { mut limits, warned } = kept(tx.sql(), &id)?.unwrap_or_else(|| Kept {
+            let Kept {
+                mut limits,
+                warned,
+                mut whose,
+            } = kept(tx.sql(), &id)?.unwrap_or_else(|| Kept {
                 limits: unread(&id),
                 warned: Vec::new(),
+                whose: None,
             });
-            let was = limits.email.take();
             let mut near = Vec::new();
             match read {
                 Ok(found) => {
-                    // One that did not learn whose the account is found the
-                    // one before it; one with no address is this entry's.
-                    let account = match found.email.as_ref().or(was.as_ref()) {
-                        Some(email) => format!("{} {}", kind.id(), email.to_ascii_lowercase()),
-                        None => format!("{here} {id}"),
+                    // Of a subscription not known, they are this entry's, as
+                    // its address is signed in.
+                    let learned = match (&found.subscription, &found.email) {
+                        (Some(subscription), _) => Some(subscription.to_string()),
+                        (None, Some(email)) => {
+                            Some(format!("{here} {id} {}", email.to_lowercase()))
+                        }
+                        (None, None) => None,
                     };
+                    let account =
+                        (learned.or(whose.take())).unwrap_or_else(|| format!("{here} {id}"));
                     near = windows_of(&account, &found.windows);
+                    whose = Some(account);
                     limits = Limits {
                         plan: found.plan,
                         email: found.email,
+                        subscription: found.subscription,
                         windows: found.windows,
                         note: found.note,
                         read_at: Some(now),
@@ -371,15 +402,21 @@ async fn keep(
                         ..limits
                     };
                 }
-                Err(Failure { why, email, .. }) => {
-                    // Another account signed in since: the windows are not its.
-                    if let (Some(was), Some(email)) = (&was, &email)
-                        && !was.eq_ignore_ascii_case(email)
-                    {
-                        limits.windows.clear();
+                Err(failure) => {
+                    let same = failure.subscription.is_some()
+                        && failure.subscription == limits.subscription;
+                    if !same {
+                        limits = unread(&id);
                     }
-                    limits.failed = Some(LimitsFailed { at: now, why });
-                    limits.email = email.or(was);
+                    if let Some(subscription) = failure.subscription {
+                        whose = Some(subscription.to_string());
+                    }
+                    limits.subscription = failure.subscription;
+                    limits.email = failure.email;
+                    limits.failed = Some(LimitsFailed {
+                        at: now,
+                        why: failure.why,
+                    });
                 }
             }
             let (kept, new) = match limits.failed {
@@ -389,6 +426,7 @@ async fn keep(
             let text = serde_json::to_string(&Kept {
                 limits,
                 warned: kept,
+                whose,
             })?;
             tx.sql().execute(
                 "INSERT INTO harnesses_limits (harness, kept) VALUES (?1, ?2)
@@ -442,27 +480,35 @@ fn to_warn(now: Vec<Warned>, said: &[LimitId], warn: u8) -> (Vec<LimitId>, Vec<W
     (kept, now.into_iter().filter(new).collect())
 }
 
-/// The limits of `kept`, in their order, each with its entry's Kind: an
-/// entry signed in to the same account as an earlier one of its Kind
-/// shares its limits, so it is not listed, and its ID goes in the
-/// earlier one's `also` (ADR 0055, decision 1). One with no email is
-/// never merged.
-fn shared(kept: impl IntoIterator<Item = (Limits, Option<Kind>)>) -> Vec<Limits> {
-    let mut listed: Vec<(Limits, Option<Kind>)> = Vec::new();
-    for (mut limits, kind) in kept {
+/// The limits of `kept`, in their order: an entry signed in to the
+/// subscription of an earlier one shares its limits, so it is not listed,
+/// and its ID goes in the earlier one's `also`. That one keeps its place and
+/// name, with the reading of the two that worked last. One whose sign-in
+/// names no subscription is joined with none (ADR 0221, decisions 2 and 3).
+fn shared(kept: Vec<Limits>) -> Vec<Limits> {
+    let mut listed: Vec<Limits> = Vec::new();
+    for mut limits in kept {
         limits.also.clear();
-        let first = limits.email.as_deref().and_then(|email| {
-            listed.iter_mut().find(|(earlier, of)| {
-                *of == kind
-                    && (earlier.email.as_deref()).is_some_and(|e| e.eq_ignore_ascii_case(email))
-            })
-        });
-        match first {
-            Some((earlier, _)) => earlier.also.push(limits.harness),
-            None => listed.push((limits, kind)),
+        let first = (listed.iter_mut())
+            .find(|one| one.subscription.is_some() && one.subscription == limits.subscription);
+        let Some(first) = first else {
+            listed.push(limits);
+            continue;
+        };
+        first.also.push(limits.harness.clone());
+        let email = first.email.take().or(limits.email.take());
+        if limits.read_at > first.read_at {
+            let one = std::mem::take(first);
+            *first = Limits {
+                harness: one.harness,
+                name: one.name,
+                also: one.also,
+                ..limits
+            };
         }
+        first.email = email;
     }
-    listed.into_iter().map(|(limits, _)| limits).collect()
+    listed
 }
 
 /// A Harness not read yet. Its name is the list's, as a window reads it.
@@ -575,23 +621,32 @@ mod tests {
         assert_eq!(instant("tomorrow"), None);
     }
 
+    fn entry(id: &str, subscription: Option<SubscriptionId>, read_at: Option<i64>) -> Limits {
+        Limits {
+            harness: id.into(),
+            name: id.to_uppercase(),
+            subscription,
+            read_at,
+            note: read_at.map(|at| at.to_string()),
+            ..Limits::default()
+        }
+    }
+
     #[test]
-    fn entries_signed_in_to_one_account_share_its_limits() {
-        let entry = |id: &str, email: Option<&str>, kind| {
-            let limits = Limits {
-                harness: id.into(),
-                email: email.map(Into::into),
-                ..Limits::default()
-            };
-            (limits, Some(kind))
+    fn entries_signed_in_to_one_subscription_share_its_limits() {
+        let mine = |kind| Some(SubscriptionId::of(kind, ["acc-1", "org-1"]));
+        let team = Some(SubscriptionId::of(Kind::Claude, ["acc-1", "org-2"]));
+        let address = |mut limits: Limits| {
+            limits.email = Some("p@example.com".into());
+            limits
         };
-        let listed = shared([
-            entry("claude", Some("p@example.com"), Kind::Claude),
-            entry("codex", Some("p@example.com"), Kind::Codex),
-            entry("work", Some("w@example.com"), Kind::Claude),
-            entry("again", Some("P@example.com"), Kind::Claude),
-            entry("nobody", None, Kind::Claude),
-            entry("nobody-too", None, Kind::Claude),
+        let listed = shared(vec![
+            entry("claude", mine(Kind::Claude), None),
+            entry("codex", mine(Kind::Codex), None),
+            address(entry("team", team, None)),
+            address(entry("again", mine(Kind::Claude), None)),
+            address(entry("nobody", None, None)),
+            address(entry("nobody-too", None, None)),
         ]);
         let said: Vec<(&str, Vec<&str>)> = (listed.iter())
             .map(|l| {
@@ -606,11 +661,39 @@ mod tests {
             [
                 ("claude", vec!["again"]),
                 ("codex", vec![]),
-                ("work", vec![]),
+                ("team", vec![]),
                 ("nobody", vec![]),
                 ("nobody-too", vec![]),
             ]
         );
+        assert_eq!(listed[0].email.as_deref(), Some("p@example.com"));
+    }
+
+    #[test]
+    fn a_subscriptions_reading_is_the_last_that_worked_under_the_first_entrys_name() {
+        let mine = Some(SubscriptionId::of(Kind::Claude, ["acc-1", "org-1"]));
+        let mut failed = entry("a", mine, None);
+        failed.failed = Some(LimitsFailed {
+            at: 9,
+            why: "Offline".into(),
+        });
+        for (first, others, last) in [
+            (failed.clone(), vec![Some(3)], Some("3")),
+            (entry("a", mine, Some(2)), vec![Some(5), Some(4)], Some("5")),
+            (entry("a", mine, Some(6)), vec![Some(5), None], Some("6")),
+        ] {
+            let mut kept = vec![first];
+            kept.extend(others.iter().map(|at| entry("b", mine, *at)));
+            let listed = shared(kept);
+            let [one] = &listed[..] else {
+                panic!("{listed:?}")
+            };
+            assert_eq!((one.harness.as_str(), one.name.as_str()), ("a", "A"));
+            assert_eq!(one.also.len(), others.len());
+            assert_eq!((one.note.as_deref(), &one.failed), (last, &None));
+        }
+        let listed = shared(vec![failed, entry("b", mine, None)]);
+        assert!(listed[0].failed.is_some(), "none worked");
     }
 
     #[test]

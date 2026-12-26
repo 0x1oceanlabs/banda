@@ -1,6 +1,7 @@
 //! What the window reads of a Harness, written once in Rust for
 //! TypeScript too (ADR 0014).
 
+use crate::kinds::Kind;
 use banda_kernel::Program;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -315,8 +316,13 @@ pub struct Limits {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
-    /// The other entries of its Harness signed in to the same account:
-    /// they share its limits, so only the first is listed.
+    /// The subscription the limits are of, when its sign-in names it: what
+    /// two readings are joined by, and nothing else (ADR 0221).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subscription: Option<SubscriptionId>,
+    /// The other entries signed in to the same subscription: they share
+    /// its limits, so only the first is listed.
     #[ts(as = "Option<Vec<String>>", optional)]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also: Vec<String>,
@@ -348,6 +354,26 @@ pub struct LimitsFailed {
     #[ts(type = "number")]
     pub at: i64,
     pub why: String,
+}
+
+banda_kernel::id!(
+    /// A subscription, for its limits alone: the same ID from every entry
+    /// and machine whose sign-in names it. It proves no right, no sign-in
+    /// and no copy of one (ADR 0221, decision 6).
+    SubscriptionId,
+    export_to = "harnesses/"
+);
+
+impl SubscriptionId {
+    /// The subscription a sign-in to the Harness `kind` names by `parts`,
+    /// all that Harness has to tell one from another.
+    pub(crate) fn of(kind: Kind, parts: [&str; 2]) -> SubscriptionId {
+        /// The namespace of these IDs: it never changes.
+        const SUBSCRIPTIONS: uuid::Uuid = uuid::uuid!("7f0f3c5e-52a1-4c0e-9a4b-3f8b1d6a2c97");
+        let [one, other] = parts;
+        let text = format!("{}\n{one}\n{other}", kind.id());
+        SubscriptionId(uuid::Uuid::new_v5(&SUBSCRIPTIONS, text.as_bytes()))
+    }
 }
 
 banda_kernel::id!(

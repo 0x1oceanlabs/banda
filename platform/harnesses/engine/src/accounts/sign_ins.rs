@@ -127,9 +127,14 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
 pub(super) fn named(harness: &Harness) -> Option<Login> {
     match Kind::of(harness)? {
         Kind::Claude => crate::limits::claude::profile(harness),
-        Kind::Codex => codex(harness).map(|held| held.login),
+        Kind::Codex => codex_login(harness),
         Kind::Antigravity | Kind::Grok => None,
     }
+}
+
+/// The login `harness`'s `auth.json` names, a Codex entry's.
+pub(crate) fn codex_login(harness: &Harness) -> Option<Login> {
+    codex(harness).map(|held| held.login)
 }
 
 /// Who Codex's `auth.json` in `harness`'s home names: the account of its

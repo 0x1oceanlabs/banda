@@ -154,10 +154,10 @@ test("an account's line shows its fullest limit, of equals the longest", () => {
   expect(shown()).toBeUndefined()
 })
 
-test("an account on two machines counts once, with the first that has it", () => {
-  const mine = { ...personal, email: "p@example.com" }
-  const theirs = { ...personal, harness: "claude-arc", email: "P@example.com" }
-  const other = { ...work, email: "w@example.com" }
+test("a subscription on two machines counts once, with the first that has it", () => {
+  const mine = { ...personal, subscription: "one" }
+  const theirs = { ...personal, harness: "claude-arc", subscription: "one" }
+  const other = { ...work, subscription: "two" }
   const unnamed = { ...codex }
   expect(
     onceOf([
@@ -168,39 +168,58 @@ test("an account on two machines counts once, with the first that has it", () =>
     [mine, unnamed],
     [other, unnamed],
   ])
-  // The same address with another Harness is another account.
-  const codexToo = { ...codex, email: "p@example.com" }
-  expect(onceOf([[mine], [codexToo]])).toEqual([[mine], [codexToo]])
+})
+
+test("one address on two machines joins nothing: Antigravity's, or one an older Banda says", () => {
+  const agy = { ...codex, harness: "agy", kind: "antigravity" }
+  const here = { ...agy, email: "p@example.com" }
+  const there = { ...here, windows: work.windows }
+  expect(onceOf([[here], [there]])).toEqual([[here], [there]])
+  const named = { ...personal, email: "p@example.com", subscription: "one" }
+  const older = { ...personal, email: "p@example.com" }
+  expect(onceOf([[named], [older]])).toEqual([[named], [older]])
 })
 
 test("a fresher successful reading keeps the first machine's account and leaves both snapshots intact", () => {
   const here = {
     ...personal,
-    email: "P@example.com",
+    subscription: "one",
     also: ["work"],
     failed: { at: now, why: "Offline" },
   }
-  const there = { ...work, email: " p@example.com ", read_at: now }
+  const there = {
+    ...work,
+    subscription: "one",
+    email: "p@example.com",
+    read_at: now,
+  }
   const [ours, others] = onceOf([[here], [there]])
   expect(ours?.[0]).toMatchObject({
     harness: here.harness,
     name: here.name,
     also: here.also,
     windows: there.windows,
+    email: there.email,
     read_at: now,
     failed: undefined,
   })
   expect(others).toEqual([])
   expect(here.failed.why).toBe("Offline")
   expect(there.also).toBeUndefined()
-  expect(onceOf([[here], [{ ...there, failed: here.failed }]])[0]).toEqual([
-    here,
-  ])
+  // One that never worked there replaces nothing.
+  const never = {
+    ...there,
+    windows: [],
+    read_at: undefined,
+    email: undefined,
+    failed: here.failed,
+  }
+  expect(onceOf([[here], [never]])[0]).toEqual([here])
 })
 
 test("a cached limit stays on its own machine and never replaces an online copy", () => {
-  const online = { ...personal, email: "work@example.com" }
-  const cached = { ...work, email: online.email, read_at: now }
+  const online = { ...personal, subscription: "one" }
+  const cached = { ...work, subscription: "one", read_at: now }
   expect(onceOf([[online], [cached, codex]], { away: [false, true] })).toEqual([
     [online],
     [codex],

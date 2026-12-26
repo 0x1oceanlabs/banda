@@ -694,6 +694,7 @@ impl HarnessesModule {
         if reads_only {
             for one in &mut limits {
                 one.email = None;
+                one.subscription = None;
             }
         }
         let (warn, look) = (settings.warn, settings.look);

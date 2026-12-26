@@ -5,8 +5,10 @@
 //! It is a Harness's CLI, so it starts in the environment of the scope
 //! that reads, the machine's (ADR 0084, decision 4).
 
-use super::{Failure, Found, window};
-use crate::model::{LimitWindow, WindowKind};
+use super::{Failure, Found, WRITTEN, window};
+use crate::accounts::Login;
+use crate::kinds::Kind;
+use crate::model::{LimitWindow, SubscriptionId, WindowKind};
 use crate::{Harness, cli};
 use banda_kernel::{Environment, Input, Program};
 use banda_system::Started;
@@ -21,10 +23,32 @@ const ASKING: Duration = Duration::from_secs(8);
 
 const MINUTE: i64 = 60 * 1000;
 
+/// Reads `harness`'s limits, and once more when another signed in to its
+/// home meanwhile.
 pub(super) async fn read(
     environment: &dyn Environment,
     harness: &Harness,
 ) -> Result<Found, Failure> {
+    let login = || crate::accounts::codex_login(harness);
+    for again in [false, true] {
+        if again {
+            tokio::time::sleep(WRITTEN).await;
+        }
+        let kept = login();
+        let (limits, account) = asked(environment, harness).await?;
+        if kept == login() {
+            return found(limits, account.as_ref(), kept.as_ref());
+        }
+    }
+    Err(Failure::changed())
+}
+
+/// What `harness`'s app-server answers: its limits, and its account when it
+/// says that.
+async fn asked(
+    environment: &dyn Environment,
+    harness: &Harness,
+) -> Result<(Result<Value, Failure>, Option<Value>), Failure> {
     let program = harness.cli.as_ref().map_or("codex", |cli| &cli.program);
     let path = cli::located(program)
         .ok_or_else(|| Failure::new(format!("`{program}` is not installed on this computer.")))?;
@@ -46,11 +70,15 @@ pub(super) async fn read(
         .await?;
     let limits = server.ask("account/rateLimits/read", json!({})).await;
     let account = server.ask("account/read", json!({})).await.ok();
-    found(limits, account.as_ref())
+    Ok((limits, account))
 }
 
-/// What the app-server's answers say.
-fn found(limits: Result<Value, Failure>, account: Option<&Value>) -> Result<Found, Failure> {
+/// What the app-server's answers say, with `kept`, the login its home names.
+fn found(
+    limits: Result<Value, Failure>,
+    account: Option<&Value>,
+    kept: Option<&Login>,
+) -> Result<Found, Failure> {
     let signed_in = account.map(|answer| answer.pointer("/account/type").and_then(Value::as_str));
     match signed_in {
         Some(None) => return Ok(Found::none("No one is signed in to Codex.")),
@@ -61,24 +89,39 @@ fn found(limits: Result<Value, Failure>, account: Option<&Value>) -> Result<Foun
         }
         _ => {}
     }
-    let limits = limits?;
-    let plan = plan_of(&limits, account).map(plan_name);
     let email = (account.and_then(|answer| answer.pointer("/account/email")?.as_str()))
         .filter(|email| !email.is_empty())
         .map(str::to_owned);
+    let subscription = subscription(kept, email.as_deref());
+    let limits = limits.map_err(|failure| Failure {
+        email: email.clone(),
+        subscription,
+        ..failure
+    })?;
+    let plan = plan_of(&limits, account).map(plan_name);
     let windows = windows(&limits);
     if windows.is_empty() {
         return Err(Failure {
             email,
+            subscription,
             ..Failure::new("Codex's app-server answered no limits.")
         });
     }
     Ok(Found {
         plan,
         email,
+        subscription,
         windows,
         note: None,
     })
+}
+
+/// The subscription the login `kept` names, a person in one workspace, where
+/// the app-server says that same address: one that says none confirms none.
+fn subscription(kept: Option<&Login>, said: Option<&str>) -> Option<SubscriptionId> {
+    let Login { id, email } = kept?;
+    let email = email.as_deref()?.to_lowercase();
+    (said?.to_lowercase() == email).then(|| SubscriptionId::of(Kind::Codex, [id, &email]))
 }
 
 /// Each bucket's windows, the account's own (`codex`) first: a newer
@@ -281,7 +324,7 @@ mod tests {
 
     #[test]
     fn the_app_servers_answer_reads_as_windows() {
-        let found = found(Ok(answered()), None).unwrap();
+        let found = found(Ok(answered()), None, None).unwrap();
         assert_eq!(found.plan.as_deref(), Some("Pro 200"));
         assert_eq!(found.windows.len(), 1, "one view of the bucket, not both");
         let week = &found.windows[0];
@@ -331,7 +374,7 @@ mod tests {
         let refused = || Err(Failure::new("wants ChatGPT"));
         let key = json!({ "account": { "type": "apiKey" } });
         assert!(
-            found(refused(), Some(&key))
+            found(refused(), Some(&key), None)
                 .unwrap()
                 .note
                 .unwrap()
@@ -339,7 +382,7 @@ mod tests {
         );
         let none = json!({ "account": null });
         assert!(
-            found(refused(), Some(&none))
+            found(refused(), Some(&none), None)
                 .unwrap()
                 .note
                 .unwrap()
@@ -350,7 +393,10 @@ mod tests {
         limits["rateLimitsByLimitId"]["codex"]["planType"] = Value::Null;
         limits["rateLimits"]["planType"] = Value::Null;
         assert_eq!(
-            found(Ok(limits), Some(&plan)).unwrap().plan.as_deref(),
+            found(Ok(limits), Some(&plan), None)
+                .unwrap()
+                .plan
+                .as_deref(),
             Some("Plus")
         );
     }
@@ -360,12 +406,37 @@ mod tests {
         let account = json!({
             "account": { "type": "chatgpt", "email": "p@example.com", "planType": "plus" }
         });
-        let found = found(Ok(answered()), Some(&account)).unwrap();
+        let found = found(Ok(answered()), Some(&account), None).unwrap();
         assert_eq!(found.email.as_deref(), Some("p@example.com"));
         assert_eq!(
             found.plan.as_deref(),
             Some("Pro 200"),
             "the limits' plan first"
         );
+    }
+
+    #[test]
+    fn a_login_names_a_subscription_only_where_the_app_server_says_its_address() {
+        let login = |id: &str, email: Option<&str>| Login {
+            id: id.into(),
+            email: email.map(Into::into),
+        };
+        let mine = login("space-1", Some("P@example.com"));
+        let known = subscription(Some(&mine), Some("p@example.com"));
+        assert!(known.is_some());
+        for (kept, said) in [
+            (Some(&mine), Some("w@example.com")),
+            (Some(&mine), None),
+            (Some(&login("space-1", None)), Some("p@example.com")),
+            (None, Some("p@example.com")),
+        ] {
+            assert_eq!(subscription(kept, said), None, "{kept:?} {said:?}");
+        }
+        let team = login("space-2", Some("p@example.com"));
+        assert_ne!(subscription(Some(&team), Some("p@example.com")), known);
+        // A read that failed still says whose it is.
+        let account = json!({ "account": { "type": "chatgpt", "email": "p@example.com" } });
+        let failed = found(Err(Failure::new("busy")), Some(&account), Some(&mine)).unwrap_err();
+        assert_eq!(failed.subscription, known);
     }
 }

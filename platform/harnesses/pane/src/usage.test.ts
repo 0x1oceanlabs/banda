@@ -251,7 +251,7 @@ test("combined limits keep local IDs and warning thresholds separate and hide a 
               harness: "claude",
               name: "Claude Code",
               kind: "claude",
-              email: "same@example.com",
+              subscription: "one",
               windows: [],
               also: local ? [] : ["work"],
             },
