@@ -1,7 +1,7 @@
 export const repo = "https://github.com/0x1oceanlabs/banda"
 export const latest = repo + "/releases/latest"
 // Link to the snapshot we checked. The latest release can move independently.
-export const stable = "v0.5693.0"
+export const stable = "v0.5982.0"
 export const guide = (path: string) => repo + "/blob/" + stable + "/" + path
 export const pages = {
   "/": {
@@ -33,6 +33,11 @@ export const pages = {
     title: "Banda data flow — Project files, agents and sharing",
     description:
       "Trace local files, Task history, requests to AI providers and optional usage reports from the Banda desktop app.",
+  },
+  "/experiments/leaving/": {
+    title: "Leaving Banda — What survives an export?",
+    description:
+      "We exported two Tasks and a small App on Ubuntu, removed the Banda engine and checked our files, messages and one missing image.",
   },
   "/docs/": {
     title: "Banda documentation — Setup and guides",

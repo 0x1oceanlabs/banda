@@ -17,8 +17,11 @@ import Painting from "./Painting.astro"
       </span>
     </h1>
     <p class="lede">
-      Banda is an open-source workspace where you can use Claude Code, Codex or
-      any ACP agent on your own computers.
+      <b>
+        Your agents come and go. <span>Your work stays.</span>
+      </b>
+      Banda is an open-source workspace for Claude Code, Codex and any ACP agent
+      on your own computers.
     </p>
     <div class="ctas">
       <a class="btn primary" href="/ask.md" data-ask-agent>
@@ -31,8 +34,8 @@ import Painting from "./Painting.astro"
     <div class="label">
       <a href="#try" class="ticket">
         <div>
-          <b>Make a tiny website</b>
-          <span>Interactive demo　 ·　 No sign-up</span>
+          <b>Switch agents mid-task</b>
+          <span>Try it here · No sign-up</span>
         </div>
         <strong aria-hidden="true">↓</strong>
       </a>
@@ -128,10 +131,19 @@ import Painting from "./Painting.astro"
     font-size: clamp(18px, 1.45vw, 21px);
     line-height: 1.5;
     color: var(--gallery-ink-2);
-    max-width: 38ch;
+    max-width: 41ch;
     text-wrap: pretty;
     margin: 0;
     letter-spacing: -0.008em;
+  }
+  .lede b {
+    display: block;
+    margin-bottom: 8px;
+    color: var(--ink);
+    font-weight: 730;
+  }
+  .lede span {
+    display: inline-block;
   }
   .ctas {
     display: flex;
@@ -175,7 +187,7 @@ import Painting from "./Painting.astro"
     padding-top: 32px;
   }
   .frame {
-    height: min(780px, calc(100svh - 120px));
+    height: min(780px, 61vw, calc(100svh - 120px));
     min-height: 560px;
     aspect-ratio: 4 / 5;
     justify-self: end;
@@ -194,11 +206,10 @@ import Painting from "./Painting.astro"
       height: auto;
       min-height: 0;
       width: 100%;
-      margin-top: 40px;
+      margin-top: 24px;
     }
     .label {
-      order: 3;
-      margin-top: 22px;
+      margin-top: 26px;
       padding-top: 0;
     }
     h1 {
@@ -215,9 +226,6 @@ import Painting from "./Painting.astro"
       padding-inline: 16px;
       gap: 6px;
       height: 45px;
-    }
-    .frame {
-      margin-top: 28px;
     }
   }
   @media (max-width: 370px) {

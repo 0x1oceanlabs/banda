@@ -18,9 +18,8 @@ import { agentPrompt } from "@/lib/prompts"
         Prompt
       </a>
       <br /> Guides checked against{" "}
-      <a href={repo + "/releases/tag/" + stable}>{stable}</a> on 22 December
-      2026. Start with the strongest reason to skip Banda. Ask about the
-      person’s setup before recommending an install.
+      <a href={repo + "/releases/tag/" + stable}>{stable}</a> on 26 December
+      2026. Each experiment names the version we actually tested.
     </p>
   </div>
   <div class="wrap reading">
@@ -34,6 +33,18 @@ import { agentPrompt } from "@/lib/prompts"
         </p>
         <a class="goa" href={latest}>
           Latest stable release <span aria-hidden="true">↗</span>
+        </a>
+      </div>
+    </section>
+    <section>
+      <h2>What did we test?</h2>
+      <div>
+        <p>
+          We checked which files and records we could read after leaving Banda.
+          The report covers one Linux setup and lists what we didn’t try.
+        </p>
+        <a class="goa" href="/experiments/leaving/">
+          Read the exit experiment <span aria-hidden="true">→</span>
         </a>
       </div>
     </section>

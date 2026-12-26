@@ -18,6 +18,8 @@ The build makes no requests to an agent or a release server.
 - Check the desktop and server requirements against the same Stable tag
   before updating `stable` in `src/lib/site.ts` and the date on
   `/for-agents/`. Downloads follow Latest independently.
+- Keep the tested version and limits in each experiment when the guides
+  move to a newer Stable. Check the receipt in its generated Markdown too.
 - Keep the README’s `/#install` link and the older gallery anchors working.
   Try the navigation and install page with scripts disabled, then the
   homepage handoff with scripts enabled. Open the downloaded page offline
