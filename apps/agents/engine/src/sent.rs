@@ -22,7 +22,7 @@ use ts_rs::TS;
 
 mod whose;
 
-pub use whose::{Whose, asked_for, keep, tell, whose};
+pub use whose::{Whose, asked_for, end, is_over, keep, tell, whose};
 
 /// What an Agent asked or told another Task, as its entry shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -121,7 +121,7 @@ impl SentState {
 }
 
 /// Why one that was stopped did not go, as its entry says it.
-pub(crate) const LEFT: &str = "the person it was for is no longer a member of this machine";
+pub(crate) const LEFT: &str = "the person it was for was removed from this machine";
 
 /// How a message went on: how it stands now, why it came to nothing
 /// where it did, and its Task as that Task's Project names it, once it
@@ -191,8 +191,18 @@ pub fn here(
     Ok(())
 }
 
+/// Keeps for `again`, a turn that tries `turn`'s message once more, the entry
+/// that shows what asked it.
+pub fn tried_again(sql: &Connection, turn: TurnId, again: TurnId) -> Result<(), Error> {
+    sql.execute(
+        "INSERT INTO agents_sent (turn, item) SELECT ?2, item FROM agents_sent WHERE turn = ?1",
+        params![turn, again],
+    )?;
+    Ok(())
+}
+
 /// The entry of the asking Task that shows what asked or told `turn`.
-fn sent_of(sql: &Connection, turn: TurnId) -> Result<Option<ItemId>, Error> {
+pub fn sent_of(sql: &Connection, turn: TurnId) -> Result<Option<ItemId>, Error> {
     let found = sql.query_row(
         "SELECT item FROM agents_sent WHERE turn = ?1",
         params![turn],
@@ -866,7 +876,8 @@ fn follow(tx: &mut Tx<'_>, agent: AgentId, said: Noticed) -> Result<(), Error> {
 /// before says no reason: its entry's refusal says there is one, and keeps
 /// its `why` as it came, cut as a title is. Where its Task went to another
 /// Project meanwhile, the word, `agent`'s, goes on there
-/// ([`follow`]). For a member who was removed the entry alone moves (#5369).
+/// ([`follow`]). For a member who was removed since they had it sent the
+/// entry alone moves (#5369).
 fn take_said(
     tx: &mut Tx<'_>,
     here: &ModuleProject,
@@ -888,7 +899,7 @@ fn take_said(
     if let Some(of) = of.filter(|_| refused) {
         let entry = said.sent.or(stands.as_ref().map(|stands| stands.entry));
         let whose = whose(tx.sql(), (thread, entry), of)?;
-        if !(whose.person()).is_some_and(|person| starters::left(here, person)) {
+        if !starters::sent_before(tx.sql(), here, (thread, entry), whose.person())? {
             tell(tx, thread, whose, &line(of, reason, said.refused()))?;
         }
     }

@@ -49,8 +49,8 @@ use crate::moving::rows::{self, ImageRow, ThreadRows};
 use crate::notices::{self, NOTICE};
 use crate::rules::to_project::{Stands, may_go_to, may_move, moves_here, notice};
 use crate::search;
-use crate::starters::names;
 use crate::starters::wrote::{self, Wrote};
+use crate::starters::{gone, names};
 use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
@@ -104,7 +104,7 @@ pub async fn move_task(
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
-    crate::leaving::land(harnesses, here, thread, None).await?;
+    crate::leaving::ready(harnesses, here, thread).await?;
     let (members, wrote) = here
         .read(move |sql| {
             let members = group(sql, thread, false)?;
@@ -246,7 +246,10 @@ pub(crate) fn named(
     project: &ModuleProject,
     arrived: Vec<ThreadId>,
 ) -> Result<Vec<(ThreadId, ThreadRows)>, Error> {
-    names::learned(tx, project, false)?;
+    // What each Person had here from before ends now, and what came is new.
+    for (person, _) in names::learned(tx, project, false)? {
+        gone::first(tx, project, person, &arrived)?;
+    }
     let read = |member| {
         let rows = ThreadRows::read(tx.sql(), member)?;
         Ok((member, rows.ok_or_else(Refusal::internal)?))

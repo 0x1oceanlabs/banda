@@ -310,13 +310,11 @@ fn dropped(tx: &mut Tx<'_>, thread: ThreadId, sender: &Asker) -> Result<(), Erro
 }
 
 /// Every word held for a yes whose Person is known: its Question, its Task,
-/// whose it is and since when.
-pub(crate) fn every(sql: &Connection) -> Result<Vec<(ItemId, ThreadId, PersonId, i64)>, Error> {
+/// and whose it is.
+pub(crate) fn every(sql: &Connection) -> Result<Vec<(ItemId, ThreadId, PersonId)>, Error> {
     let mut statement =
-        sql.prepare("SELECT item, thread, person, at FROM agents_held WHERE person IS NOT NULL")?;
-    let rows = statement.query_map([], |row| {
-        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
-    })?;
+        sql.prepare("SELECT item, thread, person FROM agents_held WHERE person IS NOT NULL")?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
     Ok(rows.collect::<Result<_, _>>()?)
 }
 

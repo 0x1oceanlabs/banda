@@ -243,6 +243,34 @@ async fn a_message_goes_behind_its_tasks_earlier_one_that_waits_for_a_machine_aw
     assert!(fourth.get("paused").is_none(), "{fourth}");
 }
 
+/// A message whose Person was removed as it was on its way, and is one again
+/// by now, is news for no turn as it arrives: its entry alone says it did.
+#[tokio::test]
+async fn a_message_stopped_on_its_way_is_told_of_in_its_entry_alone() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
+    let (b, _) = on_mac.finish(None, "hi there").await;
+    for stopped in [false, true] {
+        let (a, agent_a) = on_arc.at_work().await;
+        to_mac.away.store(true, SeqCst);
+        let tell = json!({ "thread": b, "project": on_mac.project, "text": "first" });
+        let told = on_arc.call(agent_a, "agents.tell", tell).await.unwrap();
+        assert!(told["paused"].is_string(), "{told}");
+        let (stalls, came) = (to_mac.stalled.lock().await, to_mac.asked.load(SeqCst));
+        to_mac.away.store(false, SeqCst);
+        while to_mac.asked.load(SeqCst) == came {
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        if stopped {
+            by_hand(arc.path(), "UPDATE agents_queued SET stopped = 1");
+        }
+        drop(stalls);
+        let view = on_arc.until(&a, sent_stand(1, "(Delivered)")).await;
+        let news = says(&view, "Your message to the Task");
+        assert_eq!(news, usize::from(!stopped), "{:?}", texts(&view));
+    }
+}
+
 /// What waits for a Task of a machine away is counted in the list of the
 /// Project whose Tasks sent it, by that Task, and no more as it goes
 /// (#3188): how many wait for an Arc that is away (ADR 0187, decision 8).
@@ -391,7 +419,7 @@ fn stops_the_first(root: &Path) {
 /// and its Agent hears of the other alone (#5369).
 #[tokio::test]
 async fn a_message_stopped_as_its_person_was_removed_does_not_go() {
-    let left = "the person it was for is no longer a member of this machine";
+    let left = "the person it was for was removed from this machine";
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (on_arc, on_mac, to_mac) = two_machines(arc.path(), mac.path()).await;
     let (a, _) = two_for_an_older_mac(&on_arc, &on_mac, &to_mac).await;

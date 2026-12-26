@@ -4938,6 +4938,69 @@ async fn a_task_closed_for_everyone_stays_closed_until_reopened() {
     assert!(wrote["error"].is_null(), "{wrote}");
 }
 
+/// #5369: a member is removed and let in again as themselves, with the
+/// Project open all along: what they had waiting there ended with the
+/// removal, and what they write since goes on.
+#[cfg(unix)]
+#[tokio::test(flavor = "multi_thread")]
+async fn what_a_member_had_waiting_stays_over_as_they_come_in_again() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("config");
+    common::fake_harness(&config, &dir.path().join("shells.json"), None);
+    let path = fake_tailscale(&dir);
+    let engine = Engine::start_with(dir, &[("PATH", &path), ("BANDA_TEST_NETWORK", "1")]);
+    let ann = json!(banda_kernel::PersonId::new());
+    let mut hers = Hers::set_up(&ann).await;
+    let (work, _, _) = a_task(&engine);
+    let owner = |method: &str, params: Value| {
+        let params = params.to_string();
+        engine.banda(&["call", method, "--params", &params, "--project", &work])["ok"].clone()
+    };
+    let mut comes_in = async || {
+        let role = r#"{"role":"member","name":"Ann"}"#;
+        let made = engine.banda(&["call", "network.invite", "--params", role]);
+        let secret = secret_of(&engine, &made);
+        let paired = hers.comes_in(&engine, &secret).await;
+        assert_eq!(paired["type"], "paired", "{paired}");
+        let device = &paired["device"];
+        let (session, welcome) =
+            come_in_from(engine.door(), device, &hers.laptop, Some(BROWSER)).await;
+        assert_eq!(welcome["type"], "welcome", "{welcome}");
+        session
+    };
+    // Where the turn of `sent` stands once it is `state`.
+    let becomes = |sent: &Value, state: &str| {
+        let stands = || {
+            let task = owner("agents.task", json!({ "thread": sent["task"] }));
+            let turns = task["turns"].as_array().unwrap().clone();
+            let turn = turns.into_iter().find(|turn| turn["id"] == sent["turn"]);
+            (turn?["state"] == state).then_some(())
+        };
+        common::wait_for(Duration::from_secs(30), stands)
+            .unwrap_or_else(|| panic!("{sent} is not {state}"));
+    };
+
+    let mut session = comes_in().await;
+    let works = owner(
+        "agents.send",
+        json!({ "harness": "fake", "text": "wait here" }),
+    );
+    becomes(&works, "running");
+    let says = |text: &str| json!({ "task": works["task"], "text": text });
+    let before = commanded(&mut session, "agents.send", Some(&work), says("before")).await;
+    becomes(&before["ok"], "queued");
+    owner("agents.stop", json!({ "turn": works["turn"] }));
+    becomes(&works, "stopped");
+
+    let removed = json!({ "person": ann }).to_string();
+    engine.banda(&["call", "members.remove", "--params", &removed]);
+    let mut session = comes_in().await;
+    let since = commanded(&mut session, "agents.send", Some(&work), says("since")).await;
+    owner("agents.resume", json!({ "thread": works["task"] }));
+    becomes(&since["ok"], "done");
+    becomes(&before["ok"], "stopped");
+}
+
 /// Undo names a particular Close. Two windows may close a Task at
 /// once, or reopen it and close it again before the toast goes (#5081).
 #[cfg(unix)]

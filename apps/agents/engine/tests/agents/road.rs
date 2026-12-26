@@ -61,6 +61,8 @@ pub struct Switches {
     pub watch: WatchGate,
     /// While the test holds it, a message it brings waits on the road.
     pub stalled: Arc<tokio::sync::Mutex<()>>,
+    /// How many messages came to the road.
+    pub asked: Arc<AtomicUsize>,
 }
 
 impl Road {
@@ -106,6 +108,7 @@ impl banda_kernel::Machines for Road {
             self.switches.answers.fetch_add(1, SeqCst);
         }
         if bring.method == "agents.asked" {
+            self.switches.asked.fetch_add(1, SeqCst);
             drop(self.switches.stalled.lock().await);
         }
         let cut = self.switches.cut.swap(false, SeqCst);

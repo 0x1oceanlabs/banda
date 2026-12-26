@@ -48,7 +48,7 @@ use crate::rules;
 use crate::sending::{Message, Target, send};
 use crate::sent::{self, Arrived, Whose};
 use crate::talk::By;
-use crate::{Sent, held, queued, store};
+use crate::{Sent, held, queued, starters, store};
 use banda_kernel::Arrives::{self, FromProjects, NewsFromProjects};
 use banda_kernel::{
     AgentId, Call, Code, CommandId, Error, Fence, ModuleProject, Outcome, Participant, PersonId,
@@ -537,6 +537,10 @@ pub async fn asked(
             "The Project \"{}\" takes no message from your Project: its Person said so.",
             here.name()
         );
+        // What waited for them until they were removed is over before this.
+        if let Some(person) = person {
+            starters::gone::first(tx, &here, person, &[])?;
+        }
         if let Some(new) = new {
             start(tx, new, &asked, (&here.name(), &fence))?;
         }

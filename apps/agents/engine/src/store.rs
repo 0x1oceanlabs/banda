@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 pub(crate) mod arc_talk;
+mod before;
 mod elsewhere;
 mod forks;
 mod images;
@@ -26,6 +27,9 @@ mod threads;
 mod turns;
 mod views;
 mod waits;
+pub use before::{
+    began_before, begun_since, joined_since, keep_anew, keep_before, marked, wrote_before,
+};
 pub use elsewhere::{
     answers_nobody, asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds,
     keep_answer, keep_asker, keep_watcher, set_inbound, take_watcher, take_watchers, watcher_told,
@@ -341,6 +345,7 @@ pub fn rewind(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Res
         &format!("DELETE FROM agents_turns WHERE id IN ({LATER})"),
         params![thread, turn],
     )?;
+    before::rewound(sql, thread)?;
     Ok(())
 }
 
@@ -682,7 +687,7 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 12] = [
 /// machine at its Questions, whose cards read them again where they are,
 /// and its own pointers, as an Arc, at this Project's.
 /// Both sides of a remote wait keep their numbers in their own Project.
-const THREAD_LEAVES: [(&str, &str); 8] = [
+const THREAD_LEAVES: [(&str, &str); 10] = [
     ("agents_remote_waits", "thread = ?1"),
     ("agents_watch_series", "thread = ?1"),
     ("agents_watchers", "thread = ?1"),
@@ -691,6 +696,9 @@ const THREAD_LEAVES: [(&str, &str); 8] = [
     ("agents_landed", "thread = ?1"),
     ("agents_told", "thread = ?1"),
     ("agents_pointer_watches", "thread = ?1 OR pointer = ?1"),
+    // What came with it is as new as its coming (`starters/gone.rs`).
+    ("agents_before", "thread = ?1"),
+    ("agents_anew", "thread = ?1"),
 ];
 
 /// Takes `thread`, which moved, out of the module's tables. The images its
@@ -3778,6 +3786,8 @@ mod tests {
                 "agents_askers (turn, asker) VALUES (?2, ?1)",
                 "agents_sent (turn, item) VALUES (?2, ?1)",
                 "agents_asked (item, thread, asked, person) VALUES (?2, ?1, ?1, ?2)",
+                "agents_before (thread, person, item, turn) VALUES (?1, ?2, 1, 1)",
+                "agents_anew (thread, person, item) VALUES (?1, ?2, ?2)",
             ] {
                 let insert = format!("INSERT INTO {row}");
                 sql.execute(&insert, params![thread, turn]).unwrap();
@@ -3961,7 +3971,7 @@ mod tests {
         // THREAD_LEAVES names the rows discarded by a move already.
         // And who wrote in a Task (`starters::wrote`): it stays for what its
         // Agent began here, and a move takes a copy along.
-        const APART: [&str; 12] = [
+        const APART: [&str; 13] = [
             "agents_wrote",
             "agents_queued",
             "agents_woken",
@@ -3974,6 +3984,7 @@ mod tests {
             "agents_left",
             "agents_owner_names",
             "agents_arcs_untold",
+            "agents_gone",
         ];
         let sql = migrated();
         let mut statement = sql

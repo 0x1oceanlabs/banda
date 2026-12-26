@@ -2727,6 +2727,7 @@ impl Module for Agents {
     }
 
     async fn call(&self, call: Call, method: &str, params: Value) -> Result<Value, Refusal> {
+        starters::gone::before(&call).await?;
         self.dispatch(call, method, params).await
     }
 
@@ -2775,7 +2776,7 @@ impl Module for Agents {
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
         self.moves.opened(&project).await?;
-        let some_left = starters::names::start(&project, &self.carries).await?;
+        let removed = starters::names::start(&project, &self.carries).await?;
         queue::follow_drains(&project, &self.working);
         // Once for a Project, as the engine starts: nothing of this run
         // is in its way then.
@@ -2783,21 +2784,19 @@ impl Module for Agents {
             tokio::spawn(task_copies::sweep(project.clone()));
         }
         let (agents, draining) = (old_agents::read(project.data()), self.working.draining());
-        let (owner, here) = (effects::banda(&project), project.clone());
+        let owner = effects::banda(&project);
         project
             .write(move |tx| {
                 marks::moved_in(tx.sql(), owner)?; // Before anything writes a mark (#3425).
                 queue::drained(tx, draining)?; // A drain an ended engine left goes first.
                 store::fill_harnesses(tx.sql(), &agents)?;
                 between::cut_short(tx)?;
-                if some_left {
-                    starters::gone::sweep(tx, &here)?;
-                }
                 waits::unfinished(tx)?;
                 lanes::lost(tx)?;
                 crews::lost(tx)
             })
             .await?;
+        starters::gone::ends(&project, removed).await;
         let harnesses = self.harnesses.clone();
         project
             .write(move |tx| retirements::quiet(tx, &harnesses))

@@ -102,22 +102,12 @@ fn gone(sql: &Connection, id: CommandId) -> Result<(), Error> {
     Ok(())
 }
 
-/// Each message that waits still, by its command, with whose turn wrote it
-/// (`sent::whose`) and when it was queued; one kept before is none's.
-pub(crate) fn every(sql: &Connection) -> Result<Vec<(String, PersonId, i64)>, Error> {
-    let mut statement = sql.prepare(
-        "SELECT id, person, at FROM agents_queued WHERE person IS NOT NULL AND NOT stopped",
-    )?;
-    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
-    Ok(rows.collect::<Result<_, _>>()?)
-}
-
-/// The message queued under the command `id` goes no more, though whose it
-/// was be a member again: the next try ends it ([`carry`]).
-pub(crate) fn stop(sql: &Connection, id: &str) -> Result<(), Error> {
+/// The messages `person`'s turns wrote that wait still go no more, though they
+/// be a member again: the next try of each ends it ([`carry`]).
+pub(crate) fn stop(sql: &Connection, person: PersonId) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_queued SET stopped = 1 WHERE id = ?1",
-        params![id],
+        "UPDATE agents_queued SET stopped = 1 WHERE person = ?1",
+        params![person],
     )?;
     Ok(())
 }
@@ -233,13 +223,19 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         return Outcome::Behind;
     }
     let read = asked.clone();
-    let stands = project.read(move |sql| stands(sql, id, &read));
+    let here = project.clone();
+    let stands = project.read(move |sql| {
+        let (whose, stopped) = stands(sql, id, &read)?;
+        let over = |person| starters::gone::is_over(sql, &here, person);
+        let over = whose.person().map(over).transpose()?;
+        Ok((whose, stopped || over.unwrap_or_default()))
+    });
     let (whose, stopped) = match stands.await {
         Ok(stands) => stands,
         Err(error) => return Outcome::Retry(error.to_string()),
     };
     let person = whose.person();
-    if stopped || person.is_some_and(|person| starters::left(&project, person)) {
+    if stopped {
         let ended = project.write(move |tx| {
             gone(tx.sql(), id)?;
             unsent(tx, &asked, agent)
@@ -284,8 +280,11 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
         Err(Undelivered::Refused(refused)) => return Outcome::Retry(refused.message),
     };
     let told = move |tx: &mut Tx<'_>| {
+        let (_, stopped) = row(tx.sql(), id)?;
         gone(tx.sql(), id)?;
-        tell(tx, (&asked, agent, whose), went, &says)
+        // No news where its Person was removed as it went.
+        let says = (!stopped).then_some(says.as_str());
+        tell(tx, (&asked, agent, whose), went, says)
     };
     match project.write(told).await {
         Ok(()) => Outcome::Done,
@@ -297,20 +296,22 @@ pub(crate) async fn carry(project: ModuleProject, effect: &Effect) -> Outcome {
 /// so. It is no news for its Agent: whose turn wrote it left.
 fn unsent(tx: &mut Tx<'_>, asked: &Asked, agent: AgentId) -> Result<(), Error> {
     let went = SentWent::because(SentState::Undelivered, sent::LEFT);
-    sent::went_on(tx, asked, agent, Some(went)).map(drop)
+    tell(tx, (asked, agent, Whose::Unsure), Some(went), None)
 }
 
 /// Tells `agent`, which sent `asked`, how it went: its entry moves as
 /// `went` says, none where it is not known, and Banda `says` it in its
-/// Task. Where that Task left as its message waited, the word goes after
-/// it (#3461). It is news for whose it is.
+/// Task, none where that is no news. Where that Task left as its message
+/// waited, the word goes after it (#3461). It is news for whose it is.
 fn tell(
     tx: &mut Tx<'_>,
     (asked, agent, whose): (&Asked, AgentId, Whose),
     went: Option<SentWent>,
-    says: &str,
+    says: Option<&str>,
 ) -> Result<(), Error> {
-    if sent::went_on(tx, asked, agent, went)? {
+    if sent::went_on(tx, asked, agent, went)?
+        && let Some(says) = says
+    {
         sent::tell(tx, asked.asker.place.thread, whose, says)?;
     }
     Ok(())
@@ -344,7 +345,7 @@ pub(crate) fn settle(tx: &mut Tx<'_>, effect: &Effect, settled: &Settled) -> Res
     };
     let says = format!("Your message to the Task {} {was}: {why}.", asked.thread);
     let went = SentWent::because(SentState::Undelivered, why);
-    tell(tx, (&asked, agent, whose), Some(went), &says)
+    tell(tx, (&asked, agent, whose), Some(went), Some(&says))
 }
 
 #[cfg(test)]
@@ -369,11 +370,12 @@ mod tests {
         let (from, to) = (ThreadId::new(), (ProjectId::new(), ThreadId::new()));
         let (held, past, ann) = (CommandId::new(), CommandId::new(), PersonId::new());
         for id in [held, past] {
+            // The first ends before the next is sent.
+            stop(&sql, ann).unwrap();
             let row = "INSERT INTO agents_queued (id, key, person, at) VALUES (?1, ?2, ?3, 1)";
             let row_of = params![id.to_string(), key(from, to), ann];
             sql.execute(row, row_of).unwrap();
         }
-        stop(&sql, &held.to_string()).unwrap();
         gone(&sql, past).unwrap();
         assert_eq!(row(&sql, held).unwrap(), (Some(ann), true));
         assert_eq!(row(&sql, past).unwrap(), (None, false));

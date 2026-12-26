@@ -169,7 +169,7 @@ pub async fn pack(
     person_only(call)?;
     let here = call.project();
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
-    crate::leaving::land(harnesses, here, thread, None).await?;
+    crate::leaving::ready(harnesses, here, thread).await?;
     let (members, shape) = here
         .read(move |sql| {
             Ok((

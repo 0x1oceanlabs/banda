@@ -99,6 +99,35 @@ fn kept(
     Ok(kept.optional()?)
 }
 
+/// Ends all `person` had sent another Project, as they were removed, wherever
+/// its Task goes: in each Task that is marked for them (`store::keep_before`).
+pub fn end(sql: &Connection, person: PersonId) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_asked AS its SET over = 1 WHERE person = ?1 AND NOT over AND EXISTS
+             (SELECT 1 FROM agents_before WHERE thread = its.thread AND person = ?1)",
+        params![person],
+    )?;
+    Ok(())
+}
+
+/// Whether `item`, which `thread` sent another Project, ended so ([`end`]), here
+/// or where `thread` was then: nothing did that is the owner's, by a name of
+/// theirs that was a member's too. None where it was not kept.
+pub fn is_over(
+    sql: &Connection,
+    thread: ThreadId,
+    item: Option<ItemId>,
+) -> Result<Option<bool>, Error> {
+    let over = sql.query_row(
+        "SELECT over AND NOT EXISTS
+             (SELECT 1 FROM agents_owner_names WHERE person = its.person)
+         FROM agents_asked AS its WHERE item = ?1 AND thread = ?2",
+        params![item, thread],
+        |row| row.get(0),
+    );
+    Ok(over.optional()?)
+}
+
 /// Whose the answer of `answerer`, a Task of another Project, is in
 /// `thread`, which asked it ([`whose`]).
 pub fn asked_for(sql: &Connection, thread: ThreadId, answerer: &Asker) -> Result<Whose, Error> {
@@ -198,6 +227,17 @@ mod tests {
         assert_eq!(of(entry, ThreadId::new()), Whose::Unsure);
 
         keep(&sql, thread, entry, to).unwrap();
+        // It is over as she is removed, but in a Task that just came.
+        for (arrived, over) in [(&[thread][..], false), (&[], true)] {
+            store::keep_before(&sql, ann, arrived).unwrap();
+            end(&sql, ann).unwrap();
+            assert_eq!(is_over(&sql, thread, Some(entry)).unwrap(), Some(over));
+        }
+        // Nor is it once her ID is known to be the owner's.
+        let name = "INSERT INTO agents_owner_names (person, owner) VALUES (?1, ?2)";
+        sql.execute(name, params![ann, owner]).unwrap();
+        assert_eq!(is_over(&sql, thread, Some(entry)).unwrap(), Some(false));
+        sql.execute("DELETE FROM agents_owner_names", []).unwrap();
         sql.execute("DELETE FROM agents_items", []).unwrap();
         assert_eq!(of(entry, to), Whose::Of(Some(ann)));
         assert_eq!(of(entry, ThreadId::new()), Whose::Unsure);
@@ -211,6 +251,7 @@ mod tests {
         rows.insert(&there).unwrap();
         let moved = whose(&there, (thread, Some(entry)), to).unwrap();
         assert_eq!(moved, Whose::Of(Some(bob)));
+        assert_eq!(is_over(&there, thread, Some(entry)).unwrap(), Some(true));
 
         // One sent for no one known here stays so, whoever writes there since.
         let (gone, sent) = (Participant::Agent(AgentId::new()), ItemId::new());

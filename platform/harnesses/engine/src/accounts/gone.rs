@@ -94,7 +94,7 @@ impl Accounts {
         fact: &Event,
         late: bool,
     ) -> Result<Vec<Leaving>, banda_kernel::Error> {
-        let owners = |person| (project.known(person)).is_some_and(|(owner, _)| owner);
+        let owners = |person| (project.known(person)).is_some_and(|(owner, ..)| owner);
         let Some(person) = gone(fact).filter(|person| !owners(*person)) else {
             return Ok(Vec::new());
         };

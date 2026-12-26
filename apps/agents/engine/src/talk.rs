@@ -377,6 +377,11 @@ pub fn answer_back(
     sent::went_here(tx, turn, SentWent::to(SentState::Answered))?;
     // Theirs who asked, whoever's turn ran there since.
     let person = starters::whose_turn(tx.sql(), turn)?;
+    let entry = (asking, sent::sent_of(tx.sql(), turn.id)?);
+    // One who was removed since has no turn for it (#5369), a member again too.
+    if starters::asked_before(tx.sql(), entry, person)? {
+        return Ok(());
+    }
     answer_here(
         tx,
         Participant::Agent(turn.agent),
