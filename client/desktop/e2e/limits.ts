@@ -1,6 +1,6 @@
 /** The limits tests' Codex. Each entry has a private journal root in
- * the throwaway machine, even if its email also appears on another. */
-import { writeFileSync } from "node:fs"
+ * the throwaway machine, even if its subscription also appears on another. */
+import { mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
 export function codexEntry(
@@ -29,6 +29,12 @@ lines.on("line", line => {
     { mode: 0o755 }
   )
   const home = join(dir, `home-${id}`)
+  // The sign-in names its subscription, as Codex's does: the same address
+  // on two machines is one.
+  mkdirSync(home, { recursive: true })
+  const claims = Buffer.from(JSON.stringify({ email })).toString("base64url")
+  const tokens = { account_id: `space-${email}`, id_token: `h.${claims}.s` }
+  writeFileSync(join(home, "auth.json"), JSON.stringify({ tokens }))
   return `
 [[harness]]
 id = "${id}"

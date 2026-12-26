@@ -176,6 +176,9 @@ fn found(body: &Value, email: Option<String>) -> Result<Found, Failure> {
     Ok(Found {
         plan: None,
         email,
+        // Its CLI says an address alone, which names no subscription (ADR
+        // 0221, decision 1).
+        subscription: None,
         windows,
         note: None,
     })

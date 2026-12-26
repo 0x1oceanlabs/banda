@@ -39,7 +39,7 @@ use profiles::Profiles;
 use secrets::{Kept, Secrets};
 use serde::{Deserialize, Serialize};
 pub use sign_ins::{AccountSignIn, Login};
-pub(crate) use sign_ins::{Held as SignInHeld, digest};
+pub(crate) use sign_ins::{Held as SignInHeld, codex_login, digest};
 pub use starts::{Out, StartsOn, StartsOnNow};
 use std::future::Future;
 use std::path::{Path, PathBuf};

@@ -9,9 +9,11 @@
 mod common;
 
 use banda_environments::{Asks, Local, Recorded};
-use banda_harnesses::{Harnesses, HarnessesModule};
+use banda_harnesses::accounts::{AccountFile, AccountStore};
+use banda_harnesses::{Harnesses, HarnessesModule, Secrets};
 use banda_kernel::{EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -39,17 +41,19 @@ lines.on("line", (line) => {
 /// Claude Code's sign-in, as it keeps it in its folder, and the address
 /// it is signed in with.
 fn signed_in(folder: &Path) {
-    std::fs::create_dir_all(folder).unwrap();
-    let login = json!({ "claudeAiOauth": {
-        "accessToken": "sk-ant-oat01-secret", "expiresAt": 4_102_444_800_000_i64,
-        "subscriptionType": "max", "rateLimitTier": "default_claude_max_20x",
-    }});
-    std::fs::write(folder.join(".credentials.json"), login.to_string()).unwrap();
     signed_in_as(folder, "p@example.com");
 }
 
+/// The same of the account at `email`, whose ID is made from it.
 fn signed_in_as(folder: &Path, email: &str) {
-    let account = json!({ "oauthAccount": { "emailAddress": email } });
+    std::fs::create_dir_all(folder).unwrap();
+    let id = format!("account of {email}");
+    let login = json!({ "organizationUuid": "org-1", "claudeAiOauth": {
+        "accessToken": "sk-ant-oat01-secret", "expiresAt": 4_102_444_800_000_i64,
+        "subscriptionType": "max", "rateLimitTier": "default_claude_max_20x", "accountUuid": id,
+    }});
+    std::fs::write(folder.join(".credentials.json"), login.to_string()).unwrap();
+    let account = json!({ "oauthAccount": { "accountUuid": id, "emailAddress": email } });
     std::fs::write(folder.join(".claude.json"), account.to_string()).unwrap();
 }
 
@@ -72,11 +76,21 @@ fn list(root: &Path) -> Harnesses {
     Harnesses::load(&path).unwrap()
 }
 
+/// What Anthropic's stand-in does before it answers.
+type First = Box<dyn FnMut() + Send>;
+
+/// The status of a request it hangs up on.
+const HANGS_UP: u16 = 0;
+
 /// A stand-in for Anthropic: it answers each request with what `next`
 /// holds then, and keeps each request's head, in lower case.
 struct Anthropic {
     url: String,
     next: Arc<Mutex<(u16, String)>>,
+    /// What it answers a token named here, in place of `next`.
+    by_token: Arc<Mutex<HashMap<String, (u16, String)>>>,
+    /// What it does before it answers.
+    first: Arc<Mutex<Option<First>>>,
     heads: Arc<Mutex<Vec<String>>>,
 }
 
@@ -86,7 +100,11 @@ impl Anthropic {
         let url = format!("http://{}/api/oauth/usage", listener.local_addr().unwrap());
         let next = Arc::new(Mutex::new((500, String::new())));
         let heads: Arc<Mutex<Vec<String>>> = Arc::default();
+        let by_token: Arc<Mutex<HashMap<String, (u16, String)>>> = Arc::default();
         let (answering, hearing) = (next.clone(), Arc::clone(&heads));
+        let tokens = by_token.clone();
+        let first: Arc<Mutex<Option<First>>> = Arc::default();
+        let before = first.clone();
         tokio::spawn(async move {
             while let Ok((mut socket, _)) = listener.accept().await {
                 let mut head = Vec::new();
@@ -95,8 +113,20 @@ impl Anthropic {
                     head.push(byte[0]);
                 }
                 let head = String::from_utf8_lossy(&head).to_lowercase();
+                let token = (head.lines())
+                    .find_map(|line| line.strip_prefix("authorization: bearer "))
+                    .and_then(|token| tokens.lock().unwrap().get(token).cloned());
                 hearing.lock().unwrap().push(head);
-                let (status, body) = answering.lock().unwrap().clone();
+                if let Some(before) = before.lock().unwrap().as_mut() {
+                    before();
+                }
+                if token
+                    .as_ref()
+                    .is_some_and(|(status, _)| *status == HANGS_UP)
+                {
+                    continue;
+                }
+                let (status, body) = token.unwrap_or_else(|| answering.lock().unwrap().clone());
                 let answer = format!(
                     "HTTP/1.1 {status} Said\r\ncontent-type: application/json\r\n\
                      content-length: {}\r\nconnection: close\r\n\r\n{body}",
@@ -105,11 +135,25 @@ impl Anthropic {
                 socket.write_all(answer.as_bytes()).await.unwrap();
             }
         });
-        Anthropic { url, next, heads }
+        Anthropic {
+            url,
+            next,
+            by_token,
+            first,
+            heads,
+        }
     }
 
     fn answers(&self, status: u16, body: Value) {
         *self.next.lock().unwrap() = (status, body.to_string());
+    }
+
+    /// What it answers `token`: the week `used` of a hundred, or no answer.
+    fn week(&self, token: &str, used: Option<f64>) {
+        let body =
+            json!({ "seven_day": { "utilization": used, "resets_at": "2099-01-01T00:00:00Z" } });
+        let status = if used.is_some() { 200 } else { 500 };
+        (self.by_token.lock().unwrap()).insert(token.into(), (status, body.to_string()));
     }
 
     fn asked(&self) -> Vec<String> {
@@ -364,6 +408,10 @@ async fn an_account_past_warn_is_said_once_and_the_next_one_by_its_own_read() {
     let (_, said) = run("w@example.com", 200, week(85.0, "2099-01-01T00:00:00Z")).await;
     assert_eq!(said.len(), 2, "the next account's own");
     assert_ne!(said[0]["id"], said[1]["id"]);
+
+    // The same subscription keeps what was read before a failure.
+    let (read, _) = run("w@example.com", 500, json!({})).await;
+    assert_eq!(read["windows"][0]["used"], 85.0, "{read}");
 }
 
 #[tokio::test]
@@ -386,8 +434,502 @@ async fn a_viewer_reads_the_limits_kept_and_starts_no_read() {
     assert_eq!(anthropic.asked().len(), 1);
     let owners = limits(&kernel, owner, false).await;
     assert_eq!(owners["limits"][0]["email"], "p@example.com", "{owners}");
+    assert!(owners["limits"][0]["subscription"].is_string(), "{owners}");
     let read = limits(&kernel, first, true).await;
     assert_eq!(read["limits"][0]["windows"][0]["used"], 12.5, "{read}");
     // An account is told them by its name alone (Roma, 2026-12-17).
     assert!(!read.to_string().contains("p@example.com"), "{read}");
+    assert!(read["limits"][0]["subscription"].is_null(), "{read}");
+}
+
+/// A made-up Claude Code entry's folder: its token, whose the token is, the
+/// organization beside it, and the account and address `.claude.json` names.
+#[derive(Clone)]
+struct Folder {
+    id: &'static str,
+    token: &'static str,
+    of: Option<&'static str>,
+    organization: Option<&'static str>,
+    profile: (&'static str, &'static str),
+}
+
+/// A sign-in to `of`, whose own address `.claude.json` names.
+fn folder(id: &'static str, token: &'static str, of: &'static str) -> Folder {
+    let profile = (of, "p@example.com");
+    Folder {
+        id,
+        token,
+        of: Some(of),
+        organization: Some("org-1"),
+        profile,
+    }
+}
+
+impl Folder {
+    /// Writes the sign-in it is to `home`.
+    fn write(&self, home: &Path) {
+        std::fs::create_dir_all(home).unwrap();
+        let kept = json!({ "organizationUuid": self.organization, "claudeAiOauth": {
+            "accessToken": self.token, "refreshToken": format!("renews-{}", self.token),
+            "expiresAt": 4_102_444_800_000_i64, "subscriptionType": "max", "accountUuid": self.of,
+        }});
+        std::fs::write(home.join(".credentials.json"), kept.to_string()).unwrap();
+        let (account, email) = self.profile;
+        let profile = json!({ "oauthAccount": { "accountUuid": account, "emailAddress": email } });
+        std::fs::write(home.join(".claude.json"), profile.to_string()).unwrap();
+    }
+}
+
+/// An entry's ID, those that share its limits, and what is spent of each.
+type Said = (String, Vec<String>, Vec<f64>);
+
+fn listed(id: &str, also: &[&str], used: &[f64]) -> Said {
+    let also = also.iter().map(|id| id.to_string()).collect();
+    (id.into(), also, used.to_vec())
+}
+
+/// The settings files in a folder, of which `[start]` alone is read here.
+struct Store(std::path::PathBuf);
+
+impl AccountStore for Store {
+    fn read(&self, file: AccountFile) -> Option<String> {
+        let name = match file {
+            AccountFile::Harnesses => "harnesses.toml",
+            AccountFile::Agents => "agents.toml",
+        };
+        std::fs::read_to_string(self.0.join(name)).ok()
+    }
+}
+
+/// What is listed once each entry of `entries`, as `harnesses.toml` has
+/// them, was read, and where a new Task starts, `chain` being the default
+/// and its fallback.
+async fn read_of(
+    root: &Path,
+    entries: &str,
+    chain: [&str; 2],
+    anthropic: &Anthropic,
+) -> (Vec<Said>, Value) {
+    let (said, starts, _) = warned_of(PersonId::new(), root, entries, chain, anthropic).await;
+    (said, starts)
+}
+
+/// The same, with how often `limits.warned` was said till then, on the
+/// machine of `owner`.
+async fn warned_of(
+    owner: PersonId,
+    root: &Path,
+    entries: &str,
+    chain: [&str; 2],
+    anthropic: &Anthropic,
+) -> (Vec<Said>, Value, usize) {
+    let path = root.join("harnesses.toml");
+    let text = format!("[usage]\nread = false\n{entries}");
+    std::fs::write(&path, text).unwrap();
+    let [default, fallback] = chain;
+    let start = format!("[start]\naccount = {default:?}\nfallback = {fallback:?}\n");
+    std::fs::write(root.join("agents.toml"), start).unwrap();
+    let harnesses = Harnesses::load(&path).unwrap();
+    let secrets = Secrets::with_keyring("banda-test", root.join("secrets"), None);
+    let module = HarnessesModule::new(harnesses)
+        .with_accounts(root.join("owned"), Arc::new(Store(root.into())), secrets)
+        .anthropic_at(&anthropic.url);
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .environment(Recorded::new(Local))
+        .module(module)
+        .open()
+        .await
+        .unwrap();
+    let started = banda_kernel::now_ms() - 1;
+    limits(&kernel, owner, true).await;
+    // One listed first may stand for another not read yet.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let now = read_since(&kernel, owner, started).await;
+    let said = (now["limits"].as_array().unwrap().iter())
+        .map(|one| {
+            let also: Vec<String> = serde_json::from_value(one["also"].clone()).unwrap_or_default();
+            let used = (one["windows"].as_array().unwrap().iter())
+                .map(|window| window["used"].as_f64().unwrap())
+                .collect();
+            (one["harness"].as_str().unwrap().to_owned(), also, used)
+        })
+        .collect();
+    let person = Participant::Person(owner);
+    let starts = kernel.call(person, "harnesses.starts_on", None, None, json!({}));
+    let starts = starts.await.unwrap()["starts"].clone();
+    let log = kernel
+        .follow(person, kernel.machine().unwrap())
+        .await
+        .unwrap();
+    let warned = EventFilter {
+        module: Some("harnesses".into()),
+        subject: None,
+        kinds: Some(vec!["limits.warned".into()]),
+    };
+    let warned = log.events_after(0, warned, 100).await.unwrap().len();
+    drop((kernel, log));
+    common::let_go(root).await;
+    (said, starts, warned)
+}
+
+/// Claude Code's entry `id`, whose folder is `home`.
+fn claude_in(id: &str, home: &Path) -> String {
+    let of = if id == "claude" {
+        ""
+    } else {
+        "of = \"claude\"\n"
+    };
+    format!(
+        "\n[[harness]]\nid = {id:?}\n{of}command = \"acp\"\nenv = {{ CLAUDE_CONFIG_DIR = {home:?} }}\n"
+    )
+}
+
+/// [`read_of`] Claude Code's `folders`.
+async fn claudes(
+    folders: &[Folder],
+    chain: [&str; 2],
+    anthropic: &Anthropic,
+) -> (Vec<Said>, Value) {
+    let root = tempfile::tempdir().unwrap();
+    let mut entries = String::new();
+    for one in folders {
+        let home = root.path().join(one.id);
+        one.write(&home);
+        entries += &claude_in(one.id, &home);
+    }
+    read_of(root.path(), &entries, chain, anthropic).await
+}
+
+#[tokio::test]
+async fn an_old_address_joins_no_limits_and_a_new_task_starts_where_there_is_room() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", Some(100.0));
+    anthropic.week("token-two", Some(10.0));
+    // The first folder's token is the fourth's account, and its address the
+    // second's.
+    let folders = [
+        Folder {
+            profile: ("acc-2", "two@example.com"),
+            ..folder("first", "token-one", "acc-1")
+        },
+        Folder {
+            profile: ("acc-2", "two@example.com"),
+            ..folder("second", "token-two", "acc-2")
+        },
+        folder("fourth", "token-one", "acc-1"),
+    ];
+    let apart = [
+        listed("first", &["fourth"], &[100.0]),
+        listed("second", &[], &[10.0]),
+    ];
+    for (chain, id, fallback) in [
+        (["first", "second"], "second", true),
+        (["second", "first"], "second", false),
+        // Both are out, whichever is the default.
+        (["first", "fourth"], "first", false),
+        (["fourth", "first"], "fourth", false),
+    ] {
+        let (said, starts) = claudes(&folders, chain, &anthropic).await;
+        assert_eq!(said, apart);
+        let now = (starts["id"].as_str().unwrap(), &starts["fallback"]);
+        assert_eq!(now, (id, &json!(fallback)), "{chain:?}");
+    }
+    // The other way round: the second is out, and the first has room.
+    anthropic.week("token-one", Some(10.0));
+    anthropic.week("token-two", Some(100.0));
+    let (_, starts) = claudes(&folders, ["second", "first"], &anthropic).await;
+    assert_eq!(starts["id"], "first", "{starts}");
+}
+
+#[tokio::test]
+async fn two_organizations_of_one_account_stand_apart_and_so_does_a_sign_in_that_names_none() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", Some(100.0));
+    anthropic.week("token-two", Some(10.0));
+    let team = Folder {
+        organization: Some("org-2"),
+        ..folder("second", "token-two", "acc-1")
+    };
+    let nameless = |one: Folder| Folder { of: None, ..one };
+    let first = folder("first", "token-one", "acc-1");
+    for folders in [
+        [first.clone(), team.clone()],
+        [nameless(first), nameless(team)],
+    ] {
+        let (said, starts) = claudes(&folders, ["first", "second"], &anthropic).await;
+        let apart = [
+            listed("first", &[], &[100.0]),
+            listed("second", &[], &[10.0]),
+        ];
+        assert_eq!(said, apart);
+        assert_eq!(starts["id"], "second", "{starts}");
+    }
+}
+
+#[tokio::test]
+async fn a_subscriptions_limits_are_its_reading_that_worked_under_the_first_entry() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", None);
+    anthropic.week("token-again", Some(100.0));
+    anthropic.week("token-other", Some(10.0));
+    let folders = [
+        folder("first", "token-one", "acc-1"),
+        folder("other", "token-other", "acc-3"),
+        folder("again", "token-again", "acc-1"),
+    ];
+    let (said, starts) = claudes(&folders, ["first", "other"], &anthropic).await;
+    let joined = [
+        listed("first", &["again"], &[100.0]),
+        listed("other", &[], &[10.0]),
+    ];
+    assert_eq!(said, joined);
+    assert_eq!(starts["id"], "other", "{starts}");
+}
+
+/// The windows of a sign-in before are none of the next one's, nor of one
+/// that names no account (ADR 0221, decision 4).
+#[tokio::test]
+async fn a_failed_read_keeps_no_limits_of_a_sign_in_it_does_not_know() {
+    let root = tempfile::tempdir().unwrap();
+    let anthropic = Anthropic::start().await;
+    let home = root.path().join("claude");
+    let entries = claude_in("claude", &home);
+    let mine = folder("claude", "token-one", "acc-1");
+    let nameless = Folder {
+        of: None,
+        ..mine.clone()
+    };
+    let other = folder("claude", "token-one", "acc-2");
+    for (before, after, kept) in [
+        (&mine, &mine, vec![40.0]),
+        (&mine, &other, vec![]),
+        (&mine, &nameless, vec![]),
+        (&nameless, &nameless, vec![]),
+        (&nameless, &mine, vec![]),
+    ] {
+        for (one, used, says) in [
+            (before, Some(40.0), vec![40.0]),
+            (after, None, kept.clone()),
+        ] {
+            one.write(&home);
+            anthropic.week("token-one", used);
+            let chain = ["claude", "claude"];
+            let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+            let whose = (before.of, after.of);
+            assert_eq!(said, [listed("claude", &[], &says)], "{whose:?}");
+        }
+    }
+}
+
+/// Another signs in while the limits are read: they are read again, and
+/// where that goes on, they are none's.
+#[tokio::test]
+async fn limits_read_as_another_signed_in_are_dropped() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", Some(100.0));
+    anthropic.week("token-two", Some(10.0));
+    for (changes, says) in [(1, vec![10.0]), (2, vec![])] {
+        let root = tempfile::tempdir().unwrap();
+        let home = root.path().join("claude");
+        let entries = claude_in("claude", &home);
+        folder("claude", "token-one", "acc-1").write(&home);
+        let mut left = changes;
+        *anthropic.first.lock().unwrap() = Some(Box::new(move || {
+            if left > 0 {
+                let next = if left == changes { "acc-2" } else { "acc-3" };
+                folder("claude", "token-two", next).write(&home);
+                left -= 1;
+            }
+        }));
+        let chain = ["claude", "claude"];
+        let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+        assert_eq!(said, [listed("claude", &[], &says)], "{changes}");
+    }
+}
+
+/// A sign-in to another while Anthropic is not reached leaves none of the
+/// limits before it, and one that does not read as it is written is read
+/// again.
+#[tokio::test]
+async fn a_sign_in_written_while_the_limits_are_read_is_the_one_they_are_of() {
+    let root = tempfile::tempdir().unwrap();
+    let anthropic = Anthropic::start().await;
+    let home = root.path().join("claude");
+    let entries = claude_in("claude", &home);
+    let mine = folder("claude", "token-one", "acc-1");
+    let chain = ["claude", "claude"];
+    mine.write(&home);
+    anthropic.week("token-one", Some(100.0));
+    let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+    assert_eq!(said, [listed("claude", &[], &[100.0])]);
+    // Not reached, by the same sign-in: they stand.
+    let hangs_up = || {
+        let mut tokens = anthropic.by_token.lock().unwrap();
+        tokens.insert("token-one".into(), (HANGS_UP, String::new()));
+        tokens.insert("token-two".into(), (HANGS_UP, String::new()));
+    };
+    hangs_up();
+    let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+    assert_eq!(said, [listed("claude", &[], &[100.0])]);
+    // An answer cut short is no account without limits.
+    let cut = (200, "{\"seven_day\":".to_owned());
+    (anthropic.by_token.lock().unwrap()).insert("token-one".into(), cut);
+    let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+    assert_eq!(said, [listed("claude", &[], &[100.0])]);
+    hangs_up();
+    // Another signs in meanwhile.
+    let there = home.clone();
+    *anthropic.first.lock().unwrap() = Some(Box::new(move || {
+        folder("claude", "token-two", "acc-2").write(&there);
+    }));
+    let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+    assert_eq!(said, [listed("claude", &[], &[])]);
+
+    // The same one renewed, half written as it is looked at again.
+    anthropic.week("token-one", Some(100.0));
+    mine.write(&home);
+    let (there, mut once) = (home.clone(), true);
+    *anthropic.first.lock().unwrap() = Some(Box::new(move || {
+        if std::mem::take(&mut once) {
+            std::fs::write(there.join(".credentials.json"), "{\"claudeAi").unwrap();
+            let there = there.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(60));
+                folder("claude", "token-one", "acc-1").write(&there);
+            });
+        }
+    }));
+    let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+    assert_eq!(said, [listed("claude", &[], &[100.0])]);
+}
+
+/// Writes the program `text` at `path`.
+fn program(path: &Path, text: &str) {
+    std::fs::write(path, text).unwrap();
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+}
+
+/// An `agy` at `path`, signed in as `who` says, with `left` of its week.
+fn antigravity(path: &Path, who: &str, left: f64) {
+    let week = json!({ "id": "gemini-weekly", "window": "weekly",
+        "remaining_fraction": left, "reset_time": "2099-01-01T00:00:00Z" });
+    let groups = json!([{ "name": "Gemini", "buckets": [week] }]);
+    let usage = json!({ "command": { "data": { "groups": groups } } });
+    let text = format!(
+        "#!/bin/sh\ncase \"$1\" in\n  login) echo '{who}' ;;\n  usage) echo '{usage}' ;;\nesac\n"
+    );
+    program(path, &text);
+}
+
+/// The warning of a limit is said once for whom it is of: once more for
+/// another signed in to an entry that names no subscription, and not for a
+/// read that did not learn whose it is.
+#[tokio::test]
+async fn a_limit_is_warned_of_again_only_as_another_signed_in() {
+    let anthropic = Anthropic::start().await;
+    let root = tempfile::tempdir().unwrap();
+    let agy = root.path().join("agy");
+    let entries = format!(
+        "\n[[harness]]\nid = \"agy\"\nof = \"antigravity\"\ncommand = {agy:?}\ncli = {{ program = {agy:?} }}\n"
+    );
+    let owner = PersonId::new();
+    let as_of = |email: &str| format!("Signed in as {email} (Google OAuth).");
+    // None fails, and says no address.
+    for (who, warned) in [
+        (Some(as_of("p@example.com")), 1),
+        (Some(as_of("P@example.com")), 1),
+        (None, 1),
+        (Some("busy".to_owned()), 1),
+        (Some("busy".to_owned()), 1),
+        (Some(as_of("w@example.com")), 2),
+    ] {
+        match &who {
+            Some(who) => antigravity(&agy, who, 0.1),
+            None => program(&agy, "#!/bin/sh\nexit 1\n"),
+        }
+        let read = warned_of(owner, root.path(), &entries, ["agy", "agy"], &anthropic).await;
+        assert_eq!(read.2, warned, "{who:?}");
+    }
+
+    // Codex's app-server did not say the address twice.
+    let root = tempfile::tempdir().unwrap();
+    let entries = codex_in(root.path(), "mine", "space-1", "p@example.com");
+    let week = "usedPercent: 5,";
+    assert!(CODEX.contains(week));
+    let full = CODEX.replace(week, "usedPercent: 90,");
+    let silent = full.replace("email: \"p@example.com\",", "");
+    for text in [&full, &silent, &silent, &full] {
+        program(&root.path().join("codex-mine"), text);
+        let read = warned_of(owner, root.path(), &entries, ["mine", "mine"], &anthropic).await;
+        assert_eq!((read.0[0].2[0], read.2), (90.0, 1));
+    }
+}
+
+/// Antigravity's CLI says an address alone, which names no subscription:
+/// each entry stands by its own reading, as a default and as a fallback.
+#[tokio::test]
+async fn two_antigravities_of_one_address_stand_apart() {
+    let root = tempfile::tempdir().unwrap();
+    let anthropic = Anthropic::start().await;
+    let mut entries = String::new();
+    for (id, left) in [("out", 0.0), ("room", 0.9)] {
+        let agy = root.path().join(id);
+        antigravity(&agy, "Signed in as p@example.com (Google OAuth).", left);
+        let agy = agy.display().to_string();
+        entries += &format!(
+            "\n[[harness]]\nid = {id:?}\nof = \"antigravity\"\ncommand = {agy:?}\ncli = {{ program = {agy:?} }}\n"
+        );
+    }
+    let apart = [listed("out", &[], &[100.0]), listed("room", &[], &[10.0])];
+    for chain in [["out", "room"], ["room", "out"]] {
+        let (said, _) = read_of(root.path(), &entries, chain, &anthropic).await;
+        for (one, other) in said.iter().zip(&apart) {
+            assert_eq!((&one.0, &one.1), (&other.0, &other.1));
+            assert!((one.2[0] - other.2[0]).abs() < 0.01, "{one:?}");
+        }
+    }
+}
+
+/// Codex's entry `id`, signed in to `workspace` as p@example.com in a home
+/// of its own, whose app-server says it is `says`.
+fn codex_in(root: &Path, id: &str, workspace: &str, says: &str) -> String {
+    let claims = "eyJlbWFpbCI6InBAZXhhbXBsZS5jb20ifQ"; // {"email":"p@example.com"}
+    let home = root.join(format!("home-{id}"));
+    std::fs::create_dir_all(&home).unwrap();
+    let auth =
+        json!({ "tokens": { "account_id": workspace, "id_token": format!("h.{claims}.s") } });
+    std::fs::write(home.join("auth.json"), auth.to_string()).unwrap();
+    let codex = root.join(format!("codex-{id}"));
+    program(&codex, &CODEX.replace("p@example.com", says));
+    format!(
+        "\n[[harness]]\nid = {id:?}\nof = \"codex\"\ncommand = \"acp\"\nenv = {{ CODEX_HOME = {home:?} }}\n\
+         cli = {{ program = {codex:?}, variable = \"CODEX_PATH\" }}\n"
+    )
+}
+
+/// Codex's two homes of one person in one workspace are one subscription,
+/// where the app-server says the address the home does.
+#[tokio::test]
+async fn codexs_homes_are_joined_only_where_its_app_server_confirms_the_address() {
+    let root = tempfile::tempdir().unwrap();
+    let anthropic = Anthropic::start().await;
+    let mut entries = String::new();
+    for (id, workspace, says) in [
+        ("mine", "space-1", "p@example.com"),
+        ("again", "space-1", "p@example.com"),
+        ("team", "space-2", "p@example.com"),
+        ("other", "space-1", "w@example.com"),
+        ("silent", "space-1", ""),
+    ] {
+        entries += &codex_in(root.path(), id, workspace, says);
+    }
+    let (said, _) = read_of(root.path(), &entries, ["mine", "team"], &anthropic).await;
+    let apart = [
+        listed("mine", &["again"], &[5.0]),
+        listed("team", &[], &[5.0]),
+        listed("other", &[], &[5.0]),
+        listed("silent", &[], &[5.0]),
+    ];
+    assert_eq!(said, apart);
 }

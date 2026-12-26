@@ -275,11 +275,11 @@ export function someOut(limits: readonly Limits[], now: number): boolean {
 }
 
 /**
- * Each machine's accounts, an account once (ADR 0120, decision 5): one
- * signed in on two machines, the same Harness and the same address, is
- * one account with one set of Limits, and stands with the first live machine
- * that has it, as `also` leaves one entry of an account on one machine.
- * An account whose Harness says no address is its machine's own.
+ * Each machine's accounts, a subscription once (ADR 0221): one signed in on
+ * two machines has one set of Limits, and stands with the first live machine
+ * that has it, as `also` leaves one entry of it on one machine. One whose
+ * sign-in names no subscription, or whose machine's Banda says none, is its
+ * machine's own: an address does not join two.
  */
 export function onceOf(
   machines: readonly (readonly Limits[])[],
@@ -301,8 +301,7 @@ export function onceOf(
   for (const i of order) {
     const group = groups[i]!
     for (const each of machines[i]!) {
-      const email = each.email?.trim().toLowerCase()
-      const key = email && JSON.stringify([harnessOf(each), email])
+      const key = each.subscription
       const found = key ? seen.get(key) : undefined
       if (!found) {
         if (key) seen.set(key, { group, index: group.length })
@@ -311,22 +310,20 @@ export function onceOf(
       }
       const first = found.group[found.index]!
       shared?.(first, each)
-      // Display the latest successful reading. Account identity, aliases
-      // and the target of an action always stay with the first machine.
-      if (
-        !away[i] &&
-        each.windows.length &&
-        !each.failed &&
-        (!first.windows.length || (each.read_at ?? 0) > (first.read_at ?? 0))
-      ) {
-        found.group[found.index] = {
-          ...first,
-          windows: each.windows,
-          read_at: each.read_at,
-          plan: each.plan ?? first.plan,
-          failed: undefined,
-          note: undefined,
-        }
+      // The reading that worked last is shown, whole. The account, its
+      // aliases and the target of an action stay with the first machine.
+      const later = (each.read_at ?? 0) > (first.read_at ?? 0)
+      found.group[found.index] = {
+        ...first,
+        email: first.email ?? each.email,
+        ...(!away[i] &&
+          later && {
+            plan: each.plan,
+            windows: each.windows,
+            read_at: each.read_at,
+            note: each.note,
+            failed: each.failed,
+          }),
       }
     }
   }

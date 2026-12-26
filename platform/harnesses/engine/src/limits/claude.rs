@@ -11,15 +11,17 @@
 //! in no log or Problem, sent nowhere but [`USAGE`], never renewed, and
 //! never in what is kept. Claude Code renews its own sign-in as it runs.
 
-use super::{Failure, Found, WAIT, instant, window};
+use super::{Failure, Found, WAIT, WRITTEN, instant, window};
 use crate::Harness;
-use crate::model::{LimitWindow, WindowKind};
+use crate::kinds::Kind;
+use crate::model::{LimitWindow, SubscriptionId, WindowKind};
 use banda_system::https::{cause, client};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 /// Where Claude Code's limits are read: the one place the token goes.
@@ -37,18 +39,47 @@ const HOUR: i64 = 60 * 60 * 1000;
 /// no token.
 #[derive(Debug, Default)]
 struct Answer {
-    /// Whether Claude Code keeps a sign-in.
-    signed_in: bool,
+    /// Whose sign-in Claude Code keeps, when it keeps one.
+    of: Option<Of>,
     /// Its plan and tier, as the sign-in has them: `max`,
     /// `default_claude_max_20x`.
     subscription: Option<String>,
     tier: Option<String>,
-    /// The address it is signed in with, from Claude Code's `.claude.json`.
+    /// The address of its account, from Claude Code's `.claude.json`.
     email: Option<String>,
     /// Its token expired, so Anthropic was not asked.
     expired: bool,
+    /// Why Anthropic's answer did not come, when it did not.
+    unreached: Option<String>,
     status: Option<u16>,
     body: Option<Value>,
+}
+
+/// Whose a sign-in is, from the one read of it that gave its token.
+#[derive(Debug)]
+struct Of {
+    /// The account, as Anthropic names it.
+    account: Option<String>,
+    /// The organization it signed in to, kept beside it.
+    organization: Option<String>,
+    /// The digest of its refresh token, which only tells two sign-ins
+    /// apart.
+    renews: Option<[u8; 32]>,
+}
+
+impl Of {
+    /// The subscription it names: its account, in one organization.
+    fn subscription(&self) -> Option<SubscriptionId> {
+        let parts = [self.account.as_deref()?, self.organization.as_deref()?];
+        Some(SubscriptionId::of(Kind::Claude, parts))
+    }
+
+    /// Whether `now` is a sign-in of the same. One that names no account is
+    /// told by its renewing token alone.
+    fn is(&self, now: &Of) -> bool {
+        (&self.account, &self.organization) == (&now.account, &now.organization)
+            && (self.account.is_some() || self.renews == now.renews)
+    }
 }
 
 /// Where the engine asks for Claude Code's limits: Anthropic, or a test's
@@ -66,28 +97,14 @@ impl Anthropic {
     /// What Claude Code's sign-in in `place` says, and what Anthropic
     /// answered when asked with it, unless it had expired by `now`.
     async fn asked(&self, place: &Place, now: i64) -> Result<Answer, Failure> {
-        let email = email_in(place);
-        let login = match kept(place).await? {
-            Some(kept) => Login::read(&kept).map_err(|e| {
-                Failure::new(format!(
-                    "Claude Code's sign-in does not read, at line {} column {}.",
-                    e.line(),
-                    e.column()
-                ))
-            })?,
-            None => None,
+        let Some((login, token)) = signed_in(kept(place).await?)? else {
+            return Ok(Answer::default());
         };
-        let Some((login, token)) = login.and_then(|login| {
-            let token = login.token.clone()?;
-            Some((login, token))
-        }) else {
-            return Ok(Answer {
-                email,
-                ..Answer::default()
-            });
-        };
+        let (profile, email) = profile_in(place);
+        // An address left from a sign-in before is not this account's.
+        let email = email.filter(|_| login.of.account.is_some() && login.of.account == profile);
         let answer = Answer {
-            signed_in: true,
+            of: Some(login.of),
             subscription: login.subscription,
             tier: login.tier,
             email,
@@ -99,9 +116,27 @@ impl Anthropic {
                 ..answer
             });
         }
+        Ok(match self.usage(&token).await {
+            Ok((status, body)) => Answer {
+                status: Some(status),
+                body,
+                ..answer
+            },
+            Err(why) => Answer {
+                unreached: Some(why),
+                ..answer
+            },
+        })
+    }
+
+    /// The status and, with a good one, the body Anthropic answers `token`;
+    /// else why that did not come.
+    async fn usage(&self, token: &str) -> Result<(u16, Option<Value>), String> {
         // The client follows no redirect, so the token goes to [`USAGE`]
         // alone.
-        let client = client().map_err(|why| Failure::new(format!("{why}.")))?;
+        let client = client().map_err(|why| format!("{why}."))?;
+        // What fails is the network, never the request's headers.
+        let lost = |e| format!("Anthropic was not reached: {}.", cause(&e));
         let response = (client.get(&*self.url))
             .bearer_auth(token)
             .header("anthropic-beta", "oauth-2025-04-20")
@@ -109,18 +144,15 @@ impl Anthropic {
             .timeout(ANSWERING)
             .send()
             .await
-            // What failed is the network, never the request's headers.
-            .map_err(|e| Failure::new(format!("Anthropic was not reached: {}.", cause(&e))))?;
+            .map_err(lost)?;
         let status = response.status().as_u16();
-        let body = match status {
-            200 => (response.bytes().await.ok()).and_then(|b| serde_json::from_slice(&b).ok()),
-            _ => None,
-        };
-        Ok(Answer {
-            status: Some(status),
-            body,
-            ..answer
-        })
+        if status != 200 {
+            return Ok((status, None));
+        }
+        let body = response.bytes().await.map_err(lost)?;
+        let body = serde_json::from_slice(&body)
+            .map_err(|_| "Anthropic's answer does not read.".to_owned())?;
+        Ok((status, Some(body)))
     }
 }
 
@@ -134,8 +166,9 @@ struct Place {
     /// variable, not by the path.
     named: Option<String>,
     home: PathBuf,
-    /// Whether to look in the macOS Keychain first.
-    keychain: bool,
+    /// Whether to look in the macOS Keychain first: no more once it did not
+    /// answer, as each question may show the Person a prompt.
+    keychain: AtomicBool,
 }
 
 impl Place {
@@ -156,8 +189,18 @@ impl Place {
         Place {
             named,
             home,
-            keychain,
+            keychain: AtomicBool::new(keychain),
         }
+    }
+
+    /// The Keychain's item; none too where the Keychain is not looked in.
+    async fn item(&self) -> Result<Option<String>, Silent> {
+        if !self.keychain.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
+        let item = keychain(&service(self.named.as_deref())).await;
+        self.keychain.store(item.is_ok(), Ordering::Relaxed);
+        item
     }
 
     /// The configuration folder.
@@ -177,14 +220,10 @@ struct Login {
     expires: Option<f64>,
     subscription: Option<String>,
     tier: Option<String>,
-    /// The account it is of, as Anthropic names it.
-    account: Option<String>,
+    of: Of,
     /// When the sign-in itself ends, in ms since the epoch: its refresh
     /// token's end, which no use of it moves.
     ends: Option<f64>,
-    /// The digest of its refresh token, which only tells two folders'
-    /// sign-ins apart.
-    renews: Option<[u8; 32]>,
 }
 
 impl Login {
@@ -204,22 +243,64 @@ impl Login {
             expires: oauth.get("expiresAt").and_then(Value::as_f64),
             subscription: text("subscriptionType"),
             tier: text("rateLimitTier"),
-            account: text("accountUuid"),
             ends: oauth.get("refreshTokenExpiresAt").and_then(Value::as_f64),
-            renews: crate::accounts::digest(oauth.get("refreshToken").and_then(Value::as_str)),
+            of: Of {
+                account: text("accountUuid"),
+                organization: (kept.get("organizationUuid").and_then(Value::as_str))
+                    .filter(|id| !id.is_empty())
+                    .map(str::to_owned),
+                renews: crate::accounts::digest(oauth.get("refreshToken").and_then(Value::as_str)),
+            },
         }))
     }
+}
+
+/// The sign-in `kept`, Claude Code's credentials, holds, with its token;
+/// none when it holds none.
+fn signed_in(kept: Option<String>) -> Result<Option<(Login, String)>, Failure> {
+    let Some(kept) = kept else {
+        return Ok(None);
+    };
+    let login = Login::read(&kept).map_err(|e| {
+        Failure::new(format!(
+            "Claude Code's sign-in does not read, at line {} column {}.",
+            e.line(),
+            e.column()
+        ))
+    })?;
+    Ok(login.and_then(|login| {
+        let token = login.token.clone()?;
+        Some((login, token))
+    }))
+}
+
+/// Whether the sign-in at `place` is still the one `of` says. A Keychain
+/// that does not answer now tells of no other.
+async fn still(place: &Place, of: Option<&Of>) -> Result<bool, Failure> {
+    let kept = match place.item().await {
+        Ok(Some(item)) => Some(item),
+        Ok(None) => in_file(place)?,
+        Err(Silent) => return Ok(true),
+    };
+    let now = signed_in(kept)?.map(|(login, _)| login.of);
+    Ok(match (of, &now) {
+        (Some(of), Some(now)) => of.is(now),
+        (of, now) => of.is_none() && now.is_none(),
+    })
 }
 
 /// The text Claude Code keeps its sign-in in at `place`: the Keychain
 /// item on macOS, else `.credentials.json` in the folder. None when it is
 /// not there.
 async fn kept(place: &Place) -> Result<Option<String>, Failure> {
-    if place.keychain
-        && let Some(item) = keychain(&service(place.named.as_deref())).await
-    {
-        return Ok(Some(item));
+    match place.item().await {
+        Ok(Some(item)) => Ok(Some(item)),
+        Ok(None) | Err(Silent) => in_file(place),
     }
+}
+
+/// The text of `.credentials.json` at `place`; none when it is not there.
+fn in_file(place: &Place) -> Result<Option<String>, Failure> {
     let file = place.folder().join(".credentials.json");
     match std::fs::read_to_string(&file) {
         Ok(text) => Ok(Some(text)),
@@ -271,11 +352,15 @@ fn system_user() -> Option<String> {
     None
 }
 
+/// The Keychain did not answer: in time, or since the Person let Banda not.
+struct Silent;
+
 /// A macOS Keychain item's secret, by `security`, under the account
-/// Claude Code keeps it under; none when it is not there or the Keychain
-/// does not answer in time. The Keychain asks the Person once to let
-/// Banda read it.
-async fn keychain(service: &str) -> Option<String> {
+/// Claude Code keeps it under; none when it is not there. The Keychain asks
+/// the Person once to let Banda read it.
+async fn keychain(service: &str) -> Result<Option<String>, Silent> {
+    /// What `security` ends with when there is no such item.
+    const NOT_FOUND: i32 = 44;
     let account = account(std::env::var("USER").ok(), system_user);
     let asked = banda_system::host::starting(|| {
         tokio::process::Command::new("/usr/bin/security")
@@ -285,9 +370,17 @@ async fn keychain(service: &str) -> Option<String> {
             .kill_on_drop(true)
             .output()
     });
-    let said = tokio::time::timeout(ANSWERING, asked).await.ok()?.ok()?;
+    let said = tokio::time::timeout(ANSWERING, asked).await;
+    let Ok(Ok(said)) = said else {
+        return Err(Silent);
+    };
+    match said.status.code() {
+        Some(0) => {}
+        Some(NOT_FOUND) => return Ok(None),
+        _ => return Err(Silent),
+    }
     let secret = String::from_utf8_lossy(&said.stdout).trim().to_owned();
-    (said.status.success() && !secret.is_empty()).then_some(secret)
+    Ok((!secret.is_empty()).then_some(secret))
 }
 
 /// The account Claude Code's `.claude.json` names, `oauthAccount`: its ID
@@ -314,11 +407,6 @@ pub(crate) fn profile(harness: &Harness) -> Option<crate::accounts::Login> {
     Some(crate::accounts::Login { id: id?, email })
 }
 
-/// The address Claude Code is signed in with, as its `.claude.json` says.
-fn email_in(place: &Place) -> Option<String> {
-    profile_in(place).1
-}
-
 /// Who `harness`'s folder is signed in as, read from Claude Code's own
 /// files with no network (ADR 0158, decisions 1 and 3); none when it
 /// keeps no sign-in to a plan there. The sign-in names the account, and
@@ -332,44 +420,74 @@ pub(crate) async fn signed(harness: &Harness) -> Option<crate::accounts::SignInH
     let login = Login::read(&kept.ok()??).ok()??;
     login.token.as_ref()?;
     let (profile, email) = profile_in(&place);
-    let same = login.account.is_none() || profile.is_none() || login.account == profile;
-    let id = login.account.or(profile)?;
+    let same = login.of.account.is_none() || profile.is_none() || login.of.account == profile;
+    let id = login.of.account.or(profile)?;
     let email = email.filter(|_| same);
     Some(crate::accounts::SignInHeld {
         login: crate::accounts::Login { id, email },
         ends: login.ends.map(|ends| ends as i64),
-        digest: login.renews,
+        digest: login.of.renews,
         folder: dunce::canonicalize(place.folder()).unwrap_or_else(|_| place.folder()),
     })
 }
 
 /// Reads `harness`'s limits with its sign-in on this host, from
-/// `anthropic`.
+/// `anthropic`: once more when another signed in meanwhile.
 pub(super) async fn read(harness: &Harness, anthropic: &Anthropic) -> Result<Found, Failure> {
     let place = Place::of(harness).ok_or_else(|| {
         Failure::new("This system names no home folder, where Claude Code keeps its sign-in.")
     })?;
-    found(anthropic.asked(&place, banda_kernel::now_ms()).await?)
+    let mut failure = Failure::changed();
+    for again in [false, true] {
+        // A sign-in that did not read may be one that is being written.
+        if again {
+            tokio::time::sleep(WRITTEN).await;
+        }
+        let answer = match anthropic.asked(&place, banda_kernel::now_ms()).await {
+            Ok(answer) => answer,
+            Err(unread) => {
+                failure = unread;
+                continue;
+            }
+        };
+        match still(&place, answer.of.as_ref()).await {
+            Ok(true) => return found(answer),
+            Ok(false) => failure = Failure::changed(),
+            Err(unread) => failure = unread,
+        }
+    }
+    Err(failure)
 }
 
-/// What the answer says, with the address it is signed in with, the read
-/// failed or not.
+/// What the answer says, with whose sign-in it is, the read failed or not.
 fn found(answer: Answer) -> Result<Found, Failure> {
-    let email = answer.email.clone().filter(|_| answer.signed_in);
+    let email = answer.email.clone();
+    let subscription = answer.of.as_ref().and_then(Of::subscription);
     match limits(answer) {
-        Ok(found) => Ok(Found { email, ..found }),
-        Err(failure) => Err(Failure { email, ..failure }),
+        Ok(found) => Ok(Found {
+            email,
+            subscription,
+            ..found
+        }),
+        Err(failure) => Err(Failure {
+            email,
+            subscription,
+            ..failure
+        }),
     }
 }
 
 fn limits(answer: Answer) -> Result<Found, Failure> {
-    if !answer.signed_in {
+    if answer.of.is_none() {
         return Ok(Found::none("No one is signed in to Claude Code."));
     }
     if answer.expired {
         return Err(Failure::new(
             "Claude Code renews its sign-in on its next turn.",
         ));
+    }
+    if let Some(why) = answer.unreached {
+        return Err(Failure::new(why));
     }
     match answer.status {
         Some(200) => {}
@@ -380,9 +498,8 @@ fn limits(answer: Answer) -> Result<Found, Failure> {
         }
         Some(429) => {
             return Err(Failure {
-                why: "Anthropic asked Banda to wait before it reads the limits again.".into(),
                 wait: Some(WAIT),
-                email: None,
+                ..Failure::new("Anthropic asked Banda to wait before it reads the limits again.")
             });
         }
         Some(status) => return Err(Failure::new(format!("Anthropic answered {status}."))),
@@ -392,9 +509,9 @@ fn limits(answer: Answer) -> Result<Found, Failure> {
     let note = (windows.is_empty()).then(|| "Anthropic says this account has no limits.".into());
     Ok(Found {
         plan: plan(answer.subscription.as_deref(), answer.tier.as_deref()),
-        email: None,
         windows,
         note,
+        ..Found::default()
     })
 }
 
@@ -485,13 +602,14 @@ mod tests {
 
     /// Claude Code's credentials, with `oauth` as its sign-in.
     fn login(oauth: Value) -> String {
-        json!({ "claudeAiOauth": oauth }).to_string()
+        json!({ "claudeAiOauth": oauth, "organizationUuid": "org-1" }).to_string()
     }
 
     fn signed(expires: i64) -> Value {
         json!({
             "accessToken": "sk-ant-oat01-secret",
             "expiresAt": expires,
+            "accountUuid": "acc-1",
             "subscriptionType": "max",
             "rateLimitTier": "default_claude_max_20x",
         })
@@ -546,7 +664,7 @@ mod tests {
             .asked(&Place::new(home, None, false), NOW)
             .await
             .unwrap();
-        assert!(answer.signed_in);
+        assert!(answer.of.is_some());
         assert_eq!(answer.subscription.as_deref(), Some("max"));
         assert_eq!(answer.tier.as_deref(), Some("default_claude_max_20x"));
         assert_eq!((answer.status, answer.email.as_deref()), (Some(200), None));
@@ -576,10 +694,10 @@ mod tests {
         let work = Some(work.display().to_string());
         let at = Place::new(home.clone(), work, false);
         let expired = anthropic.asked(&at, NOW).await.unwrap();
-        assert!(expired.signed_in && expired.expired);
+        assert!(expired.of.is_some() && expired.expired);
         let at = Place::new(home, None, false);
         let missing = anthropic.asked(&at, NOW).await.unwrap();
-        assert!(!missing.signed_in && missing.email.is_none());
+        assert!(missing.of.is_none() && missing.email.is_none());
         assert!(heads.try_recv().is_err(), "nothing asked");
     }
 
@@ -592,7 +710,8 @@ mod tests {
             root.path().join("gone"),
         );
         let account = |email: &str| {
-            json!({ "oauthAccount": { "emailAddress": email }, "projects": {} }).to_string()
+            let account = json!({ "accountUuid": "acc-1", "emailAddress": email });
+            json!({ "oauthAccount": account, "projects": {} }).to_string()
         };
         write(
             &home.join(".claude/.credentials.json"),
@@ -622,9 +741,54 @@ mod tests {
             (true, Some("w@example.com"))
         );
         let gone = anthropic.asked(&at(Some(&gone)), NOW).await.unwrap();
-        assert_eq!((gone.signed_in, gone.email), (false, None));
+        assert!(gone.of.is_none() && gone.email.is_none());
         heads.recv().await.unwrap();
         assert!(heads.try_recv().is_err(), "asked once");
+    }
+
+    #[tokio::test]
+    async fn an_address_is_given_only_where_it_is_of_the_tokens_account() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("work");
+        let at = Place::new(
+            root.path().join("home"),
+            Some(folder.display().to_string()),
+            false,
+        );
+        let (anthropic, _heads) = stand_in(200, "", "{}").await;
+        let mut nameless = signed(NOW - 1);
+        nameless["accountUuid"] = Value::Null;
+        for (oauth, profile, email) in [
+            (signed(NOW - 1), "acc-1", Some("p@example.com")),
+            (signed(NOW - 1), "acc-2", None),
+            (nameless, "acc-1", None),
+        ] {
+            write(&folder.join(".credentials.json"), &login(oauth));
+            let account = json!({ "accountUuid": profile, "emailAddress": "p@example.com" });
+            let profile = json!({ "oauthAccount": account }).to_string();
+            write(&folder.join(".claude.json"), &profile);
+            let answer = anthropic.asked(&at, NOW).await.unwrap();
+            assert_eq!(answer.email.as_deref(), email, "{profile}");
+        }
+    }
+
+    #[test]
+    fn a_sign_in_names_a_subscription_by_its_account_and_its_organization_together() {
+        let of = |account: Option<&str>, organization: Option<&str>, renews: u8| Of {
+            account: account.map(Into::into),
+            organization: organization.map(Into::into),
+            renews: Some([renews; 32]),
+        };
+        let one = of(Some("acc-1"), Some("org-1"), 1);
+        assert!(one.subscription().is_some());
+        let team = of(Some("acc-1"), Some("org-2"), 1);
+        assert_ne!(one.subscription(), team.subscription());
+        assert_eq!(of(Some("acc-1"), None, 1).subscription(), None);
+        assert_eq!(of(None, Some("org-1"), 1).subscription(), None);
+        // Renewed it is the same sign-in, unless it names no account.
+        assert!(one.is(&of(Some("acc-1"), Some("org-1"), 2)) && !one.is(&team));
+        assert!(of(None, None, 1).is(&of(None, None, 1)));
+        assert!(!of(None, None, 1).is(&of(None, None, 2)));
     }
 
     #[tokio::test]
@@ -703,8 +867,9 @@ mod tests {
     async fn claude_codes_own_folder_named_by_a_variable_reads_as_any_named_folder() {
         let root = tempfile::tempdir().unwrap();
         let home = root.path().join("home");
-        let account =
-            |email: &str| json!({ "oauthAccount": { "emailAddress": email } }).to_string();
+        let account = |email: &str| {
+            json!({ "oauthAccount": { "accountUuid": "acc-1", "emailAddress": email } }).to_string()
+        };
         write(&home.join(".claude.json"), &account("own@example.com"));
         write(
             &home.join(".claude/.claude.json"),
@@ -724,9 +889,35 @@ mod tests {
         );
     }
 
+    /// Off macOS there is no `security`, so its Keychain never answers.
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[tokio::test]
+    async fn a_keychain_that_did_not_answer_is_asked_once_a_read_and_the_folders_file_is_read() {
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join(".claude/.credentials.json");
+        write(&file, &login(signed(NOW - 1)));
+        let (anthropic, _heads) = stand_in(200, "", "{}").await;
+        let at = Place::new(home.path().to_owned(), None, true);
+        let answer = anthropic.asked(&at, NOW).await.unwrap();
+        assert!(answer.of.is_some());
+        assert!(!at.keychain.load(Ordering::Relaxed));
+        // What it reads after is the file, so another sign-in there shows.
+        assert!(still(&at, answer.of.as_ref()).await.unwrap());
+        std::fs::remove_file(&file).unwrap();
+        assert!(!still(&at, answer.of.as_ref()).await.unwrap());
+    }
+
+    fn mine() -> Option<Of> {
+        Some(Of {
+            account: Some("acc-1".into()),
+            organization: Some("org-1".into()),
+            renews: None,
+        })
+    }
+
     fn answered(body: Value) -> Answer {
         Answer {
-            signed_in: true,
+            of: mine(),
             subscription: Some("max".into()),
             tier: Some("default_claude_max_20x".into()),
             email: Some("p@example.com".into()),
@@ -773,7 +964,7 @@ mod tests {
         let signed_out = found(Answer::default()).unwrap();
         assert!(signed_out.windows.is_empty() && signed_out.note.is_some());
         let expired = Answer {
-            signed_in: true,
+            of: mine(),
             expired: true,
             email: Some("p@example.com".into()),
             ..Answer::default()
@@ -785,6 +976,7 @@ mod tests {
             Some("p@example.com"),
             "still named"
         );
+        assert!(expired.subscription.is_some(), "and whose");
         let wait = Answer {
             status: Some(429),
             ..answered(Value::Null)

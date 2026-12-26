@@ -44,8 +44,16 @@ PR.
   of the limits (ADR 0043) that finds a window at `[limits] warn` or over
   it says `limits.warned` on the machine's log, and keeps that it did.
   Each entry says its own; `LimitId` is the same from all that are signed
-  in to one account. It is said by the reads there are. A read that failed as
-  another account had signed in keeps none of the windows before it.
+  in to one subscription. It is said by the reads there are.
+- **Limits are joined by the subscription a sign-in names, never by an
+  address** (ADR 0221): `Limits.subscription`, made from Claude Code's
+  account and organization beside the token that asks, or from Codex's
+  workspace and address where its app-server says that same address.
+  Antigravity says an address alone, so it has none. `shared` lists one
+  subscription once, under its first entry, with the reading that worked
+  last; the window's `onceOf` does the same over machines. One with none
+  stands alone. A failed read keeps the windows there were only for the
+  same subscription, and one read as another signed in is made again.
   For a new Task, `starts_on` applies the same limits to every entry in
   `Limits.also` and checks each sign-in separately.
 - **What it writes is declared once** (#4313): `account_changed`,
