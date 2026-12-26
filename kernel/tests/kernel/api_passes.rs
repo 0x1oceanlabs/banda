@@ -938,12 +938,11 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
     let dir = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
     let person = Participant::Person(owner);
-    let term = Duration::from_secs(2);
+    let passes = dir.path().join("state").join("passes.sqlite3");
     let open = |notes: &Notes| {
         Kernel::builder(dir.path().join("root"), dir.path().join("data"), owner)
             .module(notes.clone())
-            .passes(dir.path().join("state").join("passes.sqlite3"))
-            .pass_term(term)
+            .passes(passes.clone())
             .open()
     };
     let notes = Notes::default();
@@ -980,9 +979,14 @@ async fn a_pass_outlives_a_restart_until_its_session_ends_or_it_expires() {
     );
     assert_eq!(connect(address, hello(&ended)).await.1["type"], "goodbye");
 
-    // No session of this engine holds it, and a use does not renew it: a
-    // term after the engine that held it stopped, it expires.
-    tokio::time::sleep(term * 3 / 2).await;
+    // No session of this engine holds it: its term over, it expires. The
+    // term is ended in the store, not waited for, as a short one ends
+    // before a slow machine has the engine open again; that it lasts a
+    // whole term, whatever uses it, `passes.rs` tests.
+    rusqlite::Connection::open(&passes)
+        .unwrap()
+        .execute("UPDATE passes SET expires_at = 0", [])
+        .unwrap();
     assert_eq!(kernel.caller(&going_on), None);
     assert_eq!(
         connect(address, hello(&going_on)).await.1["type"],
