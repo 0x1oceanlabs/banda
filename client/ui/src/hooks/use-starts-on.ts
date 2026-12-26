@@ -93,6 +93,8 @@ export function useLimitsLive(engine: Engine, round: number) {
  * minute they hold at: each minute, as a reset passes. */
 export function useLimitsNow(engine: Engine): {
   limits: readonly Limits[]
+  /** They are the machine's answer: none before it means nothing. */
+  answered: boolean
   now: number
   /** The share spent from which a use warns, in percent: `[limits] warn`. */
   warn: number
@@ -101,7 +103,7 @@ export function useLimitsNow(engine: Engine): {
   const live = useLimitsLive(engine, now)
   const limits = live.state === "ready" ? live.view.limits : NO_LIMITS
   const warn = live.state === "ready" ? live.view.warn : WARN
-  return { limits, now, warn }
+  return { limits, answered: live.state === "ready", now, warn }
 }
 
 /** How many times a machine has told its `agents.toml`, and the `rev` it

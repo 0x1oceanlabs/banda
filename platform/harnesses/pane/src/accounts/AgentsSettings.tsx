@@ -144,7 +144,7 @@ export function AgentsSettings({
   const scoped = props.others?.length ? (props.there ?? here) : undefined
   const { starts: last, waiting, refusal } = useStartsOn(engine)
   const starts = waiting || refusal ? undefined : last
-  const { limits, now } = useLimitsNow(engine)
+  const { limits, answered, now } = useLimitsNow(engine)
   const signIns = useSignIns(engine)
   if (live.state === "loading") return <Spinner />
   if (live.state === "refused") return <Problem>{live.refusal.message}</Problem>
@@ -189,7 +189,7 @@ export function AgentsSettings({
           machine={scoped}
           starts={starts}
           refusal={refusal}
-          limits={limits}
+          limits={answered ? limits : undefined}
           on={on}
           chosen={roles}
           still={answer.refused?.why}
@@ -291,7 +291,7 @@ function StartAccounts({
   engine,
 }: {
   machine?: string
-  limits: readonly Limits[]
+  limits: readonly Limits[] | undefined
   refusal?: string
   starts: StartsOn | undefined
   /** The entries that are on. */
