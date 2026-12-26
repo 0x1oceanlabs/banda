@@ -28,7 +28,7 @@ agents.search_for	lines of the Project's Tasks but an Arc's, for an Arc of the c
 agents.subagent	a sub-agent's entries, part of its Task	-
 agents.task	a Task whole	-
 agents.tasks	the Tasks of this machine's Projects, with the caller's own marks	-
-agents.told	nothing: the words a Task's session was told only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+agents.told	nothing: the words a Task's session was told only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 agents.touching	the files the Project's Tasks read and write now	-
 agents.visual	a Visual of a Task	-
 agents.visual_link	a token for a Visual's page	-
@@ -41,7 +41,7 @@ browser.setup_watch	how this machine's browser is set up, as it changes	-
 browser.tabs	the Project's tabs on this machine, by address and title; one handed to a Person only to one who works here	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.watch	a tab of the Project as it looks, its secret fields masked; one handed to a Person only to one who works here, whose watch alone lays the page out	apps/browser/engine/tests/machine/mod.rs::one_who_only_looks_sees_an_agents_tab_but_not_one_handed_to_a_person
 browser.watched	nothing: it paces the caller's own watch	-
-bytes.issue	a token for a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
+bytes.issue	a token for a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door/roles.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
 calls.inbox	the caller's own lists of Tasks, of each Project they may read, as agents.tasks answers them there	-
 files.archive	the names in an archive of the Project	-
 files.find	paths in the Project	-
@@ -50,7 +50,7 @@ files.list	a folder of the Project	-
 files.locate	which paths are files of the Project	-
 files.piece	nothing to a Person: a piece of a file, to the Project it is brought to	-
 files.places	the Project's folder	-
-files.read	a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file kernel/tests/kernel/members.rs::one_who_only_reads_opens_nothing_of_a_repositorys_own_folder
+files.read	a file of the Project; one in the repository's own folder only to one who works here	engine/tests/door/roles.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file kernel/tests/kernel/members.rs::one_who_only_reads_opens_nothing_of_a_repositorys_own_folder
 files.recent	the files opened in the Project, with no one named	-
 files.search	lines of the Project's files	-
 files.sheet	rows of a workbook of the Project	-
@@ -69,12 +69,12 @@ git.repos	the repository's addresses, without credentials	-
 git.rewindable	how many files a rewind would change	-
 git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
-harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
+harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door/roles.rs::a_viewer_is_answered_of_this_machine_alone
 harnesses.github_kept	whether the caller keeps a GitHub token of their own	-
 harnesses.limits	how much of each Account's limits is spent, as last read; its address only to one who works here	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
-harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
-harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member
-harnesses.sign_ins	who this machine's Accounts are signed in as; their addresses only to one who works here	engine/tests/door.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
+harnesses.list	this machine's Accounts, with the names of their variables; a program's arguments only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+harnesses.secret	a gateway Account's key, only to an admin and to that Account's own Harness	engine/tests/door/members.rs::a_gateway_accounts_key_is_read_by_the_admin_not_by_a_member
+harnesses.sign_ins	who this machine's Accounts are signed in as; their addresses only to one who works here	engine/tests/door/roles.rs::a_viewer_is_told_accounts_by_name_and_reads_no_repositorys_own_file
 harnesses.starts_on	the Account a new Task starts on	-
 harnesses.usage	tokens used on this machine and their price, as last collected	platform/harnesses/engine/tests/usage.rs::a_viewer_reads_the_usage_kept_and_starts_no_scan
 keys.list	this machine's keys of the keyboard	-
@@ -86,23 +86,23 @@ machines.get	this machine's name, kind and power	-
 members.list	this machine's members and their roles	-
 network.elsewhere	whether the caller is at another device	-
 network.front	whether the caller's window is in front	-
-network.invitation	nothing: the link of an invitation the caller made only to one who works here	engine/tests/door.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
-network.invite	nothing: an invitation for a device of the caller's only from one who works here, and one with a role only from an admin	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out engine/tests/door.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
+network.invitation	nothing: the link of an invitation the caller made only to one who works here	engine/tests/door/roles.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
+network.invite	nothing: an invitation for a device of the caller's only from one who works here, and one with a role only from an admin	engine/tests/door/roles.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out engine/tests/door/roles.rs::a_viewer_is_only_made_of_a_member_an_admin_lowers
 network.leave	nothing: a guest machine ends its own stay	-
 network.machines	the machines the caller's device reaches	-
-network.mine	the caller's own devices, a viewer's too, the invitations of theirs that let one in, and this machine's doors and relay; nothing of another Person's	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
-network.members	this machine; the network's others only to one who works here	engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone
+network.mine	the caller's own devices, a viewer's too, the invitations of theirs that let one in, and this machine's doors and relay; nothing of another Person's	engine/tests/door/roles.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.members	this machine; the network's others only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_of_this_machine_alone
 network.push_to	nothing: where the caller's own device is told	-
 network.push_try	whether a word reached the caller's own device	-
 network.quiet	the caller's own Quiet	-
 network.quieted	the caller's own Quiet	-
 network.seal_key	nothing: the key of a device of the owner's	-
-network.shown	this machine's name, doors and relay; the network's others only to one who works here, and its devices only to its owner, any other Person told their own, a viewer none	engine/tests/door.rs::a_viewer_is_answered_of_this_machine_alone engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
-network.uninvite	nothing: it drops the caller's own invitation; one with a role only an admin's	engine/tests/door.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.shown	this machine's name, doors and relay; the network's others only to one who works here, and its devices only to its owner, any other Person told their own, a viewer none	engine/tests/door/roles.rs::a_viewer_is_answered_of_this_machine_alone engine/tests/door/roles.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
+network.uninvite	nothing: it drops the caller's own invitation; one with a role only an admin's	engine/tests/door/roles.rs::a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_them_until_they_are_out
 notifications.pushes	which of the caller's own devices are told	-
 notifications.tells	the caller's own Tasks that call	-
 problems.list	what broke in Banda here	-
-problems.problem	one thing that broke; the logs and the folder only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+problems.problem	one thing that broke; the logs and the folder only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 projects.copies	the Project's Copies	-
 projects.copy_lost	how much a Copy would lose	-
 projects.instructions	the Project's words to its Agents	-
@@ -121,13 +121,13 @@ pulls.refresh	nothing: the Project's pull requests are read again	-
 pulls.repository	the repository's page	-
 pulls.watch	the Project's pull requests, as they change	-
 settings.changed	which settings file changed	-
-settings.get	a settings file's keys; nothing of the Harness list's file, but to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
-settings.may	what the caller may change of the settings, by whose copy a key is, each refusal in its own words	engine/tests/door.rs::settings_may_says_a_change_refused_where_it_is_refused
+settings.get	a settings file's keys; nothing of the Harness list's file, but to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+settings.may	what the caller may change of the settings, by whose copy a key is, each refusal in its own words	engine/tests/door/roles.rs::settings_may_says_a_change_refused_where_it_is_refused
 settings.read	a settings file's keys, and no value of the Harness list	-
 sharing.example	made-up examples of what Banda shares	-
-terminal.ports	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+terminal.ports	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 terminal.running	how many terminals of the Project run	-
-terminal.servers	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+terminal.servers	the Project's servers: port and program; the words it was given only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 updates.state	this Banda's version and its update	-
 workspaces.cards	true while this page holds card placement for its device	-
 workspaces.list	the caller's own arrangement of Panes	-
