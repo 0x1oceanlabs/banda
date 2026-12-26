@@ -574,7 +574,7 @@ async fn work(
     .map_err(unplanned)?;
     // While it works, and once after, its account's limits are read with
     // no window open too (ADR 0043, decision 4).
-    let _at_work = harnesses.at_work(&harness.id);
+    let at_work = harnesses.at_work(&harness.id);
     // The Agent has no name of its own: its Harness's is the one to show.
     let name = harness.name.clone();
     let connection = live
@@ -673,7 +673,8 @@ async fn work(
     };
     let (session, opened) = connection
         .session(thread, &folder, &roots, earlier.as_ref(), &kin, banda)
-        .await?;
+        .await
+        .inspect_err(|ending| crate::drive::tell(&at_work, ending, false))?;
     harnesses.ran(session.ran(project.id(), Some(thread)));
     // Kept as it opened, before anything of the turn may fail: the next
     // turn goes on in the session and tells it nothing again.
@@ -736,6 +737,7 @@ async fn work(
         .await
         .map_err(unplanned)?;
     let handed = arrived.is_some() && !command;
+    let slash = command || prompt.text.starts_with('/');
     if let Some(history) = arrived.as_ref().and_then(|a| a.history.as_ref())
         && !command
     {
@@ -825,6 +827,7 @@ async fn work(
     // A stopped turn always ends (ADR 0109, decision 4).
     let unanswered = live.unanswered(project.id(), thread, turn.id);
     let ending = drive(&run, transcript, &mut hear, ended, unanswered).await;
+    crate::drive::tell(&at_work, &ending, slash);
     if handed && ending.state == TurnState::Done {
         project
             .write(move |tx| store::set_arrival(tx.sql(), thread, None::<&Arrived>))

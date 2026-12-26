@@ -388,17 +388,38 @@ async fn keychain(service: &str) -> Result<Option<String>, Silent> {
 /// and its address, each when it is there. The file is in the folder a
 /// variable names, else in the home.
 fn profile_in(place: &Place) -> (Option<String>, Option<String>) {
+    let [account, email] = said_in(place, ["accountUuid", "emailAddress"]);
+    (account, email)
+}
+
+/// What `.claude.json` says of its account under `keys`.
+fn said_in<const N: usize>(place: &Place, keys: [&str; N]) -> [Option<String>; N] {
     let file = match &place.named {
         Some(named) => Path::new(named).join(".claude.json"),
         None => place.home.join(".claude.json"),
     };
     let kept = std::fs::read_to_string(file).ok();
     let kept: Option<Value> = kept.and_then(|kept| serde_json::from_str(&kept).ok());
-    let text = |key: &str| {
+    keys.map(|key| {
         let said = kept.as_ref()?.get("oauthAccount")?.get(key)?.as_str()?;
         (!said.is_empty()).then(|| said.to_owned())
-    };
-    (text("accountUuid"), text("emailAddress"))
+    })
+}
+
+/// The account and its organization that `harness`'s folder names: its
+/// sign-in's, where that is a file, else `.claude.json`'s, which may be left
+/// from a sign-in before. None while the sign-in is being written.
+pub(crate) fn whose(harness: &Harness) -> Option<(String, Option<String>)> {
+    let place = Place::of(harness)?;
+    if !place.keychain.load(Ordering::Relaxed)
+        && let Some(kept) = in_file(&place).ok()?
+        && let Some(login) = Login::read(&kept).ok()?
+        && let Some(account) = login.of.account
+    {
+        return Some((account, login.of.organization));
+    }
+    let [account, organization] = said_in(&place, ["accountUuid", "organizationUuid"]);
+    Some((account?, organization))
 }
 
 /// The login `harness`'s `.claude.json` names, read with no network and

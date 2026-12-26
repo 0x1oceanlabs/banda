@@ -9,8 +9,8 @@
 //! ([`Harnesses::at_work`]), never more often than each 15 minutes, and
 //! after a failure waits longer, up to an hour (ADR 0043, decision 4,
 //! amended 2026-12-17). Window or not, it reads after an account
-//! changed and when a client or an Agent asks, at most once a minute for
-//! each Harness. The last read is
+//! changed, after a turn was refused for its limit, and when a client or an
+//! Agent asks, at most once a minute for each Harness. The last read is
 //! kept in the machine's store, with when; one that failed keeps the read
 //! before it, and says why. Each kept read says `limits_changed`, whose
 //! subject is the Harness's ID; one that finds an account past `[limits]
@@ -24,6 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::accounts::answered::Answered;
+use crate::accounts::refused::Began;
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
@@ -201,6 +202,7 @@ impl Reader {
         // It holds the Project only as it reads: the listener lets it go.
         let mut changed = project.listen(LISTENER, account_changed()).await?;
         let reader = self.clone();
+        let refusals = self.harnesses.refusals();
         tokio::spawn(async move {
             let mut look = tokio::time::interval(LOOK);
             loop {
@@ -220,6 +222,20 @@ impl Reader {
                         // window is open, or as a window asks.
                         if let Err(error) = changed.ack_through(event.seq).await {
                             tracing::warn!(%error, "the limits' place in the log was not kept");
+                        }
+                    }
+                    news = refusals.news() => {
+                        let Some(project) = changed.project() else { break };
+                        let alone = !project.window_open(banda_kernel::Can::Act, None);
+                        let (harnesses, settings) = reader.limited();
+                        for id in news {
+                            if let Err(error) = say(&project, &id).await {
+                                tracing::warn!(%error, "what a turn said of its limits was not told");
+                            }
+                            if let Some(harness) = harnesses.iter().find(|one| one.id == id) {
+                                let harness = harness.clone();
+                                reader.read(&project, harness, settings.every, settings.warn, alone);
+                            }
                         }
                     }
                     _ = look.tick() => {
@@ -292,7 +308,9 @@ impl Reader {
     /// Reads `harness` on its own, unless it was within `since`, it is
     /// being read, or it asked Banda to wait; `alone`, with no window
     /// open, also unless its Agents worked since, and within
-    /// [`alone_due`]. A window of it at `warn` or over it is warned of.
+    /// [`alone_due`]. One a turn was refused on since is read anew within a
+    /// minute, whichever it is. A window of it at `warn` or over it is
+    /// warned of.
     fn read(
         &self,
         project: &ModuleProject,
@@ -304,11 +322,16 @@ impl Reader {
         let Some(kind) = Kind::of(&harness) else {
             return;
         };
+        let refusals = self.harnesses.refusals();
         {
             let mut tried = self.tried.lock().unwrap();
             let tried = tried.entry(harness.id.clone()).or_default();
             let now = Instant::now();
-            let since = if alone {
+            let refused = refusals.since(&harness.id, tried.at);
+            let alone = alone && !refused;
+            let since = if refused {
+                since.min(ASKED)
+            } else if alone {
                 alone_due(since, tried.failed)
             } else {
                 since
@@ -325,6 +348,7 @@ impl Reader {
             (tried.reading, tried.at) = (true, Some(now));
         }
         let (reader, project) = (self.clone(), project.clone());
+        let began = Began::now(&self.harnesses, &harness.id);
         tokio::spawn(async move {
             let read = match kind {
                 Kind::Claude => claude::read(&harness, &reader.anthropic).await,
@@ -338,8 +362,16 @@ impl Reader {
                 read.is_ok(),
                 read.as_ref().err().and_then(|failure| failure.wait),
             );
-            if let Err(error) = keep(&project, &harness.id, read, warn).await {
-                tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
+            // Windows with room in each say more than a turn refused before.
+            let has_room = read.as_ref().is_ok_and(|found| {
+                !found.windows.is_empty() && found.windows.iter().all(|one| one.used < 100.0)
+            });
+            match keep(&project, &harness.id, read, warn).await {
+                Ok(()) if has_room => began.room(),
+                Ok(()) => {}
+                Err(error) => {
+                    tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
+                }
             }
             let mut tried = reader.tried.lock().unwrap();
             let tried = tried.entry(harness.id).or_default();
@@ -361,7 +393,7 @@ async fn keep(
     warn: u8,
 ) -> Result<(), Error> {
     let id = id.to_owned();
-    let owner = Participant::Person(project.owner());
+    let owner = said_by(project);
     let here = project.id();
     project
         .write(move |tx| {
@@ -440,6 +472,19 @@ async fn keep(
             Ok(())
         })
         .await
+}
+
+/// Says that Harness `id`'s limits, or whether it is out by its turns, read
+/// otherwise.
+async fn say(project: &ModuleProject, id: &str) -> Result<(), Error> {
+    let (id, owner) = (id.to_owned(), said_by(project));
+    let said = project.write(move |tx| tx.say(&Fact::LimitsChanged, Some(&id), owner).map(|_| ()));
+    said.await
+}
+
+/// Whom what is known of the machine's limits is said by.
+fn said_by(project: &ModuleProject) -> Participant {
+    Participant::Person(project.owner())
 }
 
 /// How long after its last read a Harness is read again with no window

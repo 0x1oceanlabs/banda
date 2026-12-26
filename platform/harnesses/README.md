@@ -99,6 +99,17 @@ PR.
   has the windows read again where the answer is another. Grok's is not
   known until its word was seen on a real sign-in (#2546), so a Task
   never moves to it by itself.
+- **A turn refused for its usage limit puts its Account out** (#5566;
+  `src/accounts/refused.rs`), and the entries the limits list with it as
+  of one subscription, also while the limits are not known, which alone
+  puts nothing out. The turn says so by what `Harnesses::at_work` gave it,
+  and its limits are read within a minute. It ends as something that began
+  after the refusal shows room, a turn that went through or a read; at the
+  time its Harness said, or after fifteen minutes where it said none; and
+  as the entry is signed in anew, by Banda, or by hand where its folder
+  names whose sign-in it is, or has another key. What began under the
+  sign-in before says nothing. It is kept in memory alone, and a change of
+  it is a `limits_changed`.
 - **A machine says its logins in the network's log and answers the
   others'** (ADR 0174; `src/accounts/network.rs`): as it starts, as the
   list or a sign-in changes and every five minutes, it reads who its

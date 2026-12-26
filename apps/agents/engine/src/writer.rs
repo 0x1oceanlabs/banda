@@ -250,6 +250,7 @@ fn end(
         state,
         reason,
         failure,
+        ..
     } = ending.clone();
     questions::close_unanswered(tx, author, turn.thread, turn.id)?;
     store::set_turn(

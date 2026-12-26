@@ -14,7 +14,8 @@ id: string,
  */
 default: string, 
 /**
- * The default is out: a limit window of it spent, or signed out.
+ * The default is out: a limit window of it spent, a turn on it refused
+ * for its limit, or signed out.
  */
 out?: Out, 
 /**

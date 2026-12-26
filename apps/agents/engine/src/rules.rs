@@ -45,6 +45,9 @@ pub struct Ending {
     pub state: TurnState,
     pub reason: Option<String>,
     pub failure: Option<Failure>,
+    /// The usage limit it failed on is a short one, of many requests at
+    /// once, which says nothing of what the account has left.
+    pub brief: bool,
 }
 
 impl Ending {
@@ -53,6 +56,7 @@ impl Ending {
             state,
             reason: reason.map(str::to_owned),
             failure: None,
+            brief: false,
         }
     }
 
@@ -105,6 +109,7 @@ impl Ending {
             state: TurnState::Failed,
             reason: Some(reason.into()),
             failure,
+            brief: false,
         }
     }
 

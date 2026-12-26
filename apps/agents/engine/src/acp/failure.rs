@@ -1,7 +1,7 @@
 //! How a turn ended, and a failure's class: from ACP's stop reasons and
 //! error codes, and the data the adapters attach to an error (`errorKind`
 //! from Claude Code's, `codexErrorInfo` from Codex's); a usage limit's
-//! reset from Claude Code's rate limit updates.
+//! reset from Claude Code's error or its rate limit updates.
 
 use super::*;
 
@@ -12,6 +12,13 @@ pub(super) fn resets(meta: Option<&acp::Meta>) -> Option<i64> {
     let rejected = limit.get("status")?.as_str()? == "rejected";
     let at = limit.get("resetsAt")?.as_i64()?;
     rejected.then_some(at.saturating_mul(1000))
+}
+
+/// A time as Claude Code's adapter says it in an error's data, when every
+/// limit in its way has reset, in milliseconds since the epoch.
+fn instant(said: &str) -> Option<i64> {
+    let at = chrono::DateTime::parse_from_rfc3339(said).ok()?;
+    Some(at.timestamp_millis())
 }
 
 /// Whether the request failed because the Harness's process went away.
@@ -45,7 +52,9 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
             Some(
                 "rate_limit" | "billing_error" | "account_on_hold" | "usageLimitExceeded"
                 | "rateLimitExceeded",
-            ) => Failure::UsageLimit { until: None },
+            ) => Failure::UsageLimit {
+                until: said("resetsAt").and_then(instant),
+            },
             _ => Failure::PROVIDER,
         }
     };
@@ -62,7 +71,14 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
         (Failure::UsageLimit { .. }, None) => format!("{name} has reached its usage limit."),
         (_, None) => format!("{name} reported an error."),
     };
-    Ending::failed(reason, Some(failure))
+    // Claude Code's says of the window beside it whether that rejected it.
+    let window = data.and_then(|data| data.pointer("/rateLimit/status")?.as_str());
+    let brief = said("codexErrorInfo") == Some("rateLimitExceeded")
+        || said("errorKind") == Some("rate_limit") && window.is_some_and(|is| is != "rejected");
+    Ending {
+        brief,
+        ..Ending::failed(reason, Some(failure))
+    }
 }
 
 /// How a turn ends when its Harness could not open a session while the
@@ -123,6 +139,44 @@ mod tests {
         let ended = failed("Claude Code", &error, false);
         assert_eq!(ended.failure, Some(Failure::PROVIDER));
         assert_eq!(ended.reason.as_deref(), Some(busy));
+    }
+
+    /// As claude-agent-acp 0.118.1 says it: a turn refused before its first
+    /// usage has the time in its error alone, and where two limits are
+    /// passed, that of the later.
+    #[test]
+    fn a_limit_ends_when_claude_codes_error_says() {
+        let error = |data| acp::Error::new(-32003, "You've hit your limit.").data(data);
+        let mut data = serde_json::json!({ "errorKind": "rate_limit",
+            "resetsAt": "2026-12-31T09:00:00.000Z",
+            "rateLimit": { "status": "rejected", "resetsAt": 1_798_600_000 } });
+        let until = |data: &serde_json::Value| {
+            let ended = failed("Claude Code", &error(data.clone()), false);
+            match ended.resets(Some(5)).failure {
+                Some(Failure::UsageLimit { until }) => until,
+                other => panic!("{other:?}"),
+            }
+        };
+        assert_eq!(until(&data), Some(1_798_707_600_000));
+        data["resetsAt"] = "soon".into();
+        assert_eq!(until(&data), Some(5));
+    }
+
+    #[test]
+    fn only_a_limit_of_many_requests_at_once_is_a_brief_one() {
+        let brief = |data| failed("Fake", &acp::Error::internal_error().data(data), false).brief;
+        let window = |is: &str| serde_json::json!({ "errorKind": "rate_limit", "rateLimit": { "status": is } });
+        assert!(brief(window("allowed_warning")));
+        assert!(!brief(window("rejected")));
+        for (key, kind, is) in [
+            ("codexErrorInfo", "rateLimitExceeded", true),
+            ("codexErrorInfo", "usageLimitExceeded", false),
+            ("errorKind", "billing_error", false),
+            // It names no window, as where Claude Code said that before.
+            ("errorKind", "rate_limit", false),
+        ] {
+            assert_eq!(brief(serde_json::json!({ key: kind })), is, "{kind}");
+        }
     }
 
     /// An older Banda reads a refusal as the failure it knows (ADR 0183,
