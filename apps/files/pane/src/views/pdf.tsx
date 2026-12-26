@@ -8,6 +8,7 @@
  * zoom and the page shown sit at the foot. In Quick Look it only shows.
  */
 import "./pdf.css"
+import "./pdf-fills"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import {
@@ -33,7 +34,7 @@ import {
   type PDFDocumentProxy,
   type PDFPageProxy,
   TextLayer,
-} from "pdfjs-dist"
+} from "pdfjs-dist/legacy/build/pdf.mjs"
 import jbig2 from "pdfjs-dist/wasm/jbig2.wasm?url"
 import openjpeg from "pdfjs-dist/wasm/openjpeg.wasm?url"
 import qcms from "pdfjs-dist/wasm/qcms_bg.wasm?url"

@@ -73,8 +73,8 @@ const CONTRACT: Record<string, string[]> = {
 const BEYOND = [
   // PDF.js draws a PDF, loaded only as one is shown (ADR 0073, decision
   // 6), as Ghostty draws a terminal.
-  "apps/files/pane/src/views/pdf-worker.ts: pdfjs-dist/build/pdf.worker.min.mjs",
-  "apps/files/pane/src/views/pdf.tsx: pdfjs-dist",
+  "apps/files/pane/src/views/pdf-worker.ts: pdfjs-dist/legacy/build/pdf.worker.min.mjs",
+  "apps/files/pane/src/views/pdf.tsx: pdfjs-dist/legacy/build/pdf.mjs",
   "apps/files/pane/src/views/pdf.tsx: pdfjs-dist/wasm/jbig2.wasm?url",
   "apps/files/pane/src/views/pdf.tsx: pdfjs-dist/wasm/openjpeg.wasm?url",
   "apps/files/pane/src/views/pdf.tsx: pdfjs-dist/wasm/qcms_bg.wasm?url",
