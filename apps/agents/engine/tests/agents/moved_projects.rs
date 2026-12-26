@@ -178,8 +178,10 @@ fn a_task_a_members_agent_began_is_theirs_wherever_it_moves() {
 
         for (task, mine) in moved.iter().zip([false, true]) {
             assert_eq!(beside.calls(task).await, mine, "whose it is");
-            let (_, view) = beside.finish(Some(task), "go on").await;
-            let said = last_reply(&view);
+            let sent = beside.send(Some(task), "go on").await;
+            let view = beside.ended(&sent).await;
+            // The turn's own: that its standing fell may be said after it.
+            let said = last_reply_in(&view, &sent["turn"]);
             assert!(!view.held && said.ends_with("go on"), "{said}");
         }
     });
