@@ -346,11 +346,12 @@ test("a page is drawn again as its source is left, by its new address, once its 
   const first = (await frame.getAttribute("src"))!
   await restartsEngine(window)
   const source = pane.getByRole("button", { name: "Source" })
-  await source.click()
+  // By the key: the notice that the engine died may lie over the button.
+  await source.press("Enter")
   await expect(pane.locator('[data-line="1"]').first()).toContainText(
     "<!doctype html>"
   )
-  await source.click()
+  await source.press("Enter")
   await expect(heading).toHaveText("Hello from a page")
   await expect(frame).not.toHaveAttribute("src", first)
 })
