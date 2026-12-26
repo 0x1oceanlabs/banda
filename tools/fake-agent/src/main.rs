@@ -2035,7 +2035,11 @@ async fn main() -> Result<(), Error> {
                 async move |request: NewSessionRequest,
                             responder: Responder<NewSessionResponse>,
                             cx: ConnectionTo<Client>| {
-                    tell_test("FAKE_AGENT_MCP", || json!(request.mcp_servers));
+                    // One given none is no Agent's, as where Banda asks a
+                    // Harness for its own commands.
+                    if !request.mcp_servers.is_empty() {
+                        tell_test("FAKE_AGENT_MCP", || json!(request.mcp_servers));
+                    }
                     tell_test("FAKE_AGENT_ROOTS", || json!(request.additional_directories));
                     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
                     let id = fake.new_session();
