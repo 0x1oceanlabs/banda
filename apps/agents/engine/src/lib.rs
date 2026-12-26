@@ -130,6 +130,7 @@ use model::{
 };
 use moving::{MoveTo, Moving};
 use notes::Notify;
+use offers::own::OwnCommands;
 use plans::PlanAsk;
 use queue::{retry, stop, turn_of};
 use rewinding::{fork, rewind, rewinds_to};
@@ -697,6 +698,9 @@ banda_kernel::methods! {
         call crew(OneCrew) -> CrewView, Read;
         /// What a new Thread on a Harness starts with.
         call defaults(OneHarness) -> Defaults, Read;
+        /// What a new Thread in No Project can ask a Harness to run: no
+        /// Project's commands. For who may start one.
+        call commands(OneHarness) -> OwnCommands, Write, read;
         /// How much this Project's Threads use each account, a Harness
         /// entry, they ran on: its Threads now, not archived, when its
         /// latest turn began, and its turns begun since `since`
@@ -1919,19 +1923,6 @@ impl Agents {
             settings,
             offer,
         })
-    }
-
-    /// Looks whether `harness` offers other models since its CLI was updated,
-    /// for whoever `call` answers ([`offers::look`]).
-    fn look_at_offer(
-        &self,
-        call: &Call,
-        harness: String,
-        thread: Option<(ThreadId, Option<String>)>,
-    ) {
-        let (live, harnesses) = (self.live.clone(), self.harnesses.clone());
-        let project = call.project().clone();
-        offers::look(live, harnesses, project, harness, call.person(), thread);
     }
 
     async fn accounts(

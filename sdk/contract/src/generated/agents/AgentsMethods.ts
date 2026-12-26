@@ -62,6 +62,7 @@ import type { OneSubagent } from "./OneSubagent";
 import type { OneThread } from "./OneThread";
 import type { OneTurn } from "./OneTurn";
 import type { OneVisual } from "./OneVisual";
+import type { OwnCommands } from "./OwnCommands";
 import type { Packed } from "./Packed";
 import type { Piece } from "./Piece";
 import type { PieceAsk } from "./PieceAsk";
@@ -185,6 +186,11 @@ crew: CallMethod<OneCrew, CrewView>,
  * What a new Thread on a Harness starts with.
  */
 defaults: CallMethod<OneHarness, Defaults>, 
+/**
+ * What a new Thread in No Project can ask a Harness to run: no
+ * Project's commands. For who may start one.
+ */
+commands: CallMethod<OneHarness, OwnCommands>, 
 /**
  * How much this Project's Threads use each account, a Harness
  * entry, they ran on: its Threads now, not archived, when its

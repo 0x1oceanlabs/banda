@@ -62,14 +62,18 @@ pub struct Process {
     environment: Arc<dyn Environment>,
     /// Who it last said is signed in.
     account: watch::Receiver<Option<AuthStatus>>,
-    driver: JoinHandle<Result<(), agent_client_protocol::Error>>,
+    driver: Driver,
     /// Its program's number, once it started.
     leader: pipes::Leader,
 }
 
-impl Drop for Process {
+/// The task that runs a Harness's process. Dropping it stops the process,
+/// one whose start is given up half way too.
+struct Driver(JoinHandle<Result<(), agent_client_protocol::Error>>);
+
+impl Drop for Driver {
     fn drop(&mut self) {
-        self.driver.abort();
+        self.0.abort();
     }
 }
 
@@ -144,16 +148,16 @@ impl Process {
         let (ready, started) = oneshot::channel();
         let (told, account) = watch::channel(None);
         let shows = shows.auth(acp::AuthCapabilities::new().terminal(true));
-        let driver = tokio::spawn(async move {
+        let mut driver = Driver(tokio::spawn(async move {
             let served = drive(process, client, shows, told, ready, name).await;
             ended();
             served
-        });
+        }));
         let (cx, mut answer) = match timeout(STARTING, started).await {
             Ok(Ok(Ok(started))) => started,
             Ok(Ok(Err(failed @ Failed::Lasting(_)))) => return Err(failed),
             Ok(failed) => {
-                let why = timeout(SAYING_WHY, driver).await;
+                let why = timeout(SAYING_WHY, &mut driver.0).await;
                 let name = &harness.name;
                 if let Ok(Ok(Err(error))) = &why
                     && let Some(library) = lacking(error)
@@ -168,7 +172,6 @@ impl Process {
                 });
             }
             Err(_) => {
-                driver.abort();
                 let said = format!("{} did not start within two minutes.", harness.name);
                 return Err(Failed::Passing(said));
             }
@@ -216,7 +219,7 @@ impl Process {
 
     /// Whether the process still answers.
     pub fn alive(&self) -> bool {
-        !self.driver.is_finished() && !self.cx.is_incoming_closed()
+        !self.driver.0.is_finished() && !self.cx.is_incoming_closed()
     }
 
     /// Whether what an Agent ran under its program still serves,

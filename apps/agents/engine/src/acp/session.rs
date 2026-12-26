@@ -10,6 +10,10 @@ use banda_kernel::ProjectId;
 const STEERING: Duration = Duration::from_secs(30);
 /// How long a Harness may take to close a session.
 const CLOSING: Duration = Duration::from_secs(10);
+/// How often it looks whether a session said its commands.
+const LOOKS: Duration = Duration::from_millis(50);
+/// How long a session says no other commands before it said them all.
+const SETTLES: Duration = Duration::from_secs(3);
 /// A Harness's session for one Thread, in the process it runs in: what a
 /// turn does there goes through it.
 #[derive(Clone)]
@@ -484,6 +488,25 @@ impl Session {
         update(&connection.learned, &self.id, |known| {
             connection.runs(known)
         })
+    }
+
+    /// The commands the session says, waited for no longer than `most`: as
+    /// they stand once it said no others for a while, as Claude Code says
+    /// them again as an MCP server of its Person's connects.
+    pub async fn commands(&self, most: Duration) -> Option<Commands> {
+        let until = Instant::now() + most;
+        let (mut last, mut since) = (None, Instant::now());
+        loop {
+            let said = self.running().commands;
+            if said != last {
+                (last, since) = (said, Instant::now());
+            }
+            let settled = last.is_some() && since.elapsed() >= SETTLES;
+            if settled || Instant::now() >= until || !self.connection.alive() {
+                return last;
+            }
+            tokio::time::sleep(LOOKS).await;
+        }
     }
 
     /// Sends a message into the session's running turn.

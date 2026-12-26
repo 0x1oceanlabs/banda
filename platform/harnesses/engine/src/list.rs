@@ -396,6 +396,20 @@ impl Harness {
         }
         harness
     }
+
+    /// The entry as a process of no Project starts in `folder`, one of
+    /// Banda's own, to say what is the entry's alone: it carries none, loads
+    /// nothing `folder` names, and has no SSH agent, nor any GitHub token
+    /// but what `credentials` give.
+    pub fn apart(&self, folder: &Path, credentials: Credentials) -> Harness {
+        let mut harness = self.clone();
+        (harness.env).insert(UNTRUSTED_VARIABLE.to_owned(), "1".to_owned());
+        harness.holes.reads.push(folder.to_owned());
+        harness.cwd = Some(folder.to_owned());
+        harness.credentials = credentials;
+        harness.credentials.unset.push(SSH_AGENT.to_owned());
+        harness
+    }
 }
 
 /// `before`, a `CODEX_CONFIG`, with `variables` set in Codex's shells and

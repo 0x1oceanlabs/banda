@@ -34,7 +34,6 @@ import {
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
 import type {
-  Defaults,
   Image,
   Item,
   ItemId,
@@ -46,17 +45,14 @@ import type {
 } from "@banda/contract/agents"
 import { holdFor } from "@banda/ui/hooks/use-hold"
 import { useMachine, useStatus } from "@banda/ui/hooks/use-status"
-import { useProjects } from "@banda/ui/hooks/use-projects"
-import { openProjects } from "@banda/ui/lib/projects"
 import { keepZoom, zoomOf } from "@banda/ui/lib/zoom"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
-import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
 import type { PaneProps, PaneState } from "@banda/ui/pane"
 import { type Attaching, useAttachments } from "../composer/Attachments"
 import type { Values } from "../asking/form"
-import type { HarnessView } from "@banda/contract/harnesses"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
+import { useDefaultsProject, useHarnessDefaults, useOwnOffer } from "./defaults"
 import { useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
@@ -434,9 +430,14 @@ export function useThreadSession({
       },
     [skills]
   )
+  const ownOffer = useOwnOffer(
+    engine,
+    readIn,
+    thread === null && (unplaced || !!args.scratch) ? harness : null,
+    defaults?.offer
+  )
   const offer: Offer =
-    (thread === null ? defaults?.offer : (state?.offer ?? offerKept)) ??
-    NO_OFFER
+    (thread === null ? ownOffer : (state?.offer ?? offerKept)) ?? NO_OFFER
   // What a message sent after it counts on goes now or not at all while
   // that message would wait (#5363): the mode, the account, a turn.
   const act = async <M extends MethodOf<"command">>(
@@ -925,67 +926,4 @@ export function useThreadSession({
             },
     ...inQueue,
   }
-}
-
-/** Where a new Thread's defaults are read: its own `project`; in No
- * Project, which has none, the first open Project of its machine; none
- * while there is no such Project. */
-function useDefaultsProject(
-  engine: Engine,
-  project: ProjectId | undefined
-): ProjectId | undefined {
-  const { listed } = useProjects(engine)
-  if (project) return project
-  return listed.state === "ready"
-    ? openProjects(listed.value).find((one) => !one.archived)?.id
-    : undefined
-}
-
-/** The facts that say a Harness offers something new. */
-const OFFERED = {
-  module: "agents",
-  kinds: ["thread.offered", "harness.offered"],
-}
-
-/**
- * What a new Thread on each of `harnesses` starts with: the mode the
- * fence allows, or agents.toml's, what the Harness last offered, such as
- * its models, and the accounts its machine starts one on. Read again as
- * that machine's agents.toml is `told` to read otherwise.
- */
-function useHarnessDefaults(
-  engine: Engine,
-  project: ProjectId,
-  offered: HarnessView[] | null,
-  told: number
-): Record<string, Defaults> | undefined {
-  type Every = { at: number; each: Record<string, Defaults> }
-  // By their ids: the list read again as it was is the same source, and
-  // what it read stays drawn.
-  const ids = offered?.map((h) => h.id).join("\n") ?? ""
-  const source = useMemo<Source<Every> | null>(() => {
-    const harnesses = ids.split("\n")
-    return ids === ""
-      ? null
-      : {
-          read: async () => {
-            const each = await Promise.all(
-              harnesses.map((harness) =>
-                engine.call("agents.defaults", { harness }, { project })
-              )
-            )
-            return {
-              // The earliest, so nothing offered since any read is missed.
-              at: Math.min(...each.map((d) => d.at)),
-              each: Object.fromEntries(
-                harnesses.map((harness, i) => [harness, each[i]])
-              ),
-            }
-          },
-          filter: OFFERED,
-          apply: () => READ_AGAIN,
-        }
-  }, [engine, project, ids])
-  const live = useLive(engine, project, source, told)
-  return live.state === "ready" ? live.view.each : undefined
 }
