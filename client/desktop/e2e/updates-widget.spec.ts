@@ -354,6 +354,8 @@ test("Agents on arc that never pause are the Person's to stop: the clock has a d
     await page.mouse.move(5, 400)
     await shot(page, `update-gave-up-${mode}`)
   }
+  // It takes no click in its first second (ADR 0218, decision 3).
+  await page.waitForTimeout(1_100)
   await popover.getByRole("button", { name: "Stop them and update" }).click()
   await expect.poll(() => asked).toEqual([{ machine: "arc", force: true }])
 })
