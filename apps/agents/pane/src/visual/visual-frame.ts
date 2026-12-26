@@ -8,6 +8,7 @@
 
 import type { Fit } from "@banda/contract/agents"
 import { PASSED, SAID } from "@banda/contract/visual"
+import { asUrl } from "@banda/ui/lib/as-url"
 
 // What the page's own side and the check need of these words is the
 // contract's (`@banda/contract/visual`), as the host's driver lays a
@@ -82,7 +83,7 @@ export function heard(data: unknown): Heard | null {
     return { kind: "size", height: within(said.height) }
   }
   if (method === SAID.link && typeof said.url === "string") {
-    const url = URL.parse(said.url)
+    const url = asUrl(said.url)
     return url && (url.protocol === "https:" || url.protocol === "http:")
       ? { kind: "link", url: url.href }
       : null

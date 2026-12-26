@@ -5,6 +5,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from "react"
+import { asUrl } from "../lib/as-url"
 import { linkPath } from "../lib/file-links"
 import { linkHint, outsideClick } from "../lib/links"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card"
@@ -60,11 +61,7 @@ export function MarkdownLinks({
 /** Only absolute HTTP(S) destinations participate in Thread navigation. */
 export function webLink(href: string | undefined): URL | null {
   if (!href || !/^https?:\/\//i.test(href)) return null
-  try {
-    return new URL(href)
-  } catch {
-    return null
-  }
+  return asUrl(href)
 }
 
 /** What marks a note's citation and its way back, and a bare reference

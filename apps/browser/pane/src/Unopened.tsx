@@ -1,6 +1,7 @@
 /** A page that did not open, said to the Person in its place (#2023): in
  * a machine's tab and in one of the window's own. */
 import { Button } from "@banda/ui/components/button"
+import { asUrl } from "@banda/ui/lib/as-url"
 import { siteOf } from "./address"
 import { Words } from "./Glass"
 
@@ -13,7 +14,7 @@ export function unopenedWords(
   on: string
 ): { words: string; name?: string } {
   // Whole, with the `www.` a row leaves out: it may be what is wrong.
-  const site = (URL.canParse(url) && new URL(url).host) || siteOf(url)
+  const site = asUrl(url)?.host || siteOf(url)
   // A machine keeps the name the Person gave it.
   const begins = on === THIS_DEVICE ? "This device" : on
   switch (why) {
