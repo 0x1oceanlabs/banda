@@ -72,8 +72,11 @@ function states(now: number): Record<string, object> {
  * `states`, by the machine its engine names in its welcome; and keeps
  * each `updates.restart` asked, answering it. The page asks for its
  * streams with its `hello`, before that welcome: those wait for it. */
-async function answerUpdates(page: Page, asked: object[]) {
-  const said = states(Date.now())
+async function answerUpdates(
+  page: Page,
+  asked: object[],
+  said = states(Date.now())
+) {
   await page.routeWebSocket(/.*/, (socket) => {
     const engine = socket.connectToServer()
     let name: string | undefined
@@ -308,4 +311,49 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
   await expect(popover.locator("[data-update-say]")).toHaveText(
     "Updates arc once 2 Agents finish"
   )
+})
+
+test("Agents on arc that never pause are the Person's to stop: the clock has a dot, the line asks, and the button stops them (ADR 0222)", async () => {
+  test.setTimeout(180_000)
+  arc = newArc()
+  stopArc = await arc.start()
+  const dir = mkdtempSync(join(tmpdir(), "banda-window-"))
+  window = await withArc(arc, {
+    dir,
+    files: { "config/machine.toml": 'name = "laptop"\nicon = "laptop"\n' },
+  })
+  const { page } = window
+  const { laptop, arc: there } = states(Date.now())
+  const asked: object[] = []
+  await answerUpdates(page, asked, {
+    laptop: { ...laptop, app: undefined },
+    arc: {
+      ...there,
+      waits: { turns: 7, terminals: 0, person: false, gave_up: true },
+      takes: "when-idle",
+    },
+  })
+  const icon = page.locator("[data-update]")
+  await expect(icon).toHaveAttribute("data-update", "waits", {
+    timeout: 30_000,
+  })
+  await expect(icon.locator("[data-update-dot]")).toBeVisible()
+  await icon.click()
+  const popover = page.locator("[data-slot=popover-content]")
+  await expect(popover.locator("[data-update-title]")).toHaveText(
+    "1763 waits for 7 Agents on arc"
+  )
+  await expect(popover.locator("[data-update-say]")).toHaveText(
+    "They don't pause · stop them to update"
+  )
+  for (const mode of ["dark", "light"] as const) {
+    if (await popover.isVisible()) await page.mouse.click(400, 600)
+    await look(page, dir, mode)
+    await icon.click()
+    await expect(popover).toBeVisible()
+    await page.mouse.move(5, 400)
+    await shot(page, `update-gave-up-${mode}`)
+  }
+  await popover.getByRole("button", { name: "Stop them and update" }).click()
+  await expect.poll(() => asked).toEqual([{ machine: "arc", force: true }])
 })

@@ -12,6 +12,10 @@ said it would wait. Roma chose it on 2026-12-23. It amends
 decision 6, as amended on 2026-12-10, in one point: what the Person's
 held Update does when its drain is over. The rest of that decision stands.
 
+_Amended 2026-12-26 by
+[ADR 0222](0222-an-update-stops-holding-turns-where-the-agents-never-pause.md):
+after three drains that ended none of the turns, no more open._
+
 ## Context
 
 While Agents work, the Person's Update offers two answers: "Stop them and

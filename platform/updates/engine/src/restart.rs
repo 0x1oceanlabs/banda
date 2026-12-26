@@ -33,6 +33,11 @@ pub const DRAIN_MS: i64 = 10 * 60 * 1000;
 /// Person's Update too.
 pub const DRAIN_AFTER: i64 = 60 * 60 * 1000;
 
+/// How many drains in a row may end with Turns that still run before the
+/// engine opens no more (ADR 0222): where Agents never pause, each only
+/// held their next Turns.
+pub const DRAINS: u32 = 3;
+
 /// How this engine can move onto another copy, as it was started.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Moves {
@@ -87,6 +92,10 @@ pub struct Waits {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub drains_until: Option<i64>,
+    /// [`DRAINS`] drains ended none of the Turns, and no more open: it
+    /// moves once none runs, or as the Person stops them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub gave_up: bool,
 }
 
 impl Waits {
@@ -213,7 +222,7 @@ pub enum Drained {
     /// It holds new Turns.
     Open(Drain),
     /// The drain is over with Turns that run: it closes, and another opens
-    /// no sooner than [`DRAIN_AFTER`].
+    /// no sooner than [`DRAIN_AFTER`], or none after [`DRAINS`] of them.
     Missed,
 }
 
@@ -238,24 +247,32 @@ fn drain(open: Option<Drain>, held: bool, next: &Next, since: Option<i64>, now: 
 }
 
 /// What the engine keeps of its drain between looks: the one open, since
-/// when the copy has waited for Turns, and whether the Person's Update was
-/// held at the last look.
+/// when the copy has waited for Turns, whether the Person's Update was
+/// held at the last look, and how many drains in a row closed with Turns
+/// that ran.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Draining {
     open: Option<Drain>,
     since: Option<i64>,
     held: bool,
+    missed: u32,
 }
 
 impl Draining {
     /// What the drain does now, and keeps it. The engine drains by itself
     /// once it waited [`DRAIN_AFTER`] for Turns alone, the Person's Update
     /// at once. One over with Turns that run, or the Person's taken back,
-    /// lets the next open no sooner than [`DRAIN_AFTER`] on.
-    pub fn step(&mut self, held: bool, next: &Next, now: i64) -> Drained {
+    /// lets the next open no sooner than [`DRAIN_AFTER`] on; after
+    /// [`DRAINS`] of them none opens, until none of the `turns` runs or
+    /// an Update of the Person's is held anew. One a key or a terminal
+    /// closed held Turns for nothing too, and counts.
+    pub fn step(&mut self, held: bool, next: &Next, turns: usize, now: i64) -> Drained {
         let at_once = held && !self.held;
         let taken_back = self.held && !held;
         self.held = held;
+        if at_once || turns == 0 {
+            self.missed = 0;
+        }
         self.since = match next {
             _ if taken_back => Some(now),
             Next::Wait(waits) if waits.turns_alone() => self.since.or(Some(now)),
@@ -263,29 +280,51 @@ impl Draining {
             _ => None,
         };
         let since = self.since.filter(|_| !at_once);
-        let drained = drain(self.open, held, next, since, now);
+        let drained = if self.gave_up() {
+            Drained::Shut
+        } else {
+            drain(self.open, held, next, since, now)
+        };
         self.open = match drained {
             Drained::Open(open) => Some(open),
             Drained::Missed => {
-                tracing::info!("the drain is over with Turns that run: no restart");
+                self.missed += 1;
+                tracing::info!(
+                    missed = self.missed,
+                    of = DRAINS,
+                    "the drain is over with Turns that run: no restart"
+                );
                 self.since = Some(now);
                 None
             }
-            Drained::Shut => None,
+            Drained::Shut => {
+                if self.open.is_some() && turns > 0 && !taken_back {
+                    self.missed += 1;
+                }
+                None
+            }
         };
         drained
     }
 
-    /// What the copy waits for, with until when the drain open holds:
-    /// though the engine would not move by itself, the Person's Update
-    /// waits all the same, for the `turns` that run.
+    /// Whether no drain opens any more: [`DRAINS`] ended none of the Turns.
+    fn gave_up(&self) -> bool {
+        self.missed >= DRAINS
+    }
+
+    /// What the copy waits for, with until when the drain open holds, or
+    /// that none opens any more: though the engine would not move by
+    /// itself, the Person's Update waits all the same, for the `turns`
+    /// that run.
     pub fn says(&self, waits: Option<Waits>, turns: usize) -> Option<Waits> {
+        let gave_up = self.gave_up() && turns > 0;
         if self.open.is_none() && !(self.held && turns > 0) {
-            return waits;
+            return waits.map(|waits| Waits { gave_up, ..waits });
         }
         Some(Waits {
             turns: u32::try_from(turns).unwrap_or(u32::MAX),
             drains_until: self.open.map(|open| open.until),
+            gave_up,
             ..waits.unwrap_or_default()
         })
     }
@@ -295,6 +334,7 @@ impl Draining {
     pub fn looks(&self) -> Option<i64> {
         match self.open {
             Some(open) => Some(open.until),
+            None if self.gave_up() => None,
             None => self.since.map(|since| since + DRAIN_AFTER),
         }
     }
@@ -429,17 +469,126 @@ mod tests {
             ..Waits::default()
         });
         let mut draining = Draining::default();
-        assert_eq!(draining.step(false, &turns, NOW), Drained::Shut);
+        assert_eq!(draining.step(false, &turns, 1, NOW), Drained::Shut);
         assert_eq!(draining.looks(), Some(NOW + DRAIN_AFTER));
         let later = NOW + DRAIN_AFTER;
         assert!(matches!(
-            draining.step(false, &turns, later),
+            draining.step(false, &turns, 1, later),
             Drained::Open(_)
         ));
         let over = later + DRAIN_MS;
-        assert_eq!(draining.step(false, &turns, over), Drained::Missed);
-        assert_eq!(draining.step(false, &turns, over + 1), Drained::Shut);
+        assert_eq!(draining.step(false, &turns, 1, over), Drained::Missed);
+        assert_eq!(draining.step(false, &turns, 1, over + 1), Drained::Shut);
         assert_eq!(draining.looks(), Some(over + DRAIN_AFTER));
+    }
+
+    /// Steps `draining` through drains that miss, from `at`, until it gave
+    /// up; the moment the last was over.
+    fn miss_all(draining: &mut Draining, held: bool, next: &Next, mut at: i64) -> i64 {
+        for missed in 1..=DRAINS {
+            assert!(matches!(draining.step(held, next, 1, at), Drained::Open(_)));
+            at += DRAIN_MS;
+            assert_eq!(draining.step(held, next, 1, at), Drained::Missed);
+            let said = draining.says(None, 1).or_else(|| match next {
+                Next::Wait(waits) => draining.says(Some(waits.clone()), 1),
+                _ => None,
+            });
+            assert_eq!(said.unwrap().gave_up, missed == DRAINS);
+            if missed < DRAINS {
+                at += DRAIN_AFTER;
+            }
+        }
+        at
+    }
+
+    #[test]
+    fn where_turns_never_pause_it_gives_up_draining_until_none_runs() {
+        let turns = Next::Wait(Waits {
+            turns: 1,
+            ..Waits::default()
+        });
+        let typed = Next::Wait(Waits {
+            turns: 1,
+            typed_until: Some(NOW),
+            ..Waits::default()
+        });
+        let mut draining = Draining::default();
+        draining.step(false, &turns, 1, NOW);
+        let over = miss_all(&mut draining, false, &turns, NOW + DRAIN_AFTER);
+        // Whatever time goes by, or key is typed, no Turn is held again.
+        for (next, days) in [(&turns, 1), (&typed, 2), (&turns, 3)] {
+            let at = over + days * 24 * DRAIN_AFTER;
+            assert_eq!(draining.step(false, next, 1, at), Drained::Shut);
+            assert_eq!(draining.looks(), None);
+        }
+        // None ran for a moment, though a terminal held the move: anew.
+        let paused = over + 90 * DRAIN_AFTER;
+        let terminal = Next::Wait(Waits {
+            terminals: 1,
+            ..Waits::default()
+        });
+        assert_eq!(draining.step(false, &terminal, 0, paused), Drained::Shut);
+        assert_eq!(draining.step(false, &turns, 1, paused + 1), Drained::Shut);
+        assert!(!draining.says(Some(Waits::default()), 1).unwrap().gave_up);
+        assert_eq!(draining.looks(), Some(paused + 1 + DRAIN_AFTER));
+    }
+
+    #[test]
+    fn a_drain_a_key_closed_held_turns_for_nothing_too() {
+        let wait = |typed_until| {
+            Next::Wait(Waits {
+                turns: 1,
+                typed_until,
+                ..Waits::default()
+            })
+        };
+        let mut draining = Draining::default();
+        let mut at = NOW;
+        for _ in 0..DRAINS {
+            draining.step(false, &wait(None), 1, at);
+            at += DRAIN_AFTER;
+            let drained = draining.step(false, &wait(None), 1, at);
+            assert!(matches!(drained, Drained::Open(_)));
+            at += 1;
+            let typed = wait(Some(at + QUIET_MS));
+            assert_eq!(draining.step(false, &typed, 1, at), Drained::Shut);
+            at += QUIET_MS;
+        }
+        at += 2 * DRAIN_AFTER;
+        assert_eq!(draining.step(false, &wait(None), 1, at), Drained::Shut);
+        assert_eq!(draining.looks(), None);
+    }
+
+    #[test]
+    fn an_update_held_with_no_turn_left_counts_anew() {
+        // As while the app downloads a newer version: it stays held.
+        let mut draining = Draining::default();
+        let over = miss_all(&mut draining, true, &Next::Nothing, NOW);
+        let later = over + 24 * DRAIN_AFTER;
+        draining.step(true, &Next::Nothing, 0, later);
+        assert!(!draining.says(None, 1).unwrap().gave_up);
+    }
+
+    #[test]
+    fn the_persons_update_gives_up_too_and_said_anew_drains_again() {
+        let turns = Next::Wait(Waits {
+            turns: 1,
+            ..Waits::default()
+        });
+        // Whatever the engine would do by itself, as one set to ask.
+        for next in [&turns, &Next::Nothing] {
+            let mut draining = Draining::default();
+            let over = miss_all(&mut draining, true, next, NOW);
+            let later = over + 24 * DRAIN_AFTER;
+            assert_eq!(draining.step(true, next, 1, later), Drained::Shut);
+            assert_eq!(draining.looks(), None);
+            draining.step(false, next, 1, later + 1);
+            assert!(matches!(
+                draining.step(true, next, 1, later + 2),
+                Drained::Open(Drain { person: true, .. })
+            ));
+            assert!(!draining.says(None, 1).unwrap().gave_up);
+        }
     }
 
     #[test]
@@ -457,25 +606,25 @@ mod tests {
         // Whatever the engine would do by itself, as one set to ask.
         for next in [&turns, &Next::Nothing] {
             let mut draining = Draining::default();
-            assert_eq!(draining.step(false, next, NOW), Drained::Shut);
-            assert_eq!(draining.step(true, next, NOW), open(NOW));
-            assert_eq!(draining.step(true, next, NOW + 1), open(NOW));
+            assert_eq!(draining.step(false, next, 1, NOW), Drained::Shut);
+            assert_eq!(draining.step(true, next, 1, NOW), open(NOW));
+            assert_eq!(draining.step(true, next, 1, NOW + 1), open(NOW));
             // Over, it lets new Turns start, and tries again in an hour.
             let over = NOW + DRAIN_MS;
-            assert_eq!(draining.step(true, next, over), Drained::Missed);
-            assert_eq!(draining.step(true, next, over + 1), Drained::Shut);
+            assert_eq!(draining.step(true, next, 1, over), Drained::Missed);
+            assert_eq!(draining.step(true, next, 1, over + 1), Drained::Shut);
             assert_eq!(draining.looks(), Some(over + DRAIN_AFTER));
             // It says still for how many it waits.
             let said = draining.says(None, 1).unwrap();
             assert_eq!((said.turns, said.drains_until), (1, None));
             let again = over + DRAIN_AFTER;
-            assert_eq!(draining.step(true, next, again), open(again));
+            assert_eq!(draining.step(true, next, 1, again), open(again));
             // Taken back, it shuts, and none opens at once after it.
-            assert_eq!(draining.step(false, next, again + 1), Drained::Shut);
-            assert_eq!(draining.step(false, next, again + 2), Drained::Shut);
+            assert_eq!(draining.step(false, next, 1, again + 1), Drained::Shut);
+            assert_eq!(draining.step(false, next, 1, again + 2), Drained::Shut);
             // Said anew, it drains at once.
             let anew = again + 3;
-            assert_eq!(draining.step(true, next, anew), open(anew));
+            assert_eq!(draining.step(true, next, 1, anew), open(anew));
         }
     }
 
@@ -486,14 +635,14 @@ mod tests {
             ..Waits::default()
         });
         let mut draining = Draining::default();
-        draining.step(false, &turns, NOW);
+        draining.step(false, &turns, 1, NOW);
         let engines = NOW + DRAIN_AFTER;
         assert!(matches!(
-            draining.step(false, &turns, engines),
+            draining.step(false, &turns, 1, engines),
             Drained::Open(Drain { person: false, .. })
         ));
         assert_eq!(
-            draining.step(true, &turns, engines + 5),
+            draining.step(true, &turns, 1, engines + 5),
             Drained::Open(Drain {
                 until: engines + 5 + DRAIN_MS,
                 person: true,
