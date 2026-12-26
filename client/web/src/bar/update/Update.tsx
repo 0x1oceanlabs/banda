@@ -659,17 +659,27 @@ function UpdateIcon({
   className = "size-4",
 }: {
   head: Head
-  /** Whether a version ready has its dot: on the bar. */
+  /** Whether what waits for the Person has its dot: on the bar. */
   dot?: boolean
   className?: string
 }) {
   const { look } = head
+  // A version ready, or what waits for the Person's word.
+  const mark = dot && (look === "ready" || head.asks) && (
+    <span
+      data-update-dot
+      className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-added ring-2 ring-background"
+    />
+  )
   if (look === "waits")
     return (
-      <ClockIcon
-        data-update-icon="waits"
-        className={cn("shrink-0", className)}
-      />
+      <span className="relative inline-grid place-items-center">
+        <ClockIcon
+          data-update-icon="waits"
+          className={cn("shrink-0", className)}
+        />
+        {mark}
+      </span>
     )
   const around = 2 * Math.PI * 9.5
   const turns = look === "looking" || look === "updating"
@@ -702,12 +712,7 @@ function UpdateIcon({
         <path data-check d="m8.4 12.3 2.5 2.5 4.8-5" />
         <path data-bang d="M12 7.6v5.2M12 16.3v.1" />
       </svg>
-      {dot && look === "ready" && (
-        <span
-          data-update-dot
-          className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-added ring-2 ring-background"
-        />
-      )}
+      {mark}
     </span>
   )
 }

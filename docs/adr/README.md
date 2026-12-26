@@ -74,7 +74,7 @@ The engine, its store, the contract, and where data lives.
 | [0026](0026-a-space-is-added-from-any-folder-as-a-project-is-in-t3-code.md) | A Space is added from any folder, as a project is in T3 Code | **standing** | Space renamed Project by 0069; lists follow kernel facts by 0127; Git URL (7) not built |
 | [0046](0046-a-thread-starts-in-no-space-and-may-become-one.md) | A Thread starts in No Space, and may become a Space | **standing** | decision 2's grouping replaced by 0053; named No Project since 0069 |
 | [0069](0069-a-space-is-called-a-project-and-the-person-archives-a-thread.md) | A Space is called a Project, and the Person archives a Thread | **standing** | decision 5 changed by 0096; Archive is a tab, not a shelf, by 0098 |
-| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built; 3, 6: terminals outlive a restart in a holder, 0175; 6 amended 2026-12-10 (#2886): one drain door before every restart, built in the engine, its card in the bar not yet, and by 0215: a held Update cuts none |
+| [0086](0086-the-engine-is-the-machine-s-and-outlives-the-window.md) | The engine is the machine's, and outlives the window | **standing** | decision 1 amended by 0097; 3, 4 by 0136; 6 built in 0119; Windows login start not built; 3, 6: terminals outlive a restart in a holder, 0175; 6 amended 2026-12-10 (#2886): one drain door before every restart, built in the engine, its card in the bar not yet, and by 0215: a held Update cuts none, and 0222: three drains at most |
 
 ### Borders
 
@@ -339,6 +339,7 @@ Shipping, updates, the licence, and banda.so.
 | [0130](0130-vercel-builds-banda-so-from-the-repository-root.md) | Vercel builds banda.so from the repository's root | done | decision 2 narrowed by 0133 |
 | [0131](0131-updates-are-one-quiet-list-and-banda-update-is-a-program-of-its-own.md) | Updates are one quiet list, and `banda-update` is a program of its own | **standing** | amends 0119 and 0072; decisions 1, 3 amended by 0137, 1 by 0218; step 4, the app's download in `banda-update`, not taken up (0137) |
 | [0137](0137-a-machine-s-update-is-one-state-and-one-update-the-app-s-with-the-engine-s.md) | A machine's update is one state and one Update, the app's with the engine's | **standing** | amends 0119 and 0131; decision 3 amended by 0218; steps 3b, 3c and 4 not built yet |
-| [0215](0215-an-update-that-waits-for-the-agents-cuts-none.md) | An Update that waits for the Agents cuts none | **standing** | amends 0086 decision 6 |
+| [0215](0215-an-update-that-waits-for-the-agents-cuts-none.md) | An Update that waits for the Agents cuts none | **standing** | amends 0086 decision 6; decision 2 amended by 0222 |
 | [0218](0218-the-update-widget-has-one-line-and-one-button-for-every-machine.md) | The update widget has one line and one button for every machine | **standing** | amends 0131 decision 1 and 0137 decision 3; built |
+| [0222](0222-an-update-stops-holding-turns-where-the-agents-never-pause.md) | An Update stops holding turns where the Agents never pause | **standing** | amends 0086 decision 6 and 0215 decision 2; built |
 | [0133](0133-banda-so-counts-its-visits-with-vercel-and-builds-from-what-it-reads.md) | banda.so counts its visits with Vercel, and builds only from what it reads | done | Vercel Web Analytics; build list narrowed to files the site reads |
