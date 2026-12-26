@@ -1299,14 +1299,11 @@ test("tabs on top keep their titles in a narrow tile: the address gives way firs
   window = await startWindow({
     files: { "config/browser.toml": 'tabs = "top"\n' },
   })
-  const { app, page } = window
+  const { page } = window
   await cardTask(window, "start")
   // A window of 1440 px: the browser beside the Task is a tile of some
   // 560 px, as the mock drew it.
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]!.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  await sized(window, 1440)
   const bar = await openBrowser(page)
   const tabs = page.getByRole("tablist", { name: "Tabs" })
   const tab = (name: string) =>

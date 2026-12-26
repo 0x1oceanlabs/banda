@@ -3,6 +3,7 @@ import {
   scratchTask,
   draftTask,
   leaveSidebar,
+  sized,
   startWindow,
   type Window,
 } from "./window"
@@ -15,7 +16,7 @@ test.afterEach(async () => {
 
 test("a narrow window hides the sidebar, and Alt+A shows it in the card's place", async () => {
   window = await startWindow()
-  const { app, page } = window
+  const { page } = window
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
@@ -23,14 +24,7 @@ test("a narrow window hides the sidebar, and Alt+A shows it in the card's place"
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(sidebar).toBeVisible()
 
-  const resize = async (width: number) => {
-    await app.evaluate(
-      ({ BrowserWindow }, width) =>
-        BrowserWindow.getAllWindows()[0]?.setContentSize(width, 800),
-      width
-    )
-    await page.setViewportSize({ width, height: 800 })
-  }
+  const resize = (width: number) => sized(window!, width, 800)
   // Narrower than the sidebar and a card's least width.
   await page.screenshot({ path: "test-results/8a-wide.png" })
   await resize(700)
@@ -65,15 +59,12 @@ test("a narrow window hides the sidebar, and Alt+A shows it in the card's place"
 
 test("the sidebar over the card goes once it opened a menu, a Task or the settings", async () => {
   window = await startWindow()
-  const { app, page } = window
+  const { page } = window
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
   await expect(thread.getByText("You said: hello")).toBeVisible()
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(700, 800)
-  )
-  await page.setViewportSize({ width: 700, height: 800 })
+  await sized(window, 700, 800)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(sidebar).toBeHidden()
   const over = async () => {

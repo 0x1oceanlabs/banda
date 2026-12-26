@@ -114,6 +114,22 @@ test("no file of the end-to-end tests grows past what one reads", () => {
   expect(long.toSorted(), road).toEqual(LONG_SPECS)
 })
 
+/** The window's size is given by `sized` of `window.ts`, which works at a
+ * door too, where a test has no `window.app` (#4691). `browser.spec.ts`
+ * sizes the native window alone, once: a shot follows it. */
+test("the end-to-end tests size the window in one place", () => {
+  const folder = join(root, "client/desktop/e2e")
+  const sizing = readdirSync(folder).filter(
+    (name) =>
+      name.endsWith(".ts") &&
+      readFileSync(join(folder, name), "utf8").includes("setContentSize")
+  )
+  expect(sizing.toSorted(), "take `sized` of window.ts").toEqual([
+    "browser.spec.ts",
+    "window.ts",
+  ])
+})
+
 /**
  * The parts of the bridge's table `main.ts` still answers itself, written
  * out in its `serve(…)`: a part answered beside its code, as `acts.ts`

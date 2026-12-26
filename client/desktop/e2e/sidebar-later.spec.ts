@@ -17,6 +17,7 @@ import {
   leaveSidebar,
   pickerOf,
   sidebarOf,
+  sized,
   startWindow,
   threadNamed,
   toastsOf,
@@ -35,12 +36,9 @@ const markOf = (page: Page) => page.getByRole("button", { name: /^Banda(:|$)/ })
 /** The window at 1440×900, the size the sidebar's screenshots share,
  * its marks in their still poses, as marks.spec.ts draws them: a picture
  * shows a look, not a frame of its motion. */
-async function wide({ app, page }: Window) {
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await page.emulateMedia({ reducedMotion: "reduce" })
+async function wide(window: Window) {
+  await sized(window, 1440)
+  await window.page.emulateMedia({ reducedMotion: "reduce" })
 }
 
 /** What shows now, dark and then light, as `look.toml` turns it. */
