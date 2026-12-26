@@ -17,7 +17,7 @@ use banda_kernel::{
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -62,6 +62,8 @@ mod programs;
 mod questions;
 mod queue;
 mod remote_waits;
+mod removals_that_fail;
+mod removed_and_back;
 mod removed_members;
 mod replays;
 mod restored;
@@ -289,6 +291,10 @@ impl banda_kernel::Module for Telling {
 /// many checkpoints it has, the Project it was read in, the view, and
 /// where in that Project's log it stood.
 type Last<V> = Mutex<BTreeMap<String, (usize, ProjectId, V, i64)>>;
+
+/// The Tasks whose rows a test wrote past the engine, by ID: no facts lead
+/// from the view read before that to the next.
+static BY_HAND: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
 struct World {
     kernel: Arc<Kernel>,
@@ -557,7 +563,7 @@ impl World {
             // A Thread moved to another Project (ADR 0098) is read there
             // whole: its views here and there stand in two logs, and no
             // facts lead from one to the other.
-            if *project != self.project {
+            if BY_HAND.lock().unwrap().remove(id) || *project != self.project {
                 *project = self.project;
                 *before = now.clone();
                 *from = at;
@@ -1894,6 +1900,15 @@ fn store_of(root: &Path) -> rusqlite::Connection {
     sql
 }
 
+/// Runs `sql` on the rows of the Project beneath `root`, as no engine would.
+fn by_hand(root: &Path, sql: &str) {
+    let store = store_of(root);
+    store.execute_batch(sql).unwrap();
+    let mut tasks = store.prepare("SELECT id FROM agents_threads").unwrap();
+    let tasks = tasks.query_map([], |row| row.get(0)).unwrap();
+    (BY_HAND.lock().unwrap()).extend(tasks.map(|task| task.unwrap()));
+}
+
 /// The store of `project`, beneath the tests' `root`, and its data.
 fn store_in(root: &Path, project: ProjectId) -> (rusqlite::Connection, PathBuf) {
     let data = root.join(".data/projects").join(project.to_string());
@@ -2079,13 +2094,23 @@ async fn move_across_named(
     from: &World,
     to: &World,
     thread: &Value,
+    names: [&str; 2],
+) -> Result<Value, banda_kernel::Refusal> {
+    move_across_by(to.person(), (from, to), thread, names).await
+}
+
+/// The same, unpacked there by `who`, whose it is then.
+async fn move_across_by(
+    who: Participant,
+    (from, to): (&World, &World),
+    thread: &Value,
     [named, on]: [&str; 2],
 ) -> Result<Value, banda_kernel::Refusal> {
     let packed = carry(from, to, thread).await;
     let unpack = json!({
         "move": packed["move"], "sha256": packed["sha256"], "from": named, "on": on,
     });
-    to.call(to.person(), "agents.unpack_task", unpack).await?;
+    to.call(who, "agents.unpack_task", unpack).await?;
     let leave = json!({ "move": packed["move"], "project": to.project, "machine": on });
     from.call(from.person(), "agents.leave_task", leave)
         .await

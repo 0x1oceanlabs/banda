@@ -1084,8 +1084,9 @@ async fn a_kernel_calls_future_fits_the_stack_of_windows() {
     assert!(size <= 6_000, "a call's future holds {size} bytes");
 }
 
-/// What [`ModuleProject::known`] says of a Person.
-type Known = Option<(bool, bool)>;
+/// What [`ModuleProject::known`] says of a Person, and whether it names what
+/// removed them.
+type Known = Option<(bool, bool, bool)>;
 
 /// Asks who each of `of` is as its scope opens: a Project, or the machine.
 #[derive(Clone)]
@@ -1121,8 +1122,11 @@ impl Module for Knows {
     }
 
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
-        let said = self.of.iter().map(|person| project.known(*person));
-        *self.said.lock().unwrap() = said.collect();
+        let known = |person: &PersonId| {
+            let (owner, member, anew) = project.known(*person)?;
+            Some((owner, member, anew.is_some()))
+        };
+        *self.said.lock().unwrap() = self.of.iter().map(known).collect();
         Ok(())
     }
 
@@ -1167,7 +1171,7 @@ async fn a_module_that_opens_knows_the_owner_by_the_names_the_engine_starts_with
         write_role(&machine, owner, person, json!(null));
     }
     let said = || [0, 1].map(|at| std::mem::take(&mut *each[at].said.lock().unwrap()));
-    let (owners, none_now) = (Some((true, true)), Some((false, false)));
+    let (owners, none_now) = (Some((true, true, false)), Some((false, false, true)));
     let kernel = open(Vec::new()).await.unwrap();
     let alone = [owners, none_now, None, none_now].to_vec();
     assert_eq!(said(), [alone.clone(), alone]);

@@ -153,6 +153,14 @@ async fn a_failed_turn_an_agent_asked_for_answers_again_when_tried_again() {
         .await
         .unwrap();
     assert_eq!(opened(root.path(), &again["turn"]), by("retry", &a));
+    // And its answer is of the same entry.
+    let entry = |turn: &Value| {
+        let entry = "SELECT item FROM agents_sent WHERE turn = ?1";
+        let turn = [turn.as_str().unwrap()];
+        store_of(root.path()).query_row(entry, turn, |row| row.get::<_, String>(0))
+    };
+    let shown = entry(&sent["turn"]).unwrap();
+    assert_eq!(entry(&again["turn"]).unwrap(), shown);
     let tried = world.until(&b, settled(3)).await;
     let view = world.until(&a, settled(3)).await;
     let reply = texts(&tried).pop().unwrap();

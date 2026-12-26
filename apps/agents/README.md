@@ -414,20 +414,34 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   whose entry says why, or that waits here for a yes (`starters/gone.rs`,
   `queued::stop`, `held::stop`). Their messages
   stay, and the Task says it in one line. So it is as the Project opens, for
-  one removed while it was closed; for one who is a member again by then,
-  what waited may start first. What was ended goes no more by itself though
-  they are a member again: they write anew. The Task itself is not held: another
+  one removed while it was closed, though they are a member again by then.
+  Where it fails, as on a row this engine cannot read, or comes late, their
+  own next command here ends it before it writes (`gone::before`), and is
+  refused until it did; and each turn of theirs ends as it would start, as
+  none is newer (`gone::is_over`). `agents_gone` keeps which removal, or
+  coming back, that was done for, and `agents_before` how far each Task's log
+  went then. So no clock says what is from before: what an Agent goes on with
+  by itself, or a message put aside, that comes of a turn up to there starts
+  none, another's turn since or not, until they write there anew or change a
+  message that waits, or send it now (`agents_anew`). An answer to what was
+  asked before stands in its entry alone, whatever they write since, and
+  wherever their Task moves (`agents_asked.over`). What a
+  turn that runs on waits for, or asks another Task, once they are a member
+  again is new. What comes with a Task from another Project or machine is as
+  new as its coming. What was ended goes no more by itself though they are a
+  member again: they write anew. Their Arc then goes on with what it had, but
+  what it left for another machine. The Task itself is not held: another
   member's message runs as that member's, with their rights, and what is
   another's goes on. What comes after, as a command that ends, opens no turn
-  (`starters::stays`), and nothing is sent into a turn of theirs. A turn
-  that runs as they are removed goes on to its end, and one a restart cut
-  ends stopped. Their Arc is held whole, in Archive too, whoever writes in
-  it, as it reads their other Projects for them; only a failed turn there
-  goes again no more by itself, as it would let the queue go. The kernel says who was a member and is
-  none now; one it never had, as the owner of a Project from a machine it
-  does not know, has theirs start as ever. It knows the owner's other names
-  before a Project opens (#5272), one of which may have been a member's
-  here.
+  (`starters::stays`), and nothing is sent into a turn of theirs. A turn that
+  runs as they are removed goes on to its end, and one a restart cut ends
+  stopped. Their Arc is held whole, in Archive too, whoever writes in it, as
+  it reads their other Projects for them; only a failed turn there goes again
+  no more by itself, as it would let the queue go. The kernel says who was a
+  member and is none now; one it never had, as the owner of a Project from a
+  machine it does not know, has theirs start as ever. It knows the owner's
+  other names before a Project opens (#5272), one of which may have been a
+  member's here.
 - **The owner is one Person by every ID of theirs** (ADR 0179, decision
   8; #5215; `starters/names.rs`). A Project another machine of theirs
   began keeps the ID that machine knew them by, in its Tasks' authors and

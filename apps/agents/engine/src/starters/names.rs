@@ -4,7 +4,7 @@
 //! names is read through [`of`], and nothing written is changed but the
 //! marks, which join the owner's (`marks::joined`).
 
-use super::{left, owns};
+use super::{begins_anew, owns};
 use crate::model::Fact;
 use crate::moving::Carries;
 use crate::{arcs, effects, emit_in_project, marks};
@@ -35,11 +35,13 @@ const LISTENER: &str = "owner-names";
 /// whose a Task is, and again as the kernel learns another, or a Task came,
 /// as long as it is open. One whose rows name no other Person is looked at
 /// again only then, or as it opens again: what is written here names the
-/// owner by their ID here. Answers whether a Person its rows name was a
-/// member of this machine and left.
-pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<bool, Error> {
+/// owner by their ID here. Answers whom its rows name that were ever removed
+/// from this machine.
+pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<Vec<PersonId>, Error> {
     let mut others = learn(project, carries.given()).await?;
-    let some_left = others.iter().any(|&(person, _)| left(project, person));
+    let named = others.iter().map(|&(person, _)| person);
+    let removed = named.filter(|person| begins_anew(project, *person).is_some());
+    let removed = removed.collect();
     let came = EventFilter {
         module: Some("agents".into()),
         subject: None,
@@ -79,7 +81,7 @@ pub async fn start(project: &ModuleProject, carries: &Carries) -> Result<bool, E
             }
         }
     });
-    Ok(some_left)
+    Ok(removed)
 }
 
 /// Whether `person` is the owner, as the kernel says. One `kept` as theirs
@@ -155,7 +157,7 @@ fn kept(sql: &Connection) -> Result<BTreeSet<(PersonId, PersonId)>, Error> {
 /// whose marks it keeps, and whose a Task an Agent began is, or a turn, a
 /// wait or a message that waits for a yes or for its machine. The Agents,
 /// most of the authors of a long log, are left in it.
-fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
+pub(super) fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
     let mut read = sql.prepare(
         r#"SELECT author FROM agents_threads WHERE author LIKE '{"kind":"person"%'
          UNION SELECT author FROM agents_wrote WHERE author LIKE '{"kind":"person"%'
@@ -248,7 +250,9 @@ mod tests {
         );
         assert_eq!(acts_for(&sql, moved).unwrap(), Some(there));
 
+        store::keep_before(&sql, there, &[]).unwrap();
         keep(&sql, &[(there, owner)].into()).unwrap();
+        assert!(!store::marked(&sql, moved, there).unwrap());
         assert!(marks::joined(&sql).unwrap());
         assert_eq!(acts_for(&sql, moved).unwrap(), Some(owner));
         assert_eq!(writers(&sql, moved).unwrap(), [Some(owner)]);

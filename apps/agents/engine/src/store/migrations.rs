@@ -779,4 +779,24 @@ CREATE TABLE agents_asked (
 CREATE INDEX agents_asked_by_thread ON agents_asked (thread);
 CREATE INDEX agents_asked_by_person ON agents_asked (person) WHERE person IS NOT NULL;
 "#,
+    r#"
+-- Up to which change what each removed member had here has ended (#5369;
+-- `starters/gone.rs`): the fact that removed them, or made them one again.
+CREATE TABLE agents_gone (person TEXT PRIMARY KEY, fact TEXT NOT NULL);
+-- And the last message and turn, by rowid, each Task had here then: theirs up
+-- to those are from before, whatever a clock says.
+CREATE TABLE agents_before (
+    thread TEXT NOT NULL, person TEXT NOT NULL,
+    item INTEGER NOT NULL, turn INTEGER NOT NULL,
+    PRIMARY KEY (thread, person)
+) WITHOUT ROWID;
+-- But the messages changed since, which are new for that Person.
+CREATE TABLE agents_anew (
+    item TEXT NOT NULL, person TEXT NOT NULL, thread TEXT NOT NULL,
+    PRIMARY KEY (item, person)
+) WITHOUT ROWID;
+-- And of what they had sent another Project, that it is over: it goes with its
+-- Task, where the marks above do not.
+ALTER TABLE agents_asked ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
+"#,
 ];

@@ -511,6 +511,7 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
     if found.from_thread.is_none() {
         store::set_person(tx.sql(), turn, crate::starters::behind(tx.sql(), author)?)?;
     }
+    crate::starters::rewritten(tx.sql(), author, turn)?;
     let edited = Fact::MessageEdited {
         item,
         text,
@@ -540,7 +541,12 @@ pub fn send_now(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<()
     crate::marks::open(tx.sql(), found.thread)?;
     let message = Message::read(tx.sql(), found.message)?
         .ok_or_else(|| Refusal::invalid("Only a message can be sent."))?;
-    let Some(running) = joined(tx.sql(), found.thread, &message)? else {
+    crate::starters::made_anew(tx.sql(), author, &found)?;
+    // One that is over ends as its turn would start: it joins none. Asked
+    // before it moves, as its place in the log is what says so.
+    let over = crate::starters::is_from_before(tx.sql(), &found)?;
+    let running = joined(tx.sql(), found.thread, &message)?;
+    let Some(running) = running.filter(|_| !over) else {
         writer::resume(tx, author, found.thread)?;
         return Ok(());
     };
@@ -723,6 +729,7 @@ pub(crate) fn retry(
     {
         store::keep_asker(tx.sql(), again.id, &asker)?;
     }
+    crate::sent::tried_again(tx.sql(), found.id, again.id)?;
     // It goes before what waited behind the turn that failed
     // (`store::queued`).
     writer::resume(tx, author, found.thread)?;

@@ -11,7 +11,7 @@ use crate::devices::NewMember;
 use crate::methods::{Asks, Nothing, Reads};
 use crate::project::{ModuleProject, Project};
 use crate::projects::Own;
-use crate::{AgentId, CommandId, Error, EventFilter, Participant, PersonId, Refusal};
+use crate::{AgentId, CommandId, Error, EventFilter, EventId, Participant, PersonId, Refusal};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -197,6 +197,9 @@ pub(crate) struct About {
     /// The role they have, or last had: kept of one no member now, whose
     /// words an Agent still has in its subject (#5369).
     pub(crate) last: Option<Role>,
+    /// The fact that last made them no member, or a member again since: what
+    /// they had waiting before it is over (#5369).
+    pub(crate) anew: Option<EventId>,
 }
 
 impl About {
@@ -220,17 +223,19 @@ impl About {
             root,
             freed: false,
             last: changed.role,
+            anew: None,
         }
     }
 }
 
-/// Takes in what the fact `changed`, by `author` at `at`, says of its
-/// member: what their first fact says, and the name the last gives.
+/// Takes in what the fact `changed`, by `author`, with its `at` and `id` in the
+/// log, says of its member: what their first fact says, and the name the last
+/// gives.
 fn took(
     about: &mut BTreeMap<PersonId, About>,
     changed: &MemberChanged,
     author: &Participant,
-    at: i64,
+    (at, id): (i64, EventId),
 ) {
     let new = !about.contains_key(&changed.person);
     let kept = about.entry(changed.person).or_default();
@@ -240,13 +245,16 @@ fn took(
         kept.root.clone_from(&changed.root);
     }
     if changed.role.is_none() {
-        (kept.by, kept.since) = (None, None);
+        (kept.by, kept.since, kept.anew) = (None, None, Some(id));
         kept.freed |= changed.freed;
         return;
     }
     // One no member until now: `since` is none.
     if kept.since.is_none() {
-        *kept = About::first(changed, author, at, kept.root.take());
+        *kept = About {
+            anew: kept.anew.map(|_| id),
+            ..About::first(changed, author, at, kept.root.take())
+        };
     }
     kept.last = changed.role;
     if changed.name.is_some() {
@@ -364,7 +372,7 @@ impl Members {
                         Some(role) => drop(roles.insert(changed.person, role)),
                         None => drop(roles.remove(&changed.person)),
                     }
-                    took(&mut about, &changed, &event.author, event.at);
+                    took(&mut about, &changed, &event.author, (event.at, event.id));
                 }
             }
         }
@@ -372,8 +380,8 @@ impl Members {
             let (person, role) = self.first();
             let first = MemberChanged::of(person, Some(role));
             let author = Participant::Person(person);
-            let at = say(machine, author, first.clone()).await?;
-            took(&mut about, &first, &author, at);
+            let said = say(machine, author, first.clone()).await?;
+            took(&mut about, &first, &author, said);
             roles.insert(person, role);
         }
         // The owner is an admin whatever the facts say, as an engine
@@ -588,8 +596,8 @@ impl Members {
                 "This engine keeps no log of the machine's: its members do not change.",
             )
         })?;
-        let at = say(machine, author, changed.clone()).await?;
-        self.change_about(|about| took(about, &changed, &author, at));
+        let said = say(machine, author, changed.clone()).await?;
+        self.change_about(|about| took(about, &changed, &author, said));
         self.read_as(roles);
         Ok(())
     }
@@ -600,15 +608,19 @@ fn unknown(person: PersonId) -> Refusal {
     Refusal::not_found(format!("This machine knows no Person by {person}."))
 }
 
-/// Says `changed` in `machine`'s log, and answers the `at` the log gave
-/// it: what a member's `since` is read from, now and after a restart
-/// alike (#2904).
-async fn say(machine: &Project, author: Participant, changed: MemberChanged) -> Result<i64, Error> {
+/// Says `changed` in `machine`'s log, and answers the `at` and the ID the
+/// log gave it: what a member's `since` and `anew` are read from, now and
+/// after a restart alike (#2904).
+async fn say(
+    machine: &Project,
+    author: Participant,
+    changed: MemberChanged,
+) -> Result<(i64, EventId), Error> {
     let subject = changed.person.to_string();
     (machine.store())
         .write(MEMBERS, move |tx| {
             let said = tx.say(&MembersFact::Changed(changed), Some(&subject), author)?;
-            Ok(said.at)
+            Ok((said.at, said.id))
         })
         .await
 }
@@ -723,7 +735,7 @@ mod tests {
         let after = |facts: &[MemberChanged]| {
             let mut about = BTreeMap::new();
             for changed in facts {
-                took(&mut about, changed, &author, 0);
+                took(&mut about, changed, &author, (0, EventId::new()));
             }
             about.remove(&person).unwrap_or_default()
         };
@@ -759,6 +771,24 @@ mod tests {
         assert_eq!(kept.root.as_deref(), Some("j"));
         facts.extend([fact(out, None), fact(member, Some("k"))]);
         assert_eq!(root_after(&facts).as_deref(), Some("j"));
+    }
+
+    /// Which fact last removed a member, or made them one again, is known by
+    /// its own ID, as two may be of one time: none for one never removed.
+    #[test]
+    fn the_last_removal_or_coming_back_is_known_by_its_own_fact() {
+        let (person, author) = (PersonId::new(), Participant::Person(PersonId::new()));
+        let (member, viewer) = (Some(Role::Member), Some(Role::Viewer));
+        let mut about = BTreeMap::new();
+        let mut anew_by = |role| {
+            let id = EventId::new();
+            let changed = MemberChanged::of(person, role);
+            took(&mut about, &changed, &author, (0, id));
+            about[&person].anew.map(|anew| anew == id)
+        };
+        assert_eq!([member, viewer].map(&mut anew_by), [None, None]);
+        let twice = [None, member, viewer, None, member].map(&mut anew_by);
+        assert_eq!(twice, [true, true, false, true, true].map(Some));
     }
 
     /// Its readers name its kind by [`MEMBER_CHANGED`]: the kind its

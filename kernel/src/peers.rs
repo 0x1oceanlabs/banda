@@ -6,8 +6,8 @@
 //! fills the port ([`Kernel::reaches`](crate::Kernel::reaches)).
 
 use crate::{
-    Arrives, Carried, CommandId, Kind, Module, ModuleProject, Participant, PersonId, ProjectId,
-    Refusal, Right,
+    Arrives, Carried, CommandId, EventId, Kind, Module, ModuleProject, Participant, PersonId,
+    ProjectId, Refusal, Right,
 };
 use serde_json::Value;
 use std::sync::{Arc, OnceLock};
@@ -405,15 +405,21 @@ impl ModuleProject {
     /// Whether `person` is the owner of this machine, by any name of theirs,
     /// and whether they are a member of it now: `(true, true)` for the owner,
     /// `(false, true)` for a member, `(false, false)` for one removed, and
-    /// none for one it never had. It never says `(true, false)`. The owner
-    /// goes by one ID here and may by another on another machine of theirs,
-    /// as the table of names has it now (ADR 0179, decision 8). A module asks
-    /// it of a Person its own rows name: those of a Project another machine
-    /// began keep the ID that machine knew the owner by (#5215), and one no
-    /// member now may have been one as the rows were written. It says no more
-    /// than the members' facts do.
-    pub fn known(&self, person: PersonId) -> Option<(bool, bool)> {
-        self.project.members().stood(person)
+    /// none for one it never had. With it, of one who was ever removed, the
+    /// fact that did it last, or that made them a member again since: what
+    /// they had going before is over (#5369). It names that change, whatever
+    /// the clock said, and orders nothing. It never says `(true, false)`. The
+    /// owner goes by one ID here and may by another on another machine of
+    /// theirs, as the table of names has it now (ADR 0179, decision 8). A
+    /// module asks it of a Person its own rows name: those of a Project
+    /// another machine began keep the ID that machine knew the owner by
+    /// (#5215), and one no member now may have been one as the rows were
+    /// written. It says no more than the members' facts do.
+    pub fn known(&self, person: PersonId) -> Option<(bool, bool, Option<EventId>)> {
+        let members = self.project.members();
+        let (owner, member) = members.stood(person)?;
+        let anew = (members.about_of(members.named(person))).and_then(|about| about.anew);
+        Some((owner, member, anew))
     }
 
     /// Asks `method`, a call of this module named without its prefix, of

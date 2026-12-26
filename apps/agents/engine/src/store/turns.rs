@@ -117,11 +117,11 @@ pub fn turn_settings(sql: &Connection, turn: &Turn) -> Result<Settings, Error> {
     }
 }
 
-const TURN: &str =
+pub(super) const TURN: &str =
     "SELECT id, thread, agent, message, state, opener, from_thread, stopping, news, times,
-                    person, created_at FROM agents_turns";
+                    person FROM agents_turns";
 
-fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
+pub(super) fn read_turn(row: &Row<'_>) -> rusqlite::Result<Turn> {
     Ok(Turn {
         id: row.get(0)?,
         thread: row.get(1)?,
@@ -609,13 +609,10 @@ pub fn persons_of_turns(sql: &Connection) -> Result<Vec<PersonId>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Every turn of the Project that waits, in the order they were sent, and
-/// when each was.
-pub fn every_queued(sql: &Connection) -> Result<Vec<(Turn, i64)>, Error> {
+/// Every turn of the Project that waits, in the order they were sent.
+pub fn every_queued(sql: &Connection) -> Result<Vec<Turn>, Error> {
     let mut statement = sql.prepare(&format!("{TURN} WHERE state = ?1 ORDER BY rowid"))?;
-    let rows = statement.query_map(params![queued_word()], |row| {
-        Ok((read_turn(row)?, row.get("created_at")?))
-    })?;
+    let rows = statement.query_map(params![queued_word()], read_turn)?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 

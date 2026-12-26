@@ -242,7 +242,8 @@ fn take_answer(
     let whose = sent::asked_for(tx.sql(), thread, &answerer)?;
     let person = whose.person();
     // One who was removed has no turn for it (#5369): its entry alone moves.
-    if person.is_some_and(|person| starters::left(here, person)) {
+    let sent = (thread, answerer.sent);
+    if starters::sent_before(tx.sql(), here, sent, person)? {
         return sent::answered(tx, &answerer);
     }
     if answerer.place.project == here.id() {

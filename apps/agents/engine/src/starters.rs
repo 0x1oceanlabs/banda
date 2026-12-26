@@ -12,6 +12,7 @@
 
 pub mod gone;
 pub mod names;
+mod over;
 pub mod wrote;
 
 use crate::model::{
@@ -23,9 +24,11 @@ use crate::sent::{self, SentState, SentWent};
 use crate::{notices, store, writer};
 use banda_kernel::access::Role;
 use banda_kernel::{
-    AgentId, Call, Code, Error, ModuleProject, Outcome, Participant, PersonId, ProjectId, Refusal,
-    Right, Tx,
+    AgentId, Call, Code, Error, EventId, ModuleProject, Outcome, Participant, PersonId, ProjectId,
+    Refusal, Right, Tx,
 };
+pub use over::{asked_before, is_from_before, made_anew, rewritten, sent_before};
+use over::{is_all_over, over_in};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -553,14 +556,21 @@ pub async fn arcs_elsewhere(project: &ModuleProject, agent: AgentId) -> (Vec<Arc
 
 /// Whether `person` is the owner, by any name of theirs.
 fn owns(project: &ModuleProject, person: PersonId) -> bool {
-    project.known(person).is_some_and(|(owner, _)| owner)
+    project.known(person).is_some_and(|(owner, ..)| owner)
 }
 
 /// Whether `person` was a member of this machine and is none now. One it
 /// never had is not: a Project moved or restored here may name its owner
 /// by an ID this machine has not learned.
 pub fn left(project: &ModuleProject, person: PersonId) -> bool {
-    project.known(person).is_some_and(|(_, member)| !member)
+    project.known(person).is_some_and(|(_, member, _)| !member)
+}
+
+/// Of one who was ever removed from this machine, the fact that did it last,
+/// or that made them a member again since. None for the owner.
+fn begins_anew(project: &ModuleProject, person: PersonId) -> Option<EventId> {
+    let (owner, _, anew) = project.known(person)?;
+    anew.filter(|_| !owner)
 }
 
 /// Who of the Persons this machine had left it, once the engine is up. Who
@@ -634,17 +644,18 @@ fn say_stopped(
 ) -> Result<(), Error> {
     let said = match stopped {
         Stopped::Messages => {
-            "Messages here were not sent to the Agent: the person who wrote them is no longer a \
-             member of this machine."
+            "Messages here were not sent to the Agent: the person who wrote them was removed from \
+             this machine."
         }
         Stopped::Work => {
-            "What the Agent still had to do here was stopped: the person it was for is no longer \
-             a member of this machine."
+            "What the Agent still had to do here was stopped: the person it was for was removed \
+             from this machine."
         }
     };
-    let mut goes_on = !works_now(tx.sql(), thread)?.is_some_and(|person| left(project, person));
+    let removed = |person| begins_anew(project, person).is_some();
+    let mut goes_on = !works_now(tx.sql(), thread)?.is_some_and(removed);
     for turn in store::queued(tx.sql(), thread)? {
-        goes_on = goes_on || !of_one_who_left(tx.sql(), project, &turn)?;
+        goes_on = goes_on || over_in(tx.sql(), project, &turn)?.is_empty();
     }
     let said = match goes_on {
         true => said.to_owned(),
@@ -658,10 +669,12 @@ fn say_stopped(
 /// unrun, its message stays, the queue goes on, and the Task says so; one a
 /// restart cut ends stopped. Their Arc [`rests`], whoever writes in it, as
 /// it reads their other Projects for them. All that waited as they were
-/// removed ended then ([`gone`]): this is for what comes after.
+/// removed ended then ([`gone::first`]), or ends here one by one where that
+/// is late or failed; the rest is for what comes after.
 pub fn stays(tx: &mut Tx<'_>, project: &ModuleProject, turn: &store::Turn) -> Result<bool, Error> {
     let arc = is_arc_of_one_who_left(tx.sql(), project, turn.thread)?;
-    if !arc && !of_one_who_left(tx.sql(), project, turn)? {
+    let over = over_in(tx.sql(), project, turn)?;
+    if !arc && over.is_empty() {
         return Ok(false);
     }
     // One that would not start anyway, as in a held queue, waits on.
@@ -671,7 +684,7 @@ pub fn stays(tx: &mut Tx<'_>, project: &ModuleProject, turn: &store::Turn) -> Re
     }
     // One a restart cut held the queue itself: its end lets it go.
     if !arc || known.restarted {
-        stop(tx, turn.clone(), |person| left(project, person))?;
+        stop(tx, turn.clone(), |person| over.contains(&person))?;
     }
     match arc {
         true => rest(tx, turn.thread, turn.agent)?,
@@ -707,8 +720,10 @@ fn stop(
 
 /// Whether what `thread`'s Agent, `agent`, would go on with by itself is
 /// for a member who was removed, so it opens no turn, and the Task says so:
-/// it is theirs whose turn ran last, whoever's turn began it. Their Arc is
-/// held then, as after a Stop, and says so each time it was let go.
+/// it is theirs whose turn ran last, whoever's turn began it. So it is for
+/// one who is a member again, where nothing was asked for them since. The Arc
+/// of one who is gone is held then, as after a Stop, and says so each time it
+/// was let go.
 pub fn rests(
     tx: &mut Tx<'_>,
     project: &ModuleProject,
@@ -719,7 +734,13 @@ pub fn rests(
         rest(tx, thread, agent)?;
         return Ok(true);
     }
-    let theirs = works_now(tx.sql(), thread)?.is_some_and(|person| left(project, person));
+    let theirs = match works_now(tx.sql(), thread)? {
+        Some(person) => {
+            is_all_over(tx.sql(), project, (thread, person))?
+                || asked_before(tx.sql(), (thread, None), Some(person))?
+        }
+        None => false,
+    };
     if theirs {
         say_stopped(tx, project, thread, agent, Stopped::Work)?;
     }
@@ -742,17 +763,17 @@ fn is_arc_of_one_who_left(
 ) -> Result<bool, Error> {
     Ok(
         began(sql, thread)?.is_some_and(|person| left(project, person))
-            && store::thread(sql, thread)?.is_some_and(|thread| thread.kind == TaskKind::Arc),
+            && arc_of(sql, thread)?.is_some(),
     )
 }
 
-/// Whether `turn` is a removed member's ([`is_of`]).
-fn of_one_who_left(
-    sql: &Connection,
-    project: &ModuleProject,
-    turn: &store::Turn,
-) -> Result<bool, Error> {
-    is_of(sql, turn, |person| left(project, person))
+/// Who began `thread`, where it is an Arc.
+fn arc_of(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
+    let arc = store::thread(sql, thread)?.is_some_and(|thread| thread.kind == TaskKind::Arc);
+    if !arc {
+        return Ok(None);
+    }
+    began(sql, thread)
 }
 
 /// Whether `turn` is of one that `is`: theirs ([`whose_turn`]), or one whose
@@ -800,20 +821,29 @@ fn changed_by(
 }
 
 /// Whether the message `item`, sent into `turn` as it runs, goes to it: not
-/// one a removed member wrote or changed, nor any into a turn of theirs,
-/// which runs to its end with no rights. Each waits for a turn of its own.
+/// one a removed member wrote or changed, or wrote before they were one
+/// again, nor any into a turn of theirs, which runs to its end with no
+/// rights. Each waits for a turn of its own.
 pub fn may_join(
     sql: &Connection,
     project: &ModuleProject,
     item: ItemId,
     turn: &store::Turn,
 ) -> Result<bool, Error> {
-    let left = |person| left(project, person);
-    let wrote = store::item(sql, item)?.map(|(_, item)| item.author);
-    let theirs = matches!(wrote, Some(Participant::Person(person)) if left(person))
-        || changed_by(sql, item, left)?
-        || whose_turn(sql, turn)?.is_some_and(left);
-    Ok(!theirs)
+    // Before a removal has ended all that was theirs, all of it may be from
+    // before: no one keeps when one changed a message.
+    let is_over = |person| {
+        let ended = gone::is_over(sql, project, person);
+        let before = || asked_before(sql, (turn.thread, Some(item)), Some(person));
+        ended.and_then(|over| Ok(over || before()?)).unwrap_or(true)
+    };
+    let wrote = match store::item(sql, item)?.map(|(_, item)| item.author) {
+        Some(Participant::Person(person)) => is_over(person),
+        _ => false,
+    };
+    Ok(!wrote
+        && !changed_by(sql, item, is_over)?
+        && !whose_turn(sql, turn)?.is_some_and(|person| left(project, person)))
 }
 
 /// What `thread` hears, an Arc of `caller`'s own (#3912): the Projects it
@@ -851,7 +881,7 @@ pub fn of_another(
     person: PersonId,
 ) -> Result<Option<PersonId>, Error> {
     // The owner by another name of theirs, or one it may be.
-    let may_own = |of: &PersonId| project.known(*of).is_none_or(|(owner, _)| owner);
+    let may_own = |of: &PersonId| project.known(*of).is_none_or(|(owner, ..)| owner);
     let own = |of: &PersonId| *of == person || (may_own(of) && owns(project, person));
     let of = acts_for(sql, arc)?.unwrap_or_else(|| crate::effects::banda(project));
     Ok((!own(&of)).then_some(of))
@@ -931,7 +961,7 @@ pub(crate) mod tests {
     }
 
     /// A message's words, that `edited_by` changed since.
-    fn message(edited_by: Vec<Participant>) -> crate::model::Body {
+    pub(crate) fn message(edited_by: Vec<Participant>) -> crate::model::Body {
         crate::model::Body::Message {
             text: "hi".to_owned(),
             images: Vec::new(),

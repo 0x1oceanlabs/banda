@@ -5,9 +5,9 @@
 
 use crate::acp::Evidence;
 use crate::model::{ItemId, ThreadId};
-use crate::store;
 use crate::to_machine::handed;
 use crate::to_project::named_by;
+use crate::{starters, store};
 use banda_harnesses::{Harness, Harnesses, journals_wait};
 use banda_kernel::{Effect, Error, ModuleProject, Outcome, Refusal};
 use rusqlite::Connection;
@@ -63,6 +63,18 @@ pub async fn pack(harnesses: &Harnesses, project: &ModuleProject, effect: &Effec
         Ok(()) => Outcome::Done,
         Err(error) => Outcome::Retry(error.to_string()),
     }
+}
+
+/// Has `thread` ready to move: its journals are where they are found
+/// ([`land`]), and what a removed member had waiting has ended, as nothing
+/// says where it goes that it is over (`starters/gone.rs`).
+pub async fn ready(
+    harnesses: &Harnesses,
+    project: &ModuleProject,
+    thread: ThreadId,
+) -> Result<(), Refusal> {
+    starters::gone::ends_all(project).await?;
+    land(harnesses, project, thread, None).await
 }
 
 /// Takes the journals that wait in the Project's data for the sessions of

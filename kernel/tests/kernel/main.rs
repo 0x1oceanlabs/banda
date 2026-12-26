@@ -264,7 +264,8 @@ impl Module for Notes {
             "admin" => Ok(Value::Null),
             // Who a Person its rows name is, as the module asks the kernel.
             "known" => Ok(json!(
-                call.project().known(decode(params["person"].clone())?)
+                (call.project().known(decode(params["person"].clone())?))
+                    .map(|(owner, member, _)| (owner, member))
             )),
             // The pass of the Agent `agent` in this Project, and in the
             // session of `thread` when it names one, as the agents module

@@ -3,11 +3,11 @@ use super::*;
 /// What a Task says once messages of a removed member that waited in it
 /// ended, once other work for them did, what it adds where nobody else goes
 /// on with it, and what an Arc of theirs says.
-const UNSENT: &str = "Messages here were not sent to the Agent: the person who wrote them is no \
-     longer a member of this machine.";
+const UNSENT: &str = "Messages here were not sent to the Agent: the person who wrote them was \
+     removed from this machine.";
 
-const STOPPED: &str = "What the Agent still had to do here was stopped: the person it was for is \
-     no longer a member of this machine.";
+const STOPPED: &str = "What the Agent still had to do here was stopped: the person it was for was \
+     removed from this machine.";
 
 const GO_ON: &str = " To go on with this Task, write to it.";
 
@@ -17,7 +17,7 @@ const ARC_WAITS: &str = "The person this Arc belongs to is no longer a member of
 impl World {
     /// `task`'s Agent calls `method` by the pass of its Task, as from its
     /// shell: judged by whom it works for.
-    async fn by_its_agent(
+    pub(super) async fn by_its_agent(
         &self,
         task: &Value,
         method: &str,
@@ -495,11 +495,6 @@ fn another_member_goes_on_with_the_task_of_one_who_was_removed() {
     roles::write_role(&machine, owner, ann, json!("member"));
     roles::write_role(&machine, owner, bob, Value::Null);
     roles::write_role(&machine, owner, bob, json!("member"));
-    let since = store_of(root).execute(
-        "INSERT INTO agents_queued (id, key, person, at) VALUES ('since', 'since', ?1, ?2)",
-        rusqlite::params![bob.to_string(), i64::MAX],
-    );
-    assert_eq!(since.unwrap(), 1);
     runtime().block_on(async {
         let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
         let hers = Participant::Person(ann);
@@ -518,9 +513,88 @@ fn another_member_goes_on_with_the_task_of_one_who_was_removed() {
             "{:?}",
             texts(&view)
         );
-        let stopped = "SELECT stopped FROM agents_queued WHERE id = 'since'";
-        let stopped = store_of(root).query_row(stopped, [], |row| row.get::<_, bool>(0));
-        assert!(!stopped.unwrap());
+        let asked = world.listed(&bobs_arc).await.waits;
+        assert!(asked.iter().any(|on| on.subject == "started"), "{asked:?}");
+    });
+}
+
+/// What a member had waiting before they were removed is over though they are
+/// one again as the Project opens (#5369): a message in their Task and in
+/// another's, a turn a restart cut, and a time their Agent waited for. What
+/// they set since goes on, a message from before that they changed too. A
+/// message the turn it joined could not take is from when it was written.
+#[test]
+fn what_waited_before_a_removal_stays_over_though_they_are_a_member_again() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    let (machine, ann) = (root.join(".machine"), PersonId::new());
+    roles::write_role(&machine, owner, ann, json!("member"));
+    let hers = Participant::Person(ann);
+
+    let second = runtime();
+    let (cut, waits, theirs, passed, changed, anew) = second.block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        // Hers runs as the engine ends, with a message after it and a time.
+        let cut = world.write(hers, None, "hello").await.unwrap();
+        world.ended(&cut).await;
+        let wait = json!({ "after": "0.05m", "to": "look again" });
+        (world.by_its_agent(&cut["task"], "agents.wait", wait).await).unwrap();
+        let cut = (world.write(hers, Some(&cut["task"]), "wait here").await).unwrap();
+        let works = |v: &ThreadView| texts(v).contains(&"message: Waiting.".to_owned());
+        world.until(&cut["task"], works).await;
+        let waits = (world.write(hers, Some(&cut["task"]), "then this").await).unwrap();
+        // In the owner's, one of hers and one of theirs wait, held by a stop.
+        let theirs = world.waiting(None).await;
+        let passed = (world
+            .write(hers, Some(&theirs["task"]), "a word of hers")
+            .await)
+            .unwrap();
+        let changed = world.send(Some(&theirs["task"]), "as they say").await;
+        let anew = (world.write(hers, Some(&theirs["task"]), "and this").await).unwrap();
+        world.on_turn("agents.stop", &theirs["turn"]).await.unwrap();
+        world.until(&theirs["task"], |v| v.held).await;
+        (cut, waits, theirs, passed, changed, anew)
+    });
+    second.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    roles::write_role(&machine, owner, ann, Value::Null);
+    roles::write_role(&machine, owner, ann, json!("member"));
+    // As the opening queues one a restart kept from the turn it joined.
+    let (turn, now) = (anew["turn"].as_str().unwrap(), banda_kernel::now_ms());
+    let queues = format!(
+        "UPDATE agents_turns SET created_at = {now}, opener = 'requeue' WHERE id = '{turn}'"
+    );
+    by_hand(root, &queues);
+
+    runtime().block_on(async {
+        let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
+        let edit = json!({ "turn": changed["turn"], "text": "as she says" });
+        world.call(hers, "agents.edit", edit).await.unwrap();
+        let view = world.thread(&cut["task"]).await;
+        assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Stopped));
+        assert_eq!(state(&view, &cut["turn"]), Some(TurnState::Stopped));
+        world.until_waits(&cut["task"], 0).await;
+        // What she changed since goes on, and hers from before does not.
+        let resume = json!({ "thread": theirs["task"] });
+        (world.call(world.person(), "agents.resume", resume).await).unwrap();
+        let view = world.ended(&changed).await;
+        assert_eq!(state(&view, &changed["turn"]), Some(TurnState::Done));
+        for over in [&passed, &anew] {
+            assert_eq!(state(&view, &over["turn"]), Some(TurnState::Stopped));
+        }
+
+        let sent = (world.write(hers, Some(&cut["task"]), "I am back").await).unwrap();
+        let view = world.ended(&sent).await;
+        assert_eq!(state(&view, &sent["turn"]), Some(TurnState::Done));
+        assert_eq!(says(&view, "Your time came"), 0, "{:?}", texts(&view));
     });
 }
 

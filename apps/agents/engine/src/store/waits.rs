@@ -497,14 +497,13 @@ pub fn unread_on(sql: &Connection, thread: ThreadId, name: &str) -> Result<usize
     Ok(usize::try_from(count).unwrap_or(usize::MAX))
 }
 
-/// A wait as [`every_wait`] reads it: its Task, its source and subject, when
-/// it was set, and whose it is ([`waiting`]).
-pub type Set = (ThreadId, String, String, i64, Option<PersonId>);
+/// A wait as [`every_wait`] reads it: its Task, its source and subject, and
+/// whose it is ([`waiting`]).
+pub type Set = (ThreadId, String, String, Option<PersonId>);
 
 /// Every wait of the Project.
 pub fn every_wait(sql: &Connection) -> Result<Vec<Set>, Error> {
-    let mut statement =
-        sql.prepare("SELECT thread, source, subject, set_at, person FROM agents_waits")?;
+    let mut statement = sql.prepare("SELECT thread, source, subject, person FROM agents_waits")?;
     let waits = statement.query_map([], |row| row.try_into())?;
     Ok(waits.collect::<Result<_, _>>()?)
 }

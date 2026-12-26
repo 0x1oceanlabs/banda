@@ -21,6 +21,17 @@ pub fn write_member(
     role: Value,
     root: Option<&str>,
 ) {
+    write_member_at(machine, by, person, (role, now_ms()), root);
+}
+
+/// The same, said at that time, as by a clock that was set since.
+pub fn write_member_at(
+    machine: &Path,
+    by: PersonId,
+    person: PersonId,
+    (role, at): (Value, i64),
+    root: Option<&str>,
+) {
     let mut said = json!({ "person": person, "role": role });
     if let Some(root) = root {
         said["root"] = json!(root);
@@ -33,7 +44,7 @@ pub fn write_member(
             Uuid::now_v7().to_string(),
             person.to_string(),
             by.to_string(),
-            now_ms(),
+            at,
             said.to_string()
         ],
     )
