@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from "react"
-import { type Engine, Refused } from "@banda/contract"
+import type { Engine } from "@banda/contract"
 import { createRoot } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -9,7 +9,6 @@ import { servedAgain } from "../safe/starts"
 import { hearMissing, missing, NoAnswer, NotCome, notComeIn } from "./NotCome"
 
 vi.mock("../boot/browser", () => ({
-  ANSWERS_IN: 5000,
   machineAtDoor: vi.fn(),
 }))
 vi.mock("../safe/starts", () => ({
@@ -17,12 +16,6 @@ vi.mock("../safe/starts", () => ({
   waits: () => () => {},
 }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
-
-const refused = new Refused({ code: "forbidden", message: "Not yours." })
-const unsent = new Refused(
-  { code: "invalid", message: "No such method." },
-  { unsent: true }
-)
 
 const page = Object.assign(new EventTarget(), { hidden: false })
 const turn = (hidden: boolean) => {
@@ -218,78 +211,25 @@ test("Try again where a file did not arrive asks for it anew before the page loa
 })
 
 test.each([
-  ["answers", "open", async () => [], 1, false],
-  [
-    "refuses, which is an answer too",
-    "open",
-    () => Promise.reject(refused),
-    1,
-    false,
-  ],
-  [
-    "is gone: the door is asked",
-    "open",
-    () => Promise.reject(new Error("away")),
-    0,
-    true,
-  ],
-  [
-    "lacks the method here, unsent: the door is asked",
-    "open",
-    () => Promise.reject(unsent),
-    0,
-    true,
-  ],
-  ["is reconnecting: the door is asked at once", "lost", undefined, 0, true],
-  [
-    "was told goodbye by the machine, which is an answer",
-    "refused",
-    undefined,
-    1,
-    false,
-  ],
+  ["answers", true],
+  ["does not answer: the door is asked", false],
 ])(
   "Try again where the engine the page reached %s, over the connection the window's code does not hold up",
-  async (_, state, answer, loads, doorAsked) => {
+  async (_, answers) => {
     vi.unstubAllGlobals()
     vi.mocked(servedAgain).mockClear()
     vi.mocked(machineAtDoor).mockReset()
-    const call = vi.fn(answer)
-    const engine = { call, status: { state }, heard: 0 } as unknown as Engine
+    const engine = { answers: async () => answers } as unknown as Engine
     const at = document.body.appendChild(document.createElement("div"))
     const root = createRoot(at)
     act(() => root.render(<NotCome engine={() => engine} />))
     await act(async () => at.querySelector("button")!.click())
-    expect(call.mock.calls).toEqual(
-      state === "open" ? [["sharing.state", {}, { once: true }]] : []
-    )
-    expect(servedAgain).toHaveBeenCalledTimes(loads)
-    expect(vi.mocked(machineAtDoor).mock.calls.length > 0).toBe(doorAsked)
+    expect(servedAgain).toHaveBeenCalledTimes(answers ? 1 : 0)
+    expect(vi.mocked(machineAtDoor).mock.calls.length > 0).toBe(!answers)
     act(() => root.unmount())
     at.remove()
   }
 )
-
-test("Try again where the engine was heard just now loads the page again, asking nothing", async () => {
-  vi.unstubAllGlobals()
-  vi.mocked(servedAgain).mockClear()
-  vi.mocked(machineAtDoor).mockReset()
-  const call = vi.fn()
-  const engine = {
-    call,
-    status: { state: "open" },
-    heard: Date.now(),
-  } as unknown as Engine
-  const at = document.body.appendChild(document.createElement("div"))
-  const root = createRoot(at)
-  act(() => root.render(<NotCome engine={() => engine} />))
-  await act(async () => at.querySelector("button")!.click())
-  expect(call).not.toHaveBeenCalled()
-  expect(machineAtDoor).not.toHaveBeenCalled()
-  expect(servedAgain).toHaveBeenCalledTimes(1)
-  act(() => root.unmount())
-  at.remove()
-})
 
 test("a machine that answers is not told to be silent: its first words are still loading", () => {
   vi.unstubAllGlobals()

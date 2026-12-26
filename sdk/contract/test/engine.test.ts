@@ -223,6 +223,8 @@ test("a device paired at the machine's console comes in at its door by its own k
   // Removed at the console, its session ends, told why.
   banda("devices", "remove", device.id)
   await until(client, "refused")
+  // A goodbye is an answer.
+  expect(await client.answers()).toBe(true)
   // The machine's own word, by its host key: what a device forgets its
   // key on.
   expect(client.status).toMatchObject({
@@ -877,6 +879,10 @@ const sentWith = (id: string) =>
   Noting.opened.flatMap((socket) =>
     socket.frames.filter((frame) => frame.command === id)
   )
+
+/** How often the first connection's engine was pinged. */
+const pings = () =>
+  Noting.opened[0]!.frames.filter((frame) => frame.type === "ping").length
 
 /** The window watches its WebSockets. */
 function noting() {
@@ -1631,8 +1637,6 @@ test("a call or a stream that acts after a quiet while asks the engine first, an
   })
   await until(client, "open")
   const project = await client.command("projects.create", { name: "Work" })
-  const pings = () =>
-    Noting.opened[0]!.frames.filter((frame) => frame.type === "ping").length
 
   await wait(150)
   Holding.held = true
@@ -1683,6 +1687,59 @@ test("a call or a stream that acts after a quiet while asks the engine first, an
   expect(asked("git.act")).toEqual([])
   Holding.let()
   expect(client.stale).toBe(false)
+})
+
+test("an engine says whether it answers now: heard just now with no ping, then by one; with nothing in time, or no connection, it does not", async () => {
+  holding()
+  await serve()
+  client = new Engine(address, {
+    unreachable: arcAway,
+    ping: { every: 60_000, quiet: 100, within: 300 },
+  })
+  // Still on its way.
+  expect(await client.answers()).toBe(false)
+  await until(client, "open")
+  let before = pings()
+  expect(await client.answers()).toBe(true)
+  expect(pings()).toBe(before)
+
+  await wait(150)
+  expect(await client.answers()).toBe(true)
+  expect(pings()).toBe(before + 1)
+
+  await wait(150)
+  Holding.held = true
+  before = pings()
+  const from = performance.now()
+  expect(await client.answers()).toBe(false)
+  expect(performance.now() - from).toBeGreaterThanOrEqual(290)
+  expect(pings()).toBe(before + 1)
+  // Stale until it is heard, it is asked nothing more.
+  expect(client.stale).toBe(true)
+  expect(await client.answers()).toBe(false)
+  expect(pings()).toBe(before + 1)
+  Holding.let()
+  expect(await client.answers()).toBe(true)
+})
+
+test("an engine whose connection ends as it is asked whether it answers says so on the next", async () => {
+  holding()
+  await serve()
+  client = new Engine(address, {
+    unreachable: arcAway,
+    ping: { every: 60_000, quiet: 100, within: 5_000 },
+  })
+  await until(client, "open")
+  await wait(150)
+  Holding.held = true
+  const answers = client.answers()
+  await expect
+    .poll(() => Noting.opened[0]!.frames.map((frame) => frame.type))
+    .toContain("ping")
+  Holding.held = false
+  Noting.opened[0]!.close()
+  expect(await answers).toBe(true)
+  expect(Noting.opened).toHaveLength(2)
 })
 
 /** A server that takes a connection and says nothing on it, as an engine

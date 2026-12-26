@@ -7,13 +7,12 @@ import { NO_COPY } from "./generated/NO_COPY"
 import type { Refusal } from "./generated/Refusal"
 import type { ProjectId } from "./generated/ProjectId"
 import { PROTOCOL } from "./generated/PROTOCOL"
-import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import type { JsonValue } from "./generated/serde_json/JsonValue"
 import type { Answered, CommandOptions } from "./command"
 import { AtDoor } from "./door"
 import { asked, type Hearing } from "./hearing"
 import { newId } from "./ids"
-import { Needs, versionSaid } from "./needs"
+import { hello, Needs } from "./needs"
 import { here, type Socket } from "./runs"
 import {
   type Address,
@@ -89,20 +88,6 @@ type Following = {
  * one sent `once`, at the first break. */
 const ATTEMPTS = 3
 const FIRST_WAIT = 250
-/** A parameter a method does not take is refused, never dropped (ADR
- * 0183, decision 9). */
-// It reads all along, so its WebSocket answers the engine's pings (P2-4).
-// Its version is read as it is made, as a client with no page says it as
-// it starts (`runsOn`).
-const hello = () =>
-  ({
-    type: "hello",
-    protocol: PROTOCOL_RANGE.min,
-    protocols: PROTOCOL_RANGE,
-    ...versionSaid(),
-    strict: true,
-    pongs: true,
-  }) as const
 const LONGEST_WAIT = 5000
 
 /** `at`, by this machine's clock, by the host's that is `offset` ms ahead;
@@ -300,6 +285,17 @@ export class Engine {
    * epoch by this machine's clock; none before it first did. */
   get heard(): number | undefined {
     return this.#heard
+  }
+
+  /** Whether the engine answers now, asked as an act asks first
+   * (`#ready`): at once where it was heard just now, or as it answers a
+   * ping, on the next connection where this one ends meanwhile. Not while
+   * its connection is down; one that said goodbye does. */
+  async answers(): Promise<boolean> {
+    const refused = () => this.#status.state === "refused"
+    if (this.#status.state !== "open") return refused()
+    const until = Date.now() + (this.#ping ?? PING).within
+    return this.#ready("act", until).then(() => true, refused)
   }
 
   /** How far the engine's clock is ahead of this machine's, in ms, as its

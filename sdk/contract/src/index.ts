@@ -51,6 +51,7 @@ export type { Wrapped } from "./generated/Wrapped"
 export type { Answered, CommandOptions } from "./command"
 export type { DoorKey } from "./door"
 export { Engine, PROTOCOL, type Read } from "./engine"
+export { inTime } from "./in-time"
 export { type Address, PING, type Ping, type Status } from "./status"
 export {
   Lost,

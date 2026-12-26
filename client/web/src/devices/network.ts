@@ -5,7 +5,7 @@
  * a window that reaches two hands one what the other has. A machine from
  * before the network takes none of it, and is paired by key as before.
  */
-import { type Engine, Refused } from "@banda/contract"
+import { type Engine, inTime, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/network"
 import type { Reached } from "./asking"
 
@@ -129,12 +129,9 @@ export async function besides(
   at: Reached,
   others: readonly Reached[]
 ): Promise<Besides> {
-  const late = new Promise<never>((_, refuse) =>
-    setTimeout(() => refuse(new Error("late")), SAYS_WITHIN)
-  )
   const [home, ...theirs] = await Promise.allSettled(
     [at, ...others].map(({ engine }) =>
-      Promise.race([engine.call("network.list", {}), late])
+      inTime(engine.call("network.list", {}), SAYS_WITHIN)
     )
   )
   if (home?.status !== "fulfilled") return { inside: [], apart: [...others] }
