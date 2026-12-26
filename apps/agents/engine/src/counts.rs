@@ -12,7 +12,7 @@ use crate::agent_pane::TASK_PANE;
 use crate::model::{Asking, ListedThread, ThreadId, UNTITLED};
 pub use crate::model::{Calls, Stand, Stands};
 use crate::rules::later::asleep;
-use crate::rules::title::{one_line, start};
+use crate::rules::title::{one_line, plain, start};
 use crate::standing::{asked_since, calling, woke_at};
 use banda_kernel::{EventFilter, ProjectId};
 use serde::{Deserialize, Serialize};
@@ -109,11 +109,20 @@ const fn asks_or_held(held: bool) -> &'static str {
     if held { "Held" } else { "Asks" }
 }
 
-/// What `asks` says in a notice: its first line with words, as an Agent
-/// may ask in more, with a picture under them. Markdown's marks stay: the
-/// Pane's `headline` takes them out.
-fn words(asks: &Asking) -> Option<&str> {
-    (asks.held.as_deref()).or_else(|| asks.title.lines().find(|line| !line.trim().is_empty()))
+/// What `asks` says in a notice, without markdown's marks, which a notice
+/// does not draw (#5525): the first line with words, as an Agent may ask
+/// in more, with a picture under them. One a click answers may ask to run
+/// a command, and its title be that command: it stays as it would run.
+fn words(asks: &Asking) -> Option<String> {
+    if let Some(held) = &asks.held {
+        return brief(&plain::text(held));
+    }
+    let line = asks.title.lines().find(|line| !line.trim().is_empty())?;
+    if asks.choices.is_empty() {
+        brief(&plain::text(line))
+    } else {
+        brief(line)
+    }
 }
 
 /// `words` on one line and no longer than a notice shows, if they say
@@ -227,22 +236,23 @@ impl AgentCounts {
                     stands,
                     calls: match (stands.stand, stands.calls) {
                         (_, Some(Calls::Asking)) => first.and_then(words),
-                        (_, Some(Calls::Failed)) => {
-                            (thread.latest.as_ref()).and_then(|latest| latest.reason.as_deref())
-                        }
-                        (_, Some(Calls::Held)) => waits(thread),
+                        (_, Some(Calls::Failed)) => (thread.latest.as_ref())
+                            .and_then(|latest| latest.reason.as_deref())
+                            .and_then(brief),
+                        (_, Some(Calls::Held)) => waits(thread).and_then(brief),
                         // What it waits on, as its row says it.
-                        (Stand::WaitsOn, _) => thread.waits.first().map(|on| on.label.as_str()),
+                        (Stand::WaitsOn, _) => {
+                            (thread.waits.first()).and_then(|on| brief(&on.label))
+                        }
                         _ => None,
-                    }
-                    .and_then(brief),
+                    },
                     held_message: first.is_some_and(|asks| asks.held.is_some()),
                     opens: opens(project, thread.thread.id, shown_title(thread)),
                     behind: (asking.iter().skip(1))
                         .map(|asks| Behind {
                             by: asks.item.into(),
                             since: asked_since(thread, asks, now),
-                            calls: words(asks).and_then(brief),
+                            calls: words(asks),
                             call: asks_or_held(asks.held.is_some()),
                         })
                         .collect(),
@@ -587,7 +597,7 @@ mod tests {
     }
 
     /// #3760: the row is one, for the Question asked first; those behind it
-    /// are told of beside it.
+    /// are told of beside it, all without markdown's marks (#5525).
     #[test]
     fn a_task_says_each_question_that_waits() {
         let asks = |title: &str, at, held: Option<&str>| Asking {
@@ -600,9 +610,9 @@ mod tests {
             ask: false,
         };
         let asking = vec![
-            asks("Which?", 8, None),
-            asks("\nWhere?\nHere or there.", 9, None),
-            asks("Let in a message?", 10, Some("Docs: count the files")),
+            asks("Which **branch**?", 8, None),
+            asks("\n**Where?**\nHere or `there`.", 9, None),
+            asks("Let in a message?", 10, Some("Docs: count the `files`")),
         ];
         let behind = |asks: &Asking, calls: &str, call| Behind {
             by: asks.item.into(),
@@ -625,8 +635,14 @@ mod tests {
         };
         let counts = AgentCounts::of([here], 100, true);
         assert_eq!((counts.asking, counts.threads.len()), (1, 1));
-        assert_eq!(counts.threads[0].calls.as_deref(), Some("Which?"));
+        assert_eq!(counts.threads[0].calls.as_deref(), Some("Which branch?"));
         assert_eq!(counts.threads[0].behind, meant);
+        // A command to allow is said as it would run.
+        let command = Asking {
+            choices: vec![crate::asks::answer("allow", "Allow", true, false)],
+            ..asks("echo `whoami` > out.txt", 8, None)
+        };
+        assert_eq!(words(&command).as_deref(), Some("echo `whoami` > out.txt"));
         // One that comes back from Later asks each anew.
         let woke = [ListedThread {
             later: Some(Later {

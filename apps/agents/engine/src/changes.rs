@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::model::{Body, ChangedLines, Item, ThreadId, ToolContent, ToolStatus, TurnId, TurnView};
+use crate::rules::title::{one_line, plain, start};
 
 /// What `agents.changes` is asked.
 #[derive(Deserialize, TS, schemars::JsonSchema)]
@@ -287,7 +288,8 @@ fn files_of<'a>(items: &[&'a Item]) -> Vec<(&'a str, Option<&'a str>, &'a str)> 
     files
 }
 
-/// The start of the message that asked for `turn`, on one line.
+/// The start of the message that asked for `turn`, on one line, without
+/// markdown's marks: a menu draws none (#5525).
 fn said(items: &[Item], turn: &TurnView) -> String {
     let text = items
         .iter()
@@ -297,11 +299,7 @@ fn said(items: &[Item], turn: &TurnView) -> String {
             _ => None,
         })
         .unwrap_or_default();
-    let line = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    match line.char_indices().nth(SAID) {
-        Some((end, _)) => format!("{}…", &line[..end]),
-        None => line,
-    }
+    start(&one_line(&plain::text(text)), SAID)
 }
 
 #[cfg(test)]
@@ -479,7 +477,7 @@ mod tests {
 
     #[test]
     fn the_turns_come_the_latest_first_and_no_files_without_one_asked() {
-        let (one, two) = (said("one"), said(&"long ".repeat(40)));
+        let (one, two) = (said("one"), said(&"**long** ".repeat(40)));
         let (first, second) = (turn(one.id), turn(two.id));
         let items = vec![
             one.clone(),
@@ -492,7 +490,8 @@ mod tests {
             turns.iter().map(|turn| turn.n).collect::<Vec<_>>(),
             vec![2, 1]
         );
-        assert!(turns[0].said.ends_with('…') && turns[0].said.chars().count() == 81);
+        // Its first words, without markdown's marks (#5525).
+        assert_eq!(turns[0].said, format!("{}…", "long ".repeat(16)));
         assert!(files.is_empty());
     }
 
