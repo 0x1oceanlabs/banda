@@ -89,7 +89,10 @@ PR.
   itself after `DRAIN_AFTER` (an hour) with Turns, for at most
   `DRAIN_MS` (10 minutes), and closes it with no restart if they still
   run; an Update held for the Agents drains at once, for as long, and
-  again each hour while it is held. Neither cuts a Turn (ADR 0215). A TERM drains for 8 s
+  again each hour while it is held. Neither cuts a Turn (ADR 0215).
+  After `DRAINS` (3) in a row that closed with Turns that ran, none opens
+  any more (`waits.gave_up`, ADR 0222), until no Turn runs or an Update of
+  the Person's is held anew: it still moves once nothing runs. A TERM drains for 8 s
   (`engine/src/serve.rs`). Restart now
   (`updates.restart`, `banda update --now`) asks first while Turns run,
   in Quit's words (`quit::restart_asks`), and moves anyway with `force`;
@@ -185,7 +188,9 @@ PR.
   that loads again still shows it. While machines wait for Agents the
   icon is a clock, the line says "1763 waits for 2 Agents", for how long
   new turns wait too (`drains_until`), and the button stops them, which
-  is `force`. While it downloads or installs a bar stands in the
+  is `force`. Where the Agents never paused (`gave_up`) the line says so
+  and the clock has a dot: stopping them is the Person's word to give.
+  While it downloads or installs a bar stands in the
   button's place. What is ready comes before what failed, so one machine
   that cannot keeps no Update from the others. "Check now" is
   `updates.check` on each machine. That Banda updated a window shows

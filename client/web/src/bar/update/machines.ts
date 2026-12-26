@@ -91,6 +91,9 @@ export type Row = {
   terminals?: number
   /** For how many minutes new turns wait there, as the engine drains. */
   drains?: number
+  /** Its Agents never paused for it, so its engine holds no turn for it
+   * any more (ADR 0222): the Person decides. */
+  gaveUp?: boolean
   /** What went wrong, as the program said it. */
   details?: string
   /** What the Person can ask of it. */
@@ -162,6 +165,7 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
   if (said.ready) {
     const to = shortOf(said.ready)
     const waits = said.waits
+    const why = waitWords(waits, now)
     if (waits?.person || said.takes === "ask")
       return { kind: "ready", from, to, act: "update", engine: true }
     // It moves only as Banda restarts there: this window's Update does.
@@ -178,8 +182,9 @@ function engineRow(machine: MachineUpdates, now: number, found?: string): Row {
       from,
       to,
       status: waitingWord(waits, now),
-      why: waitWords(waits, now),
+      why: waits?.gave_up && why ? gaveUpWords(why) : why,
       ...stopOf(waits?.turns ?? 0),
+      ...(waits?.gave_up && { gaveUp: true }),
       ...(waits?.turns && waits.terminals && { terminals: waits.terminals }),
     }
   }
@@ -242,10 +247,15 @@ export function updatingRow(
 const stopOf = (turns: number): Pick<Row, "turns" | "act"> =>
   turns > 0 ? { turns, act: "stop" } : {}
 
+/** Why a row waits, in `why`, and that its engine gave up on a pause of
+ * its Agents. */
+const gaveUpWords = (why: string) =>
+  `Its Agents don't pause: stop them to update now. ${why}`
+
 /** `row` once the Person said Update and Agents work there. While the
  * engine drains for them (`drains_until`, ADR 0086, decision 6), new
  * turns wait; it cuts none when that is over, lets new turns start and
- * tries again later (ADR 0215). */
+ * tries again later (ADR 0215), a few times (`gave_up`, ADR 0222). */
 function heldRow(
   row: Row,
   counted: number,
@@ -257,14 +267,17 @@ function heldRow(
   const drains = said?.drains_until
   const turns = Math.max(counted, said?.turns ?? 0)
   const waits = { turns, terminals: 0, person: false }
+  const why = waitWords(waits, 0) ?? "Updates by itself once they finish."
+  const gaveUp = turns > 0 && said?.gave_up === true
   const draining = turns > 0 && drains !== undefined && drains > now
   return {
     kind: "waits",
     from: row.from,
     to: row.to,
     status: turns > 0 ? waitingWord(waits, 0) : "Its Agents",
-    why: waitWords(waits, 0) ?? "Updates by itself once they finish.",
+    why: gaveUp ? gaveUpWords(why) : why,
     ...stopOf(turns),
+    ...(gaveUp && { gaveUp }),
     ...(turns > 0 && said?.terminals && { terminals: said.terminals }),
     ...(draining && {
       drains: Math.max(1, Math.ceil((drains - now) / MINUTE)),
@@ -490,6 +503,8 @@ export type Head = {
   say?: string
   /** What went wrong, as the program said it: the line's hover. */
   details?: string
+  /** It waits for the Person's word: the bar's icon has its dot. */
+  asks?: boolean
   /** What the button does: to `on`, or to every machine for a look. None
    * while it downloads or installs. */
   act?: Act | "check" | "copy"
@@ -613,6 +628,22 @@ export function headOf(
     const drains = Math.max(0, ...held.map(({ row }) => row.drains ?? 0))
     // The Person's Update waits for no terminal, one by itself does.
     const open = terminalsOf(held.filter(({ machine }) => !machine.said?.held))
+    // Those that never pause first: the button stops the ones it names.
+    const stuck = held.filter(({ row }) => row.gaveUp)
+    if (stuck[0]) {
+      const one = turnsOf(stuck) === 1
+      const whose = stuck.length < rows.length ? ` on ${namesOf(stuck)}` : ""
+      return {
+        look: "waits",
+        title: `${stuck[0].row.to ?? name} waits for ${agents(turnsOf(stuck))}${whose}`,
+        say: one
+          ? "It doesn't pause · stop it to update"
+          : "They don't pause · stop them to update",
+        act: "stop",
+        on: stuck,
+        asks: true,
+      }
+    }
     return {
       look: "waits",
       title: `${held[0].row.to ?? name} waits for ${agents(turns)}`,

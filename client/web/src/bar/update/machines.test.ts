@@ -405,6 +405,50 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     expect(rowOf(done, now, 0).act).toBeUndefined()
   })
 
+  it("Agents that never pause are the Person's to stop: the line asks, and the bar has its dot", () => {
+    const gone = { ...waits, turns: 7, gave_up: true }
+    const by = (more: Partial<UpdateState>) => {
+      const machine = devbox({ said: said({ ...copy, ...more, waits: gone }) })
+      return { machine, row: rowOf(machine, now) }
+    }
+    // By itself, and after the Person's Update.
+    for (const stuck of [by({}), by({ held: true })]) {
+      expect(stuck.row).toMatchObject({
+        kind: "waits",
+        status: "7 Agents",
+        why: "Its Agents don't pause: stop them to update now. Updates by itself once 7 Agents finish.",
+        act: "stop",
+      })
+      expect(headOf([stuck], ready, now)).toMatchObject({
+        look: "waits",
+        title: "dev.642 waits for 7 Agents",
+        say: "They don't pause · stop them to update",
+        act: "stop",
+        asks: true,
+      })
+    }
+    // A terminal holds it still once they are done.
+    const open = devbox({
+      said: said({ ...copy, waits: { ...gone, terminals: 1 } }),
+    })
+    expect(rowOf(open, now).why).toContain(
+      "once 7 Agents finish and its terminal closes."
+    )
+    // Beside one that may yet pause, it stops those alone that do not.
+    const machine = devbox({
+      name: "arc",
+      said: said({ ...copy, waits: { ...waits, turns: 1 } }),
+    })
+    const other = { machine, row: rowOf(machine, now) }
+    expect(headOf([other], ready, now).asks).toBeUndefined()
+    const stuck = by({})
+    expect(headOf([other, stuck], ready, now)).toMatchObject({
+      title: "dev.642 waits for 7 Agents on devbox",
+      say: "They don't pause · stop them to update",
+      on: [stuck],
+    })
+  })
+
   it("before the click the head says whom its Update would wait for", () => {
     const there = with_(ready, { with_app: true })
     const rows = [{ machine: there, row: rowOf(there, now, 1) }]

@@ -30,4 +30,9 @@ restart?: string,
  * Until when no new Turn starts, as the engine drains, in ms since
  * the epoch: those that run end, and the engine moves.
  */
-drains_until?: number, };
+drains_until?: number, 
+/**
+ * [`DRAINS`] drains ended none of the Turns, and no more open: it
+ * moves once none runs, or as the Person stops them.
+ */
+gave_up?: boolean, };

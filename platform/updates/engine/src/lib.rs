@@ -1289,8 +1289,9 @@ impl Updates {
             hands.borrow_and_update();
             take.borrow_and_update();
             let held = self.0.state.borrow().held;
-            let next = restart::next(&self.facts(restarting));
-            let drained = draining.step(held, &next, banda_kernel::now_ms());
+            let facts = self.facts(restarting);
+            let next = restart::next(&facts);
+            let drained = draining.step(held, &next, facts.turns, facts.now);
             // The app's restart asked stops an engine that stops with it:
             // nothing starts until it comes.
             let app_stops = self.0.state.borrow().wants_app.is_some()
