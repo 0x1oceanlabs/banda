@@ -46,7 +46,7 @@ pub use watches::{
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
 use crate::rules;
 use crate::sending::{Message, Target, send};
-use crate::sent::{self, Arrived};
+use crate::sent::{self, Arrived, Whose};
 use crate::talk::By;
 use crate::{Sent, held, queued, store};
 use banda_kernel::Arrives::{self, FromProjects, NewsFromProjects};
@@ -270,7 +270,7 @@ pub async fn write_to(
             Err(Undelivered::Refused(refused)) => return Err(refused),
         }
     };
-    queued::keep(call, (id, agent, project), asked, waits).await
+    queued::keep(call, (id, agent, project), (asked, entry), waits).await
 }
 
 /// What an Agent is told of its message to a Task whose machine does not
@@ -593,16 +593,16 @@ pub(crate) fn let_in(
         (None, true) => Opener::Tell,
         (None, false) => Opener::Asked,
     };
-    let person = match (opener, person) {
-        // One held from before it was kept with whose it is.
-        (Opener::Answered, None) => sent::asked_for(tx.sql(), thread, &asker)?,
-        (_, person) => person,
-    };
-    let sent = write(tx, (author, person), thread, text, (opener, &asker))?;
-    if opener == Opener::Answered {
-        sent::answered(tx, &asker)?;
+    if opener != Opener::Answered {
+        return write(tx, (author, person), thread, text, (opener, &asker));
     }
-    Ok(sent)
+    let whose = match person {
+        Some(_) => Whose::Of(person),
+        // One held with no Person: from before it was kept with them, or
+        // whose it is was not sure.
+        None => sent::asked_for(tx.sql(), thread, &asker)?,
+    };
+    answers::taken(tx, author, whose, (&asker, true), thread, text)
 }
 
 /// Writes `text` into `thread` as from `author`, the Agent of `by`'s Task

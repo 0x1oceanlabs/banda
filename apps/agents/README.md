@@ -1887,8 +1887,13 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Project that takes it says the Task's name in `Sent.to`: its title
   only once it is let in, so a Project not trusted learns no more than
   the ID its Agent was given. One sent
-  while no turn ran shows nowhere. The Thread Pane draws it as a card
-  where the call was, and leaves out the `send` and `tell` calls of its
+  while no turn ran shows nowhere. Whose it is, theirs whose turn sent it
+  or whom the Agent worked for, is kept as it goes (`agents_asked`,
+  `sent/whose.rs`), so its answer and Banda's word of it are theirs
+  whoever's turn ran since. Of one sent before that was kept, in a Task
+  several Persons worked in, they open no turn: the Agent reads them before
+  its next message.
+  The Thread Pane draws it as a card where the call was, and leaves out the `send` and `tell` calls of its
   turn that went well; Banda's words to the Agent stay.
 - **To a Task of another Project** (ADR 0166, `elsewhere.rs`): `send`
   with `project` beside `task`, words only, into a Task there is; an Arc

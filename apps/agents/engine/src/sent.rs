@@ -9,16 +9,20 @@
 use crate::elsewhere::{Asked, Asker, Place, arrive, from_elsewhere};
 use crate::model::{Body, Fact, FromTask, Item, ItemId, Opener, ThreadId, TurnId};
 use crate::rules::title::{one_line, start};
-use crate::{Sent, emit, starters, store, waits};
+use crate::{Sent, emit, starters, store};
 use banda_kernel::{
-    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, Participant, PersonId,
-    ProjectId, Refusal, Settled, Tx, Undelivered,
+    AgentId, Call, Code, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
+    Refusal, Settled, Tx, Undelivered,
 };
 use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
+
+mod whose;
+
+pub use whose::{Whose, asked_for, keep, tell, whose};
 
 /// What an Agent asked or told another Task, as its entry shows it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -322,47 +326,6 @@ pub fn answered(tx: &mut Tx<'_>, answerer: &Asker) -> Result<(), Error> {
     stands(tx, entry, answerer.place.thread, went)
 }
 
-/// Whose the answer of `answerer`, a Task of another Project, is in
-/// `thread`, which asked it: theirs whose turn did (#5369), as the entry it
-/// names stands in ([`whose`]).
-pub fn asked_for(
-    sql: &Connection,
-    thread: ThreadId,
-    answerer: &Asker,
-) -> Result<Option<PersonId>, Error> {
-    whose(sql, (thread, answerer.sent), answerer.place.thread)
-}
-
-/// Theirs whose turn wrote what `thread` sent the Task `to`, of another
-/// Project, by its `entry` (#5369). One sent with no turn at work, as by a
-/// command left in the background, has none: it is theirs `thread`'s Agent
-/// works for now ([`starters::works_now`]).
-pub fn whose(
-    sql: &Connection,
-    (thread, entry): (ThreadId, Option<ItemId>),
-    to: ThreadId,
-) -> Result<Option<PersonId>, Error> {
-    let entry = match entry {
-        Some(entry) => store::item(sql, entry)?,
-        None => None,
-    };
-    let turn = match entry {
-        Some((
-            of,
-            Item {
-                turn: Some(turn),
-                body: Body::Sent { sent },
-                ..
-            },
-        )) if of == thread && sent.to.thread == to => turn,
-        _ => return starters::works_now(sql, thread),
-    };
-    match store::turn(sql, turn)? {
-        Some(turn) => starters::whose_turn(sql, &turn),
-        None => Ok(None),
-    }
-}
-
 /// What `asked` answers another Project: what became of the message, and
 /// the Task it went to as this Project names it, for the sender's entry.
 #[derive(Clone, Debug, Serialize, Deserialize, TS)]
@@ -401,9 +364,9 @@ pub fn arrived(
 }
 
 /// Shows `asked`, a message `from` sends a Task of `project`, in the
-/// sender's Task as it waits, in a change of its own: one whose entry
-/// cannot be written goes all the same. One that names no entry shows
-/// nowhere.
+/// sender's Task as it waits, and keeps whose it is ([`whose::keep`]), in a
+/// change of its own: one whose entry cannot be written goes all the same.
+/// One that names no entry shows nowhere.
 pub(crate) async fn waiting(
     here: &ModuleProject,
     from: (ThreadId, AgentId),
@@ -417,11 +380,12 @@ pub(crate) async fn waiting(
         project: Some(project),
         ..SentTo::of(asked.thread, String::new())
     };
-    let said = (asked.text.clone(), asked.tells);
-    shown(
-        here.write(move |tx| write(tx, from, entry, to, said, SentState::Waits))
-            .await,
-    );
+    let (said, of) = ((asked.text.clone(), asked.tells), asked.thread);
+    let written = here.write(move |tx| {
+        write(tx, from, entry, to, said, SentState::Waits)?;
+        whose::keep(tx.sql(), from.0, entry, of).map(drop)
+    });
+    shown(written.await);
 }
 
 /// Delivers `asked` to `project` by `delivering`, shown in the sender's
@@ -639,6 +603,11 @@ pub struct Noticed {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     stands: Option<SentStands>,
+    /// The entry of that message, how it stands known or not: whose it is
+    /// goes by it ([`whose`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    sent: Option<ItemId>,
     /// How many times it was sent on after its Task ([`HOPS`]).
     #[serde(default)]
     #[ts(optional, as = "Option<u8>")]
@@ -756,6 +725,7 @@ fn noticed(
         of: Some(of),
         reason,
         stands,
+        sent: sender.sent,
         hops: 0,
         says: String::new(),
     }
@@ -783,8 +753,8 @@ pub fn answer_refused(
     match how {
         Some(how) => {
             let says = format!("The answer of Task {of} {how}. Nothing more comes of it.");
-            let person = asked_for(tx.sql(), thread, answerer)?;
-            waits::tell(tx, (thread, person), &says)
+            let whose = asked_for(tx.sql(), thread, answerer)?;
+            tell(tx, thread, whose, &says)
         }
         None => Ok(()),
     }
@@ -916,10 +886,10 @@ fn take_said(
     let refused = reason.is_some() || (stands.as_ref()).is_some_and(|stands| stands.went.nothing());
     let of = said.of.or(stands.as_ref().map(|stands| stands.of));
     if let Some(of) = of.filter(|_| refused) {
-        let entry = stands.as_ref().map(|stands| stands.entry);
-        let person = whose(tx.sql(), (thread, entry), of)?;
-        if !person.is_some_and(|person| starters::left(here, person)) {
-            waits::tell(tx, (thread, person), &line(of, reason, said.refused()))?;
+        let entry = said.sent.or(stands.as_ref().map(|stands| stands.entry));
+        let whose = whose(tx.sql(), (thread, entry), of)?;
+        if !(whose.person()).is_some_and(|person| starters::left(here, person)) {
+            tell(tx, thread, whose, &line(of, reason, said.refused()))?;
         }
     }
     Ok(())
@@ -927,9 +897,10 @@ fn take_said(
 
 #[cfg(test)]
 mod tests {
-    use super::{Noticed, Reason, line, went};
-    use crate::model::ThreadId;
-    use banda_kernel::{Code, Refusal, Undelivered};
+    use super::{Noticed, Reason, line, noticed, went};
+    use crate::elsewhere::{Asker, Place};
+    use crate::model::{ItemId, ThreadId};
+    use banda_kernel::{Code, ProjectId, Refusal, Undelivered};
     use serde_json::json;
 
     /// A message another machine refused by a code this build does not
@@ -940,6 +911,27 @@ mod tests {
         let refused = |code| went(&Err(Undelivered::Refused(Refusal::new(code, "No."))));
         assert!(refused(Code::Unknown("asleep".to_owned())).is_none());
         assert!(refused(Code::Conflict).is_some());
+    }
+
+    /// Banda's word of a message names its entry too where it is not known
+    /// how that stands: whose the message is goes by it.
+    #[test]
+    fn a_word_of_a_message_that_may_have_arrived_names_its_entry() {
+        let sender = Asker {
+            place: Place {
+                project: ProjectId::new(),
+                thread: ThreadId::new(),
+            },
+            project_name: String::new(),
+            title: String::new(),
+            chain: Vec::new(),
+            answers: None,
+            machine: None,
+            sent: Some(ItemId::new()),
+        };
+        let word = noticed(ThreadId::new(), &sender, Some(Reason::Unsure), None);
+        assert!(word.stands.is_none());
+        assert_eq!(word.sent, sender.sent);
     }
 
     #[test]

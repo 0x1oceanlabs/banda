@@ -60,7 +60,7 @@ pub use threads::{
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
-    Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running,
+    Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running, every_turn,
     forget_turns, goes_on, going_on, insert_turn, last_changed_lines, last_failed, latest_openers,
     latest_run, news_of, note, on_its_way, ongoing_threads, openers, person_joined, person_message,
     person_of_message, persons_of_turns, queued, queued_word, ran_before, ran_since, run_by,
@@ -645,7 +645,7 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
 /// holds a Thread's rows joins it, or a move leaves them behind. Its
 /// images' rows go apart ([`crate::moving::rows::thread_images`]), and the index of its
 /// messages is written again where they go ([`search`]).
-pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
+pub(crate) const THREAD_TABLES: [(&str, &str); 12] = [
     ("agents_threads", "id = ?1"),
     ("agents_turns", "thread = ?1"),
     // Who of another Project wrote a turn's message (ADR 0166): tried
@@ -672,6 +672,8 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 11] = [
     ("agents_crews", "thread = ?1"),
     // Each Person's own marks of it (#3425).
     ("agents_views", "thread = ?1"),
+    // Whose what it sent other Projects is (`sent/whose.rs`).
+    ("agents_asked", "thread = ?1"),
 ];
 
 /// And which rows of a Thread are of no use where it goes, and go as it
@@ -3775,6 +3777,7 @@ mod tests {
                  VALUES (?1, ?2, ?1, '', '', '', '[]', '[]', 'done', 1)",
                 "agents_askers (turn, asker) VALUES (?2, ?1)",
                 "agents_sent (turn, item) VALUES (?2, ?1)",
+                "agents_asked (item, thread, asked, person) VALUES (?2, ?1, ?1, ?2)",
             ] {
                 let insert = format!("INSERT INTO {row}");
                 sql.execute(&insert, params![thread, turn]).unwrap();

@@ -19,11 +19,21 @@ use std::path::Path;
 #[derive(Clone, Debug, PartialEq)]
 pub struct ThreadRows(Vec<TableRows>);
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug)]
 struct TableRows {
     table: &'static str,
     columns: Vec<String>,
     rows: Vec<Vec<rusqlite::types::Value>>,
+}
+
+impl PartialEq for TableRows {
+    /// A table with no rows holds the same whatever its columns are, as one
+    /// that joined the others since the rows were kept.
+    fn eq(&self, other: &Self) -> bool {
+        self.table == other.table
+            && self.rows == other.rows
+            && (self.rows.is_empty() || self.columns == other.columns)
+    }
 }
 
 /// The table of each Person's marks of a Thread.
@@ -94,16 +104,17 @@ impl Serialize for ThreadRows {
 
 impl<'de> Deserialize<'de> for ThreadRows {
     /// Only the tables a Thread has here, in their order: rows of any
-    /// other shape are no Thread this engine keeps.
+    /// other shape are no Thread this engine keeps. Those kept before a
+    /// table joined them, last, have no rows in it ([`super::came`]).
     fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
         use base64::Engine as _;
         use rusqlite::types::Value;
         use serde::de::Error as _;
         let carried = Vec::<CarriedTable>::deserialize(from)?;
-        if carried.len() != THREAD_TABLES.len() {
+        if carried.len() > THREAD_TABLES.len() {
             return Err(D::Error::custom("not a Task's tables"));
         }
-        let mut tables = Vec::with_capacity(carried.len());
+        let mut tables = Vec::with_capacity(THREAD_TABLES.len());
         for (carried, (table, _)) in carried.into_iter().zip(THREAD_TABLES) {
             if carried.table != table {
                 return Err(D::Error::custom("not a Task's tables"));
@@ -132,6 +143,13 @@ impl<'de> Deserialize<'de> for ThreadRows {
                 table,
                 columns: carried.columns,
                 rows,
+            });
+        }
+        for (table, _) in &THREAD_TABLES[tables.len()..] {
+            tables.push(TableRows {
+                table,
+                columns: Vec::new(),
+                rows: Vec::new(),
             });
         }
         Ok(ThreadRows(tables))
@@ -929,6 +947,29 @@ fn named_anew(
 mod tests {
     use super::*;
     use banda_kernel::{AgentId, PersonId};
+
+    /// How a Task landed before a table joined the others, last, is read with
+    /// no rows in it, so its copy is given back still.
+    #[test]
+    fn rows_kept_before_a_table_joined_are_read_with_none_in_it() {
+        let sql = crate::starters::tests::migrated();
+        let person = Participant::Person(PersonId::new());
+        let thread = crate::starters::tests::task(&sql, person, AgentId::new());
+        let here = ThreadRows::read(&sql, thread).unwrap().unwrap();
+        let mut kept = serde_json::to_value(&here).unwrap();
+        let last = kept.as_array_mut().unwrap().pop().unwrap();
+        assert_eq!(last["table"], "agents_asked");
+        let came: ThreadRows = serde_json::from_value(kept.clone()).unwrap();
+        assert_eq!(came, here);
+        let shape = ThreadRows::shape(&sql).unwrap();
+        assert!(here.belongs_to(thread, None, &shape));
+        assert!(
+            !came.belongs_to(thread, None, &shape),
+            "one that comes has all"
+        );
+        kept.as_array_mut().unwrap().remove(1);
+        assert!(serde_json::from_value::<ThreadRows>(kept).is_err());
+    }
 
     /// Another Task a row names names its machine as the machine its Task
     /// lands on says it: the machine it left by its name, that one by

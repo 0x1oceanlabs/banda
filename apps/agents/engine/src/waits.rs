@@ -239,7 +239,18 @@ pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Resul
     }
     let labels: Vec<&str> = ended.iter().map(|on| on.label.as_str()).collect();
     let says = format!("Stopped waiting on {}.", labels.join(", "));
-    post(tx, Participant::Agent(agent), thread, &short(&says))
+    note(tx, Participant::Agent(agent), thread, &says)
+}
+
+/// Banda's line `says`, as [`tell`] cuts it, by `thread`'s Agent, which it
+/// reads before its next message, with no turn.
+pub(crate) fn note(
+    tx: &mut Tx<'_>,
+    agent: Participant,
+    thread: ThreadId,
+    says: &str,
+) -> Result<(), Error> {
+    post(tx, agent, thread, &short(says))
 }
 
 /// `by` stopped `turn`: the Person's Stop of a turn times opened ends
@@ -731,17 +742,13 @@ fn came(
 /// [`IN_A_ROW`], the line is only posted, for the Agent's next prompt.
 /// Nothing in a Task that is not there. Banda's word of another
 /// Project's Task goes so too (`sent::said`). It is `person`'s, whose turn
-/// it is about, or, with none, theirs whom the Agent works for now.
+/// it is about; with none, theirs whose the Task is.
 pub(crate) fn tell(
     tx: &mut Tx<'_>,
-    (thread, person): (ThreadId, Option<PersonId>),
+    whose: (ThreadId, Option<PersonId>),
     says: &str,
 ) -> Result<(), Error> {
-    let person = match person {
-        Some(person) => Some(person),
-        None => starters::works_now(tx.sql(), thread)?,
-    };
-    tell_both(tx, (thread, person), says, None, None, "", None)
+    tell_both(tx, whose, says, None, None, "", None)
 }
 
 /// [`tell`], of news of a wait called `label`, and of the `times` that

@@ -139,22 +139,37 @@ const AUTHORS: &str = "WITH RECURSIVE wrote (author) AS ( \
 /// a starter it cannot name. A notice a Person's act left, as a card's
 /// step, counts for no one.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
-    (as_written(sql, thread)?.into_iter())
-        .map(|one| one.map(|person| names::of(sql, person)).transpose())
-        .collect()
+    by_name(sql, as_written(sql, thread)?)
+}
+
+/// `persons`, each by the one ID of theirs, not the one the rows have.
+fn by_name<C: FromIterator<Option<PersonId>>>(
+    sql: &Connection,
+    persons: impl IntoIterator<Item = Option<PersonId>>,
+) -> Result<C, Error> {
+    let named = |one: Option<PersonId>| one.map(|person| names::of(sql, person)).transpose();
+    persons.into_iter().map(named).collect()
+}
+
+/// The Person a row's `author` is. None for one not known here: a machine,
+/// which has no role (ADR 0182), an Agent whose Task is not here, or an
+/// author this build cannot read.
+fn person_in(author: &str) -> Option<PersonId> {
+    match serde_json::from_str(author) {
+        Ok(Participant::Person(person)) => Some(person),
+        _ => None,
+    }
 }
 
 /// [`writers`], each by the ID the rows have for them.
 fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
     let began = began(sql, thread)?;
-    // A machine's word, which has no role (ADR 0182), an Agent whose Task
-    // is not here, or an author this build cannot read: one not known here.
-    let known = |author: &String| match serde_json::from_str(author) {
-        Ok(Participant::Person(person)) => Some(person),
-        _ => None,
-    };
     let wrote = wrote::wrote(sql, thread)?;
-    let others: BTreeSet<_> = wrote.authors.iter().map(known).collect();
+    let others: BTreeSet<_> = wrote
+        .authors
+        .iter()
+        .map(|author| person_in(author))
+        .collect();
     // One not known is kept though the starter, first, is not known either.
     let others = (others.into_iter()).filter(|one| one.is_none() || *one != began);
     Ok(std::iter::once(began).chain(others).collect())
@@ -239,6 +254,24 @@ pub fn works_now(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>,
         Some(turn) => whose_turn(sql, &turn),
         None => began(sql, thread),
     }
+}
+
+/// Whom `thread`'s Agent may have worked for, none in place of one not known
+/// here: whom it is for ([`began`]), whose each turn of it is
+/// ([`whose_turn`]), and who wrote in it or answered there, whose turns may
+/// be rewound, an Agent as those of its own Task ([`wrote::behind_gone`])
+/// where they are known here.
+pub fn worked_for(sql: &Connection, thread: ThreadId) -> Result<BTreeSet<Option<PersonId>>, Error> {
+    // Whose turn an Agent's word opened that is there still, the turn says.
+    let mut wrote = wrote::own(sql, thread)?;
+    wrote.extend(wrote::behind_gone(sql, thread)?);
+    let wrote = wrote.iter().filter_map(|author| person_in(author));
+    let mut persons: BTreeSet<_> = wrote.map(Some).collect();
+    persons.extend(began(sql, thread)?.map(Some));
+    for turn in store::every_turn(sql, thread)? {
+        persons.insert(whose_turn(sql, &turn)?);
+    }
+    by_name(sql, persons)
 }
 
 /// The Person `author` is, or, an Agent, the one it works for now
@@ -1143,9 +1176,9 @@ pub(crate) mod tests {
         store::set_turn(&sql, last, TurnState::Running, None, None, 40).unwrap();
         assert_eq!(behind_at(&sql, by, 25).unwrap(), Some(owner));
         assert_eq!(behind_at(&sql, by, 15).unwrap(), Some(ann));
-        // What it asks with no turn at work, which no entry shows, is hers.
+        // What it asked with nothing kept of whose it is, one of the two's.
         let asked = sent::whose(&sql, (of, None), ThreadId::new());
-        assert_eq!(asked.unwrap(), Some(ann));
+        assert_eq!(asked.unwrap(), sent::Whose::Unsure);
     }
 
     /// A Task is for the one who started it, then each other who wrote a

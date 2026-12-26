@@ -33,6 +33,19 @@ pub fn touched(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result
     store::touch_thread(tx.sql(), thread, tx.now())
 }
 
+/// [`touched`], of a line that came to `thread` in place of a turn: a Task
+/// that takes nothing ([`marks::shut`]) stays as it was.
+pub fn touched_by_line(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+) -> Result<(), Error> {
+    match marks::shut(tx.sql(), thread)? {
+        true => Ok(()),
+        false => touched(tx, author, thread),
+    }
+}
+
 /// Makes `turn`, new and waiting, and gives it `event`: [`Event::Queue`]
 /// for one the outbox starts, [`Event::Open`] for one the Agent opens by
 /// itself. The Thread hears of it by `posted`, a message's fact that
