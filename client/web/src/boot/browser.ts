@@ -42,6 +42,7 @@ import {
   touching,
 } from "@banda/core"
 import { copyImage } from "@banda/ui/lib/clipboard"
+import { within } from "@banda/ui/lib/within"
 
 /** The route of a door's engine each byte URL is at. */
 const ROUTE: Readonly<Record<BytesUse, string>> = {
@@ -205,17 +206,6 @@ export function selfOf(agent: string): Self {
 
 /** How long a door has to say whose it is. */
 export const ANSWERS_IN = 5000
-
-/** A signal that ends a fetch after `ms`, as `AbortSignal.timeout` would
- * where the browser has it: Safari has it from 16 alone (#4118). */
-export function within(ms: number): AbortSignal {
-  const ending = new AbortController()
-  setTimeout(
-    () => ending.abort(new DOMException("signal timed out", "TimeoutError")),
-    ms
-  )
-  return ending.signal
-}
 
 /** The name the machine at this page's door gives itself, as its one
  * line says it to anyone who reaches it; none where nothing answers so. */

@@ -9,6 +9,7 @@ import {
 } from "@banda/ui/components/thumbnail"
 import { ImageOffIcon } from "lucide-react"
 import { readsTokensOf, tokenUrl } from "@banda/ui/hooks/use-file-url"
+import { within } from "@banda/ui/lib/within"
 import { UNNAMED, urlOf } from "../../composer/images"
 import { useImageButton } from "../../image/look"
 
@@ -119,7 +120,7 @@ const SLOW = 30_000
 /** The bytes the byte host serves at `url`, or none where it refuses or
  * is slow. */
 const blobAt = (url: string): Promise<Blob | null> =>
-  fetch(url, { signal: AbortSignal.timeout(SLOW) }).then(
+  fetch(url, { signal: within(SLOW) }).then(
     (read) => (read.ok ? read.blob() : null),
     () => null
   )

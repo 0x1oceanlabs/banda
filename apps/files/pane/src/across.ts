@@ -17,6 +17,7 @@ import {
   Refused,
 } from "@banda/contract"
 import type { Mint } from "@banda/ui/hooks/use-file-url"
+import { within } from "@banda/ui/lib/within"
 import { nameOf } from "./where"
 
 /** How long a piece may take to read, in ms. */
@@ -93,7 +94,7 @@ export function machineFile(from: End, path: string, mint: Mint): Source {
         if (from === null) throw unread(`${nameOf(path)} may not be read.`)
         const answer = await fetch(from, {
           headers: { Range: `bytes=${at}-${at + PIECE - 1}` },
-          signal: AbortSignal.any([stop, AbortSignal.timeout(SLOW)]),
+          signal: within(SLOW, stop),
         }).catch(() => undefined)
         if (answer?.status === 206)
           return new Uint8Array(await answer.arrayBuffer())

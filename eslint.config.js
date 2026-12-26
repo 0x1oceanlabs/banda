@@ -57,6 +57,17 @@ const CORE_BORDERS = [
   },
 ]
 
+/** What an older Safari lacks, by the version that has it: the page never
+ * calls it (#4182). */
+const NEWER_SAFARI = [
+  ["AbortSignal", "timeout", "16"],
+  ["AbortSignal", "any", "17.4"],
+].map(([object, property, since]) => ({
+  object,
+  property,
+  message: `Safari has it from ${since} alone: a signal is within(ms, stop)'s, of @banda/ui/lib/within, or the caller's where the kit is not taken (#4182).`,
+}))
+
 export default defineConfig([
   globalIgnores([
     "**/dist",
@@ -94,6 +105,17 @@ export default defineConfig([
       "platform/*/desktop/src/**/*.ts",
     ],
     rules: { "react-hooks/rules-of-hooks": "off" },
+  },
+  {
+    // What the page is built from.
+    files: [
+      CORE,
+      CONTRACT,
+      "client/{ghostty,ui,web}/src/**/*.{ts,tsx}",
+      "{apps,platform}/*/pane/src/**/*.{ts,tsx}",
+    ],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: { "no-restricted-properties": ["error", ...NEWER_SAFARI] },
   },
   {
     // The client's core reads no device (ADR 0089, decision 1): what only
