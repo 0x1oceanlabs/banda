@@ -37,21 +37,25 @@ reading, though it failed and another's of the same subscription did not
 
 1. **A reading of Limits says the subscription it is of, when that is
    known.** `Limits.subscription` is an opaque key the engine makes from
-   what the Harness's own sign-in says:
+   which Harness it is and what that Harness's own sign-in says, so two
+   Harnesses never share one:
 
-   | Harness | Made from |
+   | Harness | Made from, beside the Harness |
    |---|---|
    | Claude Code | the account's ID and the organization's, both beside the token that asks for the limits, in one read of one file |
-   | Codex | the workspace's ID and the address, both from one read of its sign-in, where its app-server says no other address |
-   | Antigravity | the address its CLI says; it says nothing else |
+   | Codex | the workspace's ID and the address, both from one read of its sign-in, and only where its app-server says that same address for the reading |
+   | Antigravity | nothing, so it has no key: its CLI says an address alone |
 
-   A part that is missing, or parts that disagree, make it **not known**.
+   A part that is missing or not confirmed, or parts that disagree, make
+   it **not known**: an app-server that says no address confirms none.
    So does a sign-in that changed while its limits were read: that reading
    is dropped.
 
 2. **Readings are joined by this key and by nothing else**, on one machine
-   and across machines. One with no key stands alone. A subscription
-   listed twice costs a row; two listed as one hide room.
+   and across machines. One with no key stands alone, with the windows
+   its own entry read, and a new Task's start counts it by them as any
+   other. A subscription listed twice costs a row; two listed as one hide
+   room.
 
 3. **Of one subscription, the reading shown is the last that worked,
    whole.** The entry listed first keeps its place, its name and what an
@@ -81,9 +85,13 @@ reading, though it failed and another's of the same subscription did not
 - After the update, entries of one subscription stand apart until each was
   read once. A limit already warned of may be warned of once more, as the
   warning's ID is made with the key.
-- An entry whose sign-in does not say who it is, as Codex's in the keyring
-  or an older one of Claude Code's, is never joined, and a failed read
-  leaves it with no limits shown.
+- An entry with no key is never joined: every one of Antigravity's, a
+  Codex whose sign-in is in the keyring or whose address was not
+  confirmed, an older sign-in of Claude Code's. A read that worked shows
+  its limits as before. A failed one leaves it with none shown.
+- Antigravity's accounts are listed by entry and machine, those of one
+  address too, and each is warned of for itself, till its CLI says which
+  subscription it is.
 
 ## Not chosen
 
@@ -104,10 +112,14 @@ Tests of the engine, with made-up sign-ins and a stand-in for the vendor:
   is the default;
 - two organizations of one account, and a sign-in with no account, stand
   apart;
+- two entries of Antigravity with one address stand apart, and each is
+  still a default or a fallback by its own reading;
+- a Codex whose app-server says another address, or none, gets no key;
+- the same IDs under two Harnesses make two keys;
 - the later reading of another entry is shown under the first's name;
 - a failed read after another sign-in, or one not known, shows no windows;
 - a sign-in changed during a read leaves no reading of it;
 - one who only reads the machine gets no key.
 
 Tests of the window: machines are joined by the key, and one that says none
-stands alone.
+stands alone, as Antigravity with one address on two machines.
