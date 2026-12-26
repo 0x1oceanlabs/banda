@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-26
 ---
 
@@ -14,6 +14,12 @@ decision 5, where a Harness and an address give one reading. That rule
 came with [ADR 0055](0055-the-limits-widget-has-looks-and-usage-counts-by-account.md),
 decision 1. It keeps [ADR 0203](0203-settings-groups-machines-by-agent.md),
 decision 3._
+
+Roma accepted this page on 2026-12-26, asked «Принять ADR 0221 о том, как
+Banda объединяет лимиты подписок?» (accept ADR 0221, on how Banda joins the
+limits of subscriptions?). Offered: «Принять ADR 0221», «Вернуть на
+доработку» (accept; send back for more work). Answered: **«Принять ADR
+0221»**.
 
 ## Context
 
