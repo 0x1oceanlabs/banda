@@ -8,7 +8,8 @@ import type { ProjectId } from "../ProjectId";
 export type Leave = { move: string, project: ProjectId, 
 /**
  * The name of the machine that Project is on, as the window shows
- * it. None where it is on this one, and is asked who wrote in the Task.
+ * it. None where it is on this one. A Project here is asked who wrote
+ * in the Task either way.
  */
 machine?: string, 
 /**

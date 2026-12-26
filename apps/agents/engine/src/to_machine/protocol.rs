@@ -34,7 +34,8 @@ pub struct Leave {
     pub id: String,
     pub project: ProjectId,
     /// The name of the machine that Project is on, as the window shows
-    /// it. None where it is on this one, and is asked who wrote in the Task.
+    /// it. None where it is on this one. A Project here is asked who wrote
+    /// in the Task either way.
     #[serde(default)]
     #[ts(optional)]
     pub machine: Option<String>,

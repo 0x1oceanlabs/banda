@@ -129,6 +129,77 @@ async fn a_machine_gives_the_side_chats_back_when_a_tab_went_on_at_home() {
     assert_eq!(last_reply(&view), "message: I remember: apples, pears.");
 }
 
+/// `task` of `from` unpacked in `to`, as a window carries it, and what its
+/// leaving `from` then asks: the Project `to`, on a machine by name.
+async fn landed(from: &World, to: &World, task: &Value) -> Value {
+    let packed = carry(from, to, task).await;
+    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+    let unpacked = to.call(to.person(), "agents.unpack_task", unpack).await;
+    unpacked.unwrap();
+    json!({ "move": packed["move"], "project": to.project, "machine": "studio" })
+}
+
+/// A machine restored from another's backup has Projects of the same IDs as
+/// there: a Task goes to such a Project, though one of that ID is here too,
+/// or is the very one it leaves.
+#[tokio::test]
+async fn a_task_goes_to_a_project_of_another_machine_that_has_the_id_of_one_here() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let here = World::new(a.path()).await;
+    let there = World::new(b.path()).await;
+    let (home, _) = here.beside("Home").await;
+    for (named, folder) in [(&home, "Home again"), (&here, "Work again")] {
+        let file = named.backup(a.path()).await;
+        let restored = there.of(named.project);
+        let restored = restored.restore(file, b.path().join(folder), false).await;
+        let (task, _) = here.finish(None, "remember apples").await;
+        let leave = landed(&here, &restored, &task).await;
+        let left = here.call(here.person(), "agents.leave_task", leave).await;
+        left.unwrap();
+        assert!(!here.lists(&task).await && !home.lists(&task).await);
+        assert!(restored.lists(&task).await);
+    }
+}
+
+/// A Project of this machine that does not open may have the Task's copy: it
+/// stays where it is, though the Project is said to be on another machine,
+/// and leaves once that one is read.
+#[test]
+fn a_task_stays_while_the_project_here_it_may_have_landed_in_is_not_open() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let ends = |runtime: tokio::runtime::Runtime| {
+        runtime.shutdown_timeout(Duration::from_secs(5));
+        let_go(root);
+    };
+    let first = runtime();
+    let (owner, project, folder, task, leave) = first.block_on(async {
+        let world = World::new(root).await;
+        let (home, folder) = world.beside("Home").await;
+        let (task, _) = world.finish(None, "remember apples").await;
+        let leave = landed(&world, &home, &task).await;
+        (world.owner, world.project, folder, task, leave)
+    });
+    ends(first);
+    let away = root.join("away");
+    std::fs::rename(&folder, &away).unwrap();
+    for gone in [true, false] {
+        if !gone {
+            std::fs::rename(&away, &folder).unwrap();
+        }
+        let next = runtime();
+        next.block_on(async {
+            let agents = Agents::new(harnesses());
+            let world = opened_with(root, owner, project, agents).await;
+            let left = world.call(world.person(), "agents.leave_task", leave.clone());
+            assert_eq!(left.await.is_err(), gone);
+            assert_eq!(world.lists(&task).await, gone);
+        });
+        ends(next);
+    }
+}
+
 /// A tab at work holds the whole move. On arrival a message sent along
 /// with the Task is never posted in its side chat. Only the queues the
 /// move itself held are released by its final acknowledgement.

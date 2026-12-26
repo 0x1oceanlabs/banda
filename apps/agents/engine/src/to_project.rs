@@ -56,7 +56,7 @@ use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
 use crate::{effects, emit, queue};
 use banda_harnesses::{Harnesses, claude_sessions};
-use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx, no_project};
 use banda_system::host::pieces;
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -696,21 +696,35 @@ pub(crate) fn writers_leave(
 }
 
 /// Who wrote in each of the `members` as `project`, where their copies
-/// landed, has it. Nothing where that is `across`, on another machine, which
-/// keeps none of it: there a Task is wholly its bringer's (ADR 0116,
-/// decision 5).
+/// landed, has it. Nothing where that is on another machine, which keeps none
+/// of it: there a Task is wholly its bringer's (ADR 0116, decision 5).
+///
+/// That it is on another is the caller's word, `said_across`, and is not
+/// taken for it: a Task here is in no other Project of this machine but as
+/// the copy that landed. A Project here that does not open refuses it, as it
+/// may have that copy. One of a machine restored from another's backup has
+/// the same ID as there, and no copy.
 pub(crate) async fn wrote_there(
     call: &Call,
     project: ProjectId,
-    across: bool,
+    said_across: bool,
     members: &[ThreadId],
 ) -> Result<Vec<(ThreadId, Wrote)>, Refusal> {
-    if across {
+    if said_across && project == call.project().id() {
         return Ok(Vec::new());
     }
-    let there = call.other(project).await?;
+    let there = match call.other(project).await {
+        Err(refused) if said_across && refused == no_project() => return Ok(Vec::new()),
+        there => there?,
+    };
     let members = members.to_owned();
-    Ok(there.read(move |sql| wrote::of_each(sql, &members)).await?)
+    let wrote = there.read(move |sql| {
+        if said_across && store::thread(sql, members[0])?.is_none() {
+            return Ok(Vec::new());
+        }
+        wrote::of_each(sql, &members)
+    });
+    Ok(wrote.await?)
 }
 
 /// A move refused, as the Task is not as it was read to go.

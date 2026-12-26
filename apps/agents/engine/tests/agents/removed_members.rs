@@ -586,7 +586,8 @@ fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
         (home.call(person, "agents.unpack_task", unpack).await).unwrap();
         let leave = json!({ "move": packed["move"], "project": home.project });
         (world.call(person, "agents.leave_task", leave).await).unwrap();
-        // It stays where the Project it goes to does not have who wrote.
+        // It stays where the Project it goes to does not have who wrote,
+        // though a machine is named, as if that Project were on another.
         let (_, stays, _) = chain().await;
         let packed = carry(&world, &home, &stays).await;
         let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
@@ -594,9 +595,13 @@ fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
         let lost = store_in(root, home.project).0;
         let forget = "DELETE FROM agents_wrote WHERE thread = ?1";
         assert!(lost.execute(forget, [stays.as_str()]).unwrap() > 0);
-        let leave = json!({ "move": packed["move"], "project": home.project });
-        let refused = world.call(person, "agents.leave_task", leave).await;
-        assert_eq!(refused.unwrap_err().code, Code::Conflict);
+        for machine in [Value::Null, json!("studio")] {
+            let leave = json!({
+                "move": packed["move"], "project": home.project, "machine": machine,
+            });
+            let refused = world.call(person, "agents.leave_task", leave).await;
+            assert_eq!(refused.unwrap_err().code, Code::Conflict);
+        }
         let (alone, _) = world.finish(None, "hello").await;
         let fork = fork["thread"].clone();
         let stay = [of_deleted, rewound, of_rewound, of_left, side, fork];
