@@ -25,6 +25,7 @@ import {
   sendAndLeave,
   setInFront,
   sidebarOf,
+  sized,
   startWindow,
   wallpaper,
   type Window,
@@ -41,12 +42,7 @@ test.afterEach(async () => {
 const STILL = "[motion]\noff = true\n"
 
 /** The window at 1440×900, as Roma's pictures are. */
-async function wide({ app, page }: Window) {
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
-}
+const wide = (window: Window) => sized(window, 1440)
 
 /** Pictures of the window as it is, in the dark and the light, on glass
  * made of a wallpaper, as Banda's desk is by default (ADR 0100), and with

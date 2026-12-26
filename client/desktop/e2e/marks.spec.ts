@@ -38,6 +38,7 @@ import {
   leaveSidebar,
   record,
   type Recording,
+  sized,
   startAgent,
   startWindow,
   threadNamed,
@@ -232,11 +233,8 @@ function colorsOf(mark: Locator) {
 
 test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on the bar, and only the Agent's tile takes their colour (ADR 0099, step 1)", async () => {
   window = await startWindow({ look: 'mode = "dark"\n' })
-  const { app, page } = window
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  const { page } = window
+  await sized(window, 1440)
   // Still poses: a picture shows the look, not a frame of its motion.
   await page.emulateMedia({ reducedMotion: "reduce" })
   const logo = logoOf(page)
@@ -354,11 +352,8 @@ test("the bar's Mark and each row draw ADR 0099's looks still, the loudest on th
 
 test("the Mark lives: its loops play as CSS, news plays on the clock and hands them back, and woke arrives asleep, stretches, then rings (ADR 0099, step 1)", async () => {
   window = await startWindow({ look: 'mode = "dark"\n' })
-  const { app, page, dir } = window
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+  const { page, dir } = window
+  await sized(window, 1440)
   const logo = logoOf(page)
   const sidebar = sidebarOf(page)
 
@@ -635,12 +630,7 @@ test("the looks the window draws live, recorded beside the approved mock's (ADR 
   const size = { width: 1440, height: 900 }
   window = await startWindow({ look: 'mode = "dark"\n' })
   const { app, page } = window
-  await app.evaluate(
-    ({ BrowserWindow }, { width, height }) =>
-      BrowserWindow.getAllWindows()[0]?.setContentSize(width, height),
-    size
-  )
-  await page.setViewportSize(size)
+  await sized(window, size.width, size.height)
   const mock = process.env.BANDA_MARKS_MOCK
   // It shows without the focus, which the window keeps.
   const [beside] = mock
@@ -777,12 +767,7 @@ test("each doing the window draws live, recorded in dark and light, laid out as 
     stuck: 75_000,
   })
   const { app, page, dir } = window
-  await app.evaluate(
-    ({ BrowserWindow }, { width, height }) =>
-      BrowserWindow.getAllWindows()[0]?.setContentSize(width, height),
-    size
-  )
-  await page.setViewportSize(size)
+  await sized(window, size.width, size.height)
   await draftTask(window)
   await expect(sidebarOf(page)).toBeVisible()
   for (const [, , , text] of DOINGS)
@@ -1069,13 +1054,8 @@ test("the calm of step 4, recorded in dark and light (ADR 0099, step 4)", async 
   test.setTimeout(150_000)
   const size = { width: 1440, height: 900 }
   window = await startWindow({ look: 'mode = "dark"\n' })
-  const { app, page, dir } = window
-  await app.evaluate(
-    ({ BrowserWindow }, { width, height }) =>
-      BrowserWindow.getAllWindows()[0]?.setContentSize(width, height),
-    size
-  )
-  await page.setViewportSize(size)
+  const { page, dir } = window
+  await sized(window, size.width, size.height)
   const { open, other } = await calmDay(page)
   await expect(open).toHaveAttribute("data-calm", "")
   await expect(other).not.toHaveAttribute("data-calm")

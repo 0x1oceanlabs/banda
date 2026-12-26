@@ -26,6 +26,7 @@ import {
   placeOf,
   send,
   sidebarOf,
+  sized,
   startWindow,
   wallpaper,
   type Window,
@@ -301,12 +302,9 @@ test('"N at work ›" opens the sidebar on Working with the focus in its list, b
 })
 
 /** The window at 1440×900, its desk's glass made of a picture. */
-async function wide({ app, page, dir }: Window) {
-  wallpaper(dir)
-  await app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()[0]?.setContentSize(1440, 900)
-  )
-  await page.setViewportSize({ width: 1440, height: 900 })
+async function wide(window: Window) {
+  wallpaper(window.dir)
+  await sized(window, 1440)
 }
 
 /** The window in `mode`, on its glass, with no motion. */
