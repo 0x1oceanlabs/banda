@@ -57,6 +57,7 @@ export const DOES = {
   "agents.subagent": "read",
   "agents.crew": "read",
   "agents.defaults": "read",
+  "agents.commands": "read",
   "agents.accounts": "read",
   "agents.changes": "read",
   "agents.search": "read",

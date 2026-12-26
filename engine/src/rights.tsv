@@ -14,6 +14,7 @@ agents.attach	write	act	command	-	-	-	-
 agents.cancel_move	manage	act	command	-	-	-	-
 agents.cards	read	read	call	-	-	-	-
 agents.changes	read	read	call	-	-	-	-
+agents.commands	write	read	call	-	-	-	-
 agents.configure	decide	act	command	-	-	-	-
 agents.crew	read	read	call	-	-	-	-
 agents.decisions	read	read	call	decisions	-	-	-

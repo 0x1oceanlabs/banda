@@ -121,7 +121,8 @@
 //! runner's `runneradmin` holds `run`. It still quotes them.
 //!
 //! Just after a session opens it says its commands, `/review` and
-//! `/compact`, as Claude Code does.
+//! `/compact`, as Claude Code does, with those of its folder and its
+//! home's ([`commands`]).
 //!
 //! With `FAKE_AGENT_HOME` set it has an account, kept as a file there. It
 //! reads it when it starts, and a prompt fails as one whose Person must
@@ -179,6 +180,7 @@
 //! (#3505); the test below holds that.
 
 mod banda;
+mod commands;
 mod crew;
 mod modes;
 mod prompt;
@@ -189,24 +191,23 @@ mod toil;
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1::{
     AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodAgent, AuthMethodTerminal,
-    AuthenticateRequest, AuthenticateResponse, AvailableCommand, AvailableCommandInput,
-    AvailableCommandsUpdate, CancelNotification, CloseSessionRequest, CloseSessionResponse,
-    ConfigOptionUpdate, Content, ContentBlock, ContentChunk, Cost, CreateElicitationRequest, Diff,
-    ElicitationAction, ElicitationContentValue, ElicitationFormMode, ElicitationSchema,
-    ElicitationSessionScope, EnumOption, ForkSessionRequest, ForkSessionResponse, ImageContent,
-    Implementation, InitializeRequest, InitializeResponse, LoadSessionRequest, LoadSessionResponse,
-    LogoutCapabilities, LogoutRequest, LogoutResponse, MessageId, MultiSelectPropertySchema,
-    NewSessionRequest, NewSessionResponse, Notice, NoticeSeverity, PermissionOption,
-    PermissionOptionKind, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus, PromptCapabilities,
-    PromptRequest, PromptResponse, RequestPermissionOutcome, RequestPermissionRequest,
-    ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities,
-    SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
-    SessionConfigSelectOption, SessionForkCapabilities, SessionId, SessionNotification,
-    SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
-    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason,
-    StringPropertySchema, Terminal, TextContent, ToolCall, ToolCallContent, ToolCallLocation,
-    ToolCallStatus, ToolCallUpdate, ToolCallUpdateFields, ToolKind, UnstructuredCommandInput,
-    UsageUpdate,
+    AuthenticateRequest, AuthenticateResponse, CancelNotification, CloseSessionRequest,
+    CloseSessionResponse, ConfigOptionUpdate, Content, ContentBlock, ContentChunk, Cost,
+    CreateElicitationRequest, Diff, ElicitationAction, ElicitationContentValue,
+    ElicitationFormMode, ElicitationSchema, ElicitationSessionScope, EnumOption,
+    ForkSessionRequest, ForkSessionResponse, ImageContent, Implementation, InitializeRequest,
+    InitializeResponse, LoadSessionRequest, LoadSessionResponse, LogoutCapabilities, LogoutRequest,
+    LogoutResponse, MessageId, MultiSelectPropertySchema, NewSessionRequest, NewSessionResponse,
+    Notice, NoticeSeverity, PermissionOption, PermissionOptionKind, Plan, PlanEntry,
+    PlanEntryPriority, PlanEntryStatus, PromptCapabilities, PromptRequest, PromptResponse,
+    RequestPermissionOutcome, RequestPermissionRequest, ResumeSessionRequest,
+    ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities, SessionConfigOption,
+    SessionConfigOptionCategory, SessionConfigOptionValue, SessionConfigSelectOption,
+    SessionForkCapabilities, SessionId, SessionNotification, SessionResumeCapabilities,
+    SessionSystemPromptCapabilities, SessionUpdate, SetSessionConfigOptionRequest,
+    SetSessionConfigOptionResponse, StopReason, StringPropertySchema, Terminal, TextContent,
+    ToolCall, ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
+    ToolCallUpdateFields, ToolKind, UsageUpdate,
 };
 use agent_client_protocol::{Agent, Client, ConnectionTo, Error, Responder, Stdio};
 use serde::{Deserialize, Serialize};
@@ -509,26 +510,6 @@ fn report(cx: &ConnectionTo<Client>, signed_in: bool) -> Result<(), Error> {
         false => json!({ "kind": "none", "label": "Not logged in" }),
     };
     cx.send_notification(AuthStatusUpdate { status })
-}
-
-/// Its commands, a skill among them; with `/init` once it has learned
-/// that.
-fn commands(learned: bool) -> SessionUpdate {
-    let mut all = vec![
-        AvailableCommand::new("review", "Review the changes so far").input(
-            AvailableCommandInput::Unstructured(UnstructuredCommandInput::new("what to look at")),
-        ),
-        AvailableCommand::new("compact", "Make room in the context"),
-        // A skill, named as Codex names one.
-        AvailableCommand::new("$explain", "Explain the code it is pointed at"),
-    ];
-    if learned {
-        all.push(AvailableCommand::new(
-            "init",
-            "Write notes about this folder",
-        ));
-    }
-    SessionUpdate::AvailableCommandsUpdate(AvailableCommandsUpdate::new(all))
 }
 
 fn text(words: &str) -> ContentChunk {
@@ -1351,7 +1332,11 @@ async fn turn(
             &session,
             SessionUpdate::AgentMessageChunk(text("Before")),
         )?;
-        say(&cx, &session, commands(true))?;
+        say(
+            &cx,
+            &session,
+            commands::said(true, &fake.setup(&session).folder),
+        )?;
         say(
             &cx,
             &session,
@@ -2061,7 +2046,7 @@ async fn main() -> Result<(), Error> {
                     responder
                         .respond(NewSessionResponse::new(id.clone()).config_options(options))?;
                     // Before any prompt, as Claude Code does.
-                    say(&cx, &id, commands(false))
+                    say(&cx, &id, commands::said(false, &request.cwd))
                 }
             },
             agent_client_protocol::on_receive_request!(),
@@ -2103,7 +2088,7 @@ async fn main() -> Result<(), Error> {
                     let options = fake.options(&id);
                     responder
                         .respond(ForkSessionResponse::new(id.clone()).config_options(options))?;
-                    say(&cx, &id, commands(false))
+                    say(&cx, &id, commands::said(false, &request.cwd))
                 }
             },
             agent_client_protocol::on_receive_request!(),

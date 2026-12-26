@@ -1410,6 +1410,10 @@ mod tests {
                 "it says what this machine knows an ID by, to an admin",
             ),
             (
+                "agents.commands",
+                "it says what a Harness takes in No Project, to who may start a Task there",
+            ),
+            (
                 "agents.upload",
                 "it gives a window a token to send bytes up by and keeps nothing: `attach` or `keep` acts as it takes them",
             ),

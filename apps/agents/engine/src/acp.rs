@@ -61,7 +61,7 @@ use asking::*;
 use failure::*;
 pub use opening::{Evidence, ForkAt, Opened};
 use options::*;
-pub use options::{KeptModel, Running, mode_of};
+pub use options::{Commands, KeptModel, Running, mode_of};
 pub use routes::Between;
 use routes::*;
 use said::*;

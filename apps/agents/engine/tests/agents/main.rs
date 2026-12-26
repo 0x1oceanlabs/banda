@@ -56,6 +56,7 @@ mod messages;
 mod moved_projects;
 mod moves;
 mod moves_between_machines;
+mod no_project;
 mod notices;
 mod programs;
 mod questions;

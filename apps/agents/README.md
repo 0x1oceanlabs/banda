@@ -542,8 +542,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   engine keeps each entry's options, with the values a new session (not a
   fork) offered before Banda set any, in its state folder's `offers.json`
   (`offers.rs`; an entry that has not run shows another's of its
-  Harness and kind; the Project's last offer gives the commands and skills,
-  and a No Project draft reads them in another Project); and it starts
+  Harness and kind; the Project's last offer gives the commands and skills).
+  A No Project draft reads its settings in another Project, and its
+  commands and skills nowhere there (`agents.commands`; `offers/own.rs`,
+  #2289): the engine asks its entry alone, behind that read, in a session
+  with no message in a folder of its own, in `no-project` beside
+  `offers.json`, emptied first, and keeps them in memory till its account
+  changes or ten minutes went by. Until it said them, or where it wants a sign-in first,
+  only Banda's own show. A new Thread starts
   in the mode its entry's `start` names, else the one the fence
   gives (`agents.defaults`; `full_access.rs`): Full access where it holds
   whole; elsewhere Auto on a Harness with modes of its own, and

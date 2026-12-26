@@ -576,6 +576,7 @@ impl Live {
                             held.project == project && held.harness == *harness
                         });
                         self.hosts.let_go(project, Some(harness));
+                        crate::offers::own::account_changed(&self.offers, harness, event.seq).await;
                     }
                     if let Err(error) = heard.ack_through(event.seq).await {
                         tracing::warn!(%error, "a Project's place in the accounts was not kept");
