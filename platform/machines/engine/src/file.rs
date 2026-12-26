@@ -25,13 +25,34 @@ pub const NAME: &str = "machine.toml";
 /// changes them (ADR 0083).
 pub const FILE: SettingsFile = SettingsFile::of::<MachineFile>()
     .class(banda_look::Class::Machine, &[])
-    .only_the_person(|_, _| {
-        Some(
-            "Only your Person names this machine, which every window shows, and says \
-             whether Banda starts at login on it and when it stays awake. Give them the \
-             line, to set it themselves.",
-        )
-    });
+    .only_the_person(|parts, _| Some(only_the_person(parts)));
+
+/// Why only the Person changes the key of `parts` in `machine.toml` (ADR 0083),
+/// in words of that key (#5046); one it does not know is theirs alone too.
+fn only_the_person(parts: &[&str]) -> &'static str {
+    match parts.first().copied() {
+        Some("name" | "icon") => {
+            "Only your Person names this machine, which every window shows. Give them the line, to \
+             set it themselves."
+        }
+        Some("start-at-login" | "awake-while-working" | "awake-plugged-in" | "awake-until") => {
+            "Only your Person says whether Banda starts at login on this machine and when it stays \
+             awake. Give them the line, to set it themselves."
+        }
+        Some("serve-door" | "relay") => {
+            "Only your Person says how their other devices reach this machine: at its door on \
+             their tailnet, or through a relay. Give them the line, to set it themselves."
+        }
+        Some("updates") => {
+            "Only your Person says whether this machine takes Banda's updates. Give them the line, \
+             to set it themselves."
+        }
+        _ => {
+            "Only your Person changes this machine's settings. Give them the line, to set it \
+             themselves."
+        }
+    }
+}
 
 /// This machine's name and icon, as every window shows it beside its
 /// Projects and Tasks, whether Banda starts at login here, and when it
@@ -296,6 +317,32 @@ mod tests {
             name: "arc".to_owned(),
             icon: "server".into(),
         }
+    }
+
+    /// An Agent is refused every key, each in words of that key (#5046): one
+    /// added later says no other's.
+    #[test]
+    fn each_key_is_the_person_s_alone_in_words_of_its_own() {
+        let why = |key: &str| (FILE.person_alone(&[key], Some("\"x\""))).unwrap();
+        let other = why("no-such-key");
+        for (key, says) in [
+            ("name", "names this machine"),
+            ("icon", "names this machine"),
+            ("start-at-login", "at login"),
+            ("awake-while-working", "stays awake"),
+            ("awake-plugged-in", "stays awake"),
+            ("awake-until", "stays awake"),
+            ("serve-door", "door"),
+            ("relay", "relay"),
+            ("updates", "updates"),
+        ] {
+            assert!(why(key).contains(says), "{key}: {}", why(key));
+        }
+        let schema = serde_json::to_value(schemars::schema_for!(MachineFile)).unwrap();
+        for key in schema["properties"].as_object().unwrap().keys() {
+            assert_ne!(why(key), other, "{key}");
+        }
+        assert!(FILE.person_alone(&[], None).is_some());
     }
 
     fn named(path: &Path, held: Option<&[u8]>, found: &Named) -> Named {
