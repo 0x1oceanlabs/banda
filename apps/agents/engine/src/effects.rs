@@ -207,7 +207,7 @@ pub async fn start(
             if writer::yields(tx, &turn)? || starters::stays(tx, &asked, &turn)? {
                 return Ok(Begun::Not);
             }
-            let person = starters::works_for(tx.sql(), turn.message)?;
+            let person = starters::works_for(tx.sql(), turn.thread, turn.message)?;
             turn.token_of = github::holder(&list, said, person);
             let agent = Participant::Agent(turn.agent);
             // A turn stopped while it waited never runs; one in a held
@@ -396,7 +396,7 @@ pub async fn steer(
             let Some(turn) = store::turn(sql, turn)? else {
                 return Ok(None);
             };
-            let person = starters::works_for(sql, item)?;
+            let person = starters::works_for(sql, turn.thread, item)?;
             Ok(Message::read(sql, item)?.map(|message| (turn, message, person)))
         })
         .await;

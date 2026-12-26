@@ -161,7 +161,7 @@ fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<PersonId>, Error> {
                 // The Agent that began it is not here once it moved: the
                 // Task says itself whose it is (#5368).
                 let began = "SELECT 1 FROM agents_threads WHERE id = ?1 AND author = ?2";
-                let its = match store::thread_of(sql, agent)? {
+                let its = match starters::wrote::task_of(sql, thread, agent)? {
                     Some(its) => Some(its),
                     None => (sql.prepare_cached(began)?.exists(params![thread, author])?)
                         .then_some(thread),

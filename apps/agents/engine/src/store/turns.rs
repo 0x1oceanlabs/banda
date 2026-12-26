@@ -341,6 +341,7 @@ pub fn person_joined(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result
 /// too; none where it said none.
 pub fn person_of_message(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Error> {
     let latest = "SELECT person FROM agents_turns WHERE message = ?1
+        AND thread = (SELECT thread FROM agents_items WHERE id = ?1)
         ORDER BY rowid DESC LIMIT 1";
     let person = sql.query_row(latest, params![item], |row| row.get(0));
     Ok(person.optional()?.flatten())
@@ -571,6 +572,11 @@ pub fn stopped_word() -> String {
     word(TurnState::Stopped)
 }
 
+/// How a turn that was taken back is kept, there too.
+pub fn withdrawn_word() -> String {
+    word(TurnState::Withdrawn)
+}
+
 /// Whether the message of `turn`, which waits, goes to the Thread's end as
 /// it starts, after what came meanwhile. One tried again, or whose turn a
 /// restart cut, stays where it ran.
@@ -590,6 +596,7 @@ pub fn told_for(
     let mut read = sql.prepare_cached(
         "SELECT agents_turns.person, max(agents_items.at)
          FROM agents_items LEFT JOIN agents_turns ON agents_turns.message = agents_items.id
+             AND agents_turns.thread = agents_items.thread
          WHERE agents_items.thread = ?1 AND agents_items.author = ?2
              AND json_extract(body, '$.kind') = 'message'
              AND coalesce(json_extract(body, '$.answers'), 0) = 0

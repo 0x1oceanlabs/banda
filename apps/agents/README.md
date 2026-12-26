@@ -93,6 +93,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its bringer's (ADR 0116, decision 5), and one that is neither is refused.
   The same move come again goes on with a copy the version before let
   land, which becomes wholly its bringer's too (`moving/rows/unsaid.rs`).
+  An Agent has one Task in a Project, so none lands, from a Project here or
+  a machine, whose Agent works in another Task there, nor whose rows name
+  another Task's Agent, turn or entry (`moving/rows/others.rs`).
   Each tab keeps its own attachments, account and session. A pending fork
   can use the Task's journal if it landed. Without its session the tab
   starts fresh with the same bounded history as above.
@@ -387,7 +390,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   side chat is for whom its Task is, as it knows what was said there, and
   so is a fork of it. A row has the author as the entry named them, never
   a role, and rows are only added: a Task that comes back is also for
-  those who wrote in it before it left.
+  those who wrote in it before it left. A word from another Project is no
+  Agent's of here, though a Task here, or where the Task goes, has its ID
+  (`wrote::from_elsewhere`): it counts as of one not known, also once its
+  Agent's own Task comes here. A quiet line is no message and counts for no
+  one.
 
 - **A turn is one Person's** (`starters::whose_turn`, #5369). A Person's
   message runs as its writer's, or as theirs who changed it last while it

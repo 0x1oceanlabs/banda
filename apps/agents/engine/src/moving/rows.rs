@@ -4,6 +4,7 @@
 //! `moving`'s own (P5-2, #3118); which tables hold a Task is the store's
 //! [`THREAD_TABLES`], which deleting reads too.
 
+mod others;
 mod unsaid;
 
 use crate::model::{Body, Image, ItemId, ThreadId};
@@ -270,6 +271,7 @@ impl ThreadRows {
         let id = Value::Text(id.to_string());
         let parent = parent.map_or(Value::Null, |id| Value::Text(id.to_string()));
         let waits = crate::waits::TRAVEL.map(|w| Value::Text(w.to_owned()));
+        let agent = Value::Text(self.own("agent").unwrap_or_default().to_owned());
         self.0.len() == shape.len()
             && self.0.iter().zip(shape).all(|(table, (name, columns))| {
                 if table.table != name || &table.columns != columns {
@@ -288,7 +290,9 @@ impl ThreadRows {
                 if table.table == "agents_askers" {
                     return self.owns_askers(table);
                 }
+                // Its session has the pass of the Agent a turn names.
                 table.only("thread", &id)
+                    && (table.table != "agents_turns" || table.only("agent", &agent))
                     && (table.table != "agents_waits" || table.only_in("source", &waits))
             })
     }
@@ -567,6 +571,11 @@ impl ThreadRows {
         unsaid::write(sql, thread, &self.0, &now)
     }
 
+    /// Refused where these rows, of a Thread that is not here, name another's.
+    pub fn names_no_others(&self, sql: &Connection) -> Result<(), Error> {
+        others::none(sql, self.own("agent"), &self.0)
+    }
+
     /// Each Person's marks in these rows `person`'s (#3425), as
     /// [`ThreadRows::persons_as`] names them: one row, each mark the first
     /// one kept, and what they saw the latest turn, in the order
@@ -596,13 +605,10 @@ impl ThreadRows {
     /// The IDs of the turns in these rows, in that order: those stopped as
     /// they waited, then those that ran.
     fn in_order(&self) -> Option<Vec<rusqlite::types::Value>> {
-        use rusqlite::types::Value;
         let turns = self.0.iter().find(|table| table.table == "agents_turns")?;
-        let (id, state) = (turns.at("id")?, turns.at("state")?);
-        let started = turns.at("started_at")?;
-        let stopped = Value::Text(store::stopped_word());
+        let id = turns.at("id")?;
         let mut rows: Vec<_> = turns.rows.iter().collect();
-        rows.sort_by_key(|row| row[state] != stopped || row[started] != Value::Null);
+        rows.sort_by_key(|row| !turns.never_ran(row));
         Some(rows.into_iter().map(|row| row[id].clone()).collect())
     }
 

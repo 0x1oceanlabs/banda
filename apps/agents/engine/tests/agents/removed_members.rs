@@ -28,7 +28,7 @@ impl World {
     }
 
     /// `agent` calls `method` by the pass of its Task, `task`.
-    async fn in_task(
+    pub(super) async fn in_task(
         &self,
         agent: Participant,
         task: &Value,

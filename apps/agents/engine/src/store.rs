@@ -71,7 +71,7 @@ pub use turns::{
     run_on, running, set_changed_lines, set_note, set_person, set_restarted, set_stopping,
     set_turn, set_turn_settings, starts_last, stopped_word, told_for, told_since, turn,
     turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
-    waiting_for,
+    waiting_for, withdrawn_word,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
@@ -207,10 +207,10 @@ pub fn notices_of(
     }
     let mut statement = sql.prepare(
         "SELECT i.body FROM agents_notices n JOIN agents_items i ON i.id = n.item
-         WHERE n.taken_by = ?1 ORDER BY i.rowid",
+         WHERE n.taken_by = ?1 AND n.thread = ?2 ORDER BY i.rowid",
     )?;
     let bodies = statement
-        .query_map(params![by], |row| column::<Body>(row, 0))?
+        .query_map(params![by, thread], |row| column::<Body>(row, 0))?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(bodies
         .into_iter()
@@ -643,6 +643,12 @@ pub fn thread_visuals(sql: &Connection, thread: ThreadId) -> Result<Vec<VisualId
     )?;
     let ids = named.query_map(params![thread], |row| row.get(0))?;
     Ok(ids.collect::<Result<_, _>>()?)
+}
+
+/// Whether a row of `table` has this `id`.
+pub(crate) fn has(sql: &Connection, table: &str, id: &str) -> Result<bool, Error> {
+    let row = format!("SELECT 1 FROM {table} WHERE id = ?1");
+    Ok(sql.prepare_cached(&row)?.exists(params![id])?)
 }
 
 /// Each table that holds a Thread's rows, its own first, and which of
