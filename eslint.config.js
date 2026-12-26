@@ -60,13 +60,15 @@ const CORE_BORDERS = [
 /** What is called instead; the core and the contract take no kit. */
 const SIGNAL =
   "within(ms, stop) of @banda/ui/lib/within, or the caller's own signal"
+const MARKS = "markFound of @banda/ui/lib/mark-found"
 const ADDRESS = "asUrl of @banda/ui/lib/as-url, or `new URL` in a try"
 
 /** What an older Safari lacks, by the version that has it: the page never
- * calls it (#4182, #5542). */
+ * calls it (#4182, #5542, #5544). */
 const NEWER_SAFARI = [
   ["AbortSignal", "timeout", "16", SIGNAL],
   ["AbortSignal", "any", "17.4", SIGNAL],
+  ["CSS", "highlights", "17.2", MARKS],
   ["URL", "canParse", "17", ADDRESS],
   ["URL", "parse", "18", ADDRESS],
 ].map(([object, property, since, instead]) => ({

@@ -1,4 +1,5 @@
 import { expect, type Locator, test } from "@playwright/test"
+import { withoutHighlights } from "./older-browser"
 import {
   agentSays,
   call,
@@ -257,7 +258,9 @@ async function findInTask(text: string) {
   return { card, composer, find }
 }
 
-test("Find shows the current hit in a folded message and respects a manual expansion (#4502)", async () => {
+/** A message folded in the Thread, whose last line, `end`, is out of
+ * sight. */
+async function findInFolded() {
   const end = "Final check amber417"
   const { card, composer, find } = await findInTask(
     [
@@ -266,11 +269,16 @@ test("Find shows the current hit in a folded message and respects a manual expan
       end,
     ].join("\n")
   )
-  const more = card.getByRole("button", { name: "Show more" })
   const tail = card.getByText(end, { exact: true })
   await expect(card.getByText("Waiting.")).toBeVisible()
-  await expect(more).toBeVisible()
   await expect(tail).not.toBeInViewport()
+  return { card, composer, find, end, tail }
+}
+
+test("Find shows the current hit in a folded message and respects a manual expansion (#4502)", async () => {
+  const { card, composer, find, end, tail } = await findInFolded()
+  const more = card.getByRole("button", { name: "Show more" })
+  await expect(more).toBeVisible()
   await composer.press("ControlOrMeta+f")
   await find.fill("amber417")
   await expect(card.getByText("1 of 3")).toBeVisible()
@@ -305,6 +313,20 @@ test("Find shows the current hit in a folded message and respects a manual expan
   await expect(tail).toBeInViewport({ ratio: 0.99 })
   await find.press("Escape")
   await expect(card.getByRole("button", { name: "Show less" })).toBeVisible()
+})
+
+test("Find scrolls to each hit in a browser with no highlights, as Safari before 17.2 (#5544)", async () => {
+  const { card, composer, find, tail } = await findInFolded()
+  await withoutHighlights(window.page)
+  await composer.press("ControlOrMeta+f")
+  await find.fill("amber417")
+  await expect(card.getByText("1 of 3")).toBeVisible()
+  await find.press("Shift+Enter")
+  await expect(card.getByText("3 of 3")).toBeVisible()
+  await expect(tail).toBeInViewport({ ratio: 0.99 })
+  await find.press("Escape")
+  await expect(find).toBeHidden()
+  await expect(composer).toBeFocused()
 })
 
 test("Find in one Thread keeps its marks while another beside it is written to, finds words and closes (#4063)", async () => {

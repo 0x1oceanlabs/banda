@@ -67,7 +67,7 @@
   background-color: rgb(250 204 21 / 0.4);
   color: transparent;
 }
-::highlight(pdf-found-now) {
+::highlight(pdf-found-current) {
   background-color: rgb(249 115 22 / 0.6);
   color: transparent;
 }
