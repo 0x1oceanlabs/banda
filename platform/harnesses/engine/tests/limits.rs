@@ -10,7 +10,7 @@ mod common;
 
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::accounts::{AccountFile, AccountStore};
-use banda_harnesses::{Harnesses, HarnessesModule, Secrets};
+use banda_harnesses::{Harnesses, HarnessesModule, Limit, Secrets};
 use banda_kernel::{CommandId, EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -711,7 +711,7 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         assert_eq!(at(&starts), ("work".into(), false), "not known is not out");
         let until = banda_kernel::now_ms() + 3_600_000;
         for id in refused {
-            harnesses.at_work(id).refused(Some(until));
+            harnesses.at_work(id).refused(Limit::Window, Some(until));
         }
         let starts = starts_on(&kernel, owner).await;
         assert_eq!(
@@ -733,14 +733,19 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
     }
 
     // The refusal has the limits read at once, with no window open: what
-    // they say then is what holds.
-    for (used, then) in [(10.0, ("work", false)), (100.0, ("home", true))] {
+    // they say then is what holds, but of an account on hold, which no
+    // window shows.
+    for (limit, used, then) in [
+        (Limit::Window, 10.0, ("work", false)),
+        (Limit::Window, 100.0, ("home", true)),
+        (Limit::Account, 10.0, ("home", true)),
+    ] {
         anthropic.week("token-one", Some(used));
         let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
         let entries = entries(root.path());
         let chain = ["work", "home"];
         let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(limit, None);
         // Told a moment after it is kept, so its end is waited for too.
         let then = (then.0.to_owned(), then.1);
         for tried in 0.. {
@@ -751,10 +756,14 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
             }
             assert!(
                 tried < 500,
-                "{used}: no read and {then:?} in time, but {now} and {starts}"
+                "{limit:?} {used}: no read and {then:?} in time, but {now} and {starts}"
             );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        // Where it stays out, that moment has passed too.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let starts = starts_on(&kernel, owner).await;
+        assert_eq!(at(&starts), then, "{limit:?} {used}");
         drop(kernel);
         common::let_go(root.path()).await;
     }
@@ -772,7 +781,7 @@ async fn a_refused_gateway_is_back_with_a_new_key() {
     let entries = gateway + &claude_in("home", &home);
     let (kernel, harnesses) =
         machine_of(owner, root.path(), &entries, ["work", "home"], &anthropic).await;
-    harnesses.at_work("work").refused(None);
+    harnesses.at_work("work").refused(Limit::Window, None);
     assert_eq!(starts_on(&kernel, owner).await["id"], "home");
     let key = json!({ "harness": "work", "key": "sk-another" });
     let person = Participant::Person(owner);

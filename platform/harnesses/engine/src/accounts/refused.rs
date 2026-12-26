@@ -2,8 +2,9 @@
 //! Harness refused for a usage limit says that the Account is out, also
 //! while its limits are not known. Where a new Task starts goes by it
 //! ([`super::starts`]) till something that began after the refusal shows
-//! room, its time comes, or its sign-in is another. In memory alone: after
-//! a restart one more refused turn says it again.
+//! room, its time comes, or its sign-in is another. What ends it must show
+//! the [`Limit`] it was: a read of the windows ends no hold (#5570). In
+//! memory alone: after a restart one more refused turn says it again.
 
 use super::sign_ins::{self, Whose};
 use crate::Harnesses;
@@ -17,6 +18,20 @@ use tokio::time::Instant;
 /// How long a refusal that says no time holds, as Codex's: an Account whose
 /// limits are never read comes back by it alone.
 const UNTIMED: Duration = Duration::from_secs(15 * 60);
+
+/// What a turn was refused for, by what can show that it is over: each
+/// shows those before it too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Limit {
+    /// Of many requests at once: it says nothing of what the account has
+    /// left, unless its Harness says when it ends.
+    Brief,
+    /// A spent window, which a read of the limits shows.
+    Window,
+    /// The account itself, as one on hold or with a bill to pay: no window
+    /// shows it, so only a turn that goes through does.
+    Account,
+}
 
 /// Shared by the turns, which say it, the limits' reads, which do too, and
 /// who asks where a new Task starts.
@@ -37,14 +52,28 @@ struct Entry {
     /// How often it was signed in or out through Banda: what began before
     /// says nothing of the sign-in there is.
     signed: u64,
-    refused: Option<Refused>,
-    /// When the latest of what showed that it has room began, and whose
-    /// sign-in had it: a turn that went through, or a read of its limits.
-    room: Option<(Instant, Option<Whose>)>,
+    /// The latest refusal for each limit: one for another ends none, and
+    /// takes no time from it.
+    refused: Vec<Refused>,
+    /// The latest of what showed room in each.
+    rooms: Vec<Room>,
+}
+
+/// What showed that an entry had room: a turn that went through, or a read
+/// of its limits.
+#[derive(Clone, Debug)]
+struct Room {
+    /// The most that it shows.
+    of: Limit,
+    /// When it began.
+    at: Instant,
+    /// Whose sign-in had it.
+    whose: Option<Whose>,
 }
 
 #[derive(Clone, Debug)]
 struct Refused {
+    limit: Limit,
     at: Instant,
     /// When it may be used again, in ms since the epoch, if its Harness
     /// said.
@@ -54,16 +83,24 @@ struct Refused {
 }
 
 impl Refused {
-    fn holds(&self) -> bool {
+    /// How long it still holds.
+    fn left(&self) -> Duration {
         match self.until {
-            Some(until) => banda_kernel::now_ms() < until,
-            None => self.at.elapsed() < UNTIMED,
+            Some(until) => {
+                let left = until.saturating_sub(banda_kernel::now_ms());
+                Duration::from_millis(left.try_into().unwrap_or(0))
+            }
+            None => UNTIMED.saturating_sub(self.at.elapsed()),
         }
     }
 
+    fn holds(&self) -> bool {
+        !self.left().is_zero()
+    }
+
     /// Whether `room` that an entry of its subscription showed ends it.
-    fn ended_by(&self, (began, whose): &(Instant, Option<Whose>)) -> bool {
-        self.at <= *began && Whose::same(&self.whose, whose)
+    fn ended_by(&self, room: &Room) -> bool {
+        self.limit <= room.of && self.at <= room.at && Whose::same(&self.whose, &room.whose)
     }
 }
 
@@ -74,8 +111,8 @@ impl Refusals {
         let mut entries = self.0.entries.lock().unwrap();
         let entry = entries.entry(id.to_owned()).or_default();
         entry.signed += 1;
-        entry.room = None;
-        let ends = entry.refused.take().is_some();
+        entry.rooms.clear();
+        let ends = !std::mem::take(&mut entry.refused).is_empty();
         drop(entries);
         if ends {
             self.tell(id);
@@ -86,8 +123,8 @@ impl Refusals {
     /// read anew.
     pub(crate) fn since(&self, id: &str, since: Option<std::time::Instant>) -> bool {
         let entries = self.0.entries.lock().unwrap();
-        let refused = entries.get(id).and_then(|entry| entry.refused.as_ref());
-        refused.is_some_and(|one| one.holds() && since.is_none_or(|at| one.at.into_std() > at))
+        let mut refused = entries.get(id).into_iter().flat_map(|entry| &entry.refused);
+        refused.any(|one| one.holds() && since.is_none_or(|at| one.at.into_std() > at))
     }
 
     /// Whether the entries of `one`, those of one subscription, are out by
@@ -100,8 +137,8 @@ impl Refusals {
     ) -> Option<Option<i64>> {
         let refused: Vec<_> = {
             let mut entries = self.0.entries.lock().unwrap();
-            let rooms = one.iter().filter_map(|id| entries.get(*id)?.room.clone());
-            let rooms: Vec<_> = rooms.collect();
+            let rooms = one.iter().filter_map(|id| entries.get(*id));
+            let rooms: Vec<_> = rooms.flat_map(|entry| entry.rooms.clone()).collect();
             let mut refused = Vec::new();
             for id in one {
                 let Some(entry) = entries.get_mut(*id) else {
@@ -110,16 +147,17 @@ impl Refusals {
                 // Room of any of them ends it for good, also where that one
                 // is signed in to another subscription later.
                 (entry.refused)
-                    .take_if(|one| !one.holds() || rooms.iter().any(|room| one.ended_by(room)));
-                refused.extend(entry.refused.clone().map(|refused| (*id, refused)));
+                    .retain(|one| one.holds() && !rooms.iter().any(|room| one.ended_by(room)));
+                refused.extend(entry.refused.iter().map(|refused| (*id, refused.clone())));
             }
             refused
         };
         // Its folder is read with no lock held.
         (refused.into_iter())
             .filter(|(id, refused)| Whose::same(&refused.whose, &whose(id)))
-            .map(|(_, refused)| refused.until)
-            .max()
+            .map(|(_, refused)| refused)
+            .max_by_key(Refused::left)
+            .map(|last| last.until)
     }
 
     fn tell(&self, id: &str) {
@@ -183,15 +221,22 @@ impl Began {
         }
     }
 
-    /// It was refused for the entry's limit, till `until` if that is said.
-    fn refused(&self, until: Option<i64>) {
+    /// It was refused for `limit`, till `until` if that is said.
+    fn refused(&self, limit: Limit, until: Option<i64>) {
         // One that passed already is of another clock than this one's.
         let until = until.filter(|at| *at > banda_kernel::now_ms());
+        let limit = match (limit, until) {
+            (Limit::Brief, None) => return,
+            // One with an end to come is waited for as a window is.
+            (Limit::Brief, Some(_)) => Limit::Window,
+            (limit, _) => limit,
+        };
         self.say(|entries, whose| {
             let entry = entries.entry(self.id.clone()).or_default();
-            let before =
-                (entry.refused.take()).filter(|one| one.holds() && Whose::same(&one.whose, &whose));
-            entry.refused = Some(Refused {
+            let before = (entry.refused.extract_if(.., |one| one.limit == limit))
+                .find(|one| one.holds() && Whose::same(&one.whose, &whose));
+            entry.refused.push(Refused {
+                limit,
                 at: Instant::now(),
                 until: until.or(before.and_then(|one| one.until)),
                 whose,
@@ -200,23 +245,31 @@ impl Began {
         });
     }
 
-    /// It showed that the entry had room as it began.
-    pub(crate) fn room(&self) {
+    /// It showed that the entry had room as it began, in `of` and what that
+    /// shows.
+    pub(crate) fn room(&self, of: Limit) {
         self.say(|entries, whose| {
             let entry = entries.entry(self.id.clone()).or_default();
-            let room = (self.at, whose);
-            let own = (entry.refused).take_if(|one| one.ended_by(&room));
-            let before = entry.room.as_ref().map(|(at, _)| *at);
-            if before.is_none_or(|before| before < self.at) {
-                entry.room = Some(room.clone());
+            let room = Room {
+                of,
+                at: self.at,
+                whose,
+            };
+            let own = entry.refused.extract_if(.., |one| one.ended_by(&room));
+            let own = own.filter(Refused::holds).count() > 0;
+            let before = entry.rooms.clone();
+            if !before.iter().any(|one| one.of == of && one.at >= room.at) {
+                entry.rooms.retain(|one| one.of != of);
+                entry.rooms.push(room.clone());
             }
             // It may be of the subscription of another entry too, whose
             // refusal it then ends: said once for each.
             let ends = |one: &Refused| {
-                one.holds() && one.ended_by(&room) && before.is_none_or(|before| before < one.at)
+                one.holds()
+                    && one.ended_by(&room)
+                    && !before.iter().any(|before| one.ended_by(before))
             };
-            own.as_ref().is_some_and(Refused::holds)
-                || (entries.values().filter_map(|entry| entry.refused.as_ref())).any(ends)
+            own || (entries.values().flat_map(|entry| &entry.refused)).any(ends)
         });
     }
 }
@@ -236,15 +289,15 @@ impl AtWork {
         }
     }
 
-    /// Its Harness refused the turn for a usage limit, which ends at
-    /// `until`, in ms since the epoch, if it said.
-    pub fn refused(&self, until: Option<i64>) {
-        self.began.refused(until);
+    /// Its Harness refused the turn for `limit`, which ends at `until`, in
+    /// ms since the epoch, if it said.
+    pub fn refused(&self, limit: Limit, until: Option<i64>) {
+        self.began.refused(limit, until);
     }
 
     /// The turn went through, so its account had room as it began.
     pub fn went(&self) {
-        self.began.room();
+        self.began.room(Limit::Account);
     }
 }
 
@@ -274,7 +327,7 @@ mod tests {
     async fn a_refusal_with_no_time_holds_a_quarter_of_an_hour() {
         let harnesses = harnesses();
         assert_eq!(out(&harnesses, &["work"]), None);
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         assert_eq!(out(&harnesses, &["work"]), Some(None));
         assert_eq!(out(&harnesses, &["home"]), None);
         // An entry of the same subscription is out with it.
@@ -289,16 +342,20 @@ mod tests {
     async fn a_refusal_holds_till_the_time_its_harness_said() {
         let harnesses = harnesses();
         let until = banda_kernel::now_ms() + 300;
-        harnesses.at_work("work").refused(Some(until));
+        harnesses
+            .at_work("work")
+            .refused(Limit::Window, Some(until));
         // One after it that says no time takes none from it.
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         tokio::time::advance(UNTIMED * 2).await;
         assert_eq!(out(&harnesses, &["work"]), Some(Some(until)));
         std::thread::sleep(Duration::from_millis(350));
         assert_eq!(out(&harnesses, &["work"]), None);
 
         // A time that passed already is none said.
-        harnesses.at_work("work").refused(Some(until));
+        harnesses
+            .at_work("work")
+            .refused(Limit::Window, Some(until));
         assert_eq!(out(&harnesses, &["work"]), Some(None));
     }
 
@@ -307,10 +364,10 @@ mod tests {
         let harnesses = harnesses();
         let (earlier, read) = (harnesses.at_work("work"), Began::now(&harnesses, "work"));
         tokio::time::advance(MINUTE).await;
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         // A turn and a read that began before it, and end after.
         earlier.went();
-        read.room();
+        read.room(Limit::Window);
         assert_eq!(out(&harnesses, &["work"]), Some(None));
 
         tokio::time::advance(MINUTE).await;
@@ -319,14 +376,76 @@ mod tests {
         // The next refusal holds again, and room of its subscription's
         // other entry ends it.
         tokio::time::advance(MINUTE).await;
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         assert_eq!(out(&harnesses, &["work", "home"]), Some(None));
         tokio::time::advance(MINUTE).await;
-        Began::now(&harnesses, "home").room();
+        Began::now(&harnesses, "home").room(Limit::Window);
         assert_eq!(out(&harnesses, &["work", "home"]), None);
         // For good, whatever that one is signed in to later.
         harnesses.refusals().forget("home");
         assert_eq!(out(&harnesses, &["work", "home"]), None);
+    }
+
+    /// An account on hold has room in every window (#5570).
+    #[tokio::test(start_paused = true)]
+    async fn a_read_ends_no_hold_and_a_turn_that_went_through_ends_all() {
+        let harnesses = harnesses();
+        let read = async |id: &str| {
+            tokio::time::advance(MINUTE).await;
+            Began::now(&harnesses, id).room(Limit::Window);
+        };
+        harnesses.at_work("work").refused(Limit::Account, None);
+        read("work").await;
+        assert_eq!(out(&harnesses, &["work"]), Some(None));
+        // Nor does a read of its subscription's other entry.
+        read("home").await;
+        assert_eq!(out(&harnesses, &["work", "home"]), Some(None));
+
+        // A window refused while it is on hold takes nothing from the hold,
+        // and lends it no time: the read ends the window alone.
+        let until = banda_kernel::now_ms() + 3_600_000;
+        harnesses
+            .at_work("work")
+            .refused(Limit::Window, Some(until));
+        assert_eq!(out(&harnesses, &["work"]), Some(Some(until)));
+        read("work").await;
+        assert_eq!(out(&harnesses, &["work"]), Some(None));
+        // The one that ends last says till when.
+        let soon = banda_kernel::now_ms() + 60_000;
+        harnesses.at_work("work").refused(Limit::Window, Some(soon));
+        assert_eq!(out(&harnesses, &["work"]), Some(None));
+
+        // Of another entry of its subscription, too.
+        tokio::time::advance(MINUTE).await;
+        harnesses.at_work("home").went();
+        assert_eq!(out(&harnesses, &["work", "home"]), None);
+
+        // It ends by its time, whatever was read or refused since.
+        harnesses.at_work("work").refused(Limit::Account, None);
+        tokio::time::advance(UNTIMED - MINUTE * 2).await;
+        harnesses.at_work("work").refused(Limit::Window, None);
+        read("work").await;
+        assert_eq!(out(&harnesses, &["work"]), Some(None));
+        tokio::time::advance(MINUTE).await;
+        assert_eq!(out(&harnesses, &["work"]), None);
+
+        harnesses.at_work("work").refused(Limit::Account, None);
+        harnesses.refusals().forget("work");
+        assert_eq!(out(&harnesses, &["work"]), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn many_requests_at_once_put_nothing_out_unless_an_end_is_said() {
+        let harnesses = harnesses();
+        harnesses.at_work("work").refused(Limit::Brief, None);
+        harnesses.at_work("work").refused(Limit::Brief, Some(1));
+        assert_eq!(out(&harnesses, &["work"]), None);
+        let until = i64::MAX;
+        harnesses.at_work("work").refused(Limit::Brief, Some(until));
+        assert_eq!(out(&harnesses, &["work"]), Some(Some(until)));
+        tokio::time::advance(MINUTE).await;
+        Began::now(&harnesses, "work").room(Limit::Window);
+        assert_eq!(out(&harnesses, &["work"]), None);
     }
 
     #[tokio::test(start_paused = true)]
@@ -334,12 +453,12 @@ mod tests {
         let harnesses = harnesses();
         let refusals = harnesses.refusals();
         let late = harnesses.at_work("work");
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         refusals.forget("work");
         assert_eq!(out(&harnesses, &["work"]), None);
-        late.refused(None);
+        late.refused(Limit::Window, None);
         assert_eq!(out(&harnesses, &["work"]), None);
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         assert_eq!(out(&harnesses, &["work"]), Some(None));
 
         // Nor does one that went through, or room it had, when the entry is
@@ -375,21 +494,21 @@ mod tests {
         // A folder that names no one yet names no other.
         let unnamed = harnesses.at_work("claude");
         signs_in("acc-1", "org-1");
-        unnamed.refused(None);
+        unnamed.refused(Limit::Window, None);
         assert_eq!(out(), Some(None));
         tokio::time::advance(MINUTE).await;
         harnesses.at_work("claude").went();
         for (id, organization) in [("acc-1", "org-2"), ("acc-2", "org-2")] {
             tokio::time::advance(MINUTE).await;
             let late = harnesses.at_work("claude");
-            harnesses.at_work("claude").refused(None);
+            harnesses.at_work("claude").refused(Limit::Window, None);
             assert_eq!(out(), Some(None));
             signs_in(id, organization);
             assert_eq!(out(), None);
-            late.refused(None);
+            late.refused(Limit::Window, None);
             assert_eq!(out(), None);
         }
-        harnesses.at_work("claude").refused(None);
+        harnesses.at_work("claude").refused(Limit::Window, None);
         assert_eq!(out(), Some(None));
 
         // Where the sign-in is a file it says whose it is, though
@@ -405,18 +524,26 @@ mod tests {
 
         // Nor does the one before lend its time, or its room.
         let until = i64::MAX;
-        harnesses.at_work("claude").refused(Some(until));
+        harnesses
+            .at_work("claude")
+            .refused(Limit::Window, Some(until));
         assert_eq!(out(), Some(Some(until)));
         signs_in("acc-3", "org-3");
-        harnesses.at_work("claude").refused(None);
+        harnesses.at_work("claude").refused(Limit::Window, None);
         assert_eq!(out(), Some(None));
         tokio::time::advance(MINUTE).await;
-        harnesses.at_work("claude").refused(Some(until));
+        harnesses
+            .at_work("claude")
+            .refused(Limit::Window, Some(until));
         tokio::time::advance(MINUTE).await;
         let refusals = harnesses.refusals();
         let another = Whose::named("acc-4");
         let mut entries = refusals.0.entries.lock().unwrap();
-        entries.entry("home".into()).or_default().room = Some((Instant::now(), Some(another)));
+        entries.entry("home".into()).or_default().rooms = vec![Room {
+            of: Limit::Account,
+            at: Instant::now(),
+            whose: Some(another),
+        }];
         drop(entries);
         let one = refusals.out(&["claude", "home"], |id| whose(&harnesses, id));
         assert_eq!(one, Some(Some(until)));
@@ -434,7 +561,7 @@ mod tests {
         assert!(quiet().await, "it had room, and has");
         let read = std::time::Instant::now();
         assert!(!refusals.since("work", Some(read)));
-        harnesses.at_work("work").refused(None);
+        harnesses.at_work("work").refused(Limit::Window, None);
         assert_eq!(refusals.news().await, HashSet::from(["work".to_owned()]));
         assert!(refusals.since("work", None));
         assert!(quiet().await);
@@ -443,7 +570,9 @@ mod tests {
         assert!(quiet().await);
 
         // Another entry's room may end it, which is said once.
-        harnesses.at_work("work").refused(Some(i64::MAX));
+        harnesses
+            .at_work("work")
+            .refused(Limit::Window, Some(i64::MAX));
         refusals.news().await;
         harnesses.at_work("home").went();
         assert_eq!(refusals.news().await, HashSet::from(["home".to_owned()]));

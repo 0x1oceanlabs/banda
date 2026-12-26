@@ -25,7 +25,7 @@ mod setup;
 mod shadow;
 
 pub use accounts::account_changed;
-pub use accounts::refused::AtWork;
+pub use accounts::refused::{AtWork, Limit};
 pub use accounts::secrets::{Kept, Secrets};
 pub use journals::journals_wait;
 pub use limits::Warned;

@@ -24,7 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::accounts::answered::Answered;
-use crate::accounts::refused::Began;
+use crate::accounts::refused::{Began, Limit};
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
@@ -113,9 +113,17 @@ struct Found {
     subscription: Option<SubscriptionId>,
     windows: Vec<LimitWindow>,
     note: Option<String>,
+    /// Its Harness does not say that it may be used, though it says that of
+    /// others: what its windows show is then no room.
+    shut: bool,
 }
 
 impl Found {
+    /// Whether it shows room: windows, with some left in each.
+    fn has_room(&self) -> bool {
+        !self.shut && !self.windows.is_empty() && self.windows.iter().all(|one| one.used < 100.0)
+    }
+
     /// An account with no limits, and why.
     fn none(note: &str) -> Found {
         Found {
@@ -362,12 +370,9 @@ impl Reader {
                 read.is_ok(),
                 read.as_ref().err().and_then(|failure| failure.wait),
             );
-            // Windows with room in each say more than a turn refused before.
-            let has_room = read.as_ref().is_ok_and(|found| {
-                !found.windows.is_empty() && found.windows.iter().all(|one| one.used < 100.0)
-            });
+            let has_room = read.as_ref().is_ok_and(Found::has_room);
             match keep(&project, &harness.id, read, warn).await {
-                Ok(()) if has_room => began.room(),
+                Ok(()) if has_room => began.room(Limit::Window),
                 Ok(()) => {}
                 Err(error) => {
                     tracing::warn!(%error, harness = harness.id, "the limits read were not kept");

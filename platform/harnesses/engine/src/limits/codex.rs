@@ -113,6 +113,7 @@ fn found(
         subscription,
         windows,
         note: None,
+        shut: shut(&limits),
     })
 }
 
@@ -122,6 +123,13 @@ fn subscription(kept: Option<&Login>, said: Option<&str>) -> Option<Subscription
     let Login { id, email } = kept?;
     let email = email.as_deref()?.to_lowercase();
     (said?.to_lowercase() == email).then(|| SubscriptionId::of(Kind::Codex, [id, &email]))
+}
+
+/// Whether the server does not say that the plan's own usage is allowed:
+/// Codex's protocol has `null` for not known, and asks that no percentage be
+/// taken for a yes. An older app-server has no such word.
+fn shut(limits: &Value) -> bool {
+    (limits.get("ordinaryUsageAllowed")).is_some_and(|allowed| allowed.as_bool() != Some(true))
 }
 
 /// Each bucket's windows, the account's own (`codex`) first: a newer
@@ -320,6 +328,30 @@ mod tests {
                 }
             }
         })
+    }
+
+    /// As for a workspace with no credits left, whose windows have room.
+    #[test]
+    fn windows_show_room_only_where_the_server_allows_a_turn() {
+        let mut limits = answered();
+        for (allowed, room) in [
+            (Some(json!(true)), true),
+            (Some(json!(false)), false),
+            (Some(Value::Null), false),
+            (None, true),
+        ] {
+            match &allowed {
+                Some(allowed) => limits["ordinaryUsageAllowed"] = allowed.clone(),
+                None => drop(
+                    limits
+                        .as_object_mut()
+                        .unwrap()
+                        .remove("ordinaryUsageAllowed"),
+                ),
+            }
+            let found = found(Ok(limits.clone()), None, None).unwrap();
+            assert_eq!(found.has_room(), room, "{allowed:?}");
+        }
     }
 
     #[test]
