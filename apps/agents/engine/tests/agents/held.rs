@@ -346,9 +346,11 @@ fn a_held_message_of_a_member_who_was_removed_is_let_go() {
     let hers = "UPDATE agents_held SET person = ?1";
     let hers = store(project).execute(hers, [ann.to_string()]);
     assert_eq!(hers.unwrap(), 1);
-    let hers = "UPDATE agents_turns SET person = ?1";
-    let hers = store(asked.0).execute(hers, [ann.to_string()]);
-    assert_eq!(hers.unwrap(), 1);
+    for hers in ["agents_turns", "agents_asked"] {
+        let hers = format!("UPDATE {hers} SET person = ?1");
+        let hers = store(asked.0).execute(&hers, [ann.to_string()]);
+        assert_eq!(hers.unwrap(), 1);
+    }
     for role in [json!("member"), Value::Null] {
         roles::write_role(&root.join(".machine"), owner, ann, role);
     }

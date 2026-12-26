@@ -14,7 +14,7 @@ use crate::rules::title::{a_line, one_line, start};
 use crate::rules::to_thread;
 use crate::sending::{Message, Target, send};
 use crate::sent::{self, SentState, SentWent};
-use crate::{Sent, Waiting, elsewhere, notices, starters, store, waits};
+use crate::{Sent, Waiting, elsewhere, notices, starters, store, waits, writer};
 use banda_kernel::{AgentId, Call, Error, Fence, Participant, PersonId, ProjectId, Refusal, Tx};
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -279,19 +279,56 @@ pub(crate) fn noted(
         return Err(Refusal::not_found("There is no such Task.").into());
     };
     to_thread::may_note(from, to, &of, store::untaken_notices(tx.sql(), to)?)?;
+    notices::post(tx, author, to, &tells((from, title, project), text))?;
+    Ok(posted(to))
+}
+
+/// Posts in `thread` the answer `text` of `answerer`, a Task `elsewhere` or
+/// of this Project, which it asked for one of several, and for whom is not
+/// known ([`sent::Whose::Unsure`]). It opens no turn: its Agent reads it whole
+/// before the next message, as no word of whoever writes that
+/// ([`notices::before`]); the Person reads its start, as of a quiet tell. As
+/// with a turn, the Task leaves Archive and moves in the lists, so it is seen
+/// to have come. One limit: the history another Harness is handed has no such line.
+pub(crate) fn answer_noted(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (answerer, elsewhere): (&elsewhere::Asker, bool),
+    thread: ThreadId,
+    text: &str,
+) -> Result<Sent, Error> {
+    let (from, title) = (answerer.place.thread, answerer.title.as_str());
+    let of = elsewhere.then_some((answerer.project_name.as_str(), answerer.place.project));
+    let line = tells(
+        (from, title, of.map(|(name, _)| name)),
+        &start(&one_line(text), QUIET),
+    );
+    let reads = to_thread::from_agent(to_thread::Wrote::Answers, from, title, of, text);
+    starters::wrote::heard(tx.sql(), thread, author)?;
+    writer::touched_by_line(tx, author, thread)?;
+    notices::put(tx, author, thread, &line, Some(reads), None)?;
+    Ok(posted(thread))
+}
+
+/// The line that says what the Task `from`, titled so and of `project` where
+/// that is another, tells: `text`.
+fn tells((from, title, project): (ThreadId, &str, Option<&str>), text: &str) -> String {
     let title = start(&one_line(title), FROM);
     let project =
         project.map(|name| format!(" of Project \"{}\"", start(&one_line(name), PROJECT)));
     let project = project.unwrap_or_default();
-    let line = format!("Task \"{title}\" ({from}){project} tells you: {text}");
-    notices::post(tx, author, to, &line)?;
-    Ok(Sent {
-        thread: to,
+    format!("Task \"{title}\" ({from}){project} tells you: {text}")
+}
+
+/// What was posted in `thread` opened no turn.
+fn posted(thread: ThreadId) -> Sent {
+    Sent {
+        thread,
         turn: None,
         item: None,
         held: false,
         paused: None,
-    })
+    }
 }
 
 /// `agent` waits for a turn of the Task `thread`, of `project` or of its
@@ -347,6 +384,7 @@ pub fn answer_back(
         asking,
         text,
     )
+    .map(drop)
 }
 
 /// Writes `text`, what `author` answers in the Task `answers`, to the Task
@@ -357,7 +395,7 @@ pub(crate) fn answer_here(
     (answers, person): (ThreadId, Option<PersonId>),
     asking: ThreadId,
     text: String,
-) -> Result<(), Error> {
+) -> Result<Sent, Error> {
     let message = Message {
         text,
         images: Vec::new(),
@@ -372,6 +410,5 @@ pub(crate) fn answer_here(
         Default::default(),
         Some(By::here(Opener::Answered, answers, person)),
         &Fence::not_built(),
-    )?;
-    Ok(())
+    )
 }

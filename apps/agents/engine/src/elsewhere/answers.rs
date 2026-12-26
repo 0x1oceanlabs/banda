@@ -7,9 +7,10 @@
 //! goes after its Task ([`sent`]): never inside the call that brought it,
 //! which a hop across machines could outlast (#3960).
 
-use super::{Asked, Asker, Place, arrive, come_in, from_elsewhere, not_taken};
-use crate::model::{ItemId, ThreadId, TurnId};
-use crate::{rules, sent, starters, store};
+use super::{Asked, Asker, Place, arrive, come_in, from_elsewhere, not_taken, write};
+use crate::model::{ItemId, Opener, ThreadId, TurnId};
+use crate::sent::Whose;
+use crate::{Sent, rules, sent, starters, store, talk};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, ModuleProject, Outcome, Participant, ProjectId,
     Refusal, Tx,
@@ -238,16 +239,14 @@ fn take_answer(
         machine: shown,
         ..answerer
     };
-    let person = sent::asked_for(tx.sql(), thread, &answerer)?;
+    let whose = sent::asked_for(tx.sql(), thread, &answerer)?;
+    let person = whose.person();
     // One who was removed has no turn for it (#5369): its entry alone moves.
     if person.is_some_and(|person| starters::left(here, person)) {
         return sent::answered(tx, &answerer);
     }
     if answerer.place.project == here.id() {
-        sent::answered(tx, &answerer)?;
-        let answers = (answerer.place.thread, person);
-        crate::talk::answer_here(tx, author, answers, thread, text)?;
-        return Ok(());
+        return taken(tx, author, whose, (&answerer, false), thread, text).map(drop);
     }
     let asked = Asked {
         thread,
@@ -268,6 +267,33 @@ fn take_answer(
         came => _ = came?,
     }
     Ok(())
+}
+
+/// Takes `text`, the answer of `answerer`, a Task `elsewhere` or of this
+/// Project by now, into `thread`: in a turn of theirs `whose` it is, or, where
+/// that is not sure, as a line its Agent reads. The entry of what it answers
+/// says so.
+pub(super) fn taken(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    whose: Whose,
+    (answerer, elsewhere): (&Asker, bool),
+    thread: ThreadId,
+    text: String,
+) -> Result<Sent, Error> {
+    let taken = match whose {
+        Whose::Unsure => talk::answer_noted(tx, author, (answerer, elsewhere), thread, &text)?,
+        Whose::Of(person) if elsewhere => {
+            let by = (Opener::Answered, answerer);
+            write(tx, (author, person), thread, text, by)?
+        }
+        Whose::Of(person) => {
+            let answers = (answerer.place.thread, person);
+            talk::answer_here(tx, author, answers, thread, text)?
+        }
+    };
+    sent::answered(tx, answerer)?;
+    Ok(taken)
 }
 
 /// Queues `answered`, `author`'s, on to the Project its Task went to, of

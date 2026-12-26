@@ -53,7 +53,7 @@ fn above(sql: &Connection, thread: ThreadId) -> Result<Vec<ThreadId>, Error> {
 }
 
 /// Who wrote into `thread` itself, and what was kept of it.
-fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<String>, Error> {
+pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Vec<String>, Error> {
     authors(sql, AUTHORS, thread)
 }
 
@@ -67,16 +67,26 @@ fn authors(sql: &Connection, query: &str, of: impl ToSql) -> Result<Vec<String>,
 /// Who wrote into `thread` or up its chain, each Agent whose Task is here as
 /// who wrote there.
 pub fn wrote(sql: &Connection, thread: ThreadId) -> Result<Wrote, Error> {
+    reached(sql, vec![thread], Vec::new())
+}
+
+/// The authors who wrote where each Agent worked whose words went from
+/// `thread`, as by a rewind: whose the turns were that those words opened.
+pub(super) fn behind_gone(sql: &Connection, thread: ThreadId) -> Result<BTreeSet<String>, Error> {
+    Ok(reached(sql, Vec::new(), kept_authors(sql, thread)?)?.authors)
+}
+
+/// Who wrote into the `tasks` or up their chains, and whom the authors
+/// `heard` are.
+fn reached(
+    sql: &Connection,
+    mut tasks: Vec<ThreadId>,
+    mut heard: Vec<String>,
+) -> Result<Wrote, Error> {
     let mut wrote = Wrote::default();
-    let (mut tasks, mut passed) = (vec![thread], HashSet::new());
-    let mut seen = HashSet::new();
+    let (mut passed, mut seen) = (HashSet::new(), HashSet::new());
     let kept = "SELECT author FROM agents_wrote WHERE agent = ?1";
-    while let Some(task) = tasks.pop() {
-        if !passed.insert(task) {
-            continue;
-        }
-        tasks.extend(above(sql, task)?);
-        let mut heard = own(sql, task)?;
+    loop {
         while let Some(author) = heard.pop() {
             if !seen.insert(author.clone()) {
                 continue;
@@ -104,8 +114,20 @@ pub fn wrote(sql: &Connection, thread: ThreadId) -> Result<Wrote, Error> {
                 wrote.authors.insert(author);
             }
         }
+        let Some(task) = tasks.pop() else {
+            return Ok(wrote);
+        };
+        if passed.insert(task) {
+            tasks.extend(above(sql, task)?);
+            heard = own(sql, task)?;
+        }
     }
-    Ok(wrote)
+}
+
+/// Who was kept of `thread`, without the Tasks above it.
+fn kept_authors(sql: &Connection, thread: ThreadId) -> Result<Vec<String>, Error> {
+    let kept = "SELECT author FROM agents_wrote WHERE thread = ?1 AND author LIKE '{%'";
+    authors(sql, kept, thread)
 }
 
 /// Keeps who wrote in `thread`, and the Tasks above it, before their words go
@@ -125,6 +147,12 @@ pub fn keep_writers(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
         wrote.push(store::json(&Kept::Above(above))?);
     }
     keep(sql, thread, &wrote)
+}
+
+/// The answer of `author`, another Task's Agent, is posted in `thread` in no
+/// message ([`crate::talk::answer_noted`]): it wrote there as by one.
+pub fn heard(sql: &Connection, thread: ThreadId, author: Participant) -> Result<(), Error> {
+    keep(sql, thread, &[store::json(&author)?])
 }
 
 fn keep<'a>(
@@ -154,8 +182,7 @@ pub fn keep_forked(sql: &Connection, to: ThreadId, from: ThreadId) -> Result<(),
     if store::sides::of(sql, from)?.is_some() {
         return keep(sql, to, &wrote(sql, from)?.authors);
     }
-    let kept = "SELECT author FROM agents_wrote WHERE thread = ?1 AND author LIKE '{%'";
-    keep(sql, to, &authors(sql, kept, from)?)
+    keep(sql, to, &kept_authors(sql, from)?)
 }
 
 /// The `members` came from another Project of this machine, each with who

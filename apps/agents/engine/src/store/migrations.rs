@@ -770,4 +770,13 @@ CREATE TABLE agents_wrote (
 );
 CREATE INDEX agents_wrote_by_agent ON agents_wrote (agent, author);
 "#,
+    r#"
+-- Whose each message a Task sent another Project is, by the ID that went with
+-- it (#5369; `sent/whose.rs`); no one's where they were not known.
+CREATE TABLE agents_asked (
+    item TEXT PRIMARY KEY, thread TEXT NOT NULL, asked TEXT NOT NULL, person TEXT
+);
+CREATE INDEX agents_asked_by_thread ON agents_asked (thread);
+CREATE INDEX agents_asked_by_person ON agents_asked (person) WHERE person IS NOT NULL;
+"#,
 ];

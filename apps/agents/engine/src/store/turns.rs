@@ -158,6 +158,13 @@ pub fn every_running(sql: &Connection) -> Result<Vec<Turn>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Every turn of the Thread, whole, in the order they were sent.
+pub fn every_turn(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
+    let mut statement = sql.prepare(&format!("{TURN} WHERE thread = ?1 ORDER BY rowid"))?;
+    let rows = statement.query_map(params![thread], read_turn)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 /// The Thread's turns in `state`, in the order they were sent.
 fn turns_in(sql: &Connection, thread: ThreadId, state: TurnState) -> Result<Vec<Turn>, Error> {
     let mut statement = sql.prepare(&format!(

@@ -180,7 +180,8 @@ fn named(sql: &Connection) -> Result<BTreeSet<PersonId>, Error> {
          UNION SELECT person FROM agents_threads WHERE person IS NOT NULL
          UNION SELECT person FROM agents_waits WHERE person IS NOT NULL
          UNION SELECT person FROM agents_held WHERE person IS NOT NULL
-         UNION SELECT person FROM agents_queued WHERE person IS NOT NULL",
+         UNION SELECT person FROM agents_queued WHERE person IS NOT NULL
+         UNION SELECT person FROM agents_asked WHERE person IS NOT NULL",
     )?;
     let whose = whose.query_map([], |row| row.get(0))?;
     named.extend(whose.collect::<rusqlite::Result<Vec<PersonId>>>()?);
@@ -223,7 +224,7 @@ mod tests {
         marks::set(&sql, anns, ann, "pinned", 6).unwrap();
         assert_eq!(named(&sql).unwrap(), [owner, there, ann].into());
         // Those too whom only a message that waits names (#5369).
-        let [held, queued] = [(); 2].map(|()| PersonId::new());
+        let [held, queued, asked] = [(); 3].map(|()| PersonId::new());
         for (row, person) in [
             (
                 "agents_held (item, thread, held, at, person) VALUES ('h', '', '', 0, ?1)",
@@ -233,13 +234,17 @@ mod tests {
                 "agents_queued (id, key, person) VALUES ('q', '', ?1)",
                 queued,
             ),
+            (
+                "agents_asked (item, thread, asked, person) VALUES ('a', '', '', ?1)",
+                asked,
+            ),
         ] {
             sql.execute(&format!("INSERT INTO {row}"), params![person])
                 .unwrap();
         }
         assert_eq!(
             named(&sql).unwrap(),
-            [owner, there, ann, held, queued].into()
+            [owner, there, ann, held, queued, asked].into()
         );
         assert_eq!(acts_for(&sql, moved).unwrap(), Some(there));
 

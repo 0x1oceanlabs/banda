@@ -77,6 +77,7 @@ mod sub_agents_end;
 mod titles;
 mod turns;
 mod waits;
+mod whose_answers;
 
 #[cfg(unix)]
 use clis::*;
