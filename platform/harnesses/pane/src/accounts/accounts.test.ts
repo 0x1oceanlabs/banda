@@ -1,6 +1,11 @@
 import { expect, test } from "vitest"
 import type { Engine } from "@banda/contract"
-import type { HarnessView, Limits, Setup } from "@banda/contract/harnesses"
+import type {
+  HarnessView,
+  Limits,
+  Setup,
+  StartsOn,
+} from "@banda/contract/harnesses"
 import { DAY, HOUR } from "@banda/ui/lib/words"
 import {
   addBuiltIn,
@@ -400,6 +405,7 @@ test("the summary follows the actual start, even for a member, without guessing 
     []
   )
   expect(using.title).toBe("New Tasks start on Home")
+  expect(using.detail).toMatch(/ Home’s limits are not known\.$/)
   expect(using.detail).toContain("resets")
   expect(startSummary({ ...base, out }, accounts, roles, []).detail).toContain(
     "Check the sign-in and limits for Home"
@@ -423,6 +429,47 @@ test("the summary follows the actual start, even for a member, without guessing 
       shared
     ).detail
   ).not.toContain("share")
+})
+
+test("a fallback whose limits Banda has none of says so, only while it is used", () => {
+  const accounts = [
+    entry("claude", "claude", "Work"),
+    entry("agy", "antigravity", "Antigravity"),
+  ]
+  const roles = { default: "claude", fallback: "agy" }
+  const back = { default: "claude", id: "claude", fallback: false }
+  const used = { ...back, id: "agy", fallback: true, out: {} }
+  const of = (more: Partial<Limits>) =>
+    limits({ harness: "agy", windows: [], ...more })
+  const detail = (reading?: readonly Limits[], starts: StartsOn = used) =>
+    startSummary(starts, accounts, roles, reading).detail
+  const why = "Work reached its limit."
+  const said = `${why} Antigravity’s limits are not known.`
+  const failed = { at: 1, why: "Antigravity answered no limits." }
+  expect(detail([])).toBe(said)
+  expect(detail([of({ failed })])).toBe(said)
+  // Read since, it goes; so it does where only the last read failed.
+  const { windows } = limits()
+  expect(detail([of({ windows })])).toBe(why)
+  expect(detail([of({ windows, failed })])).toBe(why)
+  // Not answered yet, being read, or an API key, which has none.
+  expect(detail(undefined)).toBe(why)
+  expect(detail([of({ read_at: undefined })])).toBe(why)
+  expect(detail([of({ note: "An API key has no limits." })])).toBe(why)
+  // What it said before its last read failed is of no account now.
+  const note = "No one is signed in to Antigravity."
+  expect(detail([of({ note, failed })])).toBe(said)
+  // Read of another entry of its account.
+  const other = of({ harness: "agy-2", also: ["agy"], failed })
+  expect(detail([other])).toBe(said)
+  // The default's own read failed, of the account both share.
+  expect(detail([limits({ also: ["agy"], windows: [], failed })])).toBe(why)
+  for (const kind of ["api", "gateway"] as const) {
+    const keyed = [accounts[0]!, { ...accounts[1]!, kind }]
+    expect(startSummary(used, keyed, roles, []).detail).toBe(why)
+  }
+  // The default is back.
+  expect(detail([], back)).toBeUndefined()
 })
 
 test("an Account whose Person may not ask who is signed in does not fail to start (#3804)", () => {

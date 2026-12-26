@@ -141,13 +141,29 @@ export function machineAccounts(accounts: readonly HarnessView[]) {
   return accounts.filter((one) => one.enabled && !one.person)
 }
 
+/** Whether Banda looked for the limits of the subscription new Tasks fall
+ * back on and has none to show, as its card says too; one it is reading is
+ * not so. What it failed to read of the default, which is out, says
+ * nothing of the fallback, though both share the account. */
+function unknown(
+  starts: StartsOn,
+  kind: AccountKind,
+  limits: readonly Limits[]
+) {
+  const reading = limitsFor(limits, starts.id)
+  if (kind !== "subscription" || reading?.harness === starts.default)
+    return false
+  return !reading || (!!reading.failed && !reading.windows.length)
+}
+
 /** Describe the engine's choice, including a member's own starting
- * account. A missing reading never tells us who is signed in. */
+ * account. A missing reading never tells us who is signed in; `limits` are
+ * none until the machine answered them. */
 export function startSummary(
   starts: StartsOn,
   accounts: readonly HarnessView[],
   chosen: Pick<AccountList, "default" | "fallback">,
-  limits: readonly Limits[]
+  limits: readonly Limits[] | undefined
 ) {
   const name = (id: string) => accounts.find((one) => one.id === id)?.name ?? id
   const { out } = starts
@@ -159,13 +175,17 @@ export function startSummary(
   const why = out.signed_out
     ? `Banda couldn’t find a sign-in for ${primary}.`
     : `${primary} reached its limit.${reset}`
-  if (starts.fallback)
-    return { title: `New Tasks start on ${current}`, detail: why }
+  if (starts.fallback) {
+    const kind = accounts.find((one) => one.id === starts.id)?.kind
+    const blind = kind && limits && unknown(starts, kind, limits)
+    const detail = blind ? `${why} ${current}’s limits are not known.` : why
+    return { title: `New Tasks start on ${current}`, detail }
+  }
   const title = `New Tasks stay on ${current}`
   if (starts.default !== chosen.default)
     return { title, detail: why + " No fallback is ready." }
   if (!chosen.fallback) return { title, detail: why + " No fallback selected." }
-  const reading = limitsFor(limits, starts.default)
+  const reading = limits && limitsFor(limits, starts.default)
   if (
     !out.signed_out &&
     reading &&
