@@ -105,6 +105,7 @@ pub async fn move_task(
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
     crate::leaving::ready(harnesses, here, thread).await?;
+    wrote::logged::read(&there).await?; // Or it would take what comes for older.
     let (members, wrote) = here
         .read(move |sql| {
             let members = group(sql, thread, false)?;

@@ -268,9 +268,11 @@ The kernel holds only what every module needs, and it names no module.
   wrote to it (#3374). One who was removed counts there by the role they
   last had, a member's at most, and one not known here who wrote or began it as a
   member once somebody was removed, as it may be them; so no removal raises
-  an Agent, nor takes the rights of a turn that is another's. Between the
+  an Agent, nor takes the rights of a turn that is another's. One more who may
+  have written, whom nothing says any more (`lost`), counts so too wherever
+  there is or was another member, and on a machine of one is that one. Between the
   owner's machines it is stricter: a Task one who is no member there wrote in
-  reaches none of them. A word that waited, as for a machine
+  reaches none of them, nor does one that such a one may have written in. A word that waited, as for a machine
   that was away, is judged by whose it is in place of whose turn runs. The
   kernel asks the port `Starters` at the hello of the Agent's pass and
   before each of its calls and streams is decided, and keeps the answer in

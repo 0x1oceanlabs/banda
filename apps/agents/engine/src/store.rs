@@ -3975,10 +3975,12 @@ mod tests {
         // word, learned again where a Task lands (#5215). And the Arcs the
         // update is still to tell a line, which it does as the engine starts.
         // THREAD_LEAVES names the rows discarded by a move already.
+        // And that a Project's log was read for that, the Project's own word.
         // And who wrote in a Task (`starters::wrote`): it stays for what its
         // Agent began here, and a move takes a copy along.
-        const APART: [&str; 13] = [
+        const APART: [&str; 14] = [
             "agents_wrote",
+            "agents_log_read",
             "agents_queued",
             "agents_woken",
             "agents_drains",

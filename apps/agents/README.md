@@ -394,7 +394,18 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Agent's of here, though a Task here, or where the Task goes, has its ID
   (`wrote::from_elsewhere`): it counts as of one not known, also once its
   Agent's own Task comes here. A quiet line is no message and counts for no
-  one.
+  one. Words that went before `agents_wrote` kept them are read once from the
+  Project's log, as it opens (`starters/wrote/logged.rs`), a restored one's
+  too. It only adds who wrote, so no Task gets a Person by it and none is
+  for fewer; a fork counts all who had written in its source as it began, as
+  no fact says where it was forked. What no log here can say is kept as
+  such (`wrote::LOST`): of a Task that was in another Project of the machine
+  before, or a fork whose source is not known any more. The kernel hears it
+  beside those who wrote (`Starters::acts_for`), and counts one more not known
+  on a machine that has or had another member; on one that never did nothing
+  changes. Where the read fails it is tried again: until it went well, an
+  Agent's call on a machine that had another member is refused as busy, no
+  turn holds a Person's token, and no Task moves.
 
 - **A turn is one Person's** (`starters::whose_turn`, #5369). A Person's
   message runs as its writer's, or as theirs who changed it last while it

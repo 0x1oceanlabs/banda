@@ -12,7 +12,8 @@ impl Members {
     /// reaches none of them, as an Agent never has more than its Person
     /// (ADR 0179, decision 10). A writer not known here, as another
     /// Project's Agent that answered, closes nothing: its words run with
-    /// the reader's rights (ADR 0166, decision 7).
+    /// the reader's rights (ADR 0166, decision 7). One who may have written
+    /// and whom nothing says any more may be another member, and closes it.
     pub(crate) fn crosses(&self, agent: AgentId) -> Result<(), Refusal> {
         // Before `acting` is held, which this reads too.
         let stands = self.stands_as(&Participant::Agent(agent));
@@ -36,7 +37,9 @@ impl Members {
     /// network's name, which each of its machines reads as its own owner
     /// (ADR 0179, decision 8). None where the first is not known. A writer
     /// not known here is not named: its words run with the reader's rights
-    /// (ADR 0166, decision 7). Each with the root of the network that
+    /// (ADR 0166, decision 7); but none at all where one may have written whom
+    /// nothing says any more, as that may be a member of this machine alone.
+    /// Each with the root of the network that
     /// brought them here, where one did (#2771). A word that is `whose`
     /// names them first, though the Task names them nowhere, as where
     /// another Project's Agent asked for them.
@@ -45,6 +48,9 @@ impl Members {
         {
             let acting = self.read_acting();
             let acting = acting.get(&agent)?;
+            if acting.lost && !self.had_one() {
+                return None;
+            }
             if whose.is_none() {
                 acting.person()?;
             }
@@ -95,7 +101,13 @@ impl Members {
         self.has_each(persons)?;
         // The first too: whoever's turn another word names, the role only falls.
         let wrote: Vec<PersonId> = persons.iter().map(|named| named.person).collect();
-        self.acts_for(agent, self.asks(), [Some(first.person), None], &wrote, true);
+        self.acts_for(
+            agent,
+            self.asks(),
+            [Some(first.person), None],
+            &wrote,
+            [true, false],
+        );
         Ok(())
     }
 
@@ -133,7 +145,7 @@ impl Members {
                 self.has_each(&carried.persons)?;
                 let now = self.said_to_begin(carried).filter(|now| self.has(*now));
                 if now.is_some() && self.acting_for(agent).is_some() {
-                    self.acts_for(agent, self.asks(), [now, None], &[], false);
+                    self.acts_for(agent, self.asks(), [now, None], &[], [false; 2]);
                 }
                 Ok(())
             }

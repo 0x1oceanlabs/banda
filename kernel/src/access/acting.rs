@@ -22,6 +22,10 @@ pub(super) struct Acting {
     /// An Agent whose Person is not known wrote into it, as a Harness
     /// process's shells: it stands as such an Agent does.
     unknown: bool,
+    /// One more may have written to it whom nothing says any more. It stands
+    /// as where one not known did, but on a machine that never had another
+    /// member: there it was that one.
+    pub(super) lost: bool,
     /// The latest read that failed. Until a later one ends well, whose turn
     /// it is and who wrote may be others'.
     failed: u64,
@@ -84,11 +88,12 @@ impl Members {
     }
 
     /// Whether each Person known whom `acting` is for is one that `is`, the
-    /// one who began it too: known, or the one member there ever was.
+    /// one who began it too: known, or the one member there ever was. None
+    /// where one it lost may have been another.
     pub(super) fn all(&self, acting: &Acting, is: impl Fn(PersonId) -> bool) -> bool {
         let only = || self.unknown().filter(|_| !self.some_left());
         let began = acting.started.or_else(only);
-        began.is_some_and(&is) && acting.persons().all(is)
+        began.is_some_and(&is) && acting.persons().all(is) && (!acting.lost || self.had_one())
     }
 
     /// The role an Agent stands as: none where the Person it works for now
@@ -133,10 +138,8 @@ impl Members {
             false => self.unknown_stands(),
         };
         let known = acting.persons().map(|person| self.role_or_last(person));
-        let began = acting.started.is_none().then(unknown);
-        (known.chain(began).chain(acting.unknown.then(unknown)))
-            .reduce(lower)
-            .flatten()
+        let other = acting.started.is_none() || acting.unknown || acting.lost;
+        (known.chain(other.then(unknown))).reduce(lower).flatten()
     }
 
     /// The role `person` has here, or, of one who was removed, the one they
@@ -221,8 +224,9 @@ impl Members {
     /// Says whom `agent` works for, as the module that keeps its subject
     /// read it from what was written, by the read `asked`: whose turn it
     /// works on `now`, and who `started` the subject, where it knows; the
-    /// Persons who `wrote` to it too; and whether one whose Person is not
-    /// known here wrote (`unknown`). Whose turn it is goes by the latest
+    /// Persons who `wrote` to it too; whether one whose Person is not
+    /// known here wrote (`unknown`), and whether one more may have whom
+    /// nothing says any more (`lost`). Whose turn it is goes by the latest
     /// read. The rest is added to what was said before in this run, so
     /// what the others allow only falls, and a read that ends late never
     /// raises it again: that role as it falls; none where it is as before.
@@ -233,7 +237,7 @@ impl Members {
         asked: u64,
         [now, started]: [Option<PersonId>; 2],
         wrote: &[PersonId],
-        unknown: bool,
+        [unknown, lost]: [bool; 2],
     ) -> Option<Option<Role>> {
         let [now, started] = [now, started].map(|one| one.map(|person| self.named(person)));
         let mut acting = (self.acting.write()).unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -249,6 +253,7 @@ impl Members {
         was.wrote
             .extend(wrote.iter().map(|person| self.named(*person)));
         was.unknown |= unknown;
+        was.lost |= lost;
         let after = (self.floor(was), self.standing_of(Some(was)));
         drop(acting);
         if after != before {

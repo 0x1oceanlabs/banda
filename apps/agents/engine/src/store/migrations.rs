@@ -799,4 +799,9 @@ CREATE TABLE agents_anew (
 -- Task, where the marks above do not.
 ALTER TABLE agents_asked ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- That the Project's log was read for who wrote in its older Tasks
+-- (`starters/wrote/logged.rs`), and to where, for who looks into a store.
+CREATE TABLE agents_log_read (through INTEGER NOT NULL);
+"#,
 ];

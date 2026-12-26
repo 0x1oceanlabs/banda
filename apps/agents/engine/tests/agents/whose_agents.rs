@@ -1,13 +1,13 @@
 use super::*;
 
 /// Whether `agent` may what only an admin's Agent may on the machine.
-async fn an_admins(world: &World, task: &Value, agent: Participant) -> bool {
+pub(super) async fn an_admins(world: &World, task: &Value, agent: Participant) -> bool {
     let asked = world.in_task(agent, task, "projects.keep_here", json!({}));
     !matches!(asked.await, Err(refused) if refused.code == Code::Forbidden)
 }
 
 /// Has `world`'s Project be one its Person said they trust.
-async fn trusts(world: &World) {
+pub(super) async fn trusts(world: &World) {
     let trust = json!({ "project": world.project, "trusted": true });
     let said = world.call_in(None, world.person(), "projects.trust", trust);
     said.await.unwrap();

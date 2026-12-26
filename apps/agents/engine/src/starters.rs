@@ -10,6 +10,7 @@
 //! them allows; where that fell, the Task says so once. Its Arcs are read here too, each with whom it
 //! acts for, and what one hears is said to that Person.
 
+mod fell;
 pub mod gone;
 pub mod names;
 mod over;
@@ -46,25 +47,32 @@ impl banda_kernel::Starters for Starters {
         project: &ModuleProject,
         agent: AgentId,
         thread: Option<uuid::Uuid>,
-    ) -> Result<Option<(uuid::Uuid, Vec<Option<PersonId>>)>, Error> {
+    ) -> Result<Option<(uuid::Uuid, Vec<Option<PersonId>>, bool)>, Error> {
         let named = thread.and_then(|thread| thread.to_string().parse::<ThreadId>().ok());
         let read = project.read(move |sql| {
+            if !wrote::logged::through(sql)? {
+                let why = "Who wrote in the older Tasks here is being read.";
+                return Err(Refusal::new(Code::Busy, why).into());
+            }
             let thread = match named {
                 Some(thread) => Some(thread),
                 None => store::thread_of(sql, agent)?,
             };
             // As its rows name them: the kernel knows their names itself,
             // and at once as they change.
-            let persons = |thread| {
+            let acts = |thread| {
                 let mut persons = vec![works_now(sql, thread)?];
-                persons.extend(as_written(sql, thread)?);
-                Ok::<_, Error>((thread, persons))
+                let (said, lost) = as_said(sql, thread)?;
+                persons.extend(said);
+                Ok::<_, Error>((thread, persons, lost))
             };
-            thread.map(persons).transpose()
+            thread.map(acts).transpose()
         });
         let read = (read.await)
             .inspect_err(|error| tracing::warn!(%error, "whom a Task acts for is not read"))?;
-        Ok(read.and_then(|(thread, persons)| Some((thread.to_string().parse().ok()?, persons))))
+        Ok(read.and_then(|(thread, persons, lost)| {
+            Some((thread.to_string().parse().ok()?, persons, lost))
+        }))
     }
 
     async fn fell(&self, project: &ModuleProject, thread: uuid::Uuid, now: Option<Role>) {
@@ -74,39 +82,12 @@ impl banda_kernel::Starters for Starters {
         let said = project.write(move |tx| {
             // Why, from what was written: one not known here, or a role.
             let unknown = writers(tx.sql(), thread)?[1..].contains(&None);
-            say(tx, thread, fell_to(now, unknown))
+            fell::say(tx, thread, fell::to(now, unknown))
         });
         if let Err(error) = said.await {
             tracing::warn!(%error, "that a Task's standing fell is not said");
         }
     }
-}
-
-/// Says `line` in `thread`, for the Person and for its Agent's next
-/// prompt, unless the last line said of its standing was this one: each
-/// fall is said once, after a restart too, and a fall after a rise again.
-fn say(tx: &mut Tx<'_>, thread: ThreadId, line: &str) -> Result<(), Error> {
-    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
-        return Ok(());
-    };
-    if said_last(tx.sql(), thread)?.as_deref() == Some(line) {
-        return Ok(());
-    }
-    notices::post(tx, Participant::Agent(agent), thread, line)
-}
-
-/// The last line `thread` said of its standing, if it said one.
-fn said_last(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
-    Ok(sql
-        .query_row(
-            "SELECT json_extract(body, '$.text') FROM agents_items WHERE thread = ?1 \
-             AND json_extract(body, '$.kind') = 'notice' \
-             AND json_extract(body, '$.text') IN (SELECT value FROM json_each(?2)) \
-             ORDER BY at DESC, id DESC LIMIT 1",
-            params![thread, serde_json::to_string(&FELL)?],
-            |row| row.get(0),
-        )
-        .optional()?)
 }
 
 /// Who wrote into one Task: who started it, the authors of its messages,
@@ -142,7 +123,9 @@ const AUTHORS: &str = "WITH RECURSIVE wrote (author) AS ( \
 /// a starter it cannot name. A notice a Person's act left, as a card's
 /// step, counts for no one.
 fn writers(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
-    by_name(sql, as_written(sql, thread)?)
+    let (mut persons, lost) = as_said(sql, thread)?;
+    persons.extend(lost.then_some(None));
+    by_name(sql, persons)
 }
 
 /// `persons`, each by the one ID of theirs, not the one the rows have.
@@ -164,10 +147,12 @@ fn person_in(author: &str) -> Option<PersonId> {
     }
 }
 
-/// [`writers`], each by the ID the rows have for them.
-fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>>, Error> {
+/// Those [`writers`] that something says wrote, each by the ID the rows have
+/// for them, and whether one more may have ([`wrote::LOST`]).
+fn as_said(sql: &Connection, thread: ThreadId) -> Result<(Vec<Option<PersonId>>, bool), Error> {
     let began = began(sql, thread)?;
-    let wrote = wrote::wrote(sql, thread)?;
+    let mut wrote = wrote::wrote(sql, thread)?;
+    let lost = wrote.authors.remove(wrote::LOST);
     let others: BTreeSet<_> = wrote
         .authors
         .iter()
@@ -175,14 +160,14 @@ fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>
         .collect();
     // One not known is kept though the starter, first, is not known either.
     let others = (others.into_iter()).filter(|one| one.is_none() || *one != began);
-    Ok(std::iter::once(began).chain(others).collect())
+    Ok((std::iter::once(began).chain(others).collect(), lost))
 }
 
 /// The one Person the message `item` works for, whose own GitHub token its
 /// turn holds if they keep one (#2950; `banda_harnesses::github`): its
 /// author, where no other changed its words, nor is its turn another's
 /// ([`whose_turn`]); for an Agent, and for what Banda tells a Task's Agent,
-/// the one Person that Task is for ([`writers`]). None where they are several,
+/// the one Person that Task is for ([`as_said`]). None where they are several,
 /// or one not known here: such words never work with one Person's token.
 /// So does what is no entry of `thread`, whose turn it is: a Task that came
 /// may name another's.
@@ -191,10 +176,19 @@ pub fn works_for(
     thread: ThreadId,
     item: ItemId,
 ) -> Result<Option<PersonId>, Error> {
+    // Nor while another who wrote may not be known yet.
+    if !wrote::logged::through(sql)? {
+        return Ok(None);
+    }
     let Some((_, item)) = store::item(sql, item)?.filter(|(of, _)| *of == thread) else {
         return Ok(None);
     };
-    let alone = |thread| Ok::<_, Error>(one(&writers(sql, thread)?));
+    // By those something says wrote: one more who may have is the kernel's to
+    // judge, as it alone knows whether there was another.
+    let alone = |thread| {
+        let said: Vec<_> = by_name(sql, as_said(sql, thread)?.0)?;
+        Ok::<_, Error>(one(&said))
+    };
     let mut by = Vec::new();
     match &item.body {
         Body::Message { edited_by, .. } => {
@@ -240,32 +234,6 @@ fn one(persons: &[Option<PersonId>]) -> Option<PersonId> {
     first.filter(|_| persons.iter().all(|person| *person == first))
 }
 
-/// What a Task says once its standing fell (#3374): why, and what to do.
-/// The lines `say` knows as its own.
-const FELL: [&str; 4] = [
-    "A member wrote in this Task, so its Agent now works with a member's rights. For admin \
-     work, start a new Task.",
-    "Banda could not tell who wrote in this Task, so its Agent now works with a member's \
-     rights. For admin work, start a new Task.",
-    "A viewer wrote in this Task, so its Agent now only reads. To change anything, start a \
-     new Task.",
-    "Someone who is not a member of this machine wrote in this Task, so its Agent can no \
-     longer act. To go on, start a new Task.",
-];
-
-/// The line a Task says once its standing fell to `role`, or, as
-/// `by_unknown`, as one whose Person is not known here wrote (another
-/// Project's Agent, a deleted Task's, an author it cannot read). It only
-/// falls, so never to an admin's.
-fn fell_to(role: Option<Role>, by_unknown: bool) -> &'static str {
-    match role {
-        Some(Role::Admin | Role::Member) if by_unknown => FELL[1],
-        Some(Role::Admin | Role::Member) => FELL[0],
-        Some(Role::Viewer) => FELL[2],
-        None => FELL[3],
-    }
-}
-
 /// Whom `thread`'s Agent works for now (#5369): the Person whose its turn
 /// is that runs, or that ran last, as what it goes on with is theirs; with
 /// none yet, the one the Task is for. By the ID the rows have for them, as
@@ -286,8 +254,9 @@ pub fn worked_for(sql: &Connection, thread: ThreadId) -> Result<BTreeSet<Option<
     // Whose turn an Agent's word opened that is there still, the turn says.
     let mut wrote = wrote::own(sql, thread)?;
     wrote.extend(wrote::behind_gone(sql, thread)?);
+    let lost = wrote.iter().any(|author| author == wrote::LOST);
     let wrote = wrote.iter().filter_map(|author| person_in(author));
-    let mut persons: BTreeSet<_> = wrote.map(Some).collect();
+    let mut persons: BTreeSet<_> = wrote.map(Some).chain(lost.then_some(None)).collect();
     persons.extend(began(sql, thread)?.map(Some));
     for turn in store::every_turn(sql, thread)? {
         persons.insert(whose_turn(sql, &turn)?);
@@ -978,6 +947,8 @@ pub(crate) mod tests {
         for migration in store::MIGRATIONS {
             sql.execute_batch(migration).unwrap();
         }
+        let read = "INSERT INTO agents_log_read (through) VALUES (0)";
+        sql.execute(read, []).unwrap();
         sql
     }
 
@@ -1470,37 +1441,5 @@ pub(crate) mod tests {
         assert_eq!(said(None), None);
         kept(Some(r#"{"newer":1}"#));
         assert_eq!(said(Some(person)), None);
-    }
-
-    /// A fall is said again once another was said after it: the last line
-    /// of its standing is the one that counts, and no other notice.
-    #[test]
-    fn the_last_line_of_a_task_s_standing_is_the_one_said_last() {
-        let sql = migrated();
-        let task = task(&sql, Participant::Person(PersonId::new()), AgentId::new());
-        let at = std::cell::Cell::new(0);
-        let notice = |text: &str| {
-            at.set(at.get() + 1);
-            let item = crate::model::Item {
-                id: crate::model::ItemId::new(),
-                turn: None,
-                author: Participant::Agent(AgentId::new()),
-                at: at.get(),
-                body: crate::model::Body::Notice {
-                    text: text.to_owned(),
-                    agent: None,
-                    task: None,
-                },
-            };
-            store::insert_item(&sql, task, &item, None).unwrap();
-        };
-        assert_eq!(said_last(&sql, task).unwrap(), None);
-        notice(FELL[0]);
-        notice("Committed 1 file on main.");
-        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[0]));
-        notice(FELL[2]);
-        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[2]));
-        notice(FELL[0]);
-        assert_eq!(said_last(&sql, task).unwrap().as_deref(), Some(FELL[0]));
     }
 }

@@ -99,6 +99,10 @@ pub(crate) fn rewind(
     Ok(thread)
 }
 
+/// How the title of a fork ends. One deleted is known by that alone in a log
+/// (`starters/wrote/logged.rs`), an older one too: another word joins it there.
+pub(crate) const FORK: &str = " fork";
+
 /// Forks the Thread of `turn`, an ended turn, at its end: a new Thread,
 /// "<title> fork", on the same Harness and settings, with a copy of the
 /// conversation to there, whose session is to be a fork of the Thread's at
@@ -112,7 +116,7 @@ pub(crate) fn fork(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result
     rules::may_go_from(Event::Fork, turn, &turns, &openers, lanes)?;
     let source = store::thread(tx.sql(), from)?
         .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
-    let title = format!("{} fork", source.title);
+    let title = source.title.clone() + FORK;
     let (thread, agent) = forked(tx, author, (source, Some(turn)), &title, None)?;
     store::set_forked_from(tx.sql(), thread, from)?;
     starters::wrote::keep_forked(tx.sql(), thread, from)?;

@@ -672,6 +672,8 @@ pub async fn unpack(
     let (author, id) = (call.participant(), named(&id)?);
     let (carried, staged) = receive(here.data(), id, sha256.clone()).await?;
     let copied = staged.0.join("data");
+    // Or that would take what comes for an older Task.
+    wrote::logged::read(here).await?;
     let ours = here.read(ThreadRows::shape).await?;
     if carried.version != CARRIED || carried.shape != ours {
         return Err(Refusal::conflict(

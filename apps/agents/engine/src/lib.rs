@@ -2775,6 +2775,8 @@ impl Module for Agents {
     /// From now on, a Project lets go of its hosts of a Harness whose
     /// account changed (ADR 0040, decision 4).
     async fn opened(&self, project: ModuleProject) -> Result<(), Error> {
+        // First, as all that follows reads who wrote.
+        starters::wrote::logged::start(&project).await;
         self.moves.opened(&project).await?;
         let removed = starters::names::start(&project, &self.carries).await?;
         queue::follow_drains(&project, &self.working);
