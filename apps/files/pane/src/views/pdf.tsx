@@ -15,6 +15,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@banda/ui/components/input-group"
+import { markFound } from "@banda/ui/lib/mark-found"
 import type { Bytes, PreviewProps } from "@banda/ui/module"
 import {
   ChevronDownIcon,
@@ -619,18 +620,17 @@ function useHighlights(
   useEffect(() => {
     const root = box.current
     const wanted = query.toLowerCase()
-    if (!root || !wanted || typeof CSS === "undefined" || !CSS.highlights)
-      return
-    const all = new Highlight()
-    const shown = new Highlight()
+    if (!root || !wanted) return
+    const found: Range[] = []
+    let current: Range | undefined
     for (const layer of root.querySelectorAll<HTMLElement>("[data-pdf-text]")) {
       const page = Number(
         layer.closest<HTMLElement>("[data-pdf-page]")?.dataset.pdfPage
       )
       rangesOf(layer, wanted).forEach((range, nth) => {
-        all.add(range)
+        found.push(range)
         if (now?.page === page && now.nth === nth) {
-          shown.add(range)
+          current = range
           range.startContainer.parentElement?.scrollIntoView({
             block: "center",
             inline: "nearest",
@@ -638,12 +638,7 @@ function useHighlights(
         }
       })
     }
-    CSS.highlights.set("pdf-found", all)
-    CSS.highlights.set("pdf-found-now", shown)
-    return () => {
-      CSS.highlights.delete("pdf-found")
-      CSS.highlights.delete("pdf-found-now")
-    }
+    return markFound("pdf-found", found, current)
   }, [box, query, now, drawn])
 }
 

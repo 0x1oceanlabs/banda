@@ -3,6 +3,7 @@ import { createRequire } from "node:module"
 import { join } from "node:path"
 import { crc32 } from "node:zlib"
 import { expect, type Locator, type Page, test } from "@playwright/test"
+import { withoutHighlights } from "./older-browser"
 import { pdfOf } from "./pdf"
 import { playsOnPastRestart, putLongSound, restartsEngine } from "./restart"
 import {
@@ -257,6 +258,29 @@ test("a PDF draws its first page from ranges of the file host, and Ctrl+F finds 
   await expect(pane.getByText("2 of 6")).toBeVisible()
   await find.press("Escape")
   await expect(find).toBeHidden()
+})
+
+test("Find in a PDF scrolls to each hit in a browser with no highlights, as Safari before 17.2 (#5544)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await cardTask(window)
+  await page.setViewportSize({ width: 728, height: 640 })
+  const lines = Array.from({ length: 22 }, (_, n) => `Line ${n + 1}`)
+  put(
+    join(dir, "root", "Work"),
+    "spec.pdf",
+    pdfOf([lines, [...lines, "A wallaby hides at the foot."]])
+  )
+  const pane = await openFromMenu(page, "spec.pdf", "spec.pdf")
+  await expect(
+    pane.locator('[data-pdf-page="1"] [data-pdf-text]')
+  ).toContainText("Line 1")
+  await withoutHighlights(page)
+  await pane.getByLabel("Pages", { exact: true }).click()
+  await page.keyboard.press("Control+KeyF")
+  await pane.getByRole("textbox", { name: "Find in PDF" }).fill("wallaby")
+  await expect(pane.getByText("1 of 1")).toBeVisible()
+  await expect(pane.getByText("A wallaby hides")).toBeInViewport()
 })
 
 test("a video plays from the file host with its controls, and seeks in ranges", async () => {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { FindBar, type Found, round } from "@banda/ui/components/find-bar"
+import { markFound } from "@banda/ui/lib/mark-found"
 import { useRevealMatch } from "../entries/parts/clamp"
 
 /** Find in the Thread's messages, from its shortcut or a selection in
@@ -41,10 +42,6 @@ export function useThreadFind(
     ),
   }
 }
-
-/** The names the window's CSS marks found words by. */
-const FOUND = "find"
-const CURRENT = "find-current"
 
 /** Adjacent words of one paragraph can have different markup. Anything
  * else (a button, a break, a new message) ends the stretch on both sides. */
@@ -139,34 +136,25 @@ function reveal(root: HTMLElement, range: Range) {
   view.scrollTo({ top: view.scrollTop + found.top - box.top - box.height / 3 })
 }
 
-/** The page's highlight `name`: one for every Thread's words, as the CSS
- * names it once. */
-function highlight(name: string): Highlight {
-  const kept = CSS.highlights.get(name) ?? new Highlight()
-  CSS.highlights.set(name, kept)
-  return kept
-}
+/** The word each Thread's Find found now, while it is open. */
+const foundNow = new Set<Range>()
 
-/** Marks what one Thread's Find found, beside another's; what takes just
- * that off again. */
-function mark(found: Range[], current?: Range): () => void {
-  const all = highlight(FOUND)
-  // Named after the other, so it shows over it.
-  const now = highlight(CURRENT)
-  for (const range of found) all.add(range)
-  if (current) now.add(current)
+/** Marks what one Thread's Find found; what takes just that off again. */
+function mark(found: Range[], now?: Range): () => void {
+  const unmark = markFound("find", found, now)
+  if (now) foundNow.add(now)
   return () => {
-    for (const range of found) all.delete(range)
-    if (current) now.delete(current)
+    unmark()
+    if (now) foundNow.delete(now)
   }
 }
 
-/** While the Person is in Find, its highlighted words in `view` are their
+/** While the Person is in Find, the word it found in `view` is their
  * place. */
 export function focusedMatch(view: HTMLElement) {
   if (!document.activeElement?.closest("[data-find-skip]")) return
-  for (const hit of CSS.highlights.get(CURRENT) ?? [])
-    if (hit instanceof Range && view.contains(hit.startContainer)) return hit
+  for (const range of foundNow)
+    if (view.contains(range.startContainer)) return range
 }
 
 /**
