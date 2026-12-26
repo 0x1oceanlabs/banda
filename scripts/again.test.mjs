@@ -28,13 +28,11 @@ async function standIn(t, ...answers) {
 }
 
 const PAUSES = [1, 1, 1]
-/** For a stand-in that stands still, and long enough for one that answers. */
-const WITHIN = 500
 
-for (const failure of [[503], [429], "drop", "hang", "half"])
+for (const failure of [[503], [429], "drop"])
   test(`a read that fails with ${failure} is asked again`, async (t) => {
     const { url, asked } = await standIn(t, failure, failure, [200, "text"])
-    const bytes = await bytesAt(url, undefined, undefined, PAUSES, WITHIN)
+    const bytes = await bytesAt(url, undefined, undefined, PAUSES)
     assert.equal(bytes.toString(), "text")
     assert.equal(asked.length, 3)
   })
@@ -97,8 +95,16 @@ test("a write that is not found goes again once, however long GitHub fails", asy
   assert.equal(down.asked.length, 2)
 })
 
+for (const failure of ["hang", "half"])
+  test(`a call to GitHub that stands still (${failure}) is asked again`, async (t) => {
+    const { url, asked } = await standIn(t, failure, [200, '{"id":7}'])
+    const github = githubWith("token", PAUSES, { call: 500 })
+    assert.deepEqual(await github("GET", "/x", undefined, url), { id: 7 })
+    assert.equal(asked.length, 2)
+  })
+
 test("an upload that stands still goes again once, and then fails by its name (#5575)", async (t) => {
-  const github = githubWith("token", PAUSES, WITHIN)
+  const github = githubWith("token", PAUSES, { file: 500 })
   const file = Buffer.alloc(2 ** 24)
   const none = async () => undefined
   const held = await standIn(t, "hang", [201, '{"id":7}'])
