@@ -85,12 +85,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the set of tabs, then takes the Task out last. Links between members
   stay local. The final acknowledgement releases only the queues the move
   held (`writer::arrived`).
-  Between machines, `to_machine/protocol.rs` defines version 4 of the
+  Between machines, `to_machine/protocol.rs` defines the version of the
   move and exchanges pieces of the archive. `to_machine.rs` stages and
-  checks one archive for the group. Each tab keeps its own attachments,
-  account and session. A pending fork can use the Task's journal if it
-  landed. Without its session the tab starts fresh with the same bounded
-  history as above.
+  checks one archive for the group. Its Persons stay who they are only
+  where this engine knows that a Project here packed those very bytes
+  (`to_machine/known.rs`); a Task that another machine brings is wholly
+  its bringer's (ADR 0116, decision 5), and one that is neither is refused.
+  The same move come again goes on with a copy the version before let
+  land, which becomes wholly its bringer's too (`moving/rows/unsaid.rs`).
+  Each tab keeps its own attachments, account and session. A pending fork
+  can use the Task's journal if it landed. Without its session the tab
+  starts fresh with the same bounded history as above.
   A Claude Code session may come back to a Project it left, where its
   Harness wrote its closing lines once the Task was packed. Where that
   copy went another way and no Task there has the session, it is set aside
@@ -820,8 +825,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (ADR 0179, decision 18; #2950; `starters.rs`): the one they keep of
   their own, else the machine's, as `harnesses::github` answers. An
   Agent's message, and what Banda tells one, is the Person's its Task is
-  for. Words several Persons wrote, a Task's several wrote in, or no one
-  known here, hold the machine's. A token that cannot be read fails
+  for. Words several Persons wrote, a Task's several wrote in, those of no
+  one known here, or whose turn is another's, hold the machine's. A token that cannot be read fails
   the turn, and the queue waits behind it, as where a Harness did not start. A Person's own token has a process of
   its own, where the Task's session opens again as after a restart; its
   lanes at work in the other are stopped, as when it moves to another

@@ -289,9 +289,9 @@ impl banda_kernel::Module for Telling {
 }
 
 /// The last view a test read of each Thread or sub-agent, by its ID: how
-/// many checkpoints it has, the Project it was read in, the view, and
-/// where in that Project's log it stood.
-type Last<V> = Mutex<BTreeMap<String, (usize, ProjectId, V, i64)>>;
+/// many checkpoints it has, the Project it was read in and whose machine's
+/// that is, the view, and where in that Project's log it stood.
+type Last<V> = Mutex<BTreeMap<String, (usize, (ProjectId, PersonId), V, i64)>>;
 
 /// The Tasks whose rows a test wrote past the engine, by ID: no facts lead
 /// from the view read before that to the next.
@@ -555,17 +555,19 @@ impl World {
         now: &V,
         at: i64,
     ) {
+        let log = (self.project, self.owner);
         let (n, start, from) = {
             let mut last = last.lock().unwrap();
-            let Some((n, project, before, from)) = last.get_mut(id) else {
-                last.insert(id.to_owned(), (0, self.project, now.clone(), at));
+            let Some((n, read, before, from)) = last.get_mut(id) else {
+                last.insert(id.to_owned(), (0, log, now.clone(), at));
                 return;
             };
             // A Thread moved to another Project (ADR 0098) is read there
             // whole: its views here and there stand in two logs, and no
-            // facts lead from one to the other.
-            if BY_HAND.lock().unwrap().remove(id) || *project != self.project {
-                *project = self.project;
+            // facts lead from one to the other. So on another machine, though
+            // that Project has the same ID.
+            if BY_HAND.lock().unwrap().remove(id) || *read != log {
+                *read = log;
                 *before = now.clone();
                 *from = at;
                 return;
@@ -2078,6 +2080,11 @@ async fn carry(from: &World, to: &World, thread: &Value) -> Value {
     }
     assert_eq!(json!(at), packed["size"], "every byte was carried");
     packed
+}
+
+/// What `packed` is unpacked by, as from the machine `from`, or as packed here.
+fn unpacking(packed: &Value, from: Option<&str>) -> Value {
+    json!({ "move": packed["move"], "sha256": packed["sha256"], "from": from })
 }
 
 /// Carries `thread` from `from` to `to`, another machine's Project, and

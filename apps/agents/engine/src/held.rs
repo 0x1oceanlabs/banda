@@ -372,16 +372,18 @@ fn keep_held(
 }
 
 /// The message the Question `item` asks for, and its Task, with whose the
-/// message is, kept no longer.
+/// message is, kept no longer. It asks the Task that held it, though what came
+/// with a move names another.
 fn take_held(sql: &Connection, item: ItemId) -> Result<Option<(ThreadId, Held)>, Error> {
     Ok(sql
         .query_row(
             "DELETE FROM agents_held WHERE item = ?1 RETURNING thread, person, held",
             params![item],
             |row| {
-                let held: Held = store::column(row, 2)?;
-                let person = row.get(1)?;
-                Ok((row.get(0)?, Held { person, ..held }))
+                let mut held: Held = store::column(row, 2)?;
+                held.person = row.get(1)?;
+                held.asked.thread = row.get(0)?;
+                Ok((held.asked.thread, held))
             },
         )
         .optional()?)

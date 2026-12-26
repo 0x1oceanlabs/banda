@@ -64,7 +64,7 @@ async fn a_restored_codex_task_goes_on_with_the_journal_its_project_s_file_broug
 
     // The other's waits still, and goes with its Task to a third machine.
     let packed = carry(&restored, &third, &moves).await;
-    let ask = json!({"move":packed["move"],"sha256":packed["sha256"]});
+    let ask = unpacking(&packed, Some("m1pro"));
     third
         .call(third.person(), "agents.unpack_task", ask)
         .await

@@ -8,7 +8,8 @@ import type { Listening } from "./Listening";
 export type Unpack = { move: string, sha256: string, 
 /**
  * The name of the machine it comes from, and of this one, as the
- * window shows them: what the Thread's line says of its move.
+ * window shows them: what the Thread's line says of its move. With no
+ * name to come from, a Project of this machine packed it.
  */
 from?: string, on?: string, 
 /**

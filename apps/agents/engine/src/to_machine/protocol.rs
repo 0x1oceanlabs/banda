@@ -207,7 +207,8 @@ pub struct Unpack {
     pub id: String,
     pub sha256: String,
     /// The name of the machine it comes from, and of this one, as the
-    /// window shows them: what the Thread's line says of its move.
+    /// window shows them: what the Thread's line says of its move. With no
+    /// name to come from, a Project of this machine packed it.
     #[serde(default)]
     #[ts(optional)]
     pub from: Option<String>,
