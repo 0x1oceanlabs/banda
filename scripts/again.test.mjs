@@ -6,27 +6,35 @@ import { bytesAt } from "./again.mjs"
 import { caskIn, githubWith } from "./releases.mjs"
 
 /** A stand-in for GitHub that gives `answers` in turn, the last one from
- * then on: a status with a body, or `drop`, which ends the connection. */
+ * then on: a status with a body, `drop`, which ends the connection, `hang`,
+ * which never answers, or `half`, which stops within its answer. */
 async function standIn(t, ...answers) {
   const asked = []
   const server = createServer((request, response) => {
     const answer = answers[Math.min(asked.length, answers.length - 1)]
     asked.push(`${request.method} ${request.url}`)
     if (answer === "drop") return request.socket.destroy()
+    if (answer === "hang") return
+    if (answer === "half") return response.writeHead(200).write("te")
     const [status, body = ""] = answer
     response.writeHead(status).end(status === 204 ? undefined : body)
   })
   await new Promise((up) => server.listen(0, "127.0.0.1", up))
-  t.after(() => server.close())
+  t.after(() => {
+    server.close()
+    server.closeAllConnections()
+  })
   return { url: `http://127.0.0.1:${server.address().port}`, asked }
 }
 
 const PAUSES = [1, 1, 1]
+/** For a stand-in that stands still, and long enough for one that answers. */
+const WITHIN = 500
 
-for (const failure of [[503], [429], "drop"])
+for (const failure of [[503], [429], "drop", "hang", "half"])
   test(`a read that fails with ${failure} is asked again`, async (t) => {
     const { url, asked } = await standIn(t, failure, failure, [200, "text"])
-    const bytes = await bytesAt(url, undefined, undefined, PAUSES)
+    const bytes = await bytesAt(url, undefined, undefined, PAUSES, WITHIN)
     assert.equal(bytes.toString(), "text")
     assert.equal(asked.length, 3)
   })
@@ -87,6 +95,19 @@ test("a write that is not found goes again once, however long GitHub fails", asy
     status: 503,
   })
   assert.equal(down.asked.length, 2)
+})
+
+test("an upload that stands still goes again once, and then fails by its name (#5575)", async (t) => {
+  const github = githubWith("token", PAUSES, WITHIN)
+  const file = Buffer.alloc(2 ** 24)
+  const none = async () => undefined
+  const held = await standIn(t, "hang", [201, '{"id":7}'])
+  assert.deepEqual(await github("POST", "/x", file, held.url, none), { id: 7 })
+  const still = await standIn(t, "hang")
+  await assert.rejects(github("POST", "/x", file, still.url, none), {
+    message: /^POST \/x: .*timeout/,
+  })
+  assert.equal(still.asked.length, 2)
 })
 
 test("a tag's delete that went the first time is done", async (t) => {

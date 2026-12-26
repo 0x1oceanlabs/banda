@@ -50,14 +50,14 @@ export function tokenOf() {
  * found)` answers the JSON, sends `body` as JSON, or as a file when it is
  * a Buffer, and throws with the answer's `status` when it is not ok.
  *
- * A failure that passes is tried again (scripts/again.mjs), after each of
- * `pauses`. A POST or a PUT writes what GitHub may have written though
+ * A failure that passes, a call not done `within` its time too, is tried
+ * again (scripts/again.mjs), after each of `pauses`. A POST or a PUT writes what GitHub may have written though
  * it answered 5xx: it goes again only with `found`, which is asked first,
  * and what it finds is the answer. And it goes again once: `found` calls
  * GitHub too, with pauses of its own, which would multiply. A DELETE that
  * went the first time is a 404 the second, or a 422 for a tag: that is
  * done. */
-export function githubWith(token, pauses = PAUSES) {
+export function githubWith(token, pauses = PAUSES, within) {
   async function once(method, path, body, base) {
     const response = await answered(
       `${base}${path}`,
@@ -76,7 +76,8 @@ export function githubWith(token, pauses = PAUSES) {
             ? body
             : JSON.stringify(body),
       },
-      `${method} ${path}`
+      `${method} ${path}`,
+      within
     )
     return response.status === 204 ? undefined : response.json()
   }
