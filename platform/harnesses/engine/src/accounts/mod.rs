@@ -39,7 +39,7 @@ use profiles::Profiles;
 use secrets::{Kept, Secrets};
 use serde::{Deserialize, Serialize};
 pub use sign_ins::{AccountSignIn, Login};
-pub(crate) use sign_ins::{Held as SignInHeld, codex_login, digest};
+pub(crate) use sign_ins::{Address, Held as SignInHeld, codex_login, digest};
 pub use starts::{Out, StartsOn, StartsOnNow};
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -541,6 +541,7 @@ impl Accounts {
             detail: Some(url),
             email: None,
             organization: None,
+            email_of_another: false,
         })
     }
 
@@ -624,7 +625,13 @@ impl Accounts {
     }
 
     pub(crate) async fn account(&self, call: Call, harness: String) -> Result<Accounted, Refusal> {
-        self.account_in(call.project(), harness).await
+        let mut read = self.account_in(call.project(), harness.clone()).await?;
+        if let (Some(who), Ok(entry)) =
+            (&mut read.account.signed_in_as, self.harnesses.get(&harness))
+        {
+            sign_ins::put_right(&entry, who).await;
+        }
+        Ok(read)
     }
 
     /// Some adapters report sign-in only at startup. A recheck after an

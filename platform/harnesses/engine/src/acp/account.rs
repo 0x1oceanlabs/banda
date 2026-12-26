@@ -61,6 +61,7 @@ impl From<AuthStatus> for SignedInAs {
             detail: status.detail,
             email: account.email,
             organization: account.organization,
+            email_of_another: false,
         }
     }
 }
@@ -142,6 +143,7 @@ impl Process {
                 detail: None,
                 email: None,
                 organization: None,
+                email_of_another: false,
             })
         });
         if status.is_none()

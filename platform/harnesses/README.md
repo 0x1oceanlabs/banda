@@ -56,6 +56,13 @@ PR.
   same subscription, and one read as another signed in is made again.
   For a new Task, `starts_on` applies the same limits to every entry in
   `Limits.also` and checks each sign-in separately.
+- **An email known to be a different account's is not said** (#1202):
+  `account` and `account_status` give who the Harness reports, with its
+  address put right by the account its folder is signed in to
+  (`sign_ins::put_right`). Claude Code keeps the address apart from the
+  sign-in, with its account's ID: one of a different account goes with its
+  organization, and `email_of_another` says so. With no ID to compare, it
+  stays as the Harness said it.
 - **What it writes is declared once** (#4313): `account_changed`,
   `list_changed`, `limits_changed`, `limits.warned` and `usage_changed`
   are `Fact` in `engine/src/module.rs`, which the contract's

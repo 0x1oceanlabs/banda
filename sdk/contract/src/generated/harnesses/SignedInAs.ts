@@ -2,11 +2,17 @@
 
 /**
  * Who a Harness says is signed in, in its own words: a plan such as
- * "Claude Max" with its email, an API key, a gateway, or no one. Banda
- * reads none of its files to know.
+ * "Claude Max" with its email, an API key, a gateway, or no one. An
+ * email known to be a different account's is not given, nor its
+ * organization: a Harness may still keep those of a sign-in before.
  */
 export type SignedInAs = { 
 /**
  * Whether anyone is: `false` when the Harness says no one is.
  */
-signed_in: boolean, label: string, detail?: string, email?: string, organization?: string, };
+signed_in: boolean, label: string, detail?: string, email?: string, organization?: string, 
+/**
+ * The Harness said the email of a different account, known by its ID,
+ * so it is not given.
+ */
+email_of_another?: boolean, };

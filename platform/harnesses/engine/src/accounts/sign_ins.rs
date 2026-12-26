@@ -6,7 +6,7 @@
 
 use crate::Harness;
 use crate::kinds::Kind;
-use crate::model::AccountKind;
+use crate::model::{AccountKind, SignedInAs};
 use base64::Engine as _;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -57,11 +57,21 @@ pub struct Login {
 /// token, which only tells two folders' sign-ins apart.
 pub(crate) struct Held {
     pub login: Login,
+    /// The address the Harness keeps, where the account's ID beside it tells
+    /// whose it is.
+    pub address: Option<Address>,
     pub ends: Option<i64>,
     pub digest: Option<[u8; 32]>,
     /// The folder, whole: two entries of one folder share its sign-in and
     /// its lock, so they are no copies.
     pub folder: std::path::PathBuf,
+}
+
+/// Whose address a Harness keeps: the signed-in account's, or a different
+/// one's, left from a sign-in before.
+pub(crate) enum Address {
+    Own(String),
+    Another(String),
 }
 
 /// The digest of a renewing token, when there is one.
@@ -122,6 +132,27 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
     })
 }
 
+/// Puts right the address `who` has, as `harness` said it, by the account
+/// its folder is signed in to: Claude Code says the one it keeps, which may
+/// be of a sign-in before, and its process the one it started with. An
+/// address no ID tells of stays as said.
+pub(super) async fn put_right(harness: &Harness, who: &mut SignedInAs) {
+    let Some(said) = who.email.clone() else {
+        return;
+    };
+    let same = |one: &str| one.eq_ignore_ascii_case(&said);
+    match (held(harness).await.flatten()).and_then(|held| held.address) {
+        Some(Address::Another(another)) if same(&another) => {
+            who.email = None;
+            who.email_of_another = true;
+        }
+        Some(Address::Own(own)) if !same(&own) => who.email = Some(own),
+        _ => return,
+    }
+    // It was kept beside the address said, and is of that account.
+    who.organization = None;
+}
+
 /// The login `harness`'s folder names, read with no network: Claude
 /// Code's `.claude.json`, Codex's `auth.json`.
 pub(super) fn named(harness: &Harness) -> Option<Login> {
@@ -157,6 +188,7 @@ fn codex(harness: &Harness) -> Option<Held> {
             id: id.to_owned(),
             email,
         },
+        address: None,
         ends: None,
         digest: digest(renews),
         folder: dunce::canonicalize(&home).unwrap_or(home),
@@ -229,6 +261,23 @@ mod tests {
         let read = self::read(&harness).await.unwrap();
         let login = read.login.unwrap();
         assert_eq!((&*login.id, login.email), ("acc-1", None));
+
+        let said = |email: Option<&str>| SignedInAs {
+            signed_in: true,
+            label: "Claude Max".into(),
+            detail: None,
+            email: email.map(Into::into),
+            organization: Some("Org of another".into()),
+            email_of_another: false,
+        };
+        let mut who = said(Some("p@example.com"));
+        put_right(&harness, &mut who).await;
+        assert_eq!((who.email, who.organization), (None, None));
+        assert!(who.email_of_another);
+        // One that said no email is not said to be a different account's.
+        let mut who = said(None);
+        put_right(&harness, &mut who).await;
+        assert_eq!(who, said(None));
     }
 
     #[tokio::test]

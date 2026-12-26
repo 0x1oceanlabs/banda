@@ -240,8 +240,9 @@ pub struct Adapter {
 }
 
 /// Who a Harness says is signed in, in its own words: a plan such as
-/// "Claude Max" with its email, an API key, a gateway, or no one. Banda
-/// reads none of its files to know.
+/// "Claude Max" with its email, an API key, a gateway, or no one. An
+/// email known to be a different account's is not given, nor its
+/// organization: a Harness may still keep those of a sign-in before.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "harnesses/")]
 pub struct SignedInAs {
@@ -257,6 +258,11 @@ pub struct SignedInAs {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<String>,
+    /// The Harness said the email of a different account, known by its ID,
+    /// so it is not given.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub email_of_another: bool,
 }
 
 /// A way to sign in to a Harness, as the Harness offers it. Banda runs

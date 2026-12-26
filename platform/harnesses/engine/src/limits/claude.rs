@@ -13,6 +13,7 @@
 
 use super::{Failure, Found, WAIT, WRITTEN, instant, window};
 use crate::Harness;
+use crate::accounts::Address;
 use crate::kinds::Kind;
 use crate::model::{LimitWindow, SubscriptionId, WindowKind};
 use banda_system::https::{cause, client};
@@ -414,17 +415,25 @@ pub(crate) fn profile(harness: &Harness) -> Option<crate::accounts::Login> {
 /// a sign-in before, is not given.
 pub(crate) async fn signed(harness: &Harness) -> Option<crate::accounts::SignInHeld> {
     let place = Place::of(harness)?;
+    let looks = place.keychain.load(Ordering::Relaxed);
     let kept = kept(&place).await.map_err(|failure| {
         tracing::warn!(account = %harness.id, why = %failure.why, "a sign-in was not read");
     });
     let login = Login::read(&kept.ok()??).ok()??;
     login.token.as_ref()?;
     let (profile, email) = profile_in(&place);
-    let same = login.of.account.is_none() || profile.is_none() || login.of.account == profile;
+    let own = (login.of.account.as_ref().zip(profile.as_ref())).map(|(id, of)| id == of);
     let id = login.of.account.or(profile)?;
-    let email = email.filter(|_| same);
+    // The file read for a Keychain that did not answer may be an old one.
+    let silent = looks && !place.keychain.load(Ordering::Relaxed);
+    let address = (email.clone().zip(own).filter(|_| !silent)).map(|(email, own)| match own {
+        true => Address::Own(email),
+        false => Address::Another(email),
+    });
+    let email = email.filter(|_| own != Some(false));
     Some(crate::accounts::SignInHeld {
         login: crate::accounts::Login { id, email },
+        address,
         ends: login.ends.map(|ends| ends as i64),
         digest: login.of.renews,
         folder: dunce::canonicalize(place.folder()).unwrap_or_else(|_| place.folder()),
