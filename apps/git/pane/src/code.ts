@@ -5,6 +5,7 @@
  * commit the folder lacks is fetched from the repository the address
  * names. Pure, so plain tests cover it.
  */
+import { asUrl } from "@banda/ui/lib/as-url"
 import type { Scope } from "./scope"
 
 const SHA = "([0-9a-f]{7,64})"
@@ -21,7 +22,7 @@ export type Code = Extract<Scope, { kind: "commit" | "compare" }>
 /** The scope the code at `address` is, or none for an address that is no
  * commit's or compare's on github.com. */
 export function codeOf(address: string): Code | null {
-  const url = URL.parse(address)
+  const url = asUrl(address)
   if (url?.hostname !== "github.com") return null
   const commit = COMMIT.exec(url.pathname)
   if (commit) {

@@ -15,6 +15,7 @@ import {
   useContext,
 } from "react"
 import type { PaneProps, Runs } from "../pane"
+import { asUrl } from "./as-url"
 import { linkHint, outsideHint } from "./links"
 import { together } from "./together"
 
@@ -101,7 +102,7 @@ export function claimOf(
   project: ProjectId,
   runs?: (action: string, args: { [key: string]: JsonValue }) => Runs
 ): LinkClaim | undefined {
-  const url = URL.parse(address)
+  const url = asUrl(address)
   if (!url || !/^https?:$/.test(url.protocol)) return undefined
   return claims.find(
     (claim) =>

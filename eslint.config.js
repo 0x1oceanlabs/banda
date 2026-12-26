@@ -57,15 +57,22 @@ const CORE_BORDERS = [
   },
 ]
 
+/** What is called instead; the core and the contract take no kit. */
+const SIGNAL =
+  "within(ms, stop) of @banda/ui/lib/within, or the caller's own signal"
+const ADDRESS = "asUrl of @banda/ui/lib/as-url, or `new URL` in a try"
+
 /** What an older Safari lacks, by the version that has it: the page never
- * calls it (#4182). */
+ * calls it (#4182, #5542). */
 const NEWER_SAFARI = [
-  ["AbortSignal", "timeout", "16"],
-  ["AbortSignal", "any", "17.4"],
-].map(([object, property, since]) => ({
+  ["AbortSignal", "timeout", "16", SIGNAL],
+  ["AbortSignal", "any", "17.4", SIGNAL],
+  ["URL", "canParse", "17", ADDRESS],
+  ["URL", "parse", "18", ADDRESS],
+].map(([object, property, since, instead]) => ({
   object,
   property,
-  message: `Safari has it from ${since} alone: a signal is within(ms, stop)'s, of @banda/ui/lib/within, or the caller's where the kit is not taken (#4182).`,
+  message: `Safari has it from ${since} alone: ${instead}.`,
 }))
 
 export default defineConfig([

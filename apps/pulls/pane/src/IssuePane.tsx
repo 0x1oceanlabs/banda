@@ -21,6 +21,7 @@ import { PaneLinks, usePaneLinks } from "@banda/ui/components/pane-links"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
+import { asUrl } from "@banda/ui/lib/as-url"
 import { copyText } from "@banda/ui/lib/clipboard"
 import { MINUTE, problem, short } from "@banda/ui/lib/words"
 import type { WindowApi } from "@banda/ui/module"
@@ -45,7 +46,7 @@ export function isIssue(url: URL): boolean {
 /** An issue's page, without its anchor, so each has one Pane; none for an
  * address that is no issue's. */
 export function issueOf(address: string): string | null {
-  const url = URL.parse(address)
+  const url = asUrl(address)
   const found = url?.hostname === "github.com" && ISSUE.exec(url.pathname)
   if (!found) return null
   const [, owner, name, number] = found

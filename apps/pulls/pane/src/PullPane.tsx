@@ -18,6 +18,7 @@ import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useNow } from "@banda/ui/hooks/use-now"
+import { asUrl } from "@banda/ui/lib/as-url"
 import { MINUTE, short } from "@banda/ui/lib/words"
 import { definePane, paneOf, type PaneProps } from "@banda/ui/pane"
 import { type AskAgent, DRAFT, PullFoot, type Act } from "./PullFoot"
@@ -60,7 +61,7 @@ export function isPull(url: URL): boolean {
 /** A pull request's page, without its tab or anchor, so each has one
  * Pane; none for an address that is no pull request's. */
 export function pageOf(address: string): string | null {
-  const url = URL.parse(address)
+  const url = asUrl(address)
   const found = url?.hostname === "github.com" && PULL.exec(url.pathname)
   if (!found) return null
   const [, owner, name, number] = found
