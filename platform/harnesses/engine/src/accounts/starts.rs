@@ -4,8 +4,9 @@
 //! read, and by a turn refused since ([`super::refused`]). The engine says
 //! it, and the window, the CLI and an Agent read it; none works it out.
 
+use super::refused::Unusable;
 use super::{AccountList, Accounts, answered, refused, sign_ins};
-use crate::model::{AccountKind, Limits};
+use crate::model::{AccountKind, AccountStop, Limits};
 use banda_kernel::{ModuleProject, PersonId};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -51,6 +52,11 @@ pub struct Out {
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<i64>,
+    /// The account itself is stopped, whatever its windows have, as a turn
+    /// on it was told. A window from before says it is out.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<AccountStop>,
     /// Its folder keeps no sign-in.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub signed_out: bool,
@@ -154,14 +160,14 @@ fn spent(limits: Option<&Limits>) -> Option<Option<i64>> {
 
 /// Where a new Task starts on `chain`, its default first and the rest
 /// in order, as `limits` were last read, `refused` says of the entries of
-/// one subscription, as [`spent`] does, and `signed_in` says of an entry:
+/// one subscription, and `signed_in` says of an entry:
 /// `Some(false)` when its folder keeps no sign-in, none when not known.
 /// While the default is out, it starts on the first of the rest that has
 /// a sign-in and room: one with none, or out too, is no fallback.
 pub(super) fn starts_on(
     chain: &[String],
     limits: &[Limits],
-    refused: impl Fn(&[&str]) -> Option<Option<i64>>,
+    refused: impl Fn(&[&str]) -> Option<Unusable>,
     signed_in: impl Fn(&str) -> Option<bool>,
 ) -> Option<StartsOn> {
     let (default, rest) = chain.split_first()?;
@@ -171,19 +177,25 @@ pub(super) fn starts_on(
             .find(|one| &one.harness == id || one.also.contains(id))
     };
     // Out by either, till the later of the times they say.
-    let spent = |id: &String| {
+    let spent = |id: &String| -> Option<Unusable> {
         let limits = of(id);
         let mut one = vec![id.as_str()];
         if let Some(limits) = limits {
             one = vec![&limits.harness];
             one.extend(limits.also.iter().map(String::as_str));
         }
-        [spent(limits), refused(&one)].into_iter().flatten().max()
+        let (spent, refused) = (spent(limits), refused(&one));
+        let until = [spent, refused.map(|one| one.until)];
+        Some(Unusable {
+            until: until.into_iter().flatten().max()?,
+            account: refused.and_then(|one| one.account),
+        })
     };
-    let until = spent(default);
+    let spent_default = spent(default);
     let signed_out = signed_in(default) == Some(false);
-    let out = (until.is_some() || signed_out).then(|| Out {
-        until: until.flatten(),
+    let out = (spent_default.is_some() || signed_out).then(|| Out {
+        until: spent_default.and_then(|one| one.until),
+        account: spent_default.and_then(|one| one.account),
         signed_out,
     });
     let base = StartsOn {
@@ -301,7 +313,9 @@ mod tests {
         let starts = |limits: &[Limits], refused: &[(&str, Option<i64>)]| {
             let out = |one: &[&str]| {
                 let of = refused.iter().filter(|(id, _)| one.contains(id));
-                of.map(|(_, until)| *until).max()
+                let until = of.map(|(_, until)| *until).max()?;
+                let account = Some(AccountStop::Billing);
+                Some(Unusable { until, account })
             };
             super::starts_on(&both, limits, out, |_| Some(true)).unwrap()
         };
@@ -310,8 +324,15 @@ mod tests {
         for until in [Some(9), None] {
             let starts = starts(&[], &[("work", until)]);
             assert_eq!((starts.id.as_str(), starts.fallback), ("home", true));
-            assert_eq!(starts.out.unwrap().until, until);
+            let out = starts.out.unwrap();
+            assert_eq!(
+                (out.until, out.account),
+                (until, Some(AccountStop::Billing))
+            );
         }
+        // A spent window alone says nothing of the account.
+        let window = starts(&[limits("work", 100.0, None)], &[]);
+        assert_eq!(window.out.unwrap().account, None);
         // Not known alone puts nothing out; a refused fallback is none.
         assert_eq!(starts(&[], &[]).out, None);
         assert_eq!(starts(&[], &[("home", None)]).id, "work");

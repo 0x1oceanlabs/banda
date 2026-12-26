@@ -86,6 +86,18 @@ impl AccountKind {
     }
 }
 
+/// Why an account takes no turn, where its Harness said that it is none of
+/// its limits: no reset ends it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export, export_to = "harnesses/")]
+pub enum AccountStop {
+    /// Its provider put it on hold.
+    OnHold,
+    /// Its billing has an issue, which the Harness does not name.
+    Billing,
+}
+
 /// The icon of an account's emblem: two of its Harness's own for Claude
 /// Code and Codex, and the neutral ones any account may take.
 // ADR 0093, decision 2.

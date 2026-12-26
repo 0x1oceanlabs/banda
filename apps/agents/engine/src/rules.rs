@@ -46,7 +46,8 @@ pub struct Ending {
     pub state: TurnState,
     pub reason: Option<String>,
     pub failure: Option<Failure>,
-    /// Which limit it was, where `failure` is a usage limit.
+    /// Which limit it was, where `failure` is a usage limit, which says it
+    /// of the account itself alone.
     pub limit: Limit,
 }
 
@@ -117,7 +118,7 @@ impl Ending {
     /// is of no other limit: a hold would last till a window's reset, days
     /// after its bill was paid.
     pub fn resets(mut self, at: Option<i64>) -> Ending {
-        if let (Limit::Window, Some(Failure::UsageLimit { until })) =
+        if let (Limit::Window, Some(Failure::UsageLimit { until, .. })) =
             (self.limit, &mut self.failure)
         {
             *until = until.or(at);
@@ -354,6 +355,7 @@ pub fn kept(main: bool, what: &str) -> Result<(), Refusal> {
 mod tests {
     use super::*;
     use crate::model::ItemId;
+    use banda_harnesses::model::AccountStop;
 
     fn turn(message: ItemId, state: TurnState) -> TurnView {
         TurnView {
@@ -507,18 +509,17 @@ mod tests {
 
     #[test]
     fn a_usage_limit_learns_when_it_resets_and_nothing_else_does() {
-        let limit = |until| Ending::failed("Limit.", Some(Failure::UsageLimit { until }));
-        assert_eq!(
-            limit(None).resets(Some(5)).failure,
-            Some(Failure::UsageLimit { until: Some(5) })
-        );
+        let account = None;
+        let spent = |until| Failure::UsageLimit { until, account };
+        let limit = |until| Ending::failed("Limit.", Some(spent(until)));
+        assert_eq!(limit(None).resets(Some(5)).failure, Some(spent(Some(5))));
         assert_eq!(
             limit(Some(3)).resets(Some(5)).failure,
-            Some(Failure::UsageLimit { until: Some(3) }),
+            Some(spent(Some(3))),
             "what the failure itself says wins"
         );
-        for limit in [Limit::Brief, Limit::Account] {
-            let other = Failure::UsageLimit { until: None };
+        for limit in [Limit::Brief, Limit::Account(AccountStop::OnHold)] {
+            let other = spent(None);
             let ended = Ending {
                 limit,
                 ..Ending::failed("On hold.", Some(other))

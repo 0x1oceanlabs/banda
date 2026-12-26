@@ -24,7 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::accounts::answered::Answered;
-use crate::accounts::refused::{Began, Limit};
+use crate::accounts::refused::{Began, Shows};
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
@@ -372,7 +372,7 @@ impl Reader {
             );
             let has_room = read.as_ref().is_ok_and(Found::has_room);
             match keep(&project, &harness.id, read, warn).await {
-                Ok(()) if has_room => began.room(Limit::Window),
+                Ok(()) if has_room => began.room(Shows::Windows),
                 Ok(()) => {}
                 Err(error) => {
                     tracing::warn!(%error, harness = harness.id, "the limits read were not kept");

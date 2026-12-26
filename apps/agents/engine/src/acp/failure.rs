@@ -4,6 +4,7 @@
 //! reset from Claude Code's error or its rate limit updates.
 
 use super::*;
+use banda_harnesses::model::AccountStop;
 
 /// When a rejected account may be used again, from Claude Code's rate
 /// limit update: `{status, resetsAt}` in seconds.
@@ -42,10 +43,20 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
     }
     let data = error.data.as_ref();
     let said = |key: &str| data.and_then(|d| d.get(key)).and_then(|v| v.as_str());
+    // Claude Code's says of the window beside it whether that rejected it.
+    let window = data.and_then(|data| data.pointer("/rateLimit/status")?.as_str());
+    let kind = said("errorKind").or_else(|| said("codexErrorInfo"));
+    let limit = match kind {
+        Some("account_on_hold") => Limit::Account(AccountStop::OnHold),
+        Some("billing_error") => Limit::Account(AccountStop::Billing),
+        Some("rateLimitExceeded") => Limit::Brief,
+        Some("rate_limit") if window.is_some_and(|is| is != "rejected") => Limit::Brief,
+        _ => Limit::Window,
+    };
     let failure = if error.code == acp::ErrorCode::AuthRequired {
         Failure::SignIn
     } else {
-        match said("errorKind").or_else(|| said("codexErrorInfo")) {
+        match kind {
             Some("authentication_failed" | "oauth_org_not_allowed" | "unauthorized") => {
                 Failure::SignIn
             }
@@ -54,6 +65,7 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
                 | "rateLimitExceeded",
             ) => Failure::UsageLimit {
                 until: said("resetsAt").and_then(instant),
+                account: limit.account(),
             },
             _ => Failure::PROVIDER,
         }
@@ -68,16 +80,13 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
     let reason = match (failure, words) {
         (Failure::SignIn, _) => format!("{name} needs you to sign in."),
         (_, Some(words)) => words,
-        (Failure::UsageLimit { .. }, None) => format!("{name} has reached its usage limit."),
+        // The card's own title for it, which quotes any other words.
+        (Failure::UsageLimit { account, .. }, None) => match account {
+            Some(AccountStop::OnHold) => format!("{name}'s account is on hold."),
+            Some(AccountStop::Billing) => format!("{name}'s account has a billing issue."),
+            None => format!("{name} has reached its usage limit."),
+        },
         (_, None) => format!("{name} reported an error."),
-    };
-    // Claude Code's says of the window beside it whether that rejected it.
-    let window = data.and_then(|data| data.pointer("/rateLimit/status")?.as_str());
-    let limit = match said("errorKind").or_else(|| said("codexErrorInfo")) {
-        Some("billing_error" | "account_on_hold") => Limit::Account,
-        Some("rateLimitExceeded") => Limit::Brief,
-        Some("rate_limit") if window.is_some_and(|is| is != "rejected") => Limit::Brief,
-        _ => Limit::Window,
     };
     Ending {
         limit,
@@ -157,7 +166,7 @@ mod tests {
         let until = |data: &serde_json::Value| {
             let ended = failed("Claude Code", &error(data.clone()), false);
             match ended.resets(Some(5)).failure {
-                Some(Failure::UsageLimit { until }) => until,
+                Some(Failure::UsageLimit { until, .. }) => until,
                 other => panic!("{other:?}"),
             }
         };
@@ -175,13 +184,47 @@ mod tests {
         for (key, kind, is) in [
             ("codexErrorInfo", "rateLimitExceeded", Limit::Brief),
             ("codexErrorInfo", "usageLimitExceeded", Limit::Window),
-            ("errorKind", "billing_error", Limit::Account),
-            ("errorKind", "account_on_hold", Limit::Account),
+            (
+                "errorKind",
+                "billing_error",
+                Limit::Account(AccountStop::Billing),
+            ),
+            (
+                "errorKind",
+                "account_on_hold",
+                Limit::Account(AccountStop::OnHold),
+            ),
             // It names no window, as where Claude Code said that before.
             ("errorKind", "rate_limit", Limit::Window),
         ] {
             assert_eq!(limit(serde_json::json!({ key: kind })), is, "{kind}");
         }
+    }
+
+    /// An older Banda reads the limit it knows, and what it wrote reads as
+    /// one that names no stop.
+    #[test]
+    fn a_stopped_account_is_a_usage_limit_on_the_wire() {
+        for (kind, account, reason) in [
+            ("account_on_hold", "on_hold", "Fake's account is on hold."),
+            (
+                "billing_error",
+                "billing",
+                "Fake's account has a billing issue.",
+            ),
+        ] {
+            let data = serde_json::json!({ "errorKind": kind });
+            let ended = failed("Fake", &acp::Error::internal_error().data(data), false);
+            let said = serde_json::to_value(ended.failure).unwrap();
+            let is = serde_json::json!({ "class": "usage_limit", "account": account });
+            assert_eq!(said, is);
+            assert_eq!(ended.reason.as_deref(), Some(reason));
+        }
+        let before = serde_json::json!({ "class": "usage_limit", "until": 5 });
+        let read = serde_json::from_value::<Failure>(before.clone()).unwrap();
+        let (until, account) = (Some(5), None);
+        assert_eq!(read, Failure::UsageLimit { until, account });
+        assert_eq!(serde_json::to_value(read).unwrap(), before);
     }
 
     /// An older Banda reads a refusal as the failure it knows (ADR 0183,

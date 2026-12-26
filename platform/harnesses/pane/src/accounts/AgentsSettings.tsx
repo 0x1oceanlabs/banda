@@ -344,7 +344,7 @@ function StartAccounts({
           <Keyed dataKey="start.fallback">
             <Row
               title="Fallback"
-              about="Used when the default is signed out or out of limits."
+              about="Used when the default can’t take new Tasks."
             >
               <AccountSelect
                 label="Fallback account"

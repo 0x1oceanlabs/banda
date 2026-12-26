@@ -108,10 +108,11 @@ PR.
   time its Harness said, or after fifteen minutes where it said none; and
   as the entry is signed in anew, by Banda, or by hand where its folder
   names whose sign-in it is, or has another key. What began under the
-  sign-in before says nothing. An account on hold or with a bill to pay
+  sign-in before says nothing. An account on hold or with a billing issue
   has room in every window, so no read ends that refusal, only a turn that
   went through (#5570); the two kinds are kept apart, and neither ends the
-  other. Of Codex, a read shows room only where its app-server does not
+  other. Which of the two it is, where its Harness said it, is
+  `out.account` (#5574). Of Codex, a read shows room only where its app-server does not
   withhold `ordinaryUsageAllowed`. It is kept in memory alone, and a change of
   it is a `limits_changed`.
 - **A machine says its logins in the network's log and answers the

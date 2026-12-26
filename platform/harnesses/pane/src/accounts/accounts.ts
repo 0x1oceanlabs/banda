@@ -15,7 +15,7 @@ import type {
   StartRole,
   StartsOn,
 } from "@banda/contract/harnesses"
-import { usedOf } from "@banda/ui/hooks/use-starts-on"
+import { stopWords, usedOf } from "@banda/ui/hooks/use-starts-on"
 import { awaiting, percent } from "../limits"
 import { clock } from "@banda/core/react"
 import type { Live } from "@banda/ui/hooks/use-live"
@@ -173,15 +173,21 @@ export function startSummary(
   const current = name(starts.id)
   if (!out) return { title: `New Tasks start on ${current}` }
   const primary = name(starts.default)
+  const stop = out.signed_out ? undefined : stopWords(out.account)
   const reset =
     out.until === undefined ? "" : ` The limit resets at ${clock(out.until)}.`
   const why = out.signed_out
     ? `Banda couldn’t find a sign-in for ${primary}.`
-    : `${primary} reached its limit.${reset}`
+    : stop
+      ? `${primary}’s account ${stop.is}.`
+      : `${primary} reached its limit.${reset}`
   if (starts.fallback) {
     const kind = accounts.find((one) => one.id === starts.id)?.kind
     const blind = kind && limits && unknown(starts, kind, limits)
-    const detail = blind ? `${why} ${current}’s limits are not known.` : why
+    const back = stop
+      ? " New Tasks try it again after a while, or once a turn on it goes through."
+      : ""
+    const detail = `${why}${back}${blind ? ` ${current}’s limits are not known.` : ""}`
     return { title: `New Tasks start on ${current}`, detail }
   }
   const title = `New Tasks stay on ${current}`
@@ -194,7 +200,12 @@ export function startSummary(
     reading &&
     reading === limitsFor(limits, chosen.fallback)
   )
-    return { title, detail: `Both accounts share the same limit.${reset}` }
+    return {
+      title,
+      detail: stop
+        ? `${why} ${name(chosen.fallback)} is on the same account.`
+        : `Both accounts share the same limit.${reset}`,
+    }
   return {
     title,
     detail: why + ` Check the sign-in and limits for ${name(chosen.fallback)}.`,

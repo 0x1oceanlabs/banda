@@ -20,6 +20,7 @@ mod turn_state;
 mod was_posted;
 pub use crate::sent::{SentBody, SentState, SentTo};
 pub use arcs::*;
+use banda_harnesses::model::AccountStop;
 use banda_kernel::{AgentId, PersonId, ProjectId};
 pub use crews::*;
 pub use divider::*;
@@ -104,6 +105,12 @@ pub enum Failure {
         #[ts(optional, type = "number")]
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<i64>,
+        /// The account itself is stopped, if the Harness said so: no wait
+        /// ends that. No class of its own, which an older Banda could not
+        /// read (ADR 0183, decision 7).
+        #[ts(optional)]
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        account: Option<AccountStop>,
     },
     /// The Harness's process stopped, or could not start.
     HarnessStopped,

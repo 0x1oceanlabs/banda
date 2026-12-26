@@ -5,7 +5,10 @@ async fn a_usage_limit_says_when_it_resets() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (_, view) = failing(&world, "over the limit").await;
-    let Some(Failure::UsageLimit { until: Some(until) }) = view.turns[0].failure else {
+    let Some(Failure::UsageLimit {
+        until: Some(until), ..
+    }) = view.turns[0].failure
+    else {
         panic!("a usage limit with its reset: {:?}", view.turns[0]);
     };
     let in_an_hour = std::time::SystemTime::now()
@@ -35,22 +38,31 @@ async fn a_turn_a_limit_stopped_puts_its_account_out_till_one_goes_through() {
     };
     assert_eq!(out().await, Value::Null);
     let (_, view) = failing(&world, "over the limit").await;
-    let Some(Failure::UsageLimit { until }) = view.turns[0].failure else {
+    let Some(Failure::UsageLimit { until, .. }) = view.turns[0].failure else {
         panic!("a usage limit: {:?}", view.turns[0]);
     };
     assert_eq!(out().await["until"], json!(until));
+    assert_eq!(out().await["account"], Value::Null);
     world.finish(None, "/compact").await;
     assert_eq!(out().await["until"], json!(until));
     world.finish(None, "hello").await;
     assert_eq!(out().await, Value::Null);
 
-    // An account on hold is out too, and says no time.
-    let (_, view) = failing(&world, "on hold").await;
-    let failure = view.turns[0].failure;
-    assert_eq!(failure, Some(Failure::UsageLimit { until: None }));
-    assert!(out().await.is_object());
-    world.finish(None, "hello").await;
-    assert_eq!(out().await, Value::Null);
+    // One on hold, or with a billing issue, is out too: it says which, and
+    // no time.
+    for (says, account) in [
+        ("on hold", AccountStop::OnHold),
+        ("billing issue", AccountStop::Billing),
+    ] {
+        let (_, view) = failing(&world, says).await;
+        let (until, account) = (None, Some(account));
+        let failure = Some(Failure::UsageLimit { until, account });
+        assert_eq!(view.turns[0].failure, failure);
+        assert_eq!(out().await["account"], json!(account));
+        assert_eq!(out().await["until"], Value::Null);
+        world.finish(None, "hello").await;
+        assert_eq!(out().await, Value::Null);
+    }
 }
 
 #[tokio::test]

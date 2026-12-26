@@ -885,7 +885,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   is): its next message then starts a new one. A turn the Agent went on with by itself
   is not timed so: once stopped, quiet ends it, a call it never ended too.
 - **A failed turn says why, and what can be done.** Its class is one of:
-  sign-in needed, usage limit (with when it resets, if the Harness says),
+  sign-in needed, usage limit (with when it resets, if the Harness says,
+  and with `account` where the account itself is stopped, on hold or for
+  its billing: its card says that and no reset, #5574),
   Harness stopped, or provider error. A provider error with `refused` is a
   command its Harness would refuse again, as Claude Code's `/clear` with
   more after it: said in Banda's words and never tried again, by any door.

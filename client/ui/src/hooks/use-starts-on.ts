@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import { AGENTS_FILE } from "@banda/contract/agents"
 import type {
+  AccountStop,
   HarnessView,
   Limits,
   LimitsNow,
@@ -45,6 +46,28 @@ export function outOf(
   return { until: last.resets_at, window: last.label }
 }
 
+/** What is said of an account that is stopped itself, "Work's account is
+ * on hold", now and once its Task went on, and what its Person can do. */
+const STOPS: Partial<
+  Record<AccountStop, { is: string; was: string; help: string }>
+> = {
+  on_hold: {
+    is: "is on hold",
+    was: "was on hold",
+    help: "Waiting does not lift it: settle it with the provider, then try again.",
+  },
+  // Its Harness names no cause: a debt is only one of them.
+  billing: {
+    is: "has a billing issue",
+    was: "had a billing issue",
+    help: "Waiting may not help: check billing with the provider, then try again.",
+  },
+}
+
+/** The words for `stop`; none where the Harness named none, or a later
+ * engine one this window does not know: its limit is out then. */
+export const stopWords = (stop: AccountStop | undefined) => stop && STOPS[stop]
+
 /** What Settings → Agents says of where new Threads start now: "Work is
  * out until 14:20: new Threads start on Personal until then." None while
  * the default has room. */
@@ -55,16 +78,21 @@ export function startsOnWords(
   if (!starts.out) return undefined
   const name = (id: string) => harnesses.find((h) => h.id === id)?.name ?? id
   const until = starts.out.until
+  const stop = starts.out.signed_out ? undefined : stopWords(starts.out.account)
   const out = starts.out.signed_out
     ? `${name(starts.default)} is signed out`
-    : `${name(starts.default)} is out${until === undefined ? "" : ` until ${clock(until)}`}`
+    : stop
+      ? `${name(starts.default)}'s account ${stop.is}`
+      : `${name(starts.default)} is out${until === undefined ? "" : ` until ${clock(until)}`}`
   if (!starts.fallback)
     return `${out}: new Tasks start on it still, as no signed-in fallback has room.`
   const till = starts.out.signed_out
     ? ` till ${name(starts.default)} signs in again`
-    : until === undefined
-      ? ` till ${name(starts.default)} has room`
-      : " until then"
+    : stop
+      ? " for now"
+      : until === undefined
+        ? ` till ${name(starts.default)} has room`
+        : " until then"
   return `${out}: new Tasks start on ${name(starts.id)}${till}.`
 }
 
