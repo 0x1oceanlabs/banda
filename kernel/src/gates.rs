@@ -517,7 +517,7 @@ pub(crate) mod tests {
             _: &ModuleProject,
             _: AgentId,
             _: Option<Uuid>,
-        ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
+        ) -> Result<Option<(Uuid, Vec<Option<PersonId>>, bool)>, Error> {
             Ok(None)
         }
     }

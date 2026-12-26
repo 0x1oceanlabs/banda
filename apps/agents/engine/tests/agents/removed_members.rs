@@ -1,3 +1,4 @@
+use super::older_tasks::{as_before_words_were_kept, log_read};
 use super::*;
 
 /// What a Task says once messages of a removed member that waited in it
@@ -605,6 +606,19 @@ fn what_waited_before_a_removal_stays_over_though_they_are_a_member_again() {
 /// side chat's Agent no higher than its Task's.
 #[test]
 fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
+    words_that_lower_are_gone(false);
+}
+
+/// The same of words that went before they were kept, which the Project's log
+/// still says, here and as its file is restored; but for a Task that moved to
+/// another Project then: what its log says of it is not read there, so its
+/// Agent, of one not known, may what a member's may.
+#[test]
+fn an_agent_stands_no_higher_for_words_that_went_before_they_were_kept() {
+    words_that_lower_are_gone(true);
+}
+
+fn words_that_lower_are_gone(before_kept: bool) {
     let root = tempfile::tempdir().unwrap();
     let root = root.path();
     let runtime = || tokio::runtime::Runtime::new().unwrap();
@@ -678,6 +692,10 @@ fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
     });
     second.shutdown_timeout(Duration::from_secs(5));
     let_go(root);
+    if before_kept {
+        as_before_words_were_kept(root, project);
+        as_before_words_were_kept(root, home);
+    }
 
     roles::write_role(&machine, owner, ann, json!("viewer"));
     runtime().block_on(async {
@@ -692,6 +710,8 @@ fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
             let own = Participant::Agent(own.unwrap());
             world.in_task(own, task, "agents.wait", wait).await.is_ok()
         };
+        log_read(root, &world).await;
+        log_read(root, &home).await;
         let mut may = Vec::new();
         for task in &stay {
             may.push(waits(&world, task).await);
@@ -699,7 +719,17 @@ fn an_agent_stands_no_higher_once_the_words_that_lower_it_are_gone() {
         for task in &went {
             may.push(waits(&home, task).await);
         }
-        assert_eq!(may, [false; 8]);
+        assert_eq!(may[..6], [false; 6]);
+        assert_eq!(may[6..], [before_kept; 2]);
         assert!(waits(&world, &alone).await);
+        if before_kept {
+            as_before_words_were_kept(root, project);
+            let copy = world.restored_beside(root).await;
+            log_read(root, &copy).await;
+            for task in &stay {
+                assert!(!waits(&copy, task).await, "as its file said");
+            }
+            assert!(waits(&copy, &alone).await);
+        }
     });
 }

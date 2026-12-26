@@ -66,15 +66,17 @@ pub async fn pack(harnesses: &Harnesses, project: &ModuleProject, effect: &Effec
 }
 
 /// Has `thread` ready to move: its journals are where they are found
-/// ([`land`]), and what a removed member had waiting has ended, as nothing
-/// says where it goes that it is over (`starters/gone.rs`).
+/// ([`land`]), what a removed member had waiting has ended, as nothing
+/// says where it goes that it is over (`starters/gone.rs`), and who wrote in
+/// it before that was kept is known, as they go along.
 pub async fn ready(
     harnesses: &Harnesses,
     project: &ModuleProject,
     thread: ThreadId,
 ) -> Result<(), Refusal> {
     starters::gone::ends_all(project).await?;
-    land(harnesses, project, thread, None).await
+    land(harnesses, project, thread, None).await?;
+    Ok(starters::wrote::logged::read(project).await?)
 }
 
 /// Takes the journals that wait in the Project's data for the sessions of

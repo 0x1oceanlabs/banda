@@ -881,7 +881,7 @@ impl banda_kernel::Starters for Notes {
         _project: &ModuleProject,
         _agent: AgentId,
         thread: Option<Uuid>,
-    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>, bool)>, Error> {
         if self.unread.load(Ordering::SeqCst) {
             return Err(Error::Closed);
         }
@@ -894,6 +894,7 @@ impl banda_kernel::Starters for Notes {
         Ok(Some((
             thread,
             [started; 2].into_iter().chain(wrote).collect(),
+            false,
         )))
     }
 }

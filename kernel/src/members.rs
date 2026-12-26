@@ -640,7 +640,11 @@ pub trait Starters: Send + Sync + 'static {
     /// it is for: first the one it works for now, whose turn runs or ran
     /// last, then the one who began it, then each other who wrote to
     /// it, an Agent as the Persons of its own; none in place of one whose
-    /// Person is not known here, as another Project's Agent. The subject is
+    /// Person is not known here, as another Project's Agent. Then whether one
+    /// more may have written to it whom nothing the module keeps says any
+    /// more: true only lowers, and stays so while the engine runs. Such a one
+    /// counts as one not known here wherever this machine has or had another
+    /// member, and as its one Person where it never did. The subject is
     /// the one its pass names, if `subject` says it, else the one the
     /// module knows the Agent by, as an effect queued before a restart runs
     /// with no session of the Agent's; none at all where it keeps none.
@@ -651,7 +655,7 @@ pub trait Starters: Send + Sync + 'static {
         project: &ModuleProject,
         agent: AgentId,
         subject: Option<Uuid>,
-    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error>;
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>, bool)>, Error>;
 
     /// What the Agent whose `subject` it is may do fell to `now`, as
     /// someone of a lower role, or one not known here, wrote to it: none
@@ -703,14 +707,14 @@ pub(crate) async fn read(
         members.unread(agent, ask);
         return None;
     };
-    let Some((subject, persons)) = read else {
+    let Some((subject, persons, lost)) = read else {
         return Some(None);
     };
     let first = [0, 1].map(|at| persons.get(at).copied().flatten());
     let wrote = persons.get(2..).unwrap_or_default();
     let unknown = wrote.iter().any(Option::is_none);
     let wrote: Vec<PersonId> = wrote.iter().flatten().copied().collect();
-    let fell = members.acts_for(agent, ask, first, &wrote, unknown);
+    let fell = members.acts_for(agent, ask, first, &wrote, [unknown, lost]);
     Some(fell.map(|now| (subject, now)))
 }
 

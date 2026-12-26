@@ -59,7 +59,7 @@ impl banda_kernel::Starters for Mail {
         _: &ModuleProject,
         agent: AgentId,
         _: Option<Uuid>,
-    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>, bool)>, Error> {
         *self.asked.lock().unwrap() += 1;
         let task = agent.to_string().parse().unwrap();
         match self.tasks.lock().unwrap().get(&agent) {
@@ -67,7 +67,7 @@ impl banda_kernel::Starters for Mail {
                 let turn = self.turns.lock().unwrap().get(&agent).copied();
                 let works_for = turn.or(persons.first().copied().flatten());
                 let persons = std::iter::once(works_for).chain(persons.clone());
-                Ok(Some((task, persons.collect())))
+                Ok(Some((task, persons.collect(), false)))
             }
             Some(None) => Err(Error::Closed),
             None => Ok(None),

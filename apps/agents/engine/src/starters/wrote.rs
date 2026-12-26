@@ -9,6 +9,8 @@
 use super::*;
 use rusqlite::ToSql;
 
+pub mod logged;
+
 /// A row, in JSON. The Tasks above alone are no objects, so a fork leaves
 /// them out by that ([`keep_forked`]).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -28,6 +30,10 @@ enum Kept {
         elsewhere: AgentId,
     },
 }
+
+/// Kept of a Task in which one may have written whom nothing here says any
+/// more ([`logged`]).
+pub(super) const LOST: &str = r#"{"lost":true}"#;
 
 /// Whom a Task is for, as [`wrote`] read it, each as a row or an entry has them.
 #[derive(Clone, Default)]
@@ -134,18 +140,29 @@ fn kept_authors(sql: &Connection, thread: ThreadId) -> Result<Vec<String>, Error
     authors(sql, kept, thread)
 }
 
+/// `author` as it is kept of a Task that the Agent `itself` works in: another
+/// Agent whose Task `is_here` as such.
+fn as_kept(
+    author: String,
+    itself: Option<AgentId>,
+    is_here: impl Fn(&AgentId) -> Result<bool, Error>,
+) -> Result<String, Error> {
+    match serde_json::from_str(&author) {
+        Ok(Participant::Agent(here)) if Some(here) != itself && is_here(&here)? => {
+            store::json(&Kept::Here { here })
+        }
+        _ => Ok(author),
+    }
+}
+
 /// Keeps who wrote in `thread`, and the Tasks above it, before their words go
 /// from it, or it goes.
 pub fn keep_writers(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     let itself = store::agent_of(sql, thread)?;
     let mut wrote = own(sql, thread)?;
+    let is_here = |of: &AgentId| Ok(store::thread_of(sql, *of)?.is_some());
     for author in &mut wrote {
-        if let Ok(Participant::Agent(here)) = serde_json::from_str(author)
-            && Some(here) != itself
-            && store::thread_of(sql, here)?.is_some()
-        {
-            *author = store::json(&Kept::Here { here })?;
-        }
+        *author = as_kept(std::mem::take(author), itself, is_here)?;
     }
     for above in above(sql, thread)? {
         wrote.push(store::json(&Kept::Above(above))?);
@@ -174,8 +191,12 @@ pub fn from_elsewhere(
 }
 
 /// [`from_elsewhere`], of each word in `thread` that says so, as it lands: a
-/// Task takes no marks along to another machine.
+/// Task takes no marks along to another machine. What was kept of it here while
+/// no log named its Agent ([`logged`]) is that Agent's now.
 pub fn landed(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    if let Some(agent) = store::agent_of(sql, thread)? {
+        logged::named(sql, thread, agent)?;
+    }
     let said = "SELECT DISTINCT author FROM agents_items WHERE thread = ?1
         AND json_extract(body, '$.kind') = 'message' AND json_extract(body, '$.from') IS NOT NULL";
     for author in authors(sql, said, thread)? {
@@ -206,9 +227,18 @@ fn keep<'a>(
     thread: ThreadId,
     authors: impl IntoIterator<Item = &'a String>,
 ) -> Result<(), Error> {
-    let Some(agent) = store::agent_of(sql, thread)? else {
-        return Ok(());
-    };
+    match store::agent_of(sql, thread)? {
+        Some(agent) => keep_as(sql, (thread, agent), authors),
+        None => Ok(()),
+    }
+}
+
+/// The same, of a Task that `agent` works in, or did: it may be gone.
+fn keep_as<'a>(
+    sql: &Connection,
+    (thread, agent): (ThreadId, AgentId),
+    authors: impl IntoIterator<Item = &'a String>,
+) -> Result<(), Error> {
     let mut keeps = sql.prepare_cached(
         "INSERT OR IGNORE INTO agents_wrote (thread, agent, author) VALUES (?1, ?2, ?3)",
     )?;

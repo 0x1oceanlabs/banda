@@ -929,7 +929,7 @@ mod tests {
             wrote: &[PersonId],
             unknown: bool,
         ) -> Option<Option<Role>> {
-            self.acts_for(agent, self.asks(), [started; 2], wrote, unknown)
+            self.acts_for(agent, self.asks(), [started; 2], wrote, [unknown, false])
         }
 
         /// Says it works for `now`, whose turn it is, in a subject that
@@ -942,7 +942,7 @@ mod tests {
             wrote: &[PersonId],
         ) -> Option<Option<Role>> {
             let persons = [Some(now), Some(started)];
-            self.acts_for(agent, self.asks(), persons, wrote, false)
+            self.acts_for(agent, self.asks(), persons, wrote, [false; 2])
         }
 
         /// Takes `person` out, once a member as `last`.
@@ -1129,7 +1129,7 @@ mod tests {
         let by = Participant::Agent(agent);
         let reads = |unknown| {
             let whose = [Some(owner); 2];
-            members.acts_for(agent, members.asks(), whose, &[], unknown);
+            members.acts_for(agent, members.asks(), whose, &[], [unknown, false]);
         };
         reads(false);
         members.unread(agent, members.asks());
@@ -1152,10 +1152,74 @@ mod tests {
         // Nor one that began where that is not known.
         let begun = AgentId::new();
         let whose = [Some(owner), None];
-        members.acts_for(begun, members.asks(), whose, &[], false);
+        members.acts_for(begun, members.asks(), whose, &[], [false; 2]);
         assert_eq!(members.standing(begun), Some(Role::Member));
         let changes = members.own_to(&Participant::Agent(begun), Right::Write, true);
         assert_eq!(changes.unwrap_err().code, Code::Forbidden);
+    }
+
+    /// An Agent whose Task may have had a word of one whom nothing says any
+    /// more: on a machine that never had another member it was that one, who
+    /// loses nothing by it. Once there is another, and after they left too, it
+    /// is no admin's, its Person's own is not its to change, nor does it reach
+    /// their other machines; one that was at work already falls as it is read.
+    /// It raises none a viewer wrote to, and who began it is known still.
+    #[test]
+    fn one_nothing_says_any_more_may_be_another_member_where_there_was_one() {
+        let [owner, ann, bo] = [(); 3].map(|()| PersonId::new());
+        let [works, reads] = [(); 2].map(|()| AgentId::new());
+        let members = Members::of(owner);
+        let read = |agent, wrote: &[PersonId], lost| {
+            let whose = [Some(owner); 2];
+            members.acts_for(agent, members.asks(), whose, wrote, [false, lost])
+        };
+        let all = |agent| {
+            let by = Participant::Agent(agent);
+            let is = [
+                members.allows(&by, Right::Administer, true).is_ok(),
+                members.own_to(&by, Right::Write, true).is_ok(),
+                members.is_own(&by, owner).unwrap(),
+                members.crosses(agent).is_ok(),
+                members.persons_of(agent, None).is_some(),
+                members.persons_of(agent, Some(owner)).is_some(),
+            ];
+            assert_eq!(members.beginner_of(agent), Some(owner));
+            assert_eq!(members.own_to(&by, Right::Read, true), Ok(owner));
+            assert!(is.iter().all(|one| *one == is[0]), "{is:?}");
+            is[0]
+        };
+        assert_eq!(read(works, &[], true), None, "nothing falls");
+        assert!(all(works));
+
+        let team = [
+            (owner, Role::Admin),
+            (ann, Role::Member),
+            (bo, Role::Viewer),
+        ];
+        members.read_as(team.into());
+        assert!(!all(works), "at once, with no read");
+        assert_eq!(members.standing(works), Some(Role::Member));
+
+        assert_eq!(read(reads, &[], false), None);
+        assert!(all(reads));
+        let fell = read(reads, &[], true);
+        assert_eq!(fell, Some(Some(Role::Member)), "said as it falls");
+        assert!(!all(reads));
+        assert_eq!(read(reads, &[], false), None, "it stays so");
+        assert!(!all(reads));
+
+        let (viewers, neither): (&[_], &[_]) = (&[bo], &[]);
+        for [first, then] in [[viewers, neither], [neither, viewers]] {
+            let agent = AgentId::new();
+            read(agent, first, first.is_empty());
+            read(agent, then, then.is_empty());
+            assert_eq!(members.standing(agent), Some(Role::Viewer));
+        }
+
+        members.read_as([(owner, Role::Admin), (ann, Role::Member)].into());
+        members.without(ann, Role::Member);
+        assert!(!all(works), "it may have been them");
+        assert_eq!(members.standing(works), Some(Role::Member));
     }
 
     /// Every right there is.
@@ -1494,7 +1558,7 @@ mod tests {
             assert!(may(Right::Administer).is_err(), "{last:?}");
             // The record names the one member for one no one is known of.
             let unknown = AgentId::new();
-            members.acts_for(unknown, members.asks(), [None; 2], &[], false);
+            members.acts_for(unknown, members.asks(), [None; 2], &[], [false; 2]);
             let named = members.member_of(&Participant::Agent(unknown));
             assert_eq!(named, Some(owner));
             // A word whose Person is known goes to another machine as theirs.
@@ -1518,13 +1582,13 @@ mod tests {
         let own = || members.own(&Participant::Agent(agent));
         let late = members.asks();
         members.works_for(agent, ann, owner, &[ann]);
-        members.acts_for(agent, late, [Some(owner); 2], &[], false);
+        members.acts_for(agent, late, [Some(owner); 2], &[], [false; 2]);
         assert_eq!(own(), Ok(ann));
         // One begun before the read that failed says nothing of what it missed.
         let late = members.asks();
         members.unread(agent, members.asks());
         assert_eq!(own().unwrap_err().code, Code::Busy);
-        members.acts_for(agent, late, [Some(ann), Some(owner)], &[], false);
+        members.acts_for(agent, late, [Some(ann), Some(owner)], &[], [false; 2]);
         assert_eq!(own().unwrap_err().code, Code::Busy);
         members.works_for(agent, owner, owner, &[ann]);
         assert_eq!(own(), Ok(owner));

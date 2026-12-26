@@ -85,7 +85,7 @@ impl banda_kernel::Starters for Turns {
         project: &ModuleProject,
         _agent: AgentId,
         task: Option<Uuid>,
-    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>)>, Error> {
+    ) -> Result<Option<(Uuid, Vec<Option<PersonId>>, bool)>, Error> {
         self.reads.fetch_add(1, Ordering::SeqCst);
         drop(self.reading.read().await);
         if self.fails.load(Ordering::SeqCst) {
@@ -97,7 +97,7 @@ impl banda_kernel::Starters for Turns {
             Ok(sql.query_row(whose, [task.to_string()], |row| row.get::<_, PersonId>(0))?)
         });
         let now = Some(persons.await?);
-        Ok(Some((task, vec![now, now])))
+        Ok(Some((task, vec![now, now], false)))
     }
 
     /// As the agents module does, it says so in that Task.
