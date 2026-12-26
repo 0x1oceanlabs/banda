@@ -6,16 +6,10 @@
  * a job has five to fifteen (release.yml's `which`, due.yml). */
 export const PAUSES = [10_000, 30_000, 60_000]
 
-/** How long one request has, its answer's body too, in ms: a release's
- * largest file goes up in half a minute, and a connection that stands still
- * once held a Dev until its job was stopped (#5575). Two of these and a
- * pause fit in the ten minutes a job that publishes has. */
-export const WITHIN = 180_000
-
 /** What `ask` answers. A 5xx, a 429, a network error (fetch's TypeError) or
- * a request that ran out of time is asked again after each of `pauses`, and
- * the last is thrown; any other failure is thrown at once. `ask` is told how
- * many tries went before. */
+ * a signal's time that ran out is asked again after each of `pauses`, and the
+ * last is thrown; any other failure is thrown at once. `ask` is told how many
+ * tries went before. */
 export async function again(ask, pauses = PAUSES) {
   for (const [tries, pause] of pauses.entries()) {
     try {
@@ -35,11 +29,10 @@ export async function again(ask, pauses = PAUSES) {
 }
 
 /** The answer to a request for `url`, or an error which names the request by
- * `name`: with its `status` when it is not ok, a TypeError when none came
- * `within` its time. */
-export async function answered(url, init, name = url, within = WITHIN) {
-  const signal = AbortSignal.timeout(within)
-  const response = await fetch(url, { ...init, signal }).catch((error) => {
+ * `name`: with its `status` when it is not ok, a TypeError when none came, or
+ * none in the time `init`'s signal gives. */
+export async function answered(url, init, name = url) {
+  const response = await fetch(url, init).catch((error) => {
     throw new TypeError(`${name}: ${error.cause?.message ?? error.message}`, {
       cause: error,
     })
@@ -52,8 +45,9 @@ export async function answered(url, init, name = url, within = WITHIN) {
 }
 
 /** The bytes at `url`, asked for again as `again` does. */
-export const bytesAt = (url, init, name, pauses, within) =>
-  again(async () => {
-    const answer = await answered(url, init, name, within)
-    return Buffer.from(await answer.arrayBuffer())
-  }, pauses)
+export const bytesAt = (url, init, name, pauses) =>
+  again(
+    async () =>
+      Buffer.from(await (await answered(url, init, name)).arrayBuffer()),
+    pauses
+  )

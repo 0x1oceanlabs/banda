@@ -34,6 +34,12 @@ export const FIRST_STABLE = "0.1781.0"
 const API = "https://api.github.com"
 const VERSION = "2022-11-28"
 
+/** How long a call to GitHub has, in ms, and one that sends a file: the
+ * largest goes up in half a minute, and one that stood still held a Dev until
+ * its job was stopped (#5575), as fetch waits for a body to go with no limit.
+ * A call's four tries, or a file's two, end before the job's time does. */
+const WITHIN = { call: 30_000, file: 180_000 }
+
 /** The token to call GitHub with: the workflow's, or on a Person's
  * machine the one `gh` holds. */
 export function tokenOf() {
@@ -51,14 +57,15 @@ export function tokenOf() {
  * a Buffer, and throws with the answer's `status` when it is not ok.
  *
  * A failure that passes, a call not done `within` its time too, is tried
- * again (scripts/again.mjs), after each of `pauses`. A POST or a PUT writes what GitHub may have written though
- * it answered 5xx: it goes again only with `found`, which is asked first,
- * and what it finds is the answer. And it goes again once: `found` calls
- * GitHub too, with pauses of its own, which would multiply. A DELETE that
- * went the first time is a 404 the second, or a 422 for a tag: that is
- * done. */
-export function githubWith(token, pauses = PAUSES, within) {
+ * again (scripts/again.mjs), after each of `pauses`. A POST or a PUT writes
+ * what GitHub may have written though it answered 5xx: it goes again only
+ * with `found`, which is asked first, and what it finds is the answer. And
+ * it goes again once: `found` calls GitHub too, with pauses of its own,
+ * which would multiply. A DELETE that went the first time is a 404 the
+ * second, or a 422 for a tag: that is done. */
+export function githubWith(token, pauses = PAUSES, within = WITHIN) {
   async function once(method, path, body, base) {
+    const file = body instanceof Buffer
     const response = await answered(
       `${base}${path}`,
       {
@@ -67,17 +74,14 @@ export function githubWith(token, pauses = PAUSES, within) {
           authorization: `Bearer ${token}`,
           accept: "application/vnd.github+json",
           "x-github-api-version": VERSION,
-          ...(body instanceof Buffer
+          ...(file
             ? { "content-type": "application/octet-stream" }
             : body && { "content-type": "application/json" }),
         },
-        body:
-          body instanceof Buffer || body === undefined
-            ? body
-            : JSON.stringify(body),
+        body: file || body === undefined ? body : JSON.stringify(body),
+        signal: AbortSignal.timeout(file ? within.file : within.call),
       },
-      `${method} ${path}`,
-      within
+      `${method} ${path}`
     )
     return response.status === 204 ? undefined : response.json()
   }
