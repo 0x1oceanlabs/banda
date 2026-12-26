@@ -73,7 +73,7 @@ fn no_way_in(silent: bool) -> Refusal {
     Refusal::conflict(
         "Nothing serves this machine's door beyond the machine itself, so no other device could \
          use an invitation. Turn on \"Reach this machine from your other devices\" in Settings \
-         → Machines. A relay set for this machine does too (`banda settings`).",
+         → Machines.",
     )
 }
 
