@@ -18,7 +18,6 @@ import {
   machineAtDoor,
   machineLook,
   selfOf,
-  within,
 } from "./browser"
 import type { Look } from "@banda/contract/look"
 
@@ -162,10 +161,6 @@ test("in a browser with no AbortSignal.timeout, as Safari before 16, the door th
     )
     await vi.advanceTimersByTimeAsync(ANSWERS_IN)
     expect(await silent).toBeUndefined()
-    // It ends as the browser's own would.
-    const ends = within(10)
-    await vi.advanceTimersByTimeAsync(10)
-    expect((ends.reason as DOMException).name).toBe("TimeoutError")
   } finally {
     Object.assign(AbortSignal, { timeout })
     vi.useRealTimers()

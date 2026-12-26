@@ -1,5 +1,5 @@
 import { type Engine, PIECE, type ProjectId } from "@banda/contract"
-import { expect, test } from "vitest"
+import { afterEach, expect, test, vi } from "vitest"
 import {
   carry,
   Changed,
@@ -11,6 +11,8 @@ import {
 } from "./across"
 
 const PROJECT = "p" as ProjectId
+
+afterEach(() => vi.unstubAllGlobals())
 
 /** A copy nobody stops. */
 const never = new AbortController().signal
@@ -122,4 +124,30 @@ test("a machine's file is looked at by files.stat: a folder does not go, nor one
   await expect(of("/p/a.txt").read(0, never)).rejects.toThrow(
     "a.txt may not be read."
   )
+})
+
+test("in a browser with no AbortSignal.any or timeout, as Safari before 16, a machine's file is read, and a copy stopped waits for no answer (#4182)", async () => {
+  vi.stubGlobal("AbortSignal", {})
+  const engine = {} as Engine
+  const source = machineFile(
+    { engine, project: PROJECT },
+    "/p/a.txt",
+    async () => "https://devbox/b/t1"
+  )
+  vi.stubGlobal("fetch", async () => new Response("abc", { status: 206 }))
+  expect(await source.read(0, never)).toEqual(new TextEncoder().encode("abc"))
+
+  const silent = vi.fn(
+    (_: string, { signal }: { signal: AbortSignal }) =>
+      new Promise((_, failed) => {
+        if (signal.aborted) failed(signal.reason)
+        signal.addEventListener("abort", () => failed(signal.reason))
+      })
+  )
+  vi.stubGlobal("fetch", silent)
+  const stop = new AbortController()
+  const read = source.read(0, stop.signal)
+  await vi.waitFor(() => expect(silent).toHaveBeenCalled())
+  stop.abort()
+  await expect(read).rejects.toThrow("a.txt could not be read.")
 })

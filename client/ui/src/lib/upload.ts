@@ -9,6 +9,7 @@ import { Refused, lacks } from "@banda/contract"
 import type { Engine, Params, ProjectId } from "@banda/contract"
 import { readsTokensOf, tokenUrl } from "../hooks/use-file-url"
 import { base64Of, dataUrl } from "./files"
+import { within } from "./within"
 
 /** How a command takes its bytes: by the token they went up by, or in
  * base64. */
@@ -113,7 +114,7 @@ async function sentUp(
   const sent = await fetch(at, {
     method: "PUT",
     body: file,
-    signal: AbortSignal.timeout(STALLED),
+    signal: within(STALLED),
   })
   if (!sent.ok) throw new Error(`The bytes did not go up: ${sent.status}`)
   return given.token
