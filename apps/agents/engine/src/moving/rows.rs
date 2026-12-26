@@ -4,6 +4,8 @@
 //! `moving`'s own (P5-2, #3118); which tables hold a Task is the store's
 //! [`THREAD_TABLES`], which deleting reads too.
 
+mod unsaid;
+
 use crate::model::{Body, Image, ItemId, ThreadId};
 use crate::store::{self, THREAD_TABLES, json};
 use banda_kernel::{Error, Participant, ProjectId};
@@ -165,6 +167,9 @@ pub enum Came {
     /// the Person might edit before the move is given back.
     Together {
         from: ProjectId,
+        /// The machine that Project is on, where it is not this one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        machine: Option<String>,
         members: Vec<(ThreadId, ThreadRows)>,
     },
     /// A landing from before version 4, kept for up to one day.
@@ -497,11 +502,17 @@ impl ThreadRows {
     /// Agent wrote stays its own. So do the Persons an item's body names:
     /// who answered a Question, and who changed a message (#3407). So does
     /// whose a Task, a turn, a wait or what is held is (#5369); the marks
-    /// are joined ([`ThreadRows::views_as`]).
+    /// are joined ([`ThreadRows::views_as`]). One that says of
+    /// nobody whose it is is `person`'s too: no Task or Agent here that these
+    /// rows name, as a parent or an author, says it.
     pub fn persons_as(mut self, person: Participant) -> Result<ThreadRows, Error> {
         use rusqlite::types::Value;
         let here = json(&person)?;
         let whole = serde_json::to_value(person).map_err(Error::from)?;
+        let one = match person {
+            Participant::Person(one) => Some(one),
+            _ => None,
+        };
         for table in &mut self.0 {
             let (author, body) = (table.at("author"), table.at("body"));
             // Whose a row is, as a Thread an Agent began (`starters::keep`), a
@@ -513,10 +524,10 @@ impl ThreadRows {
                 {
                     author.clone_from(&here);
                 }
-                if let (Some(Value::Text(kept)), Participant::Person(person)) =
-                    (whose.and_then(|at| row.get_mut(at)), person)
+                if let (Some(Value::Text(kept)), Some(one)) =
+                    (whose.and_then(|at| row.get_mut(at)), one)
                 {
-                    *kept = person.to_string();
+                    *kept = one.to_string();
                 }
                 if let Some(Value::Text(body)) = body.and_then(|at| row.get_mut(at))
                     && let Some(named) = named_as(body, &whole)
@@ -525,10 +536,35 @@ impl ThreadRows {
                 }
             }
         }
-        if let Participant::Person(person) = person {
-            self.views_as(person);
+        if let Some(one) = one {
+            unsaid::said(&mut self.0, one)?;
+            self.views_as(one);
         }
         Ok(self)
+    }
+
+    /// These rows are `thread`'s as they are kept, a copy that landed from
+    /// another machine. What a version before this one left in it as it came
+    /// is said to be `by`'s, whose move it was, as [`ThreadRows::persons_as`]
+    /// says it now. Another's copy stays as it is.
+    pub fn say_whose(
+        &self,
+        sql: &Connection,
+        thread: ThreadId,
+        by: Participant,
+    ) -> Result<(), Error> {
+        let items = self.0.iter().find(|table| table.table == "agents_items");
+        // The last it says is the line of its landing, by who brought it.
+        let brought = items.and_then(|items| items.rows.last()?.get(items.at("author")?));
+        let Participant::Person(one) = by else {
+            return Ok(());
+        };
+        if brought != Some(&rusqlite::types::Value::Text(json(&by)?)) {
+            return Ok(());
+        }
+        let mut now = self.0.clone();
+        unsaid::said(&mut now, one)?;
+        unsaid::write(sql, thread, &self.0, &now)
     }
 
     /// Each Person's marks in these rows `person`'s (#3425), as
@@ -577,7 +613,7 @@ impl ThreadRows {
     /// it (#3960).
     pub fn seen_from(
         mut self,
-        from: Option<&str>,
+        from: &str,
         here: Option<&str>,
         moving: &[ThreadId],
     ) -> Result<ThreadRows, Error> {
@@ -603,7 +639,7 @@ impl ThreadRows {
                 let named = read
                     .pointer_mut(path)
                     .and_then(serde_json::Value::as_object_mut);
-                if named.is_some_and(|named| named_anew(named, "machine", from, here)) {
+                if named.is_some_and(|named| named_anew(named, "machine", Some(from), here)) {
                     *text = read.to_string();
                 }
             }
@@ -616,7 +652,7 @@ impl ThreadRows {
             };
             let named = body.get_mut(key).and_then(serde_json::Value::as_object_mut);
             named.is_some_and(|named| {
-                !travels(named, moving) && named_anew(named, "machine", from, here)
+                !travels(named, moving) && named_anew(named, "machine", Some(from), here)
             })
         });
         Ok(self)
@@ -682,9 +718,6 @@ impl ThreadRows {
         here: ProjectId,
         moving: &[ThreadId],
     ) -> ThreadRows {
-        if left.0 == here {
-            return self;
-        }
         let (left_id, here) = (left.0.to_string(), here.to_string());
         self.items(&["sent"], |_, body| {
             let Some(to) = body
@@ -713,9 +746,7 @@ impl ThreadRows {
         mut change: impl FnMut(&rusqlite::types::Value, &mut serde_json::Value) -> bool,
     ) {
         use rusqlite::types::Value;
-        let kinds: Vec<String> = (kinds.iter())
-            .map(|kind| format!(r#""kind":"{kind}""#))
-            .collect();
+        let quoted: Vec<String> = kinds.iter().map(|kind| format!("\"{kind}\"")).collect();
         let items = self
             .0
             .iter_mut()
@@ -728,13 +759,17 @@ impl ThreadRows {
                 let Value::Text(text) = &row[body] else {
                     continue;
                 };
-                // Most items are of another kind, and are read no further.
-                if !kinds.iter().any(|kind| text.contains(kind)) {
+                // Most items are of another kind, and are read no further. One
+                // with a letter written as its number may hide its kind.
+                if !quoted.iter().any(|kind| text.contains(kind)) && !hides(text) {
                     continue;
                 }
                 let Ok(mut read) = serde_json::from_str::<serde_json::Value>(text) else {
                     continue;
                 };
+                if !kinds.iter().any(|kind| read["kind"] == *kind) {
+                    continue;
+                }
                 if change(&row[id], &mut read) {
                     row[body] = Value::Text(read.to_string());
                 }
@@ -786,56 +821,66 @@ pub struct ImageRow {
     pub(crate) item: Option<ItemId>,
 }
 
-/// `body`, each Person it names as who answered, closed, changed or
-/// reacted to it being `person` instead, each once; none where it names no
-/// Person, or is no body this build reads.
+/// `body`, or a word held for its Person's yes, or a Later, each Person it
+/// names, as who wrote, answered, closed, changed or reacted to it, or put it
+/// off, being `person` instead, each once; none where it names no Person.
 fn named_as(body: &str, person: &serde_json::Value) -> Option<String> {
-    // Most bodies name no one who answered, closed, changed or reacted to them
-    // (each key ends in `by`), or no Person, and are read no further: a
-    // quote in their text is escaped.
-    if !body.contains("by\"") || !body.contains("\"person\"") {
+    // Most bodies name no Person, and are read no further: a quote in their
+    // text is escaped. One with a letter written as its number may be
+    // another's bytes that hide such a name.
+    if !(body.contains("\"person\"") || hides(body)) {
         return None;
     }
-    let is_person = |one: &serde_json::Value| one["kind"] == "person";
     let mut read: serde_json::Value = serde_json::from_str(body).ok()?;
-    let mut named = false;
-    for key in ["answered_by", "closed_by"] {
-        if let Some(by) = read.get_mut(key).filter(|one| is_person(one)) {
-            by.clone_from(person);
-            named = true;
-        }
+    if !each_person(&mut read, person) {
+        return None;
     }
-    if let Some(edited) = read.get_mut("edited_by").and_then(|all| all.as_array_mut())
-        && edited.iter().any(is_person)
-    {
-        // Each Person is this one here: kept once, where the first was.
+    // Each Person is this one here: kept once, where the first was.
+    if let Some(edited) = read.get_mut("edited_by").and_then(|all| all.as_array_mut()) {
         let mut first = true;
-        edited.retain_mut(|one| {
-            if !is_person(one) {
-                return true;
-            }
-            one.clone_from(person);
-            std::mem::take(&mut first)
-        });
-        named = true;
+        edited.retain(|one| one != person || std::mem::take(&mut first));
     }
-    if let Some(reactions) = read.get_mut("reactions").and_then(|all| all.as_array_mut())
-        && reactions.iter().any(|one| is_person(&one["by"]))
-    {
-        // Each reaction of a Person is this one's here, each emoji once.
+    // Each reaction of a Person is this one's here, each emoji once.
+    if let Some(reactions) = read.get_mut("reactions").and_then(|all| all.as_array_mut()) {
         let mut kept = Vec::new();
-        reactions.retain_mut(|one| {
-            if !is_person(&one["by"]) {
+        reactions.retain(|one| {
+            if one["by"] != *person {
                 return true;
             }
-            one["by"].clone_from(person);
             let fresh = !kept.contains(&one["emoji"]);
             kept.push(one["emoji"].clone());
             fresh
         });
-        named = true;
     }
-    named.then(|| read.to_string())
+    Some(read.to_string())
+}
+
+/// Whether the JSON `text` may write a small letter as its number, and so hide
+/// a word: no engine writes one so, and what a terminal says has others.
+fn hides(text: &str) -> bool {
+    text.contains("\\u006") || text.contains("\\u007")
+}
+
+/// Has each Person named in `value` be `person`, and says whether there was
+/// one: wherever it stands, and in whichever form the engine would read it.
+fn each_person(value: &mut serde_json::Value, person: &serde_json::Value) -> bool {
+    // No text, number or null is one.
+    let may = value.is_object() || value.is_array();
+    if may
+        && matches!(
+            Participant::deserialize(&*value),
+            Ok(Participant::Person(_))
+        )
+    {
+        value.clone_from(person);
+        return true;
+    }
+    let named = |any, one| each_person(one, person) || any;
+    match value {
+        serde_json::Value::Array(all) => all.iter_mut().fold(false, named),
+        serde_json::Value::Object(all) => all.values_mut().fold(false, named),
+        _ => false,
+    }
 }
 
 impl ImageRow {
@@ -1068,6 +1113,33 @@ mod tests {
         );
     }
 
+    /// A message from a Task of another machine says so, however its bytes
+    /// are written.
+    #[test]
+    fn a_message_from_another_machine_says_so_however_it_is_written() {
+        use rusqlite::types::Value;
+        for kind in [
+            r#""kind":"message""#,
+            r#""kind" : "message""#,
+            r#""kind":"m\u0065ssage""#,
+        ] {
+            let items = TableRows {
+                table: "agents_items",
+                columns: vec!["id".to_owned(), "body".to_owned()],
+                rows: vec![vec![
+                    Value::Null,
+                    Value::Text(format!(r#"{{{kind},"from":{{"title":"Apples"}}}}"#)),
+                ]],
+            };
+            let came = ThreadRows(vec![items]).seen_from("m1pro", None, &[]);
+            let Value::Text(body) = &came.unwrap().0[0].rows[0][1] else {
+                panic!("a body");
+            };
+            let body: serde_json::Value = serde_json::from_str(body).unwrap();
+            assert_eq!(body["from"]["machine"], "m1pro", "{kind}");
+        }
+    }
+
     /// A Thread from another machine names its Persons as this one's: its
     /// authors, who answered its Questions, who changed its messages
     /// (#3407), who reacted to them (#2742, row 68), and whose its turns are
@@ -1118,9 +1190,33 @@ mod tests {
                 ],
             ],
         };
-        // Whose one its Agent began is: this one's, and no one's as it was.
+        // A word held for its Person's yes, however its bytes are written.
+        let held = person(there).to_string();
+        let listed = serde_json::json!(["person", there]).to_string();
+        for held in [held.clone(), held.replace("person", r"p\u0065rson"), listed] {
+            let row = |held: String| TableRows {
+                table: "agents_held",
+                columns: vec!["held".to_owned()],
+                rows: vec![vec![Value::Text(held)]],
+            };
+            let came = ThreadRows(vec![row(format!(r#"{{"author":{held}}}"#))]);
+            let ours = row(serde_json::json!({ "author": here }).to_string());
+            assert_eq!(came.persons_as(here).unwrap().0[0], ours);
+        }
+        // Who closed it, and who put it off.
+        let closed = |by: banda_kernel::PersonId| TableRows {
+            table: "agents_threads",
+            columns: vec!["archived".to_owned(), "later".to_owned()],
+            rows: vec![vec![
+                text(serde_json::json!({ "at": 1, "by": by })),
+                text(serde_json::json!({ "at": 1, "by": person(by) })),
+            ]],
+        };
+        let came = ThreadRows(vec![closed(there)]).persons_as(here).unwrap();
+        assert_eq!(came.0[0], closed(whose));
+        // Whose one its Agent began is: this one's, though it says of nobody.
         let unknown = rows(Value::Null, items.clone()).persons_as(here).unwrap();
-        assert_eq!(unknown.0[1], own(Value::Null));
+        assert_eq!(unknown.0[1], own(Value::Text(whose.to_string())));
         let moved = rows(Value::Text(there.to_string()), items);
         let moved = moved.persons_as(here).unwrap();
         assert_eq!(moved.0[1], own(Value::Text(whose.to_string())));
@@ -1152,6 +1248,11 @@ mod tests {
         let (there, other, here) = (PersonId::new(), PersonId::new(), PersonId::new());
         let (older, newer) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
         let text = |text: String| Value::Text(text);
+        // Who put it off.
+        let later = |by| {
+            let by = Participant::Person(by);
+            text(serde_json::json!({ "at": 1, "by": by }).to_string())
+        };
         let thread = text(ThreadId::new().to_string());
         let rows = |rows| {
             ThreadRows(vec![TableRows {
@@ -1175,7 +1276,7 @@ mod tests {
                 thread.clone(),
                 text(there.to_string()),
                 text(older.to_string()),
-                text("{}".to_owned()),
+                later(there),
                 Value::Null,
                 Value::Null,
             ],
@@ -1194,7 +1295,7 @@ mod tests {
             thread,
             text(here.to_string()),
             text(newer.to_string()),
-            text("{}".to_owned()),
+            later(here),
             Value::Integer(5),
             Value::Integer(7),
         ];

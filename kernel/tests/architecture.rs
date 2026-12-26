@@ -1733,7 +1733,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     ("apps/agents/engine/src/offers.rs", 2),
     ("apps/agents/engine/src/standing.rs", 1),
     ("apps/agents/engine/src/titles.rs", 1),
-    ("apps/agents/engine/src/to_machine.rs", 15),
+    ("apps/agents/engine/src/to_machine.rs", 13),
     // The browser module: the Chromium it downloads and unpacks.
     ("apps/browser/engine/src/chromium.rs", 6),
     // The files module: the Person's own files, as they ask, written whole

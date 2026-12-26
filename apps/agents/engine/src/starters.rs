@@ -180,21 +180,28 @@ fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>
 
 /// The one Person the message `item` works for, whose own GitHub token its
 /// turn holds if they keep one (#2950; `banda_harnesses::github`): its
-/// author, where no other changed its words; for an Agent, and for what
-/// Banda tells a Task's Agent, the one Person that Task is for
-/// ([`writers`]). None where they are several, or one not known here: such
-/// words never work with one Person's token.
+/// author, where no other changed its words, nor is its turn another's
+/// ([`whose_turn`]); for an Agent, and for what Banda tells a Task's Agent,
+/// the one Person that Task is for ([`writers`]). None where they are several,
+/// or one not known here: such words never work with one Person's token.
 pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Error> {
     let Some((thread, item)) = store::item(sql, item)? else {
         return Ok(None);
     };
     let alone = |thread| Ok::<_, Error>(one(&writers(sql, thread)?));
-    let Body::Message { edited_by, .. } = &item.body else {
-        return alone(thread);
-    };
     let mut by = Vec::new();
-    for author in std::iter::once(&item.author).chain(edited_by) {
-        by.push(person_of(sql, author, alone)?);
+    match &item.body {
+        Body::Message { edited_by, .. } => {
+            for author in std::iter::once(&item.author).chain(edited_by) {
+                by.push(person_of(sql, author, alone)?);
+            }
+        }
+        _ => by.push(alone(thread)?),
+    }
+    // Whose its turn says it is, where it does: one that came from another
+    // machine is its bringer's, whichever Agent here it names.
+    if let Some(person) = store::person_of_message(sql, item.id)? {
+        by.push(Some(names::of(sql, person)?));
     }
     Ok(one(&by))
 }
@@ -1098,6 +1105,14 @@ pub(crate) mod tests {
         // Banda's news, while the Task is its Person's alone.
         let news = put(Participant::Agent(owners), told());
         assert_eq!(who(news), Some(owner));
+        let hers = put(Participant::Agent(owners), told());
+        let turn = store::Turn {
+            person: Some(ann),
+            ..store::Turn::queued(first, owners, hers, Opener::Told)
+        };
+        let by = Participant::Agent(owners);
+        store::insert_turn(&sql, &turn, by, 0, &Default::default()).unwrap();
+        assert_eq!(who(hers), None, "another's turn");
 
         let person = Participant::Person;
         assert_eq!(who(put(person(ann), message(vec![]))), Some(ann));
@@ -1107,6 +1122,16 @@ pub(crate) mod tests {
         assert_eq!(who(put(person(ann), edited)), None, "two wrote it");
         let agents = put(Participant::Agent(anns), message(vec![]));
         assert_eq!(who(agents), Some(ann));
+        for (person, works) in [(ann, Some(ann)), (owner, None)] {
+            let agents = put(Participant::Agent(anns), message(vec![]));
+            let turn = store::Turn {
+                person: Some(person),
+                ..store::Turn::queued(first, owners, agents, Opener::Told)
+            };
+            let by = Participant::Agent(anns);
+            store::insert_turn(&sql, &turn, by, 0, &Default::default()).unwrap();
+            assert_eq!(who(agents), works, "as its turn says");
+        }
         for unknown in [
             Participant::Agent(AgentId::new()),
             Participant::Machine(banda_kernel::DeviceId::new()),

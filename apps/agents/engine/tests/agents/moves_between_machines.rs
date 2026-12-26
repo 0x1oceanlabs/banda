@@ -68,7 +68,7 @@ async fn a_side_chat_changed_at_either_machine_keeps_the_whole_group_there() {
     here.finish(Some(&side), "remember pears").await;
     here.finish(Some(&task), "remember grapes").await;
     let packed = carry(&here, &there, &task).await;
-    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+    let unpack = unpacking(&packed, Some("m1pro"));
     there
         .call(there.person(), "agents.unpack_task", unpack)
         .await
@@ -100,7 +100,7 @@ async fn a_machine_gives_the_side_chats_back_when_a_tab_went_on_at_home() {
     let (task, _) = here.finish(None, "remember apples").await;
     let side = here.side_chat(&task).await.unwrap();
     let packed = carry(&here, &there, &task).await;
-    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"] });
+    let unpack = unpacking(&packed, Some("m1pro"));
     there
         .call(there.person(), "agents.unpack_task", unpack)
         .await
@@ -127,6 +127,182 @@ async fn a_machine_gives_the_side_chats_back_when_a_tab_went_on_at_home() {
     assert_eq!(kept, Ok(0));
     let (_, view) = here.finish(Some(&side), "what do you remember").await;
     assert_eq!(last_reply(&view), "message: I remember: apples, pears.");
+}
+
+/// Who wrote the message "remember apples" in `task`, as `world` has it.
+async fn who_asked(world: &World, task: &Value) -> Participant {
+    let items = world.thread(task).await.items;
+    let asked = items
+        .iter()
+        .find(|item| matches!(&item.body, Body::Message { text, .. } if text == "remember apples"));
+    asked.unwrap().author
+}
+
+/// Move `packed` with its bytes, as they came to `to`, saying `to_be` where
+/// they said `from`, as long as it was.
+fn forged(root: &Path, to: &World, packed: &Value, from: PersonId, to_be: PersonId) -> Value {
+    use sha2::Digest;
+    let moves = store_in(root, to.project).1.join("moves");
+    let part = moves.join(format!("{}.tar.part", packed["move"].as_str().unwrap()));
+    let mut bytes = std::fs::read(&part).unwrap();
+    let (from, to_be) = (from.to_string(), to_be.to_string());
+    for at in 0..bytes.len() - from.len() {
+        if bytes[at..].starts_with(from.as_bytes()) {
+            bytes[at..at + from.len()].copy_from_slice(to_be.as_bytes());
+        }
+    }
+    std::fs::write(&part, &bytes).unwrap();
+    json!({ "move": packed["move"], "sha256": format!("{:x}", sha2::Sha256::digest(&bytes)) })
+}
+
+/// A Task that a Project of this machine packed keeps its Persons as it lands
+/// in another. All else is its bringer's, whatever Project it says it is from.
+/// One this engine does not know it packed is packed again.
+#[test]
+fn a_task_keeps_its_persons_only_as_a_project_of_this_machine_packed_it() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let ann = PersonId::new();
+    let by = Participant::Person(ann);
+    let asks = async |world: &World| {
+        let task = world.write(by, None, "remember apples").await.unwrap();
+        world.ended(&task).await;
+        task["task"].clone()
+    };
+    let lands = async |at: &World, by, ask| at.call(by, "agents.unpack_task", ask).await;
+    let first = tokio::runtime::Runtime::new().unwrap();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+
+    let second = tokio::runtime::Runtime::new().unwrap();
+    let (home, before) = second.block_on(async {
+        let world = opened_as(root, owner, project).await;
+        let (home, _) = world.beside("Home").await;
+        let task = asks(&world).await;
+        let packed = carry(&world, &home, &task).await;
+        let ask = unpacking(&packed, None);
+        let walled = home.by_pass(world.person(), "agents.unpack_task", ask.clone());
+        assert_eq!(walled.await.unwrap_err().code, Code::Forbidden);
+        lands(&home, world.person(), ask).await.unwrap();
+        assert_eq!(who_asked(&home, &task).await, by, "as it was packed");
+
+        // Her bytes say that the owner wrote it.
+        let task = asks(&world).await;
+        let packed = carry(&world, &home, &task).await;
+        let hers = forged(root, &home, &packed, ann, owner);
+        let refused = lands(&home, by, unpacking(&hers, None));
+        assert_eq!(refused.await.unwrap_err().code, Code::NotFound);
+        let came = lands(&home, by, unpacking(&hers, Some("m1pro")));
+        came.await.unwrap();
+        assert_eq!(who_asked(&home, &task).await, by, "as she brought it");
+
+        // Into the Project that packed it, once it is gone there.
+        let task = asks(&world).await;
+        let packed = carry(&world, &world, &task).await;
+        world.archive(by, &task, true).await.unwrap();
+        world.delete(by, &task).await.unwrap();
+        let came = lands(&world, world.person(), unpacking(&packed, None));
+        came.await.unwrap();
+        assert_eq!(who_asked(&world, &task).await, by, "back where it was");
+
+        let task = asks(&world).await;
+        (home.project, (carry(&world, &home, &task).await, task))
+    });
+    second.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+
+    tokio::runtime::Runtime::new().unwrap().block_on(async {
+        let world = opened_as(root, owner, project).await;
+        let (home, (packed, task)) = (world.of(home), before);
+        let came = lands(&home, world.person(), unpacking(&packed, None));
+        assert_eq!(came.await.unwrap_err().code, Code::NotFound);
+        assert!(!home.lists(&task).await);
+        let packed = carry(&world, &home, &task).await;
+        let came = lands(&home, world.person(), unpacking(&packed, None));
+        came.await.unwrap();
+        assert_eq!(who_asked(&home, &task).await, by, "packed again");
+    });
+}
+
+/// Nor is one packed on another machine from here, though a Project here has
+/// the ID of its own, as on a machine restored from a backup: that machine's
+/// Persons are not this one's, nor is a Task it wrote to there.
+#[tokio::test]
+async fn a_task_of_another_machine_is_its_bringers_though_a_project_here_has_that_id() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let here = World::new(a.path()).await;
+    let there = World::new(b.path()).await;
+    let (home, _) = here.beside("Home").await;
+    for (named, folder) in [(&home, "Home again"), (&here, "Work again")] {
+        let file = named.backup(a.path()).await;
+        let restored = there.of(named.project);
+        let restored = restored.restore(file, b.path().join(folder), false).await;
+        let (beside, _) = restored.finish(None, "remember apples").await;
+        let (task, agent) = restored.at_work().await;
+        let tell = json!({ "thread": beside, "project": restored.project, "text": "noted" });
+        restored.call(agent, "agents.tell", tell).await.unwrap();
+        restored.rests(&task).await;
+        let before = restored.thread(&task).await;
+        assert_eq!(before.items[0].author, there.person());
+        assert_eq!(sent_named(&before), [(None, None)]);
+        move_across(&restored, &here, &task).await.unwrap();
+        let came = here.thread(&task).await;
+        assert_eq!(came.items[0].author, here.person());
+        let to = sent_to(&came);
+        let left = (Some(named.project), Some("m1pro"));
+        assert_eq!((to.project, to.machine.as_deref()), left);
+
+        // So by one kept to the Project it lands in, as a machine that
+        // carries a Task here is.
+        let packed = carry(&restored, &here, &beside).await;
+        let came = here.by_pass(
+            here.person(),
+            "agents.unpack_task",
+            unpacking(&packed, Some("m1pro")),
+        );
+        came.await.unwrap();
+        assert_eq!(who_asked(&here, &beside).await, here.person());
+    }
+}
+
+/// A Task of another machine that an Agent began, for nobody it says, is its
+/// bringer's here, though it names a Task and an Agent of the owner's here as
+/// its own.
+#[test]
+fn a_task_that_an_agent_began_elsewhere_stands_as_its_bringer() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (root, ann) = (a.path(), PersonId::new());
+    let before = async |world: &World| world.finish(None, "remember apples").await.0;
+    let between = |owner, _, _: &Value| {
+        roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+    };
+    let agents = || Agents::new(harnesses());
+    across_a_restart_with(root, agents, before, between, async |here, owners| {
+        let there = World::new(b.path()).await;
+        let (task, _) = there.finish(None, "hello").await;
+        let author = json!(agent_of(&here.thread(&owners).await)).to_string();
+        let claims = "UPDATE agents_threads SET author = ?2, parent = ?3, person = NULL
+             WHERE id = ?1";
+        let sql = store_in(b.path(), there.project).0;
+        let claims = sql.execute(claims, [task.as_str(), Some(&author), owners.as_str()]);
+        assert_eq!(claims.unwrap(), 1);
+
+        let packed = carry(&there, here, &task).await;
+        let by = Participant::Person(ann);
+        let came = here.call(by, "agents.unpack_task", unpacking(&packed, Some("m1pro")));
+        came.await.unwrap();
+        let whose = "SELECT person FROM agents_threads WHERE id = ?1";
+        let sql = store_in(root, here.project).0;
+        let whose = sql.query_row(whose, [task.as_str()], |row| {
+            row.get::<_, Option<String>>(0)
+        });
+        assert_eq!(whose.unwrap(), Some(ann.to_string()));
+    });
 }
 
 /// A tab at work holds the whole move. On arrival a message sent along
@@ -159,7 +335,8 @@ async fn a_machine_takes_the_side_queues_and_releases_only_what_the_move_held() 
     let waits = waiting_turn(a.path(), &here, &open);
     let packed = carry(&here, &there, &task).await;
     let id = &packed["move"];
-    let unpack = json!({"move":id,"sha256":packed["sha256"],"message":"for the Task alone"});
+    let unpack =
+        json!({"move":id,"sha256":packed["sha256"],"from":"m1pro","message":"for the Task alone"});
     let landed = there
         .call(there.person(), "agents.unpack_task", unpack)
         .await
@@ -226,6 +403,83 @@ async fn a_machine_takes_the_side_chats_again_when_the_first_landing_was_not_hea
     assert!(here.all_listed().await.is_empty());
 }
 
+/// A copy that the version before let land, whose answer was lost, says of
+/// some it names that they are nobody's, or another machine's Person's. The
+/// same move come again goes on with it, and it is wholly its bringer's from
+/// then on; one another brought, or that went on here, stays as it is.
+#[tokio::test]
+async fn a_machine_goes_on_with_a_move_that_the_version_before_let_land() {
+    let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let here = World::new(a.path()).await;
+    let there = World::new(b.path()).await;
+    let (task, _) = here.finish(None, "remember apples").await;
+    let side = here.side_chat(&task).await.unwrap();
+    here.finish(Some(&side), "remember pears").await;
+    let someday = json!({ "thread": task, "someday": true });
+    let asked = here.call(here.person(), "agents.later", someday).await;
+    asked.unwrap();
+    let land = async |ask: &dyn Fn(&mut Value)| {
+        let packed = carry(&here, &there, &task).await;
+        let mut unpack = unpacking(&packed, Some("m1pro"));
+        ask(&mut unpack);
+        there
+            .call(there.person(), "agents.unpack_task", unpack)
+            .await
+    };
+    land(&|_| ()).await.unwrap();
+
+    let sql = store_in(b.path(), there.project).0;
+    let as_before = || {
+        for (table, whose) in [("agents_turns", "thread"), ("agents_threads", "id")] {
+            let nobodys = format!("UPDATE {table} SET person = NULL WHERE {whose} IN (?1, ?2)",);
+            sql.execute(&nobodys, [task.as_str(), side.as_str()])
+                .unwrap();
+        }
+        let put_off = "UPDATE agents_views SET later = json_set(later, '$.by.id', ?2)
+             WHERE thread = ?1 AND later IS NOT NULL";
+        let named = [task.as_str().unwrap(), &here.owner.to_string()];
+        assert_eq!(sql.execute(put_off, named).unwrap(), 1);
+    };
+    let whose = || {
+        let all = "SELECT person FROM agents_turns WHERE thread IN (?1, ?2)
+             UNION ALL SELECT person FROM agents_threads WHERE id IN (?1, ?2)
+             UNION ALL SELECT later ->> '$.by.id' FROM agents_views
+             WHERE thread = ?1 AND later IS NOT NULL";
+        let mut all = sql.prepare(all).unwrap();
+        let named = [task.as_str(), side.as_str()];
+        let rows = all.query_map(named, |row| row.get::<_, Option<String>>(0));
+        rows.unwrap().collect::<Result<Vec<_>, _>>().unwrap()
+    };
+    let theirs = vec![Some(there.owner.to_string()); whose().len()];
+    assert_eq!(whose(), theirs, "as it lands now");
+
+    as_before();
+    let left = whose();
+    assert_ne!(left, theirs);
+    // With other words it is another move.
+    let refused = land(&|ask| ask["message"] = json!("start here")).await;
+    assert_eq!(refused.unwrap_err().code, Code::Conflict);
+    assert_eq!(whose(), left, "refused, it stays as it was");
+    // One that another brought is theirs.
+    let ann = Participant::Person(PersonId::new());
+    let brought = |by: Participant| {
+        let line = "UPDATE agents_items SET author = ?2
+             WHERE rowid = (SELECT max(rowid) FROM agents_items WHERE thread = ?1)";
+        let by = json!(by).to_string();
+        let one = sql.execute(line, [task.as_str(), Some(&by)]).unwrap();
+        assert_eq!(one, 1);
+    };
+    brought(ann);
+    assert_eq!(land(&|_| ()).await.unwrap_err().code, Code::Conflict);
+    assert_eq!(whose(), left, "another's");
+    brought(there.person());
+
+    move_across(&here, &there, &task).await.unwrap();
+    assert_eq!(whose(), theirs);
+    assert!(!here.lists(&task).await);
+    there.finish(Some(&side), "what do you remember?").await;
+}
+
 /// A new tab has no row in the first receipt. It must still protect the
 /// whole Task, even before anyone writes in it.
 #[tokio::test]
@@ -239,7 +493,7 @@ async fn a_machine_checks_the_tabs_opened_after_the_first_landing() {
     here.finish(Some(&task), "remember grapes").await;
     let land = async || {
         let packed = carry(&here, &there, &task).await;
-        let ask = json!({"move":packed["move"],"sha256":packed["sha256"]});
+        let ask = unpacking(&packed, Some("m1pro"));
         let came = there.call(there.person(), "agents.unpack_task", ask).await;
         (packed["move"].clone(), came)
     };
@@ -331,7 +585,8 @@ async fn a_machine_refuses_another_version_or_a_side_chat_with_the_wrong_owner()
             .call(there.person(), "agents.take_piece", piece)
             .await
             .unwrap();
-        let unpack = json!({"move":id,"sha256":format!("{:x}",Sha256::digest(&bytes))});
+        let unpack =
+            json!({"move":id,"sha256":format!("{:x}",Sha256::digest(&bytes)),"from":"m1pro"});
         let refused = there
             .call(there.person(), "agents.unpack_task", unpack)
             .await;
@@ -364,7 +619,8 @@ async fn a_machine_gives_the_side_group_back_but_keeps_a_forks_copy() {
 
     let project = there.kernel.project(there.project).await.unwrap();
     let copy = project.copy("travelling").await.unwrap();
-    let ask = json!({"move":packed["move"],"sha256":packed["sha256"],"copy":copy.name});
+    let ask =
+        json!({"move":packed["move"],"sha256":packed["sha256"],"from":"m1pro","copy":copy.name});
     there
         .call(there.person(), "agents.unpack_task", ask)
         .await
@@ -399,7 +655,8 @@ async fn a_machine_checks_the_whole_move_message_on_retry_and_give_back() {
     let side = here.side_chat(&task).await.unwrap();
     let try_it = async |words: &str| {
         let packed = carry(&here, &there, &task).await;
-        let ask = json!({"move":packed["move"],"sha256":packed["sha256"],"message":words});
+        let ask =
+            json!({"move":packed["move"],"sha256":packed["sha256"],"from":"m1pro","message":words});
         let came = there.call(there.person(), "agents.unpack_task", ask).await;
         (packed["move"].clone(), came)
     };
@@ -465,7 +722,7 @@ async fn a_machine_checks_the_message_appended_after_a_queue_from_a_faster_clock
     for _ in 0..2 {
         let packed = carry(&here, &there, &task).await;
         on = json!({ "move": packed["move"] });
-        let ask = json!({"move":packed["move"],"sha256":packed["sha256"],"message":"start here"});
+        let ask = json!({"move":packed["move"],"sha256":packed["sha256"],"from":"m1pro","message":"start here"});
         there
             .call(there.person(), "agents.unpack_task", ask)
             .await
@@ -513,7 +770,7 @@ async fn a_codex_side_chat_keeps_its_journal_when_a_repeat_move_is_refused() {
     std::fs::write(&source, original).unwrap();
     let again = async || {
         let packed = carry(&here, &there, &task).await;
-        let ask = json!({"move":packed["move"],"sha256":packed["sha256"]});
+        let ask = unpacking(&packed, Some("m1pro"));
         there.call(there.person(), "agents.unpack_task", ask).await
     };
     again().await.unwrap();
@@ -559,7 +816,7 @@ async fn a_machine_checks_the_answers_owed_elsewhere_before_giving_back_a_side_c
     let side = here.side_chat(&task).await.unwrap();
     let (other, _) = there.finish(None, "another Task").await;
     let packed = carry(&here, &there, &task).await;
-    let ask = json!({"move":packed["move"],"sha256":packed["sha256"]});
+    let ask = unpacking(&packed, Some("m1pro"));
     there
         .call(there.person(), "agents.unpack_task", ask)
         .await
@@ -786,7 +1043,7 @@ async fn a_machine_with_no_such_harness_takes_no_thread_and_it_stays_where_it_wa
     let (thread, _) = m1pro.finish(None, "hello").await;
 
     let packed = carry(&m1pro, &devbox, &thread).await;
-    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"], "on": "devbox" });
+    let unpack = json!({ "move": packed["move"], "sha256": packed["sha256"], "from": "m1pro", "on": "devbox" });
     let refused = devbox
         .call(devbox.person(), "agents.unpack_task", unpack)
         .await
