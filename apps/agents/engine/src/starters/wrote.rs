@@ -23,6 +23,10 @@ enum Kept {
         here: AgentId,
     },
     Above(ThreadId),
+    /// An Agent of another Project ([`from_elsewhere`]): no one here knows it.
+    Elsewhere {
+        elsewhere: AgentId,
+    },
 }
 
 /// Whom a Task is for, as [`wrote`] read it, each as a row or an entry has them.
@@ -153,6 +157,48 @@ pub fn keep_writers(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
 /// message ([`crate::talk::answer_noted`]): it wrote there as by one.
 pub fn heard(sql: &Connection, thread: ThreadId, author: Participant) -> Result<(), Error> {
     keep(sql, thread, &[store::json(&author)?])
+}
+
+/// `author`, of another Project, writes into `thread`. An Agent works in one
+/// Project, so its word is never one's of here, whichever Task has that ID
+/// here, or comes to, or is where this one goes.
+pub fn from_elsewhere(
+    sql: &Connection,
+    thread: ThreadId,
+    author: Participant,
+) -> Result<(), Error> {
+    let Participant::Agent(elsewhere) = author else {
+        return Ok(());
+    };
+    keep(sql, thread, &[store::json(&Kept::Elsewhere { elsewhere })?])
+}
+
+/// [`from_elsewhere`], of each word in `thread` that says so, as it lands: a
+/// Task takes no marks along to another machine.
+pub fn landed(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
+    let said = "SELECT DISTINCT author FROM agents_items WHERE thread = ?1
+        AND json_extract(body, '$.kind') = 'message' AND json_extract(body, '$.from') IS NOT NULL";
+    for author in authors(sql, said, thread)? {
+        if let Ok(author) = serde_json::from_str(&author) {
+            from_elsewhere(sql, thread, author)?;
+        }
+    }
+    Ok(())
+}
+
+/// The Task here of `agent`, who wrote in `thread`; none where it wrote
+/// [`from_elsewhere`].
+pub fn task_of(
+    sql: &Connection,
+    thread: ThreadId,
+    agent: AgentId,
+) -> Result<Option<ThreadId>, Error> {
+    let other = store::json(&Kept::Elsewhere { elsewhere: agent })?;
+    let is = "SELECT 1 FROM agents_wrote WHERE thread = ?1 AND author = ?2";
+    if sql.prepare_cached(is)?.exists(params![thread, other])? {
+        return Ok(None);
+    }
+    store::thread_of(sql, agent)
 }
 
 fn keep<'a>(

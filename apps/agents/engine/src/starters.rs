@@ -184,8 +184,14 @@ fn as_written(sql: &Connection, thread: ThreadId) -> Result<Vec<Option<PersonId>
 /// ([`whose_turn`]); for an Agent, and for what Banda tells a Task's Agent,
 /// the one Person that Task is for ([`writers`]). None where they are several,
 /// or one not known here: such words never work with one Person's token.
-pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Error> {
-    let Some((thread, item)) = store::item(sql, item)? else {
+/// So does what is no entry of `thread`, whose turn it is: a Task that came
+/// may name another's.
+pub fn works_for(
+    sql: &Connection,
+    thread: ThreadId,
+    item: ItemId,
+) -> Result<Option<PersonId>, Error> {
+    let Some((_, item)) = store::item(sql, item)?.filter(|(of, _)| *of == thread) else {
         return Ok(None);
     };
     let alone = |thread| Ok::<_, Error>(one(&writers(sql, thread)?));
@@ -193,7 +199,7 @@ pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Err
     match &item.body {
         Body::Message { edited_by, .. } => {
             for author in std::iter::once(&item.author).chain(edited_by) {
-                by.push(person_of(sql, author, alone)?);
+                by.push(person_of(sql, author, Some(thread), alone)?);
             }
         }
         _ => by.push(alone(thread)?),
@@ -207,18 +213,23 @@ pub fn works_for(sql: &Connection, item: ItemId) -> Result<Option<PersonId>, Err
 }
 
 /// The Person `author` is, or, for an Agent, the one `of_task` says its
-/// Task is for; none for one not known here.
+/// Task is for; none for one not known here, as one that wrote `in_thread` from
+/// another Project.
 fn person_of(
     sql: &Connection,
     author: &Participant,
+    in_thread: Option<ThreadId>,
     of_task: impl Fn(ThreadId) -> Result<Option<PersonId>, Error>,
 ) -> Result<Option<PersonId>, Error> {
     match author {
         Participant::Person(person) => Ok(Some(names::of(sql, *person)?)),
-        Participant::Agent(agent) => match store::thread_of(sql, *agent)? {
-            Some(task) => of_task(task),
-            None => Ok(None),
-        },
+        Participant::Agent(agent) => {
+            let task = match in_thread {
+                Some(thread) => wrote::task_of(sql, thread, *agent)?,
+                None => store::thread_of(sql, *agent)?,
+            };
+            task.map_or(Ok(None), of_task)
+        }
         Participant::Machine(_) => Ok(None),
     }
 }
@@ -288,7 +299,7 @@ pub fn worked_for(sql: &Connection, thread: ThreadId) -> Result<BTreeSet<Option<
 /// ([`works_now`]): whose what it leaves for later is. None for one whose
 /// Task is not of this Project, and for a machine.
 pub fn behind(sql: &Connection, author: Participant) -> Result<Option<PersonId>, Error> {
-    person_of(sql, &author, |task| works_now(sql, task))
+    person_of(sql, &author, None, |task| works_now(sql, task))
 }
 
 /// [`behind`], as it was `at` that time: of what an App said for `author`,
@@ -298,9 +309,11 @@ pub fn behind_at(
     author: Participant,
     at: i64,
 ) -> Result<Option<PersonId>, Error> {
-    person_of(sql, &author, |task| match store::run_by(sql, task, at)? {
-        Some(turn) => whose_turn(sql, &turn),
-        None => began(sql, task),
+    person_of(sql, &author, None, |task| {
+        match store::run_by(sql, task, at)? {
+            Some(turn) => whose_turn(sql, &turn),
+            None => began(sql, task),
+        }
     })
 }
 
@@ -314,12 +327,13 @@ pub fn whose_turn(sql: &Connection, turn: &store::Turn) -> Result<Option<PersonI
     if turn.person.is_some() {
         return Ok(turn.person);
     }
-    let message = store::item(sql, turn.message)?.map(|(_, item)| (item.author, item.body));
+    let message = store::item(sql, turn.message)?.filter(|(of, _)| *of == turn.thread);
+    let message = message.map(|(_, item)| (item.author, item.body));
     let from = match message {
         Some((Participant::Person(person), Body::Message { .. })) => return Ok(Some(person)),
         // An answer is the asking Agent's to have, whoever's Task gave it.
         Some((Participant::Agent(agent), Body::Message { answers: false, .. })) => {
-            store::thread_of(sql, agent)?
+            wrote::task_of(sql, turn.thread, agent)?
         }
         _ => None,
     };
@@ -802,7 +816,7 @@ fn changed_by(
     item: ItemId,
     is: impl Fn(PersonId) -> bool,
 ) -> Result<bool, Error> {
-    let Some((_, item)) = store::item(sql, item)? else {
+    let Some((thread, item)) = store::item(sql, item)? else {
         return Ok(false);
     };
     let Body::Message { edited_by, .. } = &item.body else {
@@ -818,7 +832,7 @@ fn changed_by(
     for editor in edited_by {
         let whose = match editor {
             Participant::Agent(_) if last.is_some() => last,
-            _ => person_of(sql, editor, |task| began(sql, task))?,
+            _ => person_of(sql, editor, Some(thread), |task| began(sql, task))?,
         };
         if whose.is_some_and(&is) {
             return Ok(true);
@@ -1101,7 +1115,7 @@ pub(crate) mod tests {
             agent: None,
             task: None,
         };
-        let who = |item| works_for(&sql, item).unwrap();
+        let who = |item| works_for(&sql, first, item).unwrap();
         // Banda's news, while the Task is its Person's alone.
         let news = put(Participant::Agent(owners), told());
         assert_eq!(who(news), Some(owner));
@@ -1141,6 +1155,26 @@ pub(crate) mod tests {
         // Once others wrote in the Task, its news is no one Person's.
         assert_eq!(who(news), None);
         assert_eq!(who(ItemId::new()), None);
+        // Nor is another Task's message, whatever a turn here names; and a
+        // word from another Project is no Agent's of here.
+        let hers = put(person(ann), message(vec![]));
+        let other = store::thread_of(&sql, anns).unwrap().unwrap();
+        assert_eq!(works_for(&sql, other, hers).unwrap(), None);
+        let agents = put(Participant::Agent(anns), message(vec![]));
+        assert_eq!(who(agents), Some(ann));
+        let from = "UPDATE agents_items SET body = json_set(body, '$.from', json(?2))
+            WHERE id = ?1";
+        let wrote = crate::model::FromTask {
+            project: ProjectId::new(),
+            thread: ThreadId::new(),
+            project_name: "Home".to_owned(),
+            title: "Theirs".to_owned(),
+            machine: None,
+        };
+        let wrote = store::json(&wrote).unwrap();
+        sql.execute(from, params![agents, wrote]).unwrap();
+        wrote::landed(&sql, first).unwrap();
+        assert_eq!(who(agents), None);
     }
 
     /// A message its Agent changed in another member's turn is not hers who
@@ -1199,6 +1233,14 @@ pub(crate) mod tests {
         // One that waits is theirs who changed its message, queued anew too.
         let waits = store::Turn::queued(of, agent, ItemId::new(), Opener::Person);
         let by = Participant::Person(owner);
+        let item = crate::model::Item {
+            id: waits.message,
+            turn: None,
+            author: by,
+            at: 0,
+            body: message(vec![]),
+        };
+        store::insert_item(&sql, of, &item, None).unwrap();
         store::insert_turn(&sql, &waits, by, 1, &Default::default()).unwrap();
         let of_message = || store::person_of_message(&sql, waits.message).unwrap();
         assert_eq!(of_message(), None);

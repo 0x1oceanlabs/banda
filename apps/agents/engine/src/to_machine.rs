@@ -684,8 +684,17 @@ pub async fn unpack(
     let _held = hold(live, &members).map_err(Hold::refused)?;
     let Carried { from, tabs, .. } = carried;
     let (ids, name) = (members.clone(), copy.clone());
-    let previous = here
-        .read(move |sql| previous(sql, id, &ids, name.as_deref()))
+    let (tabs, previous) = here
+        .read(move |sql| {
+            let previous = previous(sql, id, &ids, name.as_deref())?;
+            // Before a file is installed; and again as it is written.
+            if previous.is_none() {
+                for tab in &tabs {
+                    tab.rows.names_no_others(sql)?;
+                }
+            }
+            Ok((tabs, previous))
+        })
         .await?;
     let retry = previous.is_some();
     // Its Persons and accounts are this machine's with a move from

@@ -141,7 +141,7 @@ pub async fn carry(project: ModuleProject, effect: &Effect, named: Option<String
     if to.project == here {
         let author = Participant::Agent(agent);
         let of = project.clone();
-        let taken = project.write(move |tx| take_answer(tx, author, answered, &of, None));
+        let taken = project.write(move |tx| take_answer(tx, author, answered, (&of, false), None));
         return match taken.await {
             Ok(()) => Outcome::Done,
             Err(error) => not_taken(error.into(), "answered"),
@@ -201,7 +201,7 @@ pub async fn answered(
         0 => call.delivered_from_machine().is_some(),
         _ => rules::message::machine_said(named).as_ref() != Some(said),
     });
-    call.command(move |tx| take_answer(tx, author, answered, &here, shown))
+    call.command(move |tx| take_answer(tx, author, answered, (&here, true), shown))
         .await
 }
 
@@ -211,12 +211,13 @@ pub async fn answered(
 /// and the Task that answered nothing: it asked for nothing. An answer of
 /// a Task of `here` is no word from outside, and meets no door. A Task
 /// that went to another Project, of this machine or another, gets it
-/// there, by that Project's rule ([`follow`]).
+/// there, by that Project's rule ([`follow`]). One `carried` here from another
+/// Project is of an Agent not known here, though it says it is of this one.
 fn take_answer(
     tx: &mut Tx<'_>,
     author: Participant,
     answered: Answered,
-    here: &ModuleProject,
+    (here, carried): (&ModuleProject, bool),
     shown: Option<String>,
 ) -> Result<(), Error> {
     let Some(answers) = answered.answerer.answers else {
@@ -247,7 +248,11 @@ fn take_answer(
         return sent::answered(tx, &answerer);
     }
     if answerer.place.project == here.id() {
-        return taken(tx, author, whose, (&answerer, false), thread, text).map(drop);
+        taken(tx, author, whose, (&answerer, false), thread, text)?;
+        if carried {
+            starters::wrote::from_elsewhere(tx.sql(), thread, author)?;
+        }
+        return Ok(());
     }
     let asked = Asked {
         thread,

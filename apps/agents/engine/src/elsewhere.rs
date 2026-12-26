@@ -592,21 +592,26 @@ pub(crate) fn let_in(
         (None, true) if quiet => {
             let of = Some(asker.project_name.as_str());
             let from = (asker.place.thread, asker.title.as_str(), of);
+            // A line that is no message counts for no one, as in one Project.
             return crate::talk::noted(tx, author, from, thread, &text);
         }
         (None, true) => Opener::Tell,
         (None, false) => Opener::Asked,
     };
-    if opener != Opener::Answered {
-        return write(tx, (author, person), thread, text, (opener, &asker));
-    }
-    let whose = match person {
-        Some(_) => Whose::Of(person),
-        // One held with no Person: from before it was kept with them, or
-        // whose it is was not sure.
-        None => sent::asked_for(tx.sql(), thread, &asker)?,
+    let sent = if opener == Opener::Answered {
+        let whose = match person {
+            Some(_) => Whose::Of(person),
+            // One held with no Person: from before it was kept with them, or
+            // whose it is was not sure.
+            None => sent::asked_for(tx.sql(), thread, &asker)?,
+        };
+        answers::taken(tx, author, whose, (&asker, true), thread, text)?
+    } else {
+        write(tx, (author, person), thread, text, (opener, &asker))?
     };
-    answers::taken(tx, author, whose, (&asker, true), thread, text)
+    // Not what is refused: a held one's refusal is written too.
+    starters::wrote::from_elsewhere(tx.sql(), thread, author)?;
+    Ok(sent)
 }
 
 /// Writes `text` into `thread` as from `author`, the Agent of `by`'s Task

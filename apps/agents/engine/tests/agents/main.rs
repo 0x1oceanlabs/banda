@@ -81,6 +81,7 @@ mod sub_agents_end;
 mod titles;
 mod turns;
 mod waits;
+mod whose_agents;
 mod whose_answers;
 
 #[cfg(unix)]

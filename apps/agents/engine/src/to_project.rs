@@ -581,6 +581,7 @@ pub(crate) fn already(
     message: Option<&str>,
 ) -> Result<Option<ThreadRows>, Error> {
     let Some(there) = ThreadRows::read(sql, thread)? else {
+        rows.names_no_others(sql)?;
         return Ok(None);
     };
     let conflict = || Refusal::conflict("This Task is in that Project already.");
@@ -617,6 +618,7 @@ pub(crate) fn arrive(
         return Ok(came);
     }
     rows.insert(tx.sql())?;
+    wrote::landed(tx.sql(), thread)?;
     store::forget_left(tx.sql(), thread)?;
     // Its messages are found here now, and no more there (ADR 0098,
     // decision 17).
