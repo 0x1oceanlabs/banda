@@ -1106,6 +1106,9 @@ async fn what_a_side_chat_asks_stands_on_its_tasks_row() {
         (found.item, found.asker.as_deref()),
         (question, Some("Side chat"))
     );
+    // The engine says it after the change: answered before that, the row
+    // would stand as it did, with nothing to say.
+    world.stands_said(&task).await;
     let answer = json!({ "item": question, "choice": "allow" });
     (world.call(world.person(), "agents.answer", answer).await).unwrap();
     let done = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
