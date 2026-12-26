@@ -40,6 +40,20 @@ export function versionSaid(): { version?: string } {
   return version ? { version } : {}
 }
 
+/** What this window says first on a connection, all but its token. A
+ * parameter a method does not take is refused, never dropped (ADR 0183,
+ * decision 9). It reads all along, so its WebSocket answers the engine's
+ * pings (P2-4). */
+export const hello = () =>
+  ({
+    type: "hello",
+    protocol: PROTOCOL_RANGE.min,
+    protocols: PROTOCOL_RANGE,
+    ...versionSaid(),
+    strict: true,
+    pongs: true,
+  }) as const
+
 /** Why this window shares no protocol with an engine that speaks the
  * protocols `theirs`, or only the one `protocol` as one from before
  * ranges, and which end to update; none when they share one, as the

@@ -6,7 +6,7 @@
  * which that machine says once it paired it, so one gesture lets it in
  * at every door the window reaches.
  */
-import { type Engine, Refused } from "@banda/contract"
+import { type Engine, inTime, Refused } from "@banda/contract"
 import type {
   Ask,
   DeviceKind,
@@ -267,24 +267,12 @@ export async function bringIn(
     if (united) {
       const until = Date.now() + REJOINS_WITHIN
       const askX = async () => {
-        let ends: ReturnType<typeof setTimeout> | undefined
-        const late = new Promise<never>((_, no) => {
-          const left = Math.max(0, until - Date.now())
-          ends = setTimeout(() => no(new Error("It did not answer.")), left)
-        })
         const asked = x.engine.call("network.list", {}, { once: true })
-        try {
-          return {
-            status: "fulfilled",
-            value: await Promise.race([asked, late]),
-          } as const
-        } catch (reason) {
-          return { status: "rejected", reason } as const
-        } finally {
-          clearTimeout(ends)
-        }
+        const left = Math.max(0, until - Date.now())
+        const [said] = await Promise.allSettled([inTime(asked, left)])
+        return said
       }
-      let one: PromiseSettledResult<Listed> = await askX()
+      let one = await askX()
       while (
         one.status === "rejected" &&
         !refusedCall(x.engine, one.reason) &&

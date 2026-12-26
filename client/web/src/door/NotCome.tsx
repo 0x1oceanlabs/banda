@@ -5,12 +5,12 @@
  * a way on; what comes late takes the card's place.
  */
 import { type ReactNode, useEffect, useRef, useState } from "react"
-import { type Engine, PING, Refused } from "@banda/contract"
+import type { Engine } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { within } from "@banda/ui/lib/within"
-import { ANSWERS_IN, machineAtDoor } from "../boot/browser"
+import { machineAtDoor } from "../boot/browser"
 import { servedAgain, waits } from "../safe/starts"
 import { DoorCard } from "./DoorCard"
 
@@ -121,24 +121,6 @@ const askAnew = (said: string) =>
     )
   )
 
-/** Whether the engine the page reached says anything in `ANSWERS_IN`,
- * over the connection it holds: heard just now, or to a light read sent
- * once. A refusal or a goodbye is an answer too. */
-async function answersNow(engine: Engine): Promise<boolean> {
-  const { state } = engine.status
-  if (state === "refused") return true
-  if (state !== "open") return false
-  if (Date.now() - (engine.heard ?? 0) < PING.quiet) return true
-  const asked = engine.call("sharing.state", {}, { once: true }).then(
-    () => true,
-    (error: unknown) => error instanceof Refused && !error.unsent
-  )
-  return Promise.race([
-    asked,
-    new Promise<false>((done) => setTimeout(done, ANSWERS_IN, false)),
-  ])
-}
-
 /** The window did not come: its code is on its way still, or it `failed`,
  * as a file that did not arrive or by an error of its own. `engine`: the
  * one the page reached, where it has, as Try again is pressed. */
@@ -238,8 +220,7 @@ function Says({
   // carries a file that hangs.
   const again = async () => {
     const reached = engine?.()
-    const answers =
-      (reached && (await answersNow(reached))) || (await machineAtDoor())
+    const answers = (await reached?.answers()) || (await machineAtDoor())
     if (!answers) return
     // One that does not come, or that this browser cannot ask for, as an
     // older Safari, still loads the page: no try is held up by a file.
