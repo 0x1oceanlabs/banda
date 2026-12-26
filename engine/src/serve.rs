@@ -471,7 +471,9 @@ pub async fn serve(places: Places, serving: Serving) -> Result<(), Failure> {
             // the doors each says, and to those its devices were handed,
             // besides this door.
             let others = paired.clone();
-            let page = page.connecting(move || others.other_doors());
+            let page = page
+                .connecting(move || others.other_doors())
+                .beside_copies(copies);
             at_door.merge(page.router(says))
         }
         None => at_door.route("/", axum::routing::get(says)),

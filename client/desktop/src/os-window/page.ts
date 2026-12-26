@@ -14,6 +14,7 @@
  * anything, so it is a layer with no service, as the system's is
  * (system.ts).
  */
+import { existsSync, readdirSync } from "node:fs"
 import { join, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 import { type Look as LookValue, WALLPAPER_URL } from "@banda/contract/look"
@@ -23,6 +24,7 @@ import { app, net, protocol, session } from "electron"
 import { relayed } from "../bytes"
 import { Hosts } from "../hosts"
 import { DEV_ORIGIN } from "../key"
+import { PAGE_FOLDER } from "../program"
 
 /** The page's origin; the engine lets it in (kernel/src/api.rs, APP_ORIGIN). */
 const ORIGIN = "app://banda"
@@ -135,6 +137,31 @@ export function fileOf(folder: string, address: string): string | null {
 }
 
 /**
+ * The file `address` asks for, as {@link fileOf} says it, or the same one
+ * of a copy of Banda in `copies` where `folder` has it no more: the app was
+ * replaced under this window, as brew does, and the page asks for a view of
+ * its own build (#1721). Only what a build names by its content, under
+ * `assets/`, is the same file in any copy. A copy still being made has a
+ * name with a dot first (program.ts).
+ */
+export function fileFor(
+  folder: string,
+  copies: string | undefined,
+  address: string
+): string | null {
+  const file = fileOf(folder, address)
+  if (!copies || !file?.startsWith(join(folder, "assets") + sep)) return file
+  if (existsSync(file) || !existsSync(copies)) return file
+  const copy = readdirSync(copies)
+    .filter((version) => !version.startsWith("."))
+    .map((version) =>
+      fileOf(join(copies, version, PAGE_FOLDER, "dist"), address)
+    )
+    .find((held) => held !== null && existsSync(held))
+  return copy ?? file
+}
+
+/**
  * The picture Banda's glass is made of: the look's wallpaper, or its dark
  * one when `address` asks for it, and no other file, whatever the address
  * asks (ADR 0023, ADR 0030); none before the first look, or for a look
@@ -168,13 +195,13 @@ async function served(
 
 /**
  * Answers `app://` from the app's start to the end of the layer's scope:
- * the built page in `folder`, the look's wallpaper, the byte host and the
- * sandbox host. Electron takes a
+ * the built page in `folder`, or a piece of it in one of `copies`, the
+ * look's wallpaper, the byte host and the sandbox host. Electron takes a
  * handler only once the app is ready, so the layer waits for that; it is
  * built before main's first effect has run, so before the first window
  * loads its page (main.ts, `ready`).
  */
-export const pageLayer = (folder: string) =>
+export const pageLayer = (folder: string, copies?: string) =>
   Layer.effectDiscard(
     Effect.gen(function* () {
       const look = yield* Look
@@ -193,7 +220,7 @@ export const pageLayer = (folder: string) =>
             Effect.promise(() => served(pictureOf(now?.desk, request.url)))
           )
         return Effect.promise(() =>
-          served(fileOf(folder, request.url), {
+          served(fileFor(folder, copies, request.url), {
             "Content-Security-Policy": csp,
           })
         )

@@ -22,6 +22,12 @@
 //! elsewhere. A file is read from the folder only, by a path of plain
 //! names. `index.html` is asked for again each time; what the build names
 //! by its content is kept by the browser for good.
+//!
+//! A page open since before the engine moved onto a newer copy asks for
+//! files of its own build, as a view opened for the first time does. What
+//! a build names by its content is the same file whichever copy holds it,
+//! so one this page has not is answered from another copy in place
+//! (#1721).
 
 use axum::Router;
 use axum::body::Body;
@@ -105,6 +111,8 @@ pub struct Page {
     root: PathBuf,
     /// Where this Banda's own files are, looked in first.
     own: PathBuf,
+    /// Where the engine's copies are, if it was told.
+    copies: Option<PathBuf>,
     doors: Doors,
 }
 
@@ -144,6 +152,7 @@ impl Page {
         root.join(INDEX).is_file().then(|| Page {
             own: root.clone(),
             root,
+            copies: None,
             doors: std::sync::Arc::new(Vec::new),
         })
     }
@@ -158,6 +167,15 @@ impl Page {
     pub fn connecting(self, doors: impl Fn() -> Vec<String> + Send + Sync + 'static) -> Page {
         Page {
             doors: std::sync::Arc::new(doors),
+            ..self
+        }
+    }
+
+    /// The page, with the engine's copies in `folder` for a page of an
+    /// older build.
+    pub fn beside_copies(self, folder: PathBuf) -> Page {
+        Page {
+            copies: Some(folder),
             ..self
         }
     }
@@ -227,7 +245,7 @@ impl Page {
 
     /// The file under the page's folder that `path` names, by plain names
     /// alone: no `..`, no root, nothing that leaves the folder. This
-    /// Banda's own file of that name comes first.
+    /// Banda's own file of that name comes first, another copy's last.
     fn at(&self, path: &str) -> Option<PathBuf> {
         let asked = Path::new(path.trim_start_matches('/'));
         let plain = asked
@@ -236,18 +254,48 @@ impl Page {
         if !plain || asked.as_os_str().is_empty() {
             return None;
         }
-        [&self.own, &self.root].into_iter().find_map(|folder| {
-            let file = dunce::canonicalize(folder.join(asked)).ok()?;
-            (file.starts_with(&self.root) && file.is_file()).then_some(file)
-        })
+        [&self.own, &self.root]
+            .into_iter()
+            .find_map(|folder| file_in(&self.root, &folder.join(asked)))
+            .or_else(|| self.in_a_copy(asked))
+    }
+
+    /// The file `asked` of another copy of the engine, where the build
+    /// names it by its content. A copy still being made has a name with a
+    /// dot first, whoever makes it (`banda_updates::take`, the window's
+    /// `program.ts`).
+    fn in_a_copy(&self, asked: &Path) -> Option<PathBuf> {
+        let copies = self.copies.as_ref()?;
+        if !by_content(asked) {
+            return None;
+        }
+        (std::fs::read_dir(copies).ok()?.flatten())
+            .filter(|copy| !copy.file_name().as_encoded_bytes().starts_with(b"."))
+            .find_map(|copy| {
+                let root = dunce::canonicalize(copy.path().join(FOLDER)).ok()?;
+                file_in(&root, &root.join(asked))
+            })
     }
 }
 
+/// The file at `path`, where it is one under `root`, itself whole, through
+/// any link.
+fn file_in(root: &Path, path: &Path) -> Option<PathBuf> {
+    let file = dunce::canonicalize(path).ok()?;
+    (file.starts_with(root) && file.is_file()).then_some(file)
+}
+
+/// Whether the build names the file at `path`, under the page's folder, by
+/// its content.
+fn by_content(path: &Path) -> bool {
+    path.starts_with("assets")
+}
+
 /// How long a browser keeps the file at `path`: what the build names by
-/// its content, under `assets/`, for good; the rest it asks for again, so
-/// an updated engine's page is the one that opens.
+/// its content for good; the rest it asks for again, so an updated
+/// engine's page is the one that opens.
 fn kept(path: &str) -> &'static str {
-    match path.trim_start_matches('/').starts_with("assets/") {
+    match by_content(Path::new(path.trim_start_matches('/'))) {
         true => "public, max-age=31536000, immutable",
         false => "no-cache",
     }
@@ -412,6 +460,54 @@ mod tests {
             assert!(body.contains("<title>Banda</title>"), "{body}");
             let (_, _, body) = get(&other, "/manifest.webmanifest", None).await;
             assert_eq!(body, r#"{"name":"Banda"}"#);
+        }
+    }
+
+    /// A page still open from before the engine moved onto its new copy
+    /// opens a view for the first time (#1721).
+    #[tokio::test]
+    async fn what_an_older_build_names_by_its_content_comes_from_its_copy_and_nothing_else_does() {
+        let (dir, page) = built();
+        let copies = dir.path().join("engine");
+        let copy = |folder: &str| {
+            let root = copies.join(folder).join(FOLDER);
+            std::fs::create_dir_all(root.join("assets")).unwrap();
+            root
+        };
+        let before = copy("0.4030.0");
+        std::fs::write(before.join("assets/Spend-old.js"), "export const old = 1").unwrap();
+        // The page's own file goes first; what no name of its content
+        // tells apart is its own alone.
+        std::fs::write(before.join("assets/index-abc123.js"), "another").unwrap();
+        std::fs::write(before.join("old.webmanifest"), "{}").unwrap();
+        std::fs::write(copies.join("0.4030.0/secret"), "s3cr3t").unwrap();
+        std::fs::write(copies.join("state.json"), "{}").unwrap();
+        // One still being put in place.
+        let half = copy(".0.4031.0.new");
+        std::fs::write(half.join("assets/half.js"), "export").unwrap();
+
+        let (status, ..) = get(&page, "/assets/Spend-old.js", None).await;
+        assert_eq!(status, StatusCode::NOT_FOUND);
+
+        let page = page.beside_copies(copies);
+        let (status, said, body) = get(&page, "/assets/Spend-old.js", None).await;
+        assert_eq!(
+            (status, body.as_str()),
+            (StatusCode::OK, "export const old = 1")
+        );
+        assert!(said["cache-control"].contains("immutable"));
+        assert!(said["content-type"].contains("javascript"));
+        let (_, _, body) = get(&page, "/assets/index-abc123.js", None).await;
+        assert_eq!(body, "export {}");
+        for none in [
+            "/old.webmanifest",
+            "/assets/half.js",
+            "/assets/none.js",
+            "/assets/../../../secret",
+            "/assets",
+        ] {
+            let (status, _, body) = get(&page, none, None).await;
+            assert_eq!(status, StatusCode::NOT_FOUND, "{none}: {body}");
         }
     }
 

@@ -55,7 +55,9 @@ same PR.
   `channels/<this Banda's folder>/`, which holds the first file with the
   app's name and theme colour, the manifest and the icons of Banda Dev
   and of a build from a checkout, so two Bandas on one home screen
-  differ (ADR 0141, decision 5).
+  differ (ADR 0141, decision 5). A page open since before the engine
+  moved finds the files of its own build, those under `assets/`, in the
+  copy that ran before, while that copy is in place (#1721).
   The API takes no request a proxy carried: one with `Forwarded`,
   `X-Forwarded-*` or `Tailscale-*`, or whose `Host` is not this
   machine's loopback, is refused, so the owner's secret is taken from no

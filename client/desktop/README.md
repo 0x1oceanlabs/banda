@@ -66,7 +66,10 @@ page is one part of. A change to main changes this page in the same PR.
   on <machine>" in Settings → Devices (#3577). Not this machine's own
   window, it starts with workspaces of its own and keeps them; main
   reaches no other machine for it.
-  The page is served from `app://banda` with a
+  The page is served from `app://banda`, out of the app's own folder; a
+  view of its build that is there no more, as the app was replaced under
+  its window, out of the copies of Banda in place (`fileFor` in
+  `src/os-window/page.ts`, #1721). It has a
   strict Content Security Policy. It cannot navigate, open windows or get
   permissions, and links open in the browser. It may run WebAssembly
   shipped with it, which Ghostty draws terminals with.
