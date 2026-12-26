@@ -697,18 +697,16 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         let entries = entries(root.path());
         let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
         limits(&kernel, owner, true).await;
-        let mut failed = 0;
-        for _ in 0..500 {
+        for tried in 0.. {
             let now = limits(&kernel, owner, false).await;
-            let read = now["limits"].as_array().unwrap().iter();
-            failed = read.filter(|one| one["failed"].is_object()).count();
+            let read = now["limits"].as_array().unwrap();
             // The two of one subscription are listed as one.
-            if failed == 2 && now["limits"].as_array().unwrap().len() == 2 {
+            if read.len() == 2 && read.iter().all(|one| one["failed"].is_object()) {
                 break;
             }
+            assert!(tried < 500, "both reads did not fail in time: {now}");
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert_eq!(failed, 2);
         let starts = starts_on(&kernel, owner).await;
         assert_eq!(at(&starts), ("work".into(), false), "not known is not out");
         let until = banda_kernel::now_ms() + 3_600_000;
@@ -745,16 +743,18 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         harnesses.at_work("work").refused(None);
         // Told a moment after it is kept, so its end is waited for too.
         let then = (then.0.to_owned(), then.1);
-        let mut starts = Value::Null;
-        for _ in 0..500 {
+        for tried in 0.. {
             let now = limits(&kernel, owner, false).await;
-            starts = starts_on(&kernel, owner).await;
+            let starts = starts_on(&kernel, owner).await;
             if now["limits"][0]["read_at"].is_i64() && at(&starts) == then {
                 break;
             }
+            assert!(
+                tried < 500,
+                "{used}: no read and {then:?} in time, but {now} and {starts}"
+            );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
-        assert_eq!(at(&starts), then, "{used}");
         drop(kernel);
         common::let_go(root.path()).await;
     }
