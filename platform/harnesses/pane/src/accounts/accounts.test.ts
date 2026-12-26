@@ -89,6 +89,13 @@ test("a card shows the plan and email, from the limits or the sign-in", () => {
   expect(whoWords(limits({ plan: "Max 20x" }), who)).toBe("Max 20x · a@b.c")
   expect(whoWords(undefined, who)).toBe("Claude Max · a@b.c")
   expect(whoWords(limits({ email: "x@y.z" }), undefined)).toBe("x@y.z")
+  // The limits of an older Banda may still have the different account's.
+  const another = { signed_in: true, label: "Max", email_of_another: true }
+  expect(whoWords(limits({ email: "x@y.z" }), another)).toBe(
+    "Max · email not known"
+  )
+  // An email nobody said is not said to be a different account's.
+  expect(whoWords(undefined, { signed_in: true, label: "Max" })).toBe("Max")
   // No one signed in says no plan of its own.
   expect(whoWords(undefined, { signed_in: false, label: "" })).toBeUndefined()
 })

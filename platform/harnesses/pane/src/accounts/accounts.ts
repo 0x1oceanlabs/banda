@@ -98,14 +98,17 @@ export const KIND_WORDS: Readonly<Record<AccountKind, string>> = {
 }
 
 /** The plan and email a card shows under the name: the limits' plan, else
- * what the Harness calls the sign-in, and the email of either. */
+ * what the Harness calls the sign-in, and the email of either, unless the
+ * engine says that the Harness reports a different account's. */
 export function whoWords(
   limits: Limits | undefined,
   who: SignedInAs | undefined
 ): string | undefined {
   const signedIn = who?.signed_in ? who : undefined
   const plan = limits?.plan ?? signedIn?.label
-  const email = signedIn?.email ?? limits?.email
+  const email = signedIn?.email_of_another
+    ? "email not known"
+    : (signedIn?.email ?? limits?.email)
   return [plan, email].filter(Boolean).join(" · ") || undefined
 }
 

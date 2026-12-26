@@ -410,6 +410,7 @@ function AccountState({
   there,
   project,
   harness,
+  of,
   signsIn,
   open,
   limits,
@@ -422,7 +423,12 @@ function AccountState({
         <Facts
           rows={[
             ["Plan", limits?.plan ?? who.label],
-            ["Email", who.email ?? limits?.email],
+            [
+              "Email",
+              who.email_of_another
+                ? `Unknown. ${of} reports an email for a different account.`
+                : (who.email ?? limits?.email),
+            ],
             ["Organization", who.organization],
             ["Sign-in", who.detail ? `Holds (${who.detail})` : "Holds"],
           ]}
@@ -602,7 +608,11 @@ function Facts({ rows }: { rows: [string, string | undefined, string?][] }) {
         .map(([name, value, title]) => (
           <div key={name} className="contents">
             <dt className="text-muted-foreground">{name}</dt>
-            <dd className="min-w-0 truncate" title={title}>
+            <dd
+              // Cut only where the title says the whole.
+              className={cn("min-w-0", title ? "truncate" : "break-words")}
+              title={title}
+            >
               {value}
             </dd>
           </div>

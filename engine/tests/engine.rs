@@ -1827,6 +1827,75 @@ fn an_agent_reaches_banda_through_banda_mcp() {
     assert!(engine.wait().unwrap().success());
 }
 
+/// The email of an account is the signed-in one's own or not said, to its
+/// Person and to an Agent alike (#1202): Claude Code keeps the address
+/// apart from its sign-in, and reports it all the same.
+#[test]
+fn an_accounts_email_is_its_own_or_not_said_to_a_person_and_an_agent() {
+    /// What the fake agent reports, as Claude Code its `.claude.json`'s.
+    const SAID: &str = "person@example.invalid";
+    const NOW: &str = "now@example.invalid";
+    let places = Places::new();
+    let folder = places.config.join("work");
+    std::fs::create_dir_all(&folder).unwrap();
+    let list = std::fs::read_to_string(places.config.join("harnesses.toml")).unwrap();
+    let list = format!(
+        "{list}\n[[harness]]\nid = \"work\"\nof = \"claude\"\ncommand = {:?}\nenv = {{ CLAUDE_CONFIG_DIR = {:?}, FAKE_AGENT_HOME = {:?} }}\n",
+        common::fake_agent().display().to_string(),
+        folder.display().to_string(),
+        folder.display().to_string(),
+    );
+    std::fs::write(folder.join("signed-in"), "yes").unwrap();
+    std::fs::write(places.config.join("harnesses.toml"), list).unwrap();
+    let signed_in = |token: Option<&str>, profile: &str, email: &str| {
+        let login = json!({ "claudeAiOauth": { "accessToken": "at", "accountUuid": token } });
+        std::fs::write(folder.join(".credentials.json"), login.to_string()).unwrap();
+        let kept = json!({ "oauthAccount": { "accountUuid": profile, "emailAddress": email } });
+        std::fs::write(folder.join(".claude.json"), kept.to_string()).unwrap();
+    };
+    let (mut engine, stdin, _) = places.serve();
+    let work = places.ok("projects.create", None, json!({ "name": "Work" }));
+    let hello = json!({ "harness": "fake", "text": "hello" });
+    places.ok("agents.send", Some(text(&work["id"])), hello);
+    let shells = wait_for(Duration::from_secs(30), || {
+        serde_json::from_slice::<Value>(&std::fs::read(&places.shells).ok()?).ok()
+    })
+    .expect("the session told what its shells get");
+
+    let status = ["account", "status", "work"];
+    for (token, profile, kept, own, another) in [
+        (Some("acc-1"), "acc-1", SAID, Some(SAID), None),
+        (Some("acc-1"), "acc-2", SAID, None, Some(true)),
+        // Signed in again elsewhere since the Harness said it.
+        (Some("acc-3"), "acc-3", NOW, Some(NOW), None),
+        // The one kept since is another's, not the one that was said.
+        (Some("acc-1"), "acc-2", NOW, Some(SAID), None),
+        // No ID to tell by: the address stays as it was said.
+        (None, "acc-2", SAID, Some(SAID), None),
+        (None, "acc-2", NOW, Some(SAID), None),
+    ] {
+        signed_in(token, profile, kept);
+        let account = places.ok("harnesses.account", None, json!({ "harness": "work" }));
+        let mut told = vec![account["account"]["signed_in_as"].clone()];
+        for said in [
+            places.banda(&status).output().unwrap(),
+            places.as_agent(&shells["session"], &status),
+        ] {
+            assert!(said.status.success(), "{said:?}");
+            let said: Value = serde_json::from_slice(&said.stdout).unwrap();
+            told.push(said["signed_in_as"].clone());
+        }
+        for who in told {
+            assert_eq!(who["signed_in"], true, "{who}");
+            assert_eq!(who["email"].as_str(), own, "{token:?} {who}");
+            assert_eq!(who["email_of_another"].as_bool(), another, "{who}");
+        }
+    }
+
+    drop(stdin);
+    assert!(engine.wait().unwrap().success());
+}
+
 #[test]
 fn an_agents_banda_acts_under_its_pass() {
     let places = Places::new();

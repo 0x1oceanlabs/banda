@@ -46,6 +46,7 @@ pub(crate) fn parse_login_status(stdout: &str, stderr: &str, ok: bool) -> Option
             detail: None,
             email: None,
             organization: None,
+            email_of_another: false,
         });
     }
     if !ok {
@@ -79,6 +80,7 @@ pub(crate) fn parse_login_status(stdout: &str, stderr: &str, ok: bool) -> Option
         detail,
         email,
         organization: None,
+        email_of_another: false,
     })
 }
 
