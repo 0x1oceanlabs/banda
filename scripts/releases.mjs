@@ -36,8 +36,7 @@ const VERSION = "2022-11-28"
 
 /** How long a call to GitHub has, in ms, and one that sends a file: the
  * largest goes up in half a minute, and one that stood still held a Dev until
- * its job was stopped (#5575), as fetch waits for a body to go with no limit.
- * A call's four tries, or a file's two, end before the job's time does. */
+ * its job was stopped (#5575). */
 const WITHIN = { call: 30_000, file: 180_000 }
 
 /** The token to call GitHub with: the workflow's, or on a Person's
@@ -54,15 +53,16 @@ export function tokenOf() {
 
 /** GitHub's REST API with `token`: `github(method, path, body, base,
  * found)` answers the JSON, sends `body` as JSON, or as a file when it is
- * a Buffer, and throws with the answer's `status` when it is not ok.
+ * a Buffer, and throws with the answer's `status` when it is not ok. Each
+ * try has the time `within` gives it.
  *
- * A failure that passes, a call not done `within` its time too, is tried
- * again (scripts/again.mjs), after each of `pauses`. A POST or a PUT writes
- * what GitHub may have written though it answered 5xx: it goes again only
- * with `found`, which is asked first, and what it finds is the answer. And
- * it goes again once: `found` calls GitHub too, with pauses of its own,
- * which would multiply. A DELETE that went the first time is a 404 the
- * second, or a 422 for a tag: that is done. */
+ * A failure that passes is tried again (scripts/again.mjs), after each of
+ * `pauses`. A POST or a PUT writes what GitHub may have written though
+ * it answered 5xx: it goes again only with `found`, which is asked first,
+ * and what it finds is the answer. And it goes again once: `found` calls
+ * GitHub too, with pauses of its own, which would multiply. A DELETE that
+ * went the first time is a 404 the second, or a 422 for a tag: that is
+ * done. */
 export function githubWith(token, pauses = PAUSES, within = WITHIN) {
   async function once(method, path, body, base) {
     const file = body instanceof Buffer

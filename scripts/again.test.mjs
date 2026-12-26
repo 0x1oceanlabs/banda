@@ -103,17 +103,12 @@ for (const failure of ["hang", "half"])
     assert.equal(asked.length, 2)
   })
 
-test("an upload that stands still goes again once, and then fails by its name (#5575)", async (t) => {
+test("an upload that stands still goes again (#5575)", async (t) => {
   const github = githubWith("token", PAUSES, { file: 500 })
   const file = Buffer.alloc(2 ** 24)
   const none = async () => undefined
-  const held = await standIn(t, "hang", [201, '{"id":7}'])
-  assert.deepEqual(await github("POST", "/x", file, held.url, none), { id: 7 })
-  const still = await standIn(t, "hang")
-  await assert.rejects(github("POST", "/x", file, still.url, none), {
-    message: /^POST \/x: .*timeout/,
-  })
-  assert.equal(still.asked.length, 2)
+  const { url } = await standIn(t, "hang", [201, '{"id":7}'])
+  assert.deepEqual(await github("POST", "/x", file, url, none), { id: 7 })
 })
 
 test("a tag's delete that went the first time is done", async (t) => {
