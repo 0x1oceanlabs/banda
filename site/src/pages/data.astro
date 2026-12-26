@@ -104,6 +104,9 @@ import { guide } from "@/lib/site"
           App’s records and events as JSON lines. Save the App’s own files
           separately. Check that you can read what you saved outside Banda.
         </p>
+        <a class="goa" href="/experiments/leaving/">
+          See what we kept <span aria-hidden="true">→</span>
+        </a>
         <a class="goa" href={guide("engine/src/export.rs")}>
           See the export format <span aria-hidden="true">↗</span>
         </a>
@@ -123,6 +126,10 @@ import { guide } from "@/lib/site"
     <section>
       <h2>What Banda reports</h2>
       <div>
+        <p>
+          Even with Sharing off, Banda can check for updates, fetch ad blocker
+          lists and download a spelling dictionary.
+        </p>
         <p>
           Optional usage counts and problem reports go to PostHog in the US.
           Inspect the sent events in Settings → Sharing. Read any issue you

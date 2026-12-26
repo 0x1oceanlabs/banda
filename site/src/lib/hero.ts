@@ -40,14 +40,14 @@ export function playBubble(canvas: HTMLElement) {
     },
     {
       state: "asks",
-      msg: "What do you need it to do?",
-      answer: "Work while my laptop sleeps.",
+      msg: "And our conversation?",
+      answer: "Stays in Banda.",
       ms: 5100,
     },
-    { state: "working", msg: "Checking where the Task runs…", ms: 2200 },
+    { state: "working", msg: "Packing up my things…", ms: 2200 },
     {
       state: "done",
-      msg: "That works. Just keep the PC awake.",
+      msg: "Tell the next agent I said hi.",
       ms: 5100,
     },
   ]

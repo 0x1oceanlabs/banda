@@ -1,0 +1,233 @@
+---
+import Page from "@/layouts/Page.astro"
+import { repo } from "@/lib/site"
+---
+
+<Page>
+  <section class="wrap trial">
+    <div>
+      <div class="kicker">Banda　 /　 Experiment 01</div>
+      <h1>
+        We left <br />
+        Banda. <br />
+        Now what?
+      </h1>
+      <p>
+        We made two Tasks, attached a picture and built a tiny App. Then we
+        exported the records and removed the Banda engine.
+      </p>
+      <p>
+        We could still read every message. Even the edit we left uncommitted was
+        right where we left it.
+      </p>
+      <p>
+        <b>The catch?</b> Our export knew the picture’s name. We had to copy the
+        picture ourselves.
+      </p>
+      <a class="goa" href={repo + "/issues/5188#issuecomment-8020897228"}>
+        Read the test and try it yourself <span aria-hidden="true">↗</span>
+      </a>
+    </div>
+    <div class="slip">
+      <div class="stamp" aria-hidden="true">
+        BANDA　 /　 001
+        <svg width="66" height="48" viewBox="0 0 66 48">
+          <path
+            d="M4 23 Q2 5 18 5L49 4Q62 5 62 19L62 43H4Z"
+            fill="currentColor"
+          />
+          <g fill="white">
+            <circle cx="23" cy="24" r="9" />
+            <circle cx="43" cy="24" r="9" />
+          </g>
+          <circle cx="19" cy="25" r="4" />
+          <circle cx="39" cy="25" r="4" />
+        </svg>
+      </div>
+      <h2>Exit receipt</h2>
+      <div class="items">
+        <p>
+          Project files <b>In place</b>
+        </p>
+        <p>
+          Uncommitted edit <b>In place</b>
+        </p>
+        <p>
+          Task messages <b>Exported</b>
+        </p>
+        <p>
+          App records <b>Exported</b>
+        </p>
+        <p>
+          Attached image <b>Copy by hand</b>
+        </p>
+      </div>
+      <p>
+        Ubuntu 24.04 · Banda 0.5811.0
+        <br />
+        24 Dec 2026 · Scripted agent
+      </p>
+      <div class="stamp" aria-hidden="true">
+        <i></i>
+        <strong>Keep this.</strong>
+      </div>
+    </div>
+  </section>
+  <div class="wrap limits">
+    <b>Tested by Banda</b>
+    <span>Sample data · Local storage kept · No restore tested</span>
+  </div>
+  <div class="wrap reading">
+    <section>
+      <h2>Before you leave</h2>
+      <div>
+        <p>
+          We ran <code>banda export</code> separately for Tasks and for our App.
+          We read the messages and both App records as JSON lines. We kept the
+          original data on disk.
+        </p>
+        <p>
+          In this version a partial export could look successful. Open the files
+          and check the messages, records and attachments you need before you
+          remove anything.
+        </p>
+        <p>
+          We didn’t test a long Project, a real agent’s own session files,
+          macOS, Windows or restoring a backup on a new computer.
+        </p>
+        <a class="goa" href="/data/#leaving">
+          Where your data lives <span aria-hidden="true">→</span>
+        </a>
+      </div>
+    </section>
+  </div>
+</Page>
+
+<style>
+  .trial {
+    padding-block: clamp(24px, 5vw, 74px);
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    align-items: center;
+    gap: 6vw;
+  }
+  h1 {
+    font-size: clamp(55px, 6.1vw, 90px);
+    letter-spacing: -0.07em;
+    font-weight: 840;
+    line-height: 0.98;
+    margin: 36px 0;
+  }
+  .trial > div:first-child p {
+    font-size: clamp(17px, 1.4vw, 21px);
+    line-height: 1.48;
+    max-width: 43ch;
+    margin-bottom: 20px;
+  }
+  .limits,
+  .slip {
+    font: 500 13px/1.5 var(--mono);
+    letter-spacing: 0.01em;
+  }
+  .slip {
+    position: relative;
+    background: var(--paint-yellow);
+    font-size: 15px;
+    padding: 8% 8% 6%;
+    transform: rotate(2deg);
+    box-shadow: 0 12px 22px var(--gallery-line);
+  }
+  .slip::before,
+  .slip::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 99%;
+    height: 13px;
+    background:
+      linear-gradient(45deg, var(--paint-yellow) 50%, transparent 51%) 0 0 /
+        24px 24px,
+      linear-gradient(-45deg, var(--paint-yellow) 50%, transparent 51%) 0 0 /
+        24px 24px;
+  }
+  .slip::after {
+    top: 99%;
+    bottom: auto;
+    transform: rotate(180deg);
+  }
+  .stamp,
+  .items p,
+  .limits {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+  }
+  .slip h2 {
+    font: 850 clamp(36px, 3.8vw, 56px)/1 var(--font-family-sans);
+    letter-spacing: -0.07em;
+    margin: 12px 0 23px;
+  }
+  .items {
+    margin-bottom: 18px;
+    border-block: 2px dashed;
+    padding-block: 15px;
+  }
+  .items p {
+    padding-block: 8px;
+  }
+  .items b {
+    text-align: right;
+  }
+  .stamp:last-child {
+    margin-top: 28px;
+  }
+  .stamp i {
+    height: 42px;
+    width: 42%;
+    background: repeating-linear-gradient(
+      90deg,
+      currentColor 0 3px,
+      transparent 3px 4px,
+      currentColor 4px 5px,
+      transparent 5px 7px,
+      currentColor 7px 12px,
+      transparent 12px 15px,
+      currentColor 15px 17px,
+      transparent 17px 23px
+    );
+  }
+  .stamp strong {
+    text-transform: uppercase;
+    border: 3px solid;
+    color: color-mix(in srgb, var(--blue) 80%, var(--ink));
+    padding: 5px 9px;
+    transform: rotate(-7deg);
+    font-size: clamp(14px, 3.8vw, 18px);
+  }
+  .limits {
+    border-top: 1px solid;
+    padding-block: 22px;
+    flex-wrap: wrap;
+  }
+  .limits b {
+    text-transform: uppercase;
+  }
+  @media (max-width: 900px) {
+    .trial {
+      grid-template-columns: 1fr;
+      gap: 42px;
+      padding-bottom: 58px;
+    }
+    .slip {
+      max-width: 530px;
+      width: 96%;
+      margin: auto;
+      padding: 6%;
+      font-size: clamp(12px, 3.25vw, 15px);
+    }
+    h1 {
+      font-size: clamp(50px, 11vw, 74px);
+      margin: 24px 0;
+    }
+  }
+</style>
