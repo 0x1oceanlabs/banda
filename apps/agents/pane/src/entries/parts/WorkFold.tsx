@@ -16,10 +16,10 @@ import {
 import type { Did } from "../../thread/timeline"
 
 export type WorkSummary = {
-  icon: React.ReactNode
+  icon?: React.ReactNode
   title: React.ReactNode
   /** While the clock runs, opening the list pauses following the Agent. */
-  did: Did | "live"
+  did?: Did | "live"
   /** A small line of its title alone, as an Arc's under its words: what
    * it opens to is all below, so opening it pauses that too. */
   quiet?: boolean
@@ -50,11 +50,11 @@ export function WorkFold({
         }}
       >
         <TraceLine className={cn("min-h-6", quiet && "text-meta")}>
-          {!quiet && <TraceIcon>{icon}</TraceIcon>}
+          {icon && <TraceIcon>{icon}</TraceIcon>}
           <TraceTitle className={"text-pretty wrap-anywhere whitespace-normal"}>
             {title}
           </TraceTitle>
-          {!quiet && did !== "live" && <Counts did={did} />}
+          {!quiet && did && did !== "live" && <Counts did={did} />}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>{children}</TraceCollapsibleContent>

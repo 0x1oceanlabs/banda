@@ -68,11 +68,16 @@ pub(super) fn several(mut names: Vec<String>) -> String {
 }
 
 /// What a Person reads as the times an Agent waited for came, by their
-/// `labels` (#4743), and that it `was_late`, in the words that open it.
-pub(super) fn came_to_person(labels: Vec<String>, was_late: Option<&str>) -> String {
+/// `labels` (#4743), and that it `was_late`, in the words that open it. One
+/// that came in time is not named where its line is `dated`: that moment is
+/// the line's own.
+pub(super) fn came_to_person(labels: Vec<String>, dated: bool, was_late: Option<&str>) -> String {
     let off = "this machine was asleep or Banda was off.";
     let (many, labels) = (labels.len() > 1, several(labels));
     let came = match many {
+        false if dated && was_late.is_none() => {
+            return "The time this Agent waited for has come.".to_owned();
+        }
         true => format!("The times this Agent waited for have come: {labels}."),
         false => format!("The time this Agent waited for has come: {labels}."),
     };

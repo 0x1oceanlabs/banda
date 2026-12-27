@@ -1250,6 +1250,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   where the Agent reads Banda's words
   with its ID and reply (`waits::of_task`, beside `waits::watch_ended`).
   So do a time that came, "The time this Agent waited for has come: …",
+  which in an Arc's chat leaves one set once to the time of its line (#5644),
   and a wait that lasted its time, "Banda stopped watching #7 for this
   Agent: no news for 24 h.", which leaves one Task alone to the window,
   by its ID, and names several by their titles (#4743).

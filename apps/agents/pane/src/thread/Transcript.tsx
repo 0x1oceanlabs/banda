@@ -305,7 +305,11 @@ export function Transcript({
             {lines.map((line, index) => (
               <MessageScrollerItem
                 key={key(line)}
-                messageId={line.kind === "item" ? line.item.id : undefined}
+                messageId={
+                  line.kind === "item" || line.kind === "letter"
+                    ? line.item.id
+                    : undefined
+                }
                 // A message the Person sends moves near the top, and the
                 // reply grows below it, as in T3 Code. A Question asked for
                 // them from a terminal and a request for a draft are
@@ -325,6 +329,7 @@ export function Transcript({
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
                   arc && line.kind === "fold" && BESIDE_ACTIONS,
+                  arc && isShort(line, lines[index - 1], self) && SHORT,
                   line !== lastRow &&
                     roomAfter(line, lines[index + 1], arc, self, known.live)
                 )}
@@ -412,6 +417,29 @@ export function Transcript({
  * that row's end (#5597): only its words and its list take the pointer. */
 const BESIDE_ACTIONS =
   "pointer-events-none [&_[data-slot^=trace-collapsible-]]:pointer-events-auto"
+
+/** Work under a minute that changed no file, in ms (#5644). */
+const BRIEF = 60_000
+
+/** Whether `line` is an Arc's fold with so little in it that it shows only
+ * beside its words' actions, which come as it does. */
+function isShort(line: Line, before: Line | undefined, self?: string) {
+  return (
+    line.kind === "fold" &&
+    !line.stopped &&
+    line.took !== undefined &&
+    line.took < BRIEF &&
+    !line.lines.some((one) => one.kind === "changes") &&
+    before?.kind === "item" &&
+    isOwn(before.item, self)
+  )
+}
+
+/** A line in its place, seen as the actions of the words before it are:
+ * with the pointer or the focus there, always on a touch screen, and while
+ * it is open. */
+const SHORT =
+  "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none [:focus-within+&]:opacity-100 [:hover+&]:opacity-100"
 
 /** Adjust the scroller's gap-5 once per pair, on the earlier row.
  * The last row stays whole. An absent next line here is a row outside

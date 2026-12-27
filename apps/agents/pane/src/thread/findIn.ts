@@ -10,7 +10,7 @@ import { said } from "../entries/parts/calls"
 import { fileChange } from "../entries/parts/changes"
 import { parts as shownOf } from "../entries/parts/diff"
 import { wordsOf as laneWordsOf } from "./subagents"
-import type { Line } from "./timeline"
+import type { Line, Wake } from "./timeline"
 
 /** The Thread's sub-agents, whose rows Find reads: by their ID, and the
  * model their Thread runs on, by its name, which a row names only when its
@@ -147,13 +147,25 @@ export function holds(line: Line, query: string, lanes?: Lanes): boolean {
   switch (line.kind) {
     case "item":
     case "plan":
+    case "letter":
       return has(line.item, wanted, lanes)
     case "work":
     case "subagents":
       return line.items.some((item) => has(item, wanted, lanes))
     case "fold":
       return line.lines.some((inner) => holds(inner, query, lanes))
+    case "looked":
+      return line.wakes.some((wake) => wakeHolds(wake, query, lanes))
     default:
       return false
   }
+}
+
+/** Whether `wake` holds `query`, in what opened it or in what it did. */
+export function wakeHolds(wake: Wake, query: string, lanes?: Lanes): boolean {
+  const { opener, lines } = wake
+  return (
+    (!!opener && holds({ kind: "item", item: opener }, query, lanes)) ||
+    lines.some((line) => holds(line, query, lanes))
+  )
 }

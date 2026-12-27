@@ -1,6 +1,7 @@
 import type { Event } from "@banda/contract"
 import { expect, test } from "vitest"
 import { agent, event, person } from "../testing"
+import { holds } from "./findIn"
 import { apply, EMPTY } from "./state"
 import { type Line, timeline } from "./timeline"
 
@@ -40,13 +41,23 @@ const edit = (item: string) =>
 /** Each line as a short word, a fold with what it holds. */
 const shape = (lines: Line[]): unknown[] =>
   lines.map((line) =>
-    line.kind === "item" || line.kind === "plan"
-      ? line.item.id
-      : line.kind === "fold"
-        ? { fold: shape(line.lines) }
-        : line.kind === "work"
-          ? { work: line.items.map((item) => item.id) }
-          : line.kind
+    line.kind === "looked"
+      ? {
+          looked: line.wakes.map(({ opener, lines }) => [
+            opener?.id,
+            ...shape(lines),
+          ]),
+          ...(line.more && { more: true }),
+        }
+      : line.kind === "letter"
+        ? { letter: line.item.id, came: line.came }
+        : line.kind === "item" || line.kind === "plan"
+          ? line.item.id
+          : line.kind === "fold"
+            ? { fold: shape(line.lines) }
+            : line.kind === "work"
+              ? { work: line.items.map((item) => item.id) }
+              : line.kind
   )
 
 const talk = (...events: Event[]) =>
@@ -171,4 +182,191 @@ test("another Task's message sent into the turn is none of the Arc's words (#559
   // What it answered its Person stays, and its work is after its own words.
   expect(lines.indexOf("r1")).toBeGreaterThan(-1)
   expect(lines[lines.indexOf("r2") + 1]).toHaveProperty("fold")
+})
+
+const { id: SELF } = agent as { id: string }
+const OTHER = { author: { kind: "agent" as const, id: "other" } }
+
+/** A turn that Banda's news `n` opened, which did `did` and ended; silent
+ * unless it `says` something, `more` of its end. */
+const wake = (
+  n: string,
+  did: () => Event[] = () => [],
+  more: object = { silent: true }
+) => [
+  event("notice.posted", { item: n, turn: `u${n}`, text: `News ${n}.` }),
+  event("turn.queued", { turn: `u${n}`, message: n, by_person: false }),
+  event("turn.started", { turn: `u${n}` }),
+  ...did(),
+  event("turn.ended", { turn: `u${n}`, state: "done", ...more }),
+]
+const says = (item: string, turn: string) =>
+  event("reply.grew", { item, turn, text: `Said ${item}.` })
+const does = (item: string, turn: string) => call(item, { turn })
+const quietly = (...events: Event[]) =>
+  shape(timeline(play(...events), "Claude", true, SELF))
+const day = [asked, started, reply("r"), ended()]
+
+test("turns in a row that left the Person nothing are one line, which holds what each did (#5644)", () => {
+  expect(
+    quietly(
+      ...day,
+      ...wake("n1", () => [does("a", "un1"), says("w", "un1")]),
+      ...wake("n2"),
+      // It speaks: the row ends before it, and the next begins anew.
+      ...wake("n3", () => [says("r3", "un3")], {}),
+      ...wake("n4")
+    )
+  ).toEqual([
+    "m",
+    "r",
+    { looked: [["n1", "w", "a"], ["n2"]] },
+    "n3",
+    "r3",
+    { looked: [["n4"]] },
+  ])
+  // A Task's chat has them as they are.
+  const events = [
+    ...day,
+    ...wake("n1", () => [does("a", "un1"), does("b", "un1")]),
+  ]
+  expect(shape(timeline(play(...events), "Claude"))).toEqual([
+    "m",
+    "r",
+    "n1",
+    { fold: ["a", "b"] },
+  ])
+})
+
+test("a wake that failed, runs still or says nothing of silence is no empty one (#5644)", () => {
+  const failed = wake("n1", () => [does("a", "un1")], { state: "failed" })
+  expect(quietly(...day, ...failed)).toEqual(["m", "r", "n1", "a", "ended"])
+  const runs = wake("n1", () => [does("a", "un1")]).slice(0, -1)
+  expect(quietly(...day, ...runs).slice(0, 3)).toEqual(["m", "r", "n1"])
+  // An engine from before says none: nothing guesses it.
+  expect(quietly(...day, ...wake("n1", () => [], {}))).toEqual(["m", "r", "n1"])
+})
+
+test("news that came while the Arc worked stands after what it said then, with what joined it (#5644)", () => {
+  const came = event("notice.posted", { item: "n1", text: "News." })
+  const queued = event("turn.queued", {
+    turn: "un1",
+    message: "n1",
+    by_person: false,
+  })
+  expect(
+    quietly(
+      asked,
+      started,
+      came,
+      queued,
+      event("notice.posted", { item: "n2", text: "More.", agent: "Do it." }),
+      // No news of the Agent's: its Person is to see it.
+      event("notice.posted", { item: "n3", text: "A side chat changed a.ts." }),
+      event("reply.grew", { item: "r", turn: "u", text: "Said." }),
+      ended(),
+      event("turn.started", { turn: "un1" }),
+      event("turn.ended", { turn: "un1", state: "done", silent: true })
+    )
+  ).toEqual(["m", "n3", "r", { looked: [["n1", "n2"]] }])
+})
+
+test("what another Task wrote is a line that folds it, and with nothing said after it an empty wake (#5644)", () => {
+  const letter = (item: string) => [
+    event(
+      "message.posted",
+      {
+        item,
+        turn: `u${item}`,
+        text: "It is done.",
+        images: [],
+        answers: true,
+      },
+      OTHER
+    ),
+    event("turn.queued", { turn: `u${item}`, message: item, by_person: false }),
+    event("turn.started", { turn: `u${item}` }),
+  ]
+  const end = (item: string, more: object = {}) =>
+    event("turn.ended", { turn: `u${item}`, state: "done", ...more })
+  expect(
+    quietly(
+      ...day,
+      ...letter("t1"),
+      says("r1", "ut1"),
+      end("t1"),
+      ...letter("t2"),
+      end("t2", { silent: true })
+    )
+  ).toEqual([
+    "m",
+    "r",
+    { letter: "t1", came: true },
+    "r1",
+    { looked: [["t2"]] },
+  ])
+})
+
+test("a row at the chat's start says that it may go on above, and Find opens it by what it holds (#5644)", () => {
+  const state = {
+    ...play(...wake("n1", () => [says("w", "un1")]), ...wake("n2")),
+    earlier: "0",
+  } as unknown as ReturnType<typeof play>
+  const lines = timeline(state, "Claude", true, SELF)
+  expect(shape(lines)).toEqual([{ looked: [["n1", "w"], ["n2"]], more: true }])
+  expect(holds(lines[0]!, "news n2")).toBe(true)
+  expect(holds(lines[0]!, "said w")).toBe(true)
+  expect(holds(lines[0]!, "nowhere")).toBe(false)
+})
+
+test("what an Arc sent another Task is in the line of its work (#5644)", () => {
+  const sent = event("message.sent", {
+    item: "s",
+    turn: "u",
+    text: "Compare them.",
+    to: { thread: "t9", title: "Compare" },
+  })
+  expect(talk(sent, reply("r"), ended())).toEqual(["m", "r", { fold: ["s"] }])
+})
+
+test("a message of an Arc that is held or came to nothing stays in sight, as a picture does in a turn that ended silent (#5644)", () => {
+  const sent = (turn: string, state: string) =>
+    event("message.sent", {
+      item: "s",
+      turn,
+      to: { thread: "t", title: "Prices" },
+      text: "Compare them.",
+      state,
+    })
+  for (const state of ["held", "refused", "undelivered"])
+    expect(
+      talk(sent("u", state), call("a"), reply("r"), ended()),
+      state
+    ).toEqual(["m", "s", "r", { fold: ["a"] }])
+
+  const held = wake("n1", () => [does("a", "un1"), sent("un1", "held")])
+  const drawn = wake("n1", () => [
+    does("a", "un1"),
+    event("reply.grew", {
+      item: "p",
+      turn: "un1",
+      text: "![rent](/work/rent.png)",
+    }),
+  ])
+  for (const [events, id] of [
+    [held, "s"],
+    [drawn, "p"],
+  ] as const) {
+    const shown = quietly(...day, ...events)
+    expect(shown).toContain(id)
+    expect(shown).toContain("n1")
+  }
+})
+
+test("a notice said while a silent turn ran is no part of it: its Agent has yet to read it (#5644)", () => {
+  const shown = quietly(
+    ...day,
+    ...wake("n1", () => [event("notice.posted", { item: "n2", text: "More." })])
+  )
+  expect(shown).toEqual(["m", "r", { looked: [["n1"]] }, "n2"])
 })
