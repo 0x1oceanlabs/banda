@@ -26,6 +26,8 @@ pub(super) struct Acting {
     /// as where one not known did, but on a machine that never had another
     /// member: there it was that one.
     pub(super) lost: bool,
+    /// Its pass names no Task ([`Members::names_no_subject`]).
+    no_subject: bool,
     /// The latest read that failed. Until a later one ends well, whose turn
     /// it is and who wrote may be others'.
     failed: u64,
@@ -133,12 +135,13 @@ impl Members {
     /// machine never had has none.
     fn floor(&self, acting: &Acting) -> Option<Role> {
         // One not known here, who wrote or began it, may be one who left.
-        let unknown = || match self.some_left() {
-            true => Some(Role::Member),
-            false => self.unknown_stands(),
+        let unknown = || match self.had_one() {
+            true => self.unknown_stands(),
+            false if acting.no_subject => Some(Role::Viewer),
+            false => Some(Role::Member),
         };
         let known = acting.persons().map(|person| self.role_or_last(person));
-        let other = acting.started.is_none() || acting.unknown || acting.lost;
+        let other = acting.started.is_none() || acting.unknown || acting.lost || acting.no_subject;
         (known.chain(other.then(unknown))).reduce(lower).flatten()
     }
 
@@ -179,6 +182,22 @@ impl Members {
     fn some_left(&self) -> bool {
         (self.roots().into_keys())
             .any(|person| self.stood(person).is_some_and(|(_, member)| !member))
+    }
+
+    /// Says `agent`'s pass names no Task, as the one every shell of a Harness
+    /// process shares: whichever Person's work a shell does, it calls by the
+    /// same pass, so nothing says for whom. It reads, and changes nothing, on
+    /// a machine that has another member, or ever had one, whose Task it may
+    /// work on. Such a pass is of an Agent no Task has, so this lowers no
+    /// Task's. It is kept for this run of the engine, as the pass is.
+    pub(crate) fn names_no_subject(&self, agent: AgentId) {
+        let mut acting = (self.acting.write()).unwrap_or_else(|poisoned| poisoned.into_inner());
+        acting.entry(agent).or_default().no_subject = true;
+    }
+
+    /// Whether `agent` only reads, as its pass names no Task.
+    pub(super) fn only_reads(&self, agent: AgentId) -> bool {
+        (self.read_acting().get(&agent)).is_some_and(|acting| acting.no_subject) && !self.had_one()
     }
 
     /// Says the read `asked` ([`Members::asks`]) of whom `agent` acts for

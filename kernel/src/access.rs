@@ -149,6 +149,11 @@ fn decide(
     }
 }
 
+/// What an Agent whose pass names no Task is told as a change is refused.
+const NAMES_NO_SUBJECT: &str = "Banda can't tell who's using this shell. On a machine that has \
+     or had another member, `banda` in this shell is read-only. Use a Banda tool if available, or \
+     ask the Person to make the change.";
+
 /// A read of whom an Agent acts for that failed, or did not end in time.
 pub(crate) fn unread() -> Refusal {
     Refusal::new(
@@ -296,14 +301,6 @@ impl Members {
         self.owner
     }
 
-    /// Whether `participant` may do what `right` names, in a Project that
-    /// is `trusted` or not. An Agent has rights while the Person it works
-    /// for now is a member, as the lowest role among the Persons its subject
-    /// is for ([`Members::acts_for`]).
-    /// One whose Person is not known, as a Harness process's shells, whose
-    /// pass names no Task, stands as the owner while the owner is the
-    /// machine's one member, and as a member once it has more: never above
-    /// the least a member of theirs could be (#2813).
     /// What `participant`, a Person, may do on this machine, each right
     /// as [`Members::allows`] decides it: what the window offers them and
     /// no more (#2869). Nothing for an Agent, whose rights hang on its
@@ -317,6 +314,14 @@ impl Members {
         }
     }
 
+    /// Whether `participant` may do what `right` names, in a Project that
+    /// is `trusted` or not. An Agent has rights while the Person it works
+    /// for now is a member, as the lowest role among the Persons its subject
+    /// is for ([`Members::acts_for`]). One whose Person is not known stands
+    /// as the owner while the owner is the machine's one member, and as a
+    /// member once it has more: never above the least a member of theirs
+    /// could be (#2813). One whose pass names no Task only reads then
+    /// ([`Members::names_no_subject`]).
     pub fn allows(
         &self,
         participant: &Participant,
@@ -324,9 +329,24 @@ impl Members {
         trusted: bool,
     ) -> Result<(), Refusal> {
         let role = self.role_by(participant);
-        decide(participant, right, Standing { role, trusted }, &|| {
-            self.called()
-        })
+        self.decided(participant, right, Standing { role, trusted })
+    }
+
+    /// [`decide`], on this machine: an Agent that only reads as its pass
+    /// names no Task is told so, and what to do.
+    fn decided(
+        &self,
+        participant: &Participant,
+        right: Right,
+        standing: Standing,
+    ) -> Result<(), Refusal> {
+        let decided = decide(participant, right, standing, &|| self.called());
+        match participant {
+            Participant::Agent(agent) if decided.is_err() && self.only_reads(*agent) => {
+                Err(Refusal::forbidden(NAMES_NO_SUBJECT))
+            }
+            _ => decided,
+        }
     }
 
     /// [`Members::allows`], with no trust, of a word that is `whose`, where
@@ -342,9 +362,7 @@ impl Members {
         };
         let role = self.standing_for(*agent, whose);
         let trusted = false;
-        decide(participant, right, Standing { role, trusted }, &|| {
-            self.called()
-        })
+        self.decided(participant, right, Standing { role, trusted })
     }
 
     /// What this machine is called, as a refusal names it.
@@ -446,7 +464,7 @@ impl Members {
         }
         self.stands_as(participant).ok_or_else(|| {
             Refusal::forbidden(
-                "This Agent's Person is not known, and this machine has more than one member: \
+                "This Agent's Person is not known, and this machine has or had another member: \
                  call from the Agent's own session, whose pass names what it works on, \
                  or ask the Person to do this.",
             )
@@ -455,15 +473,16 @@ impl Members {
 
     /// Whom `participant` stands as: a Person by the name this machine
     /// knows them by, an Agent as the Person it works for now. One
-    /// whose Person is not known, as a Harness process's shells, whose
-    /// pass names no Task, stands as the owner while the owner is the
-    /// machine's one member, and as no one once it has more (#2813).
+    /// whose Person is not known stands as the owner while the owner is the
+    /// machine's one member, and as no one once it has more (#2813); one
+    /// whose pass names no Task, as a Harness process's shells, as no one
+    /// once it had more too.
     pub(crate) fn stands_as(&self, participant: &Participant) -> Option<PersonId> {
         match participant {
             Participant::Person(person) => Some(self.named(*person)),
             Participant::Agent(agent) => match self.acting_for(*agent) {
                 Some(person) => Some(self.named(person)),
-                None => self.unknown(),
+                None => self.unknown().filter(|_| !self.only_reads(*agent)),
             },
             Participant::Machine(_) => None,
         }
@@ -1231,6 +1250,40 @@ mod tests {
         members.without(ann, Role::Member);
         assert!(!all(works), "it may have been them");
         assert_eq!(members.standing(works), Some(Role::Member));
+    }
+
+    /// An Agent whose pass names no Task stands as the owner on a machine
+    /// that never had another member; from the moment one comes it only
+    /// reads, in a word of another's too, and still as they left. One whose
+    /// Task is not read yet keeps a member's rights.
+    #[test]
+    fn one_whose_pass_names_no_subject_only_reads_where_another_member_was() {
+        let [owner, ann] = [(); 2].map(|()| PersonId::new());
+        let [shell, works] = [(); 2].map(|()| AgentId::new());
+        let members = Members::of(owner);
+        members.names_no_subject(shell);
+        let by = Participant::Agent(shell);
+        let changes = || {
+            let is = [
+                members.allows(&by, Right::Write, true).is_ok(),
+                members.allows(&by, Right::Administer, true).is_ok(),
+                members.allows_as(&by, Some(owner), Right::Write).is_ok(),
+                members.own_to(&by, Right::Write, true).is_ok(),
+                members.crosses(shell).is_ok(),
+            ];
+            assert!(members.allows(&by, Right::Read, true).is_ok());
+            assert!(is.iter().all(|one| *one == is[0]), "{is:?}");
+            is[0]
+        };
+        assert!(changes());
+        members.read_as([(owner, Role::Admin), (ann, Role::Member)].into());
+        assert!(!changes(), "at once");
+        assert_eq!(members.standing(works), Some(Role::Member));
+        members.without(ann, Role::Member);
+        assert!(!changes(), "for good");
+        assert!(members.own(&by).is_err(), "nor reads the owner's own");
+        let of_a_task = Participant::Agent(works);
+        assert_eq!(members.own(&of_a_task).unwrap(), owner);
     }
 
     /// Every right there is.

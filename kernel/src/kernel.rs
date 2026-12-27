@@ -358,11 +358,16 @@ impl Kernel {
 
     /// Who calls with a pass, when the API takes it, or `None`: its Agent,
     /// walled in its Project, and the Thread whose session it was made
-    /// for, as the store keeps them (ADR 0083, decision 2).
+    /// for, as the store keeps them (ADR 0083, decision 2). One that names
+    /// none is told to the members ([`Members::names_no_subject`]).
     pub fn caller(&self, pass: &str) -> Option<Caller> {
         let holder = self.passes.named(pass, Audience::Ws)?;
+        let subject = holder.thread;
+        if subject.is_none() {
+            self.members.names_no_subject(holder.agent);
+        }
         Some(Caller {
-            subject: holder.thread,
+            subject,
             runs: holder.runs,
             copy: holder.copy,
             ..Caller::agent(holder.agent, holder.project)
@@ -375,7 +380,7 @@ impl Kernel {
     /// decision 21) and who else wrote to it (#3374), from what was
     /// written. Where its standing fell, the
     /// module is told, to say so. A pass that names no Task, as a Harness
-    /// process's, is left as the owner's (#2813). A starter no longer
+    /// process's, has none to read ([`Members::names_no_subject`]). A starter no longer
     /// named, as one whose parent Task was deleted, keeps the one learned
     /// before.
     ///
