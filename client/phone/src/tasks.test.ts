@@ -1,3 +1,4 @@
+import type { Look } from "@banda/contract/look"
 import type { Engine, Event, ProjectId } from "@banda/contract"
 import type { ListedThread } from "@banda/contract/agents"
 import { keyNamed } from "@banda/core"
@@ -44,8 +45,15 @@ function machine(rows = false) {
   const stopped: string[] = []
   /** Set, the next `agents.tasks` fails as a read lost with the link. */
   const lost = { next: false }
+  let changed: ((value: { rev: string }) => void) | undefined
+  let mode: Look["mode"] = "light"
+  const paint = (next: Look["mode"]) => {
+    mode = next
+    changed?.({ rev: next })
+  }
   const call = vi.fn(
     (method: string, _params: object, options?: { project?: string }) => {
+      if (method === "look.read") return Promise.resolve({ mode, desk: {} })
       if (method === "projects.listed")
         return Promise.resolve({
           at: 5,
@@ -74,6 +82,12 @@ function machine(rows = false) {
   }
   const engine = {
     call,
+    stream: (_: unknown, name: string, _args: object, hear: typeof changed) => {
+      expect(name).toBe("look.changed")
+      changed = hear
+      paint(mode)
+      return () => stopped.push(name)
+    },
     get status() {
       return status
     },
@@ -108,6 +122,7 @@ function machine(rows = false) {
   }
   return {
     engine,
+    paint,
     lists,
     projects,
     following,
@@ -451,7 +466,12 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   shown.reverse()
   listeners.forEach((listener) => listener())
   const before = now?.rows
+  // A background machine changed its look and then went offline.
+  // Its kept Task still has that look when the Person returns.
+  devbox.paint("dark")
+  await settled()
   devbox.say({ state: "away" })
+  expect(now?.machines.map(({ look }) => look?.mode)).toEqual(["light", "dark"])
   expect(now?.rows).toBe(before)
   expect(now?.machines[1]?.status.state).toBe("away")
   devbox.say({
@@ -460,6 +480,7 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   })
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
   expect(now?.machines[1]?.projects).toEqual([])
+  expect(now?.machines[1]?.look).toBeUndefined()
   expect(now?.complete).toBe(false)
 
   // One gone from the hosts is followed no more, and its engine is the
@@ -469,6 +490,7 @@ test("the machines' Tasks are one list, each row on its machine, as machines com
   expect(ids(now?.rows)).toEqual(["b1", "a1"])
   expect(now?.complete).toBe(true)
   expect(devbox.stopped).toContain("watch")
+  expect(devbox.stopped).toContain("look.changed")
   expect(closed).toEqual([])
 
   stop()

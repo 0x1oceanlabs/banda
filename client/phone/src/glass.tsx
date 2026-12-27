@@ -25,8 +25,14 @@ export function Glass({
   style?: StyleProp<ViewStyle>
 }) {
   const styles = useStyles()
+  const look = useLook()
   return GLASS ? (
-    <GlassView glassEffectStyle="regular" isInteractive={pressed} style={style}>
+    <GlassView
+      colorScheme={look.scheme}
+      glassEffectStyle="regular"
+      isInteractive={pressed}
+      style={style}
+    >
       {children}
     </GlassView>
   ) : (

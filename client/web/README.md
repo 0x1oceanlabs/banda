@@ -105,7 +105,7 @@ PR.
   page pairs never there, and a file's bytes have no address yet. A
   browser tab and the phone have no look of their own:
   at the door they follow that of the machine that served the page
-  (`machineLook` in `boot/browser.ts`: `look.read`, and again on each
+  (`machineLook` in `client/core/src/look.ts`: `look.read`, and again on each
   `rev` of the stream `look.changed`), with the keys, the Sidebar's
   arrangement and each part's file in it. They draw its solid colours,
   never the glass, in their own system's light or dark, and pick no

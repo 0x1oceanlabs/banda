@@ -1,5 +1,5 @@
 import { type Asking, base64url, type Engine, PROTOCOL } from "@banda/contract"
-import { type ActAsk, type HostState, TOUCH } from "@banda/core"
+import { type ActAsk, type HostState, machineLook, TOUCH } from "@banda/core"
 import {
   askMessage,
   challengeMessage,
@@ -16,7 +16,6 @@ import {
   doorOf,
   type Kept,
   machineAtDoor,
-  machineLook,
   selfOf,
 } from "./browser"
 import type { Look } from "@banda/contract/look"

@@ -195,6 +195,7 @@ export function MessageBox({
       <Glass style={styles.box}>
         <TextInput
           accessibilityLabel={asks}
+          keyboardAppearance={look.scheme}
           editable={editable(box, to)}
           multiline
           placeholder={asks}

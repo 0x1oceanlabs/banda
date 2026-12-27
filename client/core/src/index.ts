@@ -85,7 +85,7 @@ export {
   linkOf,
   linkRefused,
 } from "./link"
-export { KeptLook } from "./look"
+export { KeptLook, machineLook } from "./look"
 export {
   HERE,
   paneHost,
