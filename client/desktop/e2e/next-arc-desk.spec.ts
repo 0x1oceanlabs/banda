@@ -76,7 +76,7 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
   // Its row leads to the Task, where the Question is answered: it
   // leaves the desk and the line's number at once.
   await led.click()
-  const task = page.getByRole("tabpanel").filter({ hasText: "Allow" }).last()
+  const task = page.getByRole("region", { name: "ask", exact: true })
   await task.getByRole("button", { name: "Allow", exact: true }).click()
   await page.getByRole("tab", { name: "Task details" }).click()
   await expect(led).toHaveCount(0)
