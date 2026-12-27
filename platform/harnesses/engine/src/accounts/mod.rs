@@ -686,6 +686,12 @@ impl Accounts {
 
     /// What `harness` itself says of its account.
     async fn ask(&self, project: &ModuleProject, harness: &Harness) -> Result<Account, Refusal> {
+        // Grok reports its sign-in only at ACP initialization. Reusing an
+        // idle process after an external login or logout repeats the old
+        // answer and keeps the process alive for another five minutes.
+        if Kind::of(harness) == Some(Kind::Grok) {
+            self.refresh_sign_in(project, &harness.id).await;
+        }
         let (asker, _asking) = self.asker_of(project, harness).await?;
         Ok(asker.process.account(harness).await?)
     }
