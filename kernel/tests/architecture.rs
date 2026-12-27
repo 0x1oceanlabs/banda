@@ -2283,8 +2283,8 @@ fn only_the_cli_s_move_names_cli_hosts_json() {
 const IROH_OUTSIDE_ADAPTER: &[(&str, usize)] = &[
     // The key a device's go keeps its state by.
     ("platform/network/engine/src/going.rs", 1),
-    // The relay's endpoint and its connections, kept on `Paired`.
-    ("platform/network/engine/src/lib.rs", 3),
+    // The relay's endpoint, kept on `Paired`.
+    ("platform/network/engine/src/lib.rs", 1),
     // A relay's address, read as iroh reads one.
     ("platform/network/engine/src/log.rs", 1),
 ];

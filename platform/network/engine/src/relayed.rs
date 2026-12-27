@@ -34,6 +34,8 @@ use banda_kernel::PersonId;
 use banda_kernel::devices::Pipe;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use futures::FutureExt;
+use futures::future::{BoxFuture, Shared};
 use iroh::endpoint::{Connection, Incoming, IncomingAddr, RecvStream, SendStream, VarInt};
 use iroh::{Endpoint, PublicKey, RelayUrl, Watcher as _};
 use iroh_relay::client::{ClientBuilder, ConnectError};
@@ -258,62 +260,67 @@ pub(crate) async fn endpoint(
     bound.bind().await
 }
 
-/// How long a dial of another machine of the network waits for it.
+/// How long a dial of another machine of the network waits for it, and a
+/// call there in all, whoever's dial it waits on.
 pub(crate) const DIALS_WITHIN: Duration = Duration::from_secs(15);
 
-/// One pipe to the door of the machine of `host`, dialled from
-/// `endpoint` at `relay`: one stream on the connection `held` keeps to
-/// that machine, dialled anew once it ended, so a meeting and the calls
-/// of Tasks beside it hold one connection of the door's pool, not one
-/// each. With none held, a ping's: on a connection of its own, closed as
-/// the pipe drops.
-async fn dial(
-    endpoint: &Endpoint,
-    relay: &str,
-    host: &[u8; 32],
-    held: Option<&Mutex<HashMap<PublicKey, Connection>>>,
-) -> Option<Box<dyn Pipe>> {
-    let key = PublicKey::from_bytes(host).ok()?;
-    let live = |one: &&Connection| one.close_reason().is_none();
-    let kept = held.and_then(|held| held.lock().unwrap().get(&key).filter(live).cloned());
-    let dialled = async {
-        let connection = match kept {
-            Some(connection) => connection,
-            None => {
-                let at = iroh::EndpointAddr::new(key).with_relay_url(relay.parse().ok()?);
-                let dialled = endpoint.connect(at, ALPN).await.ok()?;
-                let Some(held) = held else {
-                    let (send, recv) = dialled.open_bi().await.ok()?;
-                    return Some(Box::new(Owned {
-                        _by: Closes(dialled, None),
-                        stream: piped(send, recv),
-                    }) as Box<dyn Pipe>);
-                };
-                // Dialled beside another call: the one kept first stays.
-                let mut held = held.lock().unwrap();
-                match held.get(&key).filter(live) {
-                    Some(first) => {
-                        dialled.close(VarInt::from_u32(0), b"dialled twice");
-                        first.clone()
-                    }
-                    None => {
-                        held.insert(key, dialled.clone());
-                        dialled
-                    }
-                }
-            }
-        };
-        let (send, recv) = connection.open_bi().await.ok()?;
-        Some(Box::new(piped(send, recv)) as Box<dyn Pipe>)
-    };
-    let dialled = tokio::time::timeout(DIALS_WITHIN, dialled)
-        .await
-        .ok()
-        .flatten();
-    if dialled.is_none() {
-        tracing::debug!(machine = %key.fmt_short(), "a machine of the network did not answer by its key");
+/// The connections kept to the network's other machines, by their keys, one
+/// for each: a meeting and the calls of Tasks beside it hold one connection
+/// of a door's pool, not one each.
+#[derive(Default)]
+pub(crate) struct KeptDials(Mutex<HashMap<PublicKey, KeptDial>>);
+
+/// A dial, and then the connection it made: who comes while it goes on waits
+/// for that one (#5607).
+type KeptDial = Shared<BoxFuture<'static, Option<Connection>>>;
+
+impl KeptDials {
+    /// The connection to the machine of `key`: the one kept, or, where it
+    /// ended or made none, one that `dials` anew. One that joined another's
+    /// dial, which may have been near its end, dials once more where that
+    /// made none, or one that ended at once.
+    async fn to<D>(&self, key: PublicKey, dials: impl Fn() -> D) -> Option<Connection>
+    where
+        D: Future<Output = Option<Connection>> + Send + 'static,
+    {
+        let (dial, joined) = self.dial(key, &dials);
+        let made = dial.await;
+        if !joined || live(&made) {
+            return made;
+        }
+        self.dial(key, &dials).0.await
     }
-    dialled
+
+    /// The dial to the machine of `key`, and whether it was there.
+    fn dial<D>(&self, key: PublicKey, dials: impl Fn() -> D) -> (KeptDial, bool)
+    where
+        D: Future<Output = Option<Connection>> + Send + 'static,
+    {
+        let mut kept = self.0.lock().unwrap();
+        if let Some(dial) = kept.get(&key)
+            && dial.peek().is_none_or(live)
+        {
+            return (dial.clone(), true);
+        }
+        // A task of its own: it goes on, whoever that waits is let go of, and
+        // one that panics made none.
+        let dial = tokio::spawn(dials()).map(|made| made.ok().flatten());
+        let dial = dial.boxed().shared();
+        kept.insert(key, dial.clone());
+        (dial, false)
+    }
+}
+
+/// Whether a dial made a connection, and it stands.
+fn live(made: &Option<Connection>) -> bool {
+    (made.as_ref()).is_some_and(|one| one.close_reason().is_none())
+}
+
+/// A connection to the machine of `key` from `endpoint`, at `relay`.
+async fn dial(endpoint: Endpoint, relay: RelayUrl, key: PublicKey) -> Option<Connection> {
+    let at = iroh::EndpointAddr::new(key).with_relay_url(relay);
+    let dialled = tokio::time::timeout(DIALS_WITHIN, endpoint.connect(at, ALPN)).await;
+    dialled.ok()?.ok()
 }
 
 /// Who the door by the key holds as a device's, and the dial to another
@@ -459,11 +466,38 @@ impl Paired {
         self.keyed_pipe(host_key, false).await
     }
 
+    /// One stream on the connection `kept` to that machine, dialled where
+    /// none stands; or, not kept, on one of its own.
     async fn keyed_pipe(&self, host_key: &str, kept: bool) -> Option<Box<dyn Pipe>> {
-        let relay = self.relay_to(host_key)?;
-        let endpoint = self.0.endpoint.borrow().clone()?;
-        let held = kept.then_some(&self.0.dialled);
-        dial(&endpoint, &relay, &key_bytes(host_key)?, held).await
+        let key = PublicKey::from_bytes(&key_bytes(host_key)?).ok()?;
+        // Each dial asks anew where that machine is reached.
+        let dials = || {
+            let endpoint = self.0.endpoint.borrow().clone();
+            let relay = self.relay_to(host_key).and_then(|url| url.parse().ok());
+            async move { dial(endpoint?, relay?, key).await }
+        };
+        let opens = async {
+            let connection = match kept {
+                true => self.0.dials.to(key, dials).await?,
+                false => dials().await?,
+            };
+            // It may have stood, or been waited for: a machine removed
+            // since is reached by it no more.
+            self.relay_to(host_key)?;
+            let (send, recv) = connection.open_bi().await.ok()?;
+            Some(Box::new(Owned {
+                _by: (!kept).then(|| Closes(connection, None)),
+                stream: piped(send, recv),
+            }) as Box<dyn Pipe>)
+        };
+        let pipe = tokio::time::timeout(DIALS_WITHIN, opens)
+            .await
+            .ok()
+            .flatten();
+        if pipe.is_none() {
+            tracing::debug!(machine = %key.fmt_short(), "a machine of the network did not answer by its key");
+        }
+        pipe
     }
 }
 
@@ -976,6 +1010,7 @@ mod tests {
     use iroh::{RelayMode, SecretKey};
     use iroh_relay::server::{Access, AccessControl, ClientRequest};
     use ring::signature::KeyPair;
+    use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
 
     #[test]
     fn the_endpoint_is_the_host_key() {
@@ -1111,12 +1146,6 @@ mod tests {
             .unwrap()
             .expect("arc answers by its key");
         assert!(answer(pipe).await.is_some(), "arc's door answers");
-        // Two at once, as a meeting beside a Task's call: two streams on
-        // the one connection kept to arc.
-        let (one, two) = tokio::join!(mac.by_key(&arc_key), mac.by_key(&arc_key));
-        let (one, two) = (one.expect("one"), two.expect("two"));
-        let (one, two) = tokio::join!(answer(one), answer(two));
-        assert!(one.is_some() && two.is_some(), "{one:?} {two:?}");
 
         // Removed from the network, the Mac is a stranger again at once:
         // the connection it held ends, and the door is not its any more.
@@ -1148,6 +1177,109 @@ mod tests {
             .await
             .unwrap();
         assert!(none.is_none());
+    }
+
+    /// #5607: calls at once to a machine no connection stands to are streams
+    /// on one, more of them than its door lets a key open; the dial goes on for
+    /// the rest where the one it began for is let go of; and a machine removed
+    /// here is reached no more by the connection that stands.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn calls_at_once_to_a_machine_make_one_connection() {
+        let (_, url, _relay) = iroh::test_utils::run_relay_server().await.unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let (at_arc, arcs) = watch::channel(Some(url.to_string()));
+        let (_keep, macs) = watch::channel(Some(url.to_string()));
+        let arc = at_relay(&dir, "arc", arcs).await;
+        let mac = at_relay(&dir, "mac", macs).await;
+        crate::joining::tests::pair(&arc, &mac);
+        let key = arc.host_key_text();
+        let opened = || {
+            let endpoint = mac.0.endpoint.borrow().clone().unwrap();
+            endpoint.metrics().socket.num_conns_opened.get()
+        };
+        let asks = async || answer(mac.by_key(&key).await?).await;
+        // Arc leaves its relay, and the connection that stood to it ends.
+        let leaves = async || {
+            let stood = mac.0.dials.0.lock().unwrap().values().next().cloned();
+            at_arc.send(None).unwrap();
+            stood.unwrap().await.unwrap().closed().await;
+        };
+
+        let before = opened();
+        let answers = futures::future::join_all((0..12).map(|_| asks())).await;
+        assert!(answers.iter().all(Option::is_some), "{answers:?}");
+        assert_eq!(opened() - before, 1, "each is a stream on the one");
+
+        // The first dial's connection ends at once: who joined it dials anew.
+        let (ends, dials) = (KeptDials::default(), AtomicUsize::new(0));
+        let to = PublicKey::from_bytes(&key_bytes(&key).unwrap()).unwrap();
+        let ended = || {
+            let first = dials.fetch_add(1, SeqCst) == 0;
+            let endpoint = mac.0.endpoint.borrow().clone().unwrap();
+            let made = dial(endpoint, url.clone(), to);
+            async move {
+                made.await.inspect(|made| {
+                    if first {
+                        made.close(VarInt::from_u32(0), b"the test's");
+                    }
+                })
+            }
+        };
+        let (_, joined) = tokio::join!(ends.to(to, ended), ends.to(to, ended));
+        assert!(live(&joined));
+        assert_eq!(dials.load(SeqCst), 2);
+
+        // Arc is away, and the first to dial it is let go of.
+        leaves().await;
+        let first = tokio::time::timeout(Duration::from_secs(1), mac.by_key(&key));
+        let next = async {
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            asks().await
+        };
+        let back = async {
+            tokio::time::sleep(Duration::from_secs(2)).await;
+            at_arc.send(Some(url.to_string())).unwrap();
+        };
+        let (first, next, ()) = tokio::join!(first, next, back);
+        assert!(first.is_err(), "it was let go of as it dialled");
+        assert!(next.is_some(), "arc is back, and the same dial met it");
+
+        // Arc is removed as a call waits for it, and then it is back.
+        leaves().await;
+        let back = async {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            mac.remove_machine(crate::invited::Owner::machine(), &key, None)
+                .unwrap();
+            at_arc.send(Some(url.to_string())).unwrap();
+        };
+        let (waited, ()) = tokio::join!(mac.by_key(&key), back);
+        assert!(waited.is_none(), "it was removed as the call waited");
+        assert!(mac.by_key(&key).await.is_none(), "it is removed here");
+    }
+
+    /// One that joins a dial which makes none dials once more, with the others
+    /// that joined; one that began it does not. A dial that panics made none,
+    /// and the next goes on.
+    #[tokio::test]
+    async fn who_joined_a_dial_that_made_none_dials_once_more() {
+        let (kept, dials) = (KeptDials::default(), AtomicUsize::new(0));
+        let key = |seed| SecretKey::from_bytes(&[seed; 32]).public();
+        let none = || {
+            dials.fetch_add(1, SeqCst);
+            async {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+                None
+            }
+        };
+        assert!(kept.to(key(1), none).await.is_none());
+        assert_eq!(dials.load(SeqCst), 1);
+        futures::future::join_all((0..5).map(|_| kept.to(key(1), none))).await;
+        assert_eq!(dials.load(SeqCst), 3, "one, and one for all who joined it");
+
+        let panics = || async { panic!("a dial of the test's") };
+        assert!(kept.to(key(2), panics).await.is_none());
+        assert!(kept.to(key(2), none).await.is_none());
+        assert_eq!(dials.load(SeqCst), 4);
     }
 
     /// A relay that lets in the keys `named` tells it, as Banda's does by
