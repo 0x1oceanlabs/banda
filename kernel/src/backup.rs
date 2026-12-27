@@ -34,6 +34,7 @@ use crate::kernel::Kernel;
 use crate::project::{Aside, DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
+use crate::tables::Tables;
 use crate::{Bundled, LeftOut};
 use crate::{CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms};
 use rusqlite::{Connection, OpenFlags};
@@ -329,7 +330,7 @@ impl Kernel {
                 SealedFor::Person(whose) => sealer.seal(*whose, &admins, Box::new(to))?,
                 SealedFor::Machine(machine) => sealer.seal_to(machine, Box::new(to))?,
             };
-            fits(&database)?;
+            fits(&database, 22, ("Packing", "pack"))?;
             let (head, store) = copy(&database)?;
             // A move's file holds a log that handed the Project on.
             let fence = crate::handed::fence_of(&store)?;
@@ -479,6 +480,7 @@ impl Kernel {
             .map(|(id, entry)| (*id, entry.data()))
             .collect();
         let stays = self.stays()?;
+        let modules = self.runs().in_projects.clone();
         let into = folder.clone();
         let (here, by_whom) = (sealer.host_key(), landing.by);
         let going = self.going.clone();
@@ -530,13 +532,18 @@ impl Kernel {
             // A move's file lands only where it was handed (ADR 0184,
             // decision 7); it, or a Person's backup, says there it arrived.
             let (_, manifest, aside) = &read;
-            let landed = Connection::open(aside.path().join(DATABASE)).map_err(Error::from);
-            let met = landed.and_then(|sql| {
-                let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
-                crate::handed::landed(&sql, &here, moved, by_whom, source, &manifest.name)?;
+            let store = aside.path().join(DATABASE);
+            let landed = Connection::open(&store).map_err(Error::from);
+            let met = landed.and_then(|mut sql| {
                 if !moved {
+                    fits(&store, 13, ("Restoring", "restore"))?;
+                    // Whoever made it: its rows alone.
+                    let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
+                    crate::store::remade::remade(&mut sql, &tables)?;
                     crate::outbox::restored(&sql, landing.anew)?;
                 }
+                let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
+                crate::handed::landed(&sql, &here, moved, by_whom, source, &manifest.name)?;
                 let Some((id, there)) = &meets else {
                     return Ok(None);
                 };
@@ -793,14 +800,14 @@ pub(crate) fn opened(from: &str) -> Result<File, Refusal> {
 
 /// Refuses, in words, a store at `path` whose copy in memory would not fit
 /// in what this machine has free: packing one takes about twice its size
-/// (measured: 100 MB took 227 MB, 400 MB took 864 MB), rather than the
-/// engine running out of memory. Where the free memory is not read, it
-/// packs.
-fn fits(path: &Path) -> Result<(), Refusal> {
+/// (measured: 100 MB took 227 MB, 400 MB took 864 MB), restoring one about its
+/// size (254 MB took 290 MB), rather than the engine running out of memory:
+/// `tenths` of it. Where the free memory is not read, it goes on.
+fn fits(path: &Path, tenths: u64, (does, again): (&str, &str)) -> Result<(), Refusal> {
     let size = |path: &Path| std::fs::metadata(path).map_or(0, |found| found.len());
     let mut wal = path.as_os_str().to_owned();
     wal.push("-wal");
-    let needs = (size(path) + size(Path::new(&wal))) * 11 / 5;
+    let needs = (size(path) + size(Path::new(&wal))) * tenths / 10;
     let Ok(mut system) = sysinfo::System::new() else {
         return Ok(());
     };
@@ -809,7 +816,7 @@ fn fits(path: &Path) -> Result<(), Refusal> {
     match needs <= free {
         true => Ok(()),
         false => Err(Refusal::conflict(format!(
-            "Packing this Project takes about {} MB of memory, and this machine has {} MB free: free some, then pack it again.",
+            "{does} this Project takes about {} MB of memory, and this machine has {} MB free: free some, then {again} it again.",
             needs >> 20,
             free >> 20
         ))),
@@ -862,7 +869,7 @@ fn emptied(folder: &Path) {
 }
 
 /// What is not a Project's file, or not one whole, whatever was wrong.
-fn not_one<E>(_: E) -> Refusal {
+pub(crate) fn not_one<E>(_: E) -> Refusal {
     Refusal::invalid("This is not a Project's file from Banda, or not whole.")
 }
 

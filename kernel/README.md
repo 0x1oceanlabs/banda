@@ -76,7 +76,13 @@ The kernel holds only what every module needs, and it names no module.
   its outbox's recovery has each effect's module hear it, once (#3555);
   where the file was restored and not moved, each module it holds
   anything of hears that
-  first, as an effect `project.restored`, and so is at rest (#4767);
+  first, as an effect `project.restored`, and so is at rest (#4767). The
+  landing abandons what the file's outbox has too, and puts the rows of
+  its store in tables this engine's own steps make
+  (`store/remade.rs`), so nothing its schema says of the kernel's or of a
+  module's here runs; those of a module not here come as they are. It
+  refuses a file that holds what those have no place for, or that a
+  newer version of a module here wrote;
   and the rest of its data folder but its lock, what
   is written half there and what a module keeps for its machine alone,
   as its `app.toml` says in `stays`. What a module keeps of the
@@ -1282,7 +1288,8 @@ command (with its ID)
 Events are facts with a version, and the log is never rewritten. Each module
 keeps its own ledger of migrations. A module whose tables do not come up to
 date in a Project (a step that fails, a step that reaches past its prefix,
-or data a newer version of it wrote) is turned off in that Project alone:
+or data a newer version of it wrote, but in a file that is restored, which
+is refused) is turned off in that Project alone:
 the Project opens, its other modules go on, the module's methods there
 answer `app_unavailable` with why, and its effects wait as they are. A step
 that failed left nothing, so the next start runs it again, put right or

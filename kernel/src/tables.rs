@@ -56,7 +56,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 /// Names no module takes, nor a legacy prefix: the kernel's tables,
 /// SQLite's own, and those SQLite reads as tables (`pragma_table_info`,
 /// `json_each`), which a real table of that name would stand in for.
-const RESERVED: [&str; 4] = [KERNEL, "sqlite", "pragma", "json"];
+const RESERVED: [&str; 4] = [KERNEL, "sqlite", READ_AS_TABLES[0], READ_AS_TABLES[1]];
+const READ_AS_TABLES: [&str; 2] = ["pragma", "json"];
 
 /// What the router reads before any module's name: the kernel's own
 /// methods' prefixes, with the one `projects` had before ADR 0069, and the
@@ -68,10 +69,13 @@ const ROUTED: [&str; 2] = ["spaces", "machine"];
 /// for its own methods and streams. Whoever takes an App from outside the
 /// build asks here before the kernel is given it.
 pub fn module_name(name: &str) -> bool {
-    let plain = !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase());
     let kept =
         RESERVED.contains(&name) || crate::router::OWN.contains(&name) || ROUTED.contains(&name);
-    plain && !kept
+    plain(name) && !kept
+}
+
+fn plain(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_lowercase())
 }
 
 /// What SQL on a connection reaches while the kernel runs it: everything.
@@ -111,6 +115,14 @@ pub(crate) fn owned_by(module: &str, legacy: &[&str], name: &str) -> bool {
     of(module) || legacy.iter().any(|prefix| of(prefix))
 }
 
+/// Whether `name`, a table's or an index's, is one the kernel, a module, here
+/// or not, or SQLite itself may have made: lowercase letters, then `_`, and
+/// none that SQLite reads as a table of its own.
+pub(crate) fn prefixed(name: &str) -> bool {
+    let prefix = name.split_once('_').map(|(prefix, _)| prefix);
+    prefix.is_some_and(|prefix| plain(prefix) && !READ_AS_TABLES.contains(&prefix))
+}
+
 /// One module's tables in a store: the prefixes they go by, and its ledger
 /// of migrations.
 #[derive(Clone, Copy)]
@@ -147,7 +159,7 @@ impl Tables {
 
     /// Whether `name`, a table's or an index's, is this module's: its name
     /// or a legacy prefix, then `_`.
-    fn owns(&self, name: &str) -> bool {
+    pub(crate) fn owns(&self, name: &str) -> bool {
         owned_by(self.module, self.legacy, name)
     }
 
@@ -384,8 +396,7 @@ pub(crate) fn check(modules: &[Arc<dyn Module>]) -> Result<(), Refusal> {
     for module in modules {
         let before = taken.len();
         for &prefix in module.legacy_prefixes() {
-            let plain = !prefix.is_empty() && prefix.bytes().all(|b| b.is_ascii_lowercase());
-            if !plain || RESERVED.contains(&prefix) || taken.contains(&prefix) {
+            if !plain(prefix) || RESERVED.contains(&prefix) || taken.contains(&prefix) {
                 return Err(Refusal::invalid(format!(
                     "\"{prefix}\" cannot be a legacy prefix of {}'s tables.",
                     module.name()

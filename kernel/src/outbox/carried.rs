@@ -32,8 +32,10 @@ const RESTORED: &str = "project.restored";
 
 /// Says in a file's store, `store`, before its Project opens, that it was
 /// restored, and whether `anew`, under an id of its own: once to each module the file holds
-/// anything of, by the name its rows are kept under.
+/// anything of, by the name its rows are kept under. What waits in its
+/// outbox is abandoned, as in the copy the file was made of, whoever made it.
 pub(crate) fn restored(store: &Connection, anew: bool) -> Result<(), Error> {
+    abandon_carried(store)?;
     let payload = serde_json::json!({ "anew": anew }).to_string();
     store.execute(
         "INSERT INTO kernel_outbox (module, kind, key, payload, state, next_at, created_at, error)

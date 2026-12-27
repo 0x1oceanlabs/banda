@@ -403,7 +403,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   before, or a fork whose source is not known any more. The kernel hears it
   beside those who wrote (`Starters::acts_for`), and counts one more not known
   on a machine that has or had another member; on one that never did nothing
-  changes. Where the read fails it is tried again: until it went well, an
+  changes. So of every Task there as its Project is restored
+  (`wrote::from_a_file`), whoever restores it: a file is sealed for a Person,
+  and does not prove who made it. A copy's Agents have the IDs of those in the
+  Project it was made of, and the kernel knows an Agent by its ID, so there
+  one that acts in the copy lowers its like in the other too, until Banda
+  starts again. Where the read fails it is tried again: until it went well, an
   Agent's call on a machine that had another member is refused as busy, no
   turn holds a Person's token, and no Task moves.
 

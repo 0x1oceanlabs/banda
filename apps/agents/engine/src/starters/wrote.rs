@@ -32,7 +32,7 @@ enum Kept {
 }
 
 /// Kept of a Task in which one may have written whom nothing here says any
-/// more ([`logged`]).
+/// more ([`logged`]), or whom a file does not ([`from_a_file`]).
 pub(super) const LOST: &str = r#"{"lost":true}"#;
 
 /// Whom a Task is for, as [`wrote`] read it, each as a row or an entry has them.
@@ -174,6 +174,19 @@ pub fn keep_writers(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
 /// message ([`crate::talk::answer_noted`]): it wrote there as by one.
 pub fn heard(sql: &Connection, thread: ThreadId, author: Participant) -> Result<(), Error> {
     keep(sql, thread, &[store::json(&author)?])
+}
+
+/// `thread`, where `agent` works, came in its Project's file, and what that
+/// says of who wrote is whoever's who made the file: one not known may have
+/// written too.
+pub fn from_a_file(sql: &Connection, thread: ThreadId, agent: AgentId) -> Result<(), Error> {
+    // The file may say this too, of another Agent than works in it.
+    sql.execute(
+        "INSERT INTO agents_wrote (thread, agent, author) VALUES (?1, ?2, ?3)
+         ON CONFLICT (thread, author) DO UPDATE SET agent = excluded.agent",
+        params![thread, agent, LOST],
+    )?;
+    Ok(())
 }
 
 /// `author`, of another Project, writes into `thread`. An Agent works in one
