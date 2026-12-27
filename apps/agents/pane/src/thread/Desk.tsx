@@ -21,7 +21,7 @@ import { type ForYou, forYou } from "@banda/ui/lib/for-you"
 import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
 import type { WindowApi } from "@banda/ui/module"
-import { doesOf, lookOf, standOf } from "@banda/ui/status"
+import { asleep, doesOf, lookOf, standOf } from "@banda/ui/status"
 import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { isNews, needsOf } from "../list/rows"
@@ -37,6 +37,9 @@ export type Desk = {
   onIt: Started[]
   /** How many Tasks it leads, at work or not. */
   leads: number
+  /** Those of them its Person put off: what they ask calls no one, in
+   * the line over the message box either. */
+  putOff: Started[]
   goals: readonly Goal[]
   eye: readonly Watched[]
   /** Opens a Task it leads, as its Tasks tab does. */
@@ -116,6 +119,7 @@ export function useDesk({
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],
             leads: led.length,
+            putOff: led.filter(({ listed }) => asleep(listed, now)),
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
             open: ({ project, listed }) =>
