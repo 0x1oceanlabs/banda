@@ -1155,9 +1155,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `transcript::output::Pieces` holds a reply back while it may still be that
   word and drops it if it is, so it is never streamed or kept; only the ID
   its Harness gave it is, for a fork or a rewind (`store::name_last`). A turn
-  that ends well with that word last, no Question, nothing shown and no step
-  of its Plan come to wait for them says it was `silent` (`TurnView`,
-  `turn.ended`; `store::set_silent`). To the list it is as if it never was:
+  that ends well with that word last, no Question, nothing shown, as a
+  picture, and no step of its Plan come to wait for them says it was `silent`
+  (`TurnView`, `turn.ended`; `store::set_silent`); another that ends well with
+  it gets a reply that says so in words (`transcript::in_words`). To the list it is as if it never was:
   the turn before it stands as it did, calls or not (`store::latest_told`),
   from then on where the silent one hid its end (`waits::hand_back`). A Later
   till its end is over, and calls no one.

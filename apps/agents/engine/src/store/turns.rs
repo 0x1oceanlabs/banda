@@ -10,7 +10,6 @@ use crate::model::{
     AccountUse, Body, ChangedLines, Failure, Item, ItemId, Opener, Settings, ThreadId, TurnId,
     TurnState, TurnView,
 };
-use crate::rules::Ending;
 use banda_kernel::{AgentId, Error, Participant, PersonId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
@@ -320,21 +319,20 @@ pub fn set_changed_lines(
     Ok(())
 }
 
-/// Keeps whether `turn`, which ended as `ending` says, left its Person
-/// nothing ([`TurnView::silent`]), and answers it. Asked only of one that
-/// said so and may ([`crate::waits::may_be_silent`]). One its Harness cut
-/// off is not.
-pub fn set_silent(sql: &Connection, turn: &Turn, ending: &Ending) -> Result<bool, Error> {
-    if !ending.state.done() || ending.reason.is_some() {
-        return Ok(false);
-    }
+/// Keeps whether `turn`, which ended well, left its Person nothing
+/// ([`TurnView::silent`]), and answers it: not one that shows them something,
+/// a picture in a reply too. Asked only of one that said so and may
+/// ([`crate::waits::may_be_silent`]).
+pub fn set_silent(sql: &Connection, turn: &Turn) -> Result<bool, Error> {
     Ok(sql.query_row(
         "UPDATE agents_turns SET silent = note IS NULL AND NOT EXISTS(
              SELECT 1 FROM agents_items i WHERE i.thread = ?2 AND i.turn = ?1 AND i.sub IS NULL
                  AND (json_extract(i.body, '$.kind') IN ('question', 'visual', 'issue')
-                     OR json_extract(i.body, '$.points') IS NOT NULL))
+                     OR json_extract(i.body, '$.points') IS NOT NULL
+                     OR (i.author = ?3 AND json_extract(i.body, '$.kind') = 'message'
+                         AND json_extract(i.body, '$.text') LIKE '%![%](%')))
          WHERE id = ?1 RETURNING silent",
-        params![turn.id, turn.thread],
+        params![turn.id, turn.thread, json(&Participant::Agent(turn.agent))?],
         |row| row.get(0),
     )?)
 }

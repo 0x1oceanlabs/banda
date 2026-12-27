@@ -8,8 +8,9 @@ use crate::model::Opener;
 /// The word.
 const WORD: &str = "SILENT";
 
-/// What it says where its reader is owed a reply after all.
-pub const IN_WORDS: &str = "Nothing to report.";
+/// What it says where its reader is owed a reply after all, some below what
+/// the turn showed them.
+pub const IN_WORDS: &str = "Nothing more to report.";
 
 /// What goes last in the prompt of a turn that [`may`] end so.
 pub const OFFER: &str = "Where this leaves nothing your Person or another Task needs to read, reply \
