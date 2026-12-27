@@ -143,10 +143,16 @@ export function useThreadAsks({
   }
   // An Arc's line is its desk's list, then what its chat points at that
   // the desk has not: a Question of a Task it does not lead, or of one
-  // the window does not list, still waits in the chat.
-  const inList = new Set(
-    list.flatMap(({ task, id }) => (task ? [questionOf(task.project, id)] : []))
-  )
+  // the window does not list, still waits in the chat. Not one of a led
+  // Task its Person put off: that calls no one, pointed at or not.
+  const inList = new Set([
+    ...list.flatMap(({ task, id }) =>
+      task ? [questionOf(task.project, id)] : []
+    ),
+    ...(desk?.putOff ?? []).flatMap(({ project, listed }) =>
+      (listed.needs ?? []).map(({ id }) => questionOf(project, id))
+    ),
+  ])
   const beside = pointed.filter(({ question }) => !inList.has(question))
   const onDesk = (id: string) => list.find((one) => one.id === id)
   // With "For you" in sight the line says only what the desk has not.
