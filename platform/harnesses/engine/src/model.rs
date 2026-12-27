@@ -456,14 +456,17 @@ pub enum WindowKind {
 }
 
 /// How the bar's widget shows the room left: `[limits] look` (ADR 0055,
-/// decision 2).
+/// decision 2; ADR 0223).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
 #[serde(rename_all = "snake_case")]
 #[ts(export, export_to = "harnesses/")]
 pub enum LimitsLook {
-    /// A gauge.
+    /// A ring that fills with the share.
     #[default]
-    #[schemars(title = "Icon")]
+    #[schemars(title = "Ring")]
+    Ring,
+    /// A gauge, which says no share.
+    #[schemars(title = "Gauge")]
     Icon,
     /// A thin bar and the share.
     #[schemars(title = "Meter and share")]
@@ -480,6 +483,7 @@ impl LimitsLook {
     /// The look named `name`, as the file writes it.
     pub(crate) fn named(name: &str) -> Option<Self> {
         match name {
+            "ring" => Some(Self::Ring),
             "icon" => Some(Self::Icon),
             "meter" => Some(Self::Meter),
             "number" => Some(Self::Number),

@@ -1,8 +1,11 @@
 /**
  * An account on the Usage page and in the bar's popover (ADR 0216,
  * decisions 4 and 5): one line, with its fullest limit and when that has
- * room again. A press opens the rest: its other limits, its pace, the
- * machines it is used on and when it was read.
+ * room again. One that is out says only when it is back, and one that
+ * runs out before its reset says so under it (ADR 0223). A press opens
+ * the rest: its other limits, its pace, the machines it is used on and
+ * when it was read. The page has room for which limit it is, and for even
+ * pace.
  */
 import type { LimitWindow } from "@banda/contract/harnesses"
 import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
@@ -12,14 +15,18 @@ import type { ReactNode } from "react"
 import {
   type Entry,
   awaiting,
+  backWords,
   elapsedOf,
   fullestWindow,
+  outWords,
   paceOf,
   paceWords,
   percent,
   readAge,
   remaining,
   resetWords,
+  saysOf,
+  toneOf,
 } from "./limits"
 import { LimitMeter } from "./parts"
 
@@ -28,6 +35,8 @@ const when = (at: number) => `${monthDay(at)}, ${hourOf(at)}`
 
 export function AccountLine({
   entry,
+  /** Where it stands for its whole Harness, the only account of it. */
+  alone,
   /** Its Harness's lines have these above them, where they are the same. */
   group,
   machines = [],
@@ -40,6 +49,7 @@ export function AccountLine({
   more,
 }: {
   entry: Entry
+  alone?: { title: string; emblem: ReactNode }
   group: { window?: string; plan?: string }
   machines?: readonly string[]
   twice?: boolean
@@ -52,19 +62,18 @@ export function AccountLine({
   /** More of its lines, after the limits. */
   more?: ReactNode
 }) {
-  const { name, limits, aliases, missing } = entry
+  const { limits, aliases, missing } = entry
+  const name = alone?.title ?? entry.name
   const window = limits && fullestWindow(limits, now)
   const out = outOf(limits, now)
-  const under = [
-    window && window.label !== group.window && window.label,
-    twice && machines[0],
-  ].filter(Boolean)
-  const says = limits
-    ? limits.failed
-      ? "Check failed"
-      : (limits.note ??
-        (limits.read_at === undefined ? "Awaiting read" : "No limits reported"))
-    : missing
+  const label = window && window.label !== group.window && window.label
+  const machine = twice && machines[0]
+  const says = limits?.failed ? "Check failed" : saysOf(entry)
+  // Said in sight only while the line warns.
+  const early =
+    window && toneOf(window, now, warn) === "text-warning"
+      ? paceWords(window, now)
+      : undefined
   return (
     <details
       className={cn(
@@ -74,9 +83,16 @@ export function AccountLine({
     >
       <summary
         aria-label={name}
-        className="flex min-h-8 cursor-pointer list-none items-center gap-2.5 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-x-2.5 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        <span className="w-20 shrink-0 @md/usage:w-28">
+        {alone?.emblem}
+        <span
+          className={cn(
+            "shrink-0 @md/usage:w-28",
+            alone ? "w-26 font-medium" : "w-20",
+            out && !alone && "text-muted-foreground"
+          )}
+        >
           <span className="block truncate" title={name}>
             {name}
           </span>
@@ -88,26 +104,39 @@ export function AccountLine({
               Check failed
             </span>
           ) : (
-            under.length > 0 && (
-              <span
-                className="block truncate text-meta text-muted-foreground"
-                title={under.join(" · ")}
-              >
-                {under.join(" · ")}
-              </span>
-            )
+            <span className="block truncate text-meta text-muted-foreground">
+              {label && (
+                <span className="hidden @3xs/usage:inline">
+                  {label}
+                  {machine && " · "}
+                </span>
+              )}
+              {machine}
+            </span>
           )}
         </span>
-        {window ? (
+        {out ? (
+          <span
+            className={cn(
+              "min-w-0 flex-1 text-right text-meta text-muted-foreground",
+              alone && "text-destructive"
+            )}
+            title={out.until === undefined ? undefined : fullDate(out.until)}
+          >
+            {alone ? (
+              <span className="inline-block first-letter:uppercase">
+                {outWords([limits!], now)}
+              </span>
+            ) : (
+              backWords(limits!, now)
+            )}
+          </span>
+        ) : window ? (
           <>
             <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-2">
               <LimitMeter window={window} now={now} warn={warn} />
             </span>
-            <Reset
-              at={out ? out.until : window.resets_at}
-              now={now}
-              out={!!out}
-            />
+            <Reset at={window.resets_at} now={now} />
           </>
         ) : (
           <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
@@ -124,6 +153,11 @@ export function AccountLine({
             {spent.amount}
           </span>
         )}
+        {early && (
+          <span className="basis-full pb-0.5 text-meta text-muted-foreground">
+            {early}
+          </span>
+        )}
       </summary>
       <div className="flex flex-col gap-1 px-2 pt-0.5 pb-2.5 text-meta wrap-anywhere text-muted-foreground">
         {limits?.windows.map((w) => (
@@ -134,7 +168,8 @@ export function AccountLine({
         {limits?.windows.map((w) => {
           const words = paceWords(w, now)
           return (
-            words && (
+            words &&
+            words !== early && (
               <p key={w.id} className="text-warning">
                 {words}
               </p>
@@ -148,6 +183,7 @@ export function AccountLine({
         {aliases.length > 0 && (
           <Fact name="Shared with">{aliases.join(", ")}</Fact>
         )}
+        {name !== entry.name && <Fact name="Account">{entry.name}</Fact>}
         {limits?.plan && !group.plan && <Fact name="Plan">{limits.plan}</Fact>}
         {limits?.email && <Fact name="Signed in as">{limits.email}</Fact>}
         {limits?.read_at !== undefined && (
@@ -189,30 +225,17 @@ export function Fact({
 }
 
 /** When a limit has room again, short. */
-function Reset({
-  at,
-  now,
-  out,
-}: {
-  at: number | undefined
-  now: number
-  out: boolean
-}) {
+function Reset({ at, now }: { at: number | undefined; now: number }) {
   return (
     <span
-      className={cn(
-        "w-14 shrink-0 text-right text-meta text-muted-foreground @md/usage:w-28",
-        out && "text-destructive"
-      )}
+      className="w-14 shrink-0 text-right text-meta text-muted-foreground @md/usage:w-28"
       title={at === undefined ? undefined : fullDate(at)}
     >
       {at === undefined || at <= now ? (
         <span aria-hidden>—</span>
       ) : (
         <>
-          <span className="sr-only @md/usage:not-sr-only">
-            {out ? "back in " : "resets in "}
-          </span>
+          <span className="sr-only @md/usage:not-sr-only">{"resets in "}</span>
           {remaining(at, now)}
         </>
       )}

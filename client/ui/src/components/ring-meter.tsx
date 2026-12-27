@@ -1,16 +1,16 @@
 import { Meter as MeterPrimitive } from "@base-ui/react/meter"
 import { cn } from "../lib/utils"
 
-const RADIUS = 6
-const AROUND = 2 * Math.PI * RADIUS
-
 /** How full something is, in percent, as a small ring that fills
- * clockwise. */
+ * clockwise; `thin`, its line weighs as an icon's beside it. */
 function RingMeter({
   className,
   value,
+  thin = false,
   ...props
-}: Omit<MeterPrimitive.Root.Props, "min" | "max">) {
+}: Omit<MeterPrimitive.Root.Props, "min" | "max"> & { thin?: boolean }) {
+  const [radius, line] = thin ? [6.5, 1.35] : [6, 2]
+  const around = 2 * Math.PI * radius
   const share = Math.min(100, Math.max(0, value)) / 100
   return (
     <MeterPrimitive.Root
@@ -27,20 +27,20 @@ function RingMeter({
         <circle
           cx="8"
           cy="8"
-          r={RADIUS}
+          r={radius}
           fill="none"
-          strokeWidth="2"
+          strokeWidth={line}
           className="stroke-current opacity-25"
         />
         <circle
           cx="8"
           cy="8"
-          r={RADIUS}
+          r={radius}
           fill="none"
-          strokeWidth="2"
+          strokeWidth={line}
           strokeLinecap="round"
-          strokeDasharray={AROUND}
-          strokeDashoffset={AROUND * (1 - share)}
+          strokeDasharray={around}
+          strokeDashoffset={around * (1 - share)}
           className="stroke-current transition-[stroke-dashoffset]"
         />
       </svg>

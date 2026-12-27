@@ -768,7 +768,7 @@ test("Usage counts a copied journal once and both continuations, with the same t
   await expect(total).toHaveText("220k")
   await page.keyboard.press("Escape")
   await page.getByRole("button", { name: /^Usage limits:/ }).click()
-  await expect(page.getByText(/Last 24h · \$1\.55/)).toBeVisible()
+  await expect(page.getByText(/\$1\.55 in the last 24h/)).toBeVisible()
 })
 
 test("the bar's Limits count arc's accounts too: a line each under its Harness, dim as of when arc is away, and an account on both machines once (ADR 0120, decision 5)", async () => {
@@ -777,7 +777,7 @@ test("the bar's Limits count arc's accounts too: a line each under its Harness, 
   const { page } = await onArc([TITLE], arcWithLimits)
   arc!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   const widget = page.getByRole("button", { name: /^Usage limits:/ })
-  await expect(widget).toHaveAttribute("title", "Codex: Weekly 85%")
+  await expect(widget).toHaveAttribute("title", /^Codex 85% · resets in/)
   await widget.click()
   const popup = page.getByRole("dialog", { name: "Usage limits" })
   const meters = popup.getByRole("meter", { name: "Weekly used" })
@@ -793,7 +793,7 @@ test("the bar's Limits count arc's accounts too: a line each under its Harness, 
   window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toHaveAttribute(
     "title",
-    "Codex: Weekly 40% · Weekly 85%"
+    /^Codex 40% · resets in [^\n]*$/
   )
   await widget.click()
   await expect(meters).toHaveCount(2)
@@ -826,7 +826,7 @@ test("the bar's Limits count arc's accounts too: a line each under its Harness, 
   window!.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toHaveAttribute(
     "title",
-    "Codex: Weekly 40% · Shared Weekly 85%"
+    /^Codex 40% · resets in [^\n]*$/
   )
   await widget.click()
   await expect(meters).toHaveCount(2)

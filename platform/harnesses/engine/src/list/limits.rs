@@ -22,12 +22,12 @@ pub(super) struct LimitsEntry {
     #[schemars(extend("default" = "15m"))]
     #[schemars(with = "Option<String>")]
     every: Option<toml::Spanned<String>>,
-    /// The share spent, out of 100, from which the bar's widget warns and
-    /// an Arc is woken.
+    /// The share spent, out of 100, from which an Arc is woken, and the
+    /// bar's widget warns if the limit runs out before it resets.
     #[schemars(extend("default" = 80), range(min = 1, max = 100))]
     warn: Option<u8>,
     /// How the bar's widget shows the room left.
-    #[schemars(title = "Shows", extend("default" = "icon"))]
+    #[schemars(title = "Shows", extend("default" = "ring"))]
     #[schemars(with = "Option<LimitsLook>")]
     look: Option<toml::Spanned<String>>,
 }
@@ -82,7 +82,8 @@ impl LimitsEntry {
         let look = match self.look {
             None => base.look,
             Some(said) => LimitsLook::named(said.get_ref()).ok_or_else(|| {
-                let message = "`look` is \"icon\", \"meter\", \"number\" or \"providers\"";
+                let message =
+                    "`look` is \"ring\", \"icon\", \"meter\", \"number\" or \"providers\"";
                 Problem::at(path, text, Some(said.span()), message.to_owned())
             })?,
         };
