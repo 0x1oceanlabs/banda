@@ -385,9 +385,10 @@ export function EyeSection({
           // Stop of one wait says them, so its Stop is never an older
           // engine's Stop of them all.
           const opens = facts.length > 0
-          // Shut, its words are one line; opened, they are whole.
+          // Shut, its words are one line; opened, they are whole. A line
+          // that opens nothing stays whole, as nothing else would say it.
           const cut = (words: string) =>
-            open === key ? (
+            open === key || !opens ? (
               words
             ) : (
               <span className="block truncate">{words}</span>
