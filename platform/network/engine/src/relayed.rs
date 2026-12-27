@@ -1164,11 +1164,16 @@ mod tests {
             endpoint.metrics().socket.num_conns_opened.get()
         };
         let asks = async || answer(mac.by_key(&key).await?).await;
-        // Arc leaves its relay, and the connection that stood to it ends.
+        // Arc leaves its relay, and has gone as this returns: one still closing
+        // refuses a dial at once, where the test needs it left unanswered.
         let leaves = async || {
+            let left = arc.0.endpoint.borrow().clone().unwrap();
             let stood = (mac.0.dials.0.lock().unwrap().values().next()).map(|one| one.dial.clone());
             at_arc.send(None).unwrap();
             stood.unwrap().await.unwrap().closed().await;
+            while !left.is_closed() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
         };
 
         let before = opened();
