@@ -15,6 +15,11 @@ export function percent(used: number): string {
   return `${Math.round(used)}%`
 }
 
+/** An account's limits with the share its machine warns at (`[limits]
+ * warn`): each is judged by its own machine's. Without one, only what is
+ * out asks anything. */
+export type Reading = Limits & { warn?: number }
+
 /** One row of Limits, including entries without a reader. The engine
  * already collapsed entries sharing one login. Keep their names with
  * that login instead of showing the others as unavailable. */
@@ -22,14 +27,14 @@ export type Entry = {
   id: string
   name: string
   harness: string
-  limits?: Limits
+  limits?: Reading
   aliases: string[]
   missing?: string
 }
 
 export function limitGroups(
   list: AccountList | undefined,
-  limits: readonly Limits[],
+  limits: readonly Reading[],
   now: number,
   /** An entry's ID on its machine, for one the list does not name. */
   local: (id: string) => string = (id) => id
@@ -93,6 +98,7 @@ export function limitGroups(
       accounts,
       window: common ? windows[0]?.label : undefined,
       plan,
+      out: outWords(accounts, now),
     }
   })
 }
@@ -106,20 +112,16 @@ export function awaiting(window: LimitWindow, now: number): boolean {
 /** What a limit asks of the Person: 2 it is out, 1 it is near and runs
  * out before it resets, 0 nothing. One with no known pace is near by its
  * share alone (ADR 0223, decision 2). */
-function callOf(window: LimitWindow, now: number, warn: number): 0 | 1 | 2 {
+function callOf(window: LimitWindow, now: number, warn = 100): 0 | 1 | 2 {
   const used = usedOf(window, now)
   if (used >= 100) return 2
-  if (used < warn) return 0
-  const elapsed = elapsedOf(window, now)
-  return elapsed === undefined || used - elapsed > PACE ? 1 : 0
+  return used >= warn && (aheadOf(window, now) ?? PACE + 1) > PACE ? 1 : 0
 }
 
-/** The colour of each call. */
-const TONES = [undefined, "text-warning", "text-destructive"] as const
-
-/** A limit's colour, only while it asks something of the Person. */
-export function toneOf(window: LimitWindow, now: number, warn: number) {
-  return TONES[callOf(window, now, warn)]
+/** Whether a limit with room left is the Person's to act on: what draws
+ * it is then yellow. */
+export function warns(window: LimitWindow, now: number, warn?: number) {
+  return callOf(window, now, warn) === 1
 }
 
 /** How far from even spending is still on pace, in points. */
@@ -142,21 +144,20 @@ export function elapsedOf(
   )
 }
 
-/** How a window is spent against even spending, as the Usage Pane says
- * it; none without both ends of the window. */
-export function paceOf(
-  window: LimitWindow,
-  now: number
-): { words: string; tone: string } | undefined {
-  const used = usedOf(window, now)
-  if (used >= 100) return { words: "Out", tone: "text-destructive" }
+/** How far a window is spent ahead of even spending, in points; none
+ * without both ends of the window. */
+function aheadOf(window: LimitWindow, now: number): number | undefined {
   const elapsed = elapsedOf(window, now)
-  if (elapsed === undefined) return undefined
-  if (used - elapsed > PACE)
-    return { words: "Ahead of pace", tone: "text-warning" }
-  if (elapsed - used > PACE)
-    return { words: "Under pace", tone: "text-muted-foreground" }
-  return { words: "On pace", tone: "text-muted-foreground" }
+  return elapsed === undefined ? undefined : usedOf(window, now) - elapsed
+}
+
+/** How a window is spent against even spending, in words. */
+export function paceOf(window: LimitWindow, now: number): string | undefined {
+  if (usedOf(window, now) >= 100) return "Out"
+  const ahead = aheadOf(window, now)
+  if (ahead === undefined) return undefined
+  if (ahead > PACE) return "Ahead of pace"
+  return ahead < -PACE ? "Under pace" : "On pace"
 }
 
 export function remaining(at: number, now: number): string {
@@ -181,14 +182,7 @@ export function paceWords(
 ): string | undefined {
   const elapsed = elapsedOf(window, now)
   const used = usedOf(window, now)
-  if (
-    window.kind !== "weekly" ||
-    elapsed === undefined ||
-    elapsed <= 0 ||
-    used >= 100 ||
-    used - elapsed <= PACE
-  )
-    return undefined
+  if (!elapsed || used >= 100 || used - elapsed <= PACE) return undefined
   const out =
     window.resets_at! - window.lasts! + (window.lasts! * elapsed) / used
   return `At this pace, out ${clock(out, now, { hours: 24 })}, ${remaining(window.resets_at!, out)} early`
@@ -219,14 +213,13 @@ function harnessName(limits: Limits): string {
 }
 
 /** An account's fullest window, the one its line shows; of equals the
- * longest, which says the most of the days ahead. With `warn`, one that
- * runs out early comes before a fuller one that lasts. */
+ * longest, which says the most of the days ahead. One that warns comes
+ * before a fuller one that lasts to its reset. */
 export function fullestWindow(
-  limits: Limits,
-  now: number,
-  warn = 100
+  { windows, warn }: Reading,
+  now: number
 ): LimitWindow | undefined {
-  const [first, ...rest] = limits.windows
+  const [first, ...rest] = windows
   return rest.reduce((a, b) => {
     const more =
       callOf(b, now, warn) - callOf(a!, now, warn) ||
@@ -238,83 +231,57 @@ export function fullestWindow(
 
 /** The share spent of an account's fullest window: at 100 the account
  * is out. */
-export function fullestOf(limits: Limits, now: number): number {
+function fullestOf(limits: Limits, now: number): number {
   return Math.max(0, ...limits.windows.map((w) => usedOf(w, now)))
-}
-
-/** The accounts that have windows, by Harness, each Harness where its
- * first account stands. */
-export function harnessGroups(limits: readonly Limits[]): Limits[][] {
-  const groups = new Map<string, Limits[]>()
-  for (const l of limits) {
-    if (l.windows.length === 0) continue
-    const group = groups.get(harnessOf(l))
-    if (group) group.push(l)
-    else groups.set(harnessOf(l), [l])
-  }
-  return [...groups.values()]
 }
 
 /** A Harness's room: its account with the most, the window of it that asks
  * the most, the share spent of that, and what it asks. */
 export type Room = {
   harness: string
-  best: Limits
+  best: Reading
   window: LimitWindow
   share: number
   call: 0 | 1 | 2
-  tone: (typeof TONES)[number]
   /** While no account of the Harness has room (`outWords`). */
   out?: string
 }
 
-/** The account with the most room of each Harness (ADR 0055, decision
- * 2): the lowest fullest window, the first of equals. */
-export function roomsOf(
-  limits: readonly Limits[],
-  now: number,
-  warn: number
-): Room[] {
-  return harnessGroups(limits).map((group) => {
+/** The account with the most room of each Harness that has windows (ADR
+ * 0055, decision 2): the lowest fullest window, the first of equals. */
+export function roomsOf(limits: readonly Reading[], now: number): Room[] {
+  return groupedByHarness(
+    limits.map((l) => ({ harness: harnessOf(l), limits: l }))
+  ).flatMap(([, accounts]) => {
+    const group = accounts
+      .map((a) => a.limits)
+      .filter((l) => l.windows.length > 0)
+    if (group.length === 0) return []
     const best = group.reduce((a, b) =>
       fullestOf(b, now) < fullestOf(a, now) ? b : a
     )
-    const window = fullestWindow(best, now, warn)!
-    const out = outWords(
-      limits
-        .filter((l) => harnessOf(l) === harnessOf(best))
-        .map((limits) => ({ limits })),
-      now
-    )
-    const asks = callOf(window, now, warn)
-    // Spent beside an account that nothing limits asks nothing.
-    const call = asks === 2 && !out ? 0 : asks
+    const window = fullestWindow(best, now)!
+    const out = outWords(accounts, now)
+    const asks = callOf(window, now, best.warn)
     return {
       harness: harnessName(best),
       best,
       window,
       share: usedOf(window, now),
-      call,
-      tone: TONES[call],
+      // Spent beside an account that nothing limits asks nothing.
+      call: asks === 2 && !out ? 0 : asks,
       out,
     }
   })
 }
 
-/** What the widget shows: of the best account of each Harness, the one
- * that asks the most of the Person, of equals the fullest; none while no
- * Harness has windows. */
-export function shareOf(
-  limits: readonly Limits[],
-  now: number,
-  warn: number
-): Room | undefined {
-  const rooms = roomsOf(limits, now, warn)
-  return rooms.length === 0
-    ? undefined
-    : rooms.reduce((a, b) =>
-        (b.call - a.call || b.share - a.share) > 0 ? b : a
-      )
+/** What the widget shows: the Harness that asks the most of the Person, of
+ * equals the fullest; none while no Harness has windows. */
+export function shareOf([first, ...rest]: readonly Room[]): Room | undefined {
+  return rest.reduce(
+    (a, b) => ((b.call - a!.call || b.share - a!.share) > 0 ? b : a),
+    first
+  )
 }
 
 /** "out, back in 2h 14m", by the first to come back, while no account of a
@@ -333,7 +300,7 @@ export function outWords(
   const backs = outs.flatMap((out) => out?.until ?? [])
   return backs.length === 0
     ? "out"
-    : `out, back in ${remaining(Math.min(...backs), now)}`
+    : `out, ${backWords(Math.min(...backs), now)}`
 }
 
 /** Why an account shows no limit, in words. */
@@ -354,17 +321,17 @@ export function saysOf({ limits, missing }: Entry): string | undefined {
  * machine's own: an address does not join two.
  */
 export function onceOf(
-  machines: readonly (readonly Limits[])[],
+  machines: readonly (readonly Reading[])[],
   {
     away = [],
     shared,
   }: {
     away?: readonly boolean[]
-    shared?: (first: Limits, other: Limits) => void
+    shared?: (first: Reading, other: Reading) => void
   } = {}
-): Limits[][] {
-  const seen = new Map<string, { group: Limits[]; index: number }>()
-  const groups: Limits[][] = machines.map(() => [])
+): Reading[][] {
+  const seen = new Map<string, { group: Reading[]; index: number }>()
+  const groups: Reading[][] = machines.map(() => [])
   // A cached copy can stand on its own. It must never displace a live
   // account or replace its current values, even if its clock is ahead.
   const order = machines
@@ -402,10 +369,9 @@ export function onceOf(
   return groups
 }
 
-/** "back in 1h 12m", for an account that is out; "out" when its reset is
- * unknown. */
-export function backWords(limits: Limits, now: number): string {
-  const back = outOf(limits, now)?.until
+/** "back in 1h 12m", for an account that is out until then; "out" when
+ * its reset is unknown. */
+export function backWords(back: number | undefined, now: number): string {
   return back === undefined ? "out" : `back in ${remaining(back, now)}`
 }
 
@@ -417,12 +383,8 @@ export function shortName(name: string): string {
 /** The words on hover, a line for each Harness: how much is spent of its
  * account with the most room, and when that has more. "Claude Code 74% ·
  * resets in 3d 12h", "Codex out, back in 1h 12m". */
-export function tooltipOf(
-  limits: readonly Limits[],
-  now: number,
-  warn: number
-): string {
-  return roomsOf(limits, now, warn)
+export function tooltipOf(rooms: readonly Room[], now: number): string {
+  return rooms
     .map(({ harness, best, window, share, out }) => {
       const failed = best.failed ? ` (${best.failed.why})` : ""
       if (out) return `${harness} ${out}${failed}`

@@ -1,4 +1,4 @@
-import type { Limits, LimitWindow } from "@banda/contract/harnesses"
+import type { LimitWindow } from "@banda/contract/harnesses"
 import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { lastDayWords } from "./usage"
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
@@ -18,11 +18,12 @@ import {
   limitless,
   outWords,
   tooltipOf,
+  type Reading,
   paceWords,
   remaining,
   resetWords,
   staleOf,
-  toneOf,
+  warns,
 } from "./limits"
 
 const now = 10 * DAY
@@ -47,9 +48,9 @@ test("a reset immediately empties the widget and stops its pace estimate", () =>
   expect(elapsedOf(weekly, reset)).toBeUndefined()
   expect(paceWords(weekly, reset)).toBeUndefined()
   expect(resetWords(weekly, reset)).toContain("awaiting read")
-  expect(tooltipOf([{ ...codex, windows: [weekly] }], reset, 80)).toBe(
-    "Codex 0% · awaiting read"
-  )
+  expect(
+    tooltipOf(roomsOf([{ ...codex, windows: [weekly] }], reset), reset)
+  ).toBe("Codex 0% · awaiting read")
 })
 
 test("pace needs a known start and a week ahead of even spending", () => {
@@ -60,27 +61,34 @@ test("pace needs a known start and a week ahead of even spending", () => {
   expect(elapsedOf(weekly, now - 10 * DAY)).toBe(0)
 })
 
-test("a limit has a colour only where it is out, or near and out before its reset (ADR 0223)", () => {
-  const tone = (used: number, warn: number, other?: Partial<LimitWindow>) =>
-    toneOf({ ...weekly, used, ...other }, now, warn)
+test("a limit warns only where it is near and out before its reset (ADR 0223)", () => {
+  const tone = (used: number, warn?: number, other?: Partial<LimitWindow>) =>
+    warns({ ...weekly, used, ...other }, now, warn)
   // Half its week has gone.
-  expect(tone(79, 80)).toBeUndefined()
-  expect(tone(80, 80)).toBe("text-warning")
-  expect(tone(80, 90)).toBeUndefined()
-  expect(tone(100, 100)).toBe("text-destructive")
+  expect(tone(79, 80)).toBe(false)
+  expect(tone(80, 80)).toBe(true)
+  expect(tone(80, 90)).toBe(false)
+  expect(tone(99)).toBe(false)
   // As near, with what is left enough to its reset.
   const last = { resets_at: now + 0.7 * DAY }
-  expect(tone(95, 80, last)).toBeUndefined()
-  expect(tone(96, 80, last)).toBe("text-warning")
-  expect(tone(100, 80, last)).toBe("text-destructive")
+  expect(tone(95, 80, last)).toBe(false)
+  expect(tone(96, 80, last)).toBe(true)
+  // Out is no warning: it says when it is back.
+  expect(tone(100, 80, last)).toBe(false)
   // With no known pace, by its share alone.
-  expect(tone(80, 80, { lasts: undefined })).toBe("text-warning")
-  expect(tone(100, 80, { resets_at: now })).toBeUndefined()
+  expect(tone(80, 80, { lasts: undefined })).toBe(true)
+  expect(tone(100, 80, { resets_at: now })).toBe(false)
   expect(usedOf({ ...weekly, used: 110 }, now)).toBe(100)
 })
 
+test("each limit that warns says when it runs out, a session too", () => {
+  const near = { ...session, used: 85 }
+  expect(warns(near, now, 80)).toBe(true)
+  expect(paceWords(near, now)).toMatch(/^At this pace, out .* early$/)
+})
+
 test("only failed reads older than half an hour dim the widget", () => {
-  const limits: Limits = {
+  const limits: Reading = {
     harness: "codex",
     name: "Codex",
     windows: [weekly],
@@ -124,7 +132,7 @@ const account = (
   name: string,
   kind: string,
   used: [number, number]
-): Limits => ({
+): Reading => ({
   harness,
   name,
   kind,
@@ -134,31 +142,38 @@ const account = (
     { ...weekly, used: used[1] },
   ],
   read_at: now - 2 * MINUTE,
+  warn: 80,
 })
 const personal = account("claude", "Personal", "claude", [38, 74])
 const work = account("claude-work", "Work", "claude", [100, 46])
 const codex = account("codex", "Codex", "codex", [3, 4])
 
 test("the share is the fullest Harness's account with the most room", () => {
-  const rooms = roomsOf([personal, work, codex], now, 80)
+  const rooms = roomsOf([personal, work, codex], now)
   expect(rooms.map((r) => [r.harness, r.best.name, r.share])).toEqual([
     ["Claude Code", "Personal", 74],
     ["Codex", "Codex", 4],
   ])
-  expect(shareOf([personal, work, codex], now, 80)?.share).toBe(74)
+  expect(shareOf(roomsOf([personal, work, codex], now))?.share).toBe(74)
   // Every account of a Harness out: the widget says so.
-  expect(shareOf([work, codex], now, 80)?.share).toBe(100)
-  expect(shareOf([{ ...codex, windows: [] }], now, 80)).toBeUndefined()
+  expect(shareOf(roomsOf([work, codex], now))?.share).toBe(100)
+  expect(shareOf(roomsOf([{ ...codex, windows: [] }], now))).toBeUndefined()
+})
+
+test("an account is judged by what its own machine warns at", () => {
+  const near = { ...codex, windows: [{ ...weekly, used: 85 }] }
+  const calls = (warn: number) => roomsOf([{ ...near, warn }], now)[0]?.call
+  expect([80, 90].map(calls)).toEqual([1, 0])
 })
 
 test("the widget shows the Harness that runs out early before a fuller one that lasts", () => {
   const lasts = { ...weekly, used: 90, resets_at: now + 0.5 * DAY }
   const fuller = { ...personal, windows: [lasts] }
   const early = { ...codex, windows: [{ ...weekly, used: 85 }] }
-  expect(shareOf([fuller, early], now, 80)?.share).toBe(85)
-  expect(shareOf([early, fuller], now, 80)?.share).toBe(85)
-  expect(shareOf([fuller, early, work], now, 80)?.share).toBe(85)
-  expect(shareOf([early, work], now, 80)?.share).toBe(100)
+  expect(shareOf(roomsOf([fuller, early], now))?.share).toBe(85)
+  expect(shareOf(roomsOf([early, fuller], now))?.share).toBe(85)
+  expect(shareOf(roomsOf([fuller, early, work], now))?.share).toBe(85)
+  expect(shareOf(roomsOf([early, work], now))?.share).toBe(100)
 })
 
 test("a Harness is out while none of its accounts has room, until the first is back", () => {
@@ -167,7 +182,7 @@ test("a Harness is out while none of its accounts has room, until the first is b
     windows: [{ ...weekly, used: 100, resets_at: now + 2 * DAY }],
   }
   const none = { ...work, windows: [] }
-  const words = (...limits: (Limits | undefined)[]) =>
+  const words = (...limits: (Reading | undefined)[]) =>
     outWords(
       limits.map((limits) => ({ limits })),
       now
@@ -181,15 +196,15 @@ test("a Harness is out while none of its accounts has room, until the first is b
   expect(words(work, undefined)).toBeUndefined()
   const key = { ...none, unlimited: true }
   expect(words(work, key)).toBeUndefined()
-  expect(shareOf([work, key], now, 80)).toMatchObject({
+  expect(shareOf(roomsOf([work, key], now))).toMatchObject({
     share: 100,
-    tone: undefined,
+    call: 0,
   })
-  expect(shareOf([work, none], now, 80)?.tone).toBe("text-destructive")
+  expect(shareOf(roomsOf([work, none], now))?.call).toBe(2)
 })
 
 test("the accounts with no limit take a line for each reason, a name once with its machines", () => {
-  const entry = (id: string, name: string, limits: Partial<Limits>) => ({
+  const entry = (id: string, name: string, limits: Partial<Reading>) => ({
     id,
     name,
     harness: "claude",
@@ -221,10 +236,10 @@ test("an account's line shows its fullest limit, of equals the longest", () => {
   // The session lasts to its reset, and the week does not.
   const lasts = { ...session, used: 90, resets_at: now + 0.4 * HOUR }
   const account = { ...personal, windows: [lasts, weekly] }
-  expect(fullestWindow(account, now, 80)?.id).toBe("week")
-  expect(shareOf([account], now, 80)).toMatchObject({
+  expect(fullestWindow(account, now)?.id).toBe("week")
+  expect(shareOf(roomsOf([account], now))).toMatchObject({
     share: 80,
-    tone: "text-warning",
+    call: 1,
   })
   expect(shown({ ...session, used: 0 }, { ...weekly, used: 0 })).toBe("week")
   expect(shown()).toBeUndefined()
@@ -307,26 +322,28 @@ test("a cached limit stays on its own machine and never replaces an online copy"
 })
 
 test("the words on hover have a line for each Harness: its best account, or when it is back", () => {
-  expect(tooltipOf([personal, work, codex], now, 80)).toBe(
+  expect(tooltipOf(roomsOf([personal, work, codex], now), now)).toBe(
     "Claude Code 74% · resets in 3d 12h\nCodex 4% · resets in 3d 12h"
   )
-  expect(tooltipOf([work], now, 80)).toBe("Claude Code out, back in 1h 12m")
+  expect(tooltipOf(roomsOf([work], now), now)).toBe(
+    "Claude Code out, back in 1h 12m"
+  )
   expect(
     tooltipOf(
-      [{ ...codex, windows: [{ ...weekly, used: 4, resets_at: undefined }] }],
-      now,
-      80
+      roomsOf(
+        [{ ...codex, windows: [{ ...weekly, used: 4, resets_at: undefined }] }],
+        now
+      ),
+      now
     )
   ).toBe("Codex 4%")
   expect(
-    tooltipOf([{ ...codex, failed: { at: now, why: "Offline" } }], now, 80)
-  ).toBe("Codex 4% · resets in 3d 12h (Offline)")
-  expect(
-    backWords(
-      { ...work, windows: [{ ...session, used: 100, resets_at: undefined }] },
+    tooltipOf(
+      roomsOf([{ ...codex, failed: { at: now, why: "Offline" } }], now),
       now
     )
-  ).toBe("out")
+  ).toBe("Codex 4% · resets in 3d 12h (Offline)")
+  expect(backWords(undefined, now)).toBe("out")
 })
 
 test("a Harness's name is short on the bar", () => {

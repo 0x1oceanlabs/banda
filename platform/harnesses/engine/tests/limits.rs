@@ -296,9 +296,20 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
     assert_eq!(claude["windows"][0]["used"], 12.5);
     assert!(claude["failed"]["why"].as_str().unwrap().contains("wait"));
 
-    // Off in harnesses.toml: no Harness's limits are read.
+    // Billed by the token: it always has room, whatever its read finds.
     let path = root.path().join("harnesses.toml");
     let text = std::fs::read_to_string(&path).unwrap();
+    let api = "\n[[harness]]\nid = \"api\"\nof = \"claude\"\nkind = \"api\"\n";
+    std::fs::write(&path, format!("{text}{api}")).unwrap();
+    let with_api = limits(&kernel, owner, false).await;
+    let unlimited = |id: &str| {
+        let all = with_api["limits"].as_array().unwrap();
+        all.iter().find(|one| one["harness"] == id).unwrap()["unlimited"].clone()
+    };
+    assert_eq!(unlimited("api"), true);
+    assert_eq!(unlimited("claude"), Value::Null);
+
+    // Off in harnesses.toml: no Harness's limits are read.
     std::fs::write(&path, format!("{text}\n[limits]\nread = false\n")).unwrap();
     assert_eq!(limits(&kernel, owner, true).await["limits"], json!([]));
 }

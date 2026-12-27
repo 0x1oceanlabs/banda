@@ -4,8 +4,8 @@
  * room again. One that is out says only when it is back, and one that
  * runs out before its reset says so under it (ADR 0223). A press opens
  * the rest: its other limits, its pace, the machines it is used on and
- * when it was read. The page has room for which limit it is, and for even
- * pace.
+ * when it was read. A `brief` one leaves which limit it is, and even pace,
+ * to that press.
  */
 import type { LimitWindow } from "@banda/contract/harnesses"
 import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
@@ -18,7 +18,6 @@ import {
   backWords,
   elapsedOf,
   fullestWindow,
-  outWords,
   paceOf,
   paceWords,
   percent,
@@ -26,7 +25,7 @@ import {
   remaining,
   resetWords,
   saysOf,
-  toneOf,
+  warns,
 } from "./limits"
 import { LimitMeter } from "./parts"
 
@@ -37,6 +36,7 @@ export function AccountLine({
   entry,
   /** Where it stands for its whole Harness, the only account of it. */
   alone,
+  brief = false,
   /** Its Harness's lines have these above them, where they are the same. */
   group,
   machines = [],
@@ -44,18 +44,17 @@ export function AccountLine({
   twice = false,
   away = false,
   now,
-  warn,
   spent,
   more,
 }: {
   entry: Entry
   alone?: { title: string; emblem: ReactNode }
-  group: { window?: string; plan?: string }
+  brief?: boolean
+  group: { window?: string; plan?: string; out?: string }
   machines?: readonly string[]
   twice?: boolean
   away?: boolean
   now: number
-  warn: number
   /** What it spent, in a column of its own on the page: a value, or a
    * word in place of one. */
   spent?: { amount: string; valued: boolean }
@@ -64,14 +63,15 @@ export function AccountLine({
 }) {
   const { limits, aliases, missing } = entry
   const name = alone?.title ?? entry.name
-  const window = limits && fullestWindow(limits, now, warn)
+  const window = limits && fullestWindow(limits, now)
   const out = outOf(limits, now)
-  const label = window && window.label !== group.window && window.label
+  const label =
+    !brief && window && window.label !== group.window && window.label
   const machine = twice && machines[0]
   const says = limits?.failed ? "Check failed" : saysOf(entry)
   // Said in sight only while the line warns.
   const early =
-    window && toneOf(window, now, warn) === "text-warning"
+    window && warns(window, now, limits.warn)
       ? paceWords(window, now)
       : undefined
   return (
@@ -105,13 +105,7 @@ export function AccountLine({
             </span>
           ) : (
             <span className="block truncate text-meta text-muted-foreground">
-              {label && (
-                <span className="hidden @3xs/usage:inline">
-                  {label}
-                  {machine && " · "}
-                </span>
-              )}
-              {machine}
+              {[label, machine].filter(Boolean).join(" · ")}
             </span>
           )}
         </span>
@@ -123,18 +117,21 @@ export function AccountLine({
             )}
             title={out.until === undefined ? undefined : fullDate(out.until)}
           >
-            {alone ? (
-              <span className="inline-block first-letter:uppercase">
-                {outWords([entry], now)}
-              </span>
-            ) : (
-              backWords(limits!, now)
-            )}
+            <span
+              className={cn(alone && "inline-block first-letter:uppercase")}
+            >
+              {(alone && group.out) ?? backWords(out.until, now)}
+            </span>
           </span>
         ) : window ? (
           <>
             <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-2">
-              <LimitMeter window={window} now={now} warn={warn} />
+              <LimitMeter
+                window={window}
+                now={now}
+                warn={limits.warn}
+                brief={brief}
+              />
             </span>
             <Reset at={window.resets_at} now={now} />
           </>
@@ -162,7 +159,7 @@ export function AccountLine({
       <div className="flex flex-col gap-1 px-2 pt-0.5 pb-2.5 text-meta wrap-anywhere text-muted-foreground">
         {limits?.windows.map((w) => (
           <Fact key={w.id} name={w.label} title={resetWords(w, now)}>
-            <Window window={w} now={now} />
+            <Window window={w} now={now} warn={limits.warn} />
           </Fact>
         ))}
         {limits?.windows.map((w) => {
@@ -170,7 +167,10 @@ export function AccountLine({
           return (
             words &&
             words !== early && (
-              <p key={w.id} className="text-warning">
+              <p
+                key={w.id}
+                className={cn(warns(w, now, limits.warn) && "text-warning")}
+              >
                 {words}
               </p>
             )
@@ -243,7 +243,15 @@ function Reset({ at, now }: { at: number | undefined; now: number }) {
   )
 }
 
-function Window({ window, now }: { window: LimitWindow; now: number }) {
+function Window({
+  window,
+  now,
+  warn,
+}: {
+  window: LimitWindow
+  now: number
+  warn: number | undefined
+}) {
   const pace = paceOf(window, now)
   const elapsed = elapsedOf(window, now)
   const at = window.resets_at
@@ -252,7 +260,9 @@ function Window({ window, now }: { window: LimitWindow; now: number }) {
       {percent(usedOf(window, now))}
       {pace && (
         <span
-          className={pace.tone}
+          className={
+            warns(window, now, warn) ? "text-warning" : "text-muted-foreground"
+          }
           title={
             elapsed === undefined
               ? undefined
@@ -260,7 +270,7 @@ function Window({ window, now }: { window: LimitWindow; now: number }) {
           }
         >
           {" "}
-          · {pace.words}
+          · {pace}
         </span>
       )}
       {at !== undefined && !awaiting(window, now) && ` · ${when(at)}`}

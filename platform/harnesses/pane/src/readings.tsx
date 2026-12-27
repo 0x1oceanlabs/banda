@@ -23,7 +23,7 @@ import {
   idOn,
   machinesOf,
 } from "./across"
-import { harnessOf, onceOf } from "./limits"
+import { type Reading, harnessOf, onceOf } from "./limits"
 import {
   type Counted,
   type Period,
@@ -114,6 +114,16 @@ function unavailable<T>(machine: Machine, live?: Live<T>) {
     return machine.name + " · " + live.refusal.message
 }
 
+/** What a machine reads, each account with the share it warns at. */
+type Readings = Omit<LimitsNow, "limits"> & { limits: Reading[] }
+
+function warned(live: Live<LimitsNow> | undefined): Live<Readings> {
+  if (live?.state !== "ready") return live ?? { state: "loading" }
+  const { view } = live
+  const limits = view.limits.map((l) => ({ ...l, warn: view.warn }))
+  return { ...live, view: { ...view, limits } }
+}
+
 /** The entries that are one login on their machine: what each spent is
  * one account's. By the entry whose limits they are. */
 function sameOf(limits: readonly Limits[]): Map<string, string[]> {
@@ -127,15 +137,15 @@ export function limitsAcross(seen: Seen<LimitsReading>[]) {
   const list: AccountList = { at: 0, accounts: [], harnesses: [] }
   const missing: string[] = []
   const origins = new Map<string, string[]>()
-  const warnings = new Map<string, number>()
   const hidden = new Set<string>()
   const same = new Map<string, string[]>()
-  let first: LimitsNow | undefined
+  let first: Readings | undefined
   const byMachine = seen.map(({ machine, reading }) => {
     const why = unavailable(machine, reading?.limits)
     if (why) missing.push(why)
-    if (reading?.limits.state !== "ready") return []
-    const { view } = reading.limits
+    const read = warned(reading?.limits)
+    if (!reading || read.state !== "ready") return []
+    const { view } = read
     first ??= view
     const id = (local: string) => idOn(machine, local)
     for (const entry of reading.list?.accounts ?? []) {
@@ -147,7 +157,6 @@ export function limitsAcross(seen: Seen<LimitsReading>[]) {
     const limits = view.limits.map((l) => {
       const key = id(l.harness)
       origins.set(key, [machine.name])
-      warnings.set(key, view.warn)
       return { ...l, kind: harnessOf(l), harness: key, also: l.also?.map(id) }
     })
     for (const [key, ids] of sameOf(limits)) same.set(key, ids)
@@ -163,10 +172,10 @@ export function limitsAcross(seen: Seen<LimitsReading>[]) {
     },
   }).flat()
   list.accounts = list.accounts.filter((a) => !hidden.has(a.id))
-  const live: Live<LimitsNow> = first
+  const live: Live<Readings> = first
     ? { state: "ready", view: { ...first, limits } }
     : { state: "loading" }
-  return { list, live, origins, warnings, same, missing }
+  return { list, live, origins, same, missing }
 }
 
 // A journal can change hands on one machine. Never apply the latest
@@ -310,13 +319,12 @@ export function useReadings(
             )
           )
         : {
-            live: own?.limits ?? { state: "loading" as const },
+            live: warned(own?.limits),
             list: own?.list,
             same: sameOf(
               own?.limits.state === "ready" ? own.limits.view.limits : []
             ),
             origins: undefined,
-            warnings: undefined,
             missing: [],
           },
     [across, targets, meters, own]
