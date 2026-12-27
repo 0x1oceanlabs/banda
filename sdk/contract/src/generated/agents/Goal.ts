@@ -5,7 +5,8 @@
  */
 export type Goal = { 
 /**
- * The short goal: its document's first heading, on one line.
+ * The short goal, on one line: its document's first heading, or
+ * its first line of text where it has none.
  */
 goal: string, 
 /**
