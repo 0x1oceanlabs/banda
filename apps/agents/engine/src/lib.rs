@@ -769,6 +769,11 @@ banda_kernel::methods! {
         call arcs(Nothing) -> Vec<model::ArcOf>, Read;
         /// This Project's Tasks at their Person's turn, for an Arc that catches up.
         call at_turn(wakes::AtTurnFor) -> Vec<wakes::AtTurn>, Read;
+        /// An Arc's goals (ADR 0224), by their files' names: the short goal
+        /// of each document in `goals/` of its Memory, and the document's
+        /// path for one who administers this machine, who alone opens it.
+        /// None for a Task that is no Arc.
+        call goals(OneThread) -> Vec<Goal>, Read;
         /// A waiting message's new text.
         command edit(Edit) -> (), Write;
         /// Takes a waiting message back.
@@ -1400,6 +1405,19 @@ struct OneImage {
     #[serde(default)]
     #[ts(optional)]
     token: Option<bool>,
+}
+
+/// A goal of an Arc's, as `agents.goals` answers it ([`memory::goals`]).
+#[derive(Clone, Debug, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Goal {
+    /// The short goal: its document's first heading, on one line.
+    pub goal: String,
+    /// The document's path, whole, on the Arc's machine: there for a
+    /// caller who may open it, one who administers that machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path: Option<String>,
 }
 
 /// What `agents.image` answers: an image's kind, its bytes or a token.
@@ -2373,6 +2391,30 @@ impl Agents {
         by: wakes::AtTurnFor,
     ) -> Result<Vec<wakes::AtTurn>, Refusal> {
         wakes::at_turn(&call, by, &self.arcs, self.holds()).await
+    }
+
+    async fn goals(
+        &self,
+        call: Call,
+        OneThread { thread }: OneThread,
+    ) -> Result<Vec<Goal>, Refusal> {
+        let found = call.project().read(move |sql| store::thread(sql, thread));
+        let found = found
+            .await?
+            .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+        if found.kind.is_task() {
+            return Ok(Vec::new());
+        }
+        // A path in a Project's data is the machine's own (`Reach::of`).
+        let (data, opens) = (call.project().data().to_owned(), call.reaches_whole());
+        let read = images::blocking(move || Ok(memory::goals(&data, thread)));
+        let goals = read.await.unwrap_or_default().into_iter();
+        Ok(goals
+            .map(|(goal, path)| Goal {
+                goal,
+                path: opens.then(|| path.display().to_string()),
+            })
+            .collect())
     }
 
     async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {

@@ -15,6 +15,7 @@ agents.defaults	what a new Task starts with on a Harness	-
 agents.doing	what the Project's Tasks do now	-
 agents.entries	a Task's messages, calls and their output	-
 agents.entries_for	a Task's messages and its calls by their titles, for an Arc of the caller's own of another Project that hears this one	apps/agents/engine/tests/agents/arcs_reading.rs::only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
+agents.goals	the short goals of an Arc; the paths of their documents only to one who administers the machine	apps/agents/engine/tests/agents/arcs.rs::only_one_who_administers_the_machine_is_given_a_goals_path
 agents.image	an image of a Task, or a token for its bytes	-
 agents.inbound	what other Projects' messages to this one say, and their names	-
 agents.keeps	what version of a Task this machine takes	-

@@ -112,3 +112,21 @@ wait; never answer for them.
 
 Each Arc has a folder of its own, `memory/arcs/<arc>/`, which its session
 is told as it opens, with how to keep it.
+
+## Its goals
+
+A goal is a document in that folder, `goals/<name>.md`: where its Person
+wants to come. Its first heading is the short goal, which each session is
+told with the file's path, and its Person sees on the Arc's desk. The
+rest is free, and nothing is obligatory.
+
+- When its Person says where they want to come, it asks one or two
+  questions where the answer changes the work, and no more.
+- It writes the goal: a short heading, why in their words, when it is
+  reached.
+- It offers the first step at once, and does it if it is its own to do.
+- Where the goal needs it back, it sets itself a `wait`, with `to` saying
+  what it will do then.
+- It reads the goal again when it chooses what to do, and changes it when
+  its Person changes it, not when they only ask.
+- Nothing new is no news: no line for it, in the document or in the chat.

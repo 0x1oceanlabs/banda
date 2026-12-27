@@ -255,6 +255,22 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `memory/arcs/`, in a trusted Project only: that an Arc writes only its
   own folder is held by the words it is told alone (#3628).
 
+- **An Arc's goals are documents in its Memory** (ADR 0224;
+  `memory::goals`, #5615): each plain file `goals/<name>.md` that has
+  text. Its short goal is its first heading, or its first line of text
+  with none, on one line of 200 characters at most; Banda reads no more
+  of it, the first 4 KiB of the file at most, through no link. That one
+  function answers both who ask: `memory::told`, which tells a session as
+  it opens each short goal and its document's path, before its Memory
+  and outside `INDEX_MOST`, so a long `MEMORY.md` cuts none; and the
+  `Read` call `agents.goals`, `{ thread }`, for the Arc's desk, whose
+  `path` is there only for one who administers the machine
+  (`Call::reaches_whole`), who alone opens a file of a Project's data.
+  The first 50 by name are told and listed (`memory::GOALS_MOST`). No
+  goals, or a Task that is no Arc: nothing is told, and the list is
+  empty. Nothing is kept of them in the database, and no event says one
+  changed.
+
 - **A Task at its Person's turn wakes the Arcs that asked for it** (ADR
   0185, decision 6; ADR 0220; `wakes.rs`). An Arc's Agent asks with `wait`
   and `tasks`: `started`, the Tasks it started in any Project; `project`,
