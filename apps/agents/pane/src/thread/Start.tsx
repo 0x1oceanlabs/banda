@@ -142,10 +142,9 @@ export function Start({
     return gate(
       <div className="flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto p-6 text-center">
         <ArcOrb className="size-9" />
-        <p className="text-heading font-semibold">{FIRST_ARC}</p>
+        <p className="text-heading font-semibold">Hi, I'm {FIRST_ARC}</p>
         <p className="text-ui text-muted-foreground">
-          Tell it what you work on. It starts Tasks, leads them, and tells you
-          here.
+          Tell me where you want to get to. I'll take care of the way.
         </p>
         <div className="mt-2 flex flex-wrap justify-center gap-2">
           {TRIES.map((words) => (

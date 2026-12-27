@@ -35,6 +35,9 @@ export type DetailsProps = {
    * the row says it is `opened`. */
   opening: string | null
   opened: () => void
+  /** The card is an Arc's desk: a row that only offers to set something
+   * up, and says nothing of the Arc's work, is not drawn there. */
+  arc?: boolean
 }
 
 /** How wide the card is, and the room it keeps from the Pane's edge. */

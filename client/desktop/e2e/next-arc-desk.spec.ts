@@ -36,7 +36,7 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
   const { page } = window
   const sidebar = sidebarOf(page)
   const line = sidebar.locator("[data-arc]")
-  const details = page.getByRole("button", { name: "Task details" })
+  const details = page.getByRole("button", { name: "Desk" })
   const forYou = page.locator('[data-section="agents.desk.for-you"]')
 
   // With nothing on it, the Arc has no desk and its line no number.

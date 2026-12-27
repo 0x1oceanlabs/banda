@@ -41,6 +41,7 @@ function GitRows({
   open: openPane,
   opening,
   opened,
+  arc,
 }: DetailsProps) {
   const status = useGitStatus(engine, project)
   const init = useAct()
@@ -63,6 +64,9 @@ function GitRows({
         </GitAlert>
       </DetailsSection>
     )
+  // No offer to initialize Git on an Arc's desk: it says nothing of the
+  // Arc's work (#5598).
+  if (!status.repo && arc) return null
   if (!status.repo)
     return (
       <DetailsSection name="Changes" sum="not in Git">

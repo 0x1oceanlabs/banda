@@ -6,8 +6,13 @@
  * which says what they are to do. The Person changes none of it here:
  * a step that has a place in the Task's messages is a button that goes
  * there. In the new window its count is its section's sum (#3822).
+ *
+ * On an Arc's desk it is `brief` (#5598): a bar of its steps and one
+ * line, how far it is and the step done now, which opens all the steps
+ * in place and is shut at first. A step that waits is plain there, as
+ * "For you" on the desk has said it.
  */
-import { useContext } from "react"
+import { useContext, useState } from "react"
 import type { TaskStep } from "@banda/contract/agents"
 import {
   DetailsSection,
@@ -15,6 +20,7 @@ import {
   SectionFold,
 } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
+import { ChevronRightIcon } from "lucide-react"
 import { StepMark } from "../entries/parts/Plan"
 import { progress } from "./plan"
 
@@ -22,7 +28,10 @@ export function TaskPlan({
   steps,
   working,
   onGo,
+  brief = false,
 }: {
+  /** An Arc's desk draws it short (above). */
+  brief?: boolean
   steps: TaskStep[]
   /** The Task works: the step done now turns. */
   working: boolean
@@ -30,6 +39,7 @@ export function TaskPlan({
   onGo: (at: string) => void
 }) {
   const bare = useContext(SectionFold) === null
+  const [all, setAll] = useState(false)
   const far = progress(steps)
   if (!far) return null
   const count = (
@@ -43,14 +53,51 @@ export function TaskPlan({
     </span>
   )
   return (
-    <DetailsSection name="Plan" sum={count}>
+    <DetailsSection name="Plan" sum={brief ? undefined : count}>
+      {brief && (
+        <button
+          type="button"
+          aria-expanded={all}
+          title={all ? "Hide the steps" : "Show the steps"}
+          className={cn(
+            "flex w-full flex-col gap-1.5 rounded-control px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            ROW_HOVER
+          )}
+          onClick={() => setAll(!all)}
+        >
+          <span aria-hidden className="flex gap-1">
+            {steps.map(({ state }, index) => (
+              <span
+                key={index}
+                className={cn(
+                  "h-0.5 flex-1 rounded-full",
+                  state === "done" ? "bg-muted-foreground" : "bg-input"
+                )}
+              />
+            ))}
+          </span>
+          <span className="flex min-w-0 items-center gap-1 text-meta text-muted-foreground">
+            <span className="min-w-0 truncate">
+              {far.done} of {far.of} done
+              {far.doing && ` · ${far.doing}`}
+            </span>
+            <ChevronRightIcon
+              aria-hidden
+              className={cn(
+                "size-3 shrink-0 transition-[rotate] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+                all && "rotate-90"
+              )}
+            />
+          </span>
+        </button>
+      )}
       {bare && (
         <div className="flex h-7 items-center px-2 text-meta font-medium text-muted-foreground">
           <span className="flex-1">Plan</span>
           {count}
         </div>
       )}
-      <ol className="flex flex-col pb-0.5">
+      <ol className={cn("flex flex-col pb-0.5", brief && !all && "hidden")}>
         {steps.map(({ text, state, needs, at }, index) => {
           const look =
             "flex w-full items-start gap-2 rounded-control px-2 py-1 text-left"
@@ -61,15 +108,17 @@ export function TaskPlan({
                 aria-label={WORDS[state]}
                 className="flex h-5 w-4 shrink-0 items-center justify-center"
               >
-                <Mark state={state} working={working} />
+                <Mark state={state} working={working} plain={brief} />
               </span>
               <span className="min-w-0 wrap-break-word">
                 {text}
                 {needs && (
                   <span className="block pt-px pb-0.5 text-meta font-normal text-muted-foreground">
-                    <span className="mr-1 font-medium text-attention">
-                      Waits for you
-                    </span>
+                    {!brief && (
+                      <span className="mr-1 font-medium text-attention">
+                        Waits for you
+                      </span>
+                    )}
                     {needs}
                   </span>
                 )}
@@ -114,9 +163,18 @@ export function TaskPlan({
 function Mark({
   state,
   working,
-}: Pick<TaskStep, "state"> & { working: boolean }) {
+  plain,
+}: Pick<TaskStep, "state"> & { working: boolean; plain: boolean }) {
   if (state === "waits")
-    return <Dot className="border-attention text-attention" />
+    return (
+      <Dot
+        className={
+          plain
+            ? "border-foreground text-foreground"
+            : "border-attention text-attention"
+        }
+      />
+    )
   // At rest nothing turns: the step it left off at is a dot.
   if (state === "in_progress" && !working)
     return <Dot className="border-foreground text-foreground" />

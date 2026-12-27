@@ -16,10 +16,17 @@ test("a Plan counts its steps done, and says when one waits for the Person", () 
     step("in_progress"),
     step("pending"),
   ]
-  expect(progress(plan)).toEqual({ done: 2, of: 4, waits: false })
+  // It says the step done now too, for where one line stands for it.
+  const far = { done: 2, of: 4, waits: false, doing: "A step" }
+  expect(progress(plan)).toEqual(far)
   expect(progress([...plan, step("waits")])).toEqual({
-    done: 2,
+    ...far,
     of: 5,
     waits: true,
+  })
+  expect(progress([step("done"), step("pending")])).toEqual({
+    done: 1,
+    of: 2,
+    waits: false,
   })
 })

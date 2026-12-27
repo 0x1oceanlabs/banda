@@ -180,7 +180,7 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   // The card shows its draft at once, and the line goes to it.
   await expect(
     card.getByText(
-      "Tell it what you work on. It starts Tasks, leads them, and tells you here."
+      "Tell me where you want to get to. I'll take care of the way."
     )
   ).toBeVisible()
   await expect(first).toHaveAttribute("data-current", "true")
@@ -235,7 +235,7 @@ test("with Tasks and no Arc, the first Arc is the folder's one line, and its dra
   const card = page.locator("[data-next-card]")
   const first = sidebar.locator("[data-new-arc=first]")
   const words = card.getByText(
-    "Tell it what you work on. It starts Tasks, leads them, and tells you here."
+    "Tell me where you want to get to. I'll take care of the way."
   )
   await expect(first).toHaveText("Arc")
   await expect(

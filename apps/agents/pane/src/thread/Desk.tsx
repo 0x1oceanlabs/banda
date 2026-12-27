@@ -201,13 +201,9 @@ export function ForYouSection({
   /** Goes to where one is: in the chat, or the Task that asks. */
   onGo: (one: ForYou) => void
 }) {
-  const count = list.length > 0 && (
-    <span className="font-medium text-attention tabular-nums">
-      {list.length}
-    </span>
-  )
+  // Its count is quiet: the colour is on the signs of what waits.
   return (
-    <DetailsSection name="For you" sum={count}>
+    <DetailsSection name="For you" sum={list.length > 0 && list.length}>
       {list.length === 0 ? (
         <p className="px-2 py-1 text-ui text-muted-foreground">
           Nothing needed.
@@ -258,8 +254,13 @@ export function OnItSection({
               under={
                 standOf(listed, now) === "waits_on" && on
                   ? `Waits on ${on.label}`
-                  : (subagentsSaid(does, listed.subagents?.said) ??
-                    worksWords(does, now))
+                  : // Its Plan's step, where it keeps one; else what it
+                    // does in plain words, and never a command itself.
+                    (listed.plan?.doing ??
+                    subagentsSaid(does, listed.subagents?.said) ??
+                    (does.kind === "execute"
+                      ? "Runs a command"
+                      : worksWords(does, now)))
               }
               title="Open the Task"
               onClick={() => onOpen(task)}
