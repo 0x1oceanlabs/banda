@@ -56,7 +56,6 @@ pub(crate) use back::gone;
 pub use back::{BACK, BACK_WITHIN, run_back, settle_back};
 use back::{asks_back, gone_as};
 
-use crate::images::blocking;
 use crate::live::Live;
 use crate::model::ThreadId;
 pub use crate::sent::unsure;
@@ -217,8 +216,8 @@ enum Last {
 struct Job {
     ask: Uuid,
     thread: ThreadId,
-    /// It moves nothing: it lets go of an ask no job before it ended
-    /// ([`from_file`]).
+    /// It moves nothing, and lets go of its ask: queued by an engine from
+    /// #3700 on for an ask one before it had left (grace).
     #[serde(default)]
     left: bool,
     /// The other machine it comes to, told as the job ends: the ask may be
@@ -472,44 +471,6 @@ fn comes(sql: &Connection, guest: DeviceId) -> Result<bool, Error> {
     )?)
 }
 
-/// Takes the asks an engine before #3700 kept in a file, `asked.json`, as
-/// rows, once, and removes it. Each gets a job that lets go of it, behind
-/// the one that carries it: the file kept asks whose job had ended too.
-async fn from_file(project: &ModuleProject) -> Result<(), Error> {
-    let file = project.data().join("moves").join("asked.json");
-    let Ok(bytes) = std::fs::read(&file) else {
-        return Ok(());
-    };
-    let was: Vec<Asked> = match serde_json::from_slice(&bytes) {
-        Ok(was) => was,
-        Err(error) => {
-            tracing::warn!(%error, "the moves an engine before kept could not be read");
-            return Ok(());
-        }
-    };
-    let taken = project.write(move |tx| {
-        for asked in was {
-            let (ask, thread, there) = (asked.id, asked.thread, asked.there.clone());
-            // One whose Task left since is of no job.
-            if store::agent_of(tx.sql(), thread)?.is_some() && keep(tx.sql(), &asked)? {
-                let job = Job {
-                    ask,
-                    thread,
-                    left: true,
-                    there,
-                };
-                tx.enqueue(MOVE, &thread.to_string(), &job)?;
-            }
-        }
-        Ok(())
-    });
-    taken.await?;
-    if let Err(error) = blocking(move || banda_system::host::remove_left(&file)).await {
-        tracing::warn!(%error, "the moves an engine before kept could not be removed");
-    }
-    Ok(())
-}
-
 impl Asked {
     /// What `agents.moving` says of it, at `step`.
     fn moving(&self, step: Step) -> Moving {
@@ -595,7 +556,6 @@ impl Moves {
     /// The asks a Project kept, said again as it opens: each waits, or is
     /// carried again from the start, as the outbox replays its job.
     pub async fn opened(&self, project: &ModuleProject) -> Result<(), Error> {
-        from_file(project).await?;
         came::opened(project).await?;
         let asked = project.read(|sql| {
             let mut all = sql.prepare("SELECT asked, arriving FROM agents_moves")?;
