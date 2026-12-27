@@ -112,12 +112,10 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         world.until(&away["task"], stands).await;
         let put_away = world.archive(world.person(), &away["task"], true).await;
         put_away.unwrap();
-        // Another of hers waits for a time, works, and has a message after that.
+        // Another of hers works, has a message after that, and waits for a time.
         let greeted = send(hers, None, "hello").await;
         world.ended(&greeted).await;
         let task = greeted["task"].clone();
-        let wait = json!({ "after": "0.05m", "to": "look again" });
-        (world.by_its_agent(&task, "agents.wait", wait).await).unwrap();
         let slow = send(hers, Some(&task), "slow").await["turn"].clone();
         let waiting = send(hers, Some(&task), "then this").await["turn"].clone();
         // So does the owner's: hers, and one she changed, before theirs.
@@ -151,6 +149,9 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
             [task.as_str().unwrap(), &bob.to_string(), &tomorrow.to_string()],
         );
         assert_eq!(put_off.unwrap(), 1);
+        // Set last: its three seconds may not end before she goes.
+        let wait = json!({ "after": "0.05m", "to": "look again" });
+        (world.by_its_agent(&task, "agents.wait", wait).await).unwrap();
         world.removes(ann).await;
 
         // Each of hers ends as she goes, and says so once.
