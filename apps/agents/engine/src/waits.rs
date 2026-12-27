@@ -80,6 +80,7 @@ mod facts;
 pub(crate) mod limited;
 mod own;
 mod remote;
+mod stop;
 pub mod tasks;
 mod within;
 mod words;
@@ -87,8 +88,9 @@ mod words;
 pub use calls::Looking;
 pub use facts::listen;
 use facts::{off_fact, on_fact};
-pub use own::{StopWaiting, WaitAsk, Waiting, answer, owed};
+pub use own::{WaitAsk, Waiting, answer, owed};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
+pub use stop::{StopWaiting, stop_waiting, stopped};
 pub(crate) use within::tell_within;
 use words::{
     called, came_to_person, meant, meant_each, of_task, prompt, several, short, titled, watch_ended,
@@ -240,42 +242,6 @@ fn off(
     Ok(ended)
 }
 
-/// Its Person stops `thread` waiting (#3323), or an Agent of a trusted
-/// Project as they do: each wait ends, of a fact and of a time, or the
-/// `one` they name by its source and subject alone, and its Agent reads it
-/// in Banda's line, with no turn.
-/// A Task that waits on nothing, or not on that one, is refused, so the
-/// Person never thinks something ended that was not there.
-pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, ask: StopWaiting) -> Result<(), Error> {
-    let thread = ask.thread;
-    let one = match (ask.source, ask.subject) {
-        (Some(source), Some(subject)) => Some((source, subject)),
-        (None, None) => None,
-        _ => {
-            let both = "Name one wait by both its `source` and `subject`.";
-            return Err(Refusal::invalid(both).into());
-        }
-    };
-    let Some(agent) = store::agent_of(tx.sql(), thread)? else {
-        return Err(Refusal::not_found("There is no such Task.").into());
-    };
-    let named = |on: &WaitsOn| {
-        one.as_ref()
-            .is_none_or(|(source, subject)| (&on.source, &on.subject) == (source, subject))
-    };
-    let ended = off(tx, by, thread, named)?;
-    if ended.is_empty() {
-        let none = match one {
-            Some(_) => "This Task does not wait on that.",
-            None => "This Task waits on nothing.",
-        };
-        return Err(Refusal::invalid(none).into());
-    }
-    let labels: Vec<&str> = ended.iter().map(|on| on.label.as_str()).collect();
-    let says = format!("Stopped waiting on {}.", labels.join(", "));
-    note(tx, Participant::Agent(agent), thread, &says)
-}
-
 /// Banda's line `says`, as [`tell`] cuts it, by `thread`'s Agent, which it
 /// reads before its next message, with no turn.
 pub(crate) fn note(
@@ -285,23 +251,6 @@ pub(crate) fn note(
     says: &str,
 ) -> Result<(), Error> {
     post(tx, agent, thread, &short(says))
-}
-
-/// `by` stopped `turn`: the Person's Stop of a turn times opened ends
-/// those times, which would open the next, by the words the turn keeps
-/// of them ([`came`], #4153), and no other of the same label; and so the
-/// wait on a call whose change opened it ([`calls`]). The Stop
-/// of their own turn ends none: they stopped their message, not the
-/// clock; nor does the Stop of a turn other news opened, as an App's, or
-/// a Task's end. One that came once ended as it came.
-pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(), Error> {
-    if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
-        return Ok(());
-    }
-    let named = |on: &WaitsOn| {
-        [TIME, CALL].contains(&on.source.as_str()) && turn.times.contains(&on.subject)
-    };
-    off(tx, by, turn.thread, named).map(drop)
 }
 
 /// `turn`, which ran, ended in `state`, for `reason`: each Task that
