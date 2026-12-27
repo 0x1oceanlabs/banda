@@ -16,26 +16,6 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-/// What `stop_waiting` is asked: a Task, and one of its waits or none. A
-/// field it does not know is refused: misnamed, it would end them all.
-#[derive(Deserialize, TS, JsonSchema)]
-#[serde(deny_unknown_fields)]
-#[ts(export_to = "agents/")]
-pub struct StopWaiting {
-    /// The Task's ID, as `tasks` lists it.
-    #[serde(rename = "task", alias = "thread")]
-    #[ts(rename = "thread")]
-    pub thread: ThreadId,
-    /// One wait alone, by its `source` and `subject` as the Task's `waits`
-    /// say them: with neither, all of them.
-    #[serde(default)]
-    #[ts(optional)]
-    pub source: Option<String>,
-    #[serde(default)]
-    #[ts(optional)]
-    pub subject: Option<String>,
-}
-
 // What `wait` is asked: no doc of it, as each Agent would pay for it.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
