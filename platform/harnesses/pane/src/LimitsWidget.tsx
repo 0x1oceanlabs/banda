@@ -21,16 +21,17 @@
  *         Slot       `limits.account`: what the modules put beside a
  *                    spent account, as Threads' "Move all"
  *   draws nothing until a Harness has a window; else the share spent of
- *         the fullest best account, as an icon, a meter and share, a
- *         share, or each Harness's share, in `--warning` from `warn`
- *         and `--destructive` when spent; a dot while an account is out
- *         and another of its Harness has room; faint while the last read
- *         failed and the last good one is over half an hour old. The
+ *         the fullest best account, as a ring, a gauge, a meter and
+ *         share, a share, or each Harness's share, with no colour until
+ *         it asks something of the Person (ADR 0223): `--warning` from
+ *         `warn` where it runs out before its reset, `--destructive`
+ *         while a Harness has no account with room; faint while the last
+ *         read failed and the last good one is over half an hour old. The
  *         popover: each Harness once, with a line for each account of
  *         any machine (`AccountLine`; ADR 0216, decision 5), dim while
- *         its machine is away, and the Slot's fill under a spent one of
- *         this machine; usage over the last 24 hours on all machines, a
- *         bar for each of 7 days, when the limits were read, and Usage →
+ *         its machine is away, one line for those with no limits, and the
+ *         Slot's fill under a spent one of this machine; usage over the
+ *         last 24 hours on all machines, and Usage →
  *   runs  `harnesses.usage` from Usage →, which opens the Usage Pane
  */
 import type { LimitsLook, LimitsNow } from "@banda/contract/harnesses"
@@ -43,13 +44,9 @@ import {
 import { outOf, useLimitsLive } from "@banda/ui/hooks/use-starts-on"
 import { AccountLine, Fact } from "./AccountLine"
 import { lastOf, localOf, machinesOf, ofId } from "./across"
-import { Dot } from "./parts"
 import { limitsAcross, type LimitsReading, type Seen } from "./readings"
 import {
   type Counted,
-  COST,
-  colourOf,
-  daysOf,
   costWords,
   distinct,
   spentBy,
@@ -61,21 +58,22 @@ import { clock, useMachines, useRun } from "@banda/core/react"
 import { WidgetFoot } from "@banda/ui/components/widget-foot"
 import { cn } from "@banda/ui/lib/utils"
 import { useLook } from "@banda/ui/lib/look"
-import { MINUTE, fullDate, problem } from "@banda/ui/lib/words"
+import { MINUTE, problem } from "@banda/ui/lib/words"
 import type { WidgetMachine, WidgetProps } from "@banda/ui/module"
 import { useSlot } from "@banda/ui/slots"
 import type { Engine } from "@banda/contract"
-import { GaugeIcon } from "lucide-react"
+import { Emblem, emblemOf } from "@banda/ui/components/emblem"
+import { RingMeter } from "@banda/ui/components/ring-meter"
+import { GaugeIcon, ZapIcon } from "lucide-react"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import {
   type Room,
   limitGroups,
-  readAge,
-  readAtOf,
+  limitless,
+  outWords,
   roomsOf,
   shareOf,
   shortName,
-  someOut,
   staleOf,
   percent,
   toneOf,
@@ -174,7 +172,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   )
   const all = limitsAcross(seen)
   const limits = all.live.state === "ready" ? all.live.view.limits : []
-  const share = shareOf(limits, now)
+  const share = shareOf(limits, now, warn)
   if (!share) return <>{followed}</>
   const words = tooltipOf(limits, now)
   const card = (
@@ -202,7 +200,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
         render={
           <button
             type="button"
-            aria-label={`Usage limits: ${words}`}
+            aria-label={`Usage limits: ${words.replaceAll("\n", ", ")}`}
             title={words}
             className={cn(
               "flex h-6 items-center gap-1.5 rounded-control px-2 text-meta text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
@@ -213,16 +211,11 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
       >
         <Look
           look={look}
-          share={share.share}
+          room={share}
           rooms={roomsOf(limits, now)}
+          now={now}
           warn={warn}
         />
-        {someOut(limits, now) && (
-          <span
-            className="-ml-0.5 size-1.5 shrink-0 rounded-full bg-warning"
-            aria-hidden="true"
-          />
-        )}
       </PopoverTrigger>
       <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
@@ -321,80 +314,115 @@ function Card({
   return (
     <>
       {/* The sums and the way to the page stay in sight. */}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {groups.map((group) => (
-          <section
-            key={group.id}
-            aria-label={group.title}
-            className="border-t border-border px-4 py-3 first-of-type:border-t-0"
-          >
-            <h3 className="mb-1 flex items-baseline gap-2">
-              <Dot colour={colourOf(group.id)} />
-              <span className="truncate font-medium">{group.title}</span>
-              <span className="truncate text-meta text-muted-foreground">
-                {group.plan}
-              </span>
-              <span className="ml-auto shrink-0 text-meta text-muted-foreground">
-                {group.window}
-              </span>
-            </h3>
-            {group.accounts.map((entry) => {
-              const [machine, local] = ofId(entry.id)
-              const other = machines.find((m) => m.name === machine)
-              const away = other ? other.away : hereAway
-              const out = outOf(entry.limits, now)
-              const total = spent(entry.id)
-              return (
-                <Fragment key={entry.id}>
-                  <AccountLine
-                    entry={entry}
-                    group={group}
-                    machines={machines.length ? all.origins.get(entry.id) : []}
-                    twice={
-                      group.accounts.filter((a) => a.name === entry.name)
-                        .length > 1
-                    }
-                    away={away}
-                    now={now}
-                    warn={all.warnings.get(entry.id) ?? own.warn}
-                    more={
-                      <>
-                        {!!total?.requests && (
-                          <Fact name="Last 7 days">
-                            {costWords(total)}
-                            {total.unpriced > 0 &&
-                              !unpriced(total) &&
-                              " · Partial"}
-                          </Fact>
-                        )}
-                        {away && (
-                          <Fact name="Machine away">
-                            {other?.asOf === undefined
-                              ? "last known limits"
-                              : `as of ${clock(other.asOf, now)}`}
-                          </Fact>
-                        )}
-                      </>
-                    }
-                  />
-                  {/* What waits on it is this machine's to move. */}
-                  {out &&
-                    !other &&
-                    !hereAway &&
-                    fills.map(({ id, Fill }) => (
-                      <Fill
-                        key={id}
-                        engine={engine}
-                        account={local}
-                        limits={own.limits}
+      <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
+        {groups.map((group) => {
+          const known = group.accounts.filter((a) => a.limits?.windows.length)
+          const rest = limitless(group.accounts)
+          const alone = known.length === 1 && rest.length === 0
+          const out = outWords(
+            known.flatMap((a) => a.limits ?? []),
+            now
+          )
+          const emblem = (
+            <span aria-hidden="true" className="flex shrink-0">
+              {/* Graphite: a colour here would only be one more. */}
+              <Emblem
+                of={{ ...emblemOf([], group.id, group.title), colour: 4 }}
+              />
+            </span>
+          )
+          return (
+            <section
+              key={group.id}
+              aria-label={group.title}
+              className="px-4 py-1.5"
+            >
+              {!alone && (
+                <h3 className="flex min-h-7 items-center gap-2.5">
+                  {emblem}
+                  <span className="truncate font-medium">{group.title}</span>
+                  <span className="truncate text-meta text-muted-foreground">
+                    {group.plan}
+                  </span>
+                  {out && (
+                    <span className="ml-auto shrink-0 text-meta text-destructive first-letter:uppercase">
+                      {out}
+                    </span>
+                  )}
+                </h3>
+              )}
+              <div className={cn(!alone && "pl-6")}>
+                {known.map((entry) => {
+                  const [machine, local] = ofId(entry.id)
+                  const other = machines.find((m) => m.name === machine)
+                  const away = other ? other.away : hereAway
+                  const total = spent(entry.id)
+                  return (
+                    <Fragment key={entry.id}>
+                      <AccountLine
+                        entry={entry}
+                        alone={
+                          alone ? { title: group.title, emblem } : undefined
+                        }
+                        group={alone ? {} : group}
+                        machines={
+                          machines.length ? all.origins.get(entry.id) : []
+                        }
+                        twice={
+                          known.filter((a) => a.name === entry.name).length > 1
+                        }
+                        away={away}
                         now={now}
+                        warn={all.warnings.get(entry.id) ?? own.warn}
+                        more={
+                          <>
+                            {!!total?.requests && (
+                              <Fact name="Last 7 days">
+                                {costWords(total)}
+                                {total.unpriced > 0 &&
+                                  !unpriced(total) &&
+                                  " · Partial"}
+                              </Fact>
+                            )}
+                            {away && (
+                              <Fact name="Machine away">
+                                {other?.asOf === undefined
+                                  ? "last known limits"
+                                  : `as of ${clock(other.asOf, now)}`}
+                              </Fact>
+                            )}
+                          </>
+                        }
                       />
-                    ))}
-                </Fragment>
-              )
-            })}
-          </section>
-        ))}
+                      {/* What waits on it is this machine's to move. */}
+                      {outOf(entry.limits, now) &&
+                        !other &&
+                        !hereAway &&
+                        fills.map(({ id, Fill }) => (
+                          <Fill
+                            key={id}
+                            engine={engine}
+                            account={local}
+                            limits={own.limits}
+                            now={now}
+                          />
+                        ))}
+                    </Fragment>
+                  )
+                })}
+                {rest.map(([says, names]) => (
+                  <p
+                    key={says}
+                    className="pb-1 text-meta wrap-anywhere text-muted-foreground"
+                  >
+                    {names.join(", ")}
+                    {says && ` · ${says}`}
+                  </p>
+                ))}
+              </div>
+            </section>
+          )
+        })}
       </div>
       {error && (
         <p
@@ -404,13 +432,7 @@ function Card({
           {error}
         </p>
       )}
-      <Foot
-        read={readAtOf(limits)}
-        day={used?.day}
-        week={used?.week}
-        now={now}
-        onUsage={onUsage}
-      />
+      <Foot day={used?.day} onUsage={onUsage} />
     </>
   )
 }
@@ -418,18 +440,31 @@ function Card({
 /** The widget in the look the Person picked (ADR 0055, decision 2). */
 export function Look({
   look,
-  share,
+  room: { share, window },
   rooms,
+  now,
   warn,
 }: {
   look: LimitsLook
-  share: number
+  room: Room
   rooms: readonly Room[]
+  now: number
   warn: number
 }) {
-  const loud = toneOf(share, warn)
+  const loud = toneOf(window, now, warn)
   const shown = percent(share)
   switch (look) {
+    // The bolt says what fills it: a bare ring reads as loading.
+    case "ring":
+      return (
+        <span
+          className={cn("relative grid size-4.5 place-items-center", loud)}
+          aria-hidden="true"
+        >
+          <RingMeter thin value={share} className="size-full" />
+          <ZapIcon className="absolute size-2.25 fill-current stroke-none" />
+        </span>
+      )
     case "meter":
       return (
         <>
@@ -457,7 +492,7 @@ export function Look({
           <span className="text-muted-foreground/70">
             {shortName(room.harness)}
           </span>
-          <span className={toneOf(room.share, warn)}>
+          <span className={toneOf(room.window, now, warn)}>
             {percent(room.share)}
           </span>
         </span>
@@ -467,56 +502,17 @@ export function Look({
   }
 }
 
-/** What each of the last 7 days cost: how the days compare, not how much. */
-function Days({ usage }: { usage: Counted }) {
-  const rows = distinct(usage.rows)
-  const keys = new Map(rows.map((row) => [row.harness, "all"]))
-  const days = daysOf(rows, keys, COST, usage.since, usage.until)
-  const most = Math.max(...days.map((day) => day.all ?? 0))
-  if (!most) return null
-  return (
-    <span
-      role="img"
-      aria-label="Cost of each of the last 7 days"
-      title="Cost of each of the last 7 days"
-      className="flex h-5 items-end gap-0.5"
-    >
-      {days.map(({ day, all }) => (
-        <i
-          key={day}
-          className="min-h-0.5 w-1.5 rounded-full bg-foreground/35 last:bg-foreground/80"
-          style={{ height: `${((all ?? 0) / most) * 100}%` }}
-        />
-      ))}
-    </span>
-  )
-}
-
-/** Usage over the last 24 hours, when the limits were read, and the way to the Pane. */
+/** Usage over the last 24 hours, and the way to the Pane. */
 function Foot({
-  read,
-  day: usage,
-  week,
-  now,
+  day,
   onUsage,
 }: {
-  /** When the limits were read. */
-  read: number | undefined
   day: Counted | undefined
-  week: Counted | undefined
-  now: number
   onUsage: () => void
 }) {
-  const day = lastDayWords(usage)
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-meta text-muted-foreground/70">
-      <div className="flex min-w-0 flex-col tabular-nums">
-        {day && <span>{day}</span>}
-        {read !== undefined && (
-          <span title={fullDate(read)}>Read {readAge(read, now)}</span>
-        )}
-      </div>
-      {week && <Days usage={week} />}
+    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-meta text-muted-foreground">
+      <span className="min-w-0 tabular-nums">{lastDayWords(day)}</span>
       <button
         type="button"
         className="shrink-0 rounded-small font-medium text-foreground outline-none hover:underline hover:underline-offset-3 focus-visible:ring-3 focus-visible:ring-ring/50"

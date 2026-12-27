@@ -4,8 +4,8 @@ import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { cn } from "@banda/ui/lib/utils"
 import { awaiting, elapsedOf, percent, toneOf } from "./limits"
 
-/** The same track, even-pace tick and number in Usage and the bar's
- * popover. The parent supplies the width of the track and the number. */
+/** The same track and number in Usage and the bar's popover; the tick of
+ * even pace is the page's. The parent supplies the widths. */
 export function LimitMeter({
   window,
   now,
@@ -26,7 +26,7 @@ export function LimitMeter({
       </>
     )
   const elapsed = elapsedOf(window, now)
-  const tone = toneOf(used, warn)
+  const tone = toneOf(window, now, warn)
   return (
     <>
       <span
@@ -41,13 +41,13 @@ export function LimitMeter({
           className={cn(
             "absolute inset-y-0 left-0 rounded-full bg-current",
             tone,
-            used < warn && "opacity-80"
+            !tone && "opacity-80"
           )}
           style={{ width: `${used}%` }}
         />
         {elapsed !== undefined && used < 100 && (
           <span
-            className="absolute top-1/2 h-2.5 w-px -translate-y-1/2 bg-muted-foreground"
+            className="absolute top-1/2 hidden h-2.5 w-px -translate-y-1/2 bg-muted-foreground @3xs/usage:block"
             style={{ left: `${elapsed}%` }}
             title={`Even pace: ${Math.round(elapsed)}% used by now`}
           />

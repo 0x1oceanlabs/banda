@@ -572,13 +572,14 @@ export function lastDayWords(usage: Counted | undefined): string | undefined {
   if (!usage?.reading) return undefined
   const tokens = TOKENS(usage.total)
   if (!tokens) return undefined
-  const spent = unpriced(usage.total)
-    ? `${count(tokens)} ${unit(tokens, "token")}, unpriced`
+  const none = unpriced(usage.total)
+  const spent = none
+    ? `${count(tokens)} ${unit(tokens, "token")}`
     : dollars(usage.total.cost_usd)
   const partial =
     usage.counting ||
     !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
     (usage.total.unpriced > 0 && !unpriced(usage.total))
-  return `Last 24h · ${spent}${partial ? " · Partial" : ""}`
+  return `${spent} in the last 24h${none ? ", unpriced" : ""}${partial ? " · Partial" : ""}`
 }

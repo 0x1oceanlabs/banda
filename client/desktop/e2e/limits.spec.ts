@@ -17,11 +17,10 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   writeFileSync(join(dir, "config/harnesses.toml"), config)
   window.banda("call", "harnesses.limits", "--params", '{"read":true}')
   await expect(widget).toBeVisible()
-  const gauge = widget.locator("svg")
-  await expect(gauge).toHaveClass(/text-warning/)
+  const ring = widget.locator("[data-slot=ring-meter]")
   await expect
     .poll(() =>
-      gauge.evaluate((el) => {
+      ring.evaluate((el) => {
         const sample = document.createElement("span")
         sample.style.color = "var(--warning)"
         document.body.append(sample)
@@ -32,16 +31,18 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
       })
     )
     .toBe(true)
-  await expect(widget).toHaveAttribute("title", "Codex: Weekly 85%")
+  await expect(widget).toHaveAttribute("title", /^Codex 85% · resets in/)
   await widget.click()
   const popup = page.getByRole("dialog", { name: "Usage limits" })
-  await expect(popup.getByText("Pro 200", { exact: true })).toBeVisible()
   await expect(
     popup.getByRole("meter", { name: "Weekly used" })
   ).toHaveAttribute("aria-valuenow", "85")
-  // Its line opens the rest.
-  await popup.locator("summary").click()
+  // The only account of its Harness is one line, which says that it runs
+  // out early and opens the rest.
   await expect(popup.getByText(/^At this pace, out .* early$/)).toBeVisible()
+  await expect(popup.getByRole("heading", { name: "Codex" })).toHaveCount(0)
+  await popup.locator("summary").click()
+  await expect(popup.getByText("Pro 200", { exact: true })).toBeVisible()
   await page.keyboard.press("Escape")
   await expect(popup).toBeHidden()
   await expect(widget).toBeFocused()
@@ -61,15 +62,12 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   })
   writeFileSync(join(dir, "config/harnesses.toml"), config)
   window.banda("call", "harnesses.limits", "--params", '{"read":true}')
-  // One account out while the other has room: the widget shows the room
-  // and marks the one out.
-  await expect(widget).toHaveAttribute(
-    "title",
-    /^Codex: Weekly 85% · Work account out, back in 3d/
-  )
-  await expect(gauge).toHaveClass(/text-warning/)
+  // One account out while the other has room: the bar shows the room, and
+  // the popover when the other is back, with no meter.
   await widget.click()
-  await expect(popup.getByRole("meter")).toHaveCount(2)
+  await expect(popup.getByRole("heading", { name: "Codex" })).toBeVisible()
+  await expect(widget).toHaveAttribute("title", /^Codex 85% · resets in/)
+  await expect(popup.getByRole("meter")).toHaveCount(1)
   await expect(popup.getByText("Work account", { exact: true })).toBeVisible()
   await expect(popup.getByText(/^back in 3d/)).toBeAttached()
   await expect(popup).toHaveCSS("opacity", "1")

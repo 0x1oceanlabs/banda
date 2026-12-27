@@ -14,7 +14,7 @@ import { GaugeIcon } from "lucide-react"
 import { lazy, Suspense, useMemo } from "react"
 import { AccountLine, Fact } from "./AccountLine"
 import { type Machine, localOf } from "./across"
-import { limitGroups, readAge } from "./limits"
+import { limitGroups, outWords, readAge } from "./limits"
 import { Dot, Quiet } from "./parts"
 import { useReadings } from "./readings"
 import {
@@ -297,6 +297,10 @@ function Harness({
 }) {
   const { title, plan, colour, window, lines, amount, outside } = section
   const names = lines.map(({ entry }) => entry.name)
+  const out = outWords(
+    lines.flatMap(({ entry }) => entry.limits ?? []),
+    now
+  )
   return (
     <section aria-label={title} className="mt-4 border-t border-border pt-3.5">
       <h2 className="mb-1 flex items-baseline gap-2">
@@ -305,6 +309,11 @@ function Harness({
         <span className="text-meta wrap-anywhere text-muted-foreground">
           {[plan, window].filter(Boolean).join(" · ")}
         </span>
+        {out && (
+          <span className="text-meta text-destructive first-letter:uppercase">
+            {out}
+          </span>
+        )}
         <span className="ml-auto font-medium tabular-nums">{amount}</span>
       </h2>
       {lines.map(({ entry, total, ...spent }) => (

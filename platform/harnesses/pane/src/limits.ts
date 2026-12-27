@@ -103,13 +103,30 @@ export function awaiting(window: LimitWindow, now: number): boolean {
   return window.resets_at !== undefined && window.resets_at <= now
 }
 
-export function toneOf(used: number, warn: number): string | undefined {
-  return used >= 100
-    ? "text-destructive"
-    : used >= warn
-      ? "text-warning"
-      : undefined
+/** What a limit asks of the Person: 2 it is out, 1 it is near and runs
+ * out before it resets, 0 nothing. One with no known pace is near by its
+ * share alone (ADR 0223, decision 2). */
+function callOf(window: LimitWindow, now: number, warn: number): 0 | 1 | 2 {
+  const used = usedOf(window, now)
+  if (used >= 100) return 2
+  if (used < warn) return 0
+  const elapsed = elapsedOf(window, now)
+  return elapsed === undefined || used - elapsed > PACE ? 1 : 0
 }
+
+/** A limit's colour, only while it asks something of the Person. */
+export function toneOf(
+  window: LimitWindow,
+  now: number,
+  warn: number
+): string | undefined {
+  return [undefined, "text-warning", "text-destructive"][
+    callOf(window, now, warn)
+  ]
+}
+
+/** How far from even spending is still on pace, in points. */
+const PACE = 5
 
 /** Even spending, only when the provider gave both ends of the window. */
 export function elapsedOf(
@@ -138,9 +155,9 @@ export function paceOf(
   if (used >= 100) return { words: "Out", tone: "text-destructive" }
   const elapsed = elapsedOf(window, now)
   if (elapsed === undefined) return undefined
-  if (used - elapsed > 5)
+  if (used - elapsed > PACE)
     return { words: "Ahead of pace", tone: "text-warning" }
-  if (elapsed - used > 5)
+  if (elapsed - used > PACE)
     return { words: "Under pace", tone: "text-muted-foreground" }
   return { words: "On pace", tone: "text-muted-foreground" }
 }
@@ -172,7 +189,7 @@ export function paceWords(
     elapsed === undefined ||
     elapsed <= 0 ||
     used >= 100 ||
-    used - elapsed <= 5
+    used - elapsed <= PACE
   )
     return undefined
   const out =
@@ -237,9 +254,14 @@ export function harnessGroups(limits: readonly Limits[]): Limits[][] {
   return [...groups.values()]
 }
 
-/** A Harness's room: its account with the most, and that account's
- * share spent. */
-export type Room = { harness: string; best: Limits; share: number }
+/** A Harness's room: its account with the most, that account's fullest
+ * window and the share spent of it. */
+export type Room = {
+  harness: string
+  best: Limits
+  window: LimitWindow
+  share: number
+}
 
 /** The account with the most room of each Harness (ADR 0055, decision
  * 2): the lowest fullest window, the first of equals. */
@@ -248,29 +270,56 @@ export function roomsOf(limits: readonly Limits[], now: number): Room[] {
     const best = group.reduce((a, b) =>
       fullestOf(b, now) < fullestOf(a, now) ? b : a
     )
-    return { harness: harnessName(best), best, share: fullestOf(best, now) }
+    const window = fullestWindow(best, now)!
+    return {
+      harness: harnessName(best),
+      best,
+      window,
+      share: usedOf(window, now),
+    }
   })
 }
 
-/** What the widget shows: of the best account of each Harness, the
- * fullest; none while no Harness has windows. */
+/** What the widget shows: of the best account of each Harness, the one
+ * that asks the most of the Person, of equals the fullest; none while no
+ * Harness has windows. */
 export function shareOf(
   limits: readonly Limits[],
-  now: number
+  now: number,
+  warn: number
 ): Room | undefined {
   const rooms = roomsOf(limits, now)
+  const call = (room: Room) => callOf(room.window, now, warn)
   return rooms.length === 0
     ? undefined
-    : rooms.reduce((a, b) => (b.share > a.share ? b : a))
+    : rooms.reduce((a, b) =>
+        (call(b) - call(a) || b.share - a.share) > 0 ? b : a
+      )
 }
 
-/** Whether an account is out while another of its Harness has room: work
- * can go on there, so the widget marks it. */
-export function someOut(limits: readonly Limits[], now: number): boolean {
-  return harnessGroups(limits).some(
-    (group) =>
-      group.some((l) => fullestOf(l, now) >= 100) &&
-      group.some((l) => fullestOf(l, now) < 100)
+/** "out, back in 2h 14m", by the first to come back, while no account of a
+ * Harness has room; none while one has. */
+export function outWords(
+  limits: readonly Limits[],
+  now: number
+): string | undefined {
+  const outs = limits
+    .filter((l) => l.windows.length > 0)
+    .map((l) => outOf(l, now))
+  if (outs.length === 0 || outs.some((out) => !out)) return undefined
+  const backs = outs.flatMap((out) => out?.until ?? [])
+  return backs.length === 0
+    ? "out"
+    : `out, back in ${remaining(Math.min(...backs), now)}`
+}
+
+/** Why an account shows no limit, in words. */
+export function saysOf({ limits, missing }: Entry): string | undefined {
+  if (!limits) return missing
+  return (
+    limits.failed?.why ??
+    limits.note ??
+    (limits.read_at === undefined ? "Awaiting read" : "No limits reported")
   )
 }
 
@@ -342,28 +391,24 @@ export function shortName(name: string): string {
   return name.trim().split(/\s+/)[0] || name
 }
 
-/** The line on hover: each Harness, and for each account its fullest
- * window, or when it has room again. "Claude Code: Personal Weekly 74% ·
- * Work out, back in 1h 12m · Codex: Weekly 4%". */
+/** The words on hover, a line for each Harness: how much is spent of its
+ * account with the most room, and when that has more. "Claude Code 74% ·
+ * resets in 3d 12h", "Codex out, back in 1h 12m". */
 export function tooltipOf(limits: readonly Limits[], now: number): string {
   return harnessGroups(limits)
     .map((group) => {
-      const harness = harnessName(group[0]!)
-      const accounts = group.map((l) => {
-        const name = l.name === harness ? "" : `${l.name} `
-        const failed = l.failed ? ` (${l.failed.why})` : ""
-        if (fullestOf(l, now) >= 100) {
-          const back = backWords(l, now)
-          return `${name}out${back === "out" ? "" : `, ${back}`}${failed}`
-        }
-        const fullest = fullestWindow(l, now)!
-        const amount = percent(usedOf(fullest, now))
-        const pending = awaiting(fullest, now) ? " (awaiting read)" : ""
-        return `${name}${fullest.label} ${amount}${pending}${failed}`
-      })
-      return `${harness}: ${accounts.join(" · ")}`
+      const { harness, best, window, share } = roomsOf(group, now)[0]!
+      const failed = best.failed ? ` (${best.failed.why})` : ""
+      const out = outWords(group, now)
+      if (out) return `${harness} ${out}${failed}`
+      const more = awaiting(window, now)
+        ? " · awaiting read"
+        : window.resets_at === undefined
+          ? ""
+          : ` · ${resetWords(window, now)}`
+      return `${harness} ${percent(share)}${more}${failed}`
     })
-    .join(" · ")
+    .join("\n")
 }
 
 /** The short time becomes a calendar date past a week. */
@@ -372,10 +417,16 @@ export function readAge(at: number, now: number): string {
   return agoOf(at, now).kind === "count" ? `${age} ago` : age
 }
 
-/** The oldest read of the accounts read: what "Read 2m ago" says. */
-export function readAtOf(limits: readonly Limits[]): number | undefined {
-  const reads = limits.flatMap((l) =>
-    l.read_at === undefined ? [] : [l.read_at]
-  )
-  return reads.length === 0 ? undefined : Math.min(...reads)
+/** The accounts that show no limit, by why, each name once: those of one
+ * reason take one line. */
+export function limitless(accounts: readonly Entry[]): [string, string[]][] {
+  const lines = new Map<string, string[]>()
+  for (const entry of accounts) {
+    if (entry.limits?.windows.length) continue
+    const says = saysOf(entry) ?? ""
+    const names = lines.get(says) ?? []
+    if (!names.includes(entry.name)) names.push(entry.name)
+    lines.set(says, names)
+  }
+  return [...lines]
 }

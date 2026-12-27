@@ -96,7 +96,7 @@ test("only common sessions need detail, both continuations count and a filter ca
     pageOf(combined, [], [], new Map(), kind)
   expect(page("tokens").amount).toBe("420")
   expect(page("cost").amount).toBe("$4.20")
-  expect(lastDayWords(combined)).toBe("Last 24h · $4.20")
+  expect(lastDayWords(combined)).toBe("$4.20 in the last 24h")
 })
 
 test("a longer streaming record wins, then a priced copy; two IDs with the same counts both stand", () => {
@@ -154,7 +154,7 @@ test("a changed journal, an old engine and disabled reading leave a named gap, n
   ])
   expect(result.usage?.total.requests).toBe(1)
   expect(result.usage?.reads).toHaveLength(1)
-  expect(lastDayWords(result.usage)).toBe("Last 24h · $1.00 · Partial")
+  expect(lastDayWords(result.usage)).toBe("$1.00 in the last 24h · Partial")
 })
 
 test.each([
@@ -221,7 +221,7 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
     true
   )
   expect(local).toHaveBeenCalledTimes(1)
-  expect(lastDayWords(remote)).toBe("Last 24h · $2.00 · Partial")
+  expect(lastDayWords(remote)).toBe("$2.00 in the last 24h · Partial")
 })
 
 test("both intervals ask for sessions; missing history leaves the current interval available", async () => {
