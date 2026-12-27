@@ -468,8 +468,13 @@ fn a_restart_closes_the_question_of_the_turn_it_cut_and_goes_on_with_it() {
             .await
             .unwrap();
         let view: ThreadView = serde_json::from_value(view).unwrap();
-        // It waits to go on, first, as the engine's outbox starts it.
-        assert_eq!(state(&view, &turn), Some(TurnState::Queued));
+        // It waits to go on, first, or does, once the engine's outbox started
+        // it.
+        let now = state(&view, &turn).unwrap();
+        assert!(
+            matches!(now, TurnState::Queued | TurnState::Running),
+            "{now:?}"
+        );
         let asked = view.items.iter().find_map(|item| match &item.body {
             Body::Question { state, .. } => Some(*state),
             _ => None,
