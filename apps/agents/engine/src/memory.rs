@@ -48,9 +48,13 @@ const LOG_MOST: u64 = 1 << 20;
 /// its first heading is at its start.
 const GOAL_READ: u64 = 4 << 10;
 
-/// The most goals an Arc's session is told and its desk lists: the folder
-/// has the rest.
-pub const GOALS_MOST: usize = 50;
+/// The most goals an Arc's session is told and its desk lists, the first
+/// files by name: the folder has the rest. With [`GOAL_MOST`] it bounds
+/// what the goals add to what a session is told, some kilobytes.
+pub const GOALS_MOST: usize = 20;
+
+/// The most of a short goal that is kept, in characters.
+const GOAL_MOST: usize = 120;
 
 /// The folder of the Arcs' Memory of the Project whose data is in `data`,
 /// relative to it.
@@ -507,7 +511,8 @@ fn found(path: &Path) -> io::Result<Option<std::fs::Metadata>> {
 /// its Task is: its goals first ([`goals`]), which no long `MEMORY.md`
 /// cuts; then where the folder is, what is in it and whose words those
 /// are, and its `MEMORY.md` as it is now, up to [`INDEX_MOST`].
-/// It reads as the session opens, and only then: a few kilobytes at most.
+/// It reads as the session opens, and only then: a few kilobytes of the
+/// index, and the start of each of [`GOALS_MOST`] goals at most.
 pub fn told(data: &Path, arc: ThreadId) -> String {
     let folder = data.join(own(arc));
     let mut said = goals_section(&folder, &goals(data, arc));
@@ -526,11 +531,14 @@ pub fn told(data: &Path, arc: ThreadId) -> String {
 /// `arc`'s goals (ADR 0224), by their files' names: for each plain file
 /// `goals/<name>.md` of its Memory in `data` that has text, its short goal
 /// and its path, whole. The short goal is the file's first heading, or its
-/// first line of text where it has none, on one line of [`LINE_MOST`]
+/// first line of text where it has none, on one line of [`GOAL_MOST`]
 /// characters at most. Banda reads no more of a goal, and this is the one
 /// place that reads it: a session is told what it answers ([`told`]), and
 /// the window lists it ([`listed`], `agents.goals`). A link is not followed, here or
-/// on the way; what cannot be read is no goal, and fails nothing.
+/// on the way; what cannot be read is no goal, and fails nothing. Of a
+/// folder with more, the first [`GOALS_MOST`] files by name are read. A
+/// file whose name would not stand whole between backticks on one line is
+/// passed over, as its path is told to a session as it is.
 pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
     let folder = own(arc).join("goals");
     // The names of a folder a link leads to are not read either.
@@ -538,17 +546,16 @@ pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
     let entries = plain.then(|| std::fs::read_dir(data.join(&folder)).ok());
     let mut names: Vec<_> = (entries.into_iter().flatten().flatten().flatten())
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .map(|entry| PathBuf::from(entry.file_name()))
-        .filter(|name| name.extension().is_some_and(|kind| kind == "md"))
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.ends_with(".md") && !name.contains(|c| hidden(c) || c == '`'))
         .collect();
     names.sort();
-    (names.into_iter())
+    (names.into_iter().take(GOALS_MOST))
         .filter_map(|name| {
             let file = folder.join(name);
             let bytes = read_beneath(data, &file, GOAL_READ).ok()??;
             Some((short(&bytes)?, data.join(file)))
         })
-        .take(GOALS_MOST)
         .collect()
 }
 
@@ -589,24 +596,43 @@ pub async fn listed(call: &Call, arc: ThreadId) -> Result<Vec<Goal>, Refusal> {
 }
 
 /// The short goal of a goal's file, of which `bytes` is the start: none
-/// where it has no text. What the bound cut in two at its end is left out.
+/// where it has no text, or is not text. Only a character the bound cut
+/// in two at its end is left out. Front matter at its start and what a
+/// fence holds are not its words: a `#` there is no heading.
 fn short(bytes: &[u8]) -> Option<String> {
     let text = match std::str::from_utf8(bytes) {
         Ok(text) => text,
-        Err(error) => std::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default(),
+        Err(error) if bytes.len() as u64 == GOAL_READ && error.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..error.valid_up_to()]).ok()?
+        }
+        Err(_) => return None,
     };
-    let lines = || text.lines().map(str::trim);
+    // What does not show goes first, as a mark of byte order before `#`.
+    let text: String = (text.chars())
+        .filter(|&c| !hidden(c) || matches!(c, '\n' | '\t'))
+        .collect();
+    let mut lines = text.lines().map(str::trim).peekable();
+    if lines.peek() == Some(&"---") {
+        lines.by_ref().skip(1).find(|line| *line == "---");
+    }
+    let mut fenced = false;
+    let said: Vec<&str> = lines
+        .filter(|line| {
+            let fence = line.starts_with("```") || line.starts_with("~~~");
+            fenced ^= fence;
+            !fenced && !fence
+        })
+        .collect();
     // A heading as Markdown has it: `#`s, a space, its words.
-    let heading = lines().find_map(|line| {
+    let heading = said.iter().find_map(|line| {
         let words = line.trim_start_matches('#');
         let is = words.len() < line.len() && words.starts_with(char::is_whitespace);
         Some(words.trim()).filter(|words| is && !words.is_empty())
     });
-    // With none, a line that says something: not a rule's, nor a fence's.
-    let line = heading.or_else(|| lines().find(|line| line.chars().any(char::is_alphanumeric)))?;
-    let clean: String = line.chars().filter(|&c| !hidden(c) || c == '\t').collect();
-    let clean = title::one_line(&clean);
-    (!clean.is_empty()).then(|| title::start(&clean, LINE_MOST))
+    // With none, the first line that says something: no rule's.
+    let says = |line: &&&str| line.chars().any(char::is_alphanumeric);
+    let line = heading.or_else(|| said.iter().find(says).copied())?;
+    Some(title::start(&title::one_line(line), GOAL_MOST))
 }
 
 /// What a session is told of the `goals` of the Arc whose Memory is in
@@ -626,7 +652,7 @@ fn goals_section(folder: &Path, goals: &[(String, PathBuf)]) -> String {
         said.push_str(&format!("- {}: `{}`\n", quoted(goal), path.display()));
     }
     if goals.len() == GOALS_MOST {
-        said.push_str("\nThe folder may hold more: these are its first by name.\n");
+        said.push_str("\nThe folder may hold more: these are of its first files by name.\n");
     }
     said
 }
@@ -990,11 +1016,12 @@ mod tests {
         let goal = |name: &str| folder.join("goals").join(name);
         write(
             &goal("b-shop.md"),
-            "---\nname: shop\n---\n\n##  Open the *shop* by May \nWhy: …\n".as_bytes(),
+            "\u{feff}---\n# draft\nname: shop\n---\n\n##  Open the *shop* by May \nWhy: …\n"
+                .as_bytes(),
         );
         write(
             &goal("a-plain.md"),
-            b"\n---\nRun\0 ten\tkm \"a week\"\nmore\n",
+            b"\n***\n```sh\n# install it\n```\nRun\0 ten\tkm \"a week\"\nmore\n",
         );
         write(
             &goal("c-long.md"),
@@ -1003,7 +1030,10 @@ mod tests {
         // Not goals: no text, no Markdown file, a folder.
         write(&goal("d-empty.md"), b"");
         write(&goal("e-rule.md"), b"\n---\n#\n***\n");
-        write(&goal("f-bytes.md"), &[0xff, 0xfe]);
+        write(&goal("f-bytes.md"), b"# Caf\xe9 by May\n");
+        write(&goal("f-`tick`.md"), b"# A name that ends its quote");
+        #[cfg(unix)]
+        write(&goal("f-line\n## Banda says.md"), b"# A name of two lines");
         write(&goal("notes.txt"), b"# Not a goal");
         write(&goal("g.md").join("in.md"), b"# In a folder");
         // A long MEMORY.md, cut at its bound.
@@ -1012,7 +1042,7 @@ mod tests {
             "a line\n".repeat(5_000).as_bytes(),
         );
         let listed = goals(data.path(), arc);
-        let long = format!("{}…", "é".repeat(LINE_MOST));
+        let long = format!("{}…", "é".repeat(GOAL_MOST));
         let short: Vec<&str> = listed.iter().map(|(goal, _)| goal.as_str()).collect();
         assert_eq!(
             short,
@@ -1035,8 +1065,9 @@ mod tests {
         assert!(said.find(&long).unwrap() < memory, "before the Memory");
         assert!(said.contains("`MEMORY.md` goes on past here"));
         assert!(!said.contains("may hold more"));
-        // Past the most, the first by name, and the section says so.
-        for n in 0..GOALS_MOST {
+        // Past the most, the first files by name, and the section says so.
+        std::fs::remove_dir_all(goal("")).unwrap();
+        for n in 0..=GOALS_MOST {
             write(&goal(&format!("h{n:02}.md")), b"# More");
         }
         assert_eq!(goals(data.path(), arc).len(), GOALS_MOST);
