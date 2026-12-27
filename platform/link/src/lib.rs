@@ -28,6 +28,7 @@ use iroh::endpoint::{
     Builder, Connection, IdleTimeout, PortmapperConfig, QuicTransportConfig, VarInt, presets,
 };
 use iroh::{Endpoint, EndpointAddr, PublicKey, RelayMap, RelayMode, RelayUrl, SecretKey, Watcher};
+use ring::hkdf;
 use std::collections::HashMap;
 use std::sync::Arc;
 #[cfg(test)]
@@ -70,6 +71,23 @@ const FRAMES: usize = 1024;
 
 /// The most random bytes one call gives.
 const RANDOM_MOST: usize = 1024;
+
+/// What the pass of an invitation is made from: its secret, by
+/// HKDF-SHA256 with no salt and this info. A device reads the secret from
+/// the invitation's link (`#<host key>.<secret>`) and makes the same.
+const PASS_INFO: &[u8] = b"banda-relay-pass/1";
+
+/// The seed of the pass key an invitation's `secret` makes: Ed25519's 32
+/// bytes, as a device's seed is.
+pub fn pass_seed(secret: &[u8; 32]) -> [u8; 32] {
+    let made = hkdf::Salt::new(hkdf::HKDF_SHA256, &[]).extract(secret);
+    let mut seed = [0; 32];
+    // Neither fails: 32 bytes is one block of SHA-256.
+    (made.expand(&[PASS_INFO], hkdf::HKDF_SHA256))
+        .and_then(|okm| okm.fill(&mut seed))
+        .expect("32 bytes of HKDF-SHA256");
+    seed
+}
 
 /// The builder of an endpoint of the key `seed` at `relay` alone, on no
 /// lookup service, that answers `alpns`: the door's, or none for one that
@@ -177,10 +195,26 @@ pub enum Heard {
     Closed(String),
 }
 
+/// A temporary endpoint never goes in the pool. Release it even if the
+/// dial is cancelled, or a native thread drops the socket after pairing.
+struct Pass {
+    endpoint: Endpoint,
+    runtime: tokio::runtime::Handle,
+}
+
+impl Drop for Pass {
+    fn drop(&mut self) {
+        let endpoint = self.endpoint.clone();
+        self.runtime.spawn(async move { endpoint.close().await });
+    }
+}
+
 /// One socket of text frames to a machine's door.
 pub struct Socket {
     to_door: mpsc::Sender<String>,
     ends: Arc<Notify>,
+    // Only the invitation socket owns its temporary endpoint.
+    pass: Option<Pass>,
 }
 
 impl Socket {
@@ -263,13 +297,17 @@ impl Link {
             // relay lets the key in by now.
             kept.close().await;
         }
-        let bound = endpoint(&self.secret.to_bytes(), relay.clone(), Vec::new());
+        let made = Self::bind(&self.secret.to_bytes(), relay).await?;
+        endpoints.insert(relay.clone(), made.clone());
+        Ok(made)
+    }
+
+    async fn bind(seed: &[u8; 32], relay: &RelayUrl) -> Result<Endpoint, LinkError> {
+        let bound = endpoint(seed, relay.clone(), Vec::new());
         // A test's relay has a certificate of its own making.
         #[cfg(test)]
         let bound = bound.ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify());
-        let made = bound.bind().await.map_err(failed)?;
-        endpoints.insert(relay.clone(), made.clone());
-        Ok(made)
+        bound.bind().await.map_err(failed)
     }
 
     /// Ends once the relay refuses this key, with its reason; never,
@@ -311,17 +349,26 @@ impl Link {
         if let Some(kept) = (kept.as_ref()).filter(|kept| kept.close_reason().is_none()) {
             return Ok(kept.clone());
         }
-        let at = EndpointAddr::new(host).with_relay_url(relay.clone());
         let dialled = tokio::select! {
-            dialled = tokio::time::timeout(ANSWERS_WITHIN, endpoint.connect(at, ALPN)) => dialled
-                .map_err(|_| failed("the machine did not answer through its relay in time"))?
-                .map_err(|error| failed(format!("the machine was not reached: {error}")))?,
+            result = Self::dial(&endpoint, relay, host) => result?,
             refused = Self::refused(&endpoint) => return Err(refused),
         };
         #[cfg(test)]
         self.dialled.fetch_add(1, Ordering::Relaxed);
         *kept = Some(dialled.clone());
         Ok(dialled)
+    }
+
+    async fn dial(
+        endpoint: &Endpoint,
+        relay: &RelayUrl,
+        host: PublicKey,
+    ) -> Result<Connection, LinkError> {
+        let at = EndpointAddr::new(host).with_relay_url(relay.clone());
+        tokio::time::timeout(ANSWERS_WITHIN, endpoint.connect(at, ALPN))
+            .await
+            .map_err(|_| failed("the machine did not answer through its relay in time"))?
+            .map_err(|error| failed(format!("the machine was not reached: {error}")))
     }
 
     /// Closes every connection and endpoint, as the app goes to the
@@ -346,19 +393,56 @@ impl Link {
         }
     }
 
-    /// Opens a socket to the door of the machine at `address`: one stream
-    /// on the connection kept to that machine, as the door hears each
-    /// stream as one pipe. What the socket says goes to `heard`.
+    /// Opens a socket on the device's connection to a machine.
     pub async fn open(
         &self,
         address: &str,
+        heard: mpsc::Sender<Heard>,
+    ) -> Result<Socket, LinkError> {
+        self.open_with(address, None, heard).await
+    }
+
+    /// Opens a socket at `address`. Only the pairing socket dials by
+    /// an invitation's secret (ADR 0214). Its endpoint and connection
+    /// never enter the device's pool, even for the same machine.
+    async fn open_with(
+        &self,
+        address: &str,
+        invitation: Option<&str>,
         heard: mpsc::Sender<Heard>,
     ) -> Result<Socket, LinkError> {
         let (host, relay) = match Address::read(address)? {
             Address::Machine { host, relay } => (host, relay),
             Address::Local => return Err(failed("an engine on this device is not built yet")),
         };
+        if let Some(secret) = invitation {
+            let secret = bytes_of(secret)?
+                .try_into()
+                .map_err(|_| failed("not an invitation secret"))?;
+            let pass = Pass {
+                endpoint: Self::bind(&pass_seed(&secret), &relay).await?,
+                runtime: tokio::runtime::Handle::current(),
+            };
+            tokio::select! {
+                result = Self::dial(&pass.endpoint, &relay, host) => {
+                    let mut socket = self.stream(result?, heard).await?;
+                    socket.pass = Some(pass);
+                    return Ok(socket);
+                }
+                // A relay with a hand list may know the device alone.
+                // Only its explicit denial permits a second dial.
+                _ = Self::refused(&pass.endpoint) => {}
+            }
+        }
         let connection = self.connection(&relay, host).await?;
+        self.stream(connection, heard).await
+    }
+
+    async fn stream(
+        &self,
+        connection: Connection,
+        heard: mpsc::Sender<Heard>,
+    ) -> Result<Socket, LinkError> {
         // A stream waits only where the door lets no more in at once: the
         // connection is live, and the sockets on it stay.
         let (send, recv) = tokio::time::timeout(ANSWERS_WITHIN, connection.open_bi())
@@ -463,7 +547,11 @@ where
         };
         let _ = heard.send(Heard::Closed(why)).await;
     });
-    Ok(Socket { to_door, ends })
+    Ok(Socket {
+        to_door,
+        ends,
+        pass: None,
+    })
 }
 
 /// Whether the connection goes directly or through the relay now, with

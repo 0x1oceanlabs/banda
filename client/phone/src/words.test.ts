@@ -125,7 +125,9 @@ test("other relays, other link failures and the machine keep their own reasons",
     unknown
   )
   const other = "the relay refuses this device (not authorized)"
-  expect(notPaired(lost, banda, other)).toContain(other)
+  expect(notPaired(lost, "https://relay.example", other)).toContain(other)
+  expect(notPaired(lost, banda, unknown)).toContain("Scan a new invitation.")
+  expect(notPaired(lost, banda, unknown)).not.toContain("add it")
   expect(notPaired(lost, banda)).toMatch(/^The machine did not answer\./)
   const refusal = { code: "expired", message: "Invitation expired." } as const
   expect(notPaired({ state: "refused", refusal }, banda, unknown)).toBe(

@@ -110,12 +110,22 @@ test("the phone pairs by an invitation and keeps the pairing", async () => {
     scoped: true,
   })
   expect(states[1]?.paired).toEqual(kept(native))
-  expect(native.opened.get(1)?.address).toBe(address)
+  expect(native.opened.get(1)).toMatchObject({
+    address,
+    invitation: SECRET,
+    closed: true,
+  })
+  expect(native.read("paired.json")).not.toContain(SECRET)
   const asks = JSON.parse(native.opened.get(1)!.sent[0]) as Record<
     string,
     unknown
   >
-  expect(asks).toMatchObject({ type: "ask", kind: "phone", name: "Phone" })
+  expect(asks).toMatchObject({
+    type: "ask",
+    kind: "phone",
+    name: "Phone",
+    key: native.start("test"),
+  })
   expect(asks.invited).toBe(
     native.hmac(SECRET, `banda-door/invited/1\nnonce\n${String(asks.key)}`)
   )
@@ -166,13 +176,13 @@ test("what was kept is read only when it is whole", () => {
   expect(kept(native)).toBeUndefined()
 })
 
-test("Pair explains how to let a new phone through Banda's relay (#4971)", async () => {
+test("Pair explains the old relay’s manual list (#4971)", async () => {
   const native = fakeNative()
   native.door = (socket) =>
     native.heard({
       socket,
       ev: "closed",
-      why: "the relay refuses this device (this relay does not know this key)",
+      why: "the relay refuses this device (not authorized)",
     })
   const text = `https://relay.banda.so/#${keyPair().key}.${SECRET}`
   const states = await asked(native, text)

@@ -14,9 +14,9 @@
 
 use crate::{Paired, key_bytes, now_ms};
 use banda_kernel::DeviceId;
+pub(crate) use banda_link::pass_seed;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use ring::hkdf;
 use std::net::IpAddr;
 use tokio::sync::watch;
 
@@ -231,23 +231,6 @@ impl Keys {
             )
         })
     }
-}
-
-/// What the pass of an invitation is made from: its secret, by
-/// HKDF-SHA256 with no salt and this info. A device reads the secret from
-/// the invitation's link (`#<host key>.<secret>`) and makes the same.
-const PASS_INFO: &[u8] = b"banda-relay-pass/1";
-
-/// The seed of the pass key an invitation's `secret` makes: Ed25519's 32
-/// bytes, as a device's seed is.
-pub(crate) fn pass_seed(secret: &[u8; 32]) -> [u8; 32] {
-    let made = hkdf::Salt::new(hkdf::HKDF_SHA256, &[]).extract(secret);
-    let mut seed = [0; 32];
-    // Neither fails: 32 bytes is one block of SHA-256.
-    (made.expand(&[PASS_INFO], hkdf::HKDF_SHA256))
-        .and_then(|okm| okm.fill(&mut seed))
-        .expect("32 bytes of HKDF-SHA256");
-    seed
 }
 
 /// The pass key an invitation's `secret` makes, which the relay is told.

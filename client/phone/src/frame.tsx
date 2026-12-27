@@ -289,16 +289,35 @@ function Pair({
 
   // An asking the Person leaves is ended at the door.
   const stop = useRef<() => void>(undefined)
-  useEffect(() => () => stop.current?.(), [])
-  const leave = useCallback(() => {
+  const stopAsking = useCallback(() => {
     stop.current?.()
     stop.current = undefined
     setAsking(false)
+  }, [])
+  // Tasks and its AppState listener are unmounted during Pair again.
+  // Stop the handshake before a queued reply can replace the old pairing.
+  useEffect(() => {
+    const changed = (now: string) => {
+      const is = behind(now)
+      if (is === undefined) return
+      if (!is) return link.resume()
+      stopAsking()
+      void link.pause()
+    }
+    if (AppState.currentState) changed(AppState.currentState)
+    const state = AppState.addEventListener("change", changed)
+    return () => {
+      state.remove()
+      stop.current?.()
+    }
+  }, [link, stopAsking])
+  const leave = useCallback(() => {
+    stopAsking()
     setSaid(undefined)
     setText("")
     setEntry("start")
     onCancel?.()
-  }, [onCancel])
+  }, [onCancel, stopAsking])
   const start = entry === "start" || entry === "invalid"
   const canLeave = !!onCancel || !start
   useEffect(() => {

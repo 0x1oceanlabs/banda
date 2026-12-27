@@ -102,7 +102,9 @@ class BandaLinkModule : Module() {
 
     Function("machine") { hostKey: String, relay: String -> linked { linkMachine(hostKey, relay) } }
 
-    Function("open") { socket: Int, address: String -> linked { linkOpen(socket.toULong(), address) } }
+    Function("open") { socket: Int, address: String, invitation: String? ->
+      linked { linkOpen(socket.toULong(), address, invitation) }
+    }
 
     Function("send") { socket: Int, text: String -> linkSend(socket.toULong(), text) }
 

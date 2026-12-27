@@ -374,7 +374,7 @@ which lets the telling in, is told once each time this machine comes to it.
 An invitation, whoever it is for, names its pass separately
 from the devices while it is open (#4960, `engine/src/invited.rs`).
 HKDF-SHA256 makes the Ed25519 key from the secret, with no salt and
-the info `banda-relay-pass/1` (`vouched::pass_seed`). The device makes
+the info `banda-relay-pass/1` (`banda_link::pass_seed`). The device makes
 the same key and dials by it. The pass reaches each machine of that
 network through the relay as a stranger alone. At the door the device
 asks by its own key. The pass is never paired.

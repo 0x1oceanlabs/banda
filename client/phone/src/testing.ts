@@ -33,7 +33,15 @@ const publicOf = (key: string): KeyObject =>
 
 export type Fake = Native & {
   /** Each socket opened, by its number, with what was sent on it. */
-  opened: Map<number, { address: string; sent: string[]; closed: boolean }>
+  opened: Map<
+    number,
+    {
+      address: string
+      invitation: string | null
+      sent: string[]
+      closed: boolean
+    }
+  >
   /** What the door says to a socket. */
   heard: (heard: Heard) => void
   /** Called as a socket opens or sends: a test's door answers here. */
@@ -50,9 +58,9 @@ export function fakeNative(): Fake {
     door: () => undefined,
     start: () => device.key,
     machine: (hostKey, relay) => `machine:${hostKey}@${relay}`,
-    open: (socket, address) => {
+    open: (socket, address, invitation) => {
       if (!address.startsWith("machine:")) throw new Error("no such address")
-      fake.opened.set(socket, { address, sent: [], closed: false })
+      fake.opened.set(socket, { address, invitation, sent: [], closed: false })
       queueMicrotask(() => fake.door(socket))
     },
     send: (socket, text) => {

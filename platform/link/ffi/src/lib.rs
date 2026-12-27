@@ -83,8 +83,12 @@ pub fn link_machine(host_key: String, relay: String) -> Result<String, LinkError
 
 /// `banda_link::process::open`.
 #[uniffi::export]
-pub fn link_open(socket: u64, address: String) -> Result<(), LinkError> {
-    Ok(process::open(socket, address)?)
+pub fn link_open(
+    socket: u64,
+    address: String,
+    invitation: Option<String>,
+) -> Result<(), LinkError> {
+    Ok(process::open(socket, address, invitation)?)
 }
 
 /// `banda_link::process::send`.
