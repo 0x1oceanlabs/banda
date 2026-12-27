@@ -141,19 +141,15 @@ export function useThreadAsks({
     else if (to.item && (to.step || open.some(({ id }) => id === to.id)))
       onGo(to.item)
   }
-  // An Arc's line is its desk's list, then what its chat points at that
-  // the desk has not: a Question of a Task it does not lead, or of one
-  // the window does not list, still waits in the chat. Not one of a Task
-  // of its own its Person archived or put off: that calls no one,
-  // pointed at or not.
-  const inList = new Set([
-    ...list.flatMap(({ task, id }) =>
-      task ? [questionOf(task.project, id)] : []
-    ),
-    ...(desk?.quiet ?? []).flatMap(({ project, listed }) =>
+  // An Arc's line is its desk's list, then what its chat points at in a
+  // Task it did not start: that still waits in the chat. A Question of a
+  // Task of its own is the desk's to count, or to leave out where its
+  // Person archived the Task or put it off: it calls no one then.
+  const inList = new Set(
+    (desk?.started ?? []).flatMap(({ project, listed }) =>
       (listed.needs ?? []).map(({ id }) => questionOf(project, id))
-    ),
-  ])
+    )
+  )
   const beside = pointed.filter(({ question }) => !inList.has(question))
   const onDesk = (id: string) => list.find((one) => one.id === id)
   // With "For you" in sight the line says only what the desk has not.

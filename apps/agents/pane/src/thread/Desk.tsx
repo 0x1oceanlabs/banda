@@ -26,7 +26,7 @@ import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { isNews, needsOf } from "../list/rows"
 import { grouped } from "./led"
-import { useLed, useQuiet } from "./LedPane"
+import { useAllLed, useLed } from "./LedPane"
 
 /** What Banda watches for a Task, as its list says each. */
 type Watched = NonNullable<ListedThread["waits"]>[number]
@@ -37,9 +37,9 @@ export type Desk = {
   onIt: Started[]
   /** How many Tasks it leads, at work or not. */
   leads: number
-  /** Those it started that its Person archived or put off: what they
-   * ask calls no one, in the line over the message box either. */
-  quiet: Started[]
+  /** All it started, archived and put off too: what one of them asks
+   * is counted here or nowhere, in the line over the message box too. */
+  started: readonly Started[]
   goals: readonly Goal[]
   eye: readonly Watched[]
   /** Opens a Task it leads, as its Tasks tab does. */
@@ -108,7 +108,7 @@ export function useDesk({
   )
   // Only an Arc's Thread looks again each minute.
   const now = useNow(60_000, arc !== undefined)
-  const quiet = useQuiet(arc?.id ?? null, now)
+  const started = useAllLed(arc?.id ?? null)
   return useMemo(
     () =>
       // A window that lists nothing, as a popped-out Pane's, knows no led
@@ -120,7 +120,7 @@ export function useDesk({
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],
             leads: led.length,
-            quiet,
+            started,
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
             open: ({ project, listed }) =>
@@ -129,7 +129,7 @@ export function useDesk({
               run?.("show.file@1", { file, project, line: null }),
           }
         : null,
-    [arc, led, quiet, goals, now, run, project]
+    [arc, led, started, goals, now, run, project]
   )
 }
 

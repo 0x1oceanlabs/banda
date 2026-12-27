@@ -26,7 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import type { Action } from "@banda/ui/module"
 import { definePane, type Listed, paneOf, type PaneProps } from "@banda/ui/pane"
-import { asleep, lookOf } from "@banda/ui/status"
+import { lookOf } from "@banda/ui/status"
 import { ListTodoIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo } from "react"
 import { FADES } from "../entries/parts/RowTrigger"
@@ -84,8 +84,8 @@ const opened = kept(
 
 /** The Tasks Arc `arc` leads, as the window lists them now, less those
  * its Person archived; none for no Arc, and `null` where the window gives
- * no Items, so no one knows. The one place its tab's button and its desk
- * read them. */
+ * no Items, so no one knows. Its tab's button and its desk read them
+ * here. */
 export function useLed(arc: string | null): Started[] | null {
   const started = useStarted(arc)
   return useMemo(
@@ -94,19 +94,12 @@ export function useLed(arc: string | null): Started[] | null {
   )
 }
 
-/** Those the Arc `arc` started that call no one at `now`: its Person
- * archived them or put them off. What they ask waits nowhere on the
- * Arc's desk, nor in the line over its message box. */
-export function useQuiet(arc: string | null, now: number): Started[] {
-  const started = useStarted(arc)
-  return useMemo(
-    () =>
-      (started ?? []).filter(
-        ({ listed }) => listed.archived || asleep(listed, now)
-      ),
-    [started, now]
-  )
+/** All the Arc `arc` started, archived and put off too: whose Questions
+ * are its desk's to count or to leave out, not its chat's. */
+export function useAllLed(arc: string | null): readonly Started[] {
+  return useStarted(arc) ?? NONE
 }
+const NONE: readonly Started[] = []
 
 /** The button at an Arc's head in the new window's card: how many Tasks it
  * leads, and the way to their tab. Drawn only for the Arc on screen, it
