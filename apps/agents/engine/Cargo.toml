@@ -13,6 +13,7 @@ async-trait.workspace = true
 base64.workspace = true
 chrono.workspace = true
 dunce.workspace = true
+futures.workspace = true
 banda-bytes = { path = "../../../platform/bytes/engine" }
 banda-forge = { path = "../../../platform/forge" }
 banda-harnesses = { path = "../../../platform/harnesses/engine" }
@@ -40,7 +41,6 @@ uuid = { workspace = true, features = ["v4", "v7"] }
 [dev-dependencies]
 axum.workspace = true
 banda-environments = { path = "../../../platform/environments" }
-futures.workspace = true
 tempfile.workspace = true
 # An Agent's session as its programs open it.
 tokio-tungstenite.workspace = true

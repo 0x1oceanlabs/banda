@@ -63,6 +63,9 @@ pub struct Switches {
     pub stalled: Arc<tokio::sync::Mutex<()>>,
     /// How many messages came to the road.
     pub asked: Arc<AtomicUsize>,
+    /// What goes to this Project waits on the road as a machine that is off
+    /// does, while the test holds `stalled`.
+    pub slow: Arc<Mutex<Option<ProjectId>>>,
 }
 
 impl Road {
@@ -109,6 +112,9 @@ impl banda_kernel::Machines for Road {
         }
         if bring.method == "agents.asked" {
             self.switches.asked.fetch_add(1, SeqCst);
+            drop(self.switches.stalled.lock().await);
+        }
+        if *self.switches.slow.lock().unwrap() == Some(bring.to) {
             drop(self.switches.stalled.lock().await);
         }
         let cut = self.switches.cut.swap(false, SeqCst);

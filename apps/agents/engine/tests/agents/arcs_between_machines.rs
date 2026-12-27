@@ -35,6 +35,34 @@ async fn an_arc_on_another_machine_is_woken_and_none_speaks_for_it_while_it_is_a
     assert_eq!(woken_for(&home.thread(&all).await, &second), 1);
 }
 
+/// #5560: an Arc whose machine answers is told with no wait for one whose
+/// machine does not, whichever of the two was read first.
+#[tokio::test]
+async fn an_arc_is_told_while_the_word_to_another_still_waits_on_the_road() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (on_arc, on_mac, to_mac, to_arc) = both_ways(arc.path(), mac.path()).await;
+    let (beside, _) = on_mac.beside("Beside").await;
+    let (one, _) = on_mac.finish(None, "one").await;
+    let (other, _) = beside.finish(None, "other").await;
+    make_arc(&on_mac, &one, Some(vec![on_arc.project])).await;
+    make_arc(&beside, &other, Some(vec![on_arc.project])).await;
+    // An Arc made now also reads what stands at arc, some moment later: it
+    // finds no road there, so a wake alone tells the two.
+    to_arc.away.store(true, SeqCst);
+
+    let (one, other) = ((&on_mac, &one), (&beside, &other));
+    for (slow, hears) in [(one, other), (other, one)] {
+        let road = to_mac.stalled.lock().await;
+        *to_mac.slow.lock().unwrap() = Some(slow.0.project);
+        let (task, _) = on_arc.finish(None, "came").await;
+        hears.0.until(hears.1, |v| woken_for(v, &task) == 1).await;
+        assert_eq!(woken_for(&slow.0.thread(slow.1).await, &task), 0);
+        // The other is told too, once its road goes on.
+        drop(road);
+        slow.0.until(slow.1, |v| woken_for(v, &task) == 1).await;
+    }
+}
+
 /// A Task wakes the owner's Arcs on their other machines where the owner
 /// began it, whoever wrote in it since, and none of them where Ann, who is
 /// no member there, began it.

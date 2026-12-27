@@ -688,14 +688,13 @@ async fn to_arcs<W: Wake>(
     arcs.retain(|arc| !out.contains(&arc.project));
     let of = project.id();
     arcs.retain(|arc| Some(arc.task) != task && (!home || arc.project == of));
-    // This Project's first: a machine away is slow to say so.
-    arcs.sort_by_key(|arc| arc.project != of);
-    for arc in arcs {
+    // Side by side: a machine that is off is slow to say so (#5560).
+    let told = arcs.iter().filter_map(|arc| {
         let wake = wake(arc.task);
-        if asked_for(&arc, of, wake.news()) {
-            wake_one(project, agent, person, arc.project, wake, rule).await;
-        }
-    }
+        let asked = asked_for(arc, of, wake.news());
+        asked.then(|| wake_one(project, agent, person, arc.project, wake, rule))
+    });
+    futures::future::join_all(told).await;
     Outcome::Done
 }
 
