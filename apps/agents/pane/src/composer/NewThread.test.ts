@@ -104,12 +104,12 @@ test("outside a Window the picker has its own engine's Projects alone", () => {
 test("a new Thread moved to another machine drops its Harness and its folder's making; on its own machine it keeps them", () => {
   const draft: ThreadArgs = {
     thread: null,
-    harness: "",
+    harness: "claude",
     title: "",
     scratch: "s1" as ProjectId,
     scratchCommand: "c1",
   }
-  expect(movedArgs(draft, "claude", true)).toEqual({
+  expect(movedArgs(draft, true)).toEqual({
     thread: null,
     harness: "claude",
     title: "",
@@ -117,7 +117,7 @@ test("a new Thread moved to another machine drops its Harness and its folder's m
     scratchCommand: "c1",
   })
   // A Harness of this machine may not be on arc: arc starts it on its own.
-  expect(movedArgs(draft, "claude", false)).toEqual({
+  expect(movedArgs(draft, false)).toEqual({
     thread: null,
     harness: "",
     title: "",
@@ -127,14 +127,16 @@ test("a new Thread moved to another machine drops its Harness and its folder's m
   // From arc back to this machine, the same; and none names a machine,
   // as the directory places its new Project.
   const there = { ...draft, host: "arc" }
-  expect(movedArgs(there, "codex", false)).toMatchObject({
+  expect(movedArgs(there, false)).toMatchObject({
     harness: "",
     scratchCommand: undefined,
     host: undefined,
   })
-  expect(movedArgs(there, "codex", true)).toMatchObject({
-    harness: "codex",
+  expect(movedArgs(there, true)).toMatchObject({
+    harness: "claude",
     scratchCommand: "c1",
     host: undefined,
   })
+  // One its machine chose is chosen again, there as here.
+  expect(movedArgs({ ...draft, harness: "" }, true).harness).toBe("")
 })

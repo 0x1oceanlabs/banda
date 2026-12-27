@@ -139,6 +139,17 @@ Task is open, Send waits for the updated choice too. The page keeps the
 message for that Task alone, under the same time limit as while the Thread loads.
 If the machine has no Account on, the message stays in the box with why.
 
+While the machine chooses the Account of a draft, a model picked there has
+its say (`src/thread/drafted.ts`): the draft may move to another Account
+with room for it, and goes back as another model is picked. What was chosen
+goes along to every Account of that Harness that offers it, and nothing else:
+the rest, its mode too, is each Account's own. An Account without the picked
+model comes after those with it. A message sent before the machine answered
+waits for that answer. Where it moves the Task to another Account, the message
+stays in the box with why, and goes with the next Send, once its Person saw
+that one. Where the frame writes, as on the phone, it goes by the rule above:
+Send waits for the choice, and then goes there.
+
 ## A new entry
 
 When a Thread is to show something new:

@@ -18,9 +18,9 @@
 pub(crate) mod own;
 
 use crate::live::Live;
-use crate::model::{Fact, Offer, ThreadId};
-use crate::{Agents, effects, emit_in_project, transcript};
-use banda_harnesses::Harnesses;
+use crate::model::{DEFAULT_MODEL, Fact, HarnessOption, Offer, OptionValue, ThreadId};
+use crate::{Agents, effects, emit_in_project, sending, transcript};
+use banda_harnesses::{Harness, Harnesses, PickedModel, Runs};
 use banda_kernel::{Call, Error, ModuleProject, Participant, PersonId, ProjectId};
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -64,6 +64,98 @@ impl Offers {
     /// What entry `harness` offers here on its own, if it ran.
     pub fn of(&self, harness: &str) -> Option<Offer> {
         self.known.lock().unwrap().get(harness).cloned()
+    }
+
+    /// What a new Task on entry `id` runs, as the `agents.toml` at `file`
+    /// and what the entry offers say; none where that is not known. One that
+    /// offered nothing yet runs what the file names, by the names another
+    /// account of its Harness offers. A model `picked` on an account of its
+    /// Harness goes before the file's, where this one has it too.
+    pub(crate) fn starting(
+        &self,
+        harnesses: &Harnesses,
+        file: Option<&Path>,
+        id: &str,
+        picked: Option<&PickedModel>,
+    ) -> Option<Runs> {
+        let entry = harnesses.find(id)?;
+        let start = file.map_or_else(Default::default, |file| sending::start(file, id));
+        let own = self.of(id);
+        // Its mode has no part in it.
+        let mut chosen = start.over(own.as_ref(), Default::default()).options;
+        let is_own = own.is_some();
+        let offer = self.known_of(harnesses, &entry)?;
+        let model = &offer.options[HarnessOption::model_among(&offer.options)?];
+        let picked = picked.filter(|one| harnesses.alike(&one.harness, id));
+        let word = picked.and_then(|one| self.word_on(harnesses, model, id, one));
+        let instead = picked.is_some() && word.is_none();
+        if let Some(word) = word {
+            chosen.insert(model.id.clone(), OptionValue::Choice(word));
+        }
+        let mut runs = offer.runs(&chosen)?;
+        // What another's own default is says nothing of this one's.
+        let own_default = OptionValue::Choice(DEFAULT_MODEL.to_owned());
+        if !is_own && chosen.get(&model.id).is_none_or(|one| *one == own_default) {
+            runs.model = None;
+        }
+        runs.instead = instead;
+        Some(runs)
+    }
+
+    /// What `entry` offered, else what an account like it did.
+    fn known_of(&self, harnesses: &Harnesses, entry: &Harness) -> Option<Offer> {
+        self.of(&entry.id).or_else(|| {
+            Some(Offer {
+                options: self.borrowed(harnesses, entry)?,
+                ..Offer::default()
+            })
+        })
+    }
+
+    /// The word entry `id` has among its models, `offered`, for the one
+    /// `picked`, which may be of another account; none where it has no such
+    /// model, and then a Task there runs what it would without the pick.
+    fn word_on(
+        &self,
+        harnesses: &Harnesses,
+        offered: &HarnessOption,
+        id: &str,
+        picked: &PickedModel,
+    ) -> Option<String> {
+        if picked.harness == id {
+            return Some(picked.model.clone());
+        }
+        let there = self.known_of(harnesses, &harnesses.find(&picked.harness)?)?;
+        let there = &there.options[HarnessOption::model_among(&there.options)?];
+        match there.model(&picked.model) {
+            Some(model) => offered.word_for(&model).map(str::to_owned),
+            // A default that does not say what it stands for may be another
+            // here; one that is no one model, as `best`, is the same word.
+            None if picked.model == DEFAULT_MODEL => None,
+            None => (offered.choices.iter().any(|one| one.value == picked.model))
+                .then(|| picked.model.clone()),
+        }
+    }
+
+    /// The options an account like `harness` offers on this machine: one
+    /// of its Harness and its kind that is on, the Harness's first entry
+    /// before its other accounts. Its models and their efforts are the
+    /// Harness's; what else an offer says is each entry's own.
+    pub(crate) fn borrowed(
+        &self,
+        harnesses: &Harnesses,
+        harness: &Harness,
+    ) -> Option<Vec<HarnessOption>> {
+        let mut alike = harnesses.views();
+        alike.retain(|one| {
+            one.enabled
+                && one.id != harness.id
+                && one.harness == harness.harness()
+                && one.kind == harness.kind
+        });
+        alike.sort_by_key(|one| one.id != one.harness);
+        let own = alike.iter().find_map(|one| self.of(&one.id))?;
+        Some(own.options)
     }
 
     /// Keeps `offer` as entry `harness`'s, without the Project's commands
@@ -256,5 +348,76 @@ mod tests {
         assert_eq!(again.options, offer.options);
         assert!(again.skills.is_empty(), "a Project's own");
         assert_eq!(Offers::default().of("claude"), None);
+    }
+
+    /// A model picked on one account is asked of another by that one's word,
+    /// and one it has not leaves it on its own (#5570).
+    #[test]
+    fn a_picked_model_is_each_accounts_by_its_own_word() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("harnesses.toml");
+        let entry = |id: &str| format!("[[harness]]\nid = \"{id}\"\nof = \"claude\"\n");
+        let entries: String = ["work", "home", "fresh"].map(entry).concat();
+        std::fs::write(&file, entries).unwrap();
+        let harnesses = Harnesses::load(&file).unwrap();
+        let offers = Offers::default();
+        let offer = |default: &str, others: &[(&str, &str)]| {
+            let choice = |value: &str, name: &str, says: Option<&str>| crate::model::OptionChoice {
+                value: value.into(),
+                name: name.into(),
+                description: says.map(Into::into),
+                preview: None,
+            };
+            let own = choice(DEFAULT_MODEL, "Default (recommended)", Some(default));
+            let others = others.iter().map(|(value, name)| choice(value, name, None));
+            Offer {
+                options: vec![HarnessOption {
+                    id: "model".into(),
+                    name: "Model".into(),
+                    description: None,
+                    category: Some("model".into()),
+                    value: OptionValue::Choice(DEFAULT_MODEL.into()),
+                    choices: std::iter::once(own).chain(others).collect(),
+                }],
+                ..Offer::default()
+            }
+        };
+        let fable = ("claude-fable-5-2", "Fable 5.2");
+        offers.keep("work", &offer("Opus 5.5", &[fable, ("best", "Best")]));
+        offers.keep(
+            "home",
+            &offer(
+                "Sonnet 5.6",
+                &[("opus", "Opus 5.5"), ("fable", "Fable 5.2")],
+            ),
+        );
+        let runs = |id: &str, on: &str, model: &str| {
+            let picked = PickedModel {
+                harness: on.to_owned(),
+                model: model.to_owned(),
+            };
+            let runs = offers.starting(&harnesses, None, id, Some(&picked));
+            let runs = runs.unwrap();
+            let how = if runs.instead { " instead" } else { "" };
+            runs.model.map(|model| model.value + how)
+        };
+        let is = |value: &str| Some(value.to_owned());
+        assert_eq!(runs("work", "work", fable.0), is(fable.0));
+        assert_eq!(runs("home", "work", fable.0), is("fable"));
+        // Work's default is Home's Opus; Home's Sonnet is none of Work's.
+        assert_eq!(runs("home", "work", "default"), is("opus"));
+        assert_eq!(runs("work", "home", "default"), is("default instead"));
+        assert_eq!(runs("work", "home", "opus"), is("default"));
+        // No one model is none anywhere.
+        assert_eq!(runs("work", "work", "best"), None);
+        assert_eq!(runs("home", "work", "best"), is("default instead"));
+        assert_eq!(runs("fresh", "work", "best"), None);
+        // A default that does not say what it is is no other's.
+        offers.keep("work", &offer("The recommended model", &[fable]));
+        assert_eq!(runs("home", "work", "default"), is("default instead"));
+        offers.keep("work", &offer("Opus 5.5", &[fable, ("best", "Best")]));
+        // One that offered nothing yet goes by the names of Work, both ways.
+        assert_eq!(runs("fresh", "home", "fable"), is(fable.0));
+        assert_eq!(runs("home", "fresh", fable.0), is("fable"));
     }
 }

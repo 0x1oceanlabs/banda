@@ -120,6 +120,19 @@ PR.
   `out.account` (#5574). Of Codex, a read shows room only where its app-server does not
   withhold `ordinaryUsageAllowed`. It is kept in memory alone, and a change of
   it is a `limits_changed`.
+- **A limit of some models is not the account's** (#5570;
+  `src/accounts/of_models.rs`): a spent window whose label names models
+  (`Weekly · Fable`), and a turn refused for one, put an entry out only
+  where its new Tasks start on one of them, and only room of theirs ends
+  it, a turn on it or a read of their windows. The agents module gives
+  what a new Task on an entry runs (`Harnesses::runs_from`): `agents.toml`'s
+  `[start.<id>]` over what the entry last offered. The two are matched by
+  whole words. Where the model is not known the limit counts, and so does
+  a window whose models the entry offers none of. A model its Person
+  picked for the Task goes before that, on every account of the Harness it
+  was picked on (`starts_on`'s `picked`): those accounts come first then,
+  the ones that offer it before the rest, and another Harness's only once
+  none of them has room.
 - **A machine says its logins in the network's log and answers the
   others'** (ADR 0174; `src/accounts/network.rs`): as it starts, as the
   list or a sign-in changes and every five minutes, it reads who its

@@ -316,7 +316,7 @@ pub(super) fn lane_runs(options: &[acp::SessionConfigOption]) -> (Option<String>
 
 /// Claude Code's model choice that stands for another, which its
 /// description names: "Default (recommended)", "Opus 5.5".
-const DEFAULT_MODEL: &str = "default";
+use crate::model::DEFAULT_MODEL;
 
 /// Claude Code's option for the kind of agent a session is, which a
 /// sub-agent's session says.

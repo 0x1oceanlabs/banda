@@ -5,7 +5,7 @@
  * put on an account themselves starts there; this is for one they did not.
  */
 import { useEffect, useMemo, useState } from "react"
-import type { Engine } from "@banda/contract"
+import { Refused, type Engine, type Params } from "@banda/contract"
 import { AGENTS_FILE } from "@banda/contract/agents"
 import type {
   AccountStop,
@@ -13,6 +13,7 @@ import type {
   Limits,
   LimitsNow,
   LimitWindow,
+  PickedModel,
   StartsOn,
   StartsOnNow,
 } from "@banda/contract/harnesses"
@@ -172,26 +173,69 @@ const STARTS_CHANGE = {
 /** Where a new Thread starts now on `engine`'s machine, as that machine's
  * engine says, read again as what it hangs on changes and each minute, as
  * a reset passes. A draft can show the last Account while it waits. A
- * first message sent by its place waits for the current answer. */
-export function useStartsOn(engine: Engine, waitForChanges = false) {
+ * first message sent by its place waits for the current answer. It goes by
+ * the model of `agents.toml` or the one `picked` in the draft, and by what
+ * the accounts offer: read again as `by`, which says those, is another. */
+export function useStartsOn(
+  engine: Engine,
+  by: string | number,
+  { waitForChanges = false, picked }: WhatStarts = {}
+) {
+  const { harness, model } = picked ?? {}
   const source = useMemo<Source<StartsOnNow>>(
     () => ({
-      read: () => engine.call("harnesses.starts_on", {}),
+      read: () => askStartsOn(engine, harness, model),
       clearOnRead: waitForChanges,
       filter: STARTS_CHANGE,
       apply: () => READ_AGAIN,
     }),
-    [engine, waitForChanges]
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `by` is what the answer goes by
+    [engine, waitForChanges, harness, model, by]
   )
   const live = useMachineLive(engine, source, useNow(MINUTE))
   const machine = useMachine(engine)
-  if (machine && live.state === "ready") said.set(machine, live.view.starts)
+  // What this draft was last told stays while it asks for another model.
+  const [last, setLast] = useState<{ machine: string; starts?: StartsOn }>()
+  if (machine && live.state === "ready") {
+    const { starts } = live.view
+    if (!picked) said.set(machine, starts)
+    if (last?.machine !== machine || last.starts !== starts)
+      setLast({ machine, starts })
+  }
+  const kept = machine && last?.machine === machine ? last : undefined
   return {
-    starts: machine ? said.get(machine) : undefined,
+    starts: kept ? kept.starts : machine ? said.get(machine) : undefined,
     waiting: live.state === "loading",
     refusal: live.state === "refused" ? live.refusal.message : undefined,
   }
 }
 
-/** Where a new Thread starts, as each machine last said, by its name. */
+/** What a draft asks with: whether it waits for each new answer, and the
+ * model its Person picked. */
+type WhatStarts = { waitForChanges?: boolean; picked?: PickedModel }
+
+/** Where a new Thread starts, asked once: with `model`, picked on
+ * `harness`, if any. An older engine takes no pick (ADR 0183): it says it by
+ * what its accounts start on, as it always did. A gesture asks `once`: it
+ * fails with no machine there, and never goes on later by itself. */
+export async function askStartsOn(
+  engine: Engine,
+  harness?: string,
+  model?: string,
+  once = false
+): Promise<StartsOnNow> {
+  const asks = (asked: Params<"harnesses.starts_on">) =>
+    engine.call("harnesses.starts_on", asked, { once })
+  if (harness === undefined || model === undefined) return asks({})
+  try {
+    return await asks({ picked: { harness, model } })
+  } catch (error) {
+    if (error instanceof Refused && error.refusal.code === "invalid")
+      return asks({})
+    throw error
+  }
+}
+
+/** Where a new Thread starts with nothing picked, as each machine last
+ * said, by its name. */
 const said = new Map<string, StartsOn | undefined>()

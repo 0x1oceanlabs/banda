@@ -106,7 +106,7 @@ mod writer;
 use acp::Connection;
 use banda_bytes::{Bytes, Issued};
 use banda_harnesses::hosts::IDLE;
-use banda_harnesses::{Harness, Harnesses};
+use banda_harnesses::{Harness, Harnesses, PickedModel};
 use banda_kernel::{
     AgentId, Call, Effect, Error, Holes, Kind, Module, ModuleProject, Nothing, OnRestart, Outcome,
     Participant, Pass, PersonId, Picture, Program, Refusal, Retry, Right, Settled, Tool, Tx,
@@ -468,6 +468,11 @@ impl Agents {
     }
 
     fn live_again(mut self) -> Self {
+        let (offers, file) = (self.offers.clone(), self.agents_file());
+        let runs = move |of: &Harnesses, id: &str, picked: Option<&PickedModel>| {
+            offers.starting(of, file.as_deref(), id, picked)
+        };
+        self.harnesses.runs_from(runs);
         let live = Live::new(
             self.idle,
             self.quiet,
@@ -517,32 +522,13 @@ impl Agents {
         let offers = self.live.offers();
         start.offered = offers.of(id);
         if start.offered.is_none() {
-            start.borrowed = self.borrowed(&harness);
+            start.borrowed = offers.borrowed(&self.harnesses, &harness);
         }
         let chosen = (self.modes.as_deref()).and_then(|modes| chosen_modes::chosen(modes, id));
         if start.mode == Some(model::Mode::FullAccess) && chosen != start.mode {
             start.mode = None;
         }
         Ok(start)
-    }
-
-    /// The options an account like `harness` offers on this machine: one
-    /// of its Harness and its kind that is on, the Harness's first entry
-    /// before its other accounts. Its models and their efforts are the
-    /// Harness's; what else an offer says is each entry's own.
-    fn borrowed(&self, harness: &Harness) -> Option<Vec<model::HarnessOption>> {
-        let mut alike = self.harnesses.views();
-        alike.retain(|one| {
-            one.enabled
-                && one.id != harness.id
-                && one.harness == harness.harness()
-                && one.kind == harness.kind
-        });
-        alike.sort_by_key(|one| one.id != one.harness);
-        let own = alike
-            .iter()
-            .find_map(|one| self.live.offers().of(&one.id))?;
-        Some(own.options)
     }
 
     /// Where a message goes, or who writes (`agents.write`): a Thread,

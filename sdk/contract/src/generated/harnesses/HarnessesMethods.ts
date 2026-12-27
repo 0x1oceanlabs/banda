@@ -29,6 +29,7 @@ import type { SetModels } from "./SetModels";
 import type { SetStart } from "./SetStart";
 import type { Setup } from "./Setup";
 import type { SignIn } from "./SignIn";
+import type { StartsOnAsk } from "./StartsOnAsk";
 import type { StartsOnNow } from "./StartsOnNow";
 import type { UpdateAccount } from "./UpdateAccount";
 import type { UsageNow } from "./UsageNow";
@@ -59,10 +60,11 @@ sign_ins: CallMethod<Nothing, Array<AccountSignIn>>,
  * is signed in with room (ADR 0167, decision 5). Its caller's:
  * for a member, or their Agent, their own account that is on
  * comes first (ADR 0179, decision 18). Read it again on
- * `list_changed`, `limits_changed` or `account_changed`, and as a
- * minute passes.
+ * `list_changed`, `limits_changed` or `account_changed`, as what
+ * its accounts offer or `agents.toml` changes, and as a minute
+ * passes.
  */
-starts_on: CallMethod<Nothing, StartsOnNow>, 
+starts_on: CallMethod<StartsOnAsk, StartsOnNow>, 
 /**
  * Keeps the login an Account's folder holds now as the one it was
  * signed in as, after another login was said there. An Agent

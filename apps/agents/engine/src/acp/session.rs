@@ -490,6 +490,12 @@ impl Session {
         })
     }
 
+    /// The model it runs now: maybe not the one its turn began on, as Claude
+    /// Code goes on with another by itself.
+    pub fn model(&self) -> Option<banda_harnesses::Model> {
+        self.running().offer.runs(&Default::default())?.model
+    }
+
     /// The commands the session says, waited for no longer than `most`: as
     /// they stand once it said no others for a while, as Claude Code says
     /// them again as an MCP server of its Person's connects.

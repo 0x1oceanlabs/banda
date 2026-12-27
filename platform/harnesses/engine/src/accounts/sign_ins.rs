@@ -399,7 +399,12 @@ mod tests {
         entry.env.insert("CLAUDE_CONFIG_DIR".into(), folder);
         let harnesses = Harnesses::new(vec![entry]);
         let accounts = Accounts::new(harnesses.clone());
-        let out = || harnesses.refusals().out(&["claude"], |_| None).is_some();
+        let out = || {
+            harnesses
+                .refusals()
+                .out(&["claude"], None, |_| None)
+                .is_some()
+        };
         let before = signs_in("rt-1");
         harnesses
             .at_work("claude")

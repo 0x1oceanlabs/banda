@@ -22,7 +22,7 @@ const STOPPING: Duration = Duration::from_secs(10);
 /// session does not offer.
 pub fn tell(at_work: &AtWork, ending: &Ending, slash: bool) {
     if let Some(Failure::UsageLimit { until, .. }) = ending.failure {
-        at_work.refused(ending.limit, until);
+        at_work.refused(ending.limit.clone(), until);
     } else if ending.state.done() && !slash {
         at_work.went();
     }

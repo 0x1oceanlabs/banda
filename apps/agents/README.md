@@ -586,6 +586,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   fork) offered before Banda set any, in its state folder's `offers.json`
   (`offers.rs`; an entry that has not run shows another's of its
   Harness and kind; the Project's last offer gives the commands and skills).
+  The engine tells the Harnesses which model that starts, by which a limit
+  of some models puts an account out or not (#5570).
   A No Project draft reads its settings in another Project, and its
   commands and skills nowhere there (`agents.commands`; `offers/own.rs`,
   #2289): the engine asks its entry alone, behind that read, in a session

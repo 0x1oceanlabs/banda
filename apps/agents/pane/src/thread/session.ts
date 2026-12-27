@@ -18,6 +18,7 @@ import {
 } from "react"
 import {
   newId,
+  Refused,
   type Engine,
   type MethodOf,
   type Params,
@@ -53,7 +54,8 @@ import { type Attaching, useAttachments } from "../composer/Attachments"
 import type { Values } from "../asking/form"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useDefaultsProject, useHarnessDefaults, useOwnOffer } from "./defaults"
-import { useAgentsTold, useStartsOn } from "./starts-on"
+import { choseOn, type Drafted, draftedOn, modelsOf } from "./drafted"
+import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf, keepFile } from "@banda/ui/lib/upload"
@@ -336,7 +338,15 @@ export function useThreadSession({
     told.count
   )
   const machineChooses = thread === null && !args.harness
-  const first = useStartsOn(engine, machineChooses && !!writes)
+  // What its Person chose so far; a model picked has its say in which
+  // account it starts on, while its machine chooses that.
+  const [drafts, setDrafts] = useState<Drafted>({ by: {} })
+  const picked = machineChooses ? drafts.picked : undefined
+  const models = useMemo(() => modelsOf(everyDefaults), [everyDefaults])
+  const first = useStartsOn(engine, `${told.count} ${models}`, {
+    waitForChanges: machineChooses && !!writes,
+    picked,
+  })
   const startsOn = first.starts
   const harness =
     thread === null
@@ -413,11 +423,11 @@ export function useThreadSession({
     else next.copy = to
     update(next)
   }
-  const [drafts, setDrafts] = useState<Record<string, Settings>>({})
-  const draftOf = (id: string) =>
-    drafts[id] ??
-    everyDefaults?.[id]?.settings ??
-    (unplaced ? DEFAULT_SETTINGS : undefined)
+  const draftOf = (id: string) => {
+    const of = everyDefaults?.[id]
+    const own = of?.settings ?? (unplaced ? DEFAULT_SETTINGS : undefined)
+    return own && draftedOn(id, drafts, own, of?.offer ?? NO_OFFER, harnesses)
+  }
   const settings = thread === null ? draftOf(harness) : state?.settings
   // Before its machine answers, the skills a waiting message kept, by
   // name: its composer offers them as it did (Q6).
@@ -449,9 +459,16 @@ export function useThreadSession({
     const sent = engine.commandAt(method, params, target, undefined, { once })
     return (await sent).answer
   }
+  const chose = (next: Settings, again = false) => {
+    const was = settings ?? DEFAULT_SETTINGS
+    const { options } = offer
+    setDrafts((drafts) =>
+      choseOn(harness, drafts, was, next, options, harnesses, again)
+    )
+  }
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
-      setDrafts((drafts) => ({ ...drafts, [harness]: next }))
+      chose(next)
       return true
     }
     return (
@@ -527,15 +544,14 @@ export function useThreadSession({
   // the engine gives a new Thread in its new Project, which follows the
   // fence (ADR 0083), and with nothing chosen the engine decides it all.
   const drafted = async (target: ProjectId): Promise<Settings | null> => {
-    const draft = drafts[harness]
     if (everyDefaults?.[harness]) return draftOf(harness) ?? null
-    if (!draft) return null
-    const { settings: there } = await engine.call(
+    if (Object.keys(drafts.by).length === 0) return null
+    const { settings: own, offer } = await engine.call(
       "agents.defaults",
       { harness },
       { project: target }
     )
-    return { ...draft, mode: there.mode, own_mode: there.own_mode }
+    return draftedOn(harness, drafts, own, offer, harnesses)
   }
   /** Sends `text`, as the act `what` names; an existing Thread changes to
    * `next` first, if given. It answers the message `replies` names, if one
@@ -556,6 +572,18 @@ export function useThreadSession({
     const no = text && state ? declined(state) : undefined
     let target = project
     const run = async () => {
+      // A model picked just now may start it on another account, which its
+      // composer is not told yet: its Person sees first what it runs with
+      // there, as its mode.
+      if (thread === null && picked && first.waiting) {
+        const { harness: on, model } = picked
+        const now = await askStartsOn(engine, on, model, true)
+        if (now.starts && now.starts.id !== harness)
+          throw new Refused({
+            code: "conflict",
+            message: `With this model, the Task starts on ${harnessName(harnesses, now.starts.id)}. Send again to start it there.`,
+          })
+      }
       target = await ensureProject()
       const message: Params<"agents.send"> = {
         // A new Thread starts as its composer shows; an existing one runs
@@ -563,12 +591,7 @@ export function useThreadSession({
         ...(thread === null ? { harness } : { thread }),
         text,
         images: images.map(({ id }) => id),
-        settings:
-          thread === null
-            ? unplaced
-              ? await drafted(target)
-              : (settings ?? null)
-            : (next ?? null),
+        settings: thread === null ? await drafted(target) : (next ?? null),
         steer,
         from,
         // Said only as its Person chose: else its engine starts it
@@ -785,6 +808,9 @@ export function useThreadSession({
     settings,
     offer,
     configure,
+    /** The model a draft shows is picked: the one before is no more. */
+    pickAgain:
+      thread === null && settings ? () => chose(settings, true) : undefined,
     /** Starts the new Thread on `next` instead. */
     startOn: (next: string) => update({ ...args, harness: next }),
     /** What a new Arc is asked to be; none for a Task. */

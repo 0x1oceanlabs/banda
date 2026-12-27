@@ -18,7 +18,7 @@ use crate::accounts::secrets::{Kept, Secrets};
 use crate::accounts::{
     AccountKey, AccountList, AccountProfile, AccountSignIn, AccountStatus, AccountStore, Accounted,
     Accounts, AccountsRefused, AddGateway, ConnectAccount, Ending, GatewayAdded, LoginAccount,
-    LoginId, LoginInput, LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnNow,
+    LoginId, LoginInput, LoginStatus, RemoveAccount, SetModels, SetStart, StartsOnAsk, StartsOnNow,
     UpdateAccount,
 };
 use crate::github::{self, GithubToken};
@@ -173,9 +173,10 @@ banda_kernel::methods! {
         /// is signed in with room (ADR 0167, decision 5). Its caller's:
         /// for a member, or their Agent, their own account that is on
         /// comes first (ADR 0179, decision 18). Read it again on
-        /// `list_changed`, `limits_changed` or `account_changed`, and as a
-        /// minute passes.
-        call starts_on(Nothing) -> StartsOnNow, Read, pass;
+        /// `list_changed`, `limits_changed` or `account_changed`, as what
+        /// its accounts offer or `agents.toml` changes, and as a minute
+        /// passes.
+        call starts_on(StartsOnAsk) -> StartsOnNow, Read, pass;
         /// Keeps the login an Account's folder holds now as the one it was
         /// signed in as, after another login was said there. An Agent
         /// keeps it when its Person says so: what it kept is said in the
@@ -558,14 +559,14 @@ impl HarnessesModule {
         Ok(list)
     }
 
-    async fn starts_on(&self, call: Call, _: Nothing) -> Result<StartsOnNow, Refusal> {
+    async fn starts_on(&self, call: Call, asked: StartsOnAsk) -> Result<StartsOnNow, Refusal> {
         let project = call.project();
         let at = project.at().await?;
         let (limits, _) = self.limits.now(project, false).await?;
         let person = call.own(Right::Read).await.ok();
         // One who only reads the machine starts no read of an Account.
         let asks = !only_reads(&call).await;
-        let starts = (self.accounts).starts_on(project, at, &limits, person, asks);
+        let starts = (self.accounts).starts_on(project, at, &asked, &limits, person, asks);
         Ok(starts.await)
     }
 

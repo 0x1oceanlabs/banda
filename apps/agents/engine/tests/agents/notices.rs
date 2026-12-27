@@ -65,6 +65,42 @@ async fn a_turn_a_limit_stopped_puts_its_account_out_till_one_goes_through() {
     }
 }
 
+/// A limit of the one model it ran says nothing of the next Task, which
+/// starts on another as `agents.toml` says (#5570).
+#[tokio::test]
+async fn a_limit_of_one_model_puts_its_account_out_for_that_one_alone() {
+    let (root, config) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let agents = Agents::new(harnesses()).config_in(config.path().to_owned());
+    let world = World::new_with(root.path(), agents).await;
+    let starts_with = |model: &str| {
+        let says = format!("[start.fake]\nmodel = \"{model}\"\n");
+        std::fs::write(config.path().join("agents.toml"), says).unwrap();
+    };
+    let out_for = async |asked: Value| {
+        let starts = (world.kernel).call(world.person(), "harnesses.starts_on", None, None, asked);
+        !starts.await.unwrap()["starts"]["out"].is_null()
+    };
+    let out = async || out_for(json!({})).await;
+    let picks = |model: &str| json!({ "picked": { "harness": "fake", "model": model } });
+    starts_with("smart");
+    failing(&world, "this model's limit").await;
+    assert!(out().await);
+    // One picked for the Task goes before the file's; one the account names
+    // otherwise goes by its words.
+    assert!(!out_for(picks("fast")).await);
+    assert!(out_for(picks("fake-smart-2")).await);
+    starts_with("fast");
+    assert!(!out().await);
+    assert!(out_for(picks("smart")).await);
+    assert!(!out_for(picks("fast")).await);
+    // One that goes through on the other shows no room of the first.
+    world.finish(None, "hello").await;
+    starts_with("smart");
+    assert!(out().await);
+    world.finish(None, "hello").await;
+    assert!(!out().await);
+}
+
 #[tokio::test]
 async fn a_notice_from_the_harness_joins_the_thread() {
     let root = tempfile::tempdir().unwrap();

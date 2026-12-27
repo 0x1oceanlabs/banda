@@ -1,16 +1,31 @@
 //! Where a new Task starts now (ADR 0093, decision 7; ADR 0167, decision
 //! 5): the default, or the fallback while the default is out and the
 //! fallback has room and a sign-in. An Account is out by its limits as last
-//! read, and by a turn refused since ([`super::refused`]). The engine says
+//! read, and by a turn refused since ([`super::refused`]); by those of some
+//! models only where a new Task on it starts on one (#5570). The engine says
 //! it, and the window, the CLI and an Agent read it; none works it out.
 
+use super::of_models::{Model, PickedModel, Runs};
 use super::refused::Unusable;
 use super::{AccountList, Accounts, answered, refused, sign_ins};
-use crate::model::{AccountKind, AccountStop, Limits};
+use crate::model::{AccountKind, AccountStop, LimitWindow, Limits};
 use banda_kernel::{ModuleProject, PersonId};
+use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use ts_rs::TS;
+
+/// What a new Task is asked about before it starts.
+#[derive(Default, Deserialize, TS, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[ts(export, export_to = "harnesses/")]
+pub struct StartsOnAsk {
+    /// The model its Person picked for it; none, and it starts on what
+    /// each account's new Tasks do.
+    #[ts(optional)]
+    pub picked: Option<PickedModel>,
+}
 
 /// Where a new Task starts as of the machine's log's position `at`: a
 /// window reads it again on a change of the Accounts, their limits or a
@@ -65,18 +80,28 @@ pub struct Out {
 impl Accounts {
     /// Where a new Task starts as of the log's position `at`, by the
     /// default, the fallback, their `limits` as last read and whether
-    /// their folders keep a sign-in (ADR 0167, decision 5). It runs no
+    /// their folders keep a sign-in (ADR 0167, decision 5), and by the
+    /// model it runs, as `asked` or as each starts one. It runs no
     /// program itself: while the default is out, what only a Harness says
     /// of its sign-in is asked behind it, where the caller `asks`.
     pub(crate) async fn starts_on(
         self: &Arc<Self>,
         project: &ModuleProject,
         at: i64,
+        asked: &StartsOnAsk,
         limits: &[Limits],
         person: Option<PersonId>,
         asks: bool,
     ) -> StartsOnNow {
-        let chain = chain(&self.list(at), person);
+        let mut chain = chain(&self.list(at), person);
+        let runs = |id: &String| self.harnesses.starting(id, asked.picked.as_ref());
+        let runs: HashMap<_, _> = chain.iter().map(|id| (id.clone(), runs(id))).collect();
+        // A model picked goes first where it is offered, then to the other
+        // accounts of its Harness, and to another's once none has room.
+        if let Some(picked) = &asked.picked {
+            let instead = |id: &str| runs[id].as_ref().is_some_and(|runs| runs.instead);
+            chain.sort_by_key(|id| (!self.harnesses.alike(id, &picked.harness), instead(id)));
+        }
         let mut signed = Vec::new();
         for id in &chain {
             signed.push((id.clone(), self.signed_in(id).await));
@@ -89,8 +114,9 @@ impl Accounts {
         };
         let refusals = self.harnesses.refusals();
         let whose = |id: &str| refused::whose(&self.harnesses, id);
-        let refused = |one: &[&str]| refusals.out(one, whose);
-        let starts = starts_on(&chain, limits, refused, signed_in);
+        let refused = |one: &[&str], runs: Option<&Model>| refusals.out(one, runs, whose);
+        let runs = |id: &str| runs[id].as_ref();
+        let starts = starts_on(&chain, limits, refused, runs, signed_in);
         if asks && starts.as_ref().is_some_and(|starts| starts.out.is_some()) {
             self.ask_anew(project, &chain);
         }
@@ -144,12 +170,17 @@ impl Accounts {
     }
 }
 
-/// When `limits` are out, a window of them spent: the last of their spent
-/// windows' resets, or none when one says none. Not out: none. A window
-/// whose reset passed reads as empty already ([`crate::limits`]).
-fn spent(limits: Option<&Limits>) -> Option<Option<i64>> {
+/// When `limits` are out for what `runs`, a window it counts in spent:
+/// the last of their spent windows' resets, or none when one says none. Not
+/// out: none. A window whose reset passed reads as empty already
+/// ([`crate::limits`]). One of some models counts where what runs is not
+/// known.
+fn spent(limits: Option<&Limits>, runs: Option<&Runs>) -> Option<Option<i64>> {
+    let counts = |window: &LimitWindow| {
+        (window.models().zip(runs)).is_none_or(|(models, runs)| runs.meets(models))
+    };
     let spent: Vec<_> = (limits?.windows.iter())
-        .filter(|window| window.used >= 100.0)
+        .filter(|window| window.used >= 100.0 && counts(window))
         .collect();
     if spent.is_empty() {
         return None;
@@ -160,14 +191,16 @@ fn spent(limits: Option<&Limits>) -> Option<Option<i64>> {
 
 /// Where a new Task starts on `chain`, its default first and the rest
 /// in order, as `limits` were last read, `refused` says of the entries of
-/// one subscription, and `signed_in` says of an entry:
+/// one subscription for what runs, `runs` says of a new Task on an entry,
+/// where that is known, and `signed_in` says of an entry:
 /// `Some(false)` when its folder keeps no sign-in, none when not known.
 /// While the default is out, it starts on the first of the rest that has
 /// a sign-in and room: one with none, or out too, is no fallback.
-pub(super) fn starts_on(
+pub(super) fn starts_on<'a>(
     chain: &[String],
     limits: &[Limits],
-    refused: impl Fn(&[&str]) -> Option<Unusable>,
+    refused: impl Fn(&[&str], Option<&Model>) -> Option<Unusable>,
+    runs: impl Fn(&str) -> Option<&'a Runs>,
     signed_in: impl Fn(&str) -> Option<bool>,
 ) -> Option<StartsOn> {
     let (default, rest) = chain.split_first()?;
@@ -184,7 +217,9 @@ pub(super) fn starts_on(
             one = vec![&limits.harness];
             one.extend(limits.also.iter().map(String::as_str));
         }
-        let (spent, refused) = (spent(limits), refused(&one));
+        let runs = runs(id);
+        let model = runs.and_then(|runs| runs.model.as_ref());
+        let (spent, refused) = (spent(limits, runs), refused(&one, model));
         let until = [spent, refused.map(|one| one.until)];
         Some(Unusable {
             until: until.into_iter().flatten().max()?,
@@ -236,7 +271,7 @@ pub(super) fn chain(list: &AccountList, person: Option<PersonId>) -> Vec<String>
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{LimitWindow, WindowKind};
+    use crate::model::WindowKind;
 
     /// [`super::starts_on`] with no turn refused.
     fn starts_on(
@@ -244,7 +279,7 @@ mod tests {
         limits: &[Limits],
         signed_in: impl Fn(&str) -> Option<bool>,
     ) -> Option<StartsOn> {
-        super::starts_on(chain, limits, |_| None, signed_in)
+        super::starts_on(chain, limits, |_, _| None, |_| None, signed_in)
     }
 
     fn chained(ids: &[&str]) -> Vec<String> {
@@ -307,17 +342,57 @@ mod tests {
         assert_eq!(starts_on(&both, &out, |_| None).unwrap().id, "work");
     }
 
+    /// Fable's week spent stops who starts on Fable, not who starts on Opus
+    /// (#5570).
+    #[test]
+    fn a_window_of_one_model_counts_for_a_task_that_starts_on_it() {
+        let both = chained(&["work", "home"]);
+        let of = |id: &str, week: f64, fable: f64| {
+            let mut limits = limits(id, week, Some(9));
+            let mut window = limits.windows[0].clone();
+            (window.label, window.used) = ("Weekly · Fable".into(), fable);
+            limits.windows.push(window);
+            limits
+        };
+        let starts = |limits: &[Limits], work: Option<&str>, home: Option<&str>| {
+            let runs = [work, home].map(|model| Runs {
+                model: model.map(Model::named),
+                offered: ["Fable 5.2", "Opus 5.5"].map(Model::named).to_vec(),
+                instead: false,
+            });
+            let runs = |id: &str| Some(&runs[usize::from(id == "home")]);
+            let asked = |_: &[&str], _: Option<&Model>| None;
+            let starts = super::starts_on(&both, limits, asked, runs, |_| Some(true)).unwrap();
+            (starts.id, starts.out.is_some())
+        };
+        let (work, home) = (|out| ("work".to_owned(), out), || ("home".to_owned(), true));
+        let (fable, opus) = (Some("Fable 5.2"), Some("Opus 5.5"));
+
+        let spent = [of("work", 40.0, 100.0), of("home", 10.0, 0.0)];
+        assert_eq!(starts(&spent, opus, opus), work(false));
+        assert_eq!(starts(&spent, fable, opus), home());
+        // One not known may be it, as before.
+        assert_eq!(starts(&spent, None, opus), home());
+        // The window of all models is every one's.
+        let all = [of("work", 100.0, 0.0), of("home", 10.0, 0.0)];
+        assert_eq!(starts(&all, opus, opus), home());
+        // The fallback goes by the model it starts on itself.
+        let both_spent = [of("work", 100.0, 0.0), of("home", 10.0, 100.0)];
+        assert_eq!(starts(&both_spent, fable, opus), home());
+        assert_eq!(starts(&both_spent, opus, fable), work(true));
+    }
+
     #[test]
     fn a_refused_turn_puts_its_account_out_as_a_spent_window_does() {
         let both = chained(&["work", "home"]);
         let starts = |limits: &[Limits], refused: &[(&str, Option<i64>)]| {
-            let out = |one: &[&str]| {
+            let out = |one: &[&str], _: Option<&Model>| {
                 let of = refused.iter().filter(|(id, _)| one.contains(id));
                 let until = of.map(|(_, until)| *until).max()?;
                 let account = Some(AccountStop::Billing);
                 Some(Unusable { until, account })
             };
-            super::starts_on(&both, limits, out, |_| Some(true)).unwrap()
+            super::starts_on(&both, limits, out, |_| None, |_| Some(true)).unwrap()
         };
         // Its limits not known, the default is out by the turn alone, with
         // or without a time.

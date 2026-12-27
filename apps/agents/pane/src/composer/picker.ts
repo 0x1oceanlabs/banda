@@ -11,7 +11,7 @@ import type {
 import { choose, chosen } from "../thread/state"
 
 /** A Harness's own choice for its default, as Claude Code offers it. */
-const DEFAULT = "default"
+export const DEFAULT = "default"
 
 export type Picked = {
   model?: HarnessOption

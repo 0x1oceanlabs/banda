@@ -43,14 +43,31 @@ pub(super) fn failed(name: &str, error: &acp::Error, clears: bool) -> Ending {
     }
     let data = error.data.as_ref();
     let said = |key: &str| data.and_then(|d| d.get(key)).and_then(|v| v.as_str());
-    // Claude Code's says of the window beside it whether that rejected it.
-    let window = data.and_then(|data| data.pointer("/rateLimit/status")?.as_str());
+    // Claude Code's says of the window beside it which it is, and whether
+    // that rejected it.
+    let window = |key: &str| data?.get("rateLimit")?.get(key)?.as_str();
     let kind = said("errorKind").or_else(|| said("codexErrorInfo"));
     let limit = match kind {
         Some("account_on_hold") => Limit::Account(AccountStop::OnHold),
         Some("billing_error") => Limit::Account(AccountStop::Billing),
         Some("rateLimitExceeded") => Limit::Brief,
-        Some("rate_limit") if window.is_some_and(|is| is != "rejected") => Limit::Brief,
+        Some("rate_limit") if window("errorCode") == Some("credits_required") => {
+            let all = matches!(window("rateLimitType"), Some("five_hour" | "seven_day"));
+            // Told with a spent window of all models, that one is the limit.
+            match all && window("status") == Some("rejected") {
+                true => Limit::Window,
+                false => Limit::Credits(None),
+            }
+        }
+        Some("rate_limit") if window("status").is_some_and(|is| is != "rejected") => Limit::Brief,
+        Some("rate_limit") => match window("rateLimitType") {
+            Some("seven_day_opus") => Limit::Models(Some("Opus".to_owned())),
+            // Of the models whose use beyond the plan is paid apart, as
+            // Fable: it does not say which.
+            Some("seven_day_overage_included") => Limit::Models(None),
+            // `seven_day_sonnet` too: on some plans it is the whole week.
+            _ => Limit::Window,
+        },
         _ => Limit::Window,
     };
     let failure = if error.code == acp::ErrorCode::AuthRequired {
@@ -198,6 +215,30 @@ mod tests {
             ("errorKind", "rate_limit", Limit::Window),
         ] {
             assert_eq!(limit(serde_json::json!({ key: kind })), is, "{kind}");
+        }
+
+        // Which window it was, where Claude Code says it (#5570).
+        for (window, is) in [
+            ("five_hour", Limit::Window),
+            ("seven_day", Limit::Window),
+            ("overage", Limit::Window),
+            ("seven_day_opus", Limit::Models(Some("Opus".to_owned()))),
+            ("seven_day_sonnet", Limit::Window),
+            ("seven_day_overage_included", Limit::Models(None)),
+        ] {
+            let rate = serde_json::json!({ "status": "rejected", "rateLimitType": window });
+            let data = serde_json::json!({ "errorKind": "rate_limit", "rateLimit": rate });
+            assert_eq!(limit(data), is, "{window}");
+        }
+        for (status, window, is) in [
+            ("rejected", None, Limit::Credits(None)),
+            ("allowed_warning", Some("seven_day"), Limit::Credits(None)),
+            ("rejected", Some("seven_day"), Limit::Window),
+        ] {
+            let rate = serde_json::json!({ "status": status, "errorCode": "credits_required",
+                "rateLimitType": window });
+            let data = serde_json::json!({ "errorKind": "rate_limit", "rateLimit": rate });
+            assert_eq!(limit(data), is, "{status} {window:?}");
         }
     }
 
