@@ -7,7 +7,7 @@
 import type { Engine } from "@banda/contract"
 import type { Listed, Watch, WatchProps } from "@banda/ui/pane"
 import { useEffect } from "react"
-import type { SiteAnswer, Wait } from "./desktop"
+import type { Wait } from "./desktop"
 import { browserHost } from "./host"
 import { asking, drivers, lends, watchPages, watchWaits } from "./pages"
 import {
@@ -74,29 +74,6 @@ export const handBack = (
 ) =>
   tell(engine, agent, browserHost()?.answered(contents, agent), doneWith(why))
 
-/** What the Thread hears of each answer to whether it may use a site. */
-const SAID: Record<SiteAnswer, string> = {
-  once: "allowed once. Carry on.",
-  always: "always allowed. Carry on.",
-  deny: "denied. Carry on without it.",
-}
-
-/** The Person's answer to whether the Thread of `agent` may use `site`,
- * which it waits for on the page of `contents` (decision 7, B). */
-export const allowSite = (
-  engine: Engine,
-  contents: number,
-  agent: string,
-  site: string,
-  answer: SiteAnswer
-) =>
-  tell(
-    engine,
-    agent,
-    browserHost()?.allowed(contents, agent, answer),
-    `${site}: ${SAID[answer]}`
-  )
-
 /** Says `text` in the Thread of `agent` once main took the answer it
  * waited for. A second press finds no wait, and says nothing. */
 async function tell(
@@ -117,8 +94,6 @@ function callOf(wait: Wait): string {
       return "Stopped on a tab: let it drive again there"
     case "handoff":
       return `Your turn in a tab: ${wait.why}`
-    case "site":
-      return `Asks to use ${wait.site}`
   }
 }
 

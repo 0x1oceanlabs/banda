@@ -4,7 +4,7 @@
 //! 0029, decision 7, B), asked in its Task, and the tab's waits for the
 //! Person (ADR 0132, decision 5).
 
-use super::{LISTING, MOVING, Machine, Where, Work, named, no_tab};
+use super::{LISTING, MOVING, Machine, Where, Work, decoded, going, named, no_tab};
 use crate::driver::Driver;
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::site;
@@ -12,7 +12,7 @@ use banda_kernel::{AgentId, Call, Can, Code, Participant, Refusal};
 use banda_look::OneFile as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use serde_json::json;
+use serde_json::{Value, json};
 use std::sync::Arc;
 use std::time::Duration;
 use uuid::Uuid;
@@ -47,54 +47,37 @@ impl Machine {
         Ok(())
     }
 
-    /// Refuses a read or an action of `call`'s Agent in the machine's tab
+    /// Refuses a read or an action of `call`'s `agent` in the machine's tab
     /// `tab` on a site it may not use (ADR 0029, decision 7, B): one the
     /// Person denied, or one they have not said of yet, which its Thread
     /// then asks them (ADR 0132, decision 5). `browser.toml` says first,
     /// then what they answered this Agent since the engine started. The
-    /// page is at `at`, or where the driver says the tab is now. Its own
-    /// computer's pages never ask, and the Person is never asked.
+    /// page is where the driver says the tab is now. Its own computer's
+    /// pages never ask.
     pub(super) async fn gated(
         &self,
         driver: &Driver,
         call: &Call,
-        tab: u32,
-        at: Option<&str>,
+        (agent, tab): (AgentId, u32),
     ) -> Result<(), Refusal> {
-        let Some(agent) = call.participant().agent() else {
-            return Ok(());
-        };
-        let url = match at {
-            Some(url) => url.to_owned(),
-            None => {
-                let at: Where = self
-                    .asked(
-                        Some(call.project()),
-                        driver,
-                        tab,
-                        "where",
-                        json!({ "tab": tab }),
-                        LISTING,
-                        false,
-                    )
-                    .await?;
-                at.url
-            }
-        };
-        self.gate_at(call, (agent, tab), &url, false)
+        let one = json!({ "tab": tab });
+        let project = Some(call.project());
+        let at: Where = self
+            .asked(project, driver, tab, "where", one, LISTING, false)
+            .await?;
+        self.gate_at(call, (agent, tab), &at.url, false)
             .await
             .map(drop)
     }
 
     /// Asks the window `what` of its tab `tab`, for at most `within`. An
-    /// Agent's read or action there is gated as in a machine's tab (#2573,
-    /// B2): the window says where the tab is, refused where the Agent
-    /// waits for the Person there, the engine asks of its site in the
-    /// Agent's Task, and the window does the call only while the tab is
-    /// still at the host the engine checked. A tab that went elsewhere
-    /// meanwhile is refused, and checked again where it is, so that a site
-    /// it may not use asks then; the call is never sent twice. A window
-    /// from before answers no `where`, and gates the tab itself.
+    /// Agent's call there is gated as in a machine's tab (#2573, B2): the
+    /// window says where the tab is, refused where the Agent waits for the
+    /// Person there, the engine asks of its site in the Agent's Task, and
+    /// the window does the call only while the tab is still at the host
+    /// the engine checked. A tab that went elsewhere meanwhile is refused,
+    /// and checked again where it is, so that a site it may not use asks
+    /// then; the call is never sent twice.
     pub(crate) async fn in_window<T: DeserializeOwned>(
         &self,
         call: &Call,
@@ -104,50 +87,70 @@ impl Machine {
         within: Duration,
         work: Work,
     ) -> Result<T, Refusal> {
-        let Some(agent) = call.participant().agent().filter(|_| work != Work::Moves) else {
-            return call.ask_window(Can::Browser, what, params, within).await;
-        };
-        let picture = work == Work::Pictures;
-        let gated = self.window_gated(call, agent, tab, picture);
-        let Some(checked) = gated.await? else {
+        let Some(agent) = call.participant().agent() else {
             return call.ask_window(Can::Browser, what, params, within).await;
         };
         let mut params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
+        let checked = self.window_gated(call, agent, tab, work, &params).await?;
         params["checked"] = checked.into();
-        match call.ask_window(Can::Browser, what, &params, within).await {
+        let asked = call.ask_window::<Value>(Can::Browser, what, &params, within);
+        let answer = match asked.await {
             Err(moved) if moved.code == Code::Conflict => {
-                self.window_gated(call, agent, tab, picture).await?;
-                Err(moved)
+                self.window_gated(call, agent, tab, work, &params).await?;
+                return Err(moved);
             }
-            done => done,
+            answer => answer?,
+        };
+        // The page may be on another site once the call is done, or its
+        // site denied meanwhile. A read tells of it, and is gated there;
+        // what an action or a move is told is only where it went.
+        let at = answer.get("url").and_then(Value::as_str);
+        let at = at.unwrap_or_default();
+        match work {
+            Work::Reads | Work::Pictures => {
+                self.gate_at(call, (agent, tab), at, true).await?;
+            }
+            Work::Moves => {
+                self.unsaid(agent, at, true)?;
+            }
+            // It was done all the same, and is not to be done again.
+            Work::Acts => {
+                self.unsaid(agent, at, true).map_err(|denied| Refusal {
+                    message: format!("It was done. {}", denied.message),
+                    ..denied
+                })?;
+            }
         }
+        decoded(answer)
     }
 
-    /// Refuses `agent`'s read or action in the window's tab `tab`, the
-    /// Person's, as [`Machine::gated`] does in a machine's (#2573, B2):
-    /// the window says where it is, refused where the Agent waits for the
-    /// Person there. It answers the host it checked, which the window's
-    /// call names; none from a window from before, which answers no
-    /// `where` and gates the tab itself.
-    pub(crate) async fn window_gated(
+    /// Refuses `agent`'s `work` in the window's tab `tab`, the Person's,
+    /// as [`Machine::gated`] does in a machine's (#2573, B2): the window
+    /// says where it is, refused where the Agent waits for the Person
+    /// there. A move, to the address its `params` name, if any, is refused
+    /// only where the Person denied the site: one with no rule loads, and
+    /// the next read there asks. It answers the host it checked, which the
+    /// window's call names.
+    async fn window_gated(
         &self,
         call: &Call,
         agent: AgentId,
         tab: u32,
-        picture: bool,
-    ) -> Result<Option<String>, Refusal> {
+        work: Work,
+        params: &Value,
+    ) -> Result<String, Refusal> {
         let one = json!({ "tab": tab });
-        let at = match call
-            .ask_window::<Where>(Can::Browser, "where", &one, LISTING)
-            .await
-        {
-            Err(refused) if refused.code == Code::NotFound => return Ok(None),
-            at => at?,
-        };
+        let at: Where = call
+            .ask_window(Can::Browser, "where", &one, LISTING)
+            .await?;
         // What the Person turned off is refused before any site is asked.
-        self.access(Participant::Agent(agent), picture)?;
-        let checked = self.gate_at(call, (agent, tab), &at.url, true);
-        checked.await.map(Some)
+        self.access(Participant::Agent(agent), work == Work::Pictures)?;
+        if work != Work::Moves {
+            return self.gate_at(call, (agent, tab), &at.url, true).await;
+        }
+        let to = going(params).unwrap_or(&at.url);
+        self.unsaid(agent, to, true)?;
+        Ok(site::host(to))
     }
 
     /// Refuses `agent`'s read or action in the tab `tab`, whose page is at
@@ -155,7 +158,7 @@ impl Machine {
     /// answers the host it checked, empty for a page with no site. `yours`
     /// is a tab of the Person's window they lent its Task (ADR 0083,
     /// decision 4), which is signed in as them: its Question says so.
-    async fn gate_at(
+    pub(super) async fn gate_at(
         &self,
         call: &Call,
         (agent, tab): (AgentId, u32),
@@ -163,7 +166,7 @@ impl Machine {
         yours: bool,
     ) -> Result<String, Refusal> {
         let Some(site) = self.unsaid(agent, url, yours)? else {
-            return Ok(site::at(url).map(|at| at.host).unwrap_or_default());
+            return Ok(site::host(url));
         };
         let thread = asking_in(call, &site, || format!("Tab {tab}"))?;
         let named = self.named.as_ref();

@@ -355,7 +355,7 @@ mapTable(BRIDGE, (_, path) => leaves.push(path))
  * the count to it.
  */
 // list: desktop-bridge-leaves
-const BRIDGE_LEAVES = 76
+const BRIDGE_LEAVES = 75
 
 test("the bridge does not grow, and its count follows it down", () => {
   expect(
@@ -392,7 +392,6 @@ const KNOWING = [
   "sidebar.edit", // writes sidebar.toml from its template
   "browser.tabs", // writes browser.toml outside the settings' road
   "browser.pin", // writes browser.toml outside the settings' road
-  "browser.allowed", // writes a site's Always or Deny into browser.toml
   "files.exists", // reads the disk for a path: a read the engine answers
 ]
 

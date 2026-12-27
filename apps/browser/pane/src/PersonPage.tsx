@@ -16,7 +16,7 @@ import { browserHost } from "./host"
 import { LendButton, LentChip } from "./Lend"
 import { said } from "./MachineView"
 import { useLentAsk } from "./machine-tabs"
-import { allowSite, handBack } from "./page-threads"
+import { handBack } from "./page-threads"
 import { PageDialogOver, usePageSlot } from "./PageSlot"
 import {
   BLANK,
@@ -216,21 +216,6 @@ export function usePersonPage({
                     void handBack(engine, contents, shown.agent, shown.why)
                   }
                 />
-              ) : shown.reason === "site" ? (
-                <AskSite
-                  agent={shown.agent}
-                  site={shown.site}
-                  onThread={onThread}
-                  onAnswer={(answer) =>
-                    void allowSite(
-                      engine,
-                      contents,
-                      shown.agent,
-                      shown.site,
-                      answer
-                    )
-                  }
-                />
               ) : (
                 <Stopped
                   agent={shown.agent}
@@ -251,12 +236,12 @@ export function usePersonPage({
 }
 
 /** The one wait a page shows of `waits`, while `driven` or not: a tab
- * handed to the Person is theirs; a site's question, then a stopped
- * Thread, show once no other drives the tab. */
+ * handed to the Person is theirs; a stopped Thread shows once no other
+ * drives the tab. */
 function shownOf(waits: readonly Wait[], driven: boolean): Wait | undefined {
   const of = (reason: Wait["reason"]) =>
     waits.find((wait) => wait.reason === reason)
-  return of("handoff") ?? (driven ? undefined : (of("site") ?? of("stopped")))
+  return of("handoff") ?? (driven ? undefined : of("stopped"))
 }
 
 /** Stops what drives the page of `contents`: a Thread there alone, else

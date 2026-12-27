@@ -13,8 +13,20 @@ use tokio::task::JoinHandle;
 
 mod machine;
 
+/// A kernel whose Person lets Agents use example.com.
 async fn open(root: &std::path::Path, owner: PersonId) -> (Arc<Kernel>, ProjectId) {
-    open_with(root, owner, Browser::new()).await
+    let browser = with_sites(root, "\"example.com\" = \"allow\"\n");
+    open_with(root, owner, browser).await
+}
+
+/// The browser of a machine whose `browser.toml` has `sites`, and lets
+/// Agents take pictures.
+fn with_sites(root: &std::path::Path, sites: &str) -> Browser {
+    let config = root.join("config");
+    std::fs::create_dir_all(&config).unwrap();
+    let sites = format!("[agents]\nscreenshots = true\n[agents.sites]\n{sites}");
+    std::fs::write(config.join("browser.toml"), sites).unwrap();
+    Browser::new().config_in(config)
 }
 
 /// A kernel with `browser` as its browser, and a Project in it.
@@ -82,17 +94,20 @@ async fn reply(kernel: &Kernel, owner: PersonId, asked: &Value, mut said: Value)
         .unwrap();
 }
 
-/// What the window hears next past `browser.where`, which it answers as
-/// a window from before the engine asked it: one that gates its tabs
-/// itself.
+/// What an Agent's call asks the window, once the window said its tab is
+/// blank, which has no site: without the host the engine names. A handoff
+/// asks at once, of no site.
 async fn heard(hear: &mut Stream, kernel: &Kernel, owner: PersonId) -> Value {
     let asked = hear.recv().await.unwrap();
-    if asked["method"] != "browser.where" {
+    if asked["method"] == "browser.handoff" {
         return asked;
     }
-    let old = "Banda's window answers no \"browser.where\".";
-    refuse(kernel, owner, &asked, "not_found", old).await;
-    hear.recv().await.unwrap()
+    assert_eq!(asked["method"], "browser.where");
+    answer(kernel, owner, &asked, json!({ "url": "about:blank" })).await;
+    let mut asked = hear.recv().await.unwrap();
+    let checked = asked["params"].as_object_mut().unwrap().remove("checked");
+    assert!(checked.unwrap().is_string());
+    asked
 }
 
 async fn window(kernel: &Kernel, owner: PersonId) -> Stream {
@@ -574,11 +589,8 @@ async fn the_window_says_a_lend_in_its_thread_and_no_agent_does() {
 async fn a_person_s_tab_is_read_only_at_the_host_the_engine_checked() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
-    let config = root.path().join("config");
-    std::fs::create_dir_all(&config).unwrap();
-    let sites = "[agents.sites]\n\"example.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n";
-    std::fs::write(config.join("browser.toml"), sites).unwrap();
-    let browser = Browser::new().config_in(config);
+    let sites = "\"example.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n";
+    let browser = with_sites(root.path(), sites);
     let (kernel, project) = open_with(root.path(), owner, browser).await;
     let mut hear = window(&kernel, owner).await;
     let (agent, thread) = (AgentId::new(), uuid::Uuid::now_v7());
@@ -703,6 +715,125 @@ async fn a_person_s_tab_is_read_only_at_the_host_the_engine_checked() {
     assert_eq!(asked["params"], json!({ "tab": 7 }));
     answer(&kernel, owner, &asked, json!(read_page("Mine"))).await;
     asking.await.unwrap().unwrap();
+}
+
+/// An Agent takes a tab the Person lent its Task to no site they denied
+/// (ADR 0083, decision 4): not by its address, nor back, forward or again
+/// on one, and where it lands on one all the same, it hears nothing of the
+/// page. A site with no rule loads, and asks as it is read.
+#[tokio::test]
+async fn a_person_s_tab_goes_to_no_site_they_denied() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let browser = with_sites(root.path(), "\"evil.com\" = \"deny\"\n");
+    let (kernel, project) = open_with(root.path(), owner, browser).await;
+    let mut hear = window(&kernel, owner).await;
+    let goes = |to: &str| {
+        let to = json!({ "tab": 9, "to": to });
+        ask(&kernel, project, "browser.navigate", to)
+    };
+    let at = |url: &str| json!({ "url": url });
+    let denied = |said: Result<Value, Refusal>| {
+        let refused = said.unwrap_err();
+        assert_eq!(refused.code, Code::Forbidden);
+        assert!(refused.message.contains("lets no Agent use evil.com"));
+    };
+
+    // The tab goes nowhere: the window hears `where` alone, each time.
+    for (to, on) in [
+        ("https://www.evil.com/", "https://example.com/"),
+        ("reload", "https://evil.com/a"),
+        ("back", "https://evil.com/a"),
+    ] {
+        let asking = goes(to);
+        let asked = hear.recv().await.unwrap();
+        assert_eq!(asked["method"], "browser.where");
+        answer(&kernel, owner, &asked, at(on)).await;
+        denied(asking.await.unwrap());
+    }
+
+    // From a denied site to one with no rule, which loads; there it was
+    // sent on to a denied one.
+    for (landed, title) in [("https://example.com/", "Ex"), ("https://evil.com/", "Bad")] {
+        let asking = goes("https://example.com/");
+        let asked = hear.recv().await.unwrap();
+        answer(&kernel, owner, &asked, at("https://evil.com/a")).await;
+        let asked = hear.recv().await.unwrap();
+        assert_eq!(asked["method"], "browser.navigate");
+        assert_eq!(
+            asked["params"],
+            json!({ "tab": 9, "to": "https://example.com/", "checked": "example.com" })
+        );
+        let shows = Shown {
+            url: landed.into(),
+            ..shown(title, false)
+        };
+        answer(&kernel, owner, &asked, json!(shows)).await;
+        let said = asking.await.unwrap();
+        if title == "Bad" {
+            denied(said);
+        } else {
+            assert!(said.unwrap().as_str().unwrap().contains(landed));
+        }
+    }
+
+    // Nor does an action or a read say anything of a denied site: one a
+    // click went to, or one the Person denied while the tab was read.
+    let acting = json!({ "tab": 9, "action": "click", "ref": "e1" });
+    let bad = Shown {
+        url: "https://evil.com./".into(),
+        ..shown("Bad", false)
+    };
+    let read = ReadTab {
+        url: "https://evil.com/".into(),
+        ..read_page("Bad")
+    };
+    for (method, params, says) in [
+        ("browser.act", acting, json!(bad)),
+        ("browser.snapshot", json!({ "tab": 9 }), json!(read)),
+    ] {
+        let asking = ask(&kernel, project, method, params);
+        let asked = hear.recv().await.unwrap();
+        answer(&kernel, owner, &asked, at("about:blank")).await;
+        let asked = hear.recv().await.unwrap();
+        assert_eq!(asked["method"], method);
+        answer(&kernel, owner, &asked, says).await;
+        let said = asking.await.unwrap();
+        // A click that went there was done, and is not to be done again.
+        let done = (said.as_ref()).is_err_and(|e| e.message.starts_with("It was done. "));
+        assert_eq!(done, method == "browser.act");
+        denied(said);
+    }
+
+    // A wait that ends on a site the Person has not said of tells nothing
+    // of it, as a read there would not.
+    let waits = Caller::agent(AgentId::new(), project).in_thread(uuid::Uuid::now_v7());
+    let waiting = {
+        let kernel = kernel.clone();
+        let wait = json!({ "tab": 9, "text": "Invoice" });
+        tokio::spawn(
+            async move { (kernel.call(waits, "browser.wait_for", None, None, wait)).await },
+        )
+    };
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("about:blank")).await;
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.wait_for");
+    answer(&kernel, owner, &asked, json!(shown("Inbox", false))).await;
+    let refused = waiting.await.unwrap().unwrap_err();
+    assert!(
+        refused
+            .message
+            .starts_with("Tab 9 is on example.com, which you may not use yet")
+    );
+    assert!(!refused.message.contains("Inbox"));
+
+    // A window that says not where the tab is takes it nowhere.
+    let asking = goes("https://example.com/");
+    let asked = hear.recv().await.unwrap();
+    let old = "Banda's window answers no \"browser.where\".";
+    refuse(&kernel, owner, &asked, "not_found", old).await;
+    assert_eq!(asking.await.unwrap().unwrap_err().message, old);
 }
 
 fn read_page(title: &str) -> ReadTab {

@@ -1,27 +1,15 @@
 import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { onWeb, pressOf, ruleAt, siteAt } from "./hands"
+import { hostAt, onWeb, pressOf } from "./hands"
 
-/** The cases the engine's `site.rs` runs too. */
-const cases = JSON.parse(
+/** The cases the engine's `site.rs` runs too, which has the sites and
+ * their rules. */
+const { sites } = JSON.parse(
   readFileSync(new URL("../../cases/sites.json", import.meta.url), "utf8")
-) as {
-  sites: { url: string; host: string | null; site: string | null }[]
-  rules: {
-    set: Record<string, string>
-    cases: { url: string; rule: string | null }[]
-  }
-}
+) as { sites: { url: string; host: string | null }[] }
 
-test("a site is its page's domain as the engine takes it, and this computer's own pages none", () => {
-  for (const { url, host, site } of cases.sites)
-    expect(siteAt(url), url).toEqual(host === null ? null : { host, site })
-})
-
-test("a rule is the host's, or the nearest domain's above it up to the site", () => {
-  const { set, cases: rules } = cases.rules
-  for (const { url, rule } of rules)
-    expect(ruleAt(set, siteAt(url)!) ?? null, url).toBe(rule)
+test("a page's host is the engine's, and this computer's own pages have none", () => {
+  for (const { url, host } of sites) expect(hostAt(url), url).toBe(host ?? "")
 })
 
 test("a page on the web is at an http or https address, or blank", () => {

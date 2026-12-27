@@ -1,32 +1,27 @@
 /**
  * What only the window has of Banda's hands in a tab's page (ADR 0029):
- * the sites an Agent may use, and the page's keyboard, which is
- * Electron's. What the hands do in the page itself, and the words for
+ * where a page is, and its keyboard, which is Electron's. What the hands do in the page itself, and the words for
  * each step, are `@banda/browser-driver`'s, the driver's too (ADR 0132,
  * decision 3).
  */
 import { comboOf, type Keyboard, type Modifier } from "@banda/browser-driver"
 import { Refused } from "@banda/desktop-kit"
 import type { KeyboardInputEvent, WebContents } from "electron"
-import { getDomain } from "tldts-experimental"
 import { isBandas, sendPress } from "./keys"
 
-/** The site of a web page at `url`, which an Agent may use once the
- * Person says so (ADR 0029, decision 7, B): its domain, as a browser
- * takes a site to be, so github.com covers gist.github.com; and its host,
- * which a rule may name. None for this computer's own pages, which never
- * ask, nor for a page not of the web. */
-export function siteAt(url: string): { host: string; site: string } | null {
+/** The host of a web page at `url`, as the engine finds it (`site.rs`),
+ * which asks of its site (ADR 0029, decision 7, B): empty for this
+ * computer's own pages, which never ask, and for a page not of the web. */
+export function hostAt(url: string): string {
   let address: URL
   try {
     address = new URL(url)
   } catch {
-    return null
+    return ""
   }
-  if (address.protocol !== "http:" && address.protocol !== "https:") return null
+  if (address.protocol !== "http:" && address.protocol !== "https:") return ""
   const host = address.hostname
-  if (["localhost", "127.0.0.1", "[::1]"].includes(host)) return null
-  return { host, site: getDomain(host, { allowPrivateDomains: true }) ?? host }
+  return ["localhost", "127.0.0.1", "[::1]"].includes(host) ? "" : host
 }
 
 /** Whether a page at `url` is on the web, at an http or https address,
@@ -38,18 +33,6 @@ export function onWeb(url: string): boolean {
     return protocol === "http:" || protocol === "https:"
   } catch {
     return false
-  }
-}
-
-/** The rule of `rules` for a page at `at`: its host's, or the nearest
- * domain's above it, up to its site's. */
-export function ruleAt<R>(
-  rules: Partial<Record<string, R>>,
-  { host, site }: { host: string; site: string }
-): R | undefined {
-  for (let name = host; ; name = name.slice(name.indexOf(".") + 1)) {
-    const rule = rules[name]
-    if (rule !== undefined || name === site || !name.includes(".")) return rule
   }
 }
 

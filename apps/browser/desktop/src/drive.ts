@@ -19,7 +19,6 @@ import type {
   Screenshot,
   SeenTab,
   Shown,
-  SiteRule,
   WaitFor,
 } from "@banda/contract/browser"
 import {
@@ -27,6 +26,7 @@ import {
   captured,
   type Dialogs as TabDialogs,
   dialogOpen,
+  ERROR_PAGE,
   during,
   go,
   goingTo,
@@ -43,10 +43,10 @@ import {
   waitFor,
   waitsFor,
 } from "@banda/browser-driver"
-import type { Driver, SiteAnswer, Wait } from "@banda/browser-pane/desktop"
-import { BROWSER_FILE, siteKey } from "@banda/contract/browser"
+import type { Driver, Wait } from "@banda/browser-pane/desktop"
+import { BROWSER_FILE } from "@banda/contract/browser"
 import { fileOf } from "@banda/contract/look"
-import { type Broke, Look, Refused, Settings } from "@banda/desktop-kit"
+import { Look, Refused } from "@banda/desktop-kit"
 import { Context, Effect, FiberSet, Layer, RcMap, Stream } from "effect"
 import type { Event, InputEvent, WebContents } from "electron"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -54,7 +54,7 @@ import type { Browser, Page } from "playwright-core"
 import { Dialogs } from "./dialogs"
 import { capture } from "./capture"
 import { Cdp, messageOf } from "./cdp"
-import { keyboard, onWeb, ruleAt, siteAt } from "./hands"
+import { hostAt, keyboard, onWeb } from "./hands"
 import { asRefused } from "./refused"
 import { pageOf as contentsOf, noTab, Tabs } from "./tabs"
 
@@ -99,17 +99,15 @@ const waitRefused = (tab: number, wait: Wait, agent: string) => {
       return say(
         `You handed tab ${tab} to the Person: "${wait.why}". Do not use it until they hand it back: end your turn, and their message says when.`
       )
-    case "site":
-      return say(
-        `Tab ${tab} is on ${wait.site}, which you may not use yet: Banda asked the Person on the tab. End your turn, and their message says what they chose.`
-      )
   }
 }
 
-const denied = (site: string) =>
+/** What an Agent hears where its call names no host the engine checked:
+ * an engine from before asked nothing of the site, or of a move. */
+const unchecked = (tab: number) =>
   new Refused({
     code: "forbidden",
-    message: `The Person lets no Agent use ${site}. Do not use it: carry on without it, or tell them why you need it.`,
+    message: `Tab ${tab} is your Person's, and Banda's engine did not check its site: it is older than Banda's window. Ask your Person to restart Banda.`,
   })
 
 /** What an Agent hears of a tab that left the host the engine checked
@@ -142,6 +140,10 @@ export const seenTab = (
   lent,
   place: "window",
 })
+
+/** The address of the page the tab `tab` shows, never the one it still
+ * loads; none once it is gone. */
+const addressOf = (tab: number) => contentsOf(tab)?.getURL() ?? ""
 
 /** What Playwright threw, or the hands refused, as the Agent hears it. */
 const refused = (error: unknown) =>
@@ -176,7 +178,11 @@ const shown = async (
   )
   const touched = held.touched.get(by) ?? false
   held.touched.set(by, false)
-  return { ...answer, touched }
+  // Playwright names no address of a page that did not open, and the tab
+  // says no more of why than Chromium's plain name of it.
+  return answer.url === ERROR_PAGE
+    ? { ...answer, url: addressOf(tab), failed: "ERR_FAILED", touched }
+    : { ...answer, touched }
 }
 
 /** Whether the tab has somewhere to go back or forward to, as Electron
@@ -193,9 +199,9 @@ export class Drive extends Context.Service<
   Drive,
   {
     // Each is asked for by `by`, an Agent as a rule, whose Thread then
-    // drives the tab. One that reads or acts in the page names the host
-    // `checked` where the engine asked of its site already (#2573, B2):
-    // it is done only while the tab is still there.
+    // drives the tab. An Agent's names the host the engine `checked` the
+    // site of (#2573, B2), where the tab was or is to go: it is done only
+    // there, and never where it names none.
     /** The tab's tree with its refs, address, title and new errors. */
     snapshot(
       tab: number,
@@ -212,7 +218,11 @@ export class Drive extends Context.Service<
       checked?: string
     ): Effect.Effect<Screenshot, Refused>
     /** The tab, where `to` says, once it loaded. */
-    navigate(to: Navigate, by: Participant): Effect.Effect<Shown, Refused>
+    navigate(
+      to: Navigate,
+      by: Participant,
+      checked?: string
+    ): Effect.Effect<Shown, Refused>
     /** The tab, once `act` is done in it, and what it changed. */
     act(
       act: Act,
@@ -236,15 +246,6 @@ export class Drive extends Context.Service<
      * tab (one wait at most): it may use the tab again. False when it
      * waited for nothing. */
     answered(tab: number, agent: string): Effect.Effect<boolean>
-    /** The Person's answer to whether the Thread of `agent` may use the
-     * site it waits for on the tab: Once, for it until Banda restarts;
-     * Always or Deny, for every Agent, in `browser.toml`. False when it
-     * waited for none. */
-    allowed(
-      tab: number,
-      agent: string,
-      answer: SiteAnswer
-    ): Effect.Effect<boolean, Refused | Broke>
     /** The turn of the Thread of `agent` ended: it drives no tab now. */
     settled(agent: string): Effect.Effect<void>
   }
@@ -255,7 +256,6 @@ export class Drive extends Context.Service<
       const dialogs = yield* Dialogs
       const tabs = yield* Tabs
       const look = yield* Look
-      const settings = yield* Settings
       // What Playwright's callbacks run stops with the layer.
       const run = yield* FiberSet.makeRuntime()
       const access = (by: Participant, screenshot = false) =>
@@ -339,72 +339,34 @@ export class Drive extends Context.Service<
           }
           return Effect.fail(waitRefused(tab, was, by.id))
         })
-      /** What the Person answered the Thread of each Agent of each site,
-       * by `<agent> <site>`, until Banda restarts: under `browser.toml`,
-       * which their Always and Deny also go to, and which may have changed
-       * since. */
-      const answers = new Map<string, SiteRule>()
-      /** The rule of `browser.toml` for the site at `at`, if it has one. */
-      const ruleOf = (at: { host: string; site: string }) =>
-        Effect.map(
-          look.current,
-          (now) => now && ruleAt(fileOf(now.files, BROWSER_FILE).sites, at)
-        )
-      /**
-       * Refuses the Agent `by` a tab the Person lent its Thread while the
-       * tab is at `url`, or would go there: a page off the web, as a file
-       * of theirs, or a site they let no Agent use. Their tab is signed in
-       * as them (ADR 0083, decision 4). Any other tab passes.
-       */
-      const lentGate = (tab: number, by: Participant, url?: string) =>
+      /** Refuses the Agent `by` a tab the Person lent its Thread while it
+       * is at `url`, or would go there, off the web, as at a file of
+       * theirs (ADR 0083, decision 4). Any other tab passes. */
+      const webOnly = (tab: number, by: Participant, url?: string) =>
         Effect.suspend(() => {
           const page = contentsOf(tab)
           if (by.kind !== "agent" || !page || !tabs.lentTo(page))
             return Effect.void
-          const at = url ?? page.getURL()
-          if (!onWeb(at)) return Effect.fail(offWeb(tab))
-          const where = siteAt(at)
-          if (!where) return Effect.void
-          return Effect.flatMap(ruleOf(where), (rule) =>
-            rule === "deny" ? Effect.fail(denied(where.site)) : Effect.void
-          )
+          return onWeb(url ?? page.getURL())
+            ? Effect.void
+            : Effect.fail(offWeb(tab))
         })
-      /** Refuses a read or an action of the Agent `by` on a site it may
-       * not use (ADR 0029, decision 7, B): one the Person denied every
-       * Agent; or one they have not let it use yet, which its Thread then
-       * waits on the tab for them to answer. A tab the Person lent it is
-       * read and used only on the web (`lentGate`). Where the engine
-       * asked of the site at the host `checked`, the tab is used only
-       * while it is still there. */
-      const gated = (tab: number, by: Participant, checked?: string) =>
-        Effect.andThen(lentGate(tab, by), () => {
-          const at = siteAt(contentsOf(tab)?.getURL() ?? "")
+      /** Refuses a call of the Agent `by` while the tab is at `url`, or
+       * would go there: off the web, or at another host than `checked`,
+       * where the engine checked what the Person says of its site
+       * (`machine/gate.rs`); and a call the engine did not check. */
+      const gated = (
+        tab: number,
+        by: Participant,
+        checked?: string,
+        url?: string
+      ) =>
+        Effect.andThen(webOnly(tab, by, url), () => {
           if (by.kind !== "agent") return Effect.void
-          if (checked !== undefined)
-            return (at?.host ?? "") === checked
-              ? Effect.void
-              : Effect.fail(wentElsewhere(tab))
-          if (!at) return Effect.void
-          // A call without `checked` comes from an engine before Dev
-          // 0.2599.0, which asks nothing of a lent tab's site: this wait,
-          // `answers` and `allowed` ask it here. They go once no machine
-          // runs one (#3027); the engine's Question shows on the pill.
-          const { site } = at
-          return Effect.flatMap(ruleOf(at), (set) => {
-            const rule = set ?? answers.get(`${by.id} ${site}`)
-            if (rule === "deny") return Effect.fail(denied(site))
-            if (rule === "allow") return Effect.void
-            const asking: Wait = {
-              agent: by.id,
-              reason: "site",
-              site,
-              asked: Date.now(),
-            }
-            if (!wait(tab, asking)) return Effect.fail(noTab(tab))
-            // Its drive there ends while it waits, as a handoff's does.
-            if (driving.get(tab)?.agent === by.id) tell(tab, null)
-            return Effect.fail(waitRefused(tab, asking, by.id))
-          })
+          if (checked === undefined) return Effect.fail(unchecked(tab))
+          return hostAt(url ?? addressOf(tab)) === checked
+            ? Effect.void
+            : Effect.fail(wentElsewhere(tab))
         })
       /** The cursor of the Thread that drives the tab, going to `x`, `y`
        * as its hands do: they wait for it, unless it is there. */
@@ -506,25 +468,22 @@ export class Drive extends Context.Service<
       /**
        * Does `work` in the tab for `by`, connected to it. An Agent's
        * Thread drives the tab from then on, and its Pane shows the `step`
-       * it takes. Work that reads or acts in the page, not only goes
-       * somewhere, needs the Person's yes to its site, or the engine's
-       * check of it at the host `checked`.
+       * it takes. Refused where `gate` refuses, as the tab is at the time.
        */
       const inTab = <A>(
         tab: number,
         by: Participant,
         step: string | ((tree: string) => string),
         work: (held: Held) => Promise<A>,
-        reads = true,
-        checked?: string
-      ) =>
-        Effect.andThen(
-          Effect.andThen(
-            waiting(tab, by),
-            reads ? gated(tab, by, checked) : Effect.void
-          ),
+        gate: Effect.Effect<void, Refused>
+      ) => {
+        const may = Effect.andThen(waiting(tab, by), gate)
+        // Connecting may take a while, and the tab go on meanwhile.
+        const connected = Effect.tap(heldOf(tab), () => may)
+        return Effect.andThen(
+          may,
           Effect.scoped(
-            Effect.flatMap(heldOf(tab), (kept) =>
+            Effect.flatMap(connected, (kept) =>
               Effect.tryPromise({
                 try: async () => {
                   const revision = dialogs.revision(tab)
@@ -549,6 +508,7 @@ export class Drive extends Context.Service<
             )
           )
         )
+      }
       return {
         access,
         where: (tab, by) =>
@@ -582,15 +542,14 @@ export class Drive extends Context.Service<
                   ...shot,
                 }
               },
-              true,
-              checked
+              gated(tab, by, checked)
             )
             // Revocation or a handoff while capturing must return no image.
             yield* access(by, true)
             yield* waiting(tab, by)
             yield* gated(tab, by, checked)
             yield* Effect.try({
-              try: () => sameAddress(shot.url, contentsOf(tab)?.getURL()),
+              try: () => sameAddress(shot.url, addressOf(tab)),
               catch: refused,
             })
             return shot
@@ -602,7 +561,7 @@ export class Drive extends Context.Service<
               return Effect.andThen(
                 Effect.andThen(waiting(tab, by), gated(tab, by, checked)),
                 Effect.sync(() => ({
-                  url: contentsOf(tab)?.getURL() ?? "",
+                  url: addressOf(tab),
                   title: contentsOf(tab)?.getTitle() ?? "",
                   tree: "",
                   errors: [],
@@ -619,29 +578,23 @@ export class Drive extends Context.Service<
                 kept.tree = page.tree
                 return { ...page, dialog: null }
               },
-              true,
-              checked
-            )
+              gated(tab, by, checked)
+              // What was read may be of the page the tab went on to.
+            ).pipe(Effect.tap(() => gated(tab, by, checked)))
           }),
-        navigate: (to, by) =>
-          // A lent tab goes, and lands, only where the Agent may use it.
-          lentGate(to.tab, by, HISTORY.has(to.to) ? undefined : to.to).pipe(
-            Effect.andThen(
-              inTab(
-                to.tab,
-                by,
-                goingTo(to.to),
-                async (kept) => {
-                  const pending = dialogs.current(to.tab)
-                  if (pending) throw waitsFor(pending)
-                  await go(kept.page, to, historyOf(to.tab))
-                  return shown(to.tab, kept, by.id)
-                },
-                false
-              )
-            ),
-            Effect.tap(() => lentGate(to.tab, by))
-          ),
+        navigate: (to, by, checked) =>
+          inTab(
+            to.tab,
+            by,
+            goingTo(to.to),
+            async (kept) => {
+              const pending = dialogs.current(to.tab)
+              if (pending) throw waitsFor(pending)
+              await go(kept.page, to, historyOf(to.tab))
+              return shown(to.tab, kept, by.id)
+            },
+            gated(to.tab, by, checked, HISTORY.has(to.to) ? undefined : to.to)
+          ).pipe(Effect.tap(() => webOnly(to.tab, by))),
         act: (what, by, checked) =>
           Effect.suspend(() => {
             if (
@@ -726,8 +679,7 @@ export class Drive extends Context.Service<
                   download,
                 })
               },
-              true,
-              checked
+              gated(what.tab, by, checked)
             )
           }),
         waitFor: (wait, by, checked) =>
@@ -741,9 +693,8 @@ export class Drive extends Context.Service<
               await waitFor(kept.page, wait)
               return shown(wait.tab, kept, by.id)
             },
-            true,
-            checked
-          ),
+            gated(wait.tab, by, checked)
+          ).pipe(Effect.tap(() => webOnly(wait.tab, by))),
         release: (tab) =>
           Effect.suspend(() => {
             const driver = driving.get(tab)
@@ -773,23 +724,6 @@ export class Drive extends Context.Service<
             return Effect.void
           }),
         answered: (tab, agent) => Effect.sync(() => unwait(tab, agent)),
-        allowed: (tab, agent, answer) =>
-          Effect.gen(function* () {
-            const was = waits.get(tab)?.get(agent)
-            if (was?.reason !== "site") return false
-            const { site } = was
-            const rule = answer === "deny" ? "deny" : "allow"
-            if (answer !== "once")
-              yield* settings.write(BROWSER_FILE.name, siteKey(site), rule)
-            answers.set(`${agent} ${site}`, rule)
-            // Its waits for the site on other tabs end with this one.
-            for (const [at, on] of waits) {
-              const other = on.get(agent)
-              if (other?.reason === "site" && other.site === site)
-                unwait(at, agent)
-            }
-            return true
-          }),
         settled: (agent) =>
           Effect.forEach(
             [...driving].filter(([, driver]) => driver.agent === agent),
