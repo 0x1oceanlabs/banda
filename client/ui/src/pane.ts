@@ -693,10 +693,13 @@ export type Listed = {
  * Question, by its item, in the words it calls with and when it was
  * asked; or a `step` of its Plan, by its place there, with what the
  * Person is to do `under` it. `item` is where in the Task it is: the
- * Question, or the item the step last changed at, where it has one. */
+ * Question, or the item the step last changed at, where it has one.
+ * `who` names who asks where it is not the Task's own Agent: a
+ * sub-agent, a Crew's agent or a side chat. */
 export type Need = {
   id: string
   item?: string
+  who?: string
   words: string
   at?: number
   step?: true

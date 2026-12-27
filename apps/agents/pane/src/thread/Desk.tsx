@@ -56,6 +56,11 @@ export type DeskOf = {
   turn: { id: string; state: string } | undefined
 }
 
+/** The source of what an Arc asked to be told of other Tasks (ADR 0220):
+ * a main Arc has it for good, so it is nothing on its desk, as its row
+ * does not stand Waits on for it. */
+const NEWS = "agents.tasks"
+
 const NO_GOALS: readonly Goal[] = []
 
 /** The goals of Arc `arc`, as its engine reads them from their documents:
@@ -116,7 +121,7 @@ export function useDesk({
                 ?.tasks ?? [],
             leads: led.length,
             goals,
-            eye: arc.waits ?? [],
+            eye: (arc.waits ?? []).filter(({ source }) => source !== NEWS),
             open: ({ project, listed }) =>
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>
@@ -220,7 +225,7 @@ export function ForYouSection({
               under={
                 one.task?.listed.title ??
                 one.under ??
-                (one.step ? undefined : "Asked in this chat")
+                (one.step ? undefined : (one.who ?? "Asked in this chat"))
               }
               title={one.task ? "Open its Task" : "Show in the chat"}
               onClick={one.task || one.item ? () => onGo(one) : undefined}

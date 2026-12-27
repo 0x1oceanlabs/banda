@@ -308,8 +308,8 @@ export function inboxOf(
     }
   }
   // One hidden that asks the Person still asks: the bar counts it, its
-  // Arc's line shows its mark (#4106), and the list says no inbox zero
-  // over it.
+  // Arc's line counts its Questions (#5598), and the list says no inbox
+  // zero over it. One that is done or failed its Arc speaks of itself.
   let away = 0
   // The Tasks each Arc leads, by its key, hidden or not: its line counts
   // what waits for the Person in them (#5598).
