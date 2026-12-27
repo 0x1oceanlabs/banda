@@ -77,7 +77,7 @@ impl By {
             }
             Opener::Tell => {
                 let latest = store::latest_openers(tx.sql(), to, to_thread::IN_A_ROW)?;
-                let latest: Vec<_> = latest.into_iter().map(|(opener, _)| opener).collect();
+                let latest: Vec<_> = latest.into_iter().map(|turn| turn.opener).collect();
                 to_thread::may_tell(from, to, title, &latest)?;
             }
             _ => {}

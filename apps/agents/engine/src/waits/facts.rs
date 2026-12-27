@@ -265,7 +265,7 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         // With no turn to come that reads the lines there are, the next
         // opens one, however many they are.
         let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-        let lie = shut || stays(&openers) || told_waits(tx.sql(), thread, wait.person)?;
+        let lie = shut || stays(&openers, tx.now()) || told_waits(tx.sql(), thread, wait.person)?;
         // Told once that there is more, it reads the rest in the log.
         let more = format!("{name} was said again, and maybe more after it.");
         if (lie || archived) && store::unread_on(tx.sql(), thread, &more)? > 0 {

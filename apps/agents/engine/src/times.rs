@@ -15,7 +15,7 @@ use std::fmt::Display;
 pub(crate) const MINUTE: i64 = 60_000;
 
 /// A day, in milliseconds.
-const DAY: i64 = 24 * 60 * MINUTE;
+pub(crate) const DAY: i64 = 24 * 60 * MINUTE;
 
 /// A wait on a time as asked: what it is, which the same words asked
 /// again name too, what it is called where it shows, its first moment,

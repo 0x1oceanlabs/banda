@@ -215,20 +215,31 @@ pub fn turns_of(sql: &Connection, message: ItemId) -> Result<Vec<Turn>, Error> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Who opened each of `thread`'s latest turns, and how it stands, the
-/// newest first, `most` at most; those taken back left out.
+/// Who opened a turn, how it stands and when it came.
+pub struct Opened {
+    pub opener: Opener,
+    pub state: TurnState,
+    pub at: i64,
+}
+
+/// `thread`'s latest turns as each was opened, the newest first, `most` at
+/// most; those taken back left out.
 pub fn latest_openers(
     sql: &Connection,
     thread: ThreadId,
     most: usize,
-) -> Result<Vec<(Opener, TurnState)>, Error> {
+) -> Result<Vec<Opened>, Error> {
     let mut statement = sql.prepare_cached(
-        "SELECT opener, state FROM agents_turns WHERE thread = ?1 AND state != ?2
+        "SELECT opener, state, created_at FROM agents_turns WHERE thread = ?1 AND state != ?2
          ORDER BY rowid DESC LIMIT ?3",
     )?;
     let withdrawn = word(TurnState::Withdrawn);
     let rows = statement.query_map(params![thread, withdrawn, most as i64], |row| {
-        Ok((word_of(row, 0)?, word_of(row, 1)?))
+        Ok(Opened {
+            opener: word_of(row, 0)?,
+            state: word_of(row, 1)?,
+            at: row.get(2)?,
+        })
     })?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }

@@ -41,8 +41,9 @@ failure?: Failure,
 into_wait?: boolean, 
 /**
  * It is the last of as many turns in a row as Banda opens for news
- * (`waits::of_latest`): the next news is only posted in its Task,
- * until its Person or a Task writes there. A list says it of a
- * Task's latest turn, and its card says `quiet` (#3447).
+ * within a day (`waits::of_latest`): the next news is only posted in
+ * its Task, until its Person or a Task writes there, or the first of
+ * them is a day old. A list says it of a Task's latest turn, and its
+ * card says `quiet` (#3447).
  */
 quiet?: boolean, };

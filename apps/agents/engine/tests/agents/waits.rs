@@ -1401,7 +1401,8 @@ async fn a_task_its_agent_put_off_comes_back_as_what_it_waited_on_ends() {
 
 /// Banda bounds what it starts itself (ADR 0159, decision 8): news that
 /// comes while a told turn waits joins it, with no turn of its own, and
-/// after a hundred turns Banda opened in a row the news is only shown.
+/// after a hundred turns Banda opened in a row the news is only shown,
+/// until the first of them is a day old (#5616).
 #[tokio::test]
 async fn news_joins_a_told_turn_that_waits_and_a_hundred_in_a_row_is_the_most() {
     let root = tempfile::tempdir().unwrap();
@@ -1453,16 +1454,30 @@ async fn news_joins_a_told_turn_that_waits_and_a_hundred_in_a_row_is_the_most() 
         })
         .await;
     assert_eq!(view.turns.len(), 101, "the hundred and first opens no turn");
-    assert!(last_reply(&view).ends_with("this one stays with you."));
+    let stays = "within a day: this one stays with you. \
+                 The next goes to the Agent again a day after the first.";
+    assert!(last_reply(&view).ends_with(stays), "{}", last_reply(&view));
     // Its card says so, to whoever looks before it tells (#3447).
     let asked = json!({ "short": true, "task": thread });
     let card = || world.call(world.person(), "agents.tasks", asked.clone());
     assert_eq!(card().await.unwrap()["cards"][0]["quiet"], true);
-    // Its Person writes, and Banda may tell it again.
-    world.finish(Some(&thread), "go on").await;
+    // As the first are a day old, the next is told, with what was only
+    // shown before it, and its Person is called no more.
+    let into_wait = async || world.listed(&thread).await.latest.unwrap().into_wait;
+    assert!(!into_wait().await);
+    let older = "UPDATE agents_turns SET created_at = created_at - 86400000
+                 WHERE rowid <= (SELECT MAX(rowid) - 10 FROM agents_turns)";
+    by_hand(root.path(), older);
     assert!(card().await.unwrap()["cards"][0].get("quiet").is_none());
     say("Update on #102: merged.").await.unwrap();
-    world.until(&thread, |v| v.turns.len() == 103).await;
+    let ran = |v: &ThreadView| v.turns.len() == 102 && v.turns[101].state == TurnState::Done;
+    let view = world.until(&thread, ran).await;
+    assert!(last_reply(&view).contains("Update on #101: merged."));
+    assert!(into_wait().await);
+    // Its Person writes, and Banda may tell it again.
+    world.finish(Some(&thread), "go on").await;
+    say("Update on #103: merged.").await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 104).await;
 }
 
 /// A Person reaches the Agent in a turn Banda opened too: a message that
