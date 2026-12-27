@@ -39,6 +39,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
+pub(crate) use words::in_words;
 
 /// How long pieces of a reply gather before they are written together.
 const GATHER: Duration = Duration::from_millis(80);

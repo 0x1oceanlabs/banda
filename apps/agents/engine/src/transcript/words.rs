@@ -3,26 +3,35 @@
 //! the word for silence (`rules::message::silence`) never written.
 
 use super::{GATHER, Holder, Piece, Text, Transcript};
-use crate::model::ItemId;
+use crate::model::{Item, ItemId};
 use crate::rules::message::silence;
-use crate::{plain, store};
+use crate::{emit, plain, store};
+use banda_kernel::{Error, Participant, Tx};
 use tokio::time::Instant;
 
+/// Writes the reply of `turn`, which ends with the word for silence and may
+/// not be silent, as someone waits for its words: what the word means.
+pub(crate) fn in_words(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<(), Error> {
+    let (id, agent) = (ItemId::new(), Participant::Agent(turn.agent));
+    let text = silence::IN_WORDS.to_owned();
+    let item = Item {
+        id,
+        turn: Some(turn.id),
+        author: agent,
+        at: tx.now(),
+        body: Text::Reply.body(text.clone()),
+    };
+    store::put(tx.sql(), turn.thread, &item, None, None)?;
+    let grew = Text::Reply.grew(id, turn.id, text, None);
+    emit(tx, agent, turn.thread, &grew)
+}
+
 impl Transcript {
-    /// Whether the last it said was the one word for silence. Where it may
-    /// not be silent, as someone waits for its words, the reply says in words
-    /// what the word means.
-    pub async fn ends_silent(&self) -> Result<bool, String> {
-        if !self.pieces.silent() || self.may_be_silent().await? {
-            return Ok(self.pieces.silent());
-        }
-        self.write(Piece {
-            item: ItemId::new(),
-            kind: Text::Reply,
-            text: silence::IN_WORDS.to_owned(),
-        })
-        .await?;
-        Ok(false)
+    /// Whether the last it said was the one word for silence, which was not
+    /// written. Whether the turn is silent is its end's word
+    /// (`crate::writer`), which says it [`in_words`] where it is not.
+    pub fn ends_silent(&self) -> bool {
+        self.pieces.silent()
     }
 
     pub(super) async fn gather(&mut self, kind: Text, text: &str) -> Result<(), String> {
@@ -62,12 +71,6 @@ impl Transcript {
         // A silence before the message is no answer to it.
         self.pieces.steered();
         Ok(())
-    }
-
-    async fn may_be_silent(&self) -> Result<bool, String> {
-        let turn = self.turn;
-        let may = move |sql: &_| crate::waits::may_be_silent(sql, turn);
-        self.project.read(may).await.map_err(plain)
     }
 
     /// A message the Harness names anew ends the one it said before.

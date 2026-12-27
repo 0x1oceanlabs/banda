@@ -280,12 +280,16 @@ fn end(
         crate::notices::post(tx, author, task, &line)?;
     }
     store::set_changed_lines(tx.sql(), turn.id, changed_lines)?;
-    let silent = ending.silent
+    // One stopped, failed or cut off says that itself.
+    let said_none = ending.silent && state.done() && reason.is_none();
+    let silent = said_none
         && crate::waits::may_be_silent(tx.sql(), turn.id)?
         && !crate::plans::waits_since(tx.sql(), turn.thread, turn.id)?
-        && store::set_silent(tx.sql(), turn, ending)?;
+        && store::set_silent(tx.sql(), turn)?;
     if silent {
         crate::waits::hand_back(tx.sql(), turn.thread, turn.id, tx.now())?;
+    } else if said_none {
+        crate::transcript::in_words(tx, turn)?;
     }
     let into_wait = crate::waits::into_wait(tx.sql(), turn.id)?;
     store::set_into_wait(tx.sql(), turn.id, into_wait)?;

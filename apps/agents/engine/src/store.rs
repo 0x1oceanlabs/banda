@@ -2952,42 +2952,39 @@ mod tests {
     /// Which turns that end with that word are kept silent (#5390), what a handoff reads
     /// to where one is the last, and when a row of them ends.
     #[test]
-    fn a_turn_with_no_word_is_silent_unless_it_was_cut_off() {
-        use crate::rules::Ending;
+    fn a_turn_with_no_word_is_kept_silent() {
         let kept = kept();
         let sql = &kept.sql;
-        let done = |reason: Option<&str>| {
+        let done = || {
             let (id, message) = kept.asked("News");
             let turn = turn(sql, id).unwrap().unwrap();
-            let ending = Ending::new(TurnState::Done, reason);
             sql.execute(
                 "UPDATE agents_turns SET started_at = 1, harness = 'fake' WHERE id = ?1",
                 [id],
             )
             .unwrap();
-            (id, message, set_silent(sql, &turn, &ending).unwrap())
+            (id, message, set_silent(sql, &turn).unwrap())
         };
-        let (first, message, silent) = done(None);
+        let (first, message, silent) = done();
         assert!(silent);
-        let (next, ..) = done(None);
+        let (next, ..) = done();
         let read = turns_ran(sql, kept.thread, next).unwrap();
         assert_eq!(read[0].1, Some(message), "it read as far as its message");
-        assert!(!done(Some("It took too many steps.")).2);
 
         for wrong in [TurnState::Failed, TurnState::Interrupted] {
             let ended = "UPDATE agents_turns SET state = ?2, silent = 0 WHERE id = ?1";
-            let (id, ..) = done(None);
+            let (id, ..) = done();
             sql.execute(ended, params![id, word(wrong)]).unwrap();
-            let (next, ..) = done(None);
+            let (next, ..) = done();
             assert!(follows_failure(sql, kept.thread, next).unwrap());
             let spoke = "UPDATE agents_turns SET silent = 0 WHERE id = ?1";
             sql.execute(spoke, [next]).unwrap();
-            let (after, ..) = done(None);
+            let (after, ..) = done();
             assert!(!follows_failure(sql, kept.thread, after).unwrap());
         }
 
         // Of turns in a row, all silent and within so long.
-        let (last, ..) = done(None);
+        let (last, ..) = done();
         assert!(after_silence(sql, last, 1, 10).unwrap());
         assert!(!after_silence(sql, last, 2, 10).unwrap(), "one had a word");
         assert!(!after_silence(sql, first, 1, 10).unwrap(), "none before it");

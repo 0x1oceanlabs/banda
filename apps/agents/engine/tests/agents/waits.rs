@@ -169,6 +169,7 @@ async fn a_task_that_leaves_its_project_says_its_waits_ended() {
 /// one that says anything is as ever.
 #[tokio::test]
 async fn an_agent_told_news_may_leave_its_person_no_word() {
+    const IN_WORDS: &str = "message: Nothing more to report.";
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
     let (thread, view) = world.finish(None, "hello").await;
@@ -240,7 +241,7 @@ async fn an_agent_told_news_may_leave_its_person_no_word() {
     let wait = json!({ "thread": thread });
     (world.call(agent_of(&other), "agents.wait", wait).await).unwrap();
     let view = told("say nothing", 7).await;
-    assert_eq!(last_reply(&view), "message: Nothing to report.");
+    assert_eq!(last_reply(&view), IN_WORDS);
     assert!(!view.turns[6].silent);
 
     // Nor is one silent that they wrote into: it answers them.
@@ -255,6 +256,29 @@ async fn an_agent_told_news_may_leave_its_person_no_word() {
     let view = world.until(&thread, settled(8)).await;
     assert_eq!(last_reply(&view), "message: Steered: go on.");
     assert!(!view.turns[7].silent);
+
+    // Nor one that showed them something, a picture in what it said too: its
+    // end calls them, and says that nothing comes after it.
+    let view = told("show a picture and say nothing", 9).await;
+    let said = texts(&view);
+    let shown = ["message: The bar: ![bar](bar.png)", IN_WORDS];
+    assert!(shown.iter().all(|&it| said.contains(&it.to_owned())));
+    assert!(!view.turns[8].silent);
+
+    // Stopped after they wrote, it says that itself: no words are put in.
+    let words = |v: &ThreadView| texts(v).iter().filter(|&said| said == IN_WORDS).count();
+    let before = words(&view);
+    say(json!({ "subject": pull, "notice": "say nothing and work on" }))
+        .await
+        .unwrap();
+    let runs = |v: &ThreadView| v.turns.len() == 10 && v.turns[9].state == TurnState::Running;
+    let view = world.until(&thread, runs).await;
+    world.steer(&thread, "go on").await;
+    let stops = json!(view.turns[9].id);
+    world.on_turn("agents.stop", &stops).await.unwrap();
+    let stopped = |v: &ThreadView| v.turns[9].state == TurnState::Stopped;
+    let view = world.until(&thread, stopped).await;
+    assert_eq!(words(&view), before);
 }
 
 /// A silent turn takes nothing from what its Person has not seen (#5390):
