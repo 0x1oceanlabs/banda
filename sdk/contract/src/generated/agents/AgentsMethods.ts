@@ -89,6 +89,7 @@ import type { Sent } from "./Sent";
 import type { SetInbound } from "./SetInbound";
 import type { ShowVisual } from "./ShowVisual";
 import type { Since } from "./Since";
+import type { StopWaiting } from "./StopWaiting";
 import type { SubagentView } from "./SubagentView";
 import type { Switch } from "./Switch";
 import type { TakePiece } from "./TakePiece";
@@ -553,10 +554,11 @@ archive: CommandMethod<ArchiveAsk, null>,
 unarchive: CommandMethod<ArchiveAsk, null>, 
 /**
  * Stops a Task waiting (#3323): each wait it has ends, of a fact or
- * a time, and its Agent reads so in Banda's line, with no turn. A
- * Task that waits on nothing is refused.
+ * a time, or the one named by its `source` and `subject` alone,
+ * and its Agent reads so in Banda's line, with no turn. A Task
+ * that waits on nothing, or not on that, is refused.
  */
-stop_waiting: CommandMethod<OneThread, null>, 
+stop_waiting: CommandMethod<StopWaiting, null>, 
 /**
  * Pins a Thread for its Person, or not (#3205), as `pinned` says: not
  * one in Archive. An Agent of a trusted Project pins too (ADR 0162).

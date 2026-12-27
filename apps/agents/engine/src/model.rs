@@ -713,7 +713,7 @@ pub struct LatestTurn {
 }
 
 /// One thing a Task waits on (ADR 0159): a subject of an App's facts.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct WaitsOn {
     /// The App whose facts it waits on, as `pulls`.
@@ -733,9 +733,72 @@ pub struct WaitsOn {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// When its next moment is, of a time or of a call an App is asked, in
+    /// milliseconds since the epoch.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<i64>,
+    /// How often it comes again, in milliseconds: a time that does, and a
+    /// call (ADR 0226).
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<i64>,
+    /// The App a call is asked of.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+    /// When a call answered last. What it answered is not here: its Agent
+    /// says it.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub looked: Option<i64>,
+    /// When what a call answered was last another thing than before.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changed: Option<i64>,
+    /// Since when a call gives no answer: when it answered last, or when
+    /// the wait was set.
+    #[ts(optional, type = "number")]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub silent_since: Option<i64>,
 }
 
 impl WaitsOn {
+    /// It as every reader may be told it, and as a row is compared to say
+    /// whether its Task moved: without what its Agent meant, which is its
+    /// Person's, and without the moments a look moves and no fact says
+    /// ([`WaitsOn::timed`]), which a list's own read has.
+    pub fn shared(self) -> WaitsOn {
+        WaitsOn {
+            words: None,
+            next: None,
+            looked: None,
+            changed: None,
+            silent_since: None,
+            ..self
+        }
+    }
+
+    /// It says what its row keeps of its moments, for where its Task shows
+    /// it: when it comes next and how `often`, of a time and of a call
+    /// alone, as another wait's time is how long it lasts with no news; and
+    /// of a call its App and its `looks`, when it answered last, when that
+    /// was last another thing, and how many in a row gave no answer since.
+    pub fn timed(&mut self, (often, next): (i64, i64), looks: (Option<i64>, Option<i64>, i64)) {
+        let call = self.source == crate::waits::CALL;
+        if call || self.source == crate::waits::TIME {
+            self.next = (next > 0).then_some(next);
+            self.every = (often > 0).then_some(often);
+        }
+        if call {
+            let (looked, changed, failed) = looks;
+            let app = self.subject.split(['.', ' ']).next().unwrap_or_default();
+            self.app = Some(app.to_owned());
+            (self.looked, self.changed) = (looked, changed);
+            self.silent_since = (failed > 0).then(|| looked.unwrap_or(self.since));
+        }
+    }
+
     /// Whether its Task stands waiting on it: not on what an Arc asked to be
     /// told of other Tasks, which no turn's end waits for (ADR 0220).
     pub fn holds(&self) -> bool {

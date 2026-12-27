@@ -343,7 +343,7 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
             w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words,
-            w.person
+            w.person, w.looked, w.changed, w.failed
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
          WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5
@@ -354,14 +354,17 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
     let waits = statement.query_map(
         params![thread, task, untitled, elsewhere, now, tasks],
         |row| {
-            let on = WaitsOn {
+            let (lasts, until): (i64, i64) = (row.get(4)?, row.get(5)?);
+            let mut on = WaitsOn {
                 source: row.get(0)?,
                 subject: row.get(1)?,
                 label: row.get(2)?,
                 since: row.get(3)?,
                 words: row.get(6)?,
+                ..Default::default()
             };
-            Ok((on, row.get(4)?, row.get(5)?, row.get(7)?))
+            on.timed((lasts, until), (row.get(8)?, row.get(9)?, row.get(10)?));
+            Ok((on, lasts, until, row.get(7)?))
         },
     )?;
     Ok(waits.collect::<Result<_, _>>()?)

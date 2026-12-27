@@ -82,7 +82,7 @@ mod words;
 pub use calls::Looking;
 pub use facts::listen;
 use facts::{off_fact, on_fact};
-pub use own::{WaitAsk, Waiting, answer, owed};
+pub use own::{StopWaiting, WaitAsk, Waiting, answer, owed};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
 pub(crate) use within::tell_within;
 pub use words::prompt;
@@ -235,17 +235,35 @@ fn off(
 }
 
 /// Its Person stops `thread` waiting (#3323), or an Agent of a trusted
-/// Project as they do: each wait ends, of a fact and of a time, and its
-/// Agent reads it in Banda's line, with no turn.
-/// A Task that waits on nothing is refused, so the Person never thinks
-/// something ended that was not there.
-pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
+/// Project as they do: each wait ends, of a fact and of a time, or the
+/// `one` they name by its source and subject alone, and its Agent reads it
+/// in Banda's line, with no turn.
+/// A Task that waits on nothing, or not on that one, is refused, so the
+/// Person never thinks something ended that was not there.
+pub fn stop_waiting(tx: &mut Tx<'_>, by: Participant, ask: StopWaiting) -> Result<(), Error> {
+    let thread = ask.thread;
+    let one = match (ask.source, ask.subject) {
+        (Some(source), Some(subject)) => Some((source, subject)),
+        (None, None) => None,
+        _ => {
+            let both = "Name one wait by both its `source` and `subject`.";
+            return Err(Refusal::invalid(both).into());
+        }
+    };
     let Some(agent) = store::agent_of(tx.sql(), thread)? else {
         return Err(Refusal::not_found("There is no such Task.").into());
     };
-    let ended = off(tx, by, thread, |_| true)?;
+    let named = |on: &WaitsOn| match &one {
+        Some((source, subject)) => (&on.source, &on.subject) == (source, subject),
+        None => true,
+    };
+    let ended = off(tx, by, thread, named)?;
     if ended.is_empty() {
-        return Err(Refusal::invalid("This Task waits on nothing.").into());
+        let none = match one {
+            Some(_) => "This Task does not wait on that.",
+            None => "This Task waits on nothing.",
+        };
+        return Err(Refusal::invalid(none).into());
     }
     let labels: Vec<&str> = ended.iter().map(|on| on.label.as_str()).collect();
     let says = format!("Stopped waiting on {}.", labels.join(", "));
@@ -1043,13 +1061,39 @@ mod tests {
     }
 
     #[test]
+    fn a_shared_wait_says_no_moment_that_a_look_moves() {
+        let call = || WaitsOn {
+            source: CALL.into(),
+            subject: "prices.now {\"item\":\"gpu\"}".into(),
+            ..Default::default()
+        };
+        let mut on = call();
+        on.timed((60_000, 5), (Some(3), Some(2), 1));
+        assert_eq!(on.app.as_deref(), Some("prices"));
+        assert_eq!(
+            (on.next, on.looked, on.changed),
+            (Some(5), Some(3), Some(2))
+        );
+        assert_eq!(on.silent_since, Some(3), "since it answered last");
+        let shared = WaitsOn {
+            every: Some(60_000),
+            app: Some("prices".into()),
+            ..call()
+        };
+        assert_eq!(on.shared(), shared);
+        // Another wait's time is how long it lasts: no moment of it is said.
+        let mut pull = WaitsOn::default();
+        pull.timed((86_400_000, 9), (None, None, 0));
+        assert_eq!(pull, WaitsOn::default());
+    }
+
+    #[test]
     fn what_a_wait_was_on_is_said_as_its_person_knows_it() {
         let on = |source: &str, label: &str| WaitsOn {
             source: source.into(),
             subject: String::new(),
             label: label.into(),
-            since: 0,
-            words: None,
+            ..Default::default()
         };
         let names = |on: &[WaitsOn]| several(on.iter().map(called).collect());
         let pull = on("pulls", "#7");
