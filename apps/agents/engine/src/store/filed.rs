@@ -28,6 +28,7 @@ pub fn all_from_file(sql: &Connection) -> Result<(), Error> {
     sql.execute_batch(
         "UPDATE agents_threads SET from_file = 1;
          UPDATE agents_moves SET arriving = 0;
+         UPDATE agents_moves SET landings = '[]' WHERE asked ->> '$.there' IS NULL;
          UPDATE agents_items SET said_by = 'file'
              WHERE id IN (SELECT message FROM agents_turns) OR author NOT IN
                  (SELECT json_object('kind', 'agent', 'id', agent) FROM agents_threads);",

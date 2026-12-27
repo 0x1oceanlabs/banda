@@ -13,6 +13,8 @@ mod logins;
 mod marks;
 #[cfg(unix)]
 mod members;
+#[cfg(unix)]
+mod moves_asked;
 mod network;
 mod pairing;
 #[cfg(unix)]
@@ -614,15 +616,21 @@ async fn comes_in_as(engine: &Engine, role: &str, name: &str) -> Socket {
     let phone = key();
     let device = invited_in(engine, &secret, &phone, &format!("{name}'s phone")).await;
     if role != invited {
-        let members = engine.banda(&["call", "members.list"])["ok"].clone();
-        let one = (members.as_array().unwrap().iter()).find(|one| one["name"] == name);
-        let person = one.expect("the one invited")["person"].clone();
+        let person = person_called(engine, name);
         let made = json!({ "person": person, "role": role }).to_string();
         engine.banda(&["call", "members.role", "--params", &made]);
     }
     let (session, welcome) = come_in_from(engine.door(), &device, &phone, Some(BROWSER)).await;
     assert_eq!(welcome["type"], "welcome", "{welcome}");
     session
+}
+
+/// The member of `engine`'s machine by the name `name`.
+#[cfg(unix)]
+fn person_called(engine: &Engine, name: &str) -> Value {
+    let members = engine.banda(&["call", "members.list"])["ok"].clone();
+    let one = (members.as_array().unwrap().iter()).find(|one| one["name"] == name);
+    one.expect("a member")["person"].clone()
 }
 
 /// Each of `calls` on `session`, refused in `words`.
@@ -648,16 +656,27 @@ fn its_agent(engine: &Engine) -> impl Fn(&[&str]) -> std::process::Output + '_ {
 /// [`its_agent`]'s `banda`, to run as the test likes.
 #[cfg(unix)]
 fn agents_command(engine: &Engine) -> impl Fn(&[&str]) -> Command + '_ {
+    let session = passes_of(engine)["session"].clone();
+    move |args| under(engine, &session, args)
+}
+
+/// The passes `engine`'s fake agent was given, once it opened a session: the
+/// `process`'s and the `session`'s own.
+#[cfg(unix)]
+fn passes_of(engine: &Engine) -> Value {
     let shells = engine.dir.path().join("shells.json");
     let read = || serde_json::from_slice::<Value>(&std::fs::read(&shells).ok()?).ok();
-    let shells = common::wait_for(Duration::from_secs(30), read).expect("a session opened");
-    move |args| {
-        let mut agent = banda(&engine.dir, args);
-        for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
-            agent.env(name, shells["session"][name].as_str().unwrap());
-        }
-        agent
+    common::wait_for(Duration::from_secs(30), read).expect("a session opened")
+}
+
+/// `banda` with `args`, under the pass `pass`, one of [`passes_of`].
+#[cfg(unix)]
+fn under(engine: &Engine, pass: &Value, args: &[&str]) -> Command {
+    let mut agent = banda(&engine.dir, args);
+    for name in ["BANDA_TOKEN", "BANDA_ENGINE"] {
+        agent.env(name, pass[name].as_str().unwrap());
     }
+    agent
 }
 
 /// A Task of the owner's in a Project of theirs, its first turn done: the

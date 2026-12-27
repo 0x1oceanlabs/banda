@@ -686,8 +686,9 @@ async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_tas
 }
 
 /// The pass every shell of a Harness process shares names no Task: whoever
-/// has it changes the work while its machine never had another member, only
-/// reads once it has one, on a session open since before too, and for good.
+/// has it changes the work while its machine never had another member, and
+/// only reads beside one, and for good: on a session open since before they
+/// left, and on one begun after.
 #[tokio::test]
 async fn a_pass_of_no_task_changes_nothing_once_its_machine_had_another_member() {
     let root = tempfile::tempdir().unwrap();

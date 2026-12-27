@@ -1,4 +1,5 @@
-//! How a Task came here by a move, kept a day: for the move's last words,
+//! How a Task came here by a move, kept a day, and one from another Project
+//! of this machine while the Task is here: for the move's last words,
 //! which name it by the move alone, and to give its copy back where it
 //! stayed where it was (ADR 0116, decision 4; #3938). A row of the store,
 //! written as the Task lands, so the store orders a landing and a
@@ -11,7 +12,7 @@ use banda_kernel::{Error, ModuleProject, Refusal, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use uuid::Uuid;
 
-/// How long a landing is kept, in ms.
+/// How long a landing from another machine is kept, in ms.
 const KEPT: i64 = super::BACK_WITHIN.as_millis() as i64;
 
 /// Lets go of what is kept no more, as a Project opens.
@@ -19,10 +20,14 @@ pub async fn opened(project: &ModuleProject) -> Result<(), Error> {
     project.write(|tx| expire(tx)).await
 }
 
-/// Lets go of what is kept no more.
+/// Lets go of what is kept no more. That a Task came from another Project
+/// of this machine is kept while it is here: where the move was cut short
+/// before the Task left there, only this says that it landed.
 fn expire(tx: &Tx<'_>) -> Result<(), Error> {
     let before = tx.now() - KEPT;
-    (tx.sql()).execute("DELETE FROM agents_landed WHERE at < ?1", params![before])?;
+    let past = "DELETE FROM agents_landed WHERE at < ?1 AND (came IS NOT NULL
+        OR thread IS NULL OR thread NOT IN (SELECT id FROM agents_threads))";
+    (tx.sql()).execute(past, params![before])?;
     Ok(())
 }
 

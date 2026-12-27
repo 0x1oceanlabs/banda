@@ -189,7 +189,7 @@ impl Members {
     /// same pass, so nothing says for whom. It reads, and changes nothing, on
     /// a machine that has another member, or ever had one, whose Task it may
     /// work on. Such a pass is of an Agent no Task has, so this lowers no
-    /// Task's. It is kept for this run of the engine, as the pass is.
+    /// Task's. Each hello with such a pass says it again, after a restart too.
     pub(crate) fn names_no_subject(&self, agent: AgentId) {
         let mut acting = (self.acting.write()).unwrap_or_else(|poisoned| poisoned.into_inner());
         acting.entry(agent).or_default().no_subject = true;

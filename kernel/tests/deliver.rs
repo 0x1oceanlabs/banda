@@ -1105,6 +1105,44 @@ async fn an_agent_s_word_to_a_project_beside_goes_as_its_person_s_and_an_answer_
     );
 }
 
+/// An Agent whose call names nothing it works on has no Person's own once the
+/// machine had another member, though it was heard for whom it works; with one
+/// member ever it has theirs. A call another Project delivers says itself whose
+/// it is.
+#[tokio::test]
+async fn an_agent_whose_call_names_no_subject_has_no_one_s_own_once_another_was_here() {
+    for another in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let (owner, mail) = (PersonId::new(), Mail::default());
+        let_go(open(root.path(), owner, &mail).await, root.path()).await;
+        if another {
+            let gone = PersonId::new();
+            for role in [json!("member"), Value::Null] {
+                write_role(&root.path().join("machine"), owner, gone, role);
+            }
+        }
+        let kernel = open(root.path(), owner, &mail).await;
+        let here = create(&kernel, owner, "here").await;
+        let beside = create(&kernel, owner, "beside").await;
+        let agent = AgentId::new();
+        let persons = Some(vec![Some(owner)]);
+        mail.tasks.lock().unwrap().insert(agent, persons);
+        let unnamed = banda_kernel::Caller::agent(agent, here.id);
+        let named = unnamed.clone().in_thread(Uuid::now_v7());
+        let whose = async |caller: &banda_kernel::Caller| {
+            let ask = (caller.clone(), "mail.whose", Some(here.id));
+            let read = kernel.call(ask.0, ask.1, ask.2, None, json!({}));
+            read.await.unwrap()
+        };
+        assert_eq!(whose(&named).await, json!(owner));
+        let unnamed = whose(&unnamed).await;
+        assert_eq!(unnamed, json!((!another).then_some(owner)), "{another}");
+        let read = json!({ "to": beside.id, "at": "whose" });
+        let delivered = send(&kernel, agent, &here, read).await.unwrap();
+        assert_eq!(delivered, json!([owner]), "{another}");
+    }
+}
+
 /// A member of two of the owner's machines reaches the other by her
 /// Agent, as she stands there: it judges the Persons her Task is for by
 /// its own members (ADR 0166, decision 6, amended 2026-12-22). A machine

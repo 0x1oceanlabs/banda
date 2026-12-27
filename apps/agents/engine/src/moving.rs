@@ -8,7 +8,7 @@
 //!   window closed, and after a restart, as the outbox replays it.
 //! - **The ask is a row of the Project's store**, `agents_moves`: where
 //!   the Task goes, the message that goes with it, and each move it began
-//!   to land as on the other machine. It is written with
+//!   to land as where it goes. It is written with
 //!   its job, which only names it, and goes with the job's end, however
 //!   it ends. Cancelled, it is gone, and the job finds nothing to do. No
 //!   age ends one (#3700): the other machine's door refuses a guest it
@@ -46,14 +46,17 @@
 //!   ends: the Task stays where it was.
 //!
 //! A move to another Project of this machine is the same job: it waits
-//! for rest the same way, and its carrier takes the one step.
+//! for rest the same way, and its carrier takes the one step: judged then,
+//! by what its asker may do. A restart before the Task landed there has it
+//! judged anew; one after, before it left, ends that move and no other
+//! ([`begun`]), or the Task would stay in both.
 
 mod back;
 pub(crate) mod came;
 pub(crate) mod rows;
 
 pub(crate) use back::gone;
-pub use back::{BACK, BACK_WITHIN, run_back, settle_back};
+pub use back::{BACK, BACK_WITHIN, begins, begun, nothing_there, run_back, settle_back};
 use back::{asks_back, gone_as};
 
 use crate::live::Live;
@@ -240,8 +243,11 @@ pub struct Carried {
     pub there: Option<There>,
     pub message: Option<String>,
     /// Who asked for it, whose the step on this machine is; none for the
-    /// machine's owner.
+    /// machine's owner, who ends one that landed too ([`begun`]).
     pub by: Option<Participant>,
+    /// The Task that Agent works on, if one has it: what it may do is read
+    /// by it as the step is taken, as by its pass.
+    pub works_on: Option<ThreadId>,
 }
 
 /// Why a Task stayed where it was.
@@ -490,6 +496,7 @@ impl Asked {
             there: self.there.clone(),
             message: self.message.clone(),
             by: self.by,
+            works_on: None,
         }
     }
 
@@ -818,17 +825,33 @@ pub async fn run(
     job.there = asked.there.clone();
     let carried = match carries.carrier(GIVEN_WITHIN).await {
         Ok(carrier) => {
+            let mut moved = asked.carried(project.id());
+            // As its asker's Task is now: it may have left while this waited.
+            if let Some(agent) = moved.by.and_then(|by| by.agent()) {
+                let on = project.read(move |sql| store::thread_of(sql, agent));
+                match on.await {
+                    Ok(on) => moved.works_on = on,
+                    Err(error) => return Outcome::Retry(error.to_string()),
+                }
+            }
             let watch = Watching {
                 moves,
                 project: &project,
                 ask,
             };
-            let moved = asked.carried(project.id());
+            let begun = asked.there.is_none() && !landed.is_empty();
             async {
                 if let Some(there) = &asked.there {
-                    watch.clears(&*carrier, there, landed).await?;
+                    watch.clears(&*carrier, there, landed.clone()).await?;
                 }
-                carrier.carry(&moved, &watch).await
+                match carrier.carry(&moved, &watch).await {
+                    // Its asker may move it no more, but it may stand there
+                    // already.
+                    Err(Stayed::Cannot(why)) if begun => {
+                        watch.ends(&*carrier, moved, landed, why).await
+                    }
+                    went => went,
+                }
             }
             .await
         }
@@ -847,7 +870,9 @@ pub async fn run(
 
 /// Ends `job`, whose Task stayed here, as `line` says in it, and has each
 /// copy that may stand there taken out: before the guest leaves, which
-/// `done` queues behind it.
+/// `done` queues behind it. Where that is another Project of this machine,
+/// the line says to look for it, and nothing else: another reason may say to
+/// move the Task again.
 fn stayed(moves: &Moves, tx: &mut Tx<'_>, job: &Job, line: &str) -> Result<(), Error> {
     let mut line = line.to_owned();
     if let Some(there) = &job.there
@@ -856,6 +881,17 @@ fn stayed(moves: &Moves, tx: &mut Tx<'_>, job: &Job, line: &str) -> Result<(), E
         let machine = &there.machine;
         line += &format!(
             " {machine} may have a copy of it: Banda takes it out as soon as {machine} answers."
+        );
+    }
+    // An ask this engine cannot read names no Project to look in.
+    if let Ok(Some((asked, landed))) = with_landings(tx.sql(), job.ask)
+        && asked.there.is_none()
+        && !landed.is_empty()
+    {
+        let to = asked.to();
+        line = format!(
+            "This Task did not move to {to}. Check {to} for a copy of this Task before trying \
+             again."
         );
     }
     match moves.done(tx, job)? {

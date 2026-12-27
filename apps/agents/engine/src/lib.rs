@@ -1053,7 +1053,8 @@ banda_kernel::methods! {
         /// waiting, one another Thread works for, one being deleted, and a
         /// fork that has not run yet, is refused; none moves into a
         /// Project of No project. An Agent moves one where its Person
-        /// trusts the Project, as itself (ADR 0162, decision 7).
+        /// trusts the Project, as itself (ADR 0162, decision 7); one no Task
+        /// here has, only where this machine never had a second member.
         command move_task(MoveThread) -> (), Manage;
         /// Packs a Thread at rest into one artefact in this Project's
         /// data, for a Project on another machine (ADR 0116): its rows

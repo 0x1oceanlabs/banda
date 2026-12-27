@@ -969,14 +969,15 @@ pub struct RanOn {
 
 /// What each turn begun since `since` ran on, Thread by Thread, in order.
 /// A turn from before turns named their account ran on its Thread's. One
-/// from before its Task landed here names an entry of another machine.
+/// from before its Task came from another machine names an entry of that one.
 pub fn ran_since(sql: &Connection, since: i64) -> Result<Vec<RanOn>, Error> {
     let mut statement = sql.prepare(
         "SELECT t.thread, COALESCE(t.harness, h.harness) AS ran, t.started_at,
                 h.forked_from IS NOT NULL OR h.side_of IS NOT NULL
          FROM agents_turns t JOIN agents_threads h ON h.id = t.thread
          WHERE t.started_at >= ?1 AND ran IS NOT NULL
-         AND t.started_at >= COALESCE((SELECT MAX(at) FROM agents_landed l WHERE l.thread = t.thread), 0)
+         AND t.started_at >= COALESCE((SELECT MAX(at) FROM agents_landed l
+             WHERE l.thread = t.thread AND l.came IS NOT NULL), 0)
          ORDER BY t.thread, t.started_at",
     )?;
     let rows = statement.query_map(params![since], |row| {

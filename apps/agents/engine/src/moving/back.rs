@@ -1,15 +1,19 @@
 //! The copies a move leaves on the other machine where its Task stays
 //! here (#3938): which may stand there, taking them out before the Task is
-//! carried anew, and as a job of its own ([`BACK`]) once its move ends.
+//! carried anew, and as a job of its own ([`BACK`]) once its move ends. And
+//! a move within this machine cut short between its two writes ([`begun`]).
 
 use super::{
-    Asked, Carrier, Carries, GIVEN_WITHIN, Stayed, There, Watch, Watching, arriving, over_for_good,
-    over_key, says,
+    Asked, Carried, Carrier, Carries, GIVEN_WITHIN, Stayed, There, Watch, Watching, arriving,
+    over_for_good, over_key, says,
 };
 use crate::model::ThreadId;
 use crate::sent::unsure;
 use crate::store;
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Refusal, Settled, Tx};
+use crate::to_project::NOT_THERE;
+use banda_kernel::{
+    Effect, Error, ModuleProject, Outcome, Participant, ProjectId, Refusal, Settled, Tx,
+};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
@@ -41,6 +45,51 @@ pub(super) fn landings(sql: &Connection, id: Uuid) -> Result<Vec<Uuid>, Error> {
         |row| store::column(row, 0),
     );
     Ok(found.optional()?.unwrap_or_default())
+}
+
+/// The ask whose job takes `thread` to the Project `to` of this machine now.
+fn within(sql: &Connection, thread: ThreadId, to: ProjectId) -> Result<Option<Asked>, Error> {
+    let asked = arriving(sql, thread)?;
+    Ok(asked.filter(|one| one.there.is_none() && one.project == to))
+}
+
+/// Keeps that the move asked for `thread` lands in the Project `to` of this
+/// machine as `id` in the next write, which is another store's.
+pub fn begins(sql: &Connection, thread: ThreadId, to: ProjectId, id: Uuid) -> Result<(), Error> {
+    if let Some(asked) = within(sql, thread, to)? {
+        let mark = "UPDATE agents_moves SET landings = json_array(?2) WHERE id = ?1";
+        sql.execute(mark, params![asked.id.to_string(), id.to_string()])?;
+    }
+    Ok(())
+}
+
+/// Nothing of the move [`begins`] kept for `thread` stands in `to`: it did
+/// not land, or was taken back out.
+pub fn nothing_there(sql: &Connection, thread: ThreadId, to: ProjectId) -> Result<(), Error> {
+    if let Some(asked) = within(sql, thread, to)? {
+        let mark = "UPDATE agents_moves SET landings = '[]' WHERE id = ?1";
+        sql.execute(mark, params![asked.id.to_string()])?;
+    }
+    Ok(())
+}
+
+/// A move within this machine whose job is at its step.
+pub struct Begun {
+    /// What [`begins`] kept it is known as there, where it may have landed:
+    /// cut short by a restart before the Task left.
+    pub id: Option<Uuid>,
+    /// Who asked for it, whose the move is.
+    pub by: Option<Participant>,
+}
+
+/// The move of `thread` to `to` whose job is at its step.
+pub fn begun(sql: &Connection, thread: ThreadId, to: ProjectId) -> Result<Option<Begun>, Error> {
+    let Some(asked) = within(sql, thread, to)? else {
+        return Ok(None);
+    };
+    let landed = landings(sql, asked.id)?;
+    let id = landed.first().copied();
+    Ok(Some(Begun { id, by: asked.by }))
 }
 
 /// Has each copy of `thread` that may stand on the machine `there`, by the
@@ -128,6 +177,34 @@ impl Watching<'_> {
         match why.is_empty() {
             true => Ok(()),
             false => Err(Stayed::Cannot(why.join(" "))),
+        }
+    }
+
+    /// Ends `moved`, a move within this machine cut short, that its asker may
+    /// not go on with, as `why` says: as the owner's, who only ends one that
+    /// landed ([`begun`]). Where that is refused too, a copy may stand there,
+    /// as the Task's line says ([`stayed`](super::stayed)); the log has the
+    /// ask it was, and neither refusal's words.
+    pub(super) async fn ends(
+        &self,
+        carrier: &dyn Carrier,
+        mut moved: Carried,
+        landed: Vec<Uuid>,
+        why: String,
+    ) -> Result<(), Stayed> {
+        moved.by = None;
+        match carrier.carry(&moved, self).await {
+            Err(Stayed::Cannot(last)) if last == NOT_THERE => {
+                for packed in landed {
+                    self.not_there(packed).await;
+                }
+                Err(Stayed::Cannot(why))
+            }
+            Err(Stayed::Cannot(_)) => {
+                tracing::warn!(ask = %self.ask, "a move that landed is not ended");
+                Err(Stayed::Cannot(why))
+            }
+            ended => ended,
         }
     }
 }

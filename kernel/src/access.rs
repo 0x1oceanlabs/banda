@@ -162,6 +162,15 @@ pub(crate) fn unread() -> Refusal {
     )
 }
 
+/// The refusal of a Person's own to an Agent nothing says works for them.
+fn whose_not_known() -> Refusal {
+    Refusal::forbidden(
+        "This Agent's Person is not known, and this machine has or had another member: \
+         call from the Agent's own session, whose pass names what it works on, \
+         or ask the Person to do this.",
+    )
+}
+
 /// What a machine is told of anything its word may not run.
 fn only_marked_for_a_machine() -> Refusal {
     Refusal::forbidden("A machine's word runs only a method marked as coming from a machine.")
@@ -446,14 +455,25 @@ impl Members {
 
     /// The Person whose own `participant` acts on, as a Person's Quiet
     /// (ADR 0181, decision 5): whom they stand as ([`Members::stands_as`]).
-    /// Refused an Agent whose Person is not known once the machine has
-    /// more than one member (#2813), and as `busy` one of which the last
-    /// read failed: it may work for another by now, where there is another,
-    /// or was one.
+    /// Refused an Agent whose Person is not known while the machine has
+    /// more than one member (#2813), one whose pass names no Task once it
+    /// had more too ([`Members::names_no_subject`]), and as `busy` one of
+    /// which the last read failed: it may work for another by now, where
+    /// there is another, or was one.
     pub fn own(&self, participant: &Participant) -> Result<PersonId, Refusal> {
         match participant {
             Participant::Agent(agent) if self.is_unread(*agent) && !self.had_one() => Err(unread()),
             _ => self.whose(participant),
+        }
+    }
+
+    /// Refuses a Person's own to an Agent whose call names no subject, once
+    /// this machine had another member: whom it was heard to work for before
+    /// says nothing of this call.
+    pub(crate) fn own_unnamed(&self, participant: &Participant) -> Result<(), Refusal> {
+        match participant {
+            Participant::Agent(_) if !self.had_one() => Err(whose_not_known()),
+            _ => Ok(()),
         }
     }
 
@@ -462,13 +482,7 @@ impl Members {
         if let Participant::Machine(_) = participant {
             return Err(only_marked_for_a_machine());
         }
-        self.stands_as(participant).ok_or_else(|| {
-            Refusal::forbidden(
-                "This Agent's Person is not known, and this machine has or had another member: \
-                 call from the Agent's own session, whose pass names what it works on, \
-                 or ask the Person to do this.",
-            )
-        })
+        self.stands_as(participant).ok_or_else(whose_not_known)
     }
 
     /// Whom `participant` stands as: a Person by the name this machine

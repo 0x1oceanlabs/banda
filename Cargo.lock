@@ -620,6 +620,7 @@ dependencies = [
  "futures",
  "mime_guess",
  "ring",
+ "rusqlite",
  "rustix",
  "rustls-native-certs",
  "serde",

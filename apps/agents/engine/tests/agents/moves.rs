@@ -116,6 +116,34 @@ async fn a_person_moves_a_thread_to_another_project_whole_and_its_session_goes_o
     assert_eq!(arrived.last().unwrap().author, agent_of(&view));
 }
 
+/// An Agent whose pass names a Task that left this Project moves nothing
+/// here by it: what it may do was read by a Task that is here no more.
+#[tokio::test]
+async fn one_whose_own_task_left_meanwhile_moves_nothing_by_it() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let person = work.person();
+    let trusts = json!({ "project": work.project, "trusted": true });
+    let trusted = work.call_in(None, person, "projects.trust", trusts);
+    trusted.await.unwrap();
+    let (own, view) = work.finish(None, "hello").await;
+    let (other, _) = work.finish(None, "hello").await;
+    let agent = agent_of(&view);
+    work.move_to(person, &own, home.project).await.unwrap();
+
+    let ask = json!({ "thread": other, "project": home.project });
+    let refused = work.in_task(agent, &own, "agents.move_task", ask.clone());
+    let refused = refused.await.unwrap_err();
+    assert_eq!(refused.code, Code::Conflict, "{refused:?}");
+    assert!(refused.message.contains("has left the Project"));
+    assert!(work.lists(&other).await && !home.lists(&other).await);
+    // One that names none is judged by who ever was here: its Person alone.
+    let moved = work.by_pass(agent, "agents.move_task", ask);
+    moved.await.unwrap();
+    assert!(home.lists(&other).await);
+}
+
 // An Agent asks for its Task's move, and cancels it, where its Person
 // trusts its Project, as they do; in one they do not, it is refused (ADR
 // 0162, decision 7). The job carries it as the Agent.
@@ -533,6 +561,162 @@ fn a_landing_a_restart_cut_short_is_asked_back() {
             },
         );
     }
+}
+
+/// Carries nothing: it says each time who the step is taken as, never
+/// comes back from the first, and refuses the rest as `answers` say.
+#[derive(Clone, Default)]
+struct Refuses {
+    asked: Arc<std::sync::Mutex<String>>,
+    answers: Arc<std::sync::Mutex<Vec<&'static str>>>,
+}
+
+#[async_trait::async_trait]
+impl banda_agents::moving::Carrier for Refuses {
+    async fn carry(
+        &self,
+        moved: &banda_agents::moving::Carried,
+        watch: &dyn banda_agents::moving::Watch,
+    ) -> Result<(), banda_agents::moving::Stayed> {
+        watch.arriving(None).await?;
+        let first = {
+            let mut asked = self.asked.lock().unwrap();
+            let by = if moved.by.is_some() {
+                "asker "
+            } else {
+                "owner "
+            };
+            let first = asked.is_empty();
+            asked.push_str(by);
+            first
+        };
+        if first {
+            return std::future::pending().await;
+        }
+        let answer = self.answers.lock().unwrap().remove(0);
+        Err(banda_kernel::Refusal::conflict(answer).into())
+    }
+
+    async fn rest(
+        &self,
+        _: &banda_agents::moving::Carried,
+        _: uuid::Uuid,
+        _: CommandId,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("no Task leaves by it")
+    }
+
+    async fn give_back(
+        &self,
+        _: &banda_agents::moving::There,
+        _: uuid::Uuid,
+    ) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("it goes to no other machine")
+    }
+
+    async fn leave(&self, _: &banda_agents::moving::There) -> Result<(), banda_kernel::Refusal> {
+        unreachable!("it goes to no other machine")
+    }
+}
+
+/// A move within this machine cut short as it may have landed is taken as its
+/// asker's first, and refused is ended as the owner's. Where that is refused
+/// too, the Task's line says only to look for a copy, whatever the asker's
+/// refusal says to do, and the log names the ask alone; where nothing landed,
+/// that refusal alone. One cut short before it landed goes as its asker's
+/// alone.
+#[test]
+fn a_move_within_the_machine_cut_short_is_its_askers_first() {
+    let not_there = "The Task is not there yet.";
+    let (why, last) = ("Made up: whywhywhy.", "Made up: lastlastlast.");
+    let no_ones = "Banda can't tell who requested this move. This machine has or had another \
+                   member, so you'll need to move the Task yourself.";
+    let left =
+        "The Agent that requested this move has left the Project. Try moving the Task again.";
+    let copy = "Check Home for a copy of this Task before trying again.";
+    let (alone, both) = ("asker asker ", "asker asker owner ");
+    for (landed, answers, asked, ends) in [
+        (false, vec![no_ones], alone, no_ones),
+        (false, vec![left], alone, left),
+        (true, vec![no_ones, not_there], both, no_ones),
+        (true, vec![left, not_there], both, left),
+        (true, vec![no_ones, last], both, copy),
+        (true, vec![left, last], both, copy),
+        (true, vec![why, last], both, copy),
+    ] {
+        let root = tempfile::tempdir().unwrap();
+        let carrier = Refuses::default();
+        logs();
+        *carrier.answers.lock().unwrap() = answers;
+        across_a_restart_with(
+            root.path(),
+            || {
+                let carries = banda_agents::moving::Carries::new();
+                carries.by(Arc::new(carrier.clone()));
+                Agents::new(harnesses()).carried_by(carries)
+            },
+            async |work| {
+                let (home, _) = work.beside("Home").await;
+                let (thread, _) = work.finish(None, "hello").await;
+                let ask = json!({ "thread": thread, "project": home.project, "name": "Home" });
+                let asks = work.call(work.person(), "agents.move_to", ask);
+                asks.await.unwrap();
+                asked_all(&carrier.asked, "asker ").await;
+                let id: String = store_in(root.path(), work.project)
+                    .0
+                    .query_row("SELECT id FROM agents_moves", [], |row| row.get(0))
+                    .unwrap();
+                (thread, id)
+            },
+            |_, project, _| {
+                if landed {
+                    let id = uuid::Uuid::now_v7();
+                    let mark = format!("UPDATE agents_moves SET landings = json_array('{id}')");
+                    let (store, _) = store_in(root.path(), project);
+                    store.execute_batch(&mark).unwrap();
+                }
+            },
+            async |work, (thread, id)| {
+                let says = work
+                    .until(&thread, |view| {
+                        texts(view).iter().any(|line| line.contains("did not move"))
+                    })
+                    .await;
+                let says = texts(&says).pop().unwrap();
+                assert_eq!(
+                    says,
+                    format!("notice: This Task did not move to Home. {ends}")
+                );
+                assert_eq!(*carrier.asked.lock().unwrap(), asked);
+                let logs = String::from_utf8_lossy(&LOGS.lock().unwrap()).into_owned();
+                let said = logs.lines().filter(|line| line.contains(&id)).count();
+                assert_eq!(said, usize::from(ends == copy), "the ask is named once");
+                assert!(!logs.contains(why) && !logs.contains(last));
+            },
+        );
+    }
+}
+
+/// While the job of a move another asked for is at its step, the owner only
+/// ends one that landed, and moves nothing anew: also where what is kept of
+/// its landing was let go, as the asker's own step was refused.
+#[tokio::test]
+async fn the_owner_only_ends_a_move_another_asked_for() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new_with(root.path(), carried_by(&given().0, false)).await;
+    let (home, _) = work.beside("Home").await;
+    let (thread, _) = work.finish(None, "hello").await;
+    let busy = work.send(None, "wait").await["task"].clone();
+    work.ask_move(&busy, home.project).await.unwrap();
+    let theirs = "UPDATE agents_moves SET thread = ?1, arriving = 1, asked =
+                    json_set(asked, '$.thread', ?1, '$.by', json(?2))";
+    let by = json!(Participant::Agent(AgentId::new())).to_string();
+    let (store, _) = store_in(root.path(), work.project);
+    let kept = store.execute(theirs, [thread.as_str().unwrap(), &by]);
+    assert_eq!(kept.unwrap(), 1);
+    let refused = work.move_to(work.person(), &thread, home.project).await;
+    assert_eq!(refused.unwrap_err().message, "The Task is not there yet.");
+    assert!(work.lists(&thread).await && !home.lists(&thread).await);
 }
 
 /// The copy of a Task deleted here meanwhile is asked back all the same;
@@ -1792,6 +1976,44 @@ async fn a_copy_given_back_after_an_update_reads_a_version_three_landing() {
         .await
         .unwrap();
     assert!(work.lists(&thread).await && !home.lists(&thread).await);
+}
+
+/// What tells of a landing goes after a day, as its Project opens: but that a
+/// Task came from another Project of this machine stays while the Task does.
+#[test]
+fn a_landing_is_kept_a_day_or_while_a_task_of_this_machine_is_here() {
+    let root = tempfile::tempdir().unwrap();
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()),
+        async |work| {
+            let (away, _) = work.finish(None, "hello").await;
+            let (thread, _) = work.finish(None, "hello").await;
+            (away, thread)
+        },
+        |_, project, (away, thread)| {
+            let gone = json!(banda_agents::model::ThreadId::new());
+            let (sql, _) = store_in(root.path(), project);
+            let keep = "INSERT INTO agents_landed (id, thread, came, at) VALUES (?1, ?2, ?3, 0)";
+            for (id, thread, came) in [
+                ("from another machine", Some(away), Some("{}")),
+                ("given back", None, None),
+                ("from here, its Task gone", Some(&gone), None),
+                ("from here", Some(thread), None),
+            ] {
+                let thread = thread.map(|one| one.as_str().unwrap());
+                sql.execute(keep, rusqlite::params![id, thread, came])
+                    .unwrap();
+            }
+        },
+        async |work, (_, thread)| {
+            work.thread(&thread).await;
+            let (sql, _) = store_in(root.path(), work.project);
+            let kept = "SELECT group_concat(id) FROM agents_landed";
+            let kept: String = sql.query_row(kept, [], |row| row.get(0)).unwrap();
+            assert_eq!(kept, "from here");
+        },
+    );
 }
 
 // A Task whose first landing was not heard of moves again and leaves: the
