@@ -15,6 +15,7 @@ import { kept } from "@banda/ui/lib/kept"
 import type { SectionProps } from "@banda/ui/settings"
 import { PlayIcon, ShieldAlertIcon, XIcon } from "lucide-react"
 import { useMissing, usePageKeys } from "./host"
+import { PageLine } from "./PageLine"
 import { PROTECTION_KEY, PROTECTION_TITLE, protectionWords } from "./protection"
 
 /** What the line said as the Person put it away on this device, by the
@@ -42,18 +43,14 @@ export function ProtectionLine({
   onShow?: () => void
 }) {
   return (
-    <div
-      role="group"
-      aria-label="Protection"
-      className="flex shrink-0 items-center gap-2 border-b bg-tile py-1.5 pr-1.5 pl-3 text-ui"
+    <PageLine
+      label="Protection"
+      icon={
+        <ShieldAlertIcon className="size-3.75 shrink-0 text-muted-foreground" />
+      }
+      title={PROTECTION_TITLE}
+      says={protectionWords(step).says}
     >
-      <ShieldAlertIcon className="size-3.75 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1">
-        <span className="font-[550]">{PROTECTION_TITLE}</span>{" "}
-        <span className="text-muted-foreground">
-          {protectionWords(step).says}
-        </span>
-      </span>
       {step.state === "needed" && onShow && (
         <Button variant="outline" size="xs" onClick={onShow}>
           Show how
@@ -69,7 +66,7 @@ export function ProtectionLine({
       >
         <XIcon />
       </Button>
-    </div>
+    </PageLine>
   )
 }
 

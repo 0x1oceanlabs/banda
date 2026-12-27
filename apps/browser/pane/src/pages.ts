@@ -21,6 +21,7 @@ import { type Tile, tileOf } from "@banda/ui/lib/tile"
 import { HELD_BY, paneLayer } from "@banda/ui/pane"
 import type { ZoomStep } from "@banda/ui/lib/zoom"
 import {
+  ABORTED,
   type BrowserNews,
   type Driver,
   type Lend,
@@ -58,6 +59,9 @@ export type PageState = {
   /** Its lend to a Thread; none while it is not lent (ADR 0083,
    * decision 4). */
   lent: Lend | null
+  /** Where the Person was going as Google refused to sign in here (#5356);
+   * none on any other page. */
+  refused: string | null
 }
 
 /** A page not made yet. */
@@ -73,6 +77,7 @@ export const BLANK: PageState = {
   waits: [],
   dialog: null,
   lent: null,
+  refused: null,
 }
 
 /** The part of Electron's `<webview>` a page uses. */
@@ -105,9 +110,6 @@ type Place = {
   clip: string
   dim: boolean
 } | null
-
-/** Chromium's code for a load that was stopped, as by a new one. */
-const ABORTED = -3
 
 export class Page {
   private readonly box: HTMLDivElement
@@ -417,6 +419,11 @@ export class Page {
   /** Its lend now, or none. */
   lend(lent: Lend | null): void {
     this.set({ lent })
+  }
+
+  /** Google refuses to sign in here, on the way `to`; or no more. */
+  refuse(to: string | null): void {
+    this.set({ refused: to })
   }
 
   /** The Threads that wait for the Person here now. */
@@ -821,6 +828,7 @@ function hear(news: PageNews): void {
   else if (news.kind === "driver") page.driveBy(news.driver)
   else if (news.kind === "waits") page.waited(news.waits)
   else if (news.kind === "lent") page.lend(news.lend)
+  else if (news.kind === "refused") page.refuse(news.to)
   else if (news.kind === "open") {
     const { url, background } = news
     if (holder) holder.open(url, { from: page.id, background })
