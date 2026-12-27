@@ -712,7 +712,7 @@ export async function pressInPage(
   )
 }
 
-/** Hold calls to a method until the test releases them. A path suffix
+/** Hold calls to a method or subscriptions until released. A path suffix
  * narrows the match. Where later calls depend on the first, keep the
  * rest of that socket's messages in order behind the call. */
 export async function hold(
@@ -728,11 +728,13 @@ export async function hold(
       WebSocket.prototype.send = function (data) {
         if (typeof data === "string") {
           const frame = JSON.parse(data) as {
+            type?: string
             method?: string
             params?: { dir?: string; path?: string }
           }
           const path = frame.params?.dir ?? frame.params?.path ?? ""
-          const match = frame.method === method && path.endsWith(end)
+          const match =
+            (frame.method ?? frame.type) === method && path.endsWith(end)
           if (match) matched++
           if (match || (ordered && held[0]?.[0] === this))
             return void held.push([this, data])

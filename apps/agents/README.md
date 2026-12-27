@@ -1318,7 +1318,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   with `ask` and that waits is pointed at, never a Harness's own, whose
   words are its turn's; one of another Project is checked where it is
   drawn. The window reads it in its Task (`agents.task` with `entry`),
-  again on that Task's facts about it, and draws it as that Task's chat
+  again on that Task's facts about it and after its own answer settles
+  (even a refusal can mean it was answered elsewhere), and draws it as that Task's chat
   does, its name first: the card, answered there by `agents.answer`, or
   its line (`asking/Pointed.tsx`); a quiet line where it is gone or out of
   reach. One of another machine's Project (#4091) the window cannot read:

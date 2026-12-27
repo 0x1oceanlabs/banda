@@ -6,8 +6,11 @@
  */
 import { expect, type Locator, test } from "@playwright/test"
 import {
+  agentRuns,
   call,
   cardTask,
+  hold,
+  passOf,
   pictures,
   startWindow,
   threadNamed,
@@ -634,3 +637,51 @@ test("an Arc's chat draws its answered questions as a Task's does (#3439)", asyn
   await expect(lines.first().getByText("taken")).toBeVisible()
   await pictures(window, "next-answered-arc")
 })
+
+for (const elsewhere of [false, true]) {
+  test(`a pointed Question shows the answer given ${elsewhere ? "elsewhere" : "here"} even before its subscription starts (#5643)`, async () => {
+    const { task, card, chat, question, line } = await nextWindow("wait")
+    await expect(card.getByText("Waiting.")).toBeVisible()
+    call(window, "agents.make_arc", { task, arc: true })
+    await expect(chat.locator("[data-slot=arc-orb]").first()).toBeVisible()
+    const arc = { dir: await passOf(window) }
+    call(window, "agents.send", {
+      harness: "fake",
+      text: "build",
+      settings: null,
+    })
+    await expect
+      .poll(() => threadNamed(window, "build")?.latest?.state)
+      .toBe("done")
+    const other = threadNamed(window, "build")!.id
+    ask(other, "Keep both layouts?")
+    const item = threadNamed(window, "build")!.asking![0]!.item
+    // Keep the chat's subscription but hold the new one the card opens.
+    const release = await hold(window.page, "subscribe")
+    const point = await agentRuns(
+      arc,
+      "point",
+      "--task",
+      other,
+      "--entry",
+      item
+    )
+    expect(point.code, point.stderr).toBe(0)
+    const form = question("Keep both layouts?")
+    await expect(form).toBeVisible()
+    if (elsewhere)
+      call(window, "agents.answer", {
+        item,
+        choice: "accept",
+        values: { answer: "2" },
+      })
+    await form.getByRole("button", { name: /^Submit/ }).click()
+    await expect(chat.locator("[data-answered]")).toContainText(
+      elsewhere ? "Drop the old one" : "Keep both"
+    )
+    await expect(form).toHaveCount(0)
+    await expect(line).toHaveCount(0)
+    await expect(chat.getByText("This Question has its answer.")).toHaveCount(0)
+    expect(await release()).toBeGreaterThan(0)
+  })
+}
