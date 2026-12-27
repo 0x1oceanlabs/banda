@@ -993,6 +993,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   waits, and as it begins those stand behind it (`store::waiting_behind`): a
   Task's turns stand as they run, by their rows and no clock, as one may
   come from a machine whose clock is ahead.
+  A turn its usage limit stopped goes on by its Person's pick on its card
+  (`agents.go_on`): on another account, with another Agent, or with another
+  `model` of the account it is on, in the session it has (#5570). The card
+  names a model only where its machine says it has room (`Limits.models`),
+  and none is picked for them.
 - **A Person signs in to a Harness in a way it offers** (ACP's auth
   methods; `harnesses.account`; ADR 0004), and the Harness keeps the
   credentials: Banda holds none and reads none of its files.

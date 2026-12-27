@@ -5,7 +5,9 @@
 //! ([`Harnesses::runs_from`]), and its Person's pick goes over it
 //! ([`PickedModel`]).
 
+use super::refused;
 use crate::Harnesses;
+use crate::model::{LimitWindow, Limits, ModelRoom};
 use schemars::JsonSchema;
 use serde::Deserialize;
 use std::fmt;
@@ -87,6 +89,9 @@ pub struct Runs {
     pub model: Option<Model>,
     /// The models the entry offers.
     pub offered: Vec<Model>,
+    /// The one of them that may be another model here, by its value: the
+    /// default of an entry that offered nothing itself, as one like it did.
+    pub guessed: Option<String>,
     /// It runs that instead of the one its Person picked, which the entry
     /// does not offer.
     pub instead: bool,
@@ -159,9 +164,65 @@ impl Harnesses {
     }
 }
 
+/// What is known of each model of the account `limits` are of, while some
+/// are out and others are not ([`Limits::models`]): by its windows, and by
+/// what its turns were told.
+pub(crate) fn rooms(harnesses: &Harnesses, limits: &Limits) -> Vec<ModelRoom> {
+    let also = limits.also.iter().map(String::as_str);
+    let one: Vec<_> = std::iter::once(limits.harness.as_str())
+        .chain(also)
+        .collect();
+    // Of the entries of one subscription, one that said itself what it offers.
+    let said = one.iter().filter_map(|id| harnesses.starting(id, None));
+    let Some(runs) = said.min_by_key(|runs| runs.guessed.is_some()) else {
+        return Vec::new();
+    };
+    let refusals = harnesses.refusals();
+    let whose = |id: &str| refused::whose(harnesses, id);
+    let refused = |model: &Model| refusals.out(&one, Some(model), whose).is_some();
+    rooms_of(limits, &runs, refused)
+}
+
+/// The same of the models `starts` offers, where `refused` says which of
+/// them a turn was told are out.
+fn rooms_of(limits: &Limits, starts: &Runs, refused: impl Fn(&Model) -> bool) -> Vec<ModelRoom> {
+    // What is left by a read before the last one is not known, nor is it
+    // by windows that show no room.
+    if limits.failed.is_some() || limits.shut {
+        return Vec::new();
+    }
+    let room = |model: &Model| {
+        let runs = Runs {
+            model: Some(model.clone()),
+            ..starts.clone()
+        };
+        let meets = |window: &&LimitWindow| window.models().is_none_or(|of| runs.meets(of));
+        let its: Vec<_> = limits.windows.iter().filter(meets).collect();
+        let spent = its.iter().filter(|window| window.used >= 100.0);
+        let spent: Vec<_> = spent.map(|window| window.id.clone()).collect();
+        let out = !spent.is_empty() || refused(model);
+        // Room is known by a window that speaks of it alone.
+        (out || !its.is_empty()).then(|| ModelRoom {
+            model: model.value.clone(),
+            name: model.name.clone(),
+            out,
+            spent,
+        })
+    };
+    let known = |model: &&Model| starts.guessed.as_ref() != Some(&model.value);
+    let known = starts.offered.iter().filter(known);
+    let rooms: Vec<_> = known.filter_map(room).collect();
+    let mixed = rooms.iter().any(|one| one.out) && rooms.iter().any(|one| !one.out);
+    match mixed {
+        true => rooms,
+        false => Vec::new(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{LimitsFailed, WindowKind};
 
     #[test]
     fn a_model_is_of_a_limit_that_names_it_by_whole_words() {
@@ -196,6 +257,7 @@ mod tests {
         let runs = Runs {
             model: Some(Model::named("Opus 5.5")),
             offered: ["Opus 5.5", "Fable 5.2"].map(Model::named).to_vec(),
+            guessed: None,
             instead: false,
         };
         assert!(runs.meets("Opus"));
@@ -214,5 +276,137 @@ mod tests {
         assert_eq!(family("claude-3-5-sonnet"), "sonnet");
         assert_eq!(family("Opus 5.5 (1M context)"), "opus");
         assert_eq!(family("5.3"), "5.3");
+    }
+
+    /// Each model is said by the windows that count for it, and only while
+    /// some are out and others are not (#5570).
+    #[test]
+    fn while_some_models_are_out_each_is_said_by_its_own_windows() {
+        let offered: Vec<Model> = (["Fable", "Opus", "Sonnet"].iter())
+            .map(|name| Model {
+                value: name.to_lowercase(),
+                name: (*name).to_owned(),
+            })
+            .collect();
+        let read = |windows: &[(&str, f64)]| {
+            let window = |(label, used): &(&str, f64)| LimitWindow {
+                id: (*label).to_owned(),
+                kind: WindowKind::Weekly,
+                label: (*label).to_owned(),
+                used: *used,
+                resets_at: None,
+                lasts: None,
+            };
+            Limits {
+                windows: windows.iter().map(window).collect(),
+                ..Limits::default()
+            }
+        };
+        // Each as `opus`, or `fable!Weekly · Fable`, out by that window.
+        let starts = Runs {
+            model: None,
+            offered,
+            guessed: None,
+            instead: false,
+        };
+        let said_of = |limits: &Limits, starts: &Runs, refused: &str| -> Vec<String> {
+            let rooms = rooms_of(limits, starts, |model| model.name == refused);
+            let words = rooms.into_iter().map(|one| match one.out {
+                true => format!("{}!{}", one.model, one.spent.join(",")),
+                false => one.model,
+            });
+            words.collect()
+        };
+        let said = |limits: &Limits, refused: &str| said_of(limits, &starts, refused);
+        let none: [&str; 0] = [];
+        let (all, fable, opus) = ("Weekly", "Weekly · Fable", "Weekly · Opus");
+        let week = |general, model| read(&[(all, general), (fable, model)]);
+        let one = ["fable!Weekly · Fable", "opus", "sonnet"];
+        assert_eq!(said(&week(40.0, 100.0), ""), one);
+        assert_eq!(said(&week(40.0, 10.0), ""), none, "all have room");
+        assert_eq!(said(&week(100.0, 100.0), ""), none, "none has");
+        // Two spent, each by its own.
+        let two = read(&[(all, 40.0), (fable, 100.0), (opus, 100.0)]);
+        let each = ["fable!Weekly · Fable", "opus!Weekly · Opus", "sonnet"];
+        assert_eq!(said(&two, ""), each);
+        // Not known: nothing read, a read that failed since, no window that
+        // speaks of the others, and a limit of models it does not offer.
+        assert_eq!(said(&read(&[]), ""), none);
+        let failed = Limits {
+            failed: Some(LimitsFailed {
+                at: 0,
+                why: "no".into(),
+            }),
+            ..week(40.0, 100.0)
+        };
+        assert_eq!(said(&failed, ""), none);
+        // Nor where its Harness does not say that it may be used.
+        let shut = Limits {
+            shut: true,
+            ..week(40.0, 100.0)
+        };
+        assert_eq!(said(&shut, ""), none);
+        // One that may be another model here is not known, and is still one
+        // of those a limit is matched with.
+        let borrowed = Runs {
+            guessed: Some("opus".into()),
+            ..starts.clone()
+        };
+        let one = ["fable!Weekly · Fable", "sonnet"];
+        assert_eq!(said_of(&week(40.0, 100.0), &borrowed, ""), one);
+        let theirs = read(&[(all, 40.0), (fable, 100.0), (opus, 100.0)]);
+        assert_eq!(said_of(&theirs, &borrowed, ""), one);
+        assert_eq!(said(&read(&[(fable, 100.0)]), ""), none);
+        let other = read(&[(all, 40.0), ("Weekly · Other", 100.0)]);
+        assert_eq!(said(&other, ""), none);
+        // What a turn was told counts as a window does, and names none.
+        assert_eq!(
+            said(&week(40.0, 10.0), "Fable"),
+            ["fable!", "opus", "sonnet"]
+        );
+    }
+
+    /// Of the entries of one subscription, the one that said itself what it
+    /// offers is asked, by the names it has for its models.
+    #[test]
+    fn an_entry_that_said_what_it_offers_goes_before_one_that_did_not() {
+        let harnesses = Harnesses::default();
+        harnesses.runs_from(|_, id, _| {
+            let own = id == "home";
+            let model = |value: &str, name: &str| Model {
+                value: value.to_owned(),
+                name: name.to_owned(),
+            };
+            let default = if own { "Opus 5.5" } else { "Sonnet 5.6" };
+            Some(Runs {
+                model: None,
+                offered: vec![model("default", default), model("fable", "Fable 5.2")],
+                guessed: (!own).then(|| "default".to_owned()),
+                instead: false,
+            })
+        });
+        let window = |label: &str, used| LimitWindow {
+            id: label.to_owned(),
+            kind: WindowKind::Weekly,
+            label: label.to_owned(),
+            used,
+            resets_at: None,
+            lasts: None,
+        };
+        let limits = |also: &[&str]| Limits {
+            harness: "work".into(),
+            also: also.iter().map(|id| (*id).to_owned()).collect(),
+            windows: vec![window("Weekly", 40.0), window("Weekly · Fable", 100.0)],
+            ..Limits::default()
+        };
+        let named = |also: &[&str]| -> Vec<_> {
+            let rooms = rooms(&harnesses, &limits(also)).into_iter();
+            rooms.map(|one| (one.name, one.out)).collect()
+        };
+        let fable = || ("Fable 5.2".to_owned(), true);
+        assert_eq!(named(&["home"]), [("Opus 5.5".to_owned(), false), fable()]);
+        // Alone, its default may be another model: none is known to have
+        // room, so nothing is said of any.
+        assert_eq!(named(&[]), []);
     }
 }

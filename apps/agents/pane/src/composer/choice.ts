@@ -15,11 +15,12 @@ import { harnessTitle } from "@banda/ui/hooks/use-harnesses"
 import { problem } from "@banda/ui/lib/words"
 import { useAccounts, useHarnesses } from "../harnesses"
 import type { Followed } from "../thread/live-thread"
-import { type Move, type Moves, movesOf } from "../thread/moves"
+import { type Move, type Moves, modelsLeft, movesOf } from "../thread/moves"
+import { chosen } from "../thread/state"
 import { startsOnWords, useLimitsNow, type StartsOn } from "../thread/starts-on"
 import { changed, type How, howOf, starred } from "./how"
 import type { HowActs } from "./HowPicker"
-import { pickedOf, type Picked } from "./picker"
+import { modelName, pickedOf, type Picked } from "./picker"
 import { startGroupsOf, type Who, type WhoGroup, whoOf } from "./who"
 
 export type Choice = {
@@ -103,6 +104,7 @@ export function useChoice({
 
   // Where a started Task may move, and whether a move to another Harness
   // asks first: until its first handoff (ADR 0078, decision 5).
+  const model = picked.model && settings && chosen(settings, picked.model)
   const moves = useMemo((): Moves | undefined => {
     if (thread === null || !state || !harness) return undefined
     const ran = state.turns.flatMap((turn) =>
@@ -111,8 +113,25 @@ export function useChoice({
     const confirm = !state.items.some(
       (item) => item.body.kind === "moved" && item.body.how.kind !== "same"
     )
-    return { ...movesOf(harnesses, harness, ran, limits, now), confirm, title }
-  }, [thread, state, harness, harnesses, limits, now, title])
+    const offered = (picked.model?.choices ?? []).map((choice) => ({
+      value: choice.value,
+      name: modelName(choice),
+    }))
+    // One no longer offered is known by its word alone.
+    const runs =
+      typeof model === "string"
+        ? (offered.find((one) => one.value === model) ?? {
+            value: model,
+            name: model,
+          })
+        : undefined
+    return {
+      ...movesOf(harnesses, harness, ran, limits, now, runs),
+      confirm,
+      title,
+      models: modelsLeft(offered, harness, runs, limits),
+    }
+  }, [thread, state, harness, harnesses, limits, now, title, picked, model])
   const who = useMemo(
     () => moves && whoOf(moves, accounts, limits, warn),
     [moves, accounts, limits, warn]

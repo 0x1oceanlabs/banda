@@ -24,6 +24,7 @@ mod codex;
 pub(crate) use antigravity::login_status as antigravity_login_status;
 
 use crate::accounts::answered::Answered;
+use crate::accounts::of_models::rooms;
 use crate::accounts::refused::{Began, Shows};
 use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
 use crate::module::Fact;
@@ -330,7 +331,11 @@ impl Reader {
                 }
             }
         }
-        Ok((shared(kept), settings))
+        let mut listed = shared(kept);
+        for limits in &mut listed {
+            limits.models = rooms(&self.harnesses, limits);
+        }
+        Ok((listed, settings))
     }
 
     /// Reads `harness` on its own, unless it was within `since`, it is
@@ -454,6 +459,7 @@ async fn keep(
                         windows: found.windows,
                         note: found.note,
                         unlimited: found.unlimited,
+                        shut: found.shut,
                         read_at: Some(now),
                         failed: None,
                         ..limits

@@ -448,6 +448,57 @@ async fn a_turn_a_limit_stopped_goes_on_with_another_account_at_once() {
     assert!(world.later_of(thread).await.unwrap().woke.is_none());
 }
 
+/// A limit of the model it ran stops a Task there alone: its Person picks
+/// another, and it goes on in the same session (#5570).
+#[tokio::test]
+async fn a_turn_a_models_limit_stopped_goes_on_with_another_model_in_its_session() {
+    let root = tempfile::tempdir().unwrap();
+    let recordings = root.path().join("recordings");
+    let agents = Agents::new(Harnesses::new(vec![recorded_fake(&recordings)]));
+    let world = World::new_with(root.path(), agents).await;
+    let (task, _) = world.finish(None, "hello").await;
+    let smart = json!({ "mode": "auto", "options": { "model": "smart", "effort": "high" } });
+    world.configure(&task, smart).await;
+    let sent = world.send(Some(&task), "smart's limit").await;
+    let failed = |view: &ThreadView| state(view, &sent["turn"]) == Some(TurnState::Failed);
+    world.until(&task, failed).await;
+
+    let go_on = |model: &str| json!({ "turn": sent["turn"], "harness": "fake", "model": model });
+    let ask = |go_on: Value| world.call(world.person(), "agents.go_on", go_on);
+    let before = world.thread(&task).await;
+    assert!(
+        ask(go_on("grand")).await.is_err(),
+        "it offers no such model"
+    );
+    assert_eq!(world.thread(&task).await.settings, before.settings);
+    let next = ask(go_on("fast")).await.unwrap();
+    let view = world.ended(&next).await;
+    assert_eq!(state(&view, &next["turn"]), Some(TurnState::Done));
+    let mut settings = before.settings;
+    let fast = OptionValue::Choice("fast".into());
+    settings.options.insert("model".into(), fast);
+    assert_eq!(view.settings, settings, "and nothing else is another");
+    // An old card changes nothing.
+    assert_eq!(ask(go_on("smart")).await.unwrap(), Value::Null);
+    assert_eq!(world.thread(&task).await.settings, settings);
+
+    let frames = sent_lines(&recordings);
+    let of = |method: &str| -> Vec<&Value> {
+        let its = frames.iter().filter(|frame| frame["method"] == method);
+        its.map(|frame| &frame["params"]).collect()
+    };
+    let prompts = of("session/prompt");
+    let session = &prompts[0]["sessionId"];
+    assert_eq!(prompts.len(), 3);
+    assert!(prompts.iter().all(|prompt| prompt["sessionId"] == *session));
+    let models: Vec<_> = of("session/set_config_option")
+        .into_iter()
+        .filter(|set| set["sessionId"] == *session && set["configId"] == "model")
+        .map(|set| set["value"].clone())
+        .collect();
+    assert_eq!(models, ["smart", "fast"]);
+}
+
 #[tokio::test]
 async fn removing_an_account_keeps_its_running_turn_then_moves_its_threads() {
     let root = tempfile::tempdir().unwrap();

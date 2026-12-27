@@ -26,6 +26,7 @@ import type {
 } from "@banda/contract/agents"
 import type { ImageReader } from "../entries/parts/MessageImages"
 import type { Opens } from "./screens"
+import type { OtherModel } from "./moves"
 import { useShownBeside } from "./shown-beside"
 import type { NoHistoryOf } from "@banda/ui/components/no-history"
 import { toast } from "@banda/ui/components/sonner"
@@ -66,10 +67,10 @@ export type ThreadActs = {
   noHistory?: () => Promise<NoHistoryOf | undefined>
   /** Sends `turn`'s message again. */
   retry: (turn: TurnView) => void
-  /** Moves the Thread to account `harness`, then sends `turn`'s message
-   * again there: the Person's click on a limit's card (ADR 0093,
-   * decision 8). */
-  retryOn: (turn: TurnView, harness: string) => void
+  /** Moves the Thread to account `harness`, or to `model` where one is
+   * picked, then sends `turn`'s message again there: the Person's click on
+   * a limit's card (ADR 0093, decision 8). */
+  retryOn: (turn: TurnView, harness: string, model?: OtherModel) => void
   /** Puts the Thread off until a time, and with `resume` tries the turn
    * again then (ADR 0074, decision 8); none where it cannot. */
   putOff?: (until: number, resume: boolean) => void
@@ -243,7 +244,7 @@ export function ThreadAroundProvider({
           latest.current.noHistory?.() ?? Promise.resolve(undefined),
       }),
       retry: (turn) => latest.current.retry(turn),
-      retryOn: (turn, harness) => latest.current.retryOn(turn, harness),
+      retryOn: (...to) => latest.current.retryOn(...to),
       putOff: canPutOff
         ? (until, resume) => latest.current.putOff?.(until, resume)
         : undefined,

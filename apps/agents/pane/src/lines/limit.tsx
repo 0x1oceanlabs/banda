@@ -50,6 +50,8 @@ import {
   keptBy,
   type Move,
   type Moves,
+  type OtherModel,
+  SAME,
   waysOn,
 } from "../thread/moves"
 
@@ -83,13 +85,20 @@ export function LimitCard({
   const here = moves?.same.find((move) => move.on)
   const account = here?.harness.name ?? "This account"
   const all = moves ? waysOn(moves.same, moves.others, fallback) : []
+  // All of its Tasks go where none of them may be out by its model.
+  const whole = moves?.same.filter((move) => !move.partly) ?? []
+  const [forEach] = waysOn(whole, [], fallback)
   // While it waits, only the first: going on now.
   const ways = waits ? all.slice(0, 1) : all
+  // The limit is of the model the Task runs, not of the account.
+  const models = moves?.models ?? []
+  const spent = models.length > 0 ? spentOf(here?.out?.window) : undefined
   const listed = (suggested: Move | undefined) =>
     moves && (
       <Accounts
         moves={moves}
         suggested={suggested}
+        main={models.length === 0}
         from={account}
         title={(of) => harnessTitle(accounts, of)}
         busy={busy}
@@ -101,13 +110,14 @@ export function LimitCard({
     until === undefined
       ? undefined
       : `resets at ${clock(until, now)}, in ${left(until, now)}`
-  const said = [here?.out?.window, when].filter(Boolean).join(" · ")
+  const window = spent?.window ?? here?.out?.window
+  const said = [window, when].filter(Boolean).join(" · ")
   const about = waits
     ? "The Task is put off till the reset and goes on by itself."
     : `${said ? `${said[0].toUpperCase()}${said.slice(1)}. ` : ""}The turn goes on where it stopped.`
   const title = waits
     ? `Waiting for ${account}'s reset${until === undefined ? "" : ` · goes on at ${clock(until, now)}`}`
-    : ranOut(here?.harness.name, "This account", stop?.is)
+    : ranOut(here?.harness.name, "This account", stop?.is, spent?.models)
   return (
     <div
       role="group"
@@ -136,12 +146,20 @@ export function LimitCard({
         )}
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-6">
+        {here && models.length > 0 && (
+          <ModelWay
+            models={models}
+            waits={waits}
+            busy={busy}
+            onGo={(model) => acts.retryOn(turn, here.harness.id, model)}
+          />
+        )}
         {ways.map((move, i) => (
           <span key={move.harness.id} className="inline-flex">
             <WayOn
               move={move}
               from={account}
-              main={i === 0}
+              main={i === 0 && models.length === 0}
               waits={waits}
               confirm={!move.same && (moves?.confirm ?? true)}
               busy={busy}
@@ -178,16 +196,16 @@ export function LimitCard({
         {(!stop || acts.accounts) && (
           <More
             here={here}
-            to={all[0]?.same ? all[0] : undefined}
+            to={all[0]?.same ? forEach : undefined}
             onRetry={stop ? undefined : () => acts.retry(turn)}
             onAccounts={acts.accounts}
             busy={busy}
           />
         )}
       </div>
-      {!waits && ways.length > 0 && (
+      {!waits && (ways.length > 0 || models.length > 0) && (
         <p className="mt-2 pl-6 text-meta text-muted-foreground/80">
-          {ways.map(noteOf).join(" ")}
+          {notesOf(models, ways)}
         </p>
       )}
     </div>
@@ -202,6 +220,7 @@ export function LimitCard({
 function Accounts({
   moves,
   suggested,
+  main,
   from,
   title,
   busy,
@@ -211,6 +230,8 @@ function Accounts({
   /** The main way on, which the list hangs from; none when every
    * account is out, and the list stands alone. */
   suggested?: Move
+  /** That way is the card's main one, and not a model's. */
+  main: boolean
   from: string
   /** What a Harness's accounts are grouped under: `Claude Code`. */
   title: (harness: string) => string
@@ -249,8 +270,12 @@ function Accounts({
         render={
           suggested ? (
             <Button
+              variant={main ? "default" : "outline"}
               size="sm"
-              className="rounded-l-none border-l border-primary-foreground/25 px-1.5"
+              className={cn(
+                "rounded-l-none px-1.5",
+                main ? "border-l border-primary-foreground/25" : "border-l-0"
+              )}
               disabled={busy}
               aria-label="Other accounts"
             />
@@ -283,11 +308,75 @@ function Accounts({
   )
 }
 
-/** What one way on keeps, under the buttons. */
-function noteOf(move: Move): string {
-  const kept = keptBy(move)
-  const said = `${kept[0].toLowerCase()}${kept.slice(1)}.`
-  return `${move.harness.name}${move.same ? ":" : ""} ${said}`
+/** Going on in the Task's own session with another model of its account:
+ * the one that has room, or a menu of them, by the Harness's own names and
+ * in its order. Banda suggests none. */
+function ModelWay({
+  models,
+  waits,
+  busy,
+  onGo,
+}: {
+  models: readonly OtherModel[]
+  waits: boolean
+  busy: boolean
+  onGo: (model: OtherModel) => void
+}) {
+  const [only, ...more] = models
+  const goes = `Go on ${waits ? "now " : ""}with`
+  if (more.length === 0)
+    return (
+      <Button
+        size="sm"
+        className="font-medium"
+        disabled={busy}
+        onClick={() => onGo(only)}
+      >
+        {goes} {only.name}
+      </Button>
+    )
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        disabled={busy}
+        render={<Button size="sm" className="font-medium" />}
+      >
+        {goes} another model
+        <ChevronDownIcon />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-56">
+        {models.map((model) => (
+          <DropdownMenuItem key={model.value} onClick={() => onGo(model)}>
+            {model.name}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** A spent window of some models alone, `Weekly · Fable`: which window it
+ * is, and the models. */
+function spentOf(label: string | undefined) {
+  const [window, ...models] = label?.split(" · ") ?? []
+  return { window, models: models.join(" · ") || undefined }
+}
+
+/** What the ways on keep, under the buttons: those that stay in the
+ * session in one sentence, then each of the others. */
+function notesOf(models: readonly OtherModel[], ways: readonly Move[]): string {
+  const [model, ...more] = models
+  const stay = [
+    ...(model ? [more.length > 0 ? "Another model" : model.name] : []),
+    ...ways.filter((move) => move.same).map((move) => move.harness.name),
+  ]
+  const lower = (words: string) => `${words[0].toLowerCase()}${words.slice(1)}.`
+  return [
+    ...(stay.length > 0 ? [`${stay.join(" and ")}: ${lower(SAME)}`] : []),
+    ...ways
+      .filter((move) => !move.same)
+      .map((move) => `${move.harness.name} ${lower(keptBy(move))}`),
+  ].join(" ")
 }
 
 /** A limit the Thread went on from: what stopped there, in one quiet
@@ -315,10 +404,17 @@ export function LimitPassed({
   )
 }
 
-/** "Work's limit ran out", or what is said of `account` stopped itself:
+/** "Work's limit ran out", "Work's Fable limit ran out" where it is of
+ * those `models` alone, or what is said of `account` stopped itself:
  * "Work's account is on hold". `one` stands for an account not known. */
-function ranOut(account: string | undefined, one: string, stop?: string) {
-  if (!stop) return `${account ?? one}'s limit ran out`
+function ranOut(
+  account: string | undefined,
+  one: string,
+  stop?: string,
+  models?: string
+) {
+  if (!stop)
+    return `${account ?? one}'s ${models ? `${models} ` : ""}limit ran out`
   return `${account ? `${account}'s account` : one} ${stop}`
 }
 

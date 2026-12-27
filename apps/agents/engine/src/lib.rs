@@ -1440,13 +1440,17 @@ struct Switch {
     harness: String,
 }
 
-/// What `agents.go_on` is asked: the stopped turn, and the account it
-/// goes on with.
+/// What `agents.go_on` is asked: the stopped turn, the account it goes on
+/// with, and the model, by its value in what the Task is offered, where its
+/// Person picks another.
 #[derive(Deserialize, TS, JsonSchema)]
 #[ts(export_to = "agents/")]
 struct GoOn {
     turn: TurnId,
     harness: String,
+    #[serde(default)]
+    #[ts(optional)]
+    model: Option<String>,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]
@@ -2443,7 +2447,11 @@ impl Agents {
     async fn go_on(
         &self,
         call: Call,
-        GoOn { turn, harness }: GoOn,
+        GoOn {
+            turn,
+            harness,
+            model,
+        }: GoOn,
     ) -> Result<Option<Sent>, Refusal> {
         let (author, by) = marks::caller(&call);
         let author = switching::by_person(author)?;
@@ -2463,8 +2471,12 @@ impl Agents {
                 .ok_or_else(|| Refusal::not_found("There is no such Task."))?
                 .harness;
             laters::wake(tx, (author, by), Some(thread))?;
-            let arriving = switching::Arriving::of(&harnesses, &was, &harness, start, fence);
+            let its = fence.clone();
+            let arriving = switching::Arriving::of(&harnesses, &was, &harness, start, its);
             switching::switch(tx, author, thread, was, &to, arriving.as_ref())?;
+            if let Some(model) = model {
+                switching::to_model(tx, author, thread, model, &fence)?;
+            }
             retry(tx, author, turn)
         })
         .await

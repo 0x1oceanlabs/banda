@@ -133,6 +133,11 @@ PR.
   was picked on (`starts_on`'s `picked`): those accounts come first then,
   the ones that offer it before the rest, and another Harness's only once
   none of them has room.
+  While some of its models are out and others are not, `Limits.models`
+  says of each an entry offers whether it is, and by which windows, so a
+  Task's card may name its own limit and offer the others. A model of
+  which that is not known is not in it, and none is where nothing was
+  read or the last read failed.
 - **A machine says its logins in the network's log and answers the
   others'** (ADR 0174; `src/accounts/network.rs`): as it starts, as the
   list or a sign-in changes and every five minutes, it reads who its
