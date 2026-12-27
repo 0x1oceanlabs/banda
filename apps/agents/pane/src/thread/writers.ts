@@ -46,6 +46,10 @@ export function writersSource(
       if (!("read" in heard)) return list.apply(state, event)
       if (fact?.kind !== "thread.listed") return state
       const was = state.tasks.find((task) => task.id === heard.read)
+      // An Arc's own row is read: its desk says what its Agent meant by
+      // each thing it waits on, which only the reader's read has (#5598).
+      if (heard.read === thread && was?.kind === "arc")
+        return list.apply(state, event)
       const row = was && withOwn(fact.payload.row, was)
       return row
         ? { ...state, tasks: placed(state.tasks, row), at: event.seq }
