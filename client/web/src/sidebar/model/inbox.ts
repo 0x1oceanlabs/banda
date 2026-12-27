@@ -307,25 +307,26 @@ export function inboxOf(
       return arc && ownArc(arc.listed) ? arc : undefined
     }
   }
-  // One hidden that asks the Person still asks: the bar counts it, its
-  // Arc's line counts its Questions (#5598), and the list says no inbox
-  // zero over it. One that is done or failed its Arc speaks of itself.
-  let away = 0
-  // The Tasks each Arc leads, by its key, hidden or not: its line counts
-  // what waits for the Person in them (#5598).
-  // By the Arc's ID alone, whatever machine has the Task, as its desk
-  // and its Tasks tab find them (`startedBy`).
+  // The Tasks each Arc leads, hidden or not, by the Arc's ID alone,
+  // whatever machine has the Task, as its desk and its Tasks tab find
+  // them (`startedBy`, `ledOf`): its line counts what waits for the
+  // Person in them (#5598).
   const arcsById = new Map(
     rows
       .filter((row) => row.listed.arc && row.stand !== "archived")
       .map((row) => [row.listed.id, row])
   )
   const led: Record<string, Row[]> = {}
-  for (const row of rows) {
+  // Only the Arcs' folder, which sections alone have, reads it.
+  for (const row of view.sections ? rows : []) {
     const { parent, archived, on } = row.listed
     const arc = parent && !archived && on === undefined && arcsById.get(parent)
     if (arc) (led[itemKey(arc)] ??= []).push(row)
   }
+  // One hidden that asks the Person still asks: the bar counts it, and
+  // the list says no inbox zero over it. One that is done or failed its
+  // Arc speaks of itself.
+  let away = 0
   const viaArc: Jumps = {}
   for (const row of rows) {
     const arc = arcOf(row)

@@ -16,15 +16,15 @@ import type { Goal, ListedThread } from "@banda/contract/agents"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { DetailsSection, ROW_HOVER } from "@banda/ui/components/thread-details"
 import type { Started } from "@banda/ui/hooks/use-item"
-import { useMinute } from "@banda/ui/hooks/use-now"
+import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import { type ForYou, forYou } from "@banda/ui/lib/for-you"
-import { worksWords } from "@banda/ui/lib/stand-words"
+import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
 import type { WindowApi } from "@banda/ui/module"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
 import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
-import { needsOf } from "../list/rows"
+import { isNews, needsOf } from "../list/rows"
 import { grouped } from "./led"
 import { useLed } from "./LedPane"
 
@@ -55,11 +55,6 @@ export type DeskOf = {
   own: ListedThread | undefined
   turn: { id: string; state: string } | undefined
 }
-
-/** The source of what an Arc asked to be told of other Tasks (ADR 0220):
- * a main Arc has it for good, so it is nothing on its desk, as its row
- * does not stand Waits on for it. */
-const NEWS = "agents.tasks"
 
 const NO_GOALS: readonly Goal[] = []
 
@@ -108,7 +103,8 @@ export function useDesk({
     arc?.id ?? null,
     turn && `${turn.id}:${turn.state}`
   )
-  const now = useMinute()
+  // Only an Arc's Thread looks again each minute.
+  const now = useNow(60_000, arc !== undefined)
   return useMemo(
     () =>
       // A window that lists nothing, as a popped-out Pane's, knows no led
@@ -121,7 +117,7 @@ export function useDesk({
                 ?.tasks ?? [],
             leads: led.length,
             goals,
-            eye: (arc.waits ?? []).filter(({ source }) => source !== NEWS),
+            eye: (arc.waits ?? []).filter((on) => !isNews(on)),
             open: ({ project, listed }) =>
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>
@@ -254,6 +250,7 @@ export function OnItSection({
         {tasks.map((task) => {
           const { listed } = task
           const on = listed.waitsOn?.find(({ news }) => !news)
+          const does = doesOf(listed)
           return (
             <Line
               key={listed.id}
@@ -261,7 +258,8 @@ export function OnItSection({
               under={
                 standOf(listed, now) === "waits_on" && on
                   ? `Waits on ${on.label}`
-                  : worksWords(doesOf(listed), now)
+                  : (subagentsSaid(does, listed.subagents?.said) ??
+                    worksWords(does, now))
               }
               title="Open the Task"
               onClick={() => onOpen(task)}

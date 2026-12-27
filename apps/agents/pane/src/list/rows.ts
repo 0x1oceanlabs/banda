@@ -103,6 +103,12 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
   return allow && deny ? [allow, deny] : choices.slice(0, 2)
 }
 
+/** Whether a wait is what an Arc asked to be told of other Tasks (ADR
+ * 0220), by its source: a main Arc has it for good, so no Task stands
+ * Waits on for it, and it is nothing on an Arc's desk. */
+export const isNews = ({ source }: { source: string }): boolean =>
+  source === "agents.tasks"
+
 /** What of `thread` waits for its Person (`Listed.needs`): its open
  * Questions, then the steps of its Plan that wait. */
 export function needsOf({
@@ -150,7 +156,7 @@ export function listedOf(
         label,
         since,
         ...(words && { words }),
-        ...(source === "agents.tasks" && { news: true as const }),
+        ...(isNews({ source }) && { news: true as const }),
       }))
     : undefined
   // Its row says what a step that waits needs wherever its engine keeps

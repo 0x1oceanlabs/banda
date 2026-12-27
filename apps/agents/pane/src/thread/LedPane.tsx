@@ -87,7 +87,7 @@ const opened = kept(
  * no Items, so no one knows. The one place its tab's button and its desk
  * read them. */
 export function useLed(arc: string | null): Started[] | null {
-  const started = useStarted(arc ?? "")
+  const started = useStarted(arc)
   return useMemo(
     () => (started === null ? null : ledOf(started ?? [])),
     [started]

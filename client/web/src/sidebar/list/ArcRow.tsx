@@ -179,7 +179,8 @@ function useWhose({ project, listed }: Row): string | undefined {
   return member && calledOf(member, machine ?? "this machine")
 }
 
-/** The mark of what calls the Person under a line of the folder. */
+/** The mark of other members' Arcs that call the Person, under a folded
+ * line of the folder. */
 const CallsMark = ({ calls }: { calls: ArcCalls }) => (
   <span data-arc-calls="" title={callsSaid(calls)} className="flex">
     <BandaMark
@@ -193,7 +194,7 @@ const CallsMark = ({ calls }: { calls: ArcCalls }) => (
 
 /** What an Arc's calls' mark says, in its tip and to a screen reader. */
 const callsSaid = ({ count, first }: ArcCalls): string =>
-  count === 1 ? `${first.listed.title} asks you` : `${count} Tasks ask you`
+  count === 1 ? `${first.listed.title} asks you` : `${count} Arcs ask you`
 
 /**
  * "Other members'", the last line of the Arcs' folder (#5370): how many

@@ -67,12 +67,18 @@ const sameStarted = (
 
 /** What {@link startedBy} says of `thread` in this window, drawn again only
  * as one of them changes: an App reads what the Thread it names started,
- * never every Item. `null` where the window gives no Items. */
+ * never every Item. `null` where the window gives no Items; with no
+ * `thread`, none, and no list is read for it. */
 export function useStarted(
-  thread: string
+  thread: string | null
 ): readonly Started[] | null | undefined {
   const select = useCallback(
-    (lists: Lists) => (lists === NONE ? null : startedBy(lists, thread)),
+    (lists: Lists) =>
+      lists === NONE
+        ? null
+        : thread === null
+          ? undefined
+          : startedBy(lists, thread),
     [thread]
   )
   return useStore(useContext(ItemsContext), select, sameStarted)
