@@ -564,7 +564,9 @@ hold gone silent for a minute ends too (#3382). The rule against flapping: a roa
 away there, and the next go waits as `Reaches` waits, 1 s doubling to
 10 s, counted on across a road that held less than a minute
 (`HELD_LONG`), for every go to that machine; a relay road that ended
-has its connection closed, so the next go dials anew. Where a relay is
+has its connection closed, so the next go dials anew. The dialler alone
+closes it, as the last `Lease` on it goes: a road through the relay holds
+one, and hands it to the next where only the record changed. Where a relay is
 there, the door on the tailnet is asked again after 10 s, doubling to 5
 minutes, and after one that held less than a minute, by the one go's
 door road (`Paired::door_as`): the hold moves there once it says

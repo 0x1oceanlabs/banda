@@ -174,18 +174,13 @@ impl Dialler {
     async fn invited_stream(&self, seed: &Seed, line: &Line) -> Result<impl Pipe, String> {
         let connection = {
             let slot = self.slot(line).await;
-            let mut connections = slot.lock().await;
-            let invited = || {
-                connections
-                    .invited
-                    .upgrade()
-                    .filter(|one| one.close_reason().is_none())
-            };
-            match connections.live().or_else(invited) {
+            let _dialling = slot.dialling.lock().await;
+            let live = slot.now().for_invitation();
+            match live {
                 Some(live) => live,
                 None => {
                     let made = Arc::new(self.open_connection(seed, line).await?);
-                    connections.invited = Arc::downgrade(&made);
+                    slot.now().invited = Arc::downgrade(&made);
                     made
                 }
             }

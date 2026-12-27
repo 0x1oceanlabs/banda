@@ -16,8 +16,10 @@
 //! that key, and made anew at the next, so a key its list took in since
 //! is let in at once. One QUIC connection is kept for each machine. A
 //! dial replaces an idle connection, leaving one carrying streams alone
-//! (#2773). A stream that gets no answer in time still closes it: a road
-//! that died is not waited out until QUIC's idle timeout.
+//! (#2773). A road held through the relay has a [`Lease`] on it: it closes
+//! as the last of those goes, and nothing outside this module closes it.
+//! A stream that gets no answer in time still closes it: a road that died
+//! is not waited out until QUIC's idle timeout.
 //!
 //! An invitation gets its own port until pairing ends, including when
 //! the relay admits the device's key alone (see [`invitation`]).
@@ -34,6 +36,9 @@
 //! said in this run are.
 
 mod invitation;
+mod slot;
+
+pub(crate) use slot::Lease;
 
 use crate::going::{Reach, Reaches};
 use crate::key_bytes;
@@ -48,6 +53,7 @@ use iroh::endpoint::Connection;
 use iroh::{Endpoint, EndpointAddr, PublicKey, RelayUrl, SecretKey, Watcher};
 use schemars::JsonSchema;
 use serde::{Deserialize, Deserializer, Serialize};
+use slot::Slot;
 use std::collections::HashMap;
 use std::fmt;
 use std::net::{Ipv4Addr, SocketAddr};
@@ -231,7 +237,7 @@ pub(crate) struct Dialler {
     endpoints: Mutex<HashMap<(PublicKey, RelayUrl), Kept>>,
     /// Each machine's connection, in a slot of its own: one being made
     /// holds its machine's slot alone.
-    connections: Mutex<HashMap<Line, Slot>>,
+    connections: Mutex<HashMap<Line, Arc<Slot>>>,
     /// The machines dialled, or reached at their door on the tailnet,
     /// with the device this window is there, by their host keys: the seed
     /// of its key, and the line a stream to their door through their
@@ -300,27 +306,6 @@ pub type Signer = Box<dyn Fn(&[u8]) -> Vec<u8> + Send + Sync>;
 /// refused with its reason. Kept, as iroh's own status forgets a refusal
 /// while it tries again.
 type Word = Option<Result<(), String>>;
-
-type Slot = Arc<Mutex<Connections>>;
-
-#[derive(Default)]
-struct Connections {
-    /// Each stream takes another reference under the lock, from
-    /// opening until the pipe drops. Only an idle one can be replaced.
-    kept: Option<Arc<Connection>>,
-    /// A relay that only lists the device can carry an invitation
-    /// when the ordinary port is refused. Only those streams hold it.
-    invited: std::sync::Weak<Connection>,
-}
-
-impl Connections {
-    fn live(&self) -> Option<Arc<Connection>> {
-        self.kept
-            .as_ref()
-            .filter(|one| one.close_reason().is_none())
-            .cloned()
-    }
-}
 
 /// An endpoint kept, the last word its relay said of it, and the refusal
 /// its relay said of the one it was made anew for: it stands until this
@@ -510,29 +495,32 @@ impl Dialler {
     }
 
     /// The loopback port of the machine of `host_key` at `relay`, dialled
-    /// by `seed`'s key, keeping the connection a go just made there: with
-    /// `team`, kept as a [`TeamDoor`] too, as [`Dialler::port`] keeps it.
+    /// by `seed`'s key. It dials nothing: the connection a go just made
+    /// there carries its first stream.
     pub(crate) async fn port_kept(
         self: &Arc<Self>,
         seed: Seed,
         host_key: &str,
         relay: &str,
-        team: Option<DialledTeam>,
     ) -> Result<u16, Refusal> {
         let line = line(&seed, host_key, relay)?;
-        if let Some(team) = team {
-            self.team(&line, &seed, host_key, team);
-        }
         self.bind(seed, line).await
     }
 
-    /// Closes the connection kept to the machine of `host_key` at `relay`
-    /// for `seed`'s key, as a road held there ended: one that carries
-    /// nothing more may not have closed yet, until QUIC's idle timeout.
-    pub(crate) async fn forget_kept(&self, seed: &Seed, host_key: &str, relay: &str) {
-        if let Ok(line) = line(seed, host_key, relay) {
-            self.forget(&line, b"held no more", false).await;
-        }
+    /// The same for a road held there as `team`, kept as a [`TeamDoor`]
+    /// too, as [`Dialler::port`] keeps it: the connection is kept for as
+    /// long as the [`Lease`] is.
+    pub(crate) async fn port_held(
+        self: &Arc<Self>,
+        seed: Seed,
+        host_key: &str,
+        relay: &str,
+        team: DialledTeam,
+    ) -> Result<(u16, Lease), Refusal> {
+        let line = line(&seed, host_key, relay)?;
+        self.team(&line, &seed, host_key, team);
+        let lease = Lease::of(self.slot(&line).await);
+        Ok((self.bind(seed, line).await?, lease))
     }
 
     /// The port that carries `line`'s connections: the one it had, or a
@@ -794,20 +782,23 @@ impl Dialler {
 
     /// A new stream to `line`'s machine, on its connection, made where
     /// there is none or it ended.
-    async fn stream(&self, seed: &Seed, line: &Line) -> Result<impl Pipe, String> {
+    async fn stream(&self, seed: &Seed, line: &Line) -> Result<impl Pipe + use<>, String> {
         let connection = {
             let slot = self.slot(line).await;
-            let mut connections = slot.lock().await;
+            // Read as it is asked, before it waits for a dial under way.
+            let let_go = slot.now().let_go;
+            let _dialling = slot.dialling.lock().await;
             // The door may have refused a live session on another
             // road. Even a cached connection is then no way in.
             if let Some(Reach::Refused { why, .. }) = self.reaches.of(&(line.0, line.1)) {
                 return Err(why);
             }
-            match connections.live() {
+            let live = slot.now().take(let_go);
+            match live {
                 Some(live) => live,
                 None => {
                     let made = Arc::new(self.connect(seed, line).await?);
-                    connections.kept = Some(made.clone());
+                    slot.now().keep(&made, let_go);
                     made
                 }
             }
@@ -832,10 +823,8 @@ impl Dialler {
     async fn forget(&self, line: &Line, why: &[u8], only_idle: bool) {
         let slot = self.connections.lock().await.get(line).cloned();
         if let Some(slot) = slot
-            && let Ok(mut connections) = slot.try_lock()
-            && let Some(old) = connections
-                .kept
-                .take_if(|one| !only_idle || Arc::get_mut(one).is_some())
+            && let Some(old) =
+                (slot.now().kept).take_if(|one| !only_idle || Arc::get_mut(one).is_some())
         {
             old.close(AGAIN, why);
         }
@@ -847,19 +836,22 @@ impl Dialler {
     /// (`stream`). Its key is a stranger's there, whose connection holds
     /// its key's one place in the door's pool (#3234).
     pub(crate) async fn refused(&self, at: &crate::going::At) {
-        let slots: Vec<Slot> = (self.connections.lock().await.iter())
+        let slots: Vec<Arc<Slot>> = (self.connections.lock().await.iter())
             .filter(|(line, _)| (line.0, line.1) == *at)
             .map(|(_, slot)| slot.clone())
             .collect();
         for slot in slots {
-            if let Some(old) = slot.lock().await.kept.take() {
+            let _dialling = slot.dialling.lock().await;
+            let mut connections = slot.now();
+            let (kept, loose) = (connections.kept.take(), connections.loose.upgrade());
+            for old in kept.into_iter().chain(loose) {
                 old.close(AGAIN, b"refused");
             }
         }
     }
 
     /// The slot of `line`'s machine's connection.
-    async fn slot(&self, line: &Line) -> Slot {
+    async fn slot(&self, line: &Line) -> Arc<Slot> {
         let mut connections = self.connections.lock().await;
         connections.entry(line.clone()).or_default().clone()
     }
@@ -927,11 +919,14 @@ impl Dialler {
             });
         }
         // Said as it ends, with why and how long it lived: the next
-        // stream dials again.
-        let (ending, since) = (connection.clone(), std::time::Instant::now());
+        // stream dials again. Watched by a weak handle, which keeps none
+        // open that nothing else holds.
+        let (closed, since) = (connection.weak_handle().closed(), std::time::Instant::now());
         let (reaches, at) = (self.reaches.clone(), (line.0, line.1));
         tokio::spawn(async move {
-            let why = ending.closed().await;
+            let Some(iroh::endpoint::Closed { reason: why, .. }) = closed.await else {
+                return;
+            };
             tracing::info!(%machine, lived = ?since.elapsed(), %why, "a connection to a machine by its host key ended");
             // Closed as gone: away, and only a go's hello says more.
             if let iroh::endpoint::ConnectionError::ApplicationClosed(closed) = &why
@@ -958,6 +953,13 @@ pub(crate) mod tests {
     /// What the door says to a GET through the dial's `port`.
     pub(crate) async fn get(port: u16) -> String {
         read_port(port).await.unwrap()
+    }
+
+    /// The door answers at the dial's `port`, in time.
+    pub(crate) async fn answers(port: u16) {
+        let got = tokio::time::timeout(Duration::from_secs(20), get(port)).await;
+        let got = got.expect("the door answers in time");
+        assert!(got.ends_with("the door"), "no answer on port {port}: {got}");
     }
 
     async fn read_port(port: u16) -> std::io::Result<String> {
@@ -1036,12 +1038,10 @@ pub(crate) mod tests {
 
     /// How many connections `dialler` keeps open.
     pub(crate) async fn kept(dialler: &Dialler) -> usize {
-        let slots: Vec<Slot> = dialler.connections.lock().await.values().cloned().collect();
-        let mut open = 0;
-        for slot in slots {
-            open += usize::from(slot.lock().await.kept.is_some());
-        }
-        open
+        let slots = dialler.connections.lock().await;
+        (slots.values())
+            .filter(|slot| slot.now().kept.is_some())
+            .count()
     }
 
     /// A door that answers every hello: this device was removed here.
@@ -1061,6 +1061,116 @@ pub(crate) mod tests {
             let removed = "This device was removed from this machine.";
             Err(Some(Refusal::new(banda_kernel::Code::Revoked, removed)))
         }
+    }
+
+    /// The machine near, held on its relay's line, with the connection
+    /// kept for it.
+    async fn a_road_held(
+        dialler: &Arc<Dialler>,
+        host_key: &str,
+    ) -> (u16, Lease, Arc<Slot>, Arc<Connection>) {
+        let (port, lease) = hold(dialler, host_key).await;
+        answers(port).await;
+        let slot = lease.0.clone();
+        let made = slot.now().kept.clone().expect("a connection is kept");
+        (port, lease, slot, made)
+    }
+
+    async fn hold(dialler: &Arc<Dialler>, host_key: &str) -> (u16, Lease) {
+        let team = DialledTeam {
+            device: DeviceId::new(),
+            name: "arc".to_owned(),
+        };
+        let held = dialler.port_held(Seed([9; 32]), host_key, "http://127.0.0.1:9", team);
+        held.await.unwrap()
+    }
+
+    /// #3275: the last lease of a line closes its connection as it goes,
+    /// at once, with the slot busy or not; one gone before another came
+    /// closes nothing of the later one's.
+    #[tokio::test]
+    async fn the_last_lease_of_a_line_closes_its_connection_though_the_slot_is_busy() {
+        let (_held, _door, dialler, host_key) = a_door_near().await;
+        let (port, first, slot, made) = a_road_held(&dialler, &host_key).await;
+        let (_, second) = hold(&dialler, &host_key).await;
+        drop(first);
+        assert!(made.close_reason().is_none(), "the second keeps it");
+        let busy = slot.dialling.lock().await;
+        drop(second);
+        assert!(made.close_reason().is_some(), "closed while busy");
+        assert_eq!(kept(&dialler).await, 0);
+        drop(busy);
+        // Dialled anew, the next road's own stands.
+        let (_, third) = hold(&dialler, &host_key).await;
+        answers(port).await;
+        assert_eq!(kept(&dialler).await, 1);
+        drop(third);
+        assert_eq!(kept(&dialler).await, 0);
+    }
+
+    /// #3275: a connection still being made as the last lease goes answers
+    /// both streams that wait for it, and closes with the last of them: the
+    /// door has its key's one place again. One a new road holds by then is
+    /// kept; and a door's refusal closes either.
+    #[tokio::test]
+    async fn a_connection_made_as_the_last_lease_goes_is_kept_only_for_a_new_road() {
+        for held_again in [false, true] {
+            let (_held, _door, dialler, host_key) = a_door_near().await;
+            let (port, lease) = hold(&dialler, &host_key).await;
+            let slot = lease.0.clone();
+            let line = line(&Seed([9; 32]), &host_key, "http://127.0.0.1:9").unwrap();
+            let ask = || {
+                let (dialler, line) = (dialler.clone(), line.clone());
+                tokio::spawn(async move { dialler.stream(&Seed([9; 32]), &line).await })
+            };
+            let asked = [ask(), ask()];
+            while slot.dialling.try_lock().is_ok() {
+                tokio::task::yield_now().await;
+            }
+            // The second is asked too, and waits behind the first.
+            tokio::task::yield_now().await;
+            assert!(slot.now().kept.is_none(), "still being made");
+            drop(lease);
+            let again = match held_again {
+                true => Some(hold(&dialler, &host_key).await),
+                false => None,
+            };
+            let mut streams = Vec::new();
+            for asked in asked {
+                let came = tokio::time::timeout(Duration::from_secs(20), asked);
+                let came = came.await.expect("said in time").unwrap();
+                streams.push(came.unwrap_or_else(|why| panic!("{why}")));
+            }
+            assert_eq!(kept(&dialler).await, usize::from(held_again));
+            let loose = slot.now().loose.clone();
+            assert_eq!(loose.upgrade().is_none(), held_again, "one for both");
+            streams.pop();
+            assert_eq!(loose.upgrade().is_none(), held_again, "the first has it");
+            let for_invitation = slot.now().for_invitation();
+            assert!(for_invitation.is_some(), "an invitation dials no second");
+            drop(for_invitation);
+            drop(streams);
+            assert!(loose.upgrade().is_none(), "gone with the last");
+            answers(port).await;
+            drop(again);
+        }
+    }
+
+    /// #3234, #3275: what a door refuses is closed at once, one no road
+    /// keeps too.
+    #[tokio::test]
+    async fn a_refusal_closes_a_connection_only_its_streams_hold() {
+        let (_held, _door, dialler, host_key) = a_door_near().await;
+        let (_, lease, slot, made) = a_road_held(&dialler, &host_key).await;
+        let let_go = slot.now().let_go;
+        // As made for a road that ended meanwhile.
+        slot.now().kept = None;
+        drop(lease);
+        slot.now().keep(&made, let_go);
+        assert_eq!(kept(&dialler).await, 0);
+        let line = line(&Seed([9; 32]), &host_key, "http://127.0.0.1:9").unwrap();
+        dialler.refused(&(line.0, line.1)).await;
+        assert!(made.close_reason().is_some());
     }
 
     /// What a door near holds while it serves.
@@ -1274,11 +1384,6 @@ pub(crate) mod tests {
         use tokio::time::timeout;
 
         const WAIT: Duration = Duration::from_secs(10);
-        async fn answers(port: u16) {
-            let got = timeout(WAIT, get(port)).await.expect("a reply in time");
-            assert!(got.ends_with("the door"), "no answer on port {port}");
-        }
-
         for lists_own in [false, true] {
             let (_dir, _machine, near, host) = a_door_near().await;
             let own = Seed([4; 32]);
@@ -1300,7 +1405,7 @@ pub(crate) mod tests {
             let at = (line.0, line.1);
             let retry = || dialler.port_by_pass(&pass, own.clone(), &host, url.as_str());
             let first = dialler
-                .port_kept(own.clone(), &host, url.as_str(), None)
+                .port_kept(own.clone(), &host, url.as_str())
                 .await
                 .unwrap();
             if lists_own {
@@ -1498,7 +1603,7 @@ pub(crate) mod tests {
         let slot = dialler.slot(&line).await;
         let kept = tokio::time::timeout(Duration::from_secs(5), async {
             loop {
-                if let Some(idle) = slot.lock().await.kept.as_mut().and_then(Arc::get_mut) {
+                if let Some(idle) = slot.now().kept.as_mut().and_then(Arc::get_mut) {
                     break idle.clone();
                 }
                 tokio::task::yield_now().await;
@@ -1536,7 +1641,7 @@ pub(crate) mod tests {
             held.push(tcp);
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
-        let kept = dialler.slot(&line).await.lock().await.kept.clone();
+        let kept = dialler.slot(&line).await.now().kept.clone();
         let kept = kept.expect("a connection is kept for the machine");
         let unanswered = TcpStream::connect((Ipv4Addr::LOCALHOST, port))
             .await
@@ -1569,7 +1674,7 @@ pub(crate) mod tests {
         // The cached connection is no exception while it is being closed.
         still_refused().await;
         dialler.refused(&at).await;
-        assert!(dialler.slot(&line).await.lock().await.kept.is_none());
+        assert!(dialler.slot(&line).await.now().kept.is_none());
         still_refused().await;
     }
 
