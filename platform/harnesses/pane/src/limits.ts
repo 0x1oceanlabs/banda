@@ -114,15 +114,12 @@ function callOf(window: LimitWindow, now: number, warn: number): 0 | 1 | 2 {
   return elapsed === undefined || used - elapsed > PACE ? 1 : 0
 }
 
+/** The colour of each call. */
+const TONES = [undefined, "text-warning", "text-destructive"] as const
+
 /** A limit's colour, only while it asks something of the Person. */
-export function toneOf(
-  window: LimitWindow,
-  now: number,
-  warn: number
-): string | undefined {
-  return [undefined, "text-warning", "text-destructive"][
-    callOf(window, now, warn)
-  ]
+export function toneOf(window: LimitWindow, now: number, warn: number) {
+  return TONES[callOf(window, now, warn)]
 }
 
 /** How far from even spending is still on pace, in points. */
@@ -222,14 +219,18 @@ function harnessName(limits: Limits): string {
 }
 
 /** An account's fullest window, the one its line shows; of equals the
- * longest, which says the most of the days ahead. */
+ * longest, which says the most of the days ahead. With `warn`, one that
+ * runs out early comes before a fuller one that lasts. */
 export function fullestWindow(
   limits: Limits,
-  now: number
+  now: number,
+  warn = 100
 ): LimitWindow | undefined {
   const [first, ...rest] = limits.windows
   return rest.reduce((a, b) => {
-    const more = usedOf(b, now) - usedOf(a!, now)
+    const more =
+      callOf(b, now, warn) - callOf(a!, now, warn) ||
+      usedOf(b, now) - usedOf(a!, now)
     const longer = (b.lasts ?? 0) > (a!.lasts ?? 0)
     return more > 0 || (more === 0 && longer) ? b : a
   }, first)
@@ -254,28 +255,48 @@ export function harnessGroups(limits: readonly Limits[]): Limits[][] {
   return [...groups.values()]
 }
 
-/** A Harness's room: its account with the most, that account's fullest
- * window and the share spent of it. */
+/** A Harness's room: its account with the most, the window of it that asks
+ * the most, the share spent of that, and what it asks. */
 export type Room = {
   harness: string
   best: Limits
   window: LimitWindow
   share: number
+  call: 0 | 1 | 2
+  tone: (typeof TONES)[number]
+  /** While no account of the Harness has room (`outWords`). */
+  out?: string
 }
 
 /** The account with the most room of each Harness (ADR 0055, decision
  * 2): the lowest fullest window, the first of equals. */
-export function roomsOf(limits: readonly Limits[], now: number): Room[] {
+export function roomsOf(
+  limits: readonly Limits[],
+  now: number,
+  warn: number
+): Room[] {
   return harnessGroups(limits).map((group) => {
     const best = group.reduce((a, b) =>
       fullestOf(b, now) < fullestOf(a, now) ? b : a
     )
-    const window = fullestWindow(best, now)!
+    const window = fullestWindow(best, now, warn)!
+    const out = outWords(
+      limits
+        .filter((l) => harnessOf(l) === harnessOf(best))
+        .map((limits) => ({ limits })),
+      now
+    )
+    const asks = callOf(window, now, warn)
+    // Spent beside an account that nothing limits asks nothing.
+    const call = asks === 2 && !out ? 0 : asks
     return {
       harness: harnessName(best),
       best,
       window,
       share: usedOf(window, now),
+      call,
+      tone: TONES[call],
+      out,
     }
   })
 }
@@ -288,24 +309,26 @@ export function shareOf(
   now: number,
   warn: number
 ): Room | undefined {
-  const rooms = roomsOf(limits, now)
-  const call = (room: Room) => callOf(room.window, now, warn)
+  const rooms = roomsOf(limits, now, warn)
   return rooms.length === 0
     ? undefined
     : rooms.reduce((a, b) =>
-        (call(b) - call(a) || b.share - a.share) > 0 ? b : a
+        (b.call - a.call || b.share - a.share) > 0 ? b : a
       )
 }
 
 /** "out, back in 2h 14m", by the first to come back, while no account of a
- * Harness has room; none while one has. */
+ * Harness has room; none while one has, or may: an account Banda reads no
+ * limits of, as a gateway, is not known to be out. */
 export function outWords(
-  limits: readonly Limits[],
+  accounts: readonly Pick<Entry, "limits">[],
   now: number
 ): string | undefined {
-  const outs = limits
-    .filter((l) => l.windows.length > 0)
-    .map((l) => outOf(l, now))
+  if (accounts.some(({ limits }) => !limits || limits.unlimited))
+    return undefined
+  const outs = accounts
+    .filter(({ limits }) => limits!.windows.length > 0)
+    .map(({ limits }) => outOf(limits, now))
   if (outs.length === 0 || outs.some((out) => !out)) return undefined
   const backs = outs.flatMap((out) => out?.until ?? [])
   return backs.length === 0
@@ -394,12 +417,14 @@ export function shortName(name: string): string {
 /** The words on hover, a line for each Harness: how much is spent of its
  * account with the most room, and when that has more. "Claude Code 74% ·
  * resets in 3d 12h", "Codex out, back in 1h 12m". */
-export function tooltipOf(limits: readonly Limits[], now: number): string {
-  return harnessGroups(limits)
-    .map((group) => {
-      const { harness, best, window, share } = roomsOf(group, now)[0]!
+export function tooltipOf(
+  limits: readonly Limits[],
+  now: number,
+  warn: number
+): string {
+  return roomsOf(limits, now, warn)
+    .map(({ harness, best, window, share, out }) => {
       const failed = best.failed ? ` (${best.failed.why})` : ""
-      const out = outWords(group, now)
       if (out) return `${harness} ${out}${failed}`
       const more = awaiting(window, now)
         ? " · awaiting read"
@@ -417,16 +442,30 @@ export function readAge(at: number, now: number): string {
   return agoOf(at, now).kind === "count" ? `${age} ago` : age
 }
 
-/** The accounts that show no limit, by why, each name once: those of one
- * reason take one line. */
-export function limitless(accounts: readonly Entry[]): [string, string[]][] {
-  const lines = new Map<string, string[]>()
+/** The accounts that show no limit, by why: those of one reason take one
+ * line, a name once, with the machines `on` gives its accounts. */
+export function limitless(
+  accounts: readonly Entry[],
+  on: (entry: Entry) => string | undefined = () => undefined
+): { says: string; names: string }[] {
+  const lines = new Map<string, Map<string, string[]>>()
   for (const entry of accounts) {
     if (entry.limits?.windows.length) continue
     const says = saysOf(entry) ?? ""
-    const names = lines.get(says) ?? []
-    if (!names.includes(entry.name)) names.push(entry.name)
+    const names = lines.get(says) ?? new Map<string, string[]>()
+    const machine = on(entry)
+    names.set(entry.name, [
+      ...(names.get(entry.name) ?? []),
+      ...(machine ? [machine] : []),
+    ])
     lines.set(says, names)
   }
-  return [...lines]
+  return [...lines].map(([says, names]) => ({
+    says,
+    names: [...names]
+      .map(([name, machines]) =>
+        machines.length > 0 ? `${name} (${machines.join(", ")})` : name
+      )
+      .join(", "),
+  }))
 }

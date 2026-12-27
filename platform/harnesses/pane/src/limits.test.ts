@@ -47,7 +47,7 @@ test("a reset immediately empties the widget and stops its pace estimate", () =>
   expect(elapsedOf(weekly, reset)).toBeUndefined()
   expect(paceWords(weekly, reset)).toBeUndefined()
   expect(resetWords(weekly, reset)).toContain("awaiting read")
-  expect(tooltipOf([{ ...codex, windows: [weekly] }], reset)).toBe(
+  expect(tooltipOf([{ ...codex, windows: [weekly] }], reset, 80)).toBe(
     "Codex 0% · awaiting read"
   )
 })
@@ -140,7 +140,7 @@ const work = account("claude-work", "Work", "claude", [100, 46])
 const codex = account("codex", "Codex", "codex", [3, 4])
 
 test("the share is the fullest Harness's account with the most room", () => {
-  const rooms = roomsOf([personal, work, codex], now)
+  const rooms = roomsOf([personal, work, codex], now, 80)
   expect(rooms.map((r) => [r.harness, r.best.name, r.share])).toEqual([
     ["Claude Code", "Personal", 74],
     ["Codex", "Codex", 4],
@@ -167,40 +167,65 @@ test("a Harness is out while none of its accounts has room, until the first is b
     windows: [{ ...weekly, used: 100, resets_at: now + 2 * DAY }],
   }
   const none = { ...work, windows: [] }
-  expect(outWords([personal, work], now)).toBeUndefined()
-  expect(outWords([later, work, none], now)).toBe("out, back in 1h 12m")
-  expect(outWords([none], now)).toBeUndefined()
+  const words = (...limits: (Limits | undefined)[]) =>
+    outWords(
+      limits.map((limits) => ({ limits })),
+      now
+    )
+  expect(words(personal, work)).toBeUndefined()
+  expect(words(later, work, none)).toBe("out, back in 1h 12m")
+  expect(words(none)).toBeUndefined()
   const unknown = { ...session, used: 100, resets_at: undefined }
-  expect(outWords([{ ...work, windows: [unknown] }], now)).toBe("out")
+  expect(words({ ...work, windows: [unknown] })).toBe("out")
+  // An API key has no limits, and a gateway's are not known.
+  expect(words(work, undefined)).toBeUndefined()
+  const key = { ...none, unlimited: true }
+  expect(words(work, key)).toBeUndefined()
+  expect(shareOf([work, key], now, 80)).toMatchObject({
+    share: 100,
+    tone: undefined,
+  })
+  expect(shareOf([work, none], now, 80)?.tone).toBe("text-destructive")
 })
 
-test("the accounts with no limit take a line for each reason, a name once", () => {
-  const entry = (name: string, limits: Partial<Limits>) => ({
-    id: name,
+test("the accounts with no limit take a line for each reason, a name once with its machines", () => {
+  const entry = (id: string, name: string, limits: Partial<Limits>) => ({
+    id,
     name,
     harness: "claude",
     aliases: [],
     limits: { ...personal, name, windows: [], ...limits },
   })
   const note = "No one is signed in to Claude Code."
-  expect(
-    limitless([
-      entry("C1", { note }),
-      entry("C2", { windows: [weekly] }),
-      entry("C3", { note }),
-      entry("C1", { note }),
-      entry("C4", { failed: { at: now, why: "Offline" } }),
-    ])
-  ).toEqual([
-    [note, ["C1", "C3"]],
-    ["Offline", ["C4"]],
+  const accounts = [
+    entry("1", "C1", { note }),
+    entry("2", "C2", { windows: [weekly] }),
+    entry("3", "C3", { note }),
+    entry("arc", "C1", { note }),
+    entry("4", "C4", { failed: { at: now, why: "Offline" } }),
+  ]
+  expect(limitless(accounts)).toEqual([
+    { says: note, names: "C1, C3" },
+    { says: "Offline", names: "C4" },
   ])
+  const on = { 1: "mac", arc: "arc away" } as Record<string, string>
+  expect(limitless(accounts, ({ id }) => on[id])[0]?.names).toBe(
+    "C1 (mac, arc away), C3"
+  )
 })
 
 test("an account's line shows its fullest limit, of equals the longest", () => {
   const shown = (...windows: LimitWindow[]) =>
     fullestWindow({ ...personal, windows }, now)?.id
   expect(shown({ ...session, used: 90 }, weekly)).toBe(session.id)
+  // The session lasts to its reset, and the week does not.
+  const lasts = { ...session, used: 90, resets_at: now + 0.4 * HOUR }
+  const account = { ...personal, windows: [lasts, weekly] }
+  expect(fullestWindow(account, now, 80)?.id).toBe("week")
+  expect(shareOf([account], now, 80)).toMatchObject({
+    share: 80,
+    tone: "text-warning",
+  })
   expect(shown({ ...session, used: 0 }, { ...weekly, used: 0 })).toBe("week")
   expect(shown()).toBeUndefined()
 })
@@ -282,18 +307,19 @@ test("a cached limit stays on its own machine and never replaces an online copy"
 })
 
 test("the words on hover have a line for each Harness: its best account, or when it is back", () => {
-  expect(tooltipOf([personal, work, codex], now)).toBe(
+  expect(tooltipOf([personal, work, codex], now, 80)).toBe(
     "Claude Code 74% · resets in 3d 12h\nCodex 4% · resets in 3d 12h"
   )
-  expect(tooltipOf([work], now)).toBe("Claude Code out, back in 1h 12m")
+  expect(tooltipOf([work], now, 80)).toBe("Claude Code out, back in 1h 12m")
   expect(
     tooltipOf(
       [{ ...codex, windows: [{ ...weekly, used: 4, resets_at: undefined }] }],
-      now
+      now,
+      80
     )
   ).toBe("Codex 4%")
   expect(
-    tooltipOf([{ ...codex, failed: { at: now, why: "Offline" } }], now)
+    tooltipOf([{ ...codex, failed: { at: now, why: "Offline" } }], now, 80)
   ).toBe("Codex 4% · resets in 3d 12h (Offline)")
   expect(
     backWords(

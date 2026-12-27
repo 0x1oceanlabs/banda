@@ -298,7 +298,7 @@ function Harness({
   const { title, plan, colour, window, lines, amount, outside } = section
   const names = lines.map(({ entry }) => entry.name)
   const out = outWords(
-    lines.flatMap(({ entry }) => entry.limits ?? []),
+    lines.map(({ entry }) => entry),
     now
   )
   return (

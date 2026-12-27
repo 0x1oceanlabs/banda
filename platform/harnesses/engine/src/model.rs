@@ -357,6 +357,11 @@ pub struct Limits {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
+    /// Signed in with what has no limits, as an API key: it always has
+    /// room (ADR 0223, decision 2).
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unlimited: bool,
     /// Why the last read failed, when it did: the windows are the read
     /// before it.
     #[ts(optional)]

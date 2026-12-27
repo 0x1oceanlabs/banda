@@ -113,6 +113,8 @@ struct Found {
     subscription: Option<SubscriptionId>,
     windows: Vec<LimitWindow>,
     note: Option<String>,
+    /// It is signed in with what has no limits.
+    unlimited: bool,
     /// Its Harness does not say that it may be used, though it says that of
     /// others: what its windows show is then no room.
     shut: bool,
@@ -434,6 +436,7 @@ async fn keep(
                         subscription: found.subscription,
                         windows: found.windows,
                         note: found.note,
+                        unlimited: found.unlimited,
                         read_at: Some(now),
                         failed: None,
                         ..limits

@@ -64,7 +64,7 @@ export function AccountLine({
 }) {
   const { limits, aliases, missing } = entry
   const name = alone?.title ?? entry.name
-  const window = limits && fullestWindow(limits, now)
+  const window = limits && fullestWindow(limits, now, warn)
   const out = outOf(limits, now)
   const label = window && window.label !== group.window && window.label
   const machine = twice && machines[0]
@@ -125,7 +125,7 @@ export function AccountLine({
           >
             {alone ? (
               <span className="inline-block first-letter:uppercase">
-                {outWords([limits!], now)}
+                {outWords([entry], now)}
               </span>
             ) : (
               backWords(limits!, now)

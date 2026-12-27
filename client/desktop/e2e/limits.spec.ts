@@ -93,6 +93,8 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
     await expect(tray).toBeVisible()
     const card = page.getByRole("dialog", { name: "Limits", exact: true })
     const looks = card.getByRole("radiogroup", { name: "Shows" })
+    // The ring until another is picked (ADR 0223).
+    await expect(looks.getByRole("radio", { name: "Ring" })).toBeChecked()
     // Its card picks the look, and writes it to the file.
     await looks.getByRole("radio", { name: "Share", exact: true }).click()
     await expect.poll(list).toMatch(/look = "number"/)
