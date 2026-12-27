@@ -41,13 +41,19 @@ pub(crate) struct Answered(Arc<Mutex<Kept>>);
 #[derive(Default)]
 struct Kept {
     last: HashMap<String, Last>,
-    /// How often one was forgotten: an answer asked for before is of the
-    /// sign-in there was.
+    /// Checks can finish out of order, even within a single clock tick.
+    serial: u64,
+    /// Checks begun through this number belong to the previous sign-in.
     forgotten: u64,
 }
 
 struct Last {
     of: Harness,
+    /// The latest probe, the latest definite answer and the latest
+    /// usage result. A failed probe only identifies the program.
+    probe: u64,
+    check: u64,
+    usage: u64,
     /// Whether it is signed in, and when it said so; none yet said.
     said: Option<(bool, Instant)>,
     /// Its use was refused for want of a sign-in, as of one that ended:
@@ -64,7 +70,9 @@ pub(crate) struct Asking(u64);
 impl Answered {
     /// Before the Harness is asked.
     pub(crate) fn asking(&self) -> Asking {
-        Asking(self.0.lock().unwrap().forgotten)
+        let mut kept = self.0.lock().unwrap();
+        kept.serial += 1;
+        Asking(kept.serial)
     }
 
     /// Keeps what `harness` said, but where one was forgotten meanwhile;
@@ -73,12 +81,22 @@ impl Answered {
     pub(crate) fn keep(&self, asked: Asking, harness: &Harness, signed_in: Option<bool>) -> bool {
         let mut kept = self.0.lock().unwrap();
         let last = kept.last(harness);
-        if kept.forgotten != asked.0 || last.is_some_and(Last::refuses) {
+        if kept.superseded(asked, harness, false) || last.is_some_and(Last::refuses) {
             return false;
         }
         let (was, now) = (kept.of(harness), Instant::now());
+        // On a change of program, no answer from before the change
+        // belongs here, even if the entry changes back.
+        let prior = kept.last.get(&harness.id).map_or(0, |one| one.probe);
         let last = Last {
             of: harness.clone(),
+            probe: last.map_or(asked.0, |one| one.probe.max(asked.0)),
+            check: if signed_in.is_some() {
+                asked.0
+            } else {
+                last.map_or(prior, |one| one.check)
+            },
+            usage: last.map_or(prior, |one| one.usage),
             said: signed_in.map(|is| (is, now)).or_else(|| last?.said),
             refused: false,
             again: now + if signed_in == Some(true) { AGAIN } else { SOON },
@@ -91,16 +109,23 @@ impl Answered {
     /// a refusal holds till it is used or signed in to, or is old.
     pub(crate) fn used(&self, asked: Asking, harness: &Harness, refused: bool) {
         let mut kept = self.0.lock().unwrap();
-        if kept.forgotten == asked.0 {
-            let now = Instant::now();
-            let last = Last {
-                of: harness.clone(),
-                said: Some((!refused, now)),
-                refused,
-                again: now + if refused { REFUSED } else { AGAIN },
-            };
-            kept.last.insert(harness.id.clone(), last);
+        // A usage refusal outranks a login report, even one asked for
+        // later. Only newer usage of this same entry can disprove it.
+        if kept.superseded(asked, harness, refused) {
+            return;
         }
+        let now = Instant::now();
+        let last = kept.last(harness);
+        let last = Last {
+            of: harness.clone(),
+            probe: last.map_or(asked.0, |one| one.probe.max(asked.0)),
+            check: last.map_or(asked.0, |one| one.check.max(asked.0)),
+            usage: asked.0,
+            said: Some((!refused, now)),
+            refused,
+            again: now + if refused { REFUSED } else { AGAIN },
+        };
+        kept.last.insert(harness.id.clone(), last);
     }
 
     /// `harness` was signed in or out: what was said before says nothing
@@ -110,7 +135,7 @@ impl Answered {
         if only_asked(harness) {
             let mut kept = self.0.lock().unwrap();
             kept.last.clear();
-            kept.forgotten += 1;
+            kept.forgotten = kept.serial;
         }
     }
 
@@ -133,6 +158,21 @@ impl Last {
 }
 
 impl Kept {
+    fn superseded(&self, asked: Asking, harness: &Harness, refusal: bool) -> bool {
+        if asked.0 <= self.forgotten {
+            return true;
+        }
+        let Some(last) = self.last(harness) else {
+            // Even a failed probe of another program supersedes this one.
+            return self
+                .last
+                .get(&harness.id)
+                .is_some_and(|one| one.probe > asked.0);
+        };
+        let latest = if refusal { last.usage } else { last.check };
+        latest > asked.0
+    }
+
     /// `harness`'s last: one that runs another thing since, or elsewhere,
     /// has none; one renamed has.
     fn last(&self, harness: &Harness) -> Option<&Last> {
@@ -153,6 +193,75 @@ impl Kept {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn a_failed_check_allows_an_earlier_answer_only_for_the_same_program() {
+        let agy = crate::Harnesses::known().find("antigravity").unwrap();
+        let answered = Answered::default();
+        let mut other = agy.clone();
+        other.command = "another".into();
+        let old_program = answered.asking();
+        let first = answered.asking();
+        assert!(!answered.keep(answered.asking(), &agy, None));
+        assert!(!answered.keep(old_program, &other, Some(true)));
+        assert!(!answered.due(&agy));
+        assert!(answered.keep(first, &agy, Some(true)));
+
+        let late = answered.asking();
+        let later = answered.asking();
+        assert!(answered.keep(answered.asking(), &agy, Some(false)));
+        assert!(!answered.keep(answered.asking(), &other, None));
+        assert!(!answered.keep(late, &agy, Some(true)));
+        assert_eq!(answered.of(&agy), None);
+        assert!(!answered.due(&other));
+        assert!(!answered.keep(answered.asking(), &agy, None));
+        assert!(!answered.keep(later, &agy, Some(true)));
+        assert_eq!(answered.of(&agy), None);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_usage_refusal_outweighs_a_newer_login_report_but_not_newer_usage() {
+        let agy = crate::Harnesses::known().find("antigravity").unwrap();
+        let answered = Answered::default();
+        let refused = answered.asking();
+        let other_check = answered.asking();
+        let mut other = agy.clone();
+        other.command = "another".into();
+        assert!(answered.keep(answered.asking(), &agy, Some(true)));
+        answered.used(refused, &agy, true);
+        assert!(!answered.keep(other_check, &other, Some(true)));
+        assert_eq!(answered.of(&agy), Some(false));
+
+        let old = answered.asking();
+        answered.used(answered.asking(), &agy, false);
+        answered.keep(answered.asking(), &agy, Some(true));
+        answered.used(old, &agy, true);
+        assert_eq!(answered.of(&agy), Some(true));
+
+        let removed = answered.asking();
+        answered.forget(&agy);
+        assert!(answered.keep(answered.asking(), &agy, Some(true)));
+        answered.used(removed, &agy, true);
+        assert_eq!(answered.of(&agy), Some(true));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_late_answer_cannot_restore_a_signed_out_fallback() {
+        let agy = crate::Harnesses::known().find("antigravity").unwrap();
+        let answered = Answered::default();
+        let status = answered.asking();
+        let usage = answered.asking();
+        assert!(answered.keep(answered.asking(), &agy, Some(false)));
+        answered.used(usage, &agy, false);
+        assert_eq!(answered.of(&agy), Some(false));
+        assert!(!answered.keep(status, &agy, Some(true)));
+        assert_eq!(answered.of(&agy), Some(false));
+
+        let old = answered.asking();
+        answered.used(answered.asking(), &agy, false);
+        assert!(!answered.keep(old, &agy, Some(false)));
+        assert_eq!(answered.of(&agy), Some(true));
+    }
 
     #[tokio::test(start_paused = true)]
     async fn an_answer_holds_while_it_is_fresh_and_of_the_sign_in_there_is() {

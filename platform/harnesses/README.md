@@ -93,7 +93,9 @@ PR.
   folder's sign-in. Antigravity's folder says nothing of it, so what
   `agy login --status` last said counts, for fifteen minutes and in
   memory (`src/accounts/answered.rs`, #4884): a read of its limits asks
-  it too, and a sign-in or sign-out by Banda forgets it. That it is not
+  it too, and a sign-in or sign-out by Banda forgets it. Overlapping
+  checks count in the order they started. A refusal of usage takes
+  precedence over a login report, even a newer one (#5592). That it is not
   signed in counts as not known, as it may work by a key. While the
   default is out, the read has it asked behind it, and `list_changed`
   has the windows read again where the answer is another. Grok's is not
