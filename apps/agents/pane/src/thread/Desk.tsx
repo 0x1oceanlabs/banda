@@ -21,12 +21,12 @@ import { type ForYou, forYou } from "@banda/ui/lib/for-you"
 import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
 import type { WindowApi } from "@banda/ui/module"
-import { asleep, doesOf, lookOf, standOf } from "@banda/ui/status"
+import { doesOf, lookOf, standOf } from "@banda/ui/status"
 import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { isNews, needsOf } from "../list/rows"
 import { grouped } from "./led"
-import { useLed } from "./LedPane"
+import { useLed, useQuiet } from "./LedPane"
 
 /** What Banda watches for a Task, as its list says each. */
 type Watched = NonNullable<ListedThread["waits"]>[number]
@@ -37,9 +37,9 @@ export type Desk = {
   onIt: Started[]
   /** How many Tasks it leads, at work or not. */
   leads: number
-  /** Those of them its Person put off: what they ask calls no one, in
-   * the line over the message box either. */
-  putOff: Started[]
+  /** Those it started that its Person archived or put off: what they
+   * ask calls no one, in the line over the message box either. */
+  quiet: Started[]
   goals: readonly Goal[]
   eye: readonly Watched[]
   /** Opens a Task it leads, as its Tasks tab does. */
@@ -108,6 +108,7 @@ export function useDesk({
   )
   // Only an Arc's Thread looks again each minute.
   const now = useNow(60_000, arc !== undefined)
+  const quiet = useQuiet(arc?.id ?? null, now)
   return useMemo(
     () =>
       // A window that lists nothing, as a popped-out Pane's, knows no led
@@ -119,7 +120,7 @@ export function useDesk({
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],
             leads: led.length,
-            putOff: led.filter(({ listed }) => asleep(listed, now)),
+            quiet,
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
             open: ({ project, listed }) =>
@@ -128,7 +129,7 @@ export function useDesk({
               run?.("show.file@1", { file, project, line: null }),
           }
         : null,
-    [arc, led, goals, now, run, project]
+    [arc, led, quiet, goals, now, run, project]
   )
 }
 

@@ -26,7 +26,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import type { Action } from "@banda/ui/module"
 import { definePane, type Listed, paneOf, type PaneProps } from "@banda/ui/pane"
-import { lookOf } from "@banda/ui/status"
+import { asleep, lookOf } from "@banda/ui/status"
 import { ListTodoIcon } from "lucide-react"
 import { useCallback, useEffect, useMemo } from "react"
 import { FADES } from "../entries/parts/RowTrigger"
@@ -91,6 +91,20 @@ export function useLed(arc: string | null): Started[] | null {
   return useMemo(
     () => (started === null ? null : ledOf(started ?? [])),
     [started]
+  )
+}
+
+/** Those the Arc `arc` started that call no one at `now`: its Person
+ * archived them or put them off. What they ask waits nowhere on the
+ * Arc's desk, nor in the line over its message box. */
+export function useQuiet(arc: string | null, now: number): Started[] {
+  const started = useStarted(arc)
+  return useMemo(
+    () =>
+      (started ?? []).filter(
+        ({ listed }) => listed.archived || asleep(listed, now)
+      ),
+    [started, now]
   )
 }
 
