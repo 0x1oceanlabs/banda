@@ -254,11 +254,17 @@ impl Reach {
 
     /// Who takes each step of `moved` on this machine: the one who asked,
     /// by their rights now (#2937): an Agent behind its own Project's
-    /// wall, a member as the member. An ask kept before goes as the
-    /// machine's owner.
+    /// wall, for whom its Task is by then, a member as the member. An ask
+    /// kept before goes as the machine's owner.
     fn by(&self, moved: &Carried) -> Caller {
         match moved.by.unwrap_or(Participant::Person(self.owner)) {
-            Participant::Agent(agent) => Caller::agent(agent, moved.from),
+            Participant::Agent(agent) => {
+                let agent = Caller::agent(agent, moved.from);
+                match moved.works_on {
+                    Some(task) => agent.in_thread(task.into()),
+                    None => agent,
+                }
+            }
             asker => Caller::from(asker),
         }
     }

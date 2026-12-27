@@ -815,8 +815,8 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
     })
 }
 
-/// The Thread move `id` brought into this Project, while that is kept: a
-/// day.
+/// The Thread move `id` brought into this Project, while that is kept
+/// ([`came`]).
 pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
     person_only(call)?;
     let id = named(id)?;

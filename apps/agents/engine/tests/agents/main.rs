@@ -789,6 +789,34 @@ fn both_let_go(run: tokio::runtime::Runtime, arc: &Path, mac: &Path) {
     let_go(mac);
 }
 
+/// What the engine logs, of every test of this program, from the first
+/// [`logs`] on.
+static LOGS: Mutex<Vec<u8>> = Mutex::new(Vec::new());
+
+struct Logs;
+
+impl std::io::Write for Logs {
+    fn write(&mut self, said: &[u8]) -> std::io::Result<usize> {
+        LOGS.lock().unwrap().write(said)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// Keeps what is logged from now on in [`LOGS`]. Its errors a test that
+/// fails prints too.
+fn logs() {
+    use tracing_subscriber::fmt::{TestWriter, writer::MakeWriterExt as _};
+    let errors = TestWriter::default().with_max_level(tracing::Level::ERROR);
+    let _ = tracing_subscriber::fmt()
+        .with_env_filter("banda_kernel=info,banda_agents=info")
+        .with_ansi(false)
+        .with_writer(errors.and(|| Logs))
+        .try_init();
+}
+
 /// Waits until no Project under `root` is still held: the kernel lets go
 /// of a Project's lock a moment after its runtime ends, and one opened
 /// over the same folder before that is refused as open in another
@@ -796,10 +824,7 @@ fn both_let_go(run: tokio::runtime::Runtime, arc: &Path, mac: &Path) {
 fn let_go(root: &Path) {
     // Why a Project did not open as the engine starts again, which the
     // kernel only logs: a test that then finds no Project says it (#2818).
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter("banda_kernel=error")
-        .with_test_writer()
-        .try_init();
+    logs();
     let projects = std::fs::read_dir(root.join(".data").join("projects"));
     let locks: Vec<PathBuf> = (projects.into_iter().flatten().flatten())
         .map(|entry| entry.path().join("project.lock"))

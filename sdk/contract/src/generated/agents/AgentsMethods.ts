@@ -695,7 +695,8 @@ go_on: CommandMethod<GoOn, Sent | null>,
  * waiting, one another Thread works for, one being deleted, and a
  * fork that has not run yet, is refused; none moves into a
  * Project of No project. An Agent moves one where its Person
- * trusts the Project, as itself (ADR 0162, decision 7).
+ * trusts the Project, as itself (ADR 0162, decision 7); one no Task
+ * here has, only where this machine never had a second member.
  */
 move_task: CommandMethod<MoveThread, null>, 
 /**

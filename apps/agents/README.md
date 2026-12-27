@@ -108,6 +108,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Only the Task gets the Person's message for the move. A handoff reads
   only ended turns. A retry compares the group already there, including
   the last message by insertion order, without replacing files or journals.
+  A move an Agent asked for (`agents.move_to`) is judged as the Task rests, by
+  whom that Agent's Task works for then, the same after a restart. One no Task
+  here has moves it only where the machine never had a second member
+  (`to_project::move_task`). Cut short by a restart once it landed in the other
+  Project, that one move is ended, as its asker's (`moving::begun`); not landed
+  yet, it is judged anew, and refused leaves the Task whole. While the ask's
+  `landings` say that a copy may stand there, the Task's line says only to look
+  for it (`moving::stayed`).
   In the window it is the Pane `agents.side` (`thread/SidePane.tsx`), the Task's
   own drawn under another kind, which the item action `agents.side.open`
   opens in the Task's Group from the card's +, its menus, `/side` or

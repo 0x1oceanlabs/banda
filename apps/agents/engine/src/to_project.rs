@@ -56,7 +56,7 @@ use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
 use crate::{effects, emit, queue};
 use banda_harnesses::{Harnesses, claude_sessions};
-use banda_kernel::{Call, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
+use banda_kernel::{Call, Code, Error, ModuleProject, Participant, ProjectId, Refusal, Right, Tx};
 use banda_system::host::pieces;
 use rusqlite::Connection;
 use serde::Deserialize;
@@ -65,6 +65,17 @@ use std::io;
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 use uuid::Uuid;
+
+/// Said of a move whose asker no Task here has.
+const NO_ONE_S: &str = "Banda can't tell who requested this move. This machine has or had \
+                        another member, so you'll need to move the Task yourself.";
+
+/// Said of a move whose asker's own Task went as it was asked.
+const LEFT: &str = "The Agent that requested this move has left the Project. Try moving the \
+                    Task again.";
+
+/// Said to one who only ends a move, of which nothing landed.
+pub(crate) const NOT_THERE: &str = "The Task is not there yet.";
 
 /// What `agents.move_task` is asked: the Thread, and the Project it
 /// moves to.
@@ -94,23 +105,43 @@ pub async fn move_task(
         message,
     }: MoveThread,
 ) -> Result<(), Refusal> {
-    let author = call.participant();
+    let mut author = call.participant();
     let here = call.project();
     if project == here.id() {
         return Ok(());
     }
     let mut message = crate::moving::words(author, message)?;
+    // Of an Agent no Task here has, as a Harness process's shells or one
+    // whose Task left, nothing says for whom it works: it moves one where
+    // this machine never had more than the one member.
+    if let Some(agent) = author.agent()
+        && here
+            .read(move |sql| Ok(store::thread_of(sql, agent)?.is_none()))
+            .await?
+    {
+        // Its Task left as it asked, and what it may do was read by it.
+        if call.thread().is_some() {
+            return Err(Refusal::conflict(LEFT));
+        }
+        call.own(Right::Read)
+            .await
+            .map_err(|refused| match refused.code {
+                Code::Forbidden => Refusal::forbidden(NO_ONE_S),
+                _ => refused,
+            })?;
+    }
     // One move of it at a time, and no delete meanwhile.
     let _held = live.hold(thread, Hold::Moving).map_err(Hold::refused)?;
     let there = call.other(project).await?;
     may_go_to(there.scratch())?;
     crate::leaving::ready(harnesses, here, thread).await?;
     wrote::logged::read(&there).await?; // Or it would take what comes for older.
-    let (members, wrote) = here
+    let (members, wrote, begun) = here
         .read(move |sql| {
             let members = group(sql, thread, false)?;
             let ids: Vec<_> = members.iter().map(|(member, _)| *member).collect();
-            Ok((members, wrote::of_each(sql, &ids)?))
+            let begun = crate::moving::begun(sql, thread, project)?;
+            Ok((members, wrote::of_each(sql, &ids)?, begun))
         })
         .await?;
     let mut originals = Vec::new();
@@ -120,7 +151,13 @@ pub async fn move_task(
     let ours = kept::folder(here.data());
     let theirs = kept::folder(there.data());
     let words = message.is_some();
-    let (home, id) = (here.id(), Uuid::new_v4());
+    let (home, id) = (
+        here.id(),
+        begun
+            .as_ref()
+            .and_then(|one| one.id)
+            .unwrap_or_else(Uuid::new_v4),
+    );
     let gone: Vec<_> = members.iter().map(|(member, _)| *member).collect();
     let _sides = hold(live, gone.iter().skip(1)).map_err(Hold::refused)?;
     // Each tab takes its own rows, queue, attachments and sessions.
@@ -149,14 +186,30 @@ pub async fn move_task(
     }
     // A copy that went on there refuses the whole move before any file
     // is copied. A crash between arrival and departure can be retried.
-    let (arriving, had) = there
+    let (arriving, had, landed, stands) = there
         .read(move |sql| {
+            let mut stands = 0;
             for (member, rows, _, note) in &arriving {
-                already(sql, *member, rows, note.as_deref())?;
+                stands += usize::from(already(sql, *member, rows, note.as_deref())?.is_some());
             }
-            Ok((arriving, had(sql)?))
+            let whole = stands == arriving.len();
+            let landed = whole && crate::moving::came::of(sql, id)? == Some(thread);
+            Ok((arriving, had(sql)?, landed, stands > 0))
         })
         .await?;
+    // Another than its asker only ends it, as theirs, once it landed, also
+    // where the asker's own step was refused just now.
+    if let Some(by) = begun.and_then(|one| one.by)
+        && by != author
+    {
+        if !landed {
+            return Err(Refusal::conflict(match stands {
+                true => "A copy of the Task is there already.",
+                false => NOT_THERE,
+            }));
+        }
+        author = by;
+    }
     let (from, to) = (here.data().to_owned(), there.data().to_owned());
     let copied = blocking(move || {
         pieces::sweep(&moves(&to));
@@ -170,6 +223,8 @@ pub async fn move_task(
     let said = notice(&here.name(), &here.folder(), &there.folder(), NOTICE);
     let whose = there.clone();
     let went = wrote.clone();
+    here.write(move |tx| crate::moving::begins(tx.sql(), thread, project, id))
+        .await?;
     let arrived = there
         .write(move |tx| {
             crate::moving::came::keep(tx, id, thread, None)?;
@@ -190,7 +245,21 @@ pub async fn move_task(
             same_sides(tx.sql(), thread, arrived.iter().skip(1).copied())?;
             named(tx, &whose, arrived)
         })
-        .await?;
+        .await;
+    // Where this is not kept, the Task's line says to look for a copy.
+    let nothing_there =
+        here.write(move |tx| crate::moving::nothing_there(tx.sql(), thread, project));
+    let arrived = match arrived {
+        Ok(arrived) => arrived,
+        Err(refused) => {
+            // What landed before is there still, and a write that broke off
+            // may be.
+            if !stands && matches!(refused, Error::Refused(_)) {
+                let _ = nothing_there.await;
+            }
+            return Err(refused.into());
+        }
+    };
     let left = call
         .command(move |tx| {
             writers_leave(tx.sql(), &gone, &wrote)?;
@@ -206,7 +275,10 @@ pub async fn move_task(
                 live.forget_thread(home, member).await;
             }
         }
-        Err(_) => take_back(here, &there, author, thread, arrived).await,
+        Err(_) if take_back(here, &there, author, thread, arrived).await => {
+            let _ = nothing_there.await;
+        }
+        Err(_) => {}
     }
     left
 }
@@ -727,14 +799,14 @@ fn changed() -> Refusal {
 /// Takes the copy of `thread` back out of `there`, as it stayed `here`:
 /// only while it is still here, so the copy is never the one left, and
 /// while the copy is as it `arrived`, so nothing done with it there since
-/// is lost.
+/// is lost. Whether it is there no more.
 async fn take_back(
     here: &ModuleProject,
     there: &ModuleProject,
     author: Participant,
     thread: ThreadId,
     arrived: Vec<(ThreadId, ThreadRows)>,
-) {
+) -> bool {
     let home = here.id();
     let originals: Vec<_> = arrived.iter().map(|(member, _)| *member).collect();
     let stayed = here.read(move |sql| {
@@ -747,14 +819,15 @@ async fn take_back(
     });
     if !matches!(stayed.await, Ok(true)) {
         tracing::warn!("a Task whose move failed is not where it was, so its copy stays");
-        return;
+        return false;
     }
     let taken = there
         .write(move |tx| leave_together(tx, author, thread, arrived, (home, None)))
         .await;
-    if let Err(error) = taken {
-        tracing::warn!(%error, "a Task that did not move is in both Projects");
+    if taken.is_err() {
+        tracing::warn!(%thread, "a Task that did not move is in both Projects");
     }
+    taken.is_ok()
 }
 
 #[cfg(test)]

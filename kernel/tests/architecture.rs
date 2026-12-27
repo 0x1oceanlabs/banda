@@ -216,7 +216,7 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     // door.
     ("kernel/src/lib.rs", 12),
     // The Thread and the Copy a module's call comes from.
-    ("kernel/src/module.rs", 10),
+    ("kernel/src/module.rs", 6),
     // The Thread and the Copy a pass is for.
     ("kernel/src/passes.rs", 24),
     // A Project's Copies: made, kept, landed from its file, removed and

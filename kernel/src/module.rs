@@ -353,7 +353,7 @@ pub struct Call {
     method: String,
     receipt: Option<Receipt>,
     wall: Option<Wall>,
-    thread: Option<Uuid>,
+    subject: Option<Uuid>,
     runs: Option<String>,
     device: Option<DeviceId>,
     /// The Copy its caller's pass names (ADR 0145, decision 7), for a call
@@ -394,7 +394,7 @@ impl Call {
         method: String,
         receipt: Option<Receipt>,
         wall: Option<Wall>,
-        thread: Option<Uuid>,
+        subject: Option<Uuid>,
         runs: Option<String>,
     ) -> Self {
         Self {
@@ -403,7 +403,7 @@ impl Call {
             method,
             receipt,
             wall,
-            thread,
+            subject,
             runs,
             device: None,
             works_in: None,
@@ -536,10 +536,15 @@ impl Call {
     /// another machine reads the own of who that machine says began its Task
     /// (#5302), and so does news of a Project beside; a word that waited, of
     /// whose it is; no one's once they were removed; with one member here,
-    /// that member's where it names one this machine never had.
+    /// that member's where it names one this machine never had. An Agent of
+    /// this machine whose call names no Task has no one's once it had another
+    /// member: whom it worked for before says nothing of this call.
     pub async fn own(&self, right: Right) -> Result<PersonId, Refusal> {
         let trusts = self.participant.agent().is_some() && self.trusts().await;
         let members = self.project.project.members();
+        if self.from.is_none() && self.subject.is_none() {
+            members.own_unnamed(&self.participant)?;
+        }
         match self.from.and_then(|from| from.began) {
             Some(began) if !members.has(began) => Err(members.no_member()),
             // Every role reads.
@@ -611,7 +616,7 @@ impl Call {
     /// decision 2). The module that asked for the pass named it, so the
     /// Agent never does.
     pub fn thread(&self) -> Option<Uuid> {
-        self.thread
+        self.subject
     }
 
     /// What runs the process or the session its caller's pass is for, as
