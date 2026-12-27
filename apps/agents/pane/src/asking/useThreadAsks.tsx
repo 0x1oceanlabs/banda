@@ -4,6 +4,8 @@
  * Task that an entry points at (#4099).
  */
 import { useLayoutEffect, useMemo, useRef } from "react"
+import type { Started } from "@banda/ui/hooks/use-item"
+import type { ForYou } from "@banda/ui/lib/for-you"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
 import { type Asked, byApp, byHarness, byOther } from "../thread/asks"
@@ -35,6 +37,7 @@ export function useThreadAsks({
   onAnswer,
   onSide,
   onGo,
+  desk,
 }: {
   engine: Engine
   project: ProjectId
@@ -56,6 +59,10 @@ export function useThreadAsks({
   onAnswer: (ask: Item["id"], choice: string, values?: Values) => void
   /** Scrolls the chat to a Question. */
   onGo: (ask: string) => void
+  /** An Arc's: all that waits for its Person (`forYou`), which its line
+   * counts in place of the chat's own, and the way to open a Task it
+   * leads. */
+  desk?: { list: readonly ForYou[]; open: (task: Started) => void } | null
 }) {
   const early = usePointedEarly(engine, project, thread, state?.earlier)
   const asks = useAsksInChat(state, claimed, listed, readEarlier)
@@ -114,7 +121,16 @@ export function useThreadAsks({
       escStops={stopTakesEsc(ask)}
     />
   )
+  // One of an Arc's desk: to where it is in this chat, as a Question of
+  // its own or one it pointed at is; a led Task's that is not here opens
+  // its Task.
+  const go = (one: ForYou) => {
+    if (one.task && !pointed.some(({ id }) => id === one.id))
+      desk?.open(one.task)
+    else if (one.item) onGo(one.item)
+  }
   return {
+    go,
     /** For the entries in the chat: the card of Question `id`, and the
      * place of those they point at. */
     inChat: {
@@ -131,22 +147,43 @@ export function useThreadAsks({
       points,
     },
     /** The line over the composer that counts those in the chat. */
-    line: (open.length > 0 || pointed.length > 0) && (
-      <AskBar
-        waits={[
-          ...open.map((ask) => ({
-            id: ask.id,
-            who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
-            other: byOther(ask.body),
-            words: waitsFor(ask.body),
-            at: ask.at,
-          })),
-          ...pointed.map((one) => ({ ...one, other: true })),
-        ]}
-        inView={asks.inView}
-        onGo={onGo}
-      />
-    ),
+    line: desk
+      ? desk.list.length > 0 && (
+          <AskBar
+            forYou
+            waits={desk.list.map(({ id, words, at, task }) => ({
+              id,
+              who: task?.listed.title,
+              other: task !== undefined,
+              words,
+              at,
+            }))}
+            inView={(id) => {
+              const item = desk.list.find((one) => one.id === id)?.item
+              return item !== undefined && asks.inView(item)
+            }}
+            onGo={(id) => {
+              const one = desk.list.find((one) => one.id === id)
+              if (one) go(one)
+            }}
+          />
+        )
+      : (open.length > 0 || pointed.length > 0) && (
+          <AskBar
+            waits={[
+              ...open.map((ask) => ({
+                id: ask.id,
+                who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+                other: byOther(ask.body),
+                words: waitsFor(ask.body),
+                at: ask.at,
+              })),
+              ...pointed.map((one) => ({ ...one, other: true })),
+            ]}
+            inView={asks.inView}
+            onGo={onGo}
+          />
+        ),
     /** Escape stops the running turn unless it says no to a Question. */
     escStops: running && (keyed === undefined || stops),
     /** Whether one stands open whose form this Pane draws (#4513). */

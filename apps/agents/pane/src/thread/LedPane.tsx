@@ -82,6 +82,14 @@ const opened = kept(
   (value): value is true => value === true
 )
 
+/** The Tasks Arc `arc` leads, as the window lists them now, less those
+ * its Person archived; none for no Arc, and where the window gives no
+ * Items. The one place its tab's button and its desk read them. */
+export function useLed(arc: string | null): Started[] {
+  const started = useStarted(arc ?? "")
+  return useMemo(() => ledOf(started ?? []), [started])
+}
+
 /** The button at an Arc's head in the new window's card: how many Tasks it
  * leads, and the way to their tab. Drawn only for the Arc on screen, it
  * is what opens the tab by itself, once. */
@@ -93,7 +101,7 @@ export function LedButton({
   arc: Listed
 }) {
   const run = useRun()
-  const count = ledOf(useStarted(thread) ?? []).length
+  const count = useLed(thread).length
   const open = useCallback(
     (quiet: boolean) =>
       run(OPEN_LED, {

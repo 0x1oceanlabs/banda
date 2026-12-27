@@ -682,6 +682,25 @@ export type Listed = {
   /** The Questions that wait, the first asked first: its row says that
    * one, and its Person is told of each (`Call.asks`). */
   asks?: readonly ListedAsk[]
+  /** What of it waits for its Person, whatever its mark says: each open
+   * Question, the first asked first, then each step of its Plan that
+   * waits. An Arc's desk and its one count are made of these
+   * (`forYou`). None where nothing waits. */
+  needs?: readonly Need[]
+}
+
+/** One thing of a Task's that waits for its Person (`Listed.needs`): a
+ * Question, by its item, in the words it calls with and when it was
+ * asked; or a `step` of its Plan, by its place there, with what the
+ * Person is to do `under` it. `item` is where in the Task it is: the
+ * Question, or the item the step last changed at, where it has one. */
+export type Need = {
+  id: string
+  item?: string
+  words: string
+  at?: number
+  step?: true
+  under?: string
 }
 
 /** A Question that waits, as `Listed` says the first; `by` names it as
