@@ -1,15 +1,18 @@
 /**
  * An Arc's desk (#5598): what its details card holds before the modules'
- * rows, in four sections. "For you" is all that waits for its Person
+ * rows, in five sections. "For you" is all that waits for its Person
  * (`forYou`, the one list and the one count of it); "On it", the Tasks
- * it leads that work now; its Plan, as any Task's; and "Keeping an eye
- * on", what Banda watches for it, each by its label with what its Agent
- * meant in grey. A section with nothing in it is not drawn, but "For
- * you", which then says so. A row leads to where the thing is: in its
- * chat, or the Task that has it.
+ * it leads that work now; its Plan, as any Task's; "Goals", the short
+ * goal of each document in `goals/` of its Memory (ADR 0224), which its
+ * engine reads (`agents.goals`); and "Keeping an eye on", what Banda
+ * watches for it, each by its label with what its Agent meant in grey.
+ * A section with nothing in it is not drawn, but "For you", which then
+ * says so. A row leads to where the thing is: in its chat, the Task that
+ * has it, or the goal's document.
  */
-import { useMemo } from "react"
-import type { ListedThread } from "@banda/contract/agents"
+import { useEffect, useMemo, useState } from "react"
+import type { Engine, ProjectId } from "@banda/contract"
+import type { Goal, ListedThread } from "@banda/contract/agents"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { DetailsSection, ROW_HOVER } from "@banda/ui/components/thread-details"
 import type { Started } from "@banda/ui/hooks/use-item"
@@ -18,7 +21,7 @@ import { type ForYou, forYou } from "@banda/ui/lib/for-you"
 import { worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
-import { CircleDotIcon, EyeIcon } from "lucide-react"
+import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { needsOf } from "../list/rows"
 import { grouped } from "./led"
@@ -31,14 +34,49 @@ type Watched = NonNullable<ListedThread["waits"]>[number]
 export type Desk = {
   forYou: ForYou[]
   onIt: Started[]
+  goals: readonly Goal[]
   eye: readonly Watched[]
 }
 
+const NO_GOALS: readonly Goal[] = []
+
+/** The goals of Arc `arc`, as its engine reads them from their documents:
+ * asked as the desk opens and each time `turn` changes, as a turn of its
+ * ends, since its Agent writes them. None for no Arc, until they are
+ * read, and from an engine that knows no goals. Banda keeps none: the
+ * documents are the goals. */
+function useGoals(
+  engine: Engine,
+  project: ProjectId,
+  arc: string | null,
+  turn: string | undefined
+): readonly Goal[] {
+  const [read, setRead] = useState<{ arc: string; goals: readonly Goal[] }>()
+  useEffect(() => {
+    if (!arc) return
+    let gone = false
+    engine.call("agents.goals", { thread: arc }, { project }).then(
+      (goals) => !gone && setRead({ arc, goals }),
+      () => undefined
+    )
+    return () => {
+      gone = true
+    }
+  }, [engine, project, arc, turn])
+  return read && read.arc === arc ? read.goals : NO_GOALS
+}
+
 /** The desk of the Arc `own`, as its list has it; none for a Task that is
- * no Arc. */
-export function useDesk(own: ListedThread | undefined): Desk | null {
+ * no Arc. `turn` says its latest turn and how that stands. */
+export function useDesk(
+  engine: Engine,
+  project: ProjectId,
+  own: ListedThread | undefined,
+  turn: string | undefined
+): Desk | null {
   const arc = own?.kind === "arc" ? own : undefined
   const led = useLed(arc?.id ?? null)
+  const goals = useGoals(engine, project, arc?.id ?? null, turn)
   const now = useMinute()
   return useMemo(
     () =>
@@ -48,16 +86,17 @@ export function useDesk(own: ListedThread | undefined): Desk | null {
             onIt:
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],
+            goals,
             eye: arc.waits ?? [],
           }
         : null,
-    [arc, led, now]
+    [arc, led, goals, now]
   )
 }
 
-/** Whether there is anything on `desk` but its Plan and its goals. */
-export const deskHolds = ({ forYou, onIt, eye }: Desk): boolean =>
-  forYou.length + onIt.length + eye.length > 0
+/** Whether there is anything on `desk` but its Plan. */
+export const deskHolds = ({ forYou, onIt, goals, eye }: Desk): boolean =>
+  forYou.length + onIt.length + goals.length + eye.length > 0
 
 /** A line of the desk: a sign, its words, and what is said under them in
  * grey. A button where it leads somewhere. */
@@ -191,6 +230,35 @@ export function OnItSection({
             </Line>
           )
         })}
+      </ul>
+    </DetailsSection>
+  )
+}
+
+/** "Goals": where the Arc and its Person are going, the short goal of
+ * each document. A row opens its document, where the Person may: one who
+ * does not administer the Arc's machine is given no path, and reads the
+ * short goal alone. */
+export function GoalsSection({
+  goals,
+  onOpen,
+}: {
+  goals: readonly Goal[]
+  onOpen: (path: string) => void
+}) {
+  return (
+    <DetailsSection name="Goals">
+      <ul className={LIST}>
+        {goals.map(({ goal, path }, index) => (
+          <Line
+            key={path ?? index}
+            sign={<FlagIcon className="text-muted-foreground" />}
+            title="Open the goal's document"
+            onClick={path ? () => onOpen(path) : undefined}
+          >
+            {goal}
+          </Line>
+        ))}
       </ul>
     </DetailsSection>
   )

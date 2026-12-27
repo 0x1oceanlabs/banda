@@ -58,6 +58,7 @@ import {
   deskHolds,
   EyeSection,
   ForYouSection,
+  GoalsSection,
   OnItSection,
 } from "./Desk"
 import { DetailsSections } from "./sections"
@@ -69,6 +70,7 @@ import { progress } from "./plan"
 const PLAN = "agents.plan"
 const FOR_YOU = "agents.desk.for-you"
 const ON_IT = "agents.desk.on-it"
+const GOALS = "agents.desk.goals"
 const EYE = "agents.desk.eye"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
@@ -161,12 +163,13 @@ export function ThreadDetails({
   desk,
   ...props
 }: Omit<DetailsProps, "copy"> & {
-  /** An Arc's desk, the way to one thing that waits for its Person, and
-   * the way to open a Task it leads. */
+  /** An Arc's desk, the way to one thing that waits for its Person, the
+   * way to open a Task it leads, and the way to a goal's document. */
   desk?: {
     on: Desk
     go: (one: ForYou) => void
     open: (task: Started) => void
+    openGoal: (path: string) => void
   } | null
   /** The Task as its engine says it, once it does: its Plan, the Copy it
    * works in, and what its session read of Banda as it last opened (ADR
@@ -212,6 +215,13 @@ export function ThreadDetails({
         { id: PLAN, label: "Plan", holds: steps },
         ...(desk
           ? [
+              {
+                id: GOALS,
+                label: "Goals",
+                holds: desk.on.goals.length > 0 && (
+                  <GoalsSection goals={desk.on.goals} onOpen={desk.openGoal} />
+                ),
+              },
               {
                 id: EYE,
                 label: "Keeping an eye on",
