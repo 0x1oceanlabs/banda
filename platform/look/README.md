@@ -103,9 +103,11 @@ desk under a tab, and in their own system's light or dark.
 ## Where things are
 
 - **`engine/`**, the crate `banda-look`: the look and how it is resolved
-  (`src/lib.rs`, whose head says the layers), the settings files it
-  describes, and its part in the engine (`src/module.rs`), whose
-  `methods!` table is its contract.
+  (`src/lib.rs`, whose head says the layers), its CSS variables and five
+  corners (`src/vars.rs`), reading and checking settings files
+  (`src/problem.rs`), following files on disk (`src/follow.rs`), the
+  settings files it describes, and its part in the engine (`src/module.rs`),
+  whose `methods!` table is its contract.
 - **`look.toml`**, **`sidebar.toml`**, **`keys.toml`**: what each file can
   say, every key with its default. **`later-words.json`**: the words of a
   time the Rust and the window's field both read.
