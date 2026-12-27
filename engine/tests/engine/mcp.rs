@@ -172,6 +172,7 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         "plan",
         "later",
         "wake",
+        "wait",
         "ask",
         "problems",
         "skill",
