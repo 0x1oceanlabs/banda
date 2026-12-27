@@ -99,8 +99,9 @@ pub(super) fn copy_turns(
         .collect::<rusqlite::Result<Vec<CopiedItem>>>()?;
     let mut new_items = HashMap::new();
     let mut insert = sql.prepare(
-        "INSERT INTO agents_items (id, thread, turn, author, at, body, harness_message, sub, crew)
-         SELECT ?2, ?3, ?4, ?5, at, COALESCE(?6, body), harness_message, ?7, ?8
+        "INSERT INTO agents_items (id, thread, turn, author, at, body, harness_message, sub, crew,
+             said_by)
+         SELECT ?2, ?3, ?4, ?5, at, COALESCE(?6, body), harness_message, ?7, ?8, said_by
          FROM agents_items WHERE id = ?1",
     )?;
     let lane_of = |id: SubagentId| new_lanes.get(&id).copied();

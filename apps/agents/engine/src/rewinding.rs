@@ -152,6 +152,7 @@ fn forked(
         side_of,
     };
     let (thread, agent) = start_thread(tx, author, of, &settings, chosen)?;
+    store::keep_from_file(tx.sql(), thread, from)?;
     store::arc_talk::take(tx.sql(), thread, from)?;
     store::set_offer(tx.sql(), thread, &store::offer(tx.sql(), from)?)?;
     let Some(turn) = turn else {

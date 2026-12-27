@@ -647,7 +647,9 @@ mod tests {
             };
             store::insert_item(&sql, thread, &news, None).unwrap();
             let works = crate::starters::works_for(&sql, thread, news.id).unwrap();
-            assert_eq!(works, Some(person));
+            assert_eq!(works, (!lost).then_some(person), "with whose token");
+            let title = crate::starters::works_alone(&sql, thread).unwrap();
+            assert_eq!(title, works);
         }
     }
 

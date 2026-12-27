@@ -804,4 +804,10 @@ ALTER TABLE agents_asked ADD COLUMN over INTEGER NOT NULL DEFAULT 0;
 -- (`starters/wrote/logged.rs`), and to where, for who looks into a store.
 CREATE TABLE agents_log_read (through INTEGER NOT NULL);
 "#,
+    r#"
+-- Who says whose a message is where its Person does not, `file` or `app`, and
+-- whether a Task came in its Project's file (`store/filed.rs`).
+ALTER TABLE agents_items ADD COLUMN said_by TEXT;
+ALTER TABLE agents_threads ADD COLUMN from_file INTEGER NOT NULL DEFAULT 0;
+"#,
 ];

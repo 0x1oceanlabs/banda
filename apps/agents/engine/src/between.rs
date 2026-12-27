@@ -470,6 +470,7 @@ pub fn restored(tx: &mut Tx<'_>, copy: bool) -> Result<(), Error> {
         store::renew_unconfirmed(tx.sql())?;
     }
     marks::rest_unmoved(tx.sql())?;
+    store::all_from_file(tx.sql())?;
     let every = store::every_thread(tx.sql())?;
     // Before the ends, which would wake a Later that waits for one.
     for &(thread, agent) in &every {

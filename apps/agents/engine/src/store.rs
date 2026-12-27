@@ -14,6 +14,7 @@ use serde::de::DeserializeOwned;
 pub(crate) mod arc_talk;
 mod before;
 mod elsewhere;
+mod filed;
 mod forks;
 mod images;
 mod lanes;
@@ -33,6 +34,9 @@ pub use before::{
 pub use elsewhere::{
     answers_nobody, asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds,
     keep_answer, keep_asker, keep_watcher, set_inbound, take_watcher, take_watchers, watcher_told,
+};
+pub use filed::{
+    SaidBy, all_from_file, from_file, keep_from_file, keep_said_by_app, keep_said_by_file, said_by,
 };
 pub use images::{
     attach_image, carry_images, drop_unsent_images, image_ids, image_kind, tool_images,

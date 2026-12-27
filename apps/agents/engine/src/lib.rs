@@ -601,7 +601,7 @@ impl Agents {
         thread: ThreadId,
     ) -> Result<String, Refusal> {
         let asking = move |sql: &_| {
-            let person = starters::acts_for(sql, thread)?;
+            let person = starters::works_alone(sql, thread)?;
             Ok(titles::asking(sql, thread)?.map(|asked| (asked, person)))
         };
         let found = project.read(asking).await?;

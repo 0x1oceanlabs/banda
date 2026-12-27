@@ -336,7 +336,7 @@ pub(crate) fn told(
         text,
         images: Vec::new(),
     };
-    queue::post(
+    let told = queue::post(
         tx,
         author,
         (thread, agent),
@@ -348,5 +348,8 @@ pub(crate) fn told(
             ..Default::default()
         },
     )?;
+    if let Some(item) = told.item {
+        store::keep_said_by_app(tx.sql(), item)?;
+    }
     Ok(())
 }
