@@ -800,6 +800,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             thread={thread}
             later={writers.own?.later}
             turns={state?.turns ?? []}
+            arc={ofArc}
             onWake={() => run("task.wake", { project, item: thread })}
           />
         )}

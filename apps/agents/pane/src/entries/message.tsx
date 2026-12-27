@@ -23,6 +23,7 @@ export function MessageEntry({
   known,
   quotes,
   moved,
+  unread,
 }: EntryProps<"message">) {
   const { reader, acts, agent } = useThreadAround()
   const body = item.body
@@ -61,6 +62,7 @@ export function MessageEntry({
         about={about}
         known={known}
         reader={reader}
+        unread={unread}
         quote={quotes && <ReplyQuote item={quotes} agent={agent} />}
       />
     )

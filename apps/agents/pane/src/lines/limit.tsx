@@ -63,6 +63,7 @@ export function LimitCard({
   moves,
   until,
   waits,
+  quiet,
   busy,
   now,
 }: {
@@ -75,19 +76,18 @@ export function LimitCard({
   /** The Thread is put off till the reset, to go on by itself: its Later
    * line above the composer wakes it. */
   waits: boolean
+  /** In grey, as an Arc's, whose line above it says the pause (#5644). */
+  quiet: boolean
   busy: boolean
   now: number
 }) {
-  const { acts, engine } = useThreadAround()
-  // The fallback of the Thread's machine, not of the device that draws it.
-  const accounts = useAccounts(engine)
-  const fallback = accounts?.fallback
+  const { acts } = useThreadAround()
+  const [accounts, all] = useWaysOn(moves)
   const here = moves?.same.find((move) => move.on)
   const account = here?.harness.name ?? "This account"
-  const all = moves ? waysOn(moves.same, moves.others, fallback) : []
   // All of its Tasks go where none of them may be out by its model.
   const whole = moves?.same.filter((move) => !move.partly) ?? []
-  const [forEach] = waysOn(whole, [], fallback)
+  const [forEach] = waysOn(whole, [], accounts?.fallback)
   // While it waits, only the first: going on now.
   const ways = waits ? all.slice(0, 1) : all
   // The limit is of the model the Task runs, not of the account.
@@ -122,10 +122,13 @@ export function LimitCard({
     <div
       role="group"
       aria-label={title}
-      className="my-1 max-w-160 rounded-card border border-border bg-warning/5 px-3 pt-2.5 pb-3 text-ui"
+      className={cn(
+        "my-1 max-w-160 rounded-card border border-border px-3 pt-2.5 pb-3 text-ui",
+        quiet ? "bg-block" : "bg-warning/5"
+      )}
     >
       <div className="flex items-center gap-2 font-medium">
-        <PauseMark />
+        <PauseMark quiet={quiet} />
         {title}
       </div>
       <div className="pl-6 text-meta text-muted-foreground">
@@ -209,6 +212,50 @@ export function LimitCard({
         </p>
       )}
     </div>
+  )
+}
+
+/** The accounts of the Thread's machine, not of the device that draws it,
+ * and the ways on with their fallback. */
+function useWaysOn(moves: Moves | undefined) {
+  const accounts = useAccounts(useThreadAround().engine)
+  const all = moves && waysOn(moves.same, moves.others, accounts?.fallback)
+  return [accounts, all ?? []] as const
+}
+
+/** The card's first account to go on with, as words in a line: `turn` goes
+ * on there now. Nothing where none has room: another model of its own
+ * account is in the card, its Person's to pick (#5570). */
+export function GoOnNow({
+  turn,
+  moves,
+  busy,
+  children,
+}: {
+  turn: TurnView
+  moves: Moves | undefined
+  busy: boolean
+  /** What goes before the words, where there are any. */
+  children: ReactNode
+}) {
+  const { acts } = useThreadAround()
+  const [, [move]] = useWaysOn(moves)
+  const here = moves?.same.find((one) => one.on)
+  if (!move) return null
+  return (
+    <>
+      {children}
+      <WayOn
+        move={move}
+        from={here?.harness.name ?? "This account"}
+        main
+        waits
+        inline
+        confirm={!move.same && (moves?.confirm ?? true)}
+        busy={busy}
+        onGo={() => acts.retryOn(turn, move.harness.id)}
+      />
+    </>
   )
 }
 
@@ -449,6 +496,7 @@ function WayOn({
   confirm,
   busy,
   split,
+  inline,
   onGo,
 }: {
   move: Move
@@ -456,6 +504,8 @@ function WayOn({
   main: boolean
   /** A chevron to the other accounts stands right beside it. */
   split?: boolean
+  /** Words in a line, with the account under the pointer. */
+  inline?: boolean
   /** Said as "now": the Thread waits for the reset otherwise. */
   waits: boolean
   confirm: boolean
@@ -464,7 +514,22 @@ function WayOn({
 }) {
   const [asking, setAsking] = useState(false)
   const { harness, fullest } = move
-  const button = (
+  const words = main
+    ? `Go on ${waits ? "now " : ""}with ${harness.name}`
+    : harness.name
+  const button = inline ? (
+    <Button
+      variant="link"
+      size="xs"
+      className="px-0 text-foreground"
+      disabled={busy}
+      aria-label={words}
+      title={words}
+      onClick={confirm ? undefined : onGo}
+    >
+      Go on now
+    </Button>
+  ) : (
     <Button
       variant={main ? "default" : "outline"}
       size="sm"
@@ -473,7 +538,7 @@ function WayOn({
       onClick={confirm ? undefined : onGo}
     >
       <Emblem of={harness} />
-      {main ? `Go on ${waits ? "now " : ""}with ${harness.name}` : harness.name}
+      {words}
       {fullest !== undefined && (
         <span className="text-meta tabular-nums opacity-60">{fullest}%</span>
       )}

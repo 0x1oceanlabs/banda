@@ -4,7 +4,13 @@
  * words, with the files it changed inside. Pure, so plain tests cover it.
  */
 import type { Item } from "@banda/contract/agents"
-import { isPersons, isReply, type Said, type ThreadState } from "./state"
+import {
+  isPersons,
+  isReply,
+  running,
+  type Said,
+  type ThreadState,
+} from "./state"
 import { isToSee, type Line, turnOf, type Wake } from "./timeline"
 
 /** Whether the Arc whose Agent is `self` said `item` itself: another Task's
@@ -43,16 +49,28 @@ export function staysOf(
  * `lines` with each fold after the words its work led to: its turn's last
  * reply, or the last before its Person wrote into the turn again. One that
  * led to no words stays where it is. The files a turn changed go into its
- * last fold; a turn with none keeps their card.
+ * last fold; a turn with none keeps their card. What it made before it said
+ * a word of it stands right under the first (#5644).
  */
 export function asTalk(lines: readonly Line[], self?: string): Line[] {
   const placed = lines.map((line, at) => ({ line, at }))
   // Each turn's last fold so far, and whether its words may still come.
   const folds = new Map<string, { its: (typeof placed)[0]; open: boolean }>()
   const inside = new Set<number>()
+  // What each turn made with no words of it yet; none once it has them.
+  const made = new Map<string, typeof placed | undefined>()
   for (const [at, line] of lines.entries()) {
     const turn = turnOf(line)
     if (turn === undefined) continue
+    if (line.kind === "item" && isMade(line.item)) {
+      if (!made.has(turn)) made.set(turn, [])
+      made.get(turn)?.push(placed[at]!)
+    } else if (line.kind === "item" && isPersons(line.item)) made.delete(turn)
+    else if (line.kind === "item" && isOwn(line.item, self)) {
+      // Before its line of work, which comes after the words too.
+      for (const thing of made.get(turn) ?? []) thing.at = at + 0.25
+      made.set(turn, undefined)
+    }
     if (line.kind === "fold") folds.set(turn, { its: placed[at]!, open: true })
     const fold = folds.get(turn)
     if (!fold) continue
@@ -72,6 +90,29 @@ export function asTalk(lines: readonly Line[], self?: string): Line[] {
     .filter((_, at) => !inside.has(at))
     .sort((a, b) => a.at - b.at)
     .map(({ line }) => line)
+}
+
+/** Whether `item` is a thing the Arc made for its Person to look at. */
+function isMade({ body }: Item): boolean {
+  return body.kind === "visual" || body.kind === "issue"
+}
+
+/** The messages a Person wrote into the turn that runs with nothing of the
+ * Arc's, whose Agent is `self`, after them yet, by their IDs: it reads them
+ * after the step it is at (#5644). */
+export function unreadOf(
+  state: ThreadState,
+  self?: string
+): ReadonlySet<string> {
+  const turn = running(state)
+  const unread = new Set<string>()
+  if (!turn) return unread
+  for (const item of state.items.toReversed()) {
+    if (item.turn !== turn.id || isLetter(item, self)) continue
+    if (!isPersons(item) || item.id === turn.message) break
+    unread.add(item.id)
+  }
+  return unread
 }
 
 /** Whether `item` is a message of another Task's Agent to the Arc whose

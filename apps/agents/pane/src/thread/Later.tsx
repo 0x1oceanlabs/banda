@@ -18,6 +18,7 @@ import { AlarmClockIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { markWhenPresent } from "./session"
+import { stopWords } from "./starts-on"
 
 /**
  * Marks that its Person saw `thread` wake by itself, as they look at its
@@ -66,12 +67,32 @@ function useWokeSeen(
     : (sending ?? later?.woke_seen)
 }
 
+/** Until when an Arc's `turn`, which its usage limit stopped, waits to go on
+ * by itself, as its Task is put off with `later`: its chat says so in the
+ * turn's place (#5644). Nothing where it does not, as once another turn
+ * came, or where the account itself is stopped. */
+export function pausedUntil(
+  turn: TurnView,
+  later: Later | undefined,
+  now: number
+): number | undefined {
+  const { failure } = turn
+  return turn.can.retry &&
+    failure?.class === "usage_limit" &&
+    !stopWords(failure.account) &&
+    later?.resume === turn.id &&
+    sleeps(later, now)
+    ? later.until
+    : undefined
+}
+
 export function LaterLine({
   engine,
   project,
   thread,
   later,
   turns,
+  arc,
   onWake,
 }: {
   engine: Engine
@@ -79,6 +100,8 @@ export function LaterLine({
   thread: ThreadId
   later: Later | undefined
   turns: readonly TurnView[]
+  /** An Arc's chat says itself when its turn goes on (`PausedLine`). */
+  arc: boolean
   /** Wakes it now, as the window does (`task.wake`). */
   onWake: () => void
 }) {
@@ -90,6 +113,7 @@ export function LaterLine({
   const byAgent =
     later.by.kind === "agent" && !later.resume ? " by its Agent" : ""
   if (sleeps(later, now)) {
+    if (arc && turns.some((turn) => pausedUntil(turn, later, now))) return null
     // Someday keeps no time, as until done keeps none: it sleeps till
     // something wakes it (ADR 0098, decision 12).
     const when = later.someday

@@ -12,6 +12,7 @@ import type {
   TurnView,
 } from "@banda/contract/agents"
 import type { EntryFacts, SubagentRow } from "../entries/types"
+import { unreadOf } from "./arc-chat"
 import {
   isReply,
   type Listing,
@@ -27,7 +28,8 @@ import { awaiting, thoughtTimes } from "./timeline"
  * again when only the list of Threads changes. */
 export type Known = ReturnType<typeof knownOf>
 
-export function knownOf(state: ThreadState) {
+/** `arc` as the Thread is an Arc's, whose Agent is `self`. */
+export function knownOf(state: ThreadState, arc?: boolean, self?: string) {
   const turns = new Map(state.turns.map((one) => [one.id, one]))
   // The first turn of each message that opened one.
   const firsts = new Map<string, TurnView>()
@@ -51,6 +53,7 @@ export function knownOf(state: ThreadState) {
     turns,
     firsts,
     moved: state.moved,
+    unread: arc ? unreadOf(state, self) : undefined,
     turnState: (id: string | undefined) =>
       id === undefined ? undefined : turns.get(id)?.state,
   }
@@ -60,12 +63,14 @@ export function knownOf(state: ThreadState) {
  * `about` what its messages say of sub-agents (ADR 0103, decision 25);
  * `crews` its Crews. */
 export function factsOf(
-  { quoted, asks, thoughts, live, turns, firsts, moved, turnState }: Known,
+  known: Known,
   writers: Listing,
   rows: Map<SubagentId, SubagentRow> = new Map(),
   about: (item: Item) => Partial<EntryFacts> = () => ({}),
   crews: ReadonlyMap<CrewId, Crew> = new Map()
 ): (item: Item) => EntryFacts {
+  const { quoted, asks, thoughts, live, turns, firsts, moved, turnState } =
+    known
   return (item) => ({
     // Only a call shows how its turn stands.
     turn: item.body.kind === "tool" ? turnState(item.turn) : undefined,
@@ -93,6 +98,7 @@ export function factsOf(
         ? true
         : undefined,
     moved: moved?.[item.id],
+    unread: known.unread?.has(item.id) || undefined,
   })
 }
 

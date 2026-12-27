@@ -99,6 +99,7 @@ export function PersonMessage({
   files,
   noHistory,
   quote,
+  unread,
   ...message
 }: MessageInfo & {
   images: Image[]
@@ -121,6 +122,8 @@ export function PersonMessage({
   noHistory?: () => Promise<NoHistoryOf | undefined>
   /** What it answers, over its words (#2742, row 68). */
   quote?: React.ReactNode
+  /** The Agent works on and reads it after its step (#5644). */
+  unread?: boolean
 }) {
   const { text } = message
   const clamp = useClamp(MESSAGE)
@@ -141,7 +144,12 @@ export function PersonMessage({
           <Bubble
             variant="muted"
             align="end"
-            className={cn(THREAD_ZOOM, "max-w-[82%]", NARROW_BUBBLE)}
+            className={cn(
+              THREAD_ZOOM,
+              "max-w-[82%] transition-opacity motion-reduce:transition-none",
+              NARROW_BUBBLE,
+              unread && "opacity-60"
+            )}
           >
             <BubbleContent
               {...clamp.box("border-0 px-4 py-2.5 text-pretty wrap-anywhere")}
@@ -160,7 +168,12 @@ export function PersonMessage({
         <Meta
           {...message}
           align="end"
-          more={text && clamp.toggle}
+          more={
+            <>
+              {unread && <span className="mr-1">Reads it after this step</span>}
+              {text && clamp.toggle}
+            </>
+          }
           edit={
             onEdit !== undefined && (
               <EditFromHere
