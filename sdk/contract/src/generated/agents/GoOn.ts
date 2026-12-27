@@ -2,7 +2,8 @@
 import type { TurnId } from "./TurnId";
 
 /**
- * What `agents.go_on` is asked: the stopped turn, and the account it
- * goes on with.
+ * What `agents.go_on` is asked: the stopped turn, the account it goes on
+ * with, and the model, by its value in what the Task is offered, where its
+ * Person picks another.
  */
-export type GoOn = { turn: TurnId, harness: string, };
+export type GoOn = { turn: TurnId, harness: string, model?: string, };

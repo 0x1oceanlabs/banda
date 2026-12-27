@@ -358,6 +358,7 @@ mod tests {
             let runs = [work, home].map(|model| Runs {
                 model: model.map(Model::named),
                 offered: ["Fable 5.2", "Opus 5.5"].map(Model::named).to_vec(),
+                guessed: None,
                 instead: false,
             });
             let runs = |id: &str| Some(&runs[usize::from(id == "home")]);

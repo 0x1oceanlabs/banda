@@ -217,6 +217,7 @@ impl Offer {
         Some(Runs {
             model: option.model(value),
             offered: offered.filter_map(|one| option.model(&one.value)).collect(),
+            guessed: None,
             instead: false,
         })
     }

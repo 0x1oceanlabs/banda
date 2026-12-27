@@ -95,8 +95,11 @@ impl Offers {
         let mut runs = offer.runs(&chosen)?;
         // What another's own default is says nothing of this one's.
         let own_default = OptionValue::Choice(DEFAULT_MODEL.to_owned());
-        if !is_own && chosen.get(&model.id).is_none_or(|one| *one == own_default) {
-            runs.model = None;
+        if !is_own {
+            if chosen.get(&model.id).is_none_or(|one| *one == own_default) {
+                runs.model = None;
+            }
+            runs.guessed = Some(DEFAULT_MODEL.to_owned());
         }
         runs.instead = instead;
         Some(runs)
@@ -416,8 +419,11 @@ mod tests {
         offers.keep("work", &offer("The recommended model", &[fable]));
         assert_eq!(runs("home", "work", "default"), is("default instead"));
         offers.keep("work", &offer("Opus 5.5", &[fable, ("best", "Best")]));
-        // One that offered nothing yet goes by the names of Work, both ways.
+        // One that offered nothing yet goes by the names of Work, both ways,
+        // but for its default, which it has not said.
         assert_eq!(runs("fresh", "home", "fable"), is(fable.0));
+        let guessed = |id: &str| offers.starting(&harnesses, None, id, None).unwrap().guessed;
+        assert_eq!((guessed("work"), guessed("fresh")), (None, is("default")));
         assert_eq!(runs("home", "fresh", fable.0), is("fable"));
     }
 }

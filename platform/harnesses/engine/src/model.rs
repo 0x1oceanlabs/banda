@@ -347,6 +347,12 @@ pub struct Limits {
     /// Each limit's window, the account's own first. None when the
     /// account has no limits, as one signed in with an API key.
     pub windows: Vec<LimitWindow>,
+    /// While some of its models are out and others have room, what is known
+    /// of each its entry offers (#5570). One not known, as one that runs
+    /// now this and now that model, is not there.
+    #[ts(as = "Option<Vec<ModelRoom>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub models: Vec<ModelRoom>,
     /// When they were read, in milliseconds since 1970: none before the
     /// first read.
     #[ts(optional, type = "number")]
@@ -362,6 +368,11 @@ pub struct Limits {
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unlimited: bool,
+    /// Its Harness does not say that it may be used, though it says that of
+    /// others: what its windows show is then no room.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub shut: bool,
     /// Why the last read failed, when it did: the windows are the read
     /// before it.
     #[ts(optional)]
@@ -449,6 +460,23 @@ impl LimitWindow {
     pub(crate) fn models(&self) -> Option<&str> {
         self.label.split_once(" · ").map(|(_, models)| models)
     }
+}
+
+/// Whether an account's limits leave room for one of its models.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]
+#[ts(export, export_to = "harnesses/")]
+pub struct ModelRoom {
+    /// Its value, as the entry offers it.
+    pub model: String,
+    /// Which model that is on this account, as `Opus 5.5` of a default.
+    pub name: String,
+    /// It has none: a turn on it would be refused.
+    pub out: bool,
+    /// The spent windows that count for it, by their IDs; none where only a
+    /// turn it was refused says that it is out.
+    #[ts(as = "Option<Vec<String>>", optional)]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub spent: Vec<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, TS, JsonSchema)]

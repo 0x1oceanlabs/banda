@@ -3,6 +3,7 @@ import type { HarnessView, Limits } from "@banda/contract/harnesses"
 import {
   accountsOn,
   keptBy,
+  modelsLeft,
   movesOf,
   stepped,
   stoppedOn,
@@ -60,6 +61,126 @@ describe("movesOf", () => {
   test("a Harness the Thread ran on before is a way back", () => {
     const { others } = movesOf(list, "work", ["codex", "work"], [], 0)
     expect(others[0]).toMatchObject({ back: true, same: false })
+  })
+})
+
+describe("a limit of one model (#5570)", () => {
+  /** Fable's week and Opus's, spent as said, and what the machine knows of
+   * each model by them. */
+  const read = (spent: { fable?: number; opus?: number }): Limits => {
+    const of = (model: string, resets_at?: number) => ({
+      id: model,
+      kind: "weekly" as const,
+      label: `Weekly \u00b7 ${model}`,
+      used: resets_at === undefined ? 10 : 100,
+      resets_at,
+    })
+    const known = (model: "fable" | "opus") => ({
+      model,
+      name: model === "opus" ? "Opus 5.5" : "Fable 5.2",
+      out: spent[model] !== undefined,
+      spent: spent[model] === undefined ? undefined : [model],
+    })
+    return {
+      ...limits("claude", 40),
+      also: ["work"],
+      windows: [
+        ...limits("claude", 40).windows,
+        of("fable", spent.fable),
+        of("opus", spent.opus),
+      ],
+      models: [
+        { ...known("opus"), model: "default" },
+        known("fable"),
+        known("opus"),
+        { model: "sonnet", name: "Sonnet 5.6", out: false },
+      ],
+    }
+  }
+  const offered = [
+    { value: "default", name: "Opus 5.5" },
+    { value: "fable", name: "Fable 5.2" },
+    { value: "opus", name: "Opus 5.5" },
+    { value: "sonnet", name: "Sonnet 5.6" },
+    { value: "opusplan", name: "Opus Plan" },
+  ]
+  const one = (value: string | undefined) =>
+    offered.find((model) => model.value === value)
+  const moves = (runs: string | undefined, of: Limits) =>
+    movesOf(list, "claude", [], [of], 1_000, one(runs)).same
+  const left = (runs: string | undefined, of: Limits) =>
+    modelsLeft(offered, "work", one(runs), [of]).map((one) => one.value)
+  const fable = read({ fable: 5_000 })
+
+  test("puts its account out for a Task that runs it alone", () => {
+    const out = { until: 5_000, window: "Weekly \u00b7 fable" }
+    expect(moves("fable", fable)[0]).toMatchObject({ fullest: 100, out })
+    for (const one of moves("opus", fable))
+      expect(one).toMatchObject({ fullest: 40, out: undefined, partly: true })
+    // Whatever a Thread runs, others of the account's may find it out.
+    expect(moves(undefined, fable)[0].partly).toBe(true)
+    // Not known which it runs, or whether that is out, it may be this one.
+    expect(moves(undefined, fable)[0].out).toEqual(out)
+    expect(moves("opusplan", fable)[0].out).toEqual(out)
+  })
+
+  test("two spent say each its own", () => {
+    const both = read({ fable: 5_000, opus: 2_000 })
+    expect(moves("opus", both)[0].out).toEqual({
+      until: 2_000,
+      window: "Weekly \u00b7 opus",
+    })
+    expect(left("opus", both)).toEqual(["sonnet"])
+  })
+
+  test("one that only a refused turn says is out may be picked, and is not suggested", () => {
+    const refused = {
+      ...read({}),
+      models: [
+        { model: "opus", name: "Opus 5.5", out: true },
+        { model: "sonnet", name: "Sonnet 5.6", out: false },
+      ],
+    }
+    const [, twin] = moves("opus", refused)
+    expect(twin).toMatchObject({ out: undefined, refused: true, partly: true })
+    expect(waysOn([twin], [])).toEqual([])
+    expect(left("opus", refused)).toEqual(["sonnet"])
+  })
+
+  test("the others with room are named as the machine says, each model once", () => {
+    expect(left("fable", fable)).toEqual(["opus", "sonnet"])
+    expect(left("fable", { ...fable, models: undefined })).toEqual([])
+    // Picked since the limit, it is the one to go on with.
+    expect(left("opus", fable)).toEqual(["opus"])
+    // Not known to be out, it is not said to be.
+    expect(left("opusplan", fable)).toEqual([])
+    expect(left(undefined, fable)).toEqual([])
+  })
+
+  test("another account's word for the same model, and its own default, are its own", () => {
+    const by = (runs: { value: string; name: string }) =>
+      movesOf(list, "claude", [], [fable], 1_000, runs).same[0].out
+    expect(by({ value: "claude-opus-5-5", name: "Opus 5.5" })).toBeUndefined()
+    // Its default is Opus here, whatever the Thread's was.
+    expect(by({ value: "default", name: "Fable 5.2" })).toBeUndefined()
+    const other = {
+      ...fable,
+      models: fable.models?.filter((one) => one.model !== "default"),
+    }
+    const [move] = movesOf(list, "claude", [], [other], 1_000, offered[0]).same
+    expect(move.out).toBeDefined()
+    // Named as the account it is on now has it.
+    const names = [{ value: "default", name: "Sonnet 5.6" }]
+    expect(modelsLeft(names, "work", one("fable"), [fable])).toEqual([
+      { value: "default", name: "Opus 5.5" },
+    ])
+  })
+
+  test("an account that is stopped itself has no model to go on with", () => {
+    const { same, others } = movesOf(list, "claude", [], [fable], 1_000)
+    const models = [{ value: "opus", name: "Opus" }]
+    const stopped = { same, others, confirm: false, title: "", models }
+    expect(stoppedOn(stopped).models).toBeUndefined()
   })
 })
 

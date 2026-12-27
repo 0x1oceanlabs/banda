@@ -61,6 +61,7 @@ import { useImageReader } from "../entries/parts/MessageImages"
 import { bytesOf, keepFile } from "@banda/ui/lib/upload"
 import { useDraftsProject, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
+import type { OtherModel } from "./moves"
 import { stopTurn } from "./turns"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -759,10 +760,12 @@ export function useThreadSession({
       await act("agents.switch", { thread, harness })
     })
   // Wakes, moves and sends again in one command (ADR 0078, decision 6).
-  const retryOn = (turn: TurnView, harness: string) =>
+  const retryOn = (turn: TurnView, harness: string, model?: OtherModel) =>
     void acting.act(
-      named(`Go on with ${harnessName(harnesses, harness)}`, () =>
-        act("agents.go_on", { turn: turn.id, harness })
+      named(
+        `Go on with ${model?.name ?? harnessName(harnesses, harness)}`,
+        () =>
+          act("agents.go_on", { turn: turn.id, harness, model: model?.value })
       )
     )
   // The fork opens here, as a Thread picked in the sidebar does.

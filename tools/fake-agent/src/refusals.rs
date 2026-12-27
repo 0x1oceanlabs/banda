@@ -25,7 +25,10 @@ pub fn stopped(words: &str) -> Option<Error> {
 /// The account's limit is spent, or, if `words` ask it, that of the model
 /// the session runs alone, which Claude Code does not name.
 pub fn over_the_limit(words: &str) -> Error {
-    if words.contains("this model's limit") {
+    if ["this model's limit", "smart's limit"]
+        .iter()
+        .any(|one| words.contains(one))
+    {
         let limit = json!({ "status": "rejected", "rateLimitType": "seven_day_overage_included" });
         let data = json!({ "errorKind": "rate_limit", "rateLimit": limit });
         return Error::new(-32003, "You've hit this model's limit.").data(data);
@@ -33,10 +36,11 @@ pub fn over_the_limit(words: &str) -> Error {
     refused("rate_limit", "You've hit your limit.")
 }
 
-/// If `words` ask for a spent limit: Banda's own word of one asks none.
-pub fn asks_a_limit(words: &str) -> bool {
+/// If `words` ask a session that runs `model` for a spent limit: Banda's own
+/// word of one asks none, and `smart's limit` is of that model alone.
+pub fn asks_a_limit(words: &str, model: &str) -> bool {
     let words = words.replace("A usage limit stopped your", "");
-    words.contains("limit")
+    words.contains("limit") && (!words.contains("smart's limit") || model == "smart")
 }
 
 /// Any prompt of a session whose `folder` has the file `over-limit` is over

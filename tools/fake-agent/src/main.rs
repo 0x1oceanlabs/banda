@@ -892,7 +892,7 @@ async fn turn(
         )?;
         return Ok(StopReason::EndTurn);
     }
-    if refusals::asks_a_limit(&words) {
+    if refusals::asks_a_limit(&words, &fake.setup(&session).model) {
         refusals::limit_reached(&cx, &session)?;
         return Err(refusals::over_the_limit(&words));
     }

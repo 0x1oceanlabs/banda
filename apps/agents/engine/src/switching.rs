@@ -11,8 +11,8 @@
 //! once, not after its first turn there. Its mode and plan are Banda's,
 //! and stay.
 
-use crate::model::{Fact, Offer, Settings, ThreadId};
-use crate::{emit, sending, starters, store};
+use crate::model::{Fact, HarnessOption, Offer, OptionValue, Settings, ThreadId};
+use crate::{emit, full_access, sending, starters, store};
 use banda_harnesses::{Harness, Harnesses};
 use banda_kernel::{Call, Error, Fence, ModuleProject, Participant, Refusal, Right, Tx};
 use rusqlite::Connection;
@@ -171,6 +171,25 @@ pub fn switch(
         Some((arriving, fresh)) => arriving.take(tx, author, thread, fresh),
         None => Ok(()),
     }
+}
+
+/// `thread` runs `model` from its next turn, in the session it has: one of
+/// those its Harness offers it, by its value.
+pub(crate) fn to_model(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    thread: ThreadId,
+    model: String,
+    fence: &Fence,
+) -> Result<(), Error> {
+    let options = store::offer(tx.sql(), thread)?.options;
+    let model = OptionValue::Choice(model);
+    let option = HarnessOption::model_among(&options).map(|at| &options[at]);
+    let option = (option.filter(|option| option.takes(&model)))
+        .ok_or_else(|| Refusal::invalid("This Task's Agent does not offer that model."))?;
+    let mut settings = store::settings(tx.sql(), thread)?;
+    settings.options.insert(option.id.clone(), model);
+    full_access::configure(tx, author, thread, settings, fence, None)
 }
 
 #[cfg(test)]

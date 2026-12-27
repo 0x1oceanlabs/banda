@@ -820,6 +820,7 @@ async fn a_new_task_starts_where_the_model_picked_for_it_has_room() {
             Some(Runs {
                 offered: vec![model.clone()],
                 model: Some(model),
+                guessed: None,
                 instead: picked.is_some() && has.is_none(),
             })
         });
