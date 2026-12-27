@@ -702,6 +702,18 @@ async fn a_project_moved_back_replaces_its_copy_and_two_changed_apart_are_double
     add(&here, person, &project, "kept here").await.unwrap();
 }
 
+/// The ID of the one move `project`'s log holds.
+async fn handed_off(kernel: &Kernel, person: Participant, project: ProjectId) -> Value {
+    let moves = EventFilter {
+        kinds: Some(vec!["project.handed_off".to_owned()]),
+        ..EventFilter::default()
+    };
+    let log = kernel.follow(person, project).await.unwrap();
+    let moves = log.events_after(0, moves, 100).await.unwrap();
+    assert_eq!(moves.len(), 1);
+    json!(moves[0].id)
+}
+
 /// A Person's backup of a Project made where it arrived replaces the copy
 /// it left, fenced since, whatever its epoch: its log holds the move. A
 /// second file of a copy changed apart leaves the fence up as it was.
@@ -728,12 +740,25 @@ async fn a_backup_made_where_it_arrived_replaces_the_copy_it_left() {
     add(&there, person, &project, "on b").await.unwrap();
     // Its source asks whether the move landed: there, at its epoch; not
     // at the source, whose log holds the move to another machine.
-    for (kernel, epoch, landed) in [(&there, 1, true), (&there, 2, false), (&here, 1, false)] {
-        let ask = json!({ "project": project.id, "epoch": epoch });
-        let said = kernel
-            .call(person, "projects.landed", None, None, ask)
-            .await;
-        assert_eq!(said.unwrap(), json!(landed), "at {epoch}");
+    // The same where it names the move by its event, as another of that
+    // number is not it; one of an older Banda names the number alone.
+    let moved = handed_off(&there, person, project.id).await;
+    let another = json!(Uuid::now_v7());
+    for (kernel, epoch, event, landed) in [
+        (&there, 1, &Value::Null, true),
+        (&there, 1, &moved, true),
+        (&there, 1, &another, false),
+        (&there, 2, &Value::Null, false),
+        (&there, 2, &moved, false),
+        (&here, 1, &Value::Null, false),
+        (&here, 1, &moved, false),
+    ] {
+        let mut ask = json!({ "project": project.id, "epoch": epoch });
+        if !event.is_null() {
+            ask["event"] = event.clone();
+        }
+        let said = kernel.call(person, "projects.landed", None, None, ask);
+        assert_eq!(said.await.unwrap(), json!(landed), "at {epoch}, {event}");
     }
     let elsewhere = json!({ "project": ProjectId::new(), "epoch": 1 });
     let said = there.call(person, "projects.landed", None, None, elsewhere);
