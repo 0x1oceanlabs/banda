@@ -31,7 +31,7 @@ export type Native = {
   machine: (hostKey: string, relay: string) => string
   /** Opens the socket `socket` to `address`: what it hears comes as
    * `onLink`. */
-  open: (socket: number, address: string) => void
+  open: (socket: number, address: string, invitation: string | null) => void
   send: (socket: number, text: string) => void
   close: (socket: number) => void
   /** Closes every connection of the link, as the app goes behind: the
@@ -58,6 +58,8 @@ export type Link = {
   /** The device's public key, base64url. */
   key: string
   sign: (message: string) => Promise<string>
+  /** The pairing socket alone comes by an invitation (ADR 0214). */
+  invited: (address: string, secret: string) => Socket
   runs: Pick<
     Runs,
     "socket" | "verify" | "hmac" | "random" | "origin" | "version"
@@ -95,7 +97,10 @@ export function link(native: Native, origin = ORIGIN): Link {
   /** The crate's pause while it is on its way. */
   let pausing: Promise<void> | undefined
 
-  const socket = (address: string): Socket => {
+  const socket = (
+    address: string,
+    invitation: string | null = null
+  ): Socket => {
     const id = ++count
     let over = false
     let opened = false
@@ -153,7 +158,7 @@ export function link(native: Native, origin = ORIGIN): Link {
         // Behind, nothing is dialled: the socket closed, as one whose
         // address the link refuses.
         if (paused) throw new Error(PAUSED)
-        native.open(id, address)
+        native.open(id, address, invitation)
         asked = true
         askedAt = pauses
       } catch (error) {
@@ -169,6 +174,7 @@ export function link(native: Native, origin = ORIGIN): Link {
   return {
     key,
     sign: (message) => Promise.resolve().then(() => native.sign(message)),
+    invited: socket,
     why: () => why,
     pause: async () => {
       if (paused) return
@@ -185,7 +191,7 @@ export function link(native: Native, origin = ORIGIN): Link {
       paused = false
     },
     runs: {
-      socket,
+      socket: (address) => socket(address),
       verify: (publicKey, message, sig) =>
         Promise.resolve().then(() =>
           native.verify(

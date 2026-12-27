@@ -62,9 +62,12 @@ when the file holds only the latest 50 and their first 20,000 characters.
 Pair again does not revoke the device on the previous machine. The Person can
 remove it in that machine's Devices settings.
 
-When Banda's relay does not yet know the phone's key, Pair asks the
-Person to have the phone added and scan a fresh invitation (#4971).
-Other relays keep their own reason. This manual step lasts until #4960.
+The pairing socket alone uses the invitation's temporary relay pass
+(ADR 0214, #4960). The phone proves its own key at the door. Only an
+explicit relay denial triggers another dial by that key, for a relay
+with a manual list. A timeout or a refusal at the door ends the attempt.
+The address saved for later connections contains no invitation.
+First pairing without a listed device needs a relay that accepts passes.
 
 On first pairing, a second machine can learn about the phone a moment
 after the phone learns about it. If that machine's first answer is a

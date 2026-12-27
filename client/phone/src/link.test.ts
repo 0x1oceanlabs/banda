@@ -26,6 +26,19 @@ test("a socket hears its open, its text and its end, and nothing after", async (
   expect(native.opened.get(1)?.sent).toEqual(["two"])
 })
 
+test("only the pairing socket dials by the invitation, even at the same address", () => {
+  const native = fakeNative()
+  const { invited, runs } = link(native)
+  const address = native.machine("host", "http://relay")
+  const pairing = invited(address, "secret")
+  runs.socket(address)
+  pairing.close()
+  runs.socket(address)
+  expect(
+    [...native.opened.values()].map(({ invitation }) => invitation)
+  ).toEqual(["secret", null, null])
+})
+
 test("each socket hears its own, and a closed one says so once", () => {
   const native = fakeNative()
   const { runs } = link(native)

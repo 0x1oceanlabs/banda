@@ -87,7 +87,7 @@ export function pair(
   // kept. Prepare its drafts before spending a new invitation.
   previous?.save()
   return askAtDoor(
-    address,
+    link.invited(address, read.invited.secret),
     { key: link.key, sign: link.sign, name, kind: "phone" },
     (asking) => {
       if (asking.state !== "paired") return heard(asking, read.relay)

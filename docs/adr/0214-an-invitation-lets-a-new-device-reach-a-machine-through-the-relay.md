@@ -70,7 +70,7 @@ before it belongs to the network.
 
 Decisions 1 to 5 are built: the engine's part in #5036 and #5068, the
 window's in #5065, and the relay's in Banda's relay program. The phone
-does not dial by the pass yet (#4960). `relay.banda.so` still runs the
+dials by the pass in `platform/link` (#4960). `relay.banda.so` still runs the
 stock relay with a list kept by hand, so no invitation lets a new
 device in there yet.
 

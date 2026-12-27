@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use tokio::runtime::{Builder, Handle, Runtime};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 use crate::{Heard, Link, LinkError, Socket, failed};
 
@@ -25,14 +25,39 @@ pub trait Hears: Send + Sync {
     fn on_closed(&self, socket: u64, why: String);
 }
 
-/// A socket asked for: `None` while it is dialled.
-type Sockets = Arc<Mutex<HashMap<u64, Option<Socket>>>>;
+/// Dropping an unfinished dial cancels it, including a temporary
+/// invitation endpoint that the device's pool cannot close.
+enum Active {
+    Dialling(oneshot::Sender<()>),
+    Open(Socket),
+}
+type Sockets = Arc<Mutex<HashMap<u64, Active>>>;
+
+impl Active {
+    fn close(self) {
+        match self {
+            Self::Dialling(stop) => {
+                let _ = stop.send(());
+            }
+            Self::Open(socket) => socket.close(),
+        }
+    }
+}
 
 struct Started {
     link: Arc<Link>,
     runtime: Runtime,
     hears: Arc<dyn Hears>,
     sockets: Sockets,
+}
+
+impl Started {
+    // Includes temporary invitation endpoints outside the device pool.
+    fn close_sockets(&self) {
+        for (_, socket) in self.sockets.lock().unwrap().drain() {
+            socket.close();
+        }
+    }
 }
 
 static STARTED: Mutex<Option<Started>> = Mutex::new(None);
@@ -70,6 +95,7 @@ pub fn start(seed: Vec<u8>, origin: String, hears: Arc<dyn Hears>) -> Result<Str
     // and the caller is the frame's own thread.
     if let Some(before) = before {
         std::thread::spawn(move || {
+            before.close_sockets();
             paused(&before.link, before.runtime.handle());
             before.runtime.shutdown_timeout(Duration::from_secs(5));
         });
@@ -80,20 +106,36 @@ pub fn start(seed: Vec<u8>, origin: String, hears: Arc<dyn Hears>) -> Result<Str
 /// Opens the socket `socket` to the door of the machine at `address`. It
 /// answers at once: the listener is told when it is open, each frame, and
 /// its end, which is also how a dial that failed is told.
-pub fn open(socket: u64, address: String) -> Result<(), LinkError> {
+pub fn open(socket: u64, address: String, invitation: Option<String>) -> Result<(), LinkError> {
     let guard = started();
     let started = guard.as_ref().ok_or(LinkError::NotStarted)?;
     let (link, hears) = (started.link.clone(), started.hears.clone());
     let sockets = started.sockets.clone();
-    sockets.lock().unwrap().insert(socket, None);
+    let (stop, stopped) = oneshot::channel();
+    sockets
+        .lock()
+        .unwrap()
+        .insert(socket, Active::Dialling(stop));
     started.runtime.spawn(async move {
         let (says, mut heard) = mpsc::channel(64);
-        match link.open(&address, says).await {
-            Ok(opened) => match sockets.lock().unwrap().get_mut(&socket) {
-                Some(kept) => *kept = Some(opened),
-                // Closed while it was dialled: no one waits for it.
-                None => return opened.close(),
-            },
+        let result = tokio::select! {
+            biased;
+            _ = stopped => Err(failed("closed here")),
+            result = link.open_with(&address, invitation.as_deref(), says) => result,
+        };
+        drop(invitation);
+        match result {
+            Ok(opened) => {
+                let mut slots = sockets.lock().unwrap();
+                let Some(kept) = slots.get_mut(&socket) else {
+                    // Pause or Cancel won after the dial. Discard its
+                    // queued frames and notify outside the lock.
+                    drop(slots);
+                    opened.close();
+                    return hears.on_closed(socket, "closed here".to_owned());
+                };
+                *kept = Active::Open(opened);
+            }
             Err(error) => {
                 sockets.lock().unwrap().remove(&socket);
                 return hears.on_closed(socket, error.to_string());
@@ -116,7 +158,7 @@ pub fn open(socket: u64, address: String) -> Result<(), LinkError> {
 /// Sends one text frame on `socket`. A socket not open takes nothing.
 pub fn send(socket: u64, text: String) {
     if let Some(started) = started().as_ref()
-        && let Some(Some(open)) = started.sockets.lock().unwrap().get(&socket)
+        && let Some(Active::Open(open)) = started.sockets.lock().unwrap().get(&socket)
     {
         open.send(text);
     }
@@ -125,7 +167,7 @@ pub fn send(socket: u64, text: String) {
 /// Closes `socket`, open or still dialled.
 pub fn close(socket: u64) {
     if let Some(started) = started().as_ref()
-        && let Some(Some(open)) = started.sockets.lock().unwrap().remove(&socket)
+        && let Some(open) = started.sockets.lock().unwrap().remove(&socket)
     {
         open.close();
     }
@@ -143,7 +185,10 @@ pub fn sign(message: String) -> Result<String, LinkError> {
 /// closed by then ends with its idle time.
 pub fn pause() {
     // The link is taken out of the lock: the pause waits on the network.
-    let taken = (started().as_ref()).map(|one| (one.link.clone(), one.runtime.handle().clone()));
+    let taken = (started().as_ref()).map(|one| {
+        one.close_sockets();
+        (one.link.clone(), one.runtime.handle().clone())
+    });
     if let Some((link, runtime)) = taken {
         paused(&link, &runtime);
     }

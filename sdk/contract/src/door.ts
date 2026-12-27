@@ -26,7 +26,7 @@ import type { EngineFrame } from "./generated/EngineFrame"
 import { PROTOCOL_RANGE } from "./generated/PROTOCOL_RANGE"
 import { inTime } from "./in-time"
 import { versionSaid } from "./needs"
-import { here } from "./runs"
+import { here, type Socket } from "./runs"
 import type { Refusal } from "./generated/Refusal"
 import type { Protocols } from "./generated/Protocols"
 
@@ -461,7 +461,7 @@ export type Asking =
   | { state: "lost" }
 
 /**
- * Asks the door at `url` to pair this device (ADR 0124, decision 6), and
+ * Asks the door at `url` or on a pairing socket (ADR 0124, decision 6), and
  * tells `heard` how it stands, last `paired`, `refused` or `lost`. The
  * host key is the one the door's challenge says and proves: a device
  * trusts it on first use, as its route to the door is what it trusts.
@@ -478,13 +478,13 @@ export type Asking =
  * Returns how to stop asking, which the door hears.
  */
 export function ask(
-  url: string,
+  url: string | Socket,
   asker: Asker,
   heard: (asking: Asking) => void,
   invited?: Invited,
   brings?: Brings
 ): () => void {
-  const socket = here().socket(url)
+  const socket = typeof url === "string" ? here().socket(url) : url
   /** What the challenge said, once it proved its own key. */
   let door: { nonce: string; hostKey: string } | undefined
   /** This device's network, till the door asks for it. */

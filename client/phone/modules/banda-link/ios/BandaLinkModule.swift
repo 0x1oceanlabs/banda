@@ -98,8 +98,8 @@ public class BandaLinkModule: Module {
       try linked { try linkMachine(hostKey: hostKey, relay: relay) }
     }
 
-    Function("open") { (socket: Int, address: String) in
-      try linked { try linkOpen(socket: UInt64(socket), address: address) }
+    Function("open") { (socket: Int, address: String, invitation: String?) in
+      try linked { try linkOpen(socket: UInt64(socket), address: address, invitation: invitation) }
     }
 
     Function("send") { (socket: Int, text: String) in linkSend(socket: UInt64(socket), text: text) }

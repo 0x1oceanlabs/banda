@@ -2,6 +2,7 @@ use super::*;
 use std::sync::atomic::AtomicBool;
 use tokio_tungstenite::tungstenite::handshake::server::{Request, Response};
 
+const MACHINE_SEED: [u8; 32] = [7; 32];
 const WAIT: Duration = Duration::from_secs(20);
 
 /// A door of the test's own on `pipe`: it says the `Origin` it heard as
@@ -45,7 +46,7 @@ async fn a_machine(relay: &RelayUrl) -> (String, Endpoint) {
 
 /// [`a_machine`], whose door refuses each socket asked while `refuses`.
 async fn a_machine_that(relay: &RelayUrl, refuses: Arc<AtomicBool>) -> (String, Endpoint) {
-    let seed = [7u8; 32];
+    let seed = MACHINE_SEED;
     let machine = endpoint(&seed, relay.clone(), vec![ALPN.to_vec()])
         .ca_tls_config(iroh::tls::CaTlsConfig::insecure_skip_verify())
         .bind()
@@ -363,7 +364,10 @@ fn told() -> (Arc<Told>, std::sync::mpsc::Receiver<(u64, String)>) {
 #[test]
 fn a_process_has_one_link_and_a_second_start_replaces_it() {
     assert_eq!(process::sign("said".into()), Err(LinkError::NotStarted));
-    assert_eq!(process::open(1, LOCAL.into()), Err(LinkError::NotStarted));
+    assert_eq!(
+        process::open(1, LOCAL.into(), None),
+        Err(LinkError::NotStarted)
+    );
     assert!(process::start(vec![7; 31], ORIGIN.into(), told().0).is_err());
 
     let (hears, heard) = told();
@@ -373,7 +377,7 @@ fn a_process_has_one_link_and_a_second_start_replaces_it() {
     let sig = process::sign("said".into()).unwrap();
     assert!(verify(&key, b"said", &sig));
 
-    process::open(4, "nowhere".into()).unwrap();
+    process::open(4, "nowhere".into(), None).unwrap();
     let (socket, why) = heard.recv_timeout(WAIT).unwrap();
     assert_eq!(socket, 4);
     assert!(why.contains("address"), "{why}");
@@ -381,7 +385,137 @@ fn a_process_has_one_link_and_a_second_start_replaces_it() {
     process::send(4, "late".into());
     process::close(9);
 
+    // Cancel and pause must stop even a temporary endpoint on its way
+    // to a machine that never answers.
+    let address = machine(&key, "https://127.0.0.1:1").unwrap();
+    for id in [5, 6] {
+        process::open(id, address.clone(), Some(URL_SAFE_NO_PAD.encode([6; 32]))).unwrap();
+        if id == 5 {
+            process::close(id);
+        } else {
+            process::pause();
+        }
+        let (ended, _) = heard.recv_timeout(ANSWERS_WITHIN / 3).unwrap();
+        assert_eq!(ended, id);
+    }
     let second = process::start(vec![8; 32], ORIGIN.into(), told().0).unwrap();
     assert_ne!(second, key);
     process::pause();
+}
+
+/// A private relay that knows the machine, then the pass or the phone.
+#[derive(Debug)]
+struct Admission {
+    allowed: std::sync::Mutex<Vec<PublicKey>>,
+    seen: std::sync::Mutex<Vec<PublicKey>>,
+}
+
+impl iroh_relay::server::AccessControl for Admission {
+    async fn on_connect(
+        &self,
+        request: &iroh_relay::server::ClientRequest,
+    ) -> iroh_relay::server::Access {
+        let id = request.endpoint_id();
+        self.seen.lock().unwrap().push(id);
+        if self.allowed.lock().unwrap().contains(&id) {
+            iroh_relay::server::Access::Allow
+        } else {
+            iroh_relay::server::Access::Deny {
+                reason: Some("not authorized".to_owned()),
+            }
+        }
+    }
+}
+
+async fn listed(key: PublicKey) -> (Arc<Admission>, RelayUrl, iroh_relay::server::Server) {
+    let list = Arc::new(Admission {
+        allowed: std::sync::Mutex::new(vec![SecretKey::from_bytes(&MACHINE_SEED).public(), key]),
+        seen: Default::default(),
+    });
+    let (_, relay, server) = iroh::test_utils::run_relay_server_with_access(false, list.clone())
+        .await
+        .unwrap();
+    (list, relay, server)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_the_pairing_socket_comes_by_the_pass() {
+    // The engine's fixed vector in vouched.rs.
+    let pass = key_of("-axrhc76lrLy7RSWxQsSB-wRbIT2wIhWKRnGKhIPB8I").unwrap();
+    let (list, relay, _server) = listed(pass).await;
+    let (address, _machine) = a_machine(&relay).await;
+    let link = a_link();
+    let device = key_of(&link.public_key()).unwrap();
+    let secret = URL_SAFE_NO_PAD.encode([7; 32]);
+    let (says, mut heard) = mpsc::channel(8);
+    let pairing = link.open_with(&address, Some(&secret), says).await.unwrap();
+    opened(&mut heard).await;
+    let temporary = pairing.pass.as_ref().unwrap().endpoint.clone();
+    assert_eq!(temporary.id(), pass);
+    assert!(!list.seen.lock().unwrap().contains(&device));
+    assert!(link.endpoints.lock().await.is_empty());
+    assert!(link.connections.lock().unwrap().is_empty());
+
+    // The first normal socket can race the pairing socket's close.
+    list.allowed.lock().unwrap().push(device);
+    let (says, mut session) = mpsc::channel(8);
+    let own = link.open(&address, says).await.unwrap();
+    opened(&mut session).await;
+    assert!(list.seen.lock().unwrap().contains(&device));
+    pairing.close();
+    drop(pairing);
+    tokio::time::timeout(ANSWERS_WITHIN / 3, temporary.closed())
+        .await
+        .unwrap();
+    next(&mut session).await;
+    own.send("still here".to_owned());
+    assert_eq!(
+        next(&mut session).await,
+        Heard::Text("still here".to_owned())
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn only_a_relay_denial_falls_back_to_the_device() {
+    let link = a_link();
+    let device = key_of(&link.public_key()).unwrap();
+    let (list, relay, _server) = listed(device).await;
+    let (address, _machine) = a_machine(&relay).await;
+    let secret = URL_SAFE_NO_PAD.encode([6; 32]);
+    let (says, mut heard) = mpsc::channel(8);
+    let pairing = link.open_with(&address, Some(&secret), says).await.unwrap();
+    opened(&mut heard).await;
+    assert!(pairing.pass.is_none());
+    let pass = SecretKey::from_bytes(&pass_seed(&[6; 32])).public();
+    {
+        let seen = list.seen.lock().unwrap();
+        let first = |key| seen.iter().position(|id| *id == key).unwrap();
+        assert!(first(pass) < first(device));
+    }
+    let (says, _) = mpsc::channel(8);
+    assert!(link.open_with(&address, Some("bad"), says).await.is_err());
+    let (says, _) = mpsc::channel(8);
+    let why = Link::new(&[8; 32], ORIGIN.into())
+        .unwrap()
+        .open_with(&address, Some(&secret), says)
+        .await
+        .err()
+        .unwrap();
+    assert_eq!(
+        why.to_string(),
+        "the relay refuses this device (not authorized)"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_door_refusal_never_tries_another_key() {
+    let pass = SecretKey::from_bytes(&pass_seed(&[6; 32])).public();
+    let (list, relay, _server) = listed(pass).await;
+    let (address, _machine) = a_machine_that(&relay, Arc::new(AtomicBool::new(true))).await;
+    let link = a_link();
+    let (says, _) = mpsc::channel(8);
+    let secret = URL_SAFE_NO_PAD.encode([6; 32]);
+    assert!(link.open_with(&address, Some(&secret), says).await.is_err());
+    assert!(list.seen.lock().unwrap().contains(&pass));
+    assert!(link.endpoints.lock().await.is_empty());
 }

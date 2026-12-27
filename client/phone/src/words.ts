@@ -309,7 +309,7 @@ export const notAsked = (read: "cut" | undefined): string =>
     : "This is not an invitation's link."
 
 /** The machine speaks for itself. Before a socket opens, the link says
- * why. Only Banda's relay needs the manual step until #4960. */
+ * why. A relay with a hand list may still need the old manual step. */
 export function notPaired(
   asking: Asking,
   relay: string,
@@ -318,11 +318,15 @@ export function notPaired(
   if (asking.state === "refused") return asking.refusal.message
   if (asking.state !== "lost") return undefined
   // platform/link wraps the reason in Link::refused.
-  if (
-    relay === "https://relay.banda.so" &&
-    why === "the relay refuses this device (this relay does not know this key)"
-  )
-    return "This phone is not let in yet. Ask whoever set up your machines to add it, then scan a new invitation."
+  if (relay === "https://relay.banda.so") {
+    if (
+      why ===
+      "the relay refuses this device (this relay does not know this key)"
+    )
+      return "That machine does not take this invitation over the internet. It may be used already or out of time. Scan a new invitation."
+    if (why === "the relay refuses this device (not authorized)")
+      return "This phone is not let in yet. Ask whoever set up your machines to add it, then scan a new invitation."
+  }
 
   // A tailnet invitation reads like a relay's but the phone cannot use it.
   return [
