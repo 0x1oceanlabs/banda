@@ -92,14 +92,18 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   } else {
     await expect(tray).toBeVisible()
     const card = page.getByRole("dialog", { name: "Limits", exact: true })
-    const looks = card.getByRole("radiogroup", { name: "Shows" })
+    const looks = card.getByRole("combobox", { name: "Shows" })
+    const pick = async (name: string) => {
+      await looks.click()
+      await page.getByRole("option", { name, exact: true }).click()
+    }
     // The ring until another is picked (ADR 0223).
-    await expect(looks.getByRole("radio", { name: "Ring" })).toBeChecked()
+    await expect(looks).toContainText("Ring")
     // Its card picks the look, and writes it to the file.
-    await looks.getByRole("radio", { name: "Share", exact: true }).click()
+    await pick("Share")
     await expect.poll(list).toMatch(/look = "number"/)
     await expect(widget).toHaveText("85%")
-    await looks.getByRole("radio", { name: "Share of each Agent" }).click()
+    await pick("Share of each Agent")
     await expect.poll(list).toMatch(/look = "providers"/)
     // The widget says so at once, under the card still open.
     const limits = page.locator("[data-widget='harnesses.limits']")
