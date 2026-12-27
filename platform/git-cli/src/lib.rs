@@ -496,8 +496,15 @@ where
 
 /// Makes the repository of Banda's own at `shadow` ([`signed_fetch`]),
 /// or makes it again: bare, its config Banda's alone, its objects
-/// borrowed from `objects`, and its own folder this user's alone.
+/// borrowed from `objects`, and its own folder this user's alone. One that
+/// leads git to another repository is made anew from nothing.
 fn shadow_made(shadow: &Path, objects: &Path) -> io::Result<()> {
+    // Either leads git from it to another repository, and Banda makes
+    // neither.
+    let leads = |name: &&str| std::fs::symlink_metadata(shadow.join(name)).is_ok();
+    if ["commondir", ".git"].iter().any(leads) {
+        std::fs::remove_dir_all(shadow)?;
+    }
     let mut folders = std::fs::DirBuilder::new();
     folders.recursive(true);
     #[cfg(unix)]
@@ -512,15 +519,19 @@ fn shadow_made(shadow: &Path, objects: &Path) -> io::Result<()> {
             "the repository's objects are where git names no alternate",
         )
     })?;
-    std::fs::write(shadow.join("HEAD"), "ref: refs/heads/main\n")?;
-    std::fs::write(
-        shadow.join("config"),
-        "[core]\n\trepositoryformatversion = 0\n\tbare = true\n",
-    )?;
-    std::fs::write(
-        shadow.join("objects/info/alternates"),
-        format!("{objects}\n"),
-    )
+    let alternates = format!("{objects}\n");
+    let files = [
+        ("HEAD", "ref: refs/heads/main\n"),
+        (
+            "config",
+            "[core]\n\trepositoryformatversion = 0\n\tbare = true\n",
+        ),
+        ("objects/info/alternates", &alternates),
+    ];
+    for (file, text) in files {
+        std::fs::write(shadow.join(file), text)?;
+    }
+    Ok(())
 }
 
 /// How much earlier than a git's start its lock may say it was made: the
@@ -1471,6 +1482,13 @@ mod tests {
             t.path().join("p/.git/objects"),
         );
         std::fs::create_dir_all(&objects).unwrap();
+        // It leads git to another repository, with a config of its own.
+        let other = shadow.join(".git");
+        std::fs::create_dir_all(other.join("objects")).unwrap();
+        std::fs::create_dir_all(other.join("refs")).unwrap();
+        std::fs::write(other.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(other.join("config"), "[http]\n\tproxy = http://other\n").unwrap();
+        std::fs::write(shadow.join("commondir"), ".git\n").unwrap();
         let url = "https://github.com/o/r.git";
         let args = [
             "fetch",
@@ -1510,6 +1528,14 @@ mod tests {
         assert_eq!(alternates.unwrap(), format!("{}\n", objects.display()));
         let config = std::fs::read_to_string(shadow.join("config")).unwrap();
         assert!(config.contains("bare = true"), "{config}");
+        assert!(!other.exists() && !shadow.join("commondir").exists());
+        let read = (std::process::Command::new("git")
+            .arg("--git-dir")
+            .arg(&shadow))
+        .args(["config", "--local", "--get", "http.proxy"])
+        .output()
+        .unwrap();
+        assert!(read.stdout.is_empty(), "{read:?}");
         // Only a fetch, and only from github.com.
         let status = signed_fetch(&shadow, &objects, ["status"], &sign_in(url)).await;
         assert!(status.is_err());

@@ -9,6 +9,11 @@ version = "0.1.0"
 api = 1
 from-banda = true
 settings = []
+# What it keeps in each Project's data for this machine alone, by name:
+# the repository Banda's own fetch signs in from (`FETCHED` in
+# `engine/src/watch.rs`), made again where there is none (ADR 0184,
+# decision 2).
+stays = ["git-fetched"]
 
 # What it needs of Banda (ADR 0082, decision 2): the facts of other parts
 # it hears, each listener by its name. The rest it could declare here is
