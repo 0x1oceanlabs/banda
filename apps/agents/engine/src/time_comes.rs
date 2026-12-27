@@ -136,8 +136,11 @@ fn comes(tx: &mut Tx<'_>, (thread, person): Whose) -> Result<(), Error> {
     let Some(at) = later.until else {
         return Ok(());
     };
+    // One Banda set itself calls no one: the turn that goes on does.
+    let own = crate::waits::limited::is_own(&later);
+    let wake = if own { Wake::Woken } else { Wake::Time };
     let (by, resume) = (later.by, later.resume.take());
-    let woke = Woke { at, by: Wake::Time };
+    let woke = Woke { at, by: wake };
     crate::laters::woke(tx, by, (thread, person), later, woke)?;
     // Refused, it is not tried again: the Later has gone on once.
     if let Some(turn) = resume

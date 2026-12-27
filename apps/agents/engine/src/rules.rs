@@ -147,11 +147,12 @@ pub fn may_go_from(
     next(&found, event).map(drop)
 }
 
-/// Whether `turn`, one of its Thread's `turns`, goes again: a Person asked
-/// for it, it failed or was cut short, its Harness did not refuse it, and
-/// nothing came after it. One whose message went again already leaves
-/// nothing to do: `false`, as `mkdir -p` answers.
-pub fn retry(turns: &[TurnView], turn: TurnId, by_notice: bool) -> Result<bool, Refusal> {
+/// Whether `turn`, one of its Thread's `turns` that `opener` opened, goes
+/// again: a Person asked for it, or a usage limit stopped it, it failed or
+/// was cut short, its Harness did not refuse it, and nothing came after it.
+/// One whose message went again already leaves nothing to do: `false`, as
+/// `mkdir -p` answers.
+pub fn retry(turns: &[TurnView], turn: TurnId, opener: Opener) -> Result<bool, Refusal> {
     let found = (turns.iter().find(|one| one.id == turn))
         .ok_or_else(|| Refusal::not_found("There is no such turn."))?;
     let at = position(turns, turn);
@@ -160,7 +161,8 @@ pub fn retry(turns: &[TurnView], turn: TurnId, by_notice: bool) -> Result<bool, 
     }
     let facts = TurnFacts {
         latest: at.latest,
-        by_notice,
+        by_notice: opener.by_notice(),
+        by_itself: opener.by_itself(),
         ..own(Some(found))
     };
     next(&facts, Event::Retry).map(|_| true)
@@ -172,6 +174,7 @@ pub fn retry(turns: &[TurnView], turn: TurnId, by_notice: bool) -> Result<bool, 
 fn own(turn: Option<&TurnView>) -> TurnFacts {
     turn.map_or(TurnFacts::of(TurnState::Queued), |turn| TurnFacts {
         refused: turn.failure == Some(Failure::REFUSED),
+        limited: matches!(turn.failure, Some(Failure::UsageLimit { .. })),
         forgotten: turn.forgotten,
         ..TurnFacts::of(turn.state)
     })
@@ -411,10 +414,10 @@ mod tests {
         // That one stopped as it waited never ran: it goes again still.
         turns[3].state = TurnState::Stopped;
         let failed = turns[0].id;
-        assert_eq!(retry(&turns, failed, false), Ok(true));
+        assert_eq!(retry(&turns, failed, Opener::Person), Ok(true));
         assert!(position(&turns, failed).latest);
         turns[3].started = Some(1);
-        assert_eq!(retry(&turns, failed, false), Ok(false), "it ran");
+        assert_eq!(retry(&turns, failed, Opener::Person), Ok(false), "it ran");
     }
 
     #[test]

@@ -56,6 +56,8 @@
 //!   does, then fails the prompt as one over its limit. `limit wait`, it
 //!   waits on its limit instead, until a message is sent into its turn,
 //!   and replies.
+//! - a file `over-limit` in the session's folder: fails any prompt so, as
+//!   `refusals::by_file` says.
 //! - `warn`: sends a notice, if the client shows them, then answers.
 //! - `crash`: exits at once, as a Harness that dies would.
 //! - `which session`: replies with the session's ID and its own process ID.
@@ -807,6 +809,9 @@ async fn turn(
     let said = prompt::words_of(&prompt.prompt);
     let said = prompt::past_context(&said).to_owned();
     let words = prompt::asked(&said).to_owned();
+    if let Some(over) = refusals::by_file(&cx, &session, &fake.setup(&session).folder) {
+        return over;
+    }
     if let Some(asked) = words.strip_prefix("banda call ") {
         let said = SessionUpdate::AgentMessageChunk(text(&banda::call(&session, asked)));
         return say(&cx, &session, said).map(|()| StopReason::EndTurn);
@@ -887,7 +892,7 @@ async fn turn(
         )?;
         return Ok(StopReason::EndTurn);
     }
-    if words.contains("limit") {
+    if refusals::asks_a_limit(&words) {
         refusals::limit_reached(&cx, &session)?;
         return Err(refusals::over_the_limit(&words));
     }

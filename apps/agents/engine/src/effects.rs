@@ -246,7 +246,9 @@ pub async fn start(
             let told = match store::item(tx.sql(), turn.message)? {
                 _ if goes_on => Some(writer::RESTARTED.to_owned()),
                 Some((_, item)) if turn.opener == Opener::Told => {
-                    crate::notices::agent_reads(&item.body).map(crate::waits::prompt)
+                    let news = crate::notices::agent_reads(&item.body);
+                    let reads = |news| crate::waits::limited::reads(tx.sql(), &turn, news);
+                    news.map(reads).transpose()?
                 }
                 _ => None,
             };

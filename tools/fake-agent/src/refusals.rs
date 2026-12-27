@@ -1,8 +1,11 @@
 //! How a prompt fails for its account, as Claude Code's adapter says it.
 
-use agent_client_protocol::schema::v1::{SessionId, SessionUpdate, UsageUpdate};
+use agent_client_protocol::schema::v1::{
+    SessionId, SessionUpdate, StopReason, ToolCall, ToolCallStatus, ToolKind, UsageUpdate,
+};
 use agent_client_protocol::{Client, ConnectionTo, Error};
 use serde_json::json;
+use std::path::Path;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 fn refused(kind: &str, says: &str) -> Error {
@@ -29,10 +32,53 @@ pub fn over_the_limit(words: &str) -> Error {
     refused("rate_limit", "You've hit your limit.")
 }
 
+/// If `words` ask for a spent limit: Banda's own word of one asks none.
+pub fn asks_a_limit(words: &str) -> bool {
+    let words = words.replace("A usage limit stopped your", "");
+    words.contains("limit")
+}
+
+/// Any prompt of a session whose `folder` has the file `over-limit` is over
+/// the limit, one Banda opened too, whose words ask nothing. The file's
+/// words change that: `no time`, the limit says no reset; `soon`, one in
+/// seconds; `at work`, it fails after a call and a piece of its reply.
+pub fn by_file(
+    cx: &ConnectionTo<Client>,
+    session: &SessionId,
+    folder: &Path,
+) -> Option<Result<StopReason, Error>> {
+    let how = std::fs::read_to_string(folder.join("over-limit")).ok()?;
+    Some(over(cx, session, &how))
+}
+
+/// Fails a prompt over the limit, as a file `over-limit` says `how`.
+fn over(cx: &ConnectionTo<Client>, session: &SessionId, how: &str) -> Result<StopReason, Error> {
+    if how.contains("at work") {
+        let call = ToolCall::new("over-limit", "pnpm test").kind(ToolKind::Execute);
+        let call = call.status(ToolCallStatus::Completed);
+        crate::say(cx, session, SessionUpdate::ToolCall(call))?;
+        let piece = SessionUpdate::AgentMessageChunk(crate::text("The tests pass."));
+        crate::say(cx, session, piece)?;
+    }
+    if !how.contains("no time") {
+        let resets = if how.contains("soon") { 8 } else { HOUR };
+        resets_in(cx, session, resets)?;
+    }
+    Err(over_the_limit(how))
+}
+
 /// Says the account reached its limit, which resets in an hour.
 pub fn limit_reached(cx: &ConnectionTo<Client>, session: &SessionId) -> Result<(), Error> {
+    resets_in(cx, session, HOUR)
+}
+
+/// An hour, in seconds.
+const HOUR: u64 = 3600;
+
+/// Says the account reached its limit, which resets in so many `seconds`.
+fn resets_in(cx: &ConnectionTo<Client>, session: &SessionId, seconds: u64) -> Result<(), Error> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
-    let limit = json!({ "status": "rejected", "resetsAt": now.as_secs() + 3600 });
+    let limit = json!({ "status": "rejected", "resetsAt": now.as_secs() + seconds });
     let meta = json!({ "_claude/rateLimit": limit });
     let usage = UsageUpdate::new(1000, 200_000).meta(meta.as_object().cloned());
     crate::say(cx, session, SessionUpdate::UsageUpdate(usage))

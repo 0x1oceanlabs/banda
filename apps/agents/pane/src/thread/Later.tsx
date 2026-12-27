@@ -86,7 +86,9 @@ export function LaterLine({
   const now = useNow(30_000, later?.until !== undefined && !later.woke)
   const seen = useWokeSeen(engine, thread, later)
   if (!later) return null
-  const byAgent = later.by.kind === "agent" ? " by its Agent" : ""
+  // One that goes on by itself is Banda's or its Person's.
+  const byAgent =
+    later.by.kind === "agent" && !later.resume ? " by its Agent" : ""
   if (sleeps(later, now)) {
     // Someday keeps no time, as until done keeps none: it sleeps till
     // something wakes it (ADR 0098, decision 12).

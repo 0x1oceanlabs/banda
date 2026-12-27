@@ -132,6 +132,10 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
        _Amended 2026-12-27 (Roma's call, #5644; #5390):_ it may leave
        its Person no word instead, by one agreed word as its whole reply,
        and such a turn calls no one.
+     - _Amended 2026-12-27 (Roma's call, #5609):_ a turn of news that a
+       usage limit stopped goes on once as the limit resets, or at once on
+       an account its Person picks (ADR 0074, decision 8). Else the next
+       news says that it was stopped.
      - So `agents` reads no pull request's address and no kind of
        `pulls`' facts, and all of a wait is in one module, `waits.rs`.
 

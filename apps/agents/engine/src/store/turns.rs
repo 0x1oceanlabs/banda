@@ -183,11 +183,20 @@ pub fn running(sql: &Connection, thread: ThreadId) -> Result<Option<Turn>, Error
 /// The Thread's turns that wait, in the order they run: the one a restart
 /// cut, then one tried again, then the others as they were sent.
 pub fn queued(sql: &Connection, thread: ThreadId) -> Result<Vec<Turn>, Error> {
-    let mut turns = turns_in(sql, thread, TurnState::Queued)?;
     let going = going_on(sql, thread)?;
+    let mut waits = Vec::new();
+    for turn in turns_in(sql, thread, TurnState::Queued)? {
+        let again = match turn.opener {
+            Opener::Retry => true,
+            // One of Banda's news stays that as it is tried again (#5609).
+            Opener::Told => !starts_last(sql, &turn)?,
+            _ => false,
+        };
+        waits.push(((Some(turn.id) != going, !again), turn));
+    }
     // The sort keeps the order of equals, and `false` comes before `true`.
-    turns.sort_by_key(|turn| (Some(turn.id) != going, turn.opener != Opener::Retry));
-    Ok(turns)
+    waits.sort_by_key(|&(place, _)| place);
+    Ok(waits.into_iter().map(|(_, turn)| turn).collect())
 }
 
 /// The Thread's turn that failed last, if one did.

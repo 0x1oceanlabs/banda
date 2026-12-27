@@ -28,6 +28,8 @@ pub struct TurnFacts {
     pub completed_calls: (i64, i64),
     /// It failed as its Harness refused what it asked ([`Failure::REFUSED`]).
     pub refused: bool,
+    /// It failed as a usage limit stopped it.
+    pub limited: bool,
     /// Its Thread's queue waits for a Person.
     pub held: bool,
     /// Its Task is closed for everyone, or it is a side chat of one: it is
@@ -65,6 +67,7 @@ impl TurnFacts {
             state,
             by_itself: false,
             by_notice: false,
+            limited: false,
             by_person: true,
             restarted: false,
             completed_calls: (0, 0),
@@ -254,9 +257,14 @@ pub fn next(turn: &TurnFacts, event: Event) -> Result<Step, Refusal> {
         }
         // A Person asked for it, it failed or was cut short, and nothing
         // came after it in its Thread.
-        Event::Retry if turn.by_notice => Err(Refusal::invalid(
-            "Only a turn a Person asked for can be tried again.",
-        )),
+        // Nor is Banda's news told twice, but where a usage limit stopped
+        // its turn (#5609).
+        Event::Retry if turn.by_notice && (turn.by_itself || !turn.limited) => {
+            Err(Refusal::invalid(
+                "Only a turn a Person asked for, or one of Banda's news that a usage limit \
+                 stopped, can be tried again.",
+            ))
+        }
         Event::Retry if !matches!(state, Failed | Interrupted) => Err(Refusal::invalid(
             "Only a turn that failed or was cut short can be tried again.",
         )),
@@ -520,7 +528,9 @@ mod tests {
             ("Banda's stop, cut", stopping(own(Running)),                   Event::CutShort,   "Interrupted"),
             ("going on, held",   TurnFacts { restarted: true, held: true, ..of(Queued) }, Event::Start, "Running"),
             ("the Agent's own",  own(Running),                              Event::Stop,       "Running H AskStop"),
+            ("told, at a limit", TurnFacts { limited: true, ..told(Failed) }, Event::Retry,    "Failed"),
             ("the Agent's own",  own(Failed),                               Event::Retry,      "-"),
+            ("own, at a limit",  TurnFacts { limited: true, ..own(Failed) }, Event::Retry,     "-"),
             ("not the latest",   TurnFacts { latest: false, ..of(Failed) }, Event::Retry,      "-"),
             ("its Task works", works(Done),                               Event::Fork,       "-"),
             ("its Task works", works(Done),                               Event::Rewind,     "-"),

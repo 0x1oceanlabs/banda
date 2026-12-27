@@ -1,9 +1,9 @@
 //! A Thread's latest turn that began, and when the Thread came to rest
 //! after it, as `agents_turns` and its lanes' tables keep it.
 
-use super::turns::unended;
+use super::turns::{turn, unended};
 use super::{word, word_of};
-use crate::model::{LatestTurn, ThreadId, TurnId, TurnState};
+use crate::model::{Failure, LatestTurn, Opener, ThreadId, TurnId, TurnState};
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -166,4 +166,17 @@ pub(super) fn of_latest_ended<T>(
 /// The Thread's latest turn that ended, if one did.
 pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
     of_latest_ended(sql, thread, "", "id", |row| row.get(0))
+}
+
+/// Whether the latest turn of `thread` that began is one of Banda's news
+/// that a usage limit stopped (#5609).
+pub fn stopped_by_limit(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    match last_begun(sql, thread)? {
+        Some(LatestTurn {
+            turn: latest,
+            failure: Some(Failure::UsageLimit { .. }),
+            ..
+        }) => Ok(turn(sql, latest)?.is_some_and(|turn| turn.opener == Opener::Told)),
+        _ => Ok(false),
+    }
 }

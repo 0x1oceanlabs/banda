@@ -170,6 +170,10 @@ defaults and stay his to change.
      tries the turn again at that time (`agents.retry`). If it is not
      running then, it tries as it starts.
    - This is the one part that needs the engine to act at a time.
+   - _Amended 2026-12-27 (Roma's call, #5609):_ a turn Banda opened with
+     news of what its Task waits on goes on so once with no one's switch,
+     where nothing the Task waits on comes at a time before the reset. Its
+     Agent is told to go on from where it stood, not asked the same again.
 
 9. **The presets are in `sidebar.toml`.**
    - `[snooze] presets = ["1h", "3h", "18:00", "tomorrow 9:00", "mon 9:00"]`,
