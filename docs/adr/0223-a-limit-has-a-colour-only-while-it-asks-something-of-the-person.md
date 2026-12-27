@@ -28,7 +28,8 @@ went with the same ADR: the share is the best account's.
 ## Decision
 
 1. **The default look is `ring`**: a ring that fills with the share spent,
-   with a bolt inside, as a bare ring reads as loading. Its line weighs
+   with a spark inside, AI's sign, as a bare ring reads as loading and a
+   bolt is the composer's fast mode. Its line weighs
    what the icons beside it weigh. `icon` stays the gauge, and the other
    looks stay. A look the Person wrote in `harnesses.toml` is kept. The
    engine answers a ring as `icon` with `ring` beside it: a window from
