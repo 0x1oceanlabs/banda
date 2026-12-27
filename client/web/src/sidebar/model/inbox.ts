@@ -311,7 +311,13 @@ export function inboxOf(
   // Arc's line shows its mark (#4106), and the list says no inbox zero
   // over it.
   let away = 0
-  const asking: Record<string, Row[]> = {}
+  // The Tasks each Arc leads, by its key, hidden or not: its line counts
+  // what waits for the Person in them (#5598).
+  const led: Record<string, Row[]> = {}
+  for (const row of rows) {
+    const arc = !row.listed.archived && ledBy(row)
+    if (arc) (led[itemKey(arc)] ??= []).push(row)
+  }
   const viaArc: Jumps = {}
   for (const row of rows) {
     const arc = arcOf(row)
@@ -327,10 +333,7 @@ export function inboxOf(
         group: sectionKey("arcs"),
         key: pieceKey(undefined, itemKey(arc)),
       }
-    if (row !== arc && (row.stand === "turn" || row.stand === "open")) {
-      away++
-      if (tab === "inbox") (asking[itemKey(arc)] ??= []).push(row)
-    }
+    if (row !== arc && (row.stand === "turn" || row.stand === "open")) away++
   }
   // Another member's Arc only where none of the Person's own has it: its
   // line stands under one more fold (#5370).
@@ -467,7 +470,7 @@ export function inboxOf(
           folded,
           arcs,
           !rows.some((row) => ownArc(row.listed)),
-          asking,
+          led,
           now
         ),
         // No inbox zero: a place with nothing in it is not drawn, and the

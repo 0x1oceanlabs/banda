@@ -5,8 +5,8 @@
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light. With "Show Arc's Tasks in the
  * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`;
- * the Arc's line then shows the mark of one that calls (#4106):
- * `next-arc-calls-*`.
+ * the Arc's line then has no second mark for one that is done, which the
+ * Arc speaks of itself (#5598).
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -126,24 +126,13 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await expect(task(/^Fix the build/)).toHaveCount(0)
   await expect(task(/^Read the docs/)).toHaveCount(1)
 
-  // The Arc's line shows the mark of the one that calls, done; a click on
-  // it opens that Task.
-  const calls = sidebar.locator("[data-arc-calls]")
-  await expect(calls).toHaveAttribute(
-    "title",
-    "Write the release notes asks you"
-  )
-  await expect(sidebar.locator("[data-arc]")).toHaveAccessibleDescription(
-    "Write the release notes asks you"
-  )
+  // The Arc's line has one number, of what waits for its Person, and no
+  // mark of its own for a led Task that is done: nothing waits here.
+  await expect(sidebar.locator("[data-arc-calls]")).toHaveCount(0)
+  await expect(sidebar.locator("[data-arc-count]")).toHaveCount(0)
   await page.keyboard.press("Escape")
   await expect(settings).toBeHidden()
   await leaveSidebar(page)
-  await pictures(shown, "next-arc-calls")
-  await calls.click()
-  await expect(page.locator("[data-next-card]")).toContainText(
-    "Write the release notes"
-  )
   await sidebar.locator("[data-arc]").click()
   await expect(page.locator("[data-next-card] [data-led]")).toHaveCount(2)
 

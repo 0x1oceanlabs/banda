@@ -164,9 +164,9 @@ function line(block: Piece): string {
     case "divider":
       return "---"
     case "arc": {
-      const { row, count, partial, folds } = block
+      const { row, count, unread, folds } = block
       const fold = folds === undefined ? "" : folds ? " ▸" : " ▾"
-      return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${partial ? "+" : ""}${fold}`
+      return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${unread ? " •" : ""}${fold}`
     }
     case "arc-others":
       return `others: ${block.count}${block.folded ? " ▸" : " ▾"}`
@@ -1208,24 +1208,17 @@ const folder = (
     ...more,
   })
 
-test("in sections the Arcs are a folder above every place, a line each, and stand in no section; folded, its head says the lists' sum and never the cards' (ADR 0187, decision 8; #2742, rows 78, 90 and 91)", () => {
-  // Folded, as it first shows: the main Arc stands for the folder. The
-  // cards' counts add to 6, and the lists said 9: the head says 9.
+test("in sections the Arcs are a folder above every place, a line each, and stand in no section; folded, its head says by the lists' sum that something is unread, and never by the cards' (ADR 0187, decision 8; #2742, rows 78, 90 and 91; #5598)", () => {
+  // Folded, as it first shows: the main Arc stands for the folder.
+  // Nothing waits at any, and the lists said 9 unread: the head has a dot
+  // and no number.
   const sum = { unread: 9, partial: false }
   expect(shape(folder(SECTIONS, { arcs: sum }))).toEqual([
-    "arc: chief* 9 ▸",
+    "arc: chief* • ▸",
     "## Your turn · 1",
     "turn: asks",
     "## Archive, folded",
   ])
-  // Where a sum is not known, it is at least so many; none known yet
-  // says so too, and is no 0 that reads as nothing missed.
-  expect(
-    shape(folder(SECTIONS, { arcs: { unread: 9, partial: true } }))[0]
-  ).toBe("arc: chief* 9+ ▸")
-  expect(
-    shape(folder(SECTIONS, { arcs: { unread: 0, partial: true } }))[0]
-  ).toBe("arc: chief*+ ▸")
   expect(
     shape(folder(SECTIONS, { arcs: { unread: 0, partial: false } }))[0]
   ).toBe("arc: chief* ▸")
@@ -1233,17 +1226,17 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
   // head's holds it.
   expect(
     shape(folder(SECTIONS, { arcs: sum, focus: "p1:ops" })).slice(0, 2)
-  ).toEqual(["arc: chief* 9 ▸", "arc: ops"])
-  // Unfolded, each says its own card's count: the main one first, the
-  // others as the lists have them, and one on a machine away none.
+  ).toEqual(["arc: chief* • ▸", "arc: ops"])
+  // Unfolded, each says its own: the main one first, the others as the
+  // lists have them, and one on a machine away nothing.
   const open = folder(turned("arcs"), { arcs: sum })
   expect(shape(open).slice(0, 4)).toEqual([
-    "arc: chief* 1 ▾",
-    "arc: ops 2",
+    "arc: chief* • ▾",
+    "arc: ops •",
     "arc: away",
     "new arc",
   ])
-  // The main Arc alone folds "New Arc" under it, and says its own count,
+  // The main Arc alone folds "New Arc" under it, and says its own,
   // never the sum, folded or not. One that is not the main one, as while
   // that one's machine is not known, is no folder.
   const alone = (view: InboxView, main = true) =>
@@ -1263,9 +1256,9 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
         arcs: { unread: 9, partial: true },
       })
     ).filter((line) => /arc/.test(line))
-  expect(alone(SECTIONS)).toEqual(["arc: chief* 1 ▸"])
-  expect(alone(turned("arcs"))).toEqual(["arc: chief* 1 ▾", "new arc"])
-  expect(alone(turned("arcs"), false)).toEqual(["arc: chief 1"])
+  expect(alone(SECTIONS)).toEqual(["arc: chief* • ▸"])
+  expect(alone(turned("arcs"))).toEqual(["arc: chief* • ▾", "new arc"])
+  expect(alone(turned("arcs"), false)).toEqual(["arc: chief •"])
   // No Arc is a card of a section, calls in Your turn, or is walked by
   // Alt+U; one archived is put away as a Task is.
   expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])
@@ -1294,8 +1287,8 @@ test("another member's Arcs are no part of the folder's head, count or New Arc: 
       /arc|^others/.test(line)
     )
   const sum = { unread: 9, partial: false }
-  const own = ["arc: chief* 1 ▾", "arc: ops 2", "arc: away", "new arc"]
-  expect(lines(SECTIONS, { arcs: sum })).toEqual(["arc: chief* 9 ▸"])
+  const own = ["arc: chief* • ▾", "arc: ops •", "arc: away", "new arc"]
+  expect(lines(SECTIONS, { arcs: sum })).toEqual(["arc: chief* • ▸"])
   expect(lines(turned("arcs"))).toEqual([...own, "others: 4 ▸"])
   expect(lines(turned("arcs", "others"))).toEqual([
     ...own,
@@ -1307,7 +1300,7 @@ test("another member's Arcs are no part of the folder's head, count or New Arc: 
   ])
   const focus = "p1:garden"
   expect(lines(SECTIONS, { focus, arcs: sum })).toEqual([
-    "arc: chief* 9 ▸",
+    "arc: chief* • ▸",
     "arc: garden",
   ])
   expect(lines(turned("arcs"), { focus })).toEqual([
@@ -1486,14 +1479,33 @@ test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, an
   expect(drawn.tabs.archive.count).toBe(1)
 })
 
-test("with `[arcs] tasks` off, an Arc's line shows the loudest mark of the Tasks it leads that ask while hidden, a pinned one not, and the folded head its branch's (#4106)", () => {
+test("an Arc's line says one number, how much waits for its Person: its own Questions, those of the Tasks it leads, hidden or not, and its Plan's steps that wait; with none, a dot for what is unread; the folded head says the folder's (#5598)", () => {
+  const ask = (id: string) => ({ id, item: id, words: "Which?", at: 1 })
   const lists: Lists = {
     p1: [
-      arc("chief", 0, { arc: { main: true } }),
-      arc("ops"),
-      listed("led", "asking", ago(MINUTE), { parent: "ops" }),
+      arc("chief", 2, { arc: { main: true, unread: 2 } }),
+      arc("ops", 5, {
+        needs: [
+          ask("q0"),
+          { id: "step:1", words: "Sign it", step: true as const },
+        ],
+      }),
+      listed("led", "asking", ago(MINUTE), {
+        parent: "ops",
+        needs: [ask("q1")],
+      }),
       listed("told", "done", ago(2 * MINUTE), { parent: "ops" }),
-      listed("kept", "asking", ago(3 * MINUTE), { parent: "ops", pinned: 1 }),
+      listed("kept", "working", ago(3 * MINUTE), {
+        parent: "ops",
+        pinned: 1,
+        needs: [ask("q2")],
+      }),
+      // One its Person archived is led no more, as its Tasks tab has it.
+      listed("old", "asking", ago(MINUTE), {
+        parent: "ops",
+        archived: true,
+        needs: [ask("q3")],
+      }),
       listed("filed", "done", ago(MINUTE), { parent: "chief" }),
     ],
   }
@@ -1510,28 +1522,23 @@ test("with `[arcs] tasks` off, an Arc's line shows the loudest mark of the Tasks
           arcs: { tasks },
         },
         view: turned(...folded),
+        arcs: { unread: 7, partial: false },
       })
     ).flatMap((piece) =>
       piece.kind === "arc"
-        ? [
-            [
-              piece.row.listed.title,
-              piece.calls &&
-                `${piece.calls.mark} ${piece.calls.count} ${piece.calls.first.listed.title}`,
-            ],
-          ]
+        ? [[piece.row.listed.title, piece.count, piece.unread, piece.calls]]
         : []
     )
-  // Folded, the head says its whole branch's; unfolded, each its own.
-  expect(lines(false)).toEqual([["chief", "asking 3 led"]])
-  expect(lines(false, ["arcs"])).toEqual([
-    ["chief", "done 1 filed"],
-    ["ops", "asking 2 led"],
-  ])
-  expect(lines(true, ["arcs"])).toEqual([
-    ["chief", undefined],
-    ["ops", undefined],
-  ])
+  // Unfolded, each its own: a number wins over the dot, and no second
+  // mark says that a led Task asks.
+  const each = [
+    ["chief", undefined, true, undefined],
+    ["ops", 4, undefined, undefined],
+  ]
+  expect(lines(false, ["arcs"])).toEqual(each)
+  expect(lines(true, ["arcs"])).toEqual(each)
+  // Folded, the head says the whole folder's.
+  expect(lines(false)).toEqual([["chief", 4, undefined, undefined]])
 })
 
 test("Projects joins common sources across machines while preserving the original row and action keys", () => {
