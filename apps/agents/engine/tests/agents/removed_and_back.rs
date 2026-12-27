@@ -276,7 +276,19 @@ fn an_arc_of_one_who_is_a_member_again_waits_on() {
         runtime().block_on(async {
             let world = opened_with(root, owner, project, carried_by(&given().0, false)).await;
             let sent = world.write(hers, Some(&arc), "I am back").await.unwrap();
-            world.ended(&sent).await;
+            // On a slow machine its time came first, and the fake agent waits
+            // on at a time's words.
+            let over = |v: &ThreadView| state(v, &sent["turn"]) == Some(TurnState::Done);
+            let timed = |v: &ThreadView| {
+                let mut runs = v.turns.iter().filter(|t| t.state == TurnState::Running);
+                runs.any(|turn| !turn.by_person)
+            };
+            let view = world.until(&arc, |v| over(v) || timed(v)).await;
+            if !over(&view) {
+                let on = json!({ "thread": arc, "text": "go on", "steer": true });
+                world.call(hers, "agents.send", on).await.unwrap();
+                world.ended(&sent).await;
+            }
             let view = world.ended(&waits).await;
             assert_eq!(state(&view, &waits["turn"]), Some(TurnState::Done));
             let came = |v: &ThreadView| {
