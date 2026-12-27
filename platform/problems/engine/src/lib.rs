@@ -17,9 +17,11 @@
 //! its own `gh search` would: sharing a Problem is the `sharing` module's,
 //! and only when the Person turned it on (decision 4).
 
+mod clean;
 mod found;
 mod issue;
 pub use issue::Issue;
+mod log;
 pub mod model;
 mod panics;
 mod report;
@@ -34,7 +36,6 @@ use rusqlite::{OptionalExtension, Row};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
@@ -60,17 +61,18 @@ banda_kernel::facts! {
 /// How many Problems it keeps: the newest.
 const KEPT: u32 = 200;
 
-/// The logs a report ends with, in the logs' folder, and how many of
-/// their last lines, read from their last [`TAIL_BYTES`].
-const LOGS: [&str; 2] = ["engine.log", "window.log"];
-const TAIL: usize = 100;
-const TAIL_BYTES: u64 = 64 << 10;
+/// The log an admin is given lines of, in the logs' folder ([`log::tail`]).
+/// The window's is not one: a page and a library write in it what they
+/// like, and nothing vouches for a line of it.
+const LOG: &str = "engine.log";
 
 pub struct Problems {
     /// Where the panic hook leaves the engine's panics.
     panics: PathBuf,
     /// Where the engine and the window write their logs.
     logs: PathBuf,
+    /// The parts of the engine that log other programs' words.
+    others: &'static [&'static str],
     /// The checkout of Banda's source the engine runs from, if it does.
     checkout: Option<PathBuf>,
     /// The `gh` that files a Person's issue.
@@ -87,6 +89,7 @@ impl Problems {
         Self {
             panics: panics.into(),
             logs: logs.into(),
+            others: &[],
             checkout: None,
             gh: PathBuf::from("gh"),
             hands: true,
@@ -98,6 +101,12 @@ impl Problems {
     /// where it opens GitHub's page instead.
     pub fn hands(self, hands: bool) -> Self {
         Self { hands, ..self }
+    }
+
+    /// Leaves out of a report what the parts `others`, by their names in
+    /// the log, wrote there: another program's words, as an App's.
+    pub fn without(self, others: &'static [&'static str]) -> Self {
+        Self { others, ..self }
     }
 
     /// Files a Person's issue with the `gh` at `gh`, not the one on PATH.
@@ -112,6 +121,19 @@ impl Problems {
         self.checkout = panics::root().and_then(|root| dunce::canonicalize(root).ok());
         self
     }
+
+    /// The log's last lines; none of a log that is not there, or holds none.
+    async fn log(&self) -> Vec<Log> {
+        let (path, others) = (self.logs.join(LOG), self.others);
+        let read = tokio::task::spawn_blocking(move || log::tail(&path, others)).await;
+        match read {
+            Ok(Ok(lines)) if !lines.is_empty() => vec![Log {
+                name: LOG.to_owned(),
+                lines,
+            }],
+            _ => Vec::new(),
+        }
+    }
 }
 
 banda_kernel::methods! {
@@ -121,8 +143,9 @@ banda_kernel::methods! {
         /// Banda skill's `problems` topic before looking into one.
         call list(Nothing) -> Listed, Read, tool "problems";
         /// One Problem by its fingerprint, or the start of it, with what
-        /// it takes to look into it: the system, and the last lines of
-        /// the logs; and all of it in Markdown, as `text`.
+        /// it takes to look into it: the system, and all of it in
+        /// Markdown, as `text`; `logs` are an admin's alone, never an
+        /// Agent's.
         call problem(Fingerprint) -> Report, Read, tool "problem";
         /// Keeps what broke in a part of Banda, as one Problem by its
         /// fingerprint: a new one is said in an event, one known counts
@@ -246,20 +269,16 @@ impl Problems {
                 )));
             }
         };
-        // The logs hold what the machine's programs print, and the folder
-        // is its user's: for one who works here, not one who only reads.
-        let works = call.allowed(Right::Write).await.is_ok();
-        let logs = LOGS
-            .iter()
-            .filter(|_| works)
-            .filter_map(|&name| {
-                let lines = tail(&self.logs.join(name)).ok()?;
-                Some(Log {
-                    name: name.to_owned(),
-                    lines,
-                })
-            })
-            .collect();
+        // The log is the whole machine's, and the folder its user's. An
+        // Agent gets neither, though an admin's administers the machine
+        // where its Project is trusted (ADR 0234).
+        let person = call.person().is_some();
+        let works = person && call.allowed(Right::Write).await.is_ok();
+        let runs_it = person && call.allowed(Right::Administer).await.is_ok();
+        let logs = match runs_it {
+            true => self.log().await,
+            false => Vec::new(),
+        };
         let mut report = Report {
             problem,
             system: format!("{} {}", std::env::consts::OS, std::env::consts::ARCH),
@@ -438,22 +457,4 @@ fn parsed<T: DeserializeOwned>(
             let text = rusqlite::types::Type::Text;
             rusqlite::Error::FromSqlConversionFailure(index, text, Box::new(error))
         })
-}
-
-/// A log's last lines.
-fn tail(path: &Path) -> std::io::Result<Vec<String>> {
-    let mut file = std::fs::File::open(path)?;
-    let size = file.metadata()?.len();
-    file.seek(SeekFrom::Start(size.saturating_sub(TAIL_BYTES)))?;
-    let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
-    let text = String::from_utf8_lossy(&bytes);
-    let lines: Vec<&str> = text.lines().collect();
-    // Read from inside the file, the first line may be cut in two.
-    let cut = usize::from(size > TAIL_BYTES);
-    let from = lines.len().saturating_sub(TAIL).max(cut);
-    Ok(lines[from.min(lines.len())..]
-        .iter()
-        .map(|&line| line.to_owned())
-        .collect())
 }

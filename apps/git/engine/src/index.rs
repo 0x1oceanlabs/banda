@@ -234,6 +234,36 @@ mod tests {
             refused.message
         );
         let said = Refusal::from(failure()).message;
-        assert_eq!(said, "Git could not read this; the engine's log says why.");
+        assert_eq!(
+            said,
+            "Git could not read this; the engine's log names the command."
+        );
+    }
+    /// A real git over a damaged index: its Person's refusal holds git's
+    /// words, and the engine's log neither them nor the folder.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_refusal_with_gits_words_is_logged_without_them() {
+        let folder = crate::run::tests::with_hook("#!/bin/sh\n");
+        std::fs::write(folder.path().join(".git/index"), "made up").unwrap();
+        let ran = git(
+            folder.path(),
+            ["update-index", "--refresh"],
+            Opts::default(),
+        );
+        let ran = ran.await;
+        let mut refused = None;
+        let said = crate::run::tests::logged(|| {
+            let what = || "git update-index on a copy of /made-up".to_owned();
+            let refusal = checked(ran, what).err().expect("the index does not read");
+            crate::checkpoint::not_kept("turn.started", &refusal);
+            refused = Some(refusal.message);
+        });
+        let refused = refused.unwrap();
+        assert!(refused.contains("fatal:"), "{refused}");
+        assert!(said.contains("a checkpoint was not kept"), "{said}");
+        for words in ["fatal", "/made-up", "index file"] {
+            assert!(!said.contains(words), "{words}: {said}");
+        }
     }
 }

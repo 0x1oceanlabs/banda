@@ -37,5 +37,5 @@ body:
     id: log
     attributes:
       label: What Banda printed
-      description: If you can, start the AppImage from a terminal, do it again, and paste what it printed around the trouble.
+      description: If you can, start the AppImage from a terminal, do it again, and paste what it printed around the trouble. This page is public. Read it first, and take out names, addresses, paths, passwords and keys.
       render: text

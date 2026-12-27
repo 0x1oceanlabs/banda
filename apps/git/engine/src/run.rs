@@ -14,9 +14,11 @@
 //! so it takes its lock files away, or on Windows killed, the index lock
 //! of an act that takes one taken away after it ([`Left`]); its output is
 //! cut at a cap, which it says. What git writes on stderr can hold a
-//! remote's credentials, so it goes to the engine's log only, and a caller
-//! hears a [`Reason`]; a line a caller follows has its credentials taken
-//! out ([`redact`]).
+//! remote's credentials, and a hook anything at all, so a caller hears a
+//! [`Reason`]; a line a caller follows has its credentials taken out
+//! ([`redact`]). The engine's log, which a Problem's report reads, is told
+//! which command failed and the reason, none of its arguments ([`named`])
+//! and nothing git or a hook wrote.
 
 use banda_kernel::{Environment, Input, Program, Refusal};
 use banda_system::Started;
@@ -122,11 +124,12 @@ pub struct Ran {
     /// It exited with 0, or was stopped at the cap.
     pub success: bool,
     stderr: Vec<u8>,
-    args: String,
+    /// The command it ran, as the log names it ([`named`]).
+    named: String,
 }
 
 impl Ran {
-    /// This, when git succeeded; else why not, with its stderr logged.
+    /// This, when git succeeded; else why not, logged.
     pub fn checked(self) -> Result<Ran, Failure> {
         if self.success {
             return Ok(self);
@@ -134,11 +137,10 @@ impl Ran {
         Err(self.failure())
     }
 
-    /// Why it failed, with its stderr logged.
+    /// Why it failed, logged.
     pub fn failure(&self) -> Failure {
-        let stderr = String::from_utf8_lossy(&self.stderr);
-        let reason = Reason::of(&stderr);
-        tracing::warn!(args = %self.args, ?reason, stderr = %stderr.trim(), "git failed");
+        let reason = self.reason();
+        tracing::warn!(git = %self.named, reason = %reason.kind(), "git failed");
         Failure(reason)
     }
 
@@ -227,7 +229,7 @@ pub enum Reason {
     /// Another user owns the repository, and git does not trust it
     /// (`safe.directory`).
     Untrusted,
-    /// Anything else, which only the log tells.
+    /// Anything else: the log names the command, and no words of git's.
     Other,
     /// Git did not start, as the system said: the refusal made of it
     /// leaves the error out and says `Other`'s words.
@@ -243,6 +245,12 @@ impl Reason {
     /// held or a remote out of reach: the status says it then.
     pub fn lasting(&self) -> bool {
         matches!(self, Reason::Untrusted | Reason::NotInstalled)
+    }
+
+    /// Its name alone, for the log: no branch, folder or error it holds.
+    pub fn kind(&self) -> String {
+        let said = format!("{self:?}");
+        said.chars().take_while(|c| c.is_alphanumeric()).collect()
     }
 
     /// The reason in what git wrote on stderr, from its `fatal:` and
@@ -363,7 +371,7 @@ impl From<Failure> for Refusal {
             Reason::Untrusted => Refusal::conflict(UNTRUSTED),
             Reason::NotInstalled => Refusal::conflict(NOT_INSTALLED),
             Reason::Other | Reason::DidNotStart(_) => {
-                Refusal::conflict("Git could not read this; the engine's log says why.")
+                Refusal::conflict("Git could not read this; the engine's log names the command.")
             }
         }
     }
@@ -387,11 +395,7 @@ where
     S: AsRef<OsStr>,
 {
     let args: Vec<_> = args.into_iter().map(|a| a.as_ref().to_owned()).collect();
-    let said = args
-        .iter()
-        .map(|a| a.to_string_lossy())
-        .collect::<Vec<_>>()
-        .join(" ");
+    let said = named(&args);
     let waits: &[Duration] = if opts.asked.is_some() && tries_again(&args) {
         &LOCKED
     } else {
@@ -402,7 +406,7 @@ where
         let ran = once(folder, &args, &said, &opts).await?;
         match waits.next() {
             Some(wait) if !ran.success && ran.reason() == Reason::Locked => {
-                tracing::info!(args = %said, "another git holds the index lock: trying again");
+                tracing::info!(git = %said, "another git holds the index lock: trying again");
                 tokio::time::sleep(*wait).await;
             }
             _ => return Ok(ran),
@@ -410,7 +414,7 @@ where
     }
 }
 
-/// Runs `git args` in `folder` once, `said` being its arguments as text.
+/// Runs `git args` in `folder` once, `said` being how the log names it.
 async fn once(
     folder: &Path,
     args: &[OsString],
@@ -429,10 +433,11 @@ async fn once(
     let did_not_start = |error: std::io::Error| {
         // No Git lasts, and a Pane's watch asks every few seconds.
         if banda_git_cli::not_installed(&error) {
-            tracing::debug!(args = %said, "git is not installed");
+            tracing::debug!(git = %said, "git is not installed");
             return Failure(Reason::NotInstalled);
         }
-        tracing::warn!(%error, args = %said, "git did not start");
+        // The system's kind of error, never its words.
+        tracing::warn!(git = %said, reason = ?error.kind(), "git did not start");
         Failure(Reason::DidNotStart(error.to_string()))
     };
     let feeds = opts.stdin.is_some();
@@ -469,7 +474,7 @@ async fn once(
     let cap = opts.cap.unwrap_or(OUTPUT);
     let stdin = started.stdin.take();
     let (Some(stdout), Some(stderr)) = (started.stdout.take(), started.stderr.take()) else {
-        tracing::warn!(args = %said, "git started without its pipes");
+        tracing::warn!(git = %said, "git started without its pipes");
         return Err(Failure(Reason::Other));
     };
     let mut running = Running {
@@ -520,7 +525,7 @@ async fn once(
         (truncated, success)
     };
     let Ok((truncated, success)) = tokio::time::timeout(time, ran).await else {
-        tracing::warn!(args = %said, "git ran past its time and was stopped");
+        tracing::warn!(git = %said, "git ran past its time and was stopped");
         running.stop().await;
         return Err(Failure(Reason::TimedOut));
     };
@@ -529,7 +534,7 @@ async fn once(
         truncated,
         success,
         stderr: err,
-        args: said.to_owned(),
+        named: said.to_owned(),
     })
 }
 
@@ -626,18 +631,28 @@ async fn stopped(mut started: Started, left: Option<Left>) {
     }
 }
 
-/// The git command `args` run, the first of them that is no option, past
-/// each `-c`'s value, and the arguments after it.
+/// The git command `args` run and the arguments after it, past the
+/// options that come before a command here; none past any other, whose
+/// value would be taken for the command.
 fn command(args: &[OsString]) -> Option<(&str, &[OsString])> {
     let mut at = 0;
     while let Some(arg) = args.get(at) {
         match arg.as_encoded_bytes() {
             b"-c" => at += 2,
-            option if option.starts_with(b"-") => at += 1,
+            b"--literal-pathspecs" => at += 1,
+            option if option.starts_with(b"-") => return None,
             _ => return Some((arg.to_str()?, &args[at + 1..])),
         }
     }
     None
+}
+
+/// How the log names git `args`: its command alone, as which of the rest
+/// is an option and which a value, only git knows.
+fn named(args: &[OsString]) -> String {
+    command(args)
+        .map_or("git", |(command, _)| command)
+        .to_owned()
 }
 
 /// Whether git `args` may take the repository's index lock: an act that
@@ -800,7 +815,7 @@ async fn capped(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     #[cfg(unix)]
     use banda_environments::Local;
@@ -845,7 +860,7 @@ mod tests {
     /// A repository in a folder of its own, its one file committed and
     /// changed since, with `hook` as its pre-commit hook.
     #[cfg(unix)]
-    fn with_hook(hook: &str) -> tempfile::TempDir {
+    pub(crate) fn with_hook(hook: &str) -> tempfile::TempDir {
         use std::os::unix::fs::PermissionsExt;
         let folder = tempfile::tempdir().unwrap();
         let run = |args: &[&str]| {
@@ -996,6 +1011,107 @@ mod tests {
             .unwrap();
         assert_eq!(own.reason(), Reason::Locked);
         assert!(began.elapsed() < LOCKED[0] * 4);
+    }
+
+    /// A log like the engine's, at the end of `file`.
+    pub(crate) fn log_in(
+        file: &tempfile::NamedTempFile,
+    ) -> impl tracing::Subscriber + Send + Sync + use<> {
+        let end = std::fs::File::options().append(true).open(file.path());
+        tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_writer(end.unwrap())
+            .finish()
+    }
+
+    /// What `log` writes to the engine's log.
+    pub(crate) fn logged(log: impl FnOnce()) -> String {
+        let file = tempfile::NamedTempFile::new().unwrap();
+        tracing::subscriber::with_default(log_in(&file), log);
+        in_log(&file)
+    }
+
+    pub(crate) fn in_log(file: &tempfile::NamedTempFile) -> String {
+        std::fs::read_to_string(file.path()).unwrap()
+    }
+
+    /// A real git: what the log keeps of one that fails, and what its
+    /// caller is shown. Every secret here is made up.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_git_that_fails_leaves_no_value_in_the_log() {
+        use tracing::instrument::WithSubscriber;
+        let folder = with_hook("#!/bin/sh\necho fatal: made-up-of-a-hook >&2\nexit 1\n");
+        let own = tempfile::NamedTempFile::new().unwrap();
+        let address = "https://ann:made-up@127.0.0.1:1/made-up.git";
+        let ran = git(folder.path(), ["fetch", address], Opts::default())
+            .with_subscriber(log_in(&own))
+            .await
+            .unwrap();
+        tracing::subscriber::with_default(log_in(&own), || drop(ran.failure()));
+        let own = in_log(&own);
+        assert!(own.contains("git failed git=fetch"), "{own}");
+        assert!(!own.contains("made-up"), "{own}");
+        assert!(!ran.said().contains("ann:"), "{}", ran.said());
+
+        let act = tempfile::NamedTempFile::new().unwrap();
+        // A message that looks like an option is a value all the same.
+        let args = ["commit", "--all", "-m", "--made-up-message"];
+        let ran = git(folder.path(), args, Opts::asked(&Local))
+            .with_subscriber(log_in(&act))
+            .await
+            .unwrap();
+        tracing::subscriber::with_default(log_in(&act), || drop(ran.failure()));
+        let act = in_log(&act);
+        assert!(act.contains("git failed git=commit reason="), "{act}");
+        assert!(!act.contains("made-up"), "{act}");
+        // The Person who asked for it is shown the hook's words.
+        assert!(ran.said().contains("made-up-of-a-hook"), "{}", ran.said());
+    }
+
+    /// Every secret here is made up.
+    #[test]
+    fn the_log_names_a_failed_git_and_none_of_its_values() {
+        let args = [
+            "-c",
+            "http.extraHeader=made-up-header",
+            "fetch",
+            "--upload-pack=made-up-program",
+            "-omade-up",
+            "-o",
+            "--made-up-value",
+            "-made-up-too",
+            "https://ann:made-up@host.example/a.git",
+            "--",
+            "--made-up-path",
+        ]
+        .map(OsString::from);
+        let stderr = "fatal: Authentication failed for 'https://ann:made-up@host.example/a.git/'\n\
+                      error: made-up token abc\nremote: made-up words\nmade-up line\n";
+        let ran = Ran {
+            stdout: Vec::new(),
+            truncated: false,
+            success: false,
+            stderr: stderr.into(),
+            named: named(&args),
+        };
+        let said = logged(|| drop(ran.failure()));
+        let end = "git failed git=fetch reason=Unauthorized\n";
+        assert!(said.ends_with(end), "{said}");
+        assert_eq!(said.lines().count(), 1, "{said}");
+        assert!(
+            !said.contains("made-up") && !said.contains("fatal"),
+            "{said}"
+        );
+        // A value before the command is not taken for it.
+        assert_eq!(
+            named(&["-C", "made-up", "status"].map(OsString::from)),
+            "git"
+        );
+        let there = Reason::BranchThere {
+            branch: "made-up".into(),
+        };
+        assert_eq!(there.kind(), "BranchThere");
     }
 
     #[test]

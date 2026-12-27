@@ -1,7 +1,8 @@
 //! `banda problems`: what broke in Banda, and one Problem's report for an
 //! Agent or an issue (ADR 0039, decision 1). The problems module gives the
 //! report; this adds the channel and the workspaces by their Panes' kinds,
-//! which are not the module's.
+//! which are not the module's, and, for an admin, the log's last lines,
+//! which the report's text never holds (ADR 0234).
 
 use crate::Failure;
 use crate::client::Client;
@@ -57,15 +58,39 @@ async fn ask<T: DeserializeOwned>(
 
 /// The module's report, and after it the workspaces by their Panes'
 /// kinds, which are not the module's, when they were seen. A Pane's args
-/// are left out: they hold the Person's work.
+/// are left out: they hold the Person's work. Last, the log's lines, which
+/// only an admin is given, with a word that they are no part of an issue.
 fn text(report: &Report, workspaces: Option<&Arrangement>) -> String {
-    let mut out = report.text.clone();
-    let Some(workspaces) = workspaces else {
-        return out;
-    };
-    out.push_str(&format!(
-        "\n## The workspaces of {FOLDER}, by their Panes' kinds\n\n"
-    ));
+    let lines: String = (report.logs.iter())
+        .map(|log| {
+            format!(
+                "\n## The last lines of {}\n\n```text\n{}\n```\n",
+                log.name,
+                log.lines.join("\n")
+            )
+        })
+        .collect();
+    // An engine from before ADR 0234 ends the text with these very words:
+    // they are said once, below the word about them.
+    let mut out = (report.text.strip_suffix(&lines))
+        .unwrap_or(&report.text)
+        .to_owned();
+    if let Some(workspaces) = workspaces {
+        out.push_str(&by_kind(workspaces));
+    }
+    if !lines.is_empty() {
+        out.push_str(
+            "\n# For you alone: the logs' last lines\n\n\
+             They may hold something private. Leave them out of an issue.\n",
+        );
+        out.push_str(&lines);
+    }
+    out
+}
+
+/// The workspaces, each by its Panes' kinds.
+fn by_kind(workspaces: &Arrangement) -> String {
+    let mut out = format!("\n## The workspaces of {FOLDER}, by their Panes' kinds\n\n");
     for (n, workspace) in workspaces.iter().enumerate() {
         let columns: Vec<String> = workspace
             .columns
@@ -89,8 +114,8 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_report_ends_with_the_workspaces_by_kind_alone() {
-        let report: Report = serde_json::from_value(json!({
+    fn a_report_is_followed_by_the_workspaces_by_kind_and_an_admins_log_lines() {
+        let mut report: Report = serde_json::from_value(json!({
             "problem": {
                 "fingerprint": "7f3a91c0de12", "source": "page", "kind": "TypeError",
                 "message": "reading 'undefined'", "version": "0.1.0", "times": 2,
@@ -114,9 +139,38 @@ mod tests {
         ]))
         .unwrap();
         assert_eq!(text(&report, None), report.text, "the module's alone");
-        let report = text(&report, Some(&workspaces));
-        assert!(report.starts_with("# Problem 7f3a91c0de12\n"));
-        assert!(report.contains("1. agents.task | browser.browser\n2. empty"));
-        assert!(!report.contains("secret"), "no Pane's args: {report}");
+        let whole = text(&report, Some(&workspaces));
+        assert!(whole.starts_with("# Problem 7f3a91c0de12\n"));
+        assert!(whole.contains("1. agents.task | browser.browser\n2. empty"));
+        assert!(!whole.contains("secret"), "no Pane's args: {whole}");
+        assert!(!whole.contains("last lines"), "none given: {whole}");
+        // Two logs, as an engine from before gives: each line once, in
+        // order, below the word about them.
+        report.logs = serde_json::from_value(json!([
+            { "name": "engine.log", "lines": ["one", "two"] },
+            { "name": "window.log", "lines": ["three"] },
+        ]))
+        .unwrap();
+        let whole = text(&report, Some(&workspaces));
+        let at = |words: &str| {
+            assert_eq!(whole.matches(words).count(), 1, "{words}: {whole}");
+            whole.find(words).unwrap()
+        };
+        let order = [
+            "2. empty",
+            "They may hold something private",
+            "of engine.log",
+            "one\ntwo\n",
+            "of window.log",
+            "three\n",
+        ];
+        assert!(order.map(at).is_sorted(), "{whole}");
+        // The same from an engine from before, whose text ends with them.
+        report.text += "\n## The last lines of engine.log\n\n```text\none\ntwo\n```\n\
+                        \n## The last lines of window.log\n\n```text\nthree\n```\n";
+        assert_eq!(text(&report, Some(&workspaces)), whole);
+        // What only looks like them stays.
+        report.text += "more\n";
+        assert!(text(&report, None).starts_with(&report.text));
     }
 }

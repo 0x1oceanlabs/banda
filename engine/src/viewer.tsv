@@ -103,7 +103,7 @@ network.uninvite	nothing: it drops the caller's own invitation; one with a role 
 notifications.pushes	which of the caller's own devices are told	-
 notifications.tells	the caller's own Tasks that call	-
 problems.list	what broke in Banda here	-
-problems.problem	one thing that broke; the logs and the folder only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
+problems.problem	one thing that broke; the folder only to a Person who works here, and the log only to one who administers the machine	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done
 projects.copies	the Project's Copies	-
 projects.copy_lost	how much a Copy would lose	-
 projects.instructions	the Project's words to its Agents	-
