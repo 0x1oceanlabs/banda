@@ -4,7 +4,9 @@ use super::*;
 async fn threads_of_one_agent_run_side_by_side() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
-    let slow = world.send(None, "slow please").await;
+    // It works on until a file no one writes is there, however long the
+    // other takes.
+    let slow = world.send(None, "pages 1").await;
     world
         .until(&slow["task"], |v| {
             state(v, &slow["turn"]) == Some(TurnState::Running)
