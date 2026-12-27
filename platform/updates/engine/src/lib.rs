@@ -1250,7 +1250,10 @@ impl Updates {
                 stops: None,
             });
         }
-        tracing::info!(%from, %to, "the engine moves onto the copy ready");
+        // Turns that go on after a move that counted none are ones the count
+        // missed (#4441); those counted here the Person said to cut.
+        let turns = *restarting.working.count().borrow();
+        tracing::info!(%from, %to, idle, turns, "the engine moves onto the copy ready");
         // No Turn starts from here to the stop, though none ran.
         std::mem::forget(restarting.working.drain());
         let said = serde_json::json!({
