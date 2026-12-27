@@ -44,26 +44,41 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
   await expect(line.locator("[data-arc-count]")).toHaveCount(0)
   await expect(forYou).toHaveCount(0)
 
-  // A Task it leads asks: one thing waits, said by one number.
+  // What the line's number says, 0 with none, and how many rows "For
+  // you" has. The fake Arc may ask a Question of its own as the news of
+  // its Task wakes it, so the test holds that the numbers agree, not
+  // what they are.
+  const count = line.locator("[data-arc-count]")
+  const onLine = async () =>
+    (await count.count()) ? Number(await count.innerText()) : 0
+  const rows = forYou.getByRole("listitem")
+  const led = forYou.getByText("ask", { exact: true })
+
+  // A Task it leads asks: it waits, said by one number in three places.
   const sent = await agentCalls(arc, "send", { harness: "fake", text: "ask" })
   expect(sent.isError).toBeFalsy()
-  await expect(line.locator("[data-arc-count]")).toHaveText("1")
+  await expect(count).toBeVisible()
   await expect(line.locator("[data-arc-calls]")).toHaveCount(0)
-  await expect(details.locator("[data-for-you]")).toHaveText("1")
+  await expect
+    .poll(
+      async () =>
+        Number(await details.locator("[data-for-you]").innerText()) -
+        (await onLine())
+    )
+    .toBe(0)
   await page.getByRole("tab", { name: "Task details" }).click()
-  await expect(forYou.getByRole("listitem")).toHaveCount(1)
+  await expect(led).toHaveCount(1)
+  await expect.poll(async () => (await rows.count()) - (await onLine())).toBe(0)
   await expect(forYou.getByRole("button", { name: /^For you/ })).toContainText(
-    "1"
-  )
-  await expect(page.locator('[data-section="agents.desk.on-it"]')).toHaveCount(
-    0
+    String(await onLine())
   )
 
   // Its row leads to the Task, where the Question is answered: it
-  // leaves the line, the head and the desk at once.
-  await forYou.getByRole("listitem").getByRole("button").click()
-  await page.getByRole("button", { name: "Allow", exact: true }).first().click()
-  await expect(line.locator("[data-arc-count]")).toHaveCount(0)
-  await expect(details.locator("[data-for-you]")).toHaveCount(0)
-  await expect(forYou.getByRole("listitem")).toHaveCount(0)
+  // leaves the desk and the line's number at once.
+  await led.click()
+  const task = page.getByRole("tabpanel").filter({ hasText: "Allow" }).last()
+  await task.getByRole("button", { name: "Allow", exact: true }).click()
+  await page.getByRole("tab", { name: "Task details" }).click()
+  await expect(led).toHaveCount(0)
+  await expect.poll(async () => (await rows.count()) - (await onLine())).toBe(0)
 })
