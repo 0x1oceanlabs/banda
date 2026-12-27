@@ -53,6 +53,12 @@ Your Person's `[arc] tells` says which news of those Tasks opens your turn
   Later, as when a pull request it watches ends its checks.
 - `asked`: none of these.
 
+To keep an eye on what says nothing of itself, a price, a page, a
+server, do not wake by the clock to look: write a small App whose `call`
+looks, and `wait` with `every` and that `call` (the skill's `apps`, "An
+App that watches"). Banda asks it with no turn of yours, and wakes you
+only as its answer changes.
+
 Under any value, what your Person writes opens your turn, and so does
 whatever else you `wait` on. News a value leaves out is not kept for
 later. What comes while your turn runs is one turn.

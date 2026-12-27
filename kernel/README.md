@@ -236,7 +236,12 @@ The kernel holds only what every module needs, and it names no module.
   a part of the build publishes none so, and the machine's log is not
   heard so. After a restart it may be given a fact written before its App
   published it, as its cursor moves only with a fact it is given: one who
-  minds keeps where it began to hear, as a wait's `place` does. Reading
+  minds keeps where it began to hear, as a wait's `place` does. And one
+  method asks an App by a name it is given: `ModuleProject::ask_app`, a
+  `call` method of an App installed from a folder that runs in the
+  Project, for an Agent, whose right is judged each time as the router
+  judges its own call (ADR 0226). Only `agents` uses it, for a Task that
+  waits on a change in what an App answers. Reading
   the log is not held so yet (#1928). Of the machine's log, one who only
   reads is told what its `app.toml` gives readers: facts by their kinds,
   or by the field that names the reader's device (`[readers]`), and with

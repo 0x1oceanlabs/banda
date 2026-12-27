@@ -1177,6 +1177,31 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   one on a time, and says nothing yet (#5435). One archived for
   everyone is not brought back: it keeps one quiet line that there was
   more. One a member put away in their own list alone still is (#5443).
+- **A Task may wait on a change in what an installed App answers** (ADR
+  0226; `waits/calls.rs`): `wait` with `every` and a `call`, a method of
+  kind `call` of an App installed from a folder, and its `params`. Banda
+  asks the App as the wait is set, in no write, and answers what it said;
+  then at each moment, as the Task's Agent, by the kernel's
+  `ModuleProject::ask_app`, which only `agents` calls. The wait is a row
+  of `agents_waits` whose source is `agents.call`, its subject the method
+  and its params, its period and its next moment kept as a time's, so the
+  one clock (`time_comes`) brings it round: moments missed are one call,
+  and one that has not answered is not asked again beside itself. The row
+  keeps the last answer and when it came (`answer`, `looked`, `changed`,
+  `failed`): the same answer, its keys in any order, is written there
+  alone, with no fact, no line and no turn. Another opens a turn, whose
+  line quotes both, 2,000 characters of JSON each at most; while a turn
+  Banda opened still waits, or it opens no more, it is told once one can,
+  against the answer the Agent read last, so an answer that is another at
+  each look is no line at each. A tool of the App's MCP server that says
+  it only reads, and the App's screen as text, are such calls too. Three calls in
+  a row with no answer are told once, and the wait goes on. It ends by
+  `off` with the `call`, by its Person's Stop of a turn it opened or of
+  all the Task waits on, with the Task, and as the App goes or has the
+  call no more, which its Agent is told. An answer that comes after it
+  ended, in Archive, or after it was set again, is dropped, and in
+  Archive nothing is asked, as in a Task closed for everyone. It goes
+  with a Task that moves, as its times do, and ends where the App is not.
 - **A Task that only waits stands Waits on, and calls no one** (ADR
   0168). While no turn of it runs, nothing calls its Person and it waits
   on a fact, its `Stands` say `Stand::WaitsOn`: no notice, no push, and

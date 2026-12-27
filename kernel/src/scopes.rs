@@ -274,7 +274,8 @@ impl KernelBuilder {
                 peers: Some(peers.clone()),
                 back_from: self.back_from.clone(),
             };
-            Some(Project::open(data, manifest, modules, engine, &boot).await?)
+            // No module of the machine is an App from a folder.
+            Some(Project::open(data, manifest, modules, Vec::new(), engine, &boot).await?)
         };
         let mut own = self.own;
         own.push(self.data.clone());
@@ -498,7 +499,8 @@ impl Kernel {
             peers: None,
             back_from: self.back_from.clone(),
         };
-        let modules = self.runs().in_projects.clone();
-        Project::open(data, manifest, modules, engine, &self.boot).await
+        let runs = self.runs();
+        let (modules, added) = (runs.in_projects.clone(), runs.added.to_vec());
+        Project::open(data, manifest, modules, added, engine, &self.boot).await
     }
 }

@@ -817,4 +817,15 @@ ALTER TABLE agents_threads ADD COLUMN from_file INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE agents_turns ADD COLUMN silent INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE agents_turns ADD COLUMN into_wait INTEGER;
 "#,
+    r#"
+-- A wait on a change in what an App's call answers (ADR 0226;
+-- `waits/calls.rs`): what it answered last, as JSON, when it last answered
+-- and when that was last another answer, in milliseconds since the epoch,
+-- and how many calls in a row gave none since. A look that changes nothing
+-- is kept here alone, and writes no fact.
+ALTER TABLE agents_waits ADD COLUMN answer TEXT;
+ALTER TABLE agents_waits ADD COLUMN looked INTEGER;
+ALTER TABLE agents_waits ADD COLUMN changed INTEGER;
+ALTER TABLE agents_waits ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
+"#,
 ];
