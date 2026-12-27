@@ -67,6 +67,9 @@ export type EntryFacts = {
   /** It is Banda's word that opened a turn no Person did (#5597); none
    * for any other entry. */
   came?: true
+  /** An Arc's Person wrote it into a turn that has not come to it yet
+   * (#5644); none for any other entry. */
+  unread?: true
   /** Where in the log a pointer heard last that its Question, on another
    * machine, moved (#4096); none for any other entry. */
   moved?: number

@@ -212,7 +212,7 @@ export function Transcript({
     [about, told, lane, state.subagents, short]
   )
   // What the Thread knows that its lines show (ADR 0091, decision 3).
-  const known = useMemo(() => knownOf(state), [state])
+  const known = useMemo(() => knownOf(state, arc, self), [state, arc, self])
   const crews = useMemo(
     () => new Map(state.crews.map((crew) => [crew.id, crew])),
     [state.crews]

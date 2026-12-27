@@ -11,9 +11,11 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { sleeps } from "@banda/ui/lib/later"
 import { useThreadAround } from "../thread/context"
 import { refusedAsAsked } from "../list/marks"
+import { pausedUntil } from "../thread/Later"
 import { stoppedOn } from "../thread/moves"
 import { stopWords } from "../thread/starts-on"
 import { LimitCard, LimitPassed } from "./limit"
+import { PausedLine } from "./paused"
 import type { LineProps } from "./types"
 import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 
@@ -26,7 +28,7 @@ import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 export function EndedLine({ line, facts }: LineProps<"ended">) {
   const { turn } = line
   const { answering: busy, later } = facts
-  const { acts } = useThreadAround()
+  const { acts, arc } = useThreadAround()
   const again = turn.can.retry && !facts.closed
   const onRetry = again ? () => acts.retry(turn) : undefined
   const failure = turn.failure
@@ -58,16 +60,32 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
         </LimitPassed>
       )
     const resets = stop ? undefined : (limit.until ?? here?.out?.until)
-    return (
+    // An Arc says so in a line, where it is the turn that goes on.
+    const paused = arc ? pausedUntil(turn, later, now) : undefined
+    const card = (
       <LimitCard
         turn={turn}
         stop={stop}
         moves={stop && facts.moves ? stoppedOn(facts.moves) : facts.moves}
         until={resets !== undefined && resets > now ? resets : undefined}
         waits={!stop && sleeps(later, now)}
+        quiet={paused !== undefined}
         busy={busy}
         now={now}
       />
+    )
+    return paused ? (
+      <PausedLine
+        until={paused}
+        now={now}
+        turn={turn}
+        moves={facts.moves}
+        busy={busy}
+      >
+        {card}
+      </PausedLine>
+    ) : (
+      card
     )
   }
   // One the Thread went on from already, on another account or by trying

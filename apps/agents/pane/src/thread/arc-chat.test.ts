@@ -1,7 +1,10 @@
 import type { Event } from "@banda/contract"
+import type { Later, TurnView } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import { agent, event, person } from "../testing"
+import { unreadOf } from "./arc-chat"
 import { holds } from "./findIn"
+import { pausedUntil } from "./Later"
 import { apply, EMPTY } from "./state"
 import { type Line, timeline } from "./timeline"
 
@@ -380,4 +383,57 @@ test("a notice said while a silent turn ran is no part of it: its Agent has yet 
     ...wake("n1", () => [event("notice.posted", { item: "n2", text: "More." })])
   )
   expect(shown).toEqual(["m", "r", { looked: [["n1"]] }, "n2"])
+})
+
+test("what an Arc made before it said a word stands under its first words, over the line of its work (#5644)", () => {
+  const show = (item: string) =>
+    event("visual.shown", { item, turn: "u", title: "March", height: 200 })
+  expect(talk(call("a"), show("v1"), show("v2"), reply("r1"), ended())).toEqual(
+    ["m", "r1", "v1", "v2", { fold: ["a"] }]
+  )
+  expect(
+    talk(reply("r1"), show("v1"), call("a"), reply("r2"), ended())
+  ).toEqual(["m", "r2", "v1", { fold: ["r1", "a"] }])
+  // With no words of its own it stays where it was made.
+  expect(talk(call("a"), show("v1"), ended())).toEqual([
+    "m",
+    { fold: ["a"] },
+    "v1",
+  ])
+})
+
+test("a message a Person wrote into an Arc's turn is unread until the turn has an entry after it (#5644)", () => {
+  const unread = (...events: Event[]) => [
+    ...unreadOf(play(asked, started, ...events), SELF),
+  ]
+  expect(unread()).toEqual([])
+  expect(unread(call("a"), steer("s1"), steer("s2"))).toEqual(["s2", "s1"])
+  expect(unread(call("a"), steer("s1"), call("b"))).toEqual([])
+  expect(unread(call("a"), steer("s1"), call("b"), steer("s2"))).toEqual(["s2"])
+  expect(unread(call("a"), steer("s1"), ended())).toEqual([])
+  // Another Task's message is none of the Arc's work.
+  const letter = event(
+    "message.steered",
+    { item: "t", text: "Done.", turn: "u" },
+    OTHER
+  )
+  expect(unread(call("a"), steer("s1"), letter)).toEqual(["s1"])
+})
+
+test("an Arc's stopped turn is paused only while it is the one that goes on (#5644)", () => {
+  const until = 9_000
+  const stopped = {
+    id: "u",
+    can: { retry: true },
+    failure: { class: "usage_limit" },
+  } as unknown as TurnView
+  const later = { at: 1, until, resume: "u" } as unknown as Later
+  expect(pausedUntil(stopped, later, 5_000)).toBe(until)
+  expect(pausedUntil(stopped, later, until)).toBeUndefined()
+  expect(pausedUntil(stopped, undefined, 5_000)).toBeUndefined()
+  const other = { ...later, resume: "w" } as unknown as Later
+  expect(pausedUntil(stopped, other, 5_000)).toBeUndefined()
+  // Another turn came after it: it goes on no more.
+  const past = { ...stopped, can: { ...stopped.can, retry: false } }
+  expect(pausedUntil(past, later, 5_000)).toBeUndefined()
 })
