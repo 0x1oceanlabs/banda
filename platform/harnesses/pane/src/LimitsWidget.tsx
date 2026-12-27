@@ -209,7 +209,11 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
           />
         }
       >
-        <Look look={live.view.look} room={share} rooms={rooms} />
+        <Look
+          look={live.view.ring ? "ring" : live.view.look}
+          room={share}
+          rooms={rooms}
+        />
       </PopoverTrigger>
       <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>

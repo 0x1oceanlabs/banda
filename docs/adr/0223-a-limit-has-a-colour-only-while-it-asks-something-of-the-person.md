@@ -30,7 +30,9 @@ went with the same ADR: the share is the best account's.
 1. **The default look is `ring`**: a ring that fills with the share spent,
    with a bolt inside, as a bare ring reads as loading. Its line weighs
    what the icons beside it weigh. `icon` stays the gauge, and the other
-   looks stay. A look the Person wrote in `harnesses.toml` is kept.
+   looks stay. A look the Person wrote in `harnesses.toml` is kept. The
+   engine answers a ring as `icon` with `ring` beside it: a window from
+   before it draws the gauge.
 2. **A colour asks something of the Person**, in every look, the popover
    and the Usage page:
    - yellow: the limit is at `[limits] warn` or over, and at its pace runs

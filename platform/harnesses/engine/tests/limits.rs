@@ -219,7 +219,8 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
         .collect();
     assert_eq!(ids, ["claude", "codex"]);
     assert_eq!(before["warn"], 80);
-    assert_eq!(before["look"], "ring");
+    assert_eq!(before["ring"], true);
+    assert_eq!(before["look"], "icon", "as a window from before the ring");
     assert_eq!(before["limits"][0]["name"], "Claude Code");
     assert!(before["limits"][0]["read_at"].is_null());
 
