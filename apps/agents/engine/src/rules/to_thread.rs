@@ -37,9 +37,9 @@ pub fn may_write(
 /// How many turns of one kind in a row a Task takes with nothing else
 /// between: a fuse against a loop no one meant, far above what a Task's
 /// work comes to, and not a limit on that work. Banda counts the turns
-/// it opened itself by telling the Agent news (`waits.rs`, ADR 0159,
-/// decision 8); a tell counts the turns tells opened ([`may_tell`], ADR
-/// 0166, decision 7).
+/// it opened itself by telling the Agent news, those of the last day
+/// alone (`waits.rs`, ADR 0159, decision 8); a tell counts the turns
+/// tells opened ([`may_tell`], ADR 0166, decision 7).
 pub const IN_A_ROW: usize = 100;
 
 /// Whether the Agent of Thread `from` may tell Thread `to`, titled

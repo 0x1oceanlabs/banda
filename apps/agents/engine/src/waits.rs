@@ -66,9 +66,9 @@
 //!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
-//! takes along; and after [`IN_A_ROW`] turns in a row that Banda opened,
-//! with no other turn between, the news is only shown, and the Task is
-//! the Person's again.
+//! takes along; and after [`IN_A_ROW`] turns in a row that Banda opened
+//! within a day, with no other turn between, the news is only shown, and
+//! the Task is the Person's again, until the first of them is a day old.
 
 mod facts;
 mod own;
@@ -95,8 +95,9 @@ use crate::rules::message::own_thread;
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{elsewhere, emit, emit_at, laters, starters, store, times, wakes, writer};
-use banda_kernel::{AgentId, Error, Participant, PersonId, Refusal, Tx};
+use banda_kernel::{AgentId, Error, Participant, PersonId, Refusal, Tx, now_ms};
 use rusqlite::Connection;
+use std::ops::Range;
 
 /// How long a wait lasts with no news of its subject, in milliseconds:
 /// a day (ADR 0168, decision 6).
@@ -661,7 +662,7 @@ fn overdue_of(
 /// once ends. A moment that comes again while a turn Banda opened for that
 /// Person still waits is no news: that turn runs anyway, so it only moves on, and a
 /// short period opens no line on each moment; so too once Banda opened
-/// [`IN_A_ROW`], until its Person writes. A Task in Archive is told
+/// [`IN_A_ROW`] within a day ([`stops`]). A Task in Archive is told
 /// nothing: what comes again waits, and what came once ends. In one closed
 /// for everyone, or a side chat of it, what came once is a line for its
 /// Agent to read once it is reopened ([`tell_both`]). The turn it opens
@@ -682,7 +683,7 @@ fn came(
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     let shut = crate::marks::shut(tx.sql(), thread)?;
     let archived = !shut && store::archived(tx.sql(), thread)?.is_some();
-    let quiet = stays(&openers) || archived || shut || told_waits(tx.sql(), thread, person)?;
+    let quiet = stays(&openers, now) || archived || shut || told_waits(tx.sql(), thread, person)?;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
     let mut was_late = None;
     for (on, every, due, _) in up {
@@ -739,7 +740,8 @@ fn came(
 
 /// Tells `thread`'s Agent `says`: Banda's line in the Task, and a turn it
 /// opens for it. While a told turn of theirs still waits, or once Banda opened
-/// [`IN_A_ROW`], the line is only posted, for the Agent's next prompt.
+/// [`IN_A_ROW`] within a day, the line is only posted, for the Agent's
+/// next prompt, and stays with its Person ([`stops`]).
 /// Nothing in a Task that is not there. Banda's word of another
 /// Project's Task goes so too (`sent::said`). It is `person`'s, whose turn
 /// it is about; with none, theirs whose the Task is.
@@ -790,10 +792,11 @@ fn tell_both(
     if crate::marks::shut(tx.sql(), thread)? || told_waits(tx.sql(), thread, person)? {
         return put(tx, by, thread, says, reads, task);
     }
-    if stays(&openers) {
+    if stays(&openers, tx.now()) {
         let stays = |says: &str| {
             format!(
-                "{says} Banda told the Agent {IN_A_ROW} times in a row: this one stays with you."
+                "{says} Banda told the Agent {IN_A_ROW} times in a row within a day: this one \
+                 stays with you. The next goes to the Agent again a day after the first."
             )
         };
         let reads = reads.as_deref().map(stays);
@@ -851,22 +854,26 @@ fn told_waits(sql: &Connection, thread: ThreadId, person: Option<PersonId>) -> R
     Ok(false)
 }
 
-/// Whether Banda opens a Task no turn more for news: it opened its
-/// `latest` [`IN_A_ROW`] by telling its Agent news, and only posts the
-/// next until a turn of another kind comes, as its Person's word or a
-/// Task's message. The one rule of the bound, for what tells and what
-/// says so.
-fn stays(latest: &[(Opener, TurnState)]) -> bool {
-    told_in_a_row(latest) >= IN_A_ROW
+/// The day in which Banda opens a Task no turn more for news, if it stopped
+/// at its `latest`: it opened [`IN_A_ROW`] by telling its Agent news, with
+/// none of another kind between, as its Person's word or a Task's message,
+/// and all within that day. So a loop stops, and an Agent woken now and then
+/// for years does not. Where that would be for less than an hour it does
+/// not stop: a stop calls its Person. Nor by a first turn timed after the
+/// others, on a machine whose clock is ahead (#5128). The one rule of the
+/// bound, for what tells and what says so.
+fn stops(latest: &[store::Opened]) -> Option<Range<i64>> {
+    let mut row = latest.iter().take_while(|turn| turn.opener == Opener::Told);
+    let first = row.nth(IN_A_ROW - 1)?.at;
+    let until = first + times::DAY;
+    (first..until - HOUR)
+        .contains(&latest[0].at)
+        .then_some(first..until)
 }
 
-/// How many of a Task's `latest` turns, the newest first, Banda opened
-/// in a row by telling its Agent news.
-fn told_in_a_row(latest: &[(Opener, TurnState)]) -> usize {
-    let told = latest
-        .iter()
-        .take_while(|&&(opener, _)| opener == Opener::Told);
-    told.count()
+/// Whether news at `at` is only posted, as [`stops`] says.
+fn stays(latest: &[store::Opened], at: i64) -> bool {
+    stops(latest).is_some_and(|day| day.contains(&at))
 }
 
 /// Whether `turn` went into a wait, and so calls no one as it ends (ADR
@@ -875,7 +882,7 @@ fn told_in_a_row(latest: &[(Opener, TurnState)]) -> usize {
 /// waits still, or a turn that is not its Person's waits behind it, as
 /// the news that ends a wait does. It did not when its Person wrote into
 /// it, or when it is the last of the [`IN_A_ROW`] turns Banda tells
-/// without them: that one comes back to its Person.
+/// without them ([`stops`]): that one comes back to its Person.
 /// The list says it of a Task's latest turn, and a turn's end says it.
 pub fn into_wait(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
     Ok(of_latest(sql, turn)?.0)
@@ -890,28 +897,66 @@ fn went_into_wait(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, 
 }
 
 /// What a list says of `turn`, a Task's latest: whether it went into a
-/// wait ([`into_wait`]), and whether it is the last of the [`IN_A_ROW`]
-/// Banda tells in a row, so its Task is quiet until another writes
-/// (`LatestTurn::quiet`). One read of its Task's openers says both.
+/// wait ([`into_wait`]), and whether Banda tells its Task no news now
+/// ([`stays`], `LatestTurn::quiet`). One read of its Task's openers says
+/// both.
 pub fn of_latest(sql: &Connection, turn: TurnId) -> Result<(bool, bool), Error> {
     let (thread, opener, waited, waits) = store::turn_waits(sql, turn)?;
     if opener.by_person() && !waited {
         return Ok((false, false));
     }
     let latest = store::latest_openers(sql, thread, IN_A_ROW)?;
-    let quiet = stays(&latest);
+    let quiet = stays(&latest, now_ms());
     let behind = latest
         .iter()
-        .any(|&(opener, state)| state.queued() && !opener.by_person());
-    if !(waits || behind) || quiet {
-        return Ok((false, quiet));
-    }
-    Ok((!store::person_joined(sql, thread, turn)?, false))
+        .any(|turn| turn.state.queued() && !turn.opener.by_person());
+    let into =
+        (waits || behind) && stops(&latest).is_none() && !store::person_joined(sql, thread, turn)?;
+    Ok((into, quiet))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::times::{DAY, MINUTE};
+
+    /// A hundred turns, the newest first and at `at`, `apart` each, all
+    /// opened to tell the Agent news.
+    fn told(at: i64, apart: i64) -> Vec<store::Opened> {
+        let turn = |n| store::Opened {
+            opener: Opener::Told,
+            state: TurnState::Done,
+            at: at - n * apart,
+        };
+        (0..IN_A_ROW as i64).map(turn).collect()
+    }
+
+    #[test]
+    fn only_a_hundred_turns_within_a_day_stop_the_news_and_for_that_day_alone() {
+        let now = 100 * DAY;
+        // A loop, a turn a minute: it stops until the first is a day old.
+        let row = told(now, MINUTE);
+        let first = row.last().unwrap().at;
+        let until = first + DAY;
+        assert_eq!(stops(&row), Some(first..until));
+        assert!(stays(&row, now) && stays(&row, until - 1) && !stays(&row, until));
+        // One less, or a turn of another kind among them, is no row.
+        assert_eq!(stops(&row[1..]), None);
+        let mut asked = told(now, MINUTE);
+        asked[50].opener = Opener::Person;
+        assert_eq!(stops(&asked), None);
+        // Woken each day, or each half hour, it never stops.
+        assert_eq!(stops(&told(now, DAY)), None);
+        assert_eq!(stops(&told(now, HOUR / 2)), None);
+        // Nor where the first is a day old within the hour.
+        assert_eq!(stops(&told(now, DAY / IN_A_ROW as i64)), None);
+        // Nor by turns of a machine whose clock was ahead: the first alone,
+        // or all of them.
+        let mut ahead = told(now, DAY);
+        ahead.last_mut().unwrap().at = now + 30 * DAY;
+        assert_eq!(stops(&ahead), None);
+        assert!(!stays(&told(now + 30 * DAY, MINUTE), now));
+    }
 
     #[test]
     fn the_person_reads_the_times_that_came_in_a_sentence_of_their_own() {

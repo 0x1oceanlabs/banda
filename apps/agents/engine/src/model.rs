@@ -490,9 +490,10 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<Vec<String>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<String>,
-    /// Banda opens it no turn more for news, having opened as many in a
-    /// row as it does (`LatestTurn::quiet`): the news is only posted
-    /// there until its Person or a Task writes to it. Left out when not.
+    /// Banda opens it no turn more for news now, having opened as many in a
+    /// row as it does within a day (`LatestTurn::quiet`): the news is only
+    /// posted there until its Person or a Task writes to it, or the day
+    /// has passed. Left out when not.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,
@@ -692,9 +693,10 @@ pub struct LatestTurn {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub into_wait: bool,
     /// It is the last of as many turns in a row as Banda opens for news
-    /// (`waits::of_latest`): the next news is only posted in its Task,
-    /// until its Person or a Task writes there. A list says it of a
-    /// Task's latest turn, and its card says `quiet` (#3447).
+    /// within a day (`waits::of_latest`): the next news is only posted in
+    /// its Task, until its Person or a Task writes there, or the first of
+    /// them is a day old. A list says it of a Task's latest turn, and its
+    /// card says `quiet` (#3447).
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub quiet: bool,

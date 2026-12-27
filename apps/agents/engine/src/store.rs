@@ -68,13 +68,13 @@ pub use threads::{
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
-    Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running, every_turn,
-    forget_turns, goes_on, going_on, insert_turn, last_changed_lines, last_failed, latest_openers,
-    latest_run, news_of, note, on_its_way, ongoing_threads, openers, person_joined, person_message,
-    person_of_message, persons_of_turns, queued, queued_word, ran_before, ran_since, run_by,
-    run_on, running, set_changed_lines, set_note, set_person, set_restarted, set_stopping,
-    set_turn, set_turn_settings, starts_last, stopped_word, told_for, told_since, turn,
-    turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
+    Opened, Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running,
+    every_turn, forget_turns, goes_on, going_on, insert_turn, last_changed_lines, last_failed,
+    latest_openers, latest_run, news_of, note, on_its_way, ongoing_threads, openers, person_joined,
+    person_message, person_of_message, persons_of_turns, queued, queued_word, ran_before,
+    ran_since, run_by, run_on, running, set_changed_lines, set_note, set_person, set_restarted,
+    set_stopping, set_turn, set_turn_settings, starts_last, stopped_word, told_for, told_since,
+    turn, turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
     waiting_for, withdrawn_word,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};

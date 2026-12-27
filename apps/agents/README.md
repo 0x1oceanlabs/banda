@@ -1121,8 +1121,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   in the Task and opens a turn (`Opener::Told`), behind the turn that
   runs; its prompt is the line and whose words they are. News that comes
   while that turn waits joins it as a notice, and after a hundred such
-  turns in a row, with no other turn between, the news is only shown
+  turns in a row within a day, with no other turn between, the news is
+  only shown until the first of them is a day old
   (`rules::to_thread::IN_A_ROW`: a fuse, not a limit on a Task's work).
+  Its Person is called as it stops; where that would be for less than an
+  hour it goes on at once (`waits::stops`, #5616).
 - **A Task may wait on what an installed App publishes** (ADR 0217;
   `waits/facts.rs`), by its name, `basket.wanted@1`, and of one subject or
   any: `wait` with a `fact`. The listener `app-facts` names no App, and
@@ -1148,7 +1151,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   set after it began, while the Task waits still or the news that ends
   the wait is in its queue. A turn the Person opened in a Task that
   waited already, or wrote into, calls as Done, and once seen the Task
-  stands Waits on again; so does the hundredth turn in a row Banda opened.
+  stands Waits on again; so does the hundredth turn in a row Banda opened
+  within a day.
   Where it stands is said in `standing.rs` (ADR 0169), which `counted`
   reads.
   The App that asks for a wait may give its `label` ("#2365"); a wait on
@@ -2246,8 +2250,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   open one turn, and its line says how late; one whose moment comes
   while a turn Banda opened still waits only moves on. `every` has no
   floor of Banda's (a period of 0 is refused), and the fuse of a
-  hundred turns in a row (`IN_A_ROW`) holds. `off` ends the Task's times. The turn a
-  time opens keeps its label as news, as an App's does
+  hundred turns in a row within a day (`IN_A_ROW`) holds. `off` ends the
+  Task's times. The turn a time opens keeps its label as news, as an App's does
   (`agents_turns.news`), so an Arc it wakes says which time, and the
   time's words (`agents_turns.times`, #4153), so its Person's Stop of
   that turn ends that time and no other of its label
