@@ -60,15 +60,15 @@ files.thumb	a small picture of a file of the Project	-
 files.trashed	what went to the trash from the Project	-
 files.watch	which folders of the Project changed	-
 git.commits	the repository's commits	-
-git.contents	a file of the Project's folder before and after a change	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
-git.diff	a change of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
+git.contents	a file of the Project's folder before and after a change	apps/git/engine/tests/git/read.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
+git.diff	a change of the Project's folder	apps/git/engine/tests/git/read.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 git.folder_for	which commits a Task's folder stands on	-
 git.named	the addresses of commits	-
 git.refs	the repository's branches	-
 git.repos	the repository's addresses, without credentials	-
 git.rewindable	how many files a rewind would change	-
-git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
-git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
+git.status	the repository's branch, and the changed files of the Project's folder	apps/git/engine/tests/git/read.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
+git.watch	the repository's status, as `git.status` says it	apps/git/engine/tests/git/read.rs::one_who_only_reads_is_answered_the_projects_folder_of_a_larger_repository
 harnesses.accounts	this machine's Accounts; a program's arguments, the logins of the owner's other machines and Omarchy's, only to one who works here	engine/tests/door/roles.rs::a_viewer_is_answered_no_secret_and_has_no_work_done engine/tests/door/roles.rs::a_viewer_is_answered_of_this_machine_alone
 harnesses.github_kept	whether the caller keeps a GitHub token of their own	-
 harnesses.limits	how much of each Account's limits is spent, as last read; its address only to one who works here	platform/harnesses/engine/tests/limits.rs::a_viewer_reads_the_limits_kept_and_starts_no_read
