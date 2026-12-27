@@ -24,7 +24,7 @@
         "properties": {
           "look": {
             "type": "string",
-            "description": "how the widget shows them: icon, meter, number, providers"
+            "description": "how the widget shows them: ring, icon, meter, number, providers"
           }
         },
         "required": [
