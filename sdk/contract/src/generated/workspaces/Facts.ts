@@ -43,6 +43,13 @@ narrow?: Array<string>,
  */
 gone?: Array<string>, 
 /**
+ * The args that make a Pane the one it is, by its kind, as a Diff's
+ * `copy` (`PaneKind.own`): a Pane of any other kind is told by all
+ * its args. Two arrangements that join show the Person no second one
+ * (`model::take`).
+ */
+own?: { [key in string]: Array<string> }, 
+/**
  * The narrowest of the Tiling's widths, the first of `tiling.toml`'s
  * `[columns]` `presets` (ADR 0127, decision 4).
  */

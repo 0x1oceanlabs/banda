@@ -355,6 +355,13 @@ export const GONE_KINDS: readonly string[] = kinds
   .filter((kind) => kind.gone === true)
   .map((kind) => kind.kind)
 
+/** The args that make a Pane the one it is, by its kind (`PaneKind.own`):
+ * as the engine reads them from the Apps' `window.json`, and shows the
+ * Person no second one as two arrangements join. */
+export const OWN_ARGS: Readonly<Record<string, string[]>> = Object.fromEntries(
+  kinds.flatMap(({ kind, own }) => (own ? [[kind, [...own]]] : []))
+)
+
 /** The kinds that open as a Group of their own, which lead a Group as it
  * moves: as the engine reads them from the Apps' `window.json`, and
  * refuses a move by (ADR 0110, decision 8). */
@@ -373,16 +380,16 @@ export function leads(entry: { pane: PaneState }): boolean {
   return groupedOf(entry.pane)
 }
 
-/** A Pane as what makes it that one Pane (`PaneKind.identity`). */
+/** A Pane as what makes it that one Pane (`PaneKind.own`, `identity`). */
 export function identityOf(pane: PaneState): PaneState {
-  const identity = kindOf(pane.kind)?.identity
-  return told(
-    () =>
-      identity
-        ? { kind: pane.kind, args: { identity: identity(pane.args) } }
-        : pane,
-    pane
-  )
+  const { own, identity } = kindOf(pane.kind) ?? {}
+  return told(() => {
+    const { kind, args } = pane
+    if (identity) return { kind, args: { identity: identity(args) } }
+    if (!own) return pane
+    const kept = own.map((arg) => [arg, args[arg] ?? null])
+    return { kind, args: Object.fromEntries(kept) }
+  }, pane)
 }
 
 /** What Panes said they show now (`PaneProps.label`), by their entry:

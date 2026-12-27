@@ -80,7 +80,7 @@ export const subagentPane = definePane<SubagentArgs>({
   // (`opensBeside`).
   // One per Thread, so one in its Group: another of its sub-agents shows
   // in it (ADR 0103, decision 21).
-  identity: (args) => args.thread,
+  own: ["thread"],
   Pane: SubagentPane,
 })
 

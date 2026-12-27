@@ -108,7 +108,7 @@ export const crewPane = definePane<CrewArgs>({
   // Its header is its own: the tabs, the menu and no Stop.
   header: false,
   // One per Thread, so one in its Group: another of its Crews shows in it.
-  identity: (args) => args.thread,
+  own: ["thread"],
   Pane: CrewPane,
 })
 

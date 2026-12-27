@@ -4,7 +4,21 @@
 //! for its size; the model's, as the rest.
 
 use super::*;
+use crate::placing::Facts;
 use std::collections::{HashMap, HashSet};
+
+impl Facts {
+    /// Whether two Panes are one by the args their kind calls its own, an
+    /// arg left out being as `null`.
+    fn same_own(&self, one: &Shown, other: &Shown) -> bool {
+        let Some(own) = self.own.get(&one.kind) else {
+            return one == other;
+        };
+        one.project == other.project
+            && one.kind == other.kind
+            && own.iter().all(|name| one.args[name] == other.args[name])
+    }
+}
 
 /// Puts an arrangement over the one there is, as a window's over the
 /// engine's (ADR 0025, decision 2), with the IDs it holds. What a Task
@@ -12,13 +26,13 @@ use std::collections::{HashMap, HashSet};
 pub fn take(
     list: &mut Arrangement,
     taken: Arrangement,
-    leads: &BTreeSet<String>,
+    facts: &Facts,
     seed: &Seed,
 ) -> Result<(), Refusal> {
     let mut all: Arrangement = taken;
     let came = all.len();
     all.append(list);
-    once(&mut all, came, leads, seed)?;
+    once(&mut all, came, facts, seed)?;
     for pane in panes_mut(&mut all) {
         pane.named = kept_name(pane.named.take());
     }
@@ -49,37 +63,39 @@ pub fn take(
     Ok(())
 }
 
-/// Keeps the first of each two Panes that show the same: a Pane that
-/// leads a Group (`leads`) over all the workspaces, any other where one
-/// Task sees both (`closed::sees`). A Group whose own lead is kept
+/// Keeps the first of each two Panes that are one: a Pane that leads a
+/// Group over all the workspaces, any other where one Task sees both
+/// (`closed::sees`, `Seen::repeats`). A Group whose own lead is kept
 /// elsewhere joins that one: what it shows goes beside it, as what a Task
 /// opens does (`Place::Group`), and what it closed last comes back there,
 /// unless that Group closed one itself. Where the one kept is in no Group,
 /// what the other showed stays where it is, in none. The first `came`
 /// workspaces are the one arrangement, the rest the other.
-fn once(
-    list: &mut Arrangement,
-    came: usize,
-    leads: &BTreeSet<String>,
-    seed: &Seed,
-) -> Result<(), Refusal> {
-    let joins = joins(list, came, leads);
-    let mut seen: Vec<(PaneId, bool, Option<GroupId>, Shown)> = Vec::new();
+fn once(list: &mut Arrangement, came: usize, facts: &Facts, seed: &Seed) -> Result<(), Refusal> {
+    let joins = joins(list, came, &facts.leads);
+    let sole = sole(list, came, facts);
+    let mut seen: Vec<Seen> = Vec::new();
     let mut joining: Vec<(PaneId, Column)> = Vec::new();
     for (w, workspace) in list.iter_mut().enumerate() {
         for mut column in std::mem::take(&mut workspace.columns) {
-            let join = (column.group).and_then(|group| joins.get(&(w < came, group)));
+            let of = column.group.map(|group| (w < came, group));
+            let join = of.and_then(|of| joins.get(&of));
             let group = join.map_or(column.group, |lead| lead.group);
             // What comes to stand in none is no other Task's repeat, but
             // of another that does.
             let (loose, from) = (group.is_none(), group.or(column.group));
             column.panes.retain(|pane| {
-                let twice = seen.iter().any(|(id, was_loose, other, shows)| {
-                    let sees = loose && *was_loose || closed::sees(from, *other);
-                    *shows == pane.shows && (*id == pane.id || sees)
-                });
+                let only = !loose && sole.contains(&(w < came, pane.id));
+                let now = Seen {
+                    id: pane.id,
+                    shows: pane.shows.clone(),
+                    loose,
+                    from,
+                    sole: of.filter(|_| only),
+                };
+                let twice = seen.iter().any(|kept| now.repeats(kept, facts));
                 if !twice {
-                    seen.push((pane.id, loose, from, pane.shows.clone()));
+                    seen.push(now);
                 }
                 !twice
             });
@@ -115,6 +131,54 @@ fn once(
         });
     }
     Ok(())
+}
+
+/// A Pane as it comes to stand, to tell what comes after it by.
+struct Seen {
+    id: PaneId,
+    shows: Shown,
+    /// It stands in no Group now, whichever it is `from`.
+    loose: bool,
+    from: Option<GroupId>,
+    /// The Group it stood in as the Person's only one (`sole`), where it
+    /// stands in one now.
+    sole: Option<Of>,
+}
+
+impl Seen {
+    /// Whether it goes where `kept` stays: the same Pane by its ID, or one
+    /// a Task sees that shows the very same. And the Person's one Diff in
+    /// a Group that joins another with theirs, whatever scope each shows,
+    /// as a click there finds the one there is. An Agent's beside it stays
+    /// a second (#5488), and so do two the Person opened apart.
+    fn repeats(&self, kept: &Seen, facts: &Facts) -> bool {
+        let sees = self.loose && kept.loose || closed::sees(self.from, kept.from);
+        let soles = self.sole.is_some() && kept.sole.is_some();
+        let joined = soles && self.sole != kept.sole && self.from == kept.from;
+        facts.same_own(&self.shows, &kept.shows)
+            && (self.id == kept.id || joined || sees && self.shows == kept.shows)
+    }
+}
+
+/// The Panes the Person opened that are their only one in its Group, by
+/// the args their kind calls its own: each with whether it is of the
+/// arrangement that came. Two of one folder in one Group they opened so.
+fn sole(list: &Arrangement, came: usize, facts: &Facts) -> HashSet<(bool, PaneId)> {
+    let mut theirs: Vec<(Of, &Pane)> = Vec::new();
+    for (w, workspace) in list.iter().enumerate() {
+        for column in &workspace.columns {
+            let Some(group) = column.group else { continue };
+            let opened = column.panes.iter().filter(|pane| pane.by.is_none());
+            theirs.extend(opened.map(|pane| ((w < came, group), pane)));
+        }
+    }
+    let same = |one: &(Of, &Pane), other: &(Of, &Pane)| {
+        one.0 == other.0 && facts.same_own(&one.1.shows, &other.1.shows)
+    };
+    (theirs.iter())
+        .filter(|one| theirs.iter().filter(|other| same(one, other)).count() == 1)
+        .map(|((now, _), pane)| (*now, pane.id))
+        .collect()
 }
 
 /// A Pane that leads a Group, as the first of its Task's.
@@ -167,7 +231,7 @@ fn joins(list: &mut Arrangement, came: usize, leads: &BTreeSet<String>) -> HashM
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::tests::{layout, leading, seed, shown, start};
+    use crate::model::tests::{facts, layout, seed, shown, start};
     use serde_json::json;
 
     /// Workspaces of columns, each with its Group, by a number, and the
@@ -218,7 +282,7 @@ mod tests {
         let work = ProjectId::new();
         let mut list = standing(work, &[&[(1, &[(TASK, 1)]), (1, &[(DIFF, 9)])]]);
         let now = standing(work, &[&[(2, &[(TASK, 2)]), (2, &[(DIFF, 9), (DIFF, 9)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         // Each Task has the one Diff; twice in one Group it is there once.
         assert_eq!(
             stands(&list),
@@ -234,13 +298,13 @@ mod tests {
         let grouped: Standing<'_> = &[&[(1, &[(TASK, 1)]), (1, &[(DIFF, 9)])]];
         let alone: Standing<'_> = &[&[(0, &[(DIFF, 9)])]];
         let mut list = standing(work, grouped);
-        take(&mut list, standing(work, alone), &leading(), &seed()).unwrap();
+        take(&mut list, standing(work, alone), &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list),
             [vec![(0, vec![9])], vec![(1, vec![1])], vec![]]
         );
         let mut list = standing(work, alone);
-        take(&mut list, standing(work, grouped), &leading(), &seed()).unwrap();
+        take(&mut list, standing(work, grouped), &facts(), &seed()).unwrap();
         assert_eq!(stands(&list), [vec![(1, vec![1]), (1, vec![9])], vec![]]);
     }
 
@@ -255,7 +319,7 @@ mod tests {
         // The Diff it has already goes; the files go beside it.
         let mut list = standing(work, aside);
         let now = standing(work, &[&[(2, &[(TASK, 1)]), (2, &[(DIFF, 9)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list),
             [
@@ -268,13 +332,13 @@ mod tests {
         // With nothing beside the Task, both go there.
         let mut list = standing(work, aside);
         let now = standing(work, &[&[(2, &[(TASK, 1)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(stands(&list)[0], [(2, vec![1]), (2, vec![9, 8])]);
 
         // Right of the Task, wherever it stands in its Group.
         let mut list = standing(work, aside);
         let now = standing(work, &[&[(2, &[(FILES, 7)]), (2, &[(TASK, 1)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list)[0],
             [(2, vec![7]), (2, vec![1]), (2, vec![9, 8])]
@@ -284,14 +348,14 @@ mod tests {
         let mut list = standing(work, aside);
         list[0].columns[1].full = true;
         let now = standing(work, &[&[(2, &[(TASK, 1)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert!(!list[0].columns[1].full);
 
         // Taken out of its Group by the Person, it makes none again: they
         // stay where they were, in none.
         let mut list = standing(work, aside);
         let now = standing(work, &[&[(0, &[(TASK, 1)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list),
             [
@@ -307,7 +371,7 @@ mod tests {
             work,
             &[&[(2, &[(TASK, 2)]), (2, &[(TASK, 1)]), (2, &[(FILES, 7)])]],
         );
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list)[0],
             [(2, vec![2]), (2, vec![1]), (2, vec![7, 9, 8])]
@@ -322,19 +386,19 @@ mod tests {
         ]];
         let mut list = standing(work, two);
         let now = standing(work, &[&[(0, &[(TASK, 1)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(stands(&list)[1], [(0, vec![9]), (3, vec![3]), (3, vec![9])]);
 
         // With both Tasks taken out, one Diff stands for both.
         let mut list = standing(work, two);
         let now = standing(work, &[&[(0, &[(TASK, 1)]), (0, &[(TASK, 3)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(stands(&list)[1], [(0, vec![9])]);
 
         // A Group with another Task in it stays that one's.
         let mut list = standing(work, &[&[(1, &[(TASK, 1), (TASK, 4)]), (1, &[(DIFF, 9)])]]);
         let now = standing(work, &[&[(2, &[(TASK, 1)]), (2, &[(DIFF, 9)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(stands(&list)[1], [(1, vec![4]), (1, vec![9])]);
     }
 
@@ -343,7 +407,7 @@ mod tests {
         let work = ProjectId::new();
         let mut list = standing(work, &[&[(1, &[(TASK, 1)]), (1, &[(FILES, 8)])]]);
         let now = standing(work, &[&[(1, &[(TASK, 1)]), (1, &[(DIFF, 9)])]]);
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(stands(&list), [vec![(1, vec![1]), (1, vec![9, 8])], vec![]]);
     }
 
@@ -364,14 +428,14 @@ mod tests {
         };
         let mut list = aside();
         let now = standing(work, &[&[(2, &[(TASK, 1)])]]);
-        take(&mut list, now.clone(), &leading(), &seed()).unwrap();
+        take(&mut list, now.clone(), &facts(), &seed()).unwrap();
         assert_eq!(list[0].closed, [closed(2, 9)]);
 
         // What the one it joins closed itself stays, wherever it is said.
         let mut list = aside();
         let mut now = now;
         now[0].closed = vec![closed(2, 5)];
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(list[0].closed, [closed(2, 5)]);
         // But where a Pane that comes shows the same again.
         let mut list = aside();
@@ -380,11 +444,11 @@ mod tests {
             shows: shown(work, FILES, 8),
             ..closed(2, 8)
         }];
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(list[0].closed, [closed(2, 9)]);
         let mut twice = standing(work, &[&[(2, &[(TASK, 1)]), (1, &[(TASK, 1)])]]);
         twice[0].closed = vec![closed(1, 9), closed(2, 5)];
-        take(&mut twice, start(), &leading(), &seed()).unwrap();
+        take(&mut twice, start(), &facts(), &seed()).unwrap();
         assert_eq!(twice[0].closed, [closed(2, 5)]);
     }
 
@@ -397,19 +461,13 @@ mod tests {
             list
         };
         let (mut list, now) = (owned(1), owned(2));
-        take(&mut list, now.clone(), &leading(), &seed()).unwrap();
+        take(&mut list, now.clone(), &facts(), &seed()).unwrap();
         assert_eq!(list.len(), 2);
         assert_eq!(list[0], now[0]);
         // The one it has, emptied, keeps its place.
         let mut empty = owned(1);
         empty[0].columns.clear();
-        take(
-            &mut empty,
-            start_at(WorkspaceId::new()),
-            &leading(),
-            &seed(),
-        )
-        .unwrap();
+        take(&mut empty, start_at(WorkspaceId::new()), &facts(), &seed()).unwrap();
         assert_eq!(empty[0].project, Some(work));
     }
 
@@ -423,7 +481,7 @@ mod tests {
             list
         };
         let mut list = titled("Before");
-        take(&mut list, titled("Now"), &leading(), &seed()).unwrap();
+        take(&mut list, titled("Now"), &facts(), &seed()).unwrap();
         assert_eq!(panes(&list).count(), 1);
         assert_eq!(panes(&list).next().unwrap().shows.args["title"], "Now");
 
@@ -434,7 +492,7 @@ mod tests {
             list
         };
         let mut list = new("one");
-        take(&mut list, new("two"), &leading(), &seed()).unwrap();
+        take(&mut list, new("two"), &facts(), &seed()).unwrap();
         assert_eq!(panes(&list).count(), 2);
 
         // Another device's Pane keeps its ID here (ADR 0127), beside
@@ -442,10 +500,81 @@ mod tests {
         let mut list = standing(work, &[&[(1, &[(TASK, 1)]), (1, &[(DIFF, 9)])]]);
         let mut now = standing(work, &[&[(2, &[(TASK, 2)]), (2, &[(DIFF, 9)])]]);
         now[0].columns[1].panes[0].id = list[0].columns[1].panes[0].id;
-        take(&mut list, now, &leading(), &seed()).unwrap();
+        take(&mut list, now, &facts(), &seed()).unwrap();
         assert_eq!(
             stands(&list),
             [vec![(2, vec![2]), (2, vec![9])], vec![(1, vec![1])], vec![]]
+        );
+    }
+
+    #[test]
+    fn a_groups_two_diffs_that_join_are_one_but_for_an_agents_or_one_the_person_opened_apart() {
+        let facts = Facts {
+            own: [(DIFF.to_owned(), vec!["copy".to_owned()])].into(),
+            ..facts()
+        };
+        let work = ProjectId::new();
+        let agent = Some(AgentId::new());
+        // A Task in `group`, 0 for none, with Diffs beside it: each its
+        // scope, the Copy it is of and who opened it.
+        type Diff<'a> = (&'a str, Value, Option<AgentId>);
+        let beside = |group: u128, diffs: &[Diff<'_>]| {
+            let shown = vec![(DIFF, 9); diffs.len()];
+            let mut list = standing(work, &[&[(group, &[(TASK, 1)]), (group, &shown)]]);
+            for (pane, (scope, copy, by)) in list[0].columns[1].panes.iter_mut().zip(diffs) {
+                pane.shows.args = json!({ "scope": scope, "copy": copy });
+                pane.by = *by;
+            }
+            list
+        };
+        let joined = |now: Arrangement, mut list: Arrangement| {
+            take(&mut list, now, &facts, &seed()).unwrap();
+            let diffs = panes(&list).filter(|pane| pane.shows.kind == DIFF);
+            let scope = |pane: &Pane| pane.shows.args["scope"].as_str().unwrap().to_owned();
+            diffs.map(scope).collect::<Vec<_>>()
+        };
+        let one = |scope: &'static str| (scope, Value::Null, None);
+        let agents = |scope: &'static str| (scope, Value::Null, agent);
+
+        // The Person's two become one: the one there now stays.
+        let mine = || beside(1, &[one("changes")]);
+        assert_eq!(joined(mine(), beside(2, &[one("turn")])), ["changes"]);
+        assert_eq!(joined(mine(), beside(1, &[one("turn")])), ["changes"]);
+        // One with no `copy` is of the Project's folder as well.
+        let mut plain = beside(2, &[one("turn")]);
+        plain[0].columns[1].panes[0].shows.args = json!({ "scope": "turn" });
+        assert_eq!(joined(mine(), plain), ["changes"]);
+        // A Copy's is another.
+        let copys = beside(2, &[("turn", json!("one"), None)]);
+        assert_eq!(joined(mine(), copys), ["changes", "turn"]);
+
+        // An Agent's stays beside the Person's, whichever comes first,
+        // but one that shows the very same is no second.
+        let turn = || beside(2, &[agents("turn")]);
+        assert_eq!(joined(mine(), turn()), ["changes", "turn"]);
+        assert_eq!(joined(turn(), mine()), ["turn", "changes"]);
+        assert_eq!(joined(beside(1, &[one("turn")]), turn()), ["turn"]);
+        let both = beside(2, &[one("staged"), agents("turn")]);
+        assert_eq!(joined(mine(), both), ["changes", "turn"]);
+        // Under one ID it is one Pane, whoever opened it: a device showed
+        // another scope in it.
+        let (now, mut list) = (mine(), turn());
+        list[0].columns[1].panes[0].id = now[0].columns[1].panes[0].id;
+        assert_eq!(joined(now, list), ["changes"]);
+
+        // Two the Person opened apart in one Group both stay, whatever
+        // comes before them.
+        let two = || beside(2, &[one("turn"), one("changes")]);
+        assert_eq!(joined(vec![], two()), ["turn", "changes"]);
+        assert_eq!(joined(mine(), two()), ["changes", "turn"]);
+        // One in no Group is no other Task's Diff of another scope.
+        assert_eq!(
+            joined(beside(0, &[one("commit")]), {
+                let mut other = mine();
+                other[0].columns[0].panes[0].shows = shown(work, TASK, 2);
+                other
+            }),
+            ["commit", "changes"]
         );
     }
 }

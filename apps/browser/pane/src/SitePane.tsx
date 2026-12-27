@@ -79,7 +79,7 @@ export const sitePane = definePane<SiteArgs>({
   icon: AppWindowIcon,
   // One Pane for an App in a Project: its name or its address changed,
   // it is the same Pane with new args.
-  identity: (args) => args.app,
+  own: ["app"],
   closed: ({ project, args }) => drop(pageId(project, args)),
   Pane: SitePane,
 })

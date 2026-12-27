@@ -39,16 +39,7 @@ test("Open beside opens the sub-agent's Pane in its Thread's Group, or shows it 
     ],
   ])
   // One Pane per Thread: both are the same Pane, which the second updates.
-  const [first, second] = opened.map(([pane]) =>
-    subagentPane.identity?.(pane.args as never)
-  )
-  expect(first).toBe("t")
-  expect(second).toBe(first)
-  // Another Thread's sub-agents have their own.
-  expect(subagentPane.identity?.({ thread: "u", sub: "r" })).not.toBe(first)
-  // One kept from before, with its `path`, is the same Pane.
-  const kept = { thread: "t", sub: "e", path: ["g"] }
-  expect(subagentPane.identity?.(kept)).toBe(first)
+  expect(subagentPane.own).toEqual(["thread"])
 })
 
 test("a Thread offers Open beside only where the router says its sub-agents' Pane opens", () => {

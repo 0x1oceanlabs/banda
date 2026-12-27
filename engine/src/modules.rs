@@ -175,6 +175,10 @@ pub(crate) struct PaneKind {
     /// closed Pane of it does not come back (`PaneKind.gone`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) gone: bool,
+    /// The args that make it the one Pane it is, where others change as
+    /// it is used, as a Diff's scope does (`PaneKind.own`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    own: Option<Vec<String>>,
     /// This build shows it for a Project of another machine
     /// (`PaneKind.elsewhere`; ADR 0120, decision 6).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -335,18 +339,29 @@ fn grouped_in(parts: &[Part]) -> BTreeSet<String> {
     kinds_in(parts, |pane| pane.grouped)
 }
 
+/// The args each kind calls its own (`PaneKind.own`), by its kind, for
+/// those that say them; read as `grouped_kinds` is.
+pub(crate) fn own_args() -> BTreeMap<String, Vec<String>> {
+    (panes_in(APPS).into_iter())
+        .filter_map(|pane| Some((pane.kind, pane.own?)))
+        .collect()
+}
+
 fn kinds_in(parts: &[Part], wanted: impl Fn(&PaneKind) -> bool) -> BTreeSet<String> {
-    let mut kinds = BTreeSet::new();
+    (panes_in(parts).into_iter())
+        .filter(|pane| wanted(pane))
+        .map(|pane| pane.kind)
+        .collect()
+}
+
+fn panes_in(parts: &[Part]) -> Vec<PaneKind> {
+    let mut panes = Vec::new();
     for part in parts {
         let Some(window) = part.window else {
             continue;
         };
         match serde_json::from_str::<Window>(window) {
-            Ok(window) => kinds.extend(
-                (window.panes.into_iter())
-                    .filter(|pane| wanted(pane))
-                    .map(|pane| pane.kind),
-            ),
+            Ok(window) => panes.extend(window.panes),
             Err(error) => tracing::error!(
                 %error,
                 app = part.id,
@@ -354,7 +369,7 @@ fn kinds_in(parts: &[Part], wanted: impl Fn(&PaneKind) -> bool) -> BTreeSet<Stri
             ),
         }
     }
-    kinds
+    panes
 }
 
 /// The unstable marks: `module.mark`, and why.
@@ -844,6 +859,18 @@ mod tests {
     fn a_terminal_alone_is_gone_once_closed() {
         let gone = BTreeSet::from(["terminal.terminal".to_owned()]);
         assert_eq!(kinds_with(|pane| pane.gone), gone);
+    }
+
+    /// A Diff and Files are told by the folder alone, as the window's code
+    /// says, so two arrangements that join show the Person one.
+    #[test]
+    fn a_diff_and_files_are_one_for_each_folder() {
+        let own = own_args();
+        let copy = Some(vec!["copy".to_owned()]);
+        assert_eq!(own.get("git.diff"), copy.as_ref());
+        assert_eq!(own.get("files.tree"), copy.as_ref());
+        // One with no Thread yet is told by all its args.
+        assert_eq!(own.get("agents.task"), None);
     }
 
     /// A window part that does not read groups nothing, and the engine

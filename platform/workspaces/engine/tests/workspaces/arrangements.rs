@@ -563,3 +563,51 @@ async fn a_pane_opened_grouped_is_a_group_from_its_opening_only() {
     machine.command("workspaces.open", open).await.unwrap();
     assert_eq!(column(&machine.list().await)["group"], Value::Null);
 }
+
+/// The Person's two Diffs of one folder are one as their arrangements
+/// join, by what the kind calls its own args; an Agent's is a second tab
+/// beside theirs, and stays one.
+#[tokio::test]
+async fn of_two_diffs_that_join_the_persons_are_one_and_an_agents_stays() {
+    let root = tempfile::tempdir().unwrap();
+    let own = [("git.diff".to_owned(), vec!["copy".to_owned()])];
+    let workspaces = Workspaces::new().own_args(own.into());
+    let machine = Machine::with(root.path(), PersonId::new(), workspaces).await;
+    let work = machine.project("Work").await;
+    let thread = Uuid::now_v7();
+    let scoped = |scope: &str| json!({ "scope": { "kind": scope } });
+    // The Task, with the Person's Diff of `scope` beside it.
+    let desk = async |scope: &str| {
+        let task = json!({ "project": work, "kind": "agents.task", "args": { "thread": thread } });
+        let task = machine.command("workspaces.open", task).await.unwrap();
+        let beside = json!({ "to": "group", "pane": task["pane"] });
+        let diff = placed(work, "git.diff", scoped(scope), beside);
+        machine.command("workspaces.open", diff).await.unwrap();
+    };
+    let scopes = async || {
+        let list = machine.list().await;
+        (panes(&list["workspaces"]).iter())
+            .filter(|pane| pane["kind"] == "git.diff")
+            .map(|pane| pane["args"]["scope"]["kind"].clone())
+            .collect::<Vec<_>>()
+    };
+
+    desk("staged").await;
+    let agents = agent_in(AgentId::new(), work, thread);
+    let opened = machine.answer_from(
+        CommandId::new(),
+        agents,
+        "workspaces.open_pane",
+        showing("git.diff", scoped("turn")),
+    );
+    opened.await.unwrap();
+    assert_eq!(scopes().await, ["staged", "turn"]);
+
+    let done = json!({});
+    let aside = machine.command("workspaces.set_aside", done.clone());
+    aside.await.unwrap();
+    desk("changes").await;
+    let back = machine.command("workspaces.bring_back", done);
+    back.await.unwrap();
+    assert_eq!(scopes().await, ["changes", "turn"]);
+}

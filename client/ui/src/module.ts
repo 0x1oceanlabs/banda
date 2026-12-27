@@ -94,7 +94,7 @@ export type WindowApi = {
    * right of the Pane of the thing that Agent works in, where a
    * workspace shows one (`beside`). With `again: false` a Pane already
    * shown gets the focus instead, as a Pane's own `open`: one its kind
-   * names the same (`PaneKind.identity`), as the Project's one Diff; with
+   * names the same (`PaneKind.own`), as the Project's one Diff; with
    * `update` too, it shows these args, as a file's Pane the line a link
    * names. With `toggle`, the Pane in focus closes instead when it is
    * this one, as its kind names it: Mod+D's Diff. One whose kind says

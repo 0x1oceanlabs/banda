@@ -203,7 +203,7 @@ export const treePane = definePane<TreeArgs>({
   inFolder: true,
   // One to go back to in a Project: the Banda menu's Files and "Show in
   // Files" find it again. A Copy's is its own, as its Diff is.
-  identity: (args) => (args.copy ? `files ${args.copy}` : "files"),
+  own: ["copy"],
   // Another machine's folders, on that machine's engine: every read and
   // act here goes through the Pane's session (ADR 0106, step 3b).
   elsewhere: true,

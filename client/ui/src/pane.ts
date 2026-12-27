@@ -424,11 +424,17 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
     engine: Engine
   ) => Promise<{ project: ProjectId; keeps?: Partial<A> }>
   /**
-   * What makes it this one Pane where its args also hold what changes as
-   * it is used, as a Diff's scope: one Diff per Project. Args that change
-   * but keep it are the same Pane, which has not left (`closed`). All its
-   * args, by default.
+   * The args that make it this one Pane, where others change as it is
+   * used, as a Diff's scope does: one Diff per Project, and per `copy` of
+   * it. Args that change but keep these are the same Pane, which has not
+   * left (`closed`). All its args, by default. The engine reads them from
+   * its App's `window.json`: two arrangements that join show the Person
+   * no second one.
    */
+  own?: readonly (keyof A & string)[]
+  /** What makes it this one Pane where no arg alone says it, in place of
+   * `own`, as an issue by its number or its address. The window alone
+   * knows it: the engine goes by all its args. */
   identity?: (args: A) => JsonValue
   /**
    * What its module lets go of in this window once the window draws the

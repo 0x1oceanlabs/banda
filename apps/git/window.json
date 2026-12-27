@@ -3,6 +3,9 @@
     {
       "kind": "git.diff",
       "icon": "FileDiff",
+      "own": [
+        "copy"
+      ],
       "elsewhere": true
     }
   ],
