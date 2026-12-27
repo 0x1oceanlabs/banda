@@ -214,6 +214,45 @@ fn program(path: &Path, script: &str) {
     std::fs::set_permissions(path, mode).unwrap();
 }
 
+/// Grok only reports authentication at startup. The same running
+/// process cannot see a sign-in or sign-out in another terminal.
+#[tokio::test]
+async fn grok_status_sees_an_external_sign_in_and_sign_out() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let owner = PersonId::new();
+    let grok = root.join("grok");
+    let status = root.join("grok.status");
+    let script = r#"#!/bin/sh
+if [ "$1" = "--version" ]; then echo grok 1.0.112; exit 0; fi
+IFS= read -r request
+id=$(printf '%s' "$request" | sed -En 's/.*"id":("[^"]+"|[0-9]+).*/\1/p')
+[ -n "$id" ] || exit 1
+printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":1,"agentCapabilities":{},"_meta":{"defaultAuthMethodId":%s}}}\n' "$id" "$(cat "$0.status")"
+cat >/dev/null
+"#;
+    program(&grok, script);
+    let path = root.join("harnesses.toml");
+    let text = format!(
+        "[usage]\nread = false\n[limits]\nread = false\n[[harness]]\nid = \"grok\"\ncommand = {grok:?}\ncli = {{ program = {grok:?}, variable = \"\" }}\n"
+    );
+    std::fs::write(&path, text).unwrap();
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .environment(Local)
+        .module(HarnessesModule::new(Harnesses::load(&path).unwrap()))
+        .open()
+        .await
+        .unwrap();
+    for (method, signed) in [("null", false), (r#""grok.com""#, true), ("null", false)] {
+        std::fs::write(&status, method).unwrap();
+        let reply = ask(&kernel, owner, "harnesses.account_status", "grok")
+            .await
+            .unwrap();
+        assert_eq!(reply["signed_in_as"]["signed_in"], signed);
+    }
+}
+
 // An ACP adapter that declares a sign-in report and optionally sends it.
 fn adapter(root: &Path, report: &str) {
     let script = r#"#!/bin/sh
