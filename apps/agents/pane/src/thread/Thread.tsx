@@ -243,9 +243,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // The Questions that wait, in the chat; Esc and Enter answer
   // one from anywhere in the Pane that leaves them free.
   const { claimed, claim } = useClaims()
-  // An Arc's desk: what waits for its Person, the Tasks at work for it
-  // and what it keeps an eye on (#5598).
-  const desk = useDesk(writers.own)
+  // An Arc's desk: what waits for its Person, the Tasks at work for it,
+  // its goals and what it keeps an eye on (#5598). Its goals are read
+  // again as a turn of its starts or ends.
+  const desk = useDesk(
+    engine,
+    project,
+    writers.own,
+    turn && `${turn.id}:${turn.state}`
+  )
   const openLed = (task: Started) =>
     run?.("pane.beside", { project: task.project, pane: task.listed.pane })
   const asks = useThreadAsks({
@@ -626,7 +632,15 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               opening={detailsShown ? opening : null}
               opened={() => setOpening(null)}
               at={details}
-              desk={desk && { on: desk, go: asks.go, open: openLed }}
+              desk={
+                desk && {
+                  on: desk,
+                  go: asks.go,
+                  open: openLed,
+                  openGoal: (path) =>
+                    run?.("show.file@1", { file: path, project, line: null }),
+                }
+              }
               scope={scope}
             />
           )}
