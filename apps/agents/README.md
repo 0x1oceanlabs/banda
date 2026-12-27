@@ -270,6 +270,29 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   that is no Arc: nothing is told, and the list is empty. Nothing is
   kept of them in the database, and no event says one changed.
 
+- **An Arc's desk is its details card** (#5598; `thread/Desk.tsx`): five
+  sections before the modules' rows. "For you" is all that waits for its
+  Person, one list from one function (`forYou`, `client/ui/src/lib/for-you.ts`):
+  its own open Questions, those of the Tasks it leads, each once, and the
+  steps of its Plan that wait. A row is `Listed.needs`, which `needsOf`
+  (`list/rows.ts`) makes of a row's `asking` and `plan`. The list's
+  length is the one count of it: over "For you", on the desk's button at
+  the Arc's head where the desk is not in sight, in the line over its
+  message box (`AskBar`, which for an Arc takes this list in place of the
+  chat's own), and on the Arc's line in the sidebar, where a dot says
+  unread messages when nothing waits. `web-for-you-readers` in
+  `client/web/src/architecture.test.ts` holds who reads it. "On it" is
+  the Tasks it leads that work now (`led.ts`'s group, read with `useLed`);
+  "Plan", any Task's; "Goals", what `agents.goals` answers, asked as the
+  desk opens and as a turn of the Arc's starts or ends, a row opening its
+  document with `show.file@1`; "Keeping an eye on", its row's `waits`,
+  each by its label with its words under it. A section with nothing is
+  not drawn, but "For you", which says "Nothing needed."; an Arc with
+  nothing on its desk, no Plan and no Task it leads has no desk. A row of
+  "For you" leads to where the thing is: in the chat, or, for a led
+  Task's Question the Arc did not point at, the Task. The Thread reads an
+  Arc's own row whole (`writersSource`), as a wait's words are its
+  reader's own.
 - **A Task at its Person's turn wakes the Arcs that asked for it** (ADR
   0185, decision 6; ADR 0220; `wakes.rs`). An Arc's Agent asks with `wait`
   and `tasks`: `started`, the Tasks it started in any Project; `project`,
