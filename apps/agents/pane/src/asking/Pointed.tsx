@@ -224,7 +224,8 @@ function PointedOn({
     }),
     [engine, project, task, item]
   )
-  const live = useLive(engine, project, source)
+  const [sent, setSent] = useState<{ question: Asked; round: number }>()
+  const live = useLive(engine, project, source, sent?.round)
   const acting = useAct()
   if (live.state === "loading") return null
   const asked = live.state === "ready" ? live.view.items[0] : undefined
@@ -235,8 +236,8 @@ function PointedOn({
   const { harness } = live.view.task
   const title = live.view.task.title || "New Task"
   const question = asked as Asked
-  const onAnswer: Answer = (choice, values) =>
-    void acting.act(
+  const onAnswer: Answer = async (choice, values) => {
+    await acting.act(
       () =>
         engine.command(
           "agents.answer",
@@ -245,6 +246,13 @@ function PointedOn({
         ),
       "your answer"
     )
+    // The command can finish before the card hears the fact. Even a
+    // refusal can mean it was answered elsewhere. Read the actual choice
+    // from the asking Task, never send the answer again to find out.
+    setSent({ question, round: (sent?.round ?? 0) + 1 })
+  }
+  // Keep Submit disabled and any refusal private until the next snapshot.
+  const answering = acting.busy || sent?.question === question
   return (
     <div className="flex flex-col gap-1">
       <PointedCard
@@ -254,10 +262,10 @@ function PointedOn({
         question={question}
         title={title}
         harness={harness}
-        answering={acting.busy}
+        answering={answering}
         onAnswer={onAnswer}
       />
-      {acting.problem && (
+      {!answering && question.body.state === "open" && acting.problem && (
         <p className="text-meta text-destructive">{acting.problem}</p>
       )}
     </div>
