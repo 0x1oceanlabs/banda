@@ -526,6 +526,23 @@ fn only_the_agents_hear_what_any_app_publishes() {
     );
 }
 
+/// Where Rust outside the kernel asks an installed App's method by a name
+/// it was given, `ask_app` (ADR 0226, one more exception to ADR 0082's
+/// decision 2, of the kind ADR 0217 made): the Agents' wait on a change in
+/// what an App answers, alone. Each other part names what it calls. A list
+/// that only falls.
+// list: asks-an-app
+const ASKS_AN_APP: &[(&str, usize)] = &[("apps/agents/engine/src/waits/calls.rs", 2)];
+
+#[test]
+fn only_the_agents_ask_an_app_by_a_name_they_are_given() {
+    let found = counted(&[repository()], |name, _, code| match name {
+        name if name.starts_with("kernel/") => 0,
+        _ => holds(&cut::code(code), &[".ask_app("]),
+    });
+    falls(found, ASKS_AN_APP, "what asks an App by a name it is given");
+}
+
 #[test]
 fn the_count_sees_each_way_code_names_an_app_and_no_comment_nor_test() {
     let names = |code, app, but: &[&str]| names(&cut::code(code), app, but);
@@ -1443,7 +1460,7 @@ fn fields(code: &str, header: &str) -> usize {
 // list: kernel-module-methods
 const MODULE_METHODS: usize = 26;
 // list: kernel-module-project-methods
-const MODULE_PROJECT_METHODS: usize = 50;
+const MODULE_PROJECT_METHODS: usize = 51;
 // list: kernel-call-fields
 const CALL_FIELDS: usize = 12;
 // list: kernel-caller-fields
@@ -1587,7 +1604,7 @@ const PUB_ITEMS: &[(&str, usize)] = &[
     ("kernel/src/outbox", 22),
     ("kernel/src/passes", 4),
     ("kernel/src/peers", 25),
-    ("kernel/src/project", 115),
+    ("kernel/src/project", 116),
     ("kernel/src/projects", 18),
     ("kernel/src/pty", 16),
     ("kernel/src/reach", 8),

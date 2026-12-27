@@ -84,11 +84,11 @@ pub use turns::{
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
 pub use waits::{
-    Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, every_wait,
-    fact_waits, forget_unconfirmed, forget_watches, given, keep_wait, keep_words, mark_given,
-    move_place, remote_wait, renew_unconfirmed, renew_waits, take_earlier_watch, take_untold,
-    unconfirmed, unread_on, wait_ends, waiting, waiting_on_fact, waits, waits_on, waits_up,
-    watch_agreed,
+    Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, call_answered,
+    call_failed, call_wait, calls_look, every_wait, fact_waits, forget_unconfirmed, forget_watches,
+    given, keep_wait, keep_words, mark_given, move_place, remote_wait, renew_unconfirmed,
+    renew_waits, take_earlier_watch, take_untold, unconfirmed, unread_on, wait_ends, waiting,
+    waiting_on_fact, waits, waits_on, waits_up, watch_agreed,
 };
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -706,12 +706,13 @@ pub(crate) const THREAD_TABLES: [(&str, &str); 12] = [
     ("agents_held", "thread = ?1"), // what waits for its Person's yes (ADR 0166)
     ("agents_answers", "thread = ?1"), // the answers it took, taken once where it is
     ("agents_notices", "thread = ?1"),
-    // Its times (ADR 0159) and what an Arc asked to be told of other Tasks
-    // (ADR 0220) alone: what else it waits on is not where it goes, and
-    // ends as it leaves (`crate::waits::tasks_gone`, #2297).
+    // Its times (ADR 0159), what an Arc asked to be told of other Tasks
+    // (ADR 0220) and its waits on an App's call (ADR 0226), which end
+    // where the App is not, alone: what else it waits on is not where it
+    // goes, and ends as it leaves (`crate::waits::tasks_gone`, #2297).
     (
         "agents_waits",
-        "thread = ?1 AND source IN ('agents.time', 'agents.tasks')",
+        "thread = ?1 AND source IN ('agents.time', 'agents.tasks', 'agents.call')",
     ),
     // Its sub-agents' lanes (ADR 0103), whose entries are its items.
     ("agents_subagents", "thread = ?1"),

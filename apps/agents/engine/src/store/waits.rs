@@ -507,3 +507,81 @@ pub fn every_wait(sql: &Connection) -> Result<Vec<Set>, Error> {
     let waits = statement.query_map([], |row| row.try_into())?;
     Ok(waits.collect::<Result<_, _>>()?)
 }
+
+/// A wait on a change in what an App's call answers (ADR 0226), as its row
+/// keeps it: its source is `crate::waits::CALL`, its subject the method and
+/// its params.
+pub struct CallWait {
+    pub words: Option<String>,
+    /// Whose it is, as [`waiting`] says it.
+    pub person: Option<PersonId>,
+    /// What the call answered last, as JSON.
+    pub answer: Option<String>,
+    /// When it answered last.
+    pub looked: Option<i64>,
+}
+
+/// `thread`'s wait on the call `subject` says; none where it waits on it no
+/// more.
+pub fn call_wait(
+    sql: &Connection,
+    thread: ThreadId,
+    subject: &str,
+) -> Result<Option<CallWait>, Error> {
+    let wait = sql.query_row(
+        "SELECT words, person, answer, looked FROM agents_waits
+         WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, crate::waits::CALL, subject],
+        |row| {
+            Ok(CallWait {
+                words: row.get(0)?,
+                person: row.get(1)?,
+                answer: row.get(2)?,
+                looked: row.get(3)?,
+            })
+        },
+    );
+    Ok(wait.optional()?)
+}
+
+/// Keeps that the call `subject` says answered `thread`'s wait at `now`:
+/// with `answer`, another thing than before, and with none the same. As its
+/// wait is set, `first`, what it answers is what is compared from then, and
+/// no change.
+pub fn call_answered(
+    sql: &Connection,
+    thread: ThreadId,
+    subject: &str,
+    (answer, first): (Option<&str>, bool),
+    now: i64,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET answer = COALESCE(?4, answer), looked = ?5, failed = 0,
+             changed = CASE WHEN ?6 THEN NULL WHEN ?4 IS NULL THEN changed ELSE ?5 END
+         WHERE thread = ?1 AND source = ?2 AND subject = ?3",
+        params![thread, crate::waits::CALL, subject, answer, now, first],
+    )?;
+    Ok(())
+}
+
+/// Keeps that the call `subject` says gave `thread`'s wait no answer, and
+/// says how many in a row have not.
+pub fn call_failed(sql: &Connection, thread: ThreadId, subject: &str) -> Result<i64, Error> {
+    let failed = sql.query_row(
+        "UPDATE agents_waits SET failed = failed + 1
+         WHERE thread = ?1 AND source = ?2 AND subject = ?3 RETURNING failed",
+        params![thread, crate::waits::CALL, subject],
+        |row| row.get(0),
+    );
+    Ok(failed.optional()?.unwrap_or(0))
+}
+
+/// Each wait on a call looks at `now`, whatever its moment: an App came or
+/// went, and one whose method went is to end.
+pub fn calls_look(sql: &Connection, now: i64) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET until = MIN(until, ?2) WHERE source = ?1",
+        params![crate::waits::CALL, now],
+    )?;
+    Ok(())
+}

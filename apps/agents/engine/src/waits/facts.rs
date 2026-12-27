@@ -111,6 +111,8 @@ async fn changed(mut heard: Listener) {
         };
         let ended = heard.once(&event, move |tx| {
             let project = project.upgrade().ok_or(Error::Closed)?;
+            // A wait on a call of one that went ends as it is asked: now.
+            store::calls_look(tx.sql(), tx.now())?;
             gone(tx, &project.published())
         });
         if let Err(error) = ended.await {

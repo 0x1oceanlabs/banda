@@ -61,8 +61,9 @@
 //! the Agent knows what it waited for.
 //!
 //! A wait may be on what an installed App publishes, by an `app.toml` line
-//! that names no App ([`facts`], ADR 0217). And an Arc's may be on other
-//! Tasks, all of a kind at once ([`tasks`], ADR 0220).
+//! that names no App ([`facts`], ADR 0217), or on a change in what one
+//! answers, asked each so long ([`calls`], ADR 0226). And an Arc's may be
+//! on other Tasks, all of a kind at once ([`tasks`], ADR 0220).
 //!
 //! A turn Banda opened that a usage limit stopped goes on as the limit
 //! resets, once, or as its Person sends it on; else the next one is told of
@@ -74,6 +75,7 @@
 //! within a day, with no other turn between, the news is only shown, and
 //! the Task is the Person's again, until the first of them is a day old.
 
+mod calls;
 mod facts;
 pub(crate) mod limited;
 mod own;
@@ -82,6 +84,7 @@ pub mod tasks;
 mod within;
 mod words;
 
+pub use calls::Looking;
 pub use facts::listen;
 use facts::{off_fact, on_fact};
 pub use own::{WaitAsk, Waiting, answer, owed};
@@ -131,13 +134,19 @@ pub const TASK: &str = "agents";
 /// that comes once.
 pub const TIME: &str = "agents.time";
 
+/// The source of a wait on a change in what an App's call answers, which
+/// no module can be called ([`calls`]): its subject is the method and its
+/// params, its time until its next moment, and how long it lasts its
+/// period.
+pub const CALL: &str = "agents.call";
+
 /// The source of what an Arc asked to be told of other Tasks, which no
 /// module can be called ([`tasks`]).
 pub const TASKS: &str = "agents.tasks";
 
 /// The waits that go with a Task as it moves, as `store::THREAD_TABLES` has
 /// them: the others end where it leaves.
-pub const TRAVEL: [&str; 2] = [TIME, TASKS];
+pub const TRAVEL: [&str; 3] = [TIME, TASKS, CALL];
 
 /// How late a moment may come and its line not say so: the clock looks
 /// once a minute at least.
@@ -260,7 +269,8 @@ pub(crate) fn note(
 
 /// `by` stopped `turn`: the Person's Stop of a turn times opened ends
 /// those times, which would open the next, by the words the turn keeps
-/// of them ([`came`], #4153), and no other of the same label. The Stop
+/// of them ([`came`], #4153), and no other of the same label; and so the
+/// wait on a call whose change opened it ([`calls`]). The Stop
 /// of their own turn ends none: they stopped their message, not the
 /// clock; nor does the Stop of a turn other news opened, as an App's, or
 /// a Task's end. One that came once ended as it came.
@@ -268,7 +278,9 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
     if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
         return Ok(());
     }
-    let named = |on: &WaitsOn| on.source == TIME && turn.times.contains(&on.subject);
+    let named = |on: &WaitsOn| {
+        [TIME, CALL].contains(&on.source.as_str()) && turn.times.contains(&on.subject)
+    };
     off(tx, by, turn.thread, named).map(drop)
 }
 
@@ -448,7 +460,7 @@ pub fn tasks_gone(
 /// Person's again but leaves.
 fn own_waits_end(tx: &mut Tx<'_>, by: Participant, thread: ThreadId) -> Result<(), Error> {
     let waits = store::waits(tx.sql(), thread)?.into_iter();
-    for on in waits.filter(|on| ![TASK, TIME, TASKS].contains(&on.source.as_str())) {
+    for on in waits.filter(|on| on.source != TASK && !TRAVEL.contains(&on.source.as_str())) {
         let (source, subject) = (on.source, on.subject);
         emit(tx, by, thread, &Fact::WaitEnded { source, subject })?;
     }
@@ -594,9 +606,15 @@ fn keep(
 /// turn calls them as any other. With none whose time is up, as when
 /// news came meanwhile: nothing. A wait on a time whose moment came is
 /// told apart ([`came`]), and each Person's apart, as what it opens is
-/// theirs (#5369).
-pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
-    let mut up = store::waits_up(tx.sql(), thread, tx.now())?;
+/// theirs (#5369). A wait on a call whose moment came ends none and tells
+/// nothing here: it moves on, and is given back to be asked ([`calls`]).
+pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<Vec<calls::Look>, Error> {
+    let up = store::waits_up(tx.sql(), thread, tx.now())?;
+    let (asked, mut up): (Vec<_>, Vec<_>) = up.into_iter().partition(|(on, ..)| on.source == CALL);
+    let looks = match store::agent_of(tx.sql(), thread)? {
+        Some(agent) if !asked.is_empty() => calls::due(tx, (thread, agent), asked)?,
+        _ => Vec::new(),
+    };
     for (.., person) in &mut up {
         *person = starters::or_began(tx.sql(), thread, *person)?;
     }
@@ -605,7 +623,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
         overdue_of(tx, (thread, person), theirs)?;
         up = rest;
     }
-    Ok(())
+    Ok(looks)
 }
 
 /// [`overdue`], of the waits of one Person, `up`.
@@ -1056,8 +1074,8 @@ mod tests {
             .clone()
             .find(|(table, _)| *table == "agents_waits")
             .unwrap();
-        let [time, tasks] = TRAVEL;
-        assert!(carried.contains(&format!("source IN ('{time}', '{tasks}')")));
+        let [time, tasks, call] = TRAVEL;
+        assert!(carried.contains(&format!("source IN ('{time}', '{tasks}', '{call}')")));
     }
 
     #[test]

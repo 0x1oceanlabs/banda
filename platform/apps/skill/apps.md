@@ -191,6 +191,37 @@ Rules that keep an App right:
 - `console.log` goes to Banda's log, not to the caller.
 - Plain Node, with what Node has built in.
 
+### An App that watches
+
+What says nothing of itself, as a price on a page, a server's answer or
+a program's release, an App looks at for a Task: a `call` that fetches
+it and answers only what is worth waking for.
+
+```js
+export const methods = {
+  async now({ url }) {
+    const page = await fetch(url)
+    const price = /"price":\s*"([\d.]+)"/.exec(await page.text())
+    return { answer: { status: page.status, price: price?.[1] ?? null } }
+  },
+}
+```
+
+Then `wait` with `every: "10m"`, `call: "prices.now"`, its `params` and
+`to`, what you will do at a change. Banda asks it now and answers what
+it said, then each ten minutes, with no turn of yours: you are told only
+when the answer is another JSON than the one before, and read both.
+
+- Answer little, 2,000 characters at most. A time, a counter or a whole
+  page changes at each look, and wakes you at each: the first answer
+  shows whether yours does.
+- A call that throws is no change. Three in a row are told once.
+- `every` is a minute at least. A change that came and went between two
+  looks is not seen, and nothing is asked while the machine sleeps.
+- One App watches many things, by its params: each is a wait of its own.
+  `wait` with the `call`, its `params` and `off: true` ends that one,
+  and with no `params` every one of the method.
+
 ## Its screen
 
 A screen is a `view`: a method that answers a Tree, the screen as data.

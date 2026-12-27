@@ -1,10 +1,11 @@
 //! What an Agent asks of its own Task's waits, by the tool `wait`: to
-//! wait for a Task or a time, to set the words of a wait its Task has
-//! ([`worded`]), or to read them all ([`read`]). What is asked is read
+//! wait for a Task, a time, an App's event or a change in what an App
+//! answers, to set the words of a wait its Task has ([`worded`]), or to
+//! read them all ([`read`]). What is asked is read
 //! here ([`WaitAsk::asked`]); the waits are its parent's to keep.
 
-use super::on_time;
 use super::tasks::{self, Asks, TasksOf};
+use super::{calls, on_time};
 use crate::model::{TaskStep, TaskStepState, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::title::{a_line, one_line};
@@ -44,7 +45,15 @@ pub struct WaitAsk {
     /// Only of this subject.
     #[ts(optional)]
     subject: Option<String>,
-    /// Ends your times, or `fact`'s or `tasks`' wait.
+    /// Or an App's call, `prices.now`, asked each `every`: told as its
+    /// answer changes.
+    #[ts(optional)]
+    call: Option<String>,
+    /// Its params. `off` with none ends all of it.
+    #[ts(optional)]
+    #[schemars(with = "Option<serde_json::Map<String, serde_json::Value>>")]
+    params: Option<serde_json::Value>,
+    /// Ends your times, or `fact`'s, `call`'s or `tasks`' wait.
     #[serde(default)]
     #[ts(as = "Option<bool>", optional)]
     off: bool,
@@ -56,7 +65,7 @@ pub struct WaitAsk {
     to: Option<String>,
 }
 
-/// What `wait` asks, of the nine it may.
+/// What `wait` asks, of the eleven it may.
 pub enum Asked {
     /// A turn of that Task, of that Project or this one, and what its
     /// Agent means to do as it ends.
@@ -69,6 +78,11 @@ pub enum Asked {
     Fact((String, Option<String>), Option<String>),
     /// No more of that.
     FactOff((String, Option<String>)),
+    /// A change in what an installed App's call answers (ADR 0226), asked
+    /// each so long, and what its Agent means to do at each.
+    Call(calls::Asked, times::Time, Option<String>),
+    /// No more of that.
+    CallOff(calls::Asked),
     /// Other Tasks, all of a kind (ADR 0220), and what its Agent means to do
     /// at each.
     Tasks(Asks, Option<String>),
@@ -96,6 +110,8 @@ impl WaitAsk {
             every,
             fact,
             subject,
+            call,
+            params,
             off,
             on,
             to,
@@ -105,6 +121,32 @@ impl WaitAsk {
         let (at, after, every) = (given(at), given(after), given(every));
         let (on, to) = (given(on), given(to));
         let to = (to.map(|to| a_line(&to, TO, "wait's `to`").map(one_line))).transpose()?;
+        // One a Harness sends empty is none.
+        let empty = |params: &serde_json::Value| match params {
+            serde_json::Value::Object(held) => held.is_empty(),
+            serde_json::Value::String(text) => text.trim().is_empty(),
+            params => params.is_null(),
+        };
+        let params = params.filter(|params| !empty(params));
+        if let Some(method) = given(call) {
+            let asked = calls::Asked { method, params };
+            let alone = tasks.is_none() && thread.is_none() && project.is_none();
+            let alone = alone && given(fact).or(given(subject)).or(on).is_none();
+            return match (alone && at.is_none() && after.is_none(), every, off, to) {
+                (true, Some(every), false, to) => {
+                    let every = times::asked(now, None, None, Some(&every))?;
+                    Ok(Asked::Call(asked, every, to))
+                }
+                (true, None, true, None) => Ok(Asked::CallOff(asked)),
+                (true, None, false, _) => Err(Refusal::invalid(
+                    "A `call` is asked each `every`, a minute at least: give `every`, as \"10m\".",
+                )),
+                _ => Err(misasked()),
+            };
+        }
+        if params.is_some() {
+            return Err(misasked());
+        }
         let timed = at.is_some() || after.is_some() || every.is_some();
         if let Some(which) = tasks {
             let asks = (which, project);
@@ -147,9 +189,10 @@ impl WaitAsk {
 /// The refusal for what is none of those [`Asked`] names.
 fn misasked() -> Refusal {
     Refusal::invalid(
-        "Give `task`, a time (`at`, `after`, `every`), a `fact` with its `subject` or not, or, as \
-         an Arc, `tasks`, each with `to` or not; `on`, a wait you have, with the `to` to set; \
-         `off` alone or with the `fact` or `tasks` to end; or nothing, to read your waits.",
+        "Give `task`, a time (`at`, `after`, `every`), a `fact` with its `subject` or not, a \
+         `call` with `every` and its `params` or not, or, as an Arc, `tasks`, each with `to` or \
+         not; `on`, a wait you have, with the `to` to set; `off` alone or with the `fact`, \
+         `call` or `tasks` to end; or nothing, to read your waits.",
     )
 }
 
@@ -167,6 +210,11 @@ pub struct Waiting {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub waits: Option<Vec<OwnWait>>,
+    /// Asked of a `call`: what it answers now, which the next is compared
+    /// with.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub answer: Option<serde_json::Value>,
 }
 
 /// One wait of an Agent's own Task, as `wait` with nothing asked reads it
@@ -198,6 +246,8 @@ pub async fn answer(call: &Call, agent: AgentId, wait: WaitAsk) -> Result<Waitin
         Asked::Time(time) => timed(call, agent, time).await,
         Asked::Fact(fact, to) => super::on_fact(call, agent, fact, to).await,
         Asked::FactOff(fact) => super::off_fact(call, agent, fact).await,
+        Asked::Call(asked, every, to) => calls::on_call(call, agent, asked, every, to).await,
+        Asked::CallOff(asked) => calls::off_call(call, agent, asked).await,
         Asked::Tasks(asks, to) => tasks::ask(call, agent, asks, to).await,
         Asked::TasksOff(asks) => tasks::ask_no_more(call, agent, asks).await,
         Asked::On(on, to) => worded(call, agent, on, to).await,
@@ -266,6 +316,12 @@ pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> 
             .map_or("it came to this machine".to_owned(), times::whole),
         ends: match until {
             _ if on.source == super::TASKS => tasks::ends(&on.subject),
+            until if on.source == super::CALL => {
+                format!(
+                    "with `call` and `off`, or as its App goes; asked next at {}",
+                    times::whole(until)
+                )
+            }
             super::FOR_GOOD => {
                 "with `fact` and `off`, or as its App goes; what is changed past the App says none"
                     .to_owned()
@@ -279,6 +335,7 @@ pub(super) fn own(sql: &Connection, thread: ThreadId) -> Result<Waiting, Error> 
         goes_on: false,
         at: None,
         waits: Some(own.collect()),
+        answer: None,
     })
 }
 
@@ -357,6 +414,7 @@ pub async fn timed(
         goes_on: false,
         at: at.await?,
         waits: None,
+        answer: None,
     })
 }
 

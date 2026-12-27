@@ -7,8 +7,8 @@
 //!
 //! The same clock ends a wait that lasted its time with no news (ADR
 //! 0168, decision 6; `waits::overdue`), tells a wait on a time as it
-//! comes (#3300), and lets go of a message held for a day (ADR 0166,
-//! decision 3; `held::let_go`).
+//! comes (#3300), asks the App a wait on a call names (ADR 0226), and lets
+//! go of a message held for a day (ADR 0166, decision 3; `held::let_go`).
 
 use crate::model::{ThreadId, Wake, Woke};
 use crate::rules::later::asleep;
@@ -42,6 +42,7 @@ pub fn put_off() -> EventFilter {
 /// minute, and stops with its Project.
 pub async fn watch(mut heard: Listener) {
     let mut woken: Option<i64> = None;
+    let mut looking = waits::Looking::default();
     loop {
         let Some(project) = heard.project() else {
             return;
@@ -72,8 +73,11 @@ pub async fn watch(mut heard: Listener) {
             if at > now {
                 continue;
             }
-            if let Err(error) = project.write(move |tx| waits::overdue(tx, thread)).await {
-                tracing::warn!(%error, "a wait that lasted its time did not end");
+            match project.write(move |tx| waits::overdue(tx, thread)).await {
+                Ok(looks) => looking.look(&project, looks),
+                Err(error) => {
+                    tracing::warn!(%error, "a wait that lasted its time did not end");
+                }
             }
         }
         // What came due ended: read again, so a Task's next time, under

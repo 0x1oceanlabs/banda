@@ -109,6 +109,14 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         whole <= 34_800,
         "the tools' definitions are {whole} bytes, over their budget"
     );
+    // A tool of Banda's own says what it takes in its description: its
+    // params' type says no second one at the schema's root, which an Agent
+    // would pay for (`Tool::new`).
+    let twice: Vec<_> = (tools.as_array().unwrap().iter())
+        .filter(|tool| !tool["inputSchema"]["description"].is_null())
+        .map(|tool| text(&tool["name"]))
+        .collect();
+    assert_eq!(twice, [] as [&str; 0]);
     // list: engine-tool-bytes
     let long: Vec<_> = sizes.iter().filter(|(_, size)| *size > 3_100).collect();
     assert!(long.is_empty(), "over a tool's budget: {long:?}");

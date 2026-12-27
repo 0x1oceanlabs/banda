@@ -39,6 +39,7 @@ mod arcs_reading;
 mod between_machines;
 mod between_tasks;
 mod by_itself;
+mod calls;
 mod clears;
 #[cfg(unix)]
 mod clis;

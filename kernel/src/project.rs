@@ -34,6 +34,7 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 mod arrival;
+mod asks;
 mod came;
 mod discovery;
 mod landed;
@@ -444,6 +445,7 @@ impl Project {
         data: PathBuf,
         manifest: Manifest,
         modules: Arc<[Arc<dyn Module>]>,
+        added: Vec<&'static str>,
         engine: Shared,
         boot: &Boot,
     ) -> Result<Arc<Project>, Error> {
@@ -503,7 +505,7 @@ impl Project {
             removed: Default::default(),
             members,
             store,
-            running: Running::new(modules),
+            running: Running::new(modules, added),
             passes,
             window,
             environment,

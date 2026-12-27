@@ -298,13 +298,20 @@ impl Tool {
         doc: &[&str],
         schema: Schema,
     ) -> Tool {
+        // What its params' type says of itself its own words say already,
+        // and an Agent pays for both: the fields keep theirs. An App's
+        // tool, listed as its author wrote it, keeps its schema whole.
+        let mut schema = taken(schema);
+        if let Some(root) = schema.as_object_mut() {
+            root.remove("description");
+        }
         Tool {
             name: name.to_owned(),
             method,
             kind,
             does,
             description: words(doc),
-            schema: taken(schema),
+            schema,
             was: Vec::new(),
             seldom: false,
             harmless: false,
