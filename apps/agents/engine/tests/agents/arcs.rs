@@ -1096,55 +1096,66 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
 /// An Arc's goals are listed by their short goals (ADR 0224), to whoever
 /// reads its Project. A goal's path is the machine's own, in the Project's
 /// data: only one who administers the machine is given it, to open the
-/// document. A Task that is no Arc has none.
-#[tokio::test]
-async fn only_one_who_administers_the_machine_is_given_a_goals_path() {
+/// document, and no Agent is. A Task that is no Arc has none.
+#[test]
+fn only_one_who_administers_the_machine_is_given_a_goals_path() {
     let root = tempfile::tempdir().unwrap();
-    let world = World::new(root.path()).await;
-    let (main, _) = world.finish(None, "keep it all in view").await;
-    make_arc(&world, &main, None).await;
-    let (task, _) = world.finish(None, "a task").await;
-    let data = world.kernel.project(world.project).await.unwrap();
-    let data = data.data().to_owned();
-    let goals = |task: &Value| {
-        let folder = Path::new("memory")
-            .join("arcs")
-            .join(task.as_str().unwrap());
-        data.join(folder).join("goals")
-    };
-    let asked = async |by: Participant, task: &Value| {
-        let asked = world.call(by, "agents.goals", json!({ "thread": task }));
-        asked.await.unwrap()
-    };
-    // None yet: no folder, no goals.
-    assert_eq!(asked(world.person(), &main).await, json!([]));
-    for task in [&main, &task] {
-        std::fs::create_dir_all(goals(task)).unwrap();
-        std::fs::write(goals(task).join("b.md"), "Run ten km a week\n").unwrap();
-        std::fs::write(goals(task).join("a.md"), "intro\n\n# Open the shop\n").unwrap();
-    }
-    let path = |name: &str| goals(&main).join(name).display().to_string();
-    assert_eq!(
-        asked(world.person(), &main).await,
-        json!([
-            { "goal": "Open the shop", "path": path("a.md") },
-            { "goal": "Run ten km a week", "path": path("b.md") },
-        ])
-    );
-    // One who only reads here sees the short goals, and no path.
-    let stranger = Participant::Person(PersonId::new());
-    assert_eq!(
-        asked(stranger, &main).await,
-        json!([{ "goal": "Open the shop" }, { "goal": "Run ten km a week" }])
-    );
-    // A Task that is no Arc has no goals, whatever is in such a folder.
-    assert_eq!(asked(world.person(), &task).await, json!([]));
-    let none = world.call(
-        world.person(),
-        "agents.goals",
-        json!({ "thread": banda_agents::model::ThreadId::new() }),
-    );
-    assert_eq!(none.await.unwrap_err().code, Code::NotFound);
+    let root = root.path();
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let first = runtime();
+    let (owner, project) = first.block_on(async {
+        let world = World::new(root).await;
+        (world.owner, world.project)
+    });
+    first.shutdown_timeout(Duration::from_secs(5));
+    let_go(root);
+    // One who only reads on this machine.
+    let ann = PersonId::new();
+    roles::write_role(&root.join(".machine"), owner, ann, json!("viewer"));
+
+    runtime().block_on(async {
+        let world = opened_with(root, owner, project, Agents::new(harnesses())).await;
+        let (main, _) = world.finish(None, "keep it all in view").await;
+        make_arc(&world, &main, None).await;
+        let (task, view) = world.finish(None, "a task").await;
+        let data = world.kernel.project(world.project).await.unwrap();
+        let data = data.data().to_owned();
+        let goals = |task: &Value| {
+            let folder = Path::new("memory")
+                .join("arcs")
+                .join(task.as_str().unwrap());
+            data.join(folder).join("goals")
+        };
+        let asked = async |by: Participant, task: &Value| {
+            let asked = world.call(by, "agents.goals", json!({ "thread": task }));
+            asked.await.unwrap()
+        };
+        // None yet: no folder, no goals.
+        assert_eq!(asked(world.person(), &main).await, json!([]));
+        for task in [&main, &task] {
+            std::fs::create_dir_all(goals(task)).unwrap();
+            std::fs::write(goals(task).join("b.md"), "Run ten km a week\n").unwrap();
+            std::fs::write(goals(task).join("a.md"), "intro\n\n# Open the shop\n").unwrap();
+        }
+        let path = |name: &str| goals(&main).join(name).display().to_string();
+        assert_eq!(
+            asked(world.person(), &main).await,
+            json!([
+                { "goal": "Open the shop", "path": path("a.md") },
+                { "goal": "Run ten km a week", "path": path("b.md") },
+            ])
+        );
+        // One who only reads here sees the short goals, and no path; nor
+        // does an Agent, which opens no file outside its Project's folder.
+        let short = json!([{ "goal": "Open the shop" }, { "goal": "Run ten km a week" }]);
+        assert_eq!(asked(Participant::Person(ann), &main).await, short);
+        assert_eq!(asked(agent_of(&view), &main).await, short);
+        // A Task that is no Arc has no goals, whatever is in such a folder.
+        assert_eq!(asked(world.person(), &task).await, json!([]));
+        let none = json!({ "thread": banda_agents::model::ThreadId::new() });
+        let none = world.call(world.person(), "agents.goals", none);
+        assert_eq!(none.await.unwrap_err().code, Code::NotFound);
+    });
 }
 
 /// An Arc moved alone takes its Memory (#3627): to another Project and
