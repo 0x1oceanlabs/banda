@@ -11,17 +11,21 @@ export type Report = { problem: Problem,
  */
 system: string, 
 /**
- * The last lines of each log there is.
+ * For a Person who administers the machine, the last lines of the
+ * engine's log in the shape Banda writes, with what looks like a path,
+ * an address or a key taken out; empty for anyone else, and for every
+ * Agent. It goes by shape, which proves nothing: a line may still hold
+ * something private. Not in `text`.
  */
 logs: Array<Log>, 
 /**
  * The checkout of Banda's source the engine runs from, where an Agent
- * can fix it; none for a released Banda. Not in `text`: it is a path
- * of the Person's.
+ * can fix it; none for a released Banda, and for an Agent. Not in
+ * `text`: it is a path of the Person's.
  */
 checkout: string | null, 
 /**
- * All of it in Markdown, as `banda problems report` prints it and
- * the Person copies it.
+ * What broke, where, and the system in Markdown, as
+ * `banda problems report` prints it and the Person copies it.
  */
 text: string, };

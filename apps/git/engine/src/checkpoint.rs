@@ -267,13 +267,19 @@ pub async fn follow(mut heard: Listener) {
             return;
         };
         if let Err(refusal) = on(&project, &event, heard.late(&event)).await {
-            tracing::warn!(kind = %event.kind, ?refusal, "a checkpoint was not kept");
+            not_kept(&event.kind, &refusal);
         }
         drop(project);
         if let Err(error) = heard.ack_through(event.seq).await {
             tracing::warn!(%error, "git's place among the turns was not kept");
         }
     }
+}
+
+/// Logs why a checkpoint was not kept, by its kind: a refusal's words may
+/// be git's own, and `run` logged which git failed.
+pub(crate) fn not_kept(kind: &str, refusal: &Refusal) {
+    tracing::warn!(%kind, refused = ?refusal.code, "a checkpoint was not kept");
 }
 
 /// What one fact does to the checkpoints of its Thread; `late`, it was

@@ -10,6 +10,7 @@
  * Project in front may be another machine's.
  */
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
+import type { Report } from "@banda/contract/problems"
 import { toast } from "@banda/ui/components/sonner"
 import { openProjects } from "@banda/ui/lib/projects"
 import { problem } from "@banda/ui/lib/words"
@@ -20,17 +21,36 @@ export type LookInto = { project: ProjectId; ask: string }
 
 /** How a Thread looks into Problem `fingerprint`, which the engine says
  * runs from `checkout`, if it does: in the Project that is that checkout,
- * else in `machine`, the No Project of the machine that keeps it. */
+ * and says so, as an Agent is not told the checkout (ADR 0234); else in
+ * `machine`, the No Project of the machine that keeps it. */
 export function lookInto(
   fingerprint: string,
   checkout: string | null,
   projects: readonly ProjectSummary[],
   machine: ProjectId
 ): LookInto {
-  const ask = `Look into Banda's Problem ${fingerprint}: read it with the \`problem\` tool, and follow the Banda skill's \`problems\` topic.`
-  const project =
-    openProjects(projects).find((one) => one.folder === checkout)?.id ?? machine
-  return { project, ask }
+  const look = `Look into Banda's Problem ${fingerprint}: read it with the \`problem\` tool, and follow the Banda skill's \`problems\` topic.`
+  const source = openProjects(projects).find((one) => one.folder === checkout)
+  if (!source) return { project: machine, ask: look }
+  const here = "This Banda runs from the source in this Project's folder."
+  return { project: source.id, ask: `${look} ${here}` }
+}
+
+/** What "Copy report" copies: the report's text, which holds no line of a
+ * log (ADR 0234). An engine from before that ends it with the lines it
+ * gives beside it, in these very words: that end is left out. Where the
+ * end is not quite it, yet a log given beside begins in the text, all from
+ * there on is left out, as it may be the log. */
+export function reportToCopy({ text, logs }: Report): string {
+  const begins = logs.map(
+    ({ name }) => `\n## The last lines of ${name}\n\n\`\`\`text\n`
+  )
+  const end = logs
+    .map(({ lines }, n) => `${begins[n]}${lines.join("\n")}\n\`\`\`\n`)
+    .join("")
+  if (text.endsWith(end)) return text.slice(0, text.length - end.length)
+  const at = begins.map((begin) => text.indexOf(begin)).filter((n) => n >= 0)
+  return at.length > 0 ? text.slice(0, Math.min(...at)) : text
 }
 
 /** Looks into a Problem as it is clicked, by asking `run` for a new

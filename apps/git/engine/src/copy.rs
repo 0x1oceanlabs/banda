@@ -122,7 +122,7 @@ impl Repo {
                 }
             }
             if let Err(error) = followed {
-                tracing::warn!(?error, "a Copy's branch follows nothing");
+                tracing::warn!(reason = %error.0.kind(), "a Copy's branch follows nothing");
             }
         }
         // What git ignores is in no checkout: the files the repository
@@ -131,7 +131,7 @@ impl Repo {
             Ok(0) => {}
             Ok(copied) => tracing::info!(copied, "a Copy took its ignored files"),
             Err(error) => {
-                tracing::warn!(?error, "a Copy's ignored files were not all copied");
+                tracing::warn!(reason = %error.0.kind(), "a Copy's ignored files were not all copied");
             }
         }
         Ok(Made {
@@ -181,7 +181,7 @@ impl Repo {
         tracing::warn!(folder = %folder.display(), branch, "a Copy's folder was gone, and was made again");
         if let Err(error) = self.include(folder).await {
             tracing::warn!(
-                ?error,
+                reason = %error.0.kind(),
                 "a Copy made again did not take all its ignored files"
             );
         }
@@ -549,7 +549,7 @@ impl banda_kernel::Copier for Worktrees {
         let (folder, name) = (&copy.folder, &copy.name);
         let laid = crate::backup::laid_again(&repo, folder, environment, name, &branch);
         if let Err(refused) = laid.await {
-            tracing::warn!(copy = name, refused = %refused.message, "its kept work stays on its branch");
+            tracing::warn!(copy = name, refused = ?refused.code, "its kept work stays on its branch");
         }
         Ok(())
     }

@@ -4,7 +4,8 @@
 use crate::model::{Report, word};
 use std::fmt::Write as _;
 
-/// The report: what broke, where, the system, and the logs' last lines.
+/// The report: what broke, where, and the system. No line of a log is in
+/// it, whoever asks, as what is copied or drafted is made of it (ADR 0234).
 pub fn markdown(report: &Report) -> String {
     let mut out = String::new();
     // Writing to a String does not fail.
@@ -50,14 +51,6 @@ fn write(out: &mut String, report: &Report) -> std::fmt::Result {
             }
         }
     }
-    for log in &report.logs {
-        let lines = log.lines.join("\n");
-        writeln!(
-            out,
-            "\n## The last lines of {}\n\n```text\n{lines}\n```",
-            log.name
-        )?;
-    }
     Ok(())
 }
 
@@ -82,7 +75,7 @@ mod tests {
     }
 
     #[test]
-    fn a_report_says_what_broke_where_and_the_logs_last_lines() {
+    fn a_report_says_what_broke_and_where_and_no_line_of_a_log() {
         let report: Report = serde_json::from_value(json!({
             "problem": {
                 "fingerprint": "7f3a91c0de12", "source": "page", "kind": "TypeError",
@@ -101,7 +94,8 @@ mod tests {
         assert!(text.contains("`TypeError`: reading 'undefined'"));
         assert!(text.contains("- `browser/BrowserPane.tsx:83` in `title`"));
         assert!(
-            text.contains("## The last lines of engine.log\n\n```text\nline 149\nline 150\n```")
+            !text.contains("engine.log") && !text.contains("line 1"),
+            "{text}"
         );
     }
 }

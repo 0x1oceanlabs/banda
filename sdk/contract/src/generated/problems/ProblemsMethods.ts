@@ -21,8 +21,9 @@ export type ProblemsMethods = {
 list: CallMethod<Nothing, Listed>, 
 /**
  * One Problem by its fingerprint, or the start of it, with what
- * it takes to look into it: the system, and the last lines of
- * the logs; and all of it in Markdown, as `text`.
+ * it takes to look into it: the system, and all of it in
+ * Markdown, as `text`; `logs` are an admin's alone, never an
+ * Agent's.
  */
 problem: CallMethod<Fingerprint, Report>, 
 /**

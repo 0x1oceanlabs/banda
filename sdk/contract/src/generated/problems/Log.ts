@@ -2,6 +2,6 @@
 
 export type Log = { 
 /**
- * `engine.log`, `window.log`.
+ * `engine.log`.
  */
 name: string, lines: Array<string>, };

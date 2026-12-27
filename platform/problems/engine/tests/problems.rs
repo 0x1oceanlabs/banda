@@ -97,8 +97,13 @@ async fn a_problem_is_named_by_its_fingerprint_s_start_with_the_logs_last_lines(
     let owner = PersonId::new();
     let logs = root.path().join("state/logs");
     std::fs::create_dir_all(&logs).unwrap();
-    let lines: Vec<String> = (1..=150).map(|n| format!("line {n}")).collect();
+    // Each line Banda's own, with one of another program's after it.
+    let said = |n| format!("2026-12-27T11:41:09.524163Z  INFO banda::serve: line n={n}");
+    let lines: Vec<String> = (1..=150)
+        .map(|n| format!("{}\nmade-up words {n}", said(n)))
+        .collect();
     std::fs::write(logs.join("engine.log"), lines.join("\n")).unwrap();
+    std::fs::write(logs.join("window.log"), "made-up words of a page\n").unwrap();
     let kernel = open(root.path(), owner).await;
     let fingerprint = record(&kernel, owner, "reading 'undefined'", 83).await["fingerprint"]
         .as_str()
@@ -118,19 +123,58 @@ async fn a_problem_is_named_by_its_fingerprint_s_start_with_the_logs_last_lines(
             .unwrap()
             .contains(std::env::consts::OS)
     );
-    // Only the logs there are, and only their last lines.
+    // The engine's log alone, and only its last lines.
     let logs = report["logs"].as_array().unwrap();
     assert_eq!(logs.len(), 1);
     assert_eq!(logs[0]["name"], "engine.log");
     let tail = logs[0]["lines"].as_array().unwrap();
     assert_eq!(tail.len(), 100);
-    assert_eq!(tail[0], "line 51");
-    assert_eq!(tail[99], "line 150");
+    let kept = |n| said(n).replace("  INFO", " INFO");
+    assert_eq!(tail[0], kept(51).as_str());
+    assert_eq!(tail[99], kept(150).as_str());
+    // Its lines hold nothing Banda did not write, and its text, which is
+    // copied and drafted into issues, none of them.
+    let text = report["text"].as_str().unwrap();
+    assert!(!text.contains("banda::serve"), "{text}");
+    assert!(!report.to_string().contains("made-up"), "{report}");
+
+    // A machine's own call, which acts for no Person, is told nothing.
+    let machine = Participant::Machine(banda_kernel::DeviceId::new());
+    let params = json!({ "fingerprint": fingerprint });
+    let asked = kernel.call(machine, "problems.problem", None, None, params);
+    assert_eq!(asked.await.unwrap_err().code, banda_kernel::Code::Forbidden);
 
     // One not kept here may be another machine's: the refusal says where
     // it is read (#2421).
     let refused = ask("no-such").await.unwrap_err();
     assert!(refused.message.contains("another machine's is read there"));
+}
+
+/// Other programs fill the log's end: Banda's own lines are found behind
+/// them, and a log with none of them is not given at all.
+#[tokio::test]
+async fn banda_s_own_lines_are_found_behind_another_program_s() {
+    let root = tempfile::tempdir().unwrap();
+    let owner = PersonId::new();
+    let log = root.path().join("state/logs/engine.log");
+    std::fs::create_dir_all(log.parent().unwrap()).unwrap();
+    let kernel = open(root.path(), owner).await;
+    let kept = record(&kernel, owner, "reading 'undefined'", 83).await;
+    let logs = async || {
+        let person = Participant::Person(owner);
+        let params = json!({ "fingerprint": kept["fingerprint"] });
+        let report = kernel.call(person, "problems.problem", None, None, params);
+        report.await.unwrap()["logs"].clone()
+    };
+    let others = "made-up words of another program\n".repeat(10_000);
+    std::fs::write(&log, &others).unwrap();
+    assert_eq!(logs().await, json!([]));
+    let own = "2026-12-27T11:41:09.524163Z INFO banda::serve: line n=1";
+    std::fs::write(&log, format!("{own}\n{others}")).unwrap();
+    assert_eq!(
+        logs().await,
+        json!([{ "name": "engine.log", "lines": [own] }])
+    );
 }
 
 // Its `gh` is a `sh` script.
