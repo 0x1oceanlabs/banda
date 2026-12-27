@@ -20,6 +20,7 @@ import { useMinute } from "@banda/ui/hooks/use-now"
 import { type ForYou, forYou } from "@banda/ui/lib/for-you"
 import { worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
+import type { WindowApi } from "@banda/ui/module"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
 import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
@@ -38,6 +39,21 @@ export type Desk = {
   leads: number
   goals: readonly Goal[]
   eye: readonly Watched[]
+  /** Opens a Task it leads, as its Tasks tab does. */
+  open: (task: Started) => void
+  /** Opens a goal's document. */
+  openGoal: (path: string) => void
+}
+
+/** What a desk is made of: the Thread's engine and Project, the way to
+ * run the window's actions, its own row as its list has it, and its
+ * latest turn. */
+export type DeskOf = {
+  engine: Engine
+  project: ProjectId
+  run: WindowApi["run"] | undefined
+  own: ListedThread | undefined
+  turn: { id: string; state: string } | undefined
 }
 
 const NO_GOALS: readonly Goal[] = []
@@ -69,16 +85,22 @@ function useGoals(
 }
 
 /** The desk of the Arc `own`, as its list has it; none for a Task that is
- * no Arc. `turn` says its latest turn and how that stands. */
-export function useDesk(
-  engine: Engine,
-  project: ProjectId,
-  own: ListedThread | undefined,
-  turn: string | undefined
-): Desk | null {
+ * no Arc. Its goals are read again as its latest `turn` starts or ends. */
+export function useDesk({
+  engine,
+  project,
+  run,
+  own,
+  turn,
+}: DeskOf): Desk | null {
   const arc = own?.kind === "arc" ? own : undefined
   const led = useLed(arc?.id ?? null)
-  const goals = useGoals(engine, project, arc?.id ?? null, turn)
+  const goals = useGoals(
+    engine,
+    project,
+    arc?.id ?? null,
+    turn && `${turn.id}:${turn.state}`
+  )
   const now = useMinute()
   return useMemo(
     () =>
@@ -91,9 +113,13 @@ export function useDesk(
             leads: led.length,
             goals,
             eye: arc.waits ?? [],
+            open: ({ project, listed }) =>
+              run?.("pane.beside", { project, pane: listed.pane }),
+            openGoal: (file) =>
+              run?.("show.file@1", { file, project, line: null }),
           }
         : null,
-    [arc, led, goals, now]
+    [arc, led, goals, now, run, project]
   )
 }
 
