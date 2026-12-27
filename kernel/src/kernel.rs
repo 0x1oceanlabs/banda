@@ -263,11 +263,12 @@ impl Entry {
         }
     }
 
-    /// Its words to its Agents, missing or not.
-    pub(crate) fn instructions(&self) -> String {
+    /// Its words to its Agents, missing or not; or those it came with,
+    /// which wait for its Person ([`ProjectSummary::instructions_wait`]).
+    pub(crate) fn came_with(&self) -> String {
         match self {
-            Entry::Open(project) => project.instructions(),
-            Entry::Closed { manifest, .. } => manifest.instructions.clone(),
+            Entry::Open(project) => project.manifest.lock().unwrap().came_with().to_owned(),
+            Entry::Closed { manifest, .. } => manifest.came_with().to_owned(),
         }
     }
 }
@@ -321,6 +322,13 @@ pub struct ProjectSummary {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub trust_said: bool,
+    /// It came with instructions, from a file or from a machine outside the
+    /// network, which its Agents read only once its Person says so: as they
+    /// trust it (`projects.trust`), or write its instructions
+    /// (`projects.update`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub(crate) instructions_wait: bool,
 }
 
 /// A key given, `null` too, as `Some`; left out, `None`, by `default`: a

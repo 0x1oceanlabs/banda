@@ -59,7 +59,7 @@ import {
 import { restoreTitle, sourceWords } from "./add"
 import { type Shown as Scheme, themeDetail, THEMES_ROW } from "./theme"
 import { Soon } from "../trust/TrustCard"
-import { ISOLATED, RESTORED } from "../trust/trust"
+import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
 import { bytes, monthDay } from "@banda/ui/lib/words"
 
 /** One row's words: what it is, then where it is or its key. */
@@ -338,7 +338,11 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
     return (
       <TwoLines
         icon={how.trusted ? BadgeCheckIcon : ArchiveRestoreIcon}
-        {...(how.trusted ? RESTORED.trust : RESTORED.notYet)}
+        {...(!how.trusted
+          ? RESTORED.notYet
+          : how.peeked.instructions
+            ? RESTORED_WITH_WORDS
+            : RESTORED.trust)}
       />
     )
   const title = restoreTitle(row)
@@ -364,7 +368,8 @@ const SCHEME_ICONS: Record<Scheme, LucideIcon> = {
   system: SunMoonIcon,
 }
 
-/** A row of the question: its icon, then its title over a quiet line. */
+/** A row of the question: its icon, then its title over what it gives,
+ * said whole. */
 function TwoLines({
   icon: Icon,
   title,
@@ -379,9 +384,7 @@ function TwoLines({
       <Icon className="size-4 shrink-0 text-muted-foreground" />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate">{title}</span>
-        <span className="truncate text-meta text-muted-foreground">
-          {about}
-        </span>
+        <span className="text-meta text-muted-foreground">{about}</span>
       </span>
     </>
   )

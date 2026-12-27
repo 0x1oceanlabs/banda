@@ -50,7 +50,7 @@ use ts_rs::TS;
 mod packing;
 mod said;
 pub(crate) use said::contents;
-use said::{kept_out, let_out, next, said, within};
+use said::{kept_out, let_out, next, own, said, within};
 mod written;
 use written::write;
 
@@ -416,16 +416,17 @@ impl Kernel {
         by: Opening,
         landing: Landing,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
-        self.unpack_of(from, by, landing, None).await
+        self.unpack_of(from, by, (landing, None), None).await
     }
 
-    /// [`Kernel::unpack`], of a move's file: it lands only as the Project
-    /// its guest was expected for.
+    /// [`Kernel::unpack`], its Agents reading the words it came with where
+    /// its Person was `shown` them; of a move's file, it lands only as the
+    /// Project its guest was expected for.
     pub(crate) async fn unpack_of(
         &self,
         from: impl Read + Send + 'static,
         by: Opening,
-        landing: Landing,
+        (landing, shown): (Landing, Option<String>),
         moved_by: Option<MovedBy>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let sealer = self.sealer()?;
@@ -446,7 +447,7 @@ impl Kernel {
         }
         banda_system::kernel::folder_made(&folder).map_err(Error::from)?;
         // What it lands is taken away again where it does not land whole.
-        let landed = (self.land(&folder, sealer, from, by, landing, moved_by)).await;
+        let landed = (self.land(&folder, sealer, from, by, (landing, shown), moved_by)).await;
         if landed.is_err() {
             match made {
                 true => drop(crate::host::remove_all(&folder)),
@@ -466,7 +467,7 @@ impl Kernel {
         sealer: Arc<dyn Sealer>,
         from: impl Read + Send + 'static,
         by: Opening,
-        landing: Landing,
+        (landing, shown): (Landing, Option<String>),
         moved_by: Option<MovedBy>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let folder = folder_found(folder)?;
@@ -535,6 +536,10 @@ impl Kernel {
                 // So what its Agents see (ADR 0032), but as a Person moved it
                 // from where they let them.
                 manifest.sees_others &= moved && landing.trusted;
+                if !known {
+                    manifest.words_wait()?;
+                    manifest.use_words(shown.as_deref());
+                }
                 manifest.version = crate::project::VERSION;
                 Ok(())
             })?;
@@ -703,6 +708,12 @@ pub(crate) struct RestoreProject {
     #[serde(default)]
     #[ts(optional)]
     trusted: Option<bool>,
+    /// The instructions it comes with as the Person was shown them
+    /// (`projects.peek`): trusting it, they let its Agents read them. Left
+    /// out, or not those that land, they wait.
+    #[serde(default)]
+    #[ts(optional)]
+    instructions: Option<String>,
 }
 
 impl Kernel {
@@ -782,7 +793,9 @@ impl Kernel {
             trusted: restore.trusted == Some(true),
             by: by_whom,
         };
-        let (_, summary) = self.unpack(io::BufReader::new(file), by, landing).await?;
+        let shown = restore.instructions.filter(|_| landing.trusted);
+        let file = io::BufReader::new(file);
+        let (_, summary) = (self.unpack_of(file, by, (landing, shown), None)).await?;
         self.find_sign_now(summary).await
     }
 }
@@ -912,8 +925,7 @@ fn read(
     let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
     let mut entries = tar.entries().map_err(not_one)?;
     let contents = said(&next(&mut entries, CONTENTS)?)?;
-    let own = next(&mut entries, &format!("{DATA}/{MANIFEST}"))?;
-    let mut manifest: Manifest = serde_json::from_slice(&own).map_err(not_one)?;
+    let mut manifest = own(&mut entries)?;
     if contents.projects.iter().all(|held| held.id != manifest.id) {
         return Err(not_one(()).into());
     }

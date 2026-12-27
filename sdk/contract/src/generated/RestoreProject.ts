@@ -31,4 +31,10 @@ copy?: boolean,
 /**
  * Whether it is trusted here; not, unless the Person says so.
  */
-trusted?: boolean, };
+trusted?: boolean, 
+/**
+ * The instructions it comes with as the Person was shown them
+ * (`projects.peek`): trusting it, they let its Agents read them. Left
+ * out, or not those that land, they wait.
+ */
+instructions?: string, };

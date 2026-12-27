@@ -1,8 +1,9 @@
-//! What a Project's file says it holds, read from its first entry, and
+//! What a Project's file says it holds, read from its first entries, and
 //! which of its names may land.
 
-use super::{CONTENTS, Contents, FORMAT, Held, gone, not_one, stays_out};
+use super::{CONTENTS, Contents, DATA, FORMAT, Held, gone, not_one, stays_out};
 use crate::Refusal;
+use crate::project::{MANIFEST, Manifest};
 use banda_system::kernel::Dir;
 use serde::Deserialize;
 use std::io::{self, Read};
@@ -18,8 +19,9 @@ struct Version {
 }
 
 /// When an opened file `from` was made, and its Project, as its first
-/// entry alone says: the rest of it is not read.
-pub(crate) fn contents(from: impl Read) -> Result<(i64, Held), Refusal> {
+/// entry says, and that Project's own manifest, the next one: the rest of
+/// it is not read.
+pub(crate) fn contents(from: impl Read) -> Result<(i64, Held, Manifest), Refusal> {
     let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
     let mut entries = tar.entries().map_err(not_one)?;
     let contents = said(&next(&mut entries, CONTENTS)?)?;
@@ -28,7 +30,14 @@ pub(crate) fn contents(from: impl Read) -> Result<(i64, Held), Refusal> {
         .into_iter()
         .next()
         .ok_or_else(|| not_one(()))?;
-    Ok((contents.made_at, held))
+    let own = own(&mut entries)?;
+    Ok((contents.made_at, held, own))
+}
+
+/// The manifest of a file's Project, its next entry.
+pub(super) fn own<R: Read>(entries: &mut tar::Entries<'_, R>) -> Result<Manifest, Refusal> {
+    let own = next(entries, &format!("{DATA}/{MANIFEST}"))?;
+    serde_json::from_slice(&own).map_err(not_one)
 }
 
 /// The next entry of a file, which is `name`, read whole.

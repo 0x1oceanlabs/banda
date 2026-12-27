@@ -379,3 +379,69 @@ async fn the_persons_words_follow_banda_s_facts_in_the_system_prompt() {
         "{told}"
     );
 }
+
+/// The words a restored Project came with are in no Agent's prompt until its
+/// Person, shown them, says so with its trust: trusted already and started
+/// again too (ADR 0165, decision 5).
+#[test]
+fn the_words_a_restored_project_came_with_wait_outside_the_prompt() {
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path();
+    let shells = root.join("shells.json");
+    let agents = || {
+        Agents::new(harnesses_with(&[(
+            "FAKE_AGENT_SHELLS",
+            shells.to_str().unwrap(),
+        )]))
+        .piped(Pipe {
+            program: PathBuf::from("/bin/banda"),
+            engine: "ws://127.0.0.1:4000/ws".to_owned(),
+            facts: "# Banda",
+            named: None,
+        })
+    };
+    let told = async |world: &World| {
+        ask_session(world, None).await;
+        let told: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+        std::fs::remove_file(&shells).unwrap();
+        let prompt = told["prompt"].as_str().expect("a system prompt");
+        prompt.contains("Never push to main.")
+    };
+    let say = async |world: &World, method: &str, said: Value| {
+        let command = Some(CommandId::new());
+        let said = (world.kernel).call(world.person(), method, None, command, said);
+        said.await.unwrap();
+    };
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let (owner, copy) = runtime().block_on(async {
+        let world = World::new_with(root, agents().config_in(tells_all(root))).await;
+        let words = json!({ "project": world.project, "instructions": "Never push to main." });
+        say(&world, "projects.update", words).await;
+        assert!(told(&world).await);
+        let copy = world.restored_beside(root).await;
+        assert!(!told(&copy).await);
+        assert!(told(&world).await, "its own are as they were");
+        // Its Person's own word is read with no trust, by a session that
+        // opens since: one that runs keeps what it was given (ADR 0165,
+        // decision 2).
+        let file = world.backup(root).await;
+        let other = world.restore(file, root.join("Other"), true).await;
+        assert!(!told(&other).await);
+        let words = json!({ "project": other.project, "instructions": "Never push to main." });
+        say(&other, "projects.update", words).await;
+        assert!(told(&other).await);
+        (world.owner, copy.project)
+    });
+    let_go(root);
+    runtime().block_on(async {
+        let copy = opened_with(root, owner, copy, agents()).await;
+        assert!(!told(&copy).await);
+        let agreed = json!({ "project": copy.project, "trusted": true, "instructions": "Never push to main." });
+        say(&copy, "projects.trust", agreed).await;
+        assert!(told(&copy).await);
+    });
+    let_go(root);
+    runtime().block_on(async {
+        assert!(told(&opened_with(root, owner, copy, agents()).await).await);
+    });
+}

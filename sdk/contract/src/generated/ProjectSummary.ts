@@ -62,4 +62,11 @@ trusted: boolean,
  * foreign was not said so. Its Harnesses' programs get the Person's
  * GitHub token only then, as `GH_TOKEN` (ADR 0083).
  */
-trust_said?: boolean, };
+trust_said?: boolean, 
+/**
+ * It came with instructions, from a file or from a machine outside the
+ * network, which its Agents read only once its Person says so: as they
+ * trust it (`projects.trust`), or write its instructions
+ * (`projects.update`).
+ */
+instructions_wait?: boolean, };

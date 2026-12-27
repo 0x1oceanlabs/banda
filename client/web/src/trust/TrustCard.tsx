@@ -4,7 +4,7 @@
  * the line over its Tasks' composer, the mode's menu or its settings
  * (#4008), and the "soon" of what is not built yet.
  */
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useMemo, useState } from "react"
 import type {
   Engine,
   Foreign,
@@ -22,10 +22,12 @@ import {
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { type Read, useRead } from "@banda/ui/hooks/use-read"
+import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { useFence } from "@banda/ui/hooks/use-status"
 import { notNow, PROJECT_CARD } from "@banda/ui/lib/not-now"
 import { trustProject } from "@banda/ui/lib/projects"
 import {
+  FileTextIcon,
   FolderIcon,
   GitBranchIcon,
   ListChecksIcon,
@@ -37,6 +39,7 @@ import {
   givenBySaying,
   givesOf,
   NOTHING_YET,
+  READS_WORDS,
   UNSEEN,
   type Waiting,
   WITHOUT,
@@ -77,6 +80,21 @@ export function Waits({ waits }: { waits: readonly Waiting[] }) {
         )
       })}
     </ul>
+  )
+}
+
+/** The instructions a Project came with, to be read before its Agents do.
+ * Long ones scroll, and fade where more is below. */
+export function Came({ words }: { words: string }) {
+  return (
+    <ScrollArea className="flex max-h-32 flex-col rounded-control ring-1 ring-border ring-inset *:data-[slot=scroll-area-viewport]:min-h-0">
+      <pre
+        aria-label="Instructions it came with"
+        className="px-2.5 py-2 font-mono text-meta break-words whitespace-pre-wrap text-foreground"
+      >
+        {words}
+      </pre>
+    </ScrollArea>
   )
 }
 
@@ -210,10 +228,24 @@ function Card({
       [engine, project.folder]
     )
   )
+  // The instructions it came with, which trust gives its Agents only once
+  // they were shown here.
+  const waits = project.instructions_wait === true
+  const came = useRead(
+    useMemo(
+      () =>
+        waits
+          ? () => engine.call("projects.instructions", { project: project.id })
+          : null,
+      [engine, project.id, waits]
+    )
+  )
+  const shown = came.state === "ready" ? came.value : undefined
   const { busy, problem, act } = useAct()
   const given = givenBySaying(useFence(engine)?.fence === "holds")
   const trust = async () => {
-    if (await act(() => trustProject(engine, project.id, true))) onClose()
+    if (await act(() => trustProject(engine, project.id, true, shown)))
+      onClose()
   }
   return (
     <>
@@ -226,15 +258,20 @@ function Card({
         </PopoverTitle>
       </div>
       {project.trusted ? (
-        <PopoverDescription>
-          Say you trust it, and its Agents get {given} from their next turn.
-        </PopoverDescription>
+        <>
+          <PopoverDescription>
+            Say you trust it, and its Agents get {given} from their next turn
+            {waits ? ", and:" : "."}
+          </PopoverDescription>
+          {waits && <CameLine came={came} />}
+        </>
       ) : (
         <>
           <PopoverDescription className="text-foreground">
             Trust it if you know its code. Then its Agents, from their next
             turn:
           </PopoverDescription>
+          {waits && <CameLine came={came} />}
           <ul aria-label="What trust gives" className="flex flex-col gap-2">
             {givesOf(loadsOf(read), given).map(({ icon, title, about }) => {
               const Icon = GIVES_ICON[icon]
@@ -280,11 +317,35 @@ function Card({
             Not now
           </Button>
         )}
-        <Button size="sm" disabled={busy} onClick={() => void trust()}>
+        <Button
+          size="sm"
+          disabled={busy || (waits && came.state === "loading")}
+          onClick={() => void trust()}
+        >
           {project.trusted ? "Trust" : `Trust ${project.name}`}
         </Button>
       </div>
     </>
+  )
+}
+
+/** The card's line of the instructions it came with, and the words; or why
+ * they could not be read, and then trust leaves them waiting. */
+function CameLine({ came }: { came: Read<string> }) {
+  return (
+    <div className="flex items-start gap-2.5">
+      <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <span className="text-meta font-medium">{READS_WORDS}</span>
+        {came.state === "refused" ? (
+          <span className="text-small text-destructive">
+            {came.refusal.message}
+          </span>
+        ) : (
+          came.state === "ready" && <Came words={came.value} />
+        )}
+      </div>
+    </div>
   )
 }
 

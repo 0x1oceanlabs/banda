@@ -22,4 +22,9 @@ folder: string,
  * move that handed it on from here: it lands here only under an id of
  * its own, as `restore` is asked.
  */
-here: boolean, };
+here: boolean, 
+/**
+ * The instructions it comes with, which its Agents read here only once
+ * its Person, shown them, says so (`restore`'s `instructions`).
+ */
+instructions?: string, };

@@ -339,7 +339,7 @@ impl Kernel {
             known,
             device: ask.device,
         };
-        let landed = self.unpack_of(from, Opening::Machine, landing, Some(moved_by));
+        let landed = self.unpack_of(from, Opening::Machine, (landing, None), Some(moved_by));
         Ok(landed.await?.1)
     }
 

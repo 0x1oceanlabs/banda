@@ -161,6 +161,28 @@ export const RESTORED: Record<keyof typeof ANSWERS, Answer> = {
   },
 }
 
+/** The same answer of one restored with instructions, which its Agents
+ * read once it is trusted (ADR 0165, decision 5). */
+export const RESTORED_WITH_WORDS: Answer = {
+  title: RESTORED.trust.title,
+  about: `Restore it, and its instructions, settings, hooks and MCP servers load. ${GITHUB_AND_SSH}`,
+}
+
+/** What a restore's last step says over the instructions it comes with. */
+export const CAME_WITH_WORDS =
+  "It came with instructions for its Agents. Until you trust it, they don't read them:"
+
+/** What the trust card says of them, over the words. */
+export const READS_WORDS = "Read the instructions it came with"
+
+/** What a Project's settings say under the instructions it came with,
+ * while they wait: what trust would give is said where it is not given. */
+export function wordsWait(trusted: boolean): string {
+  return trusted
+    ? "They came with the Project. Change them, or use them as they are."
+    : "They came with the Project. Trust it, change them, or use them as they are."
+}
+
 /** Running a Project isolated, which is not built yet (ADR 0084). */
 export const ISOLATED = {
   title: "Run it isolated",

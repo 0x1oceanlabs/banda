@@ -24,7 +24,7 @@ import { useWrite } from "@banda/ui/hooks/use-write"
 import { cn } from "@banda/ui/lib/utils"
 import type { CustomRow, SettingsWriter } from "@banda/ui/settings"
 import { FileCogIcon } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { type ReactNode, useEffect, useRef, useState } from "react"
 import { onThisDevice } from "./write"
 import { Stands } from "./SwitchRow"
 import { withRefused } from "./machine-settings"
@@ -374,12 +374,16 @@ export function Lines({
   most,
   placeholder,
   onCommit,
+  under,
 }: {
   label: string
   shown: string
   most?: number
   placeholder?: string
   onCommit: (text: string) => void
+  /** What stands under the field, of the text in it now; `over`, it is too
+   * long to write. */
+  under?: (text: string, over: boolean) => ReactNode
 }) {
   const [text, setText] = useState(shown)
   // Counted as the engine counts them: with no blank ends.
@@ -421,6 +425,7 @@ export function Lines({
           </span>
         )}
       </div>
+      {under?.(text, over)}
     </div>
   )
 }

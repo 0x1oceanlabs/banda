@@ -33,7 +33,10 @@ The kernel holds only what every module needs, and it names no module.
   `projects.update` renames, pins or archives, or keeps the Project's
   words to its Agents (`instructions` in its manifest, not its summary, up
   to `WORDS_MOST` characters, none in No Project; `ModuleProject::instructions`,
-  and `projects.instructions` for a window; ADR 0165), and `projects.remove` forgets
+  and `projects.instructions` for a window; ADR 0165; those a Project came
+  with from a file, or from outside the network, wait apart, as
+  `instructions_waiting`, till `projects.trust` or `projects.restore` says
+  the `instructions` its Person was shown, or a Person writes them, `project/came.rs`), and `projects.remove` forgets
   a Project: its modules stop what runs there (`Module::closing`), its data
   becomes `<id>.gone` and is deleted, and its folder is not touched. Data
   that cannot move, as on Windows while a file in it is open, is deleted
@@ -114,11 +117,11 @@ The kernel holds only what every module needs, and it names no module.
   member's keys wait (#3049); `projects.sealed_to {from}` says the
   keys a file's key is wrapped to, which a device's page unwraps
   (`client/web/src/devices/seal.ts`); `projects.peek {from, phrase |
-  key}` opens it as a restore would and reads its first entry alone:
+  key}` opens it as a restore would and reads its first two entries alone:
   its Project's name, when it was made, a folder under the root free
   for it, and `here`, its Project on this machine and not handed on,
   writing nothing (`peek.rs`); `projects.restore {from,
-  phrase | key, folder, copy?, trusted?}` lands it, by one of them, as `projects.add` adds a
+  phrase | key, folder, copy?, trusted?, instructions?}` lands it, by one of them, as `projects.add` adds a
   Project, its Agents seeing no other Project's Panes till its Person lets
   them again (`sees_others`; a Person's move of a trusted one keeps it).
   A move from outside the network lands so too, and not trusted.
@@ -1001,7 +1004,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `peek.rs` | What a Project's file says before it lands: the keys it is sealed to, and its Project's name, a free folder and whether it is here (`projects.peek`) |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it. Its sign and source are found in its folder (`project/discovery.rs`). Data that came whole put in place once it opens here and is on the disk (`project/landed.rs`, `project/settled.rs`); an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
-| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes |
+| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/trust.rs` says whether the Person trusts one, `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |

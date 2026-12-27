@@ -79,6 +79,8 @@ foreign: CallMethod<OneFolder, Foreign>,
 /**
  * Trusts a Project, or takes its trust back, from its Harnesses'
  * next turn. Only the Person trusts; a scratch Project always is.
+ * Its Agents read the instructions it came with only where this
+ * says so too.
  */
 trust: CommandMethod<TrustProject, ProjectSummary>, 
 /**
@@ -110,7 +112,9 @@ tools: CallMethod<Nothing, Array<Tool>>,
 sign: CallMethod<OneProject, string | null>, 
 /**
  * A Project's words to its Agents, as `update` keeps them; empty
- * when it says none. Not in its summary, which every list carries.
+ * when it says none. Those it came with (`instructions_wait`) are
+ * told to a Person alone until they say its Agents read them. Not
+ * in its summary, which every list carries.
  */
 instructions: CallMethod<OneProject, string>, 
 /**
