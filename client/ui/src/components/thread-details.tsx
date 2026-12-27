@@ -123,6 +123,7 @@ export function DetailsSection({
             {words}
             <ChevronRightIcon
               aria-hidden
+              data-section-chevron={open ? "open" : ""}
               className={cn(
                 "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
                 open && "rotate-90 opacity-(--section-tools)"
