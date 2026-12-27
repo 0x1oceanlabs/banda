@@ -27,4 +27,32 @@ since: number,
  * store reads them; a list gives them to the Person its Task acts
  * for alone (`listing::worded`), and no fact or card carries them.
  */
-words?: string, };
+words?: string, 
+/**
+ * When its next moment is, of a time or of a call an App is asked, in
+ * milliseconds since the epoch.
+ */
+next?: number, 
+/**
+ * How often it comes again, in milliseconds: a time that does, and a
+ * call (ADR 0226).
+ */
+every?: number, 
+/**
+ * The App a call is asked of.
+ */
+app?: string, 
+/**
+ * When a call answered last. What it answered is not here: its Agent
+ * says it.
+ */
+looked?: number, 
+/**
+ * When what a call answered was last another thing than before.
+ */
+changed?: number, 
+/**
+ * Since when a call gives no answer: when it answered last, or when
+ * the wait was set.
+ */
+silent_since?: number, };

@@ -788,7 +788,7 @@ mod tests {
                 subject: "https://github.com/o/r/pull/7".into(),
                 label: "#7".into(),
                 since,
-                words: None,
+                ..Default::default()
             }];
             thread
         };
@@ -864,7 +864,7 @@ mod tests {
             subject: "https://github.com/o/r/pull/7".into(),
             label: "#7".into(),
             since: 15,
-            words: None,
+            ..Default::default()
         }];
         assert_eq!(stood(&waiting, 20, false), Some(WAITS_ON));
         assert_eq!(stood(&waiting, 20, true), Some(calls(Calls::Held, 6)));

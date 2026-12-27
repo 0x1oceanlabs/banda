@@ -948,9 +948,10 @@ banda_kernel::methods! {
         /// and an Agent of a trusted Project (ADR 0162).
         command unarchive(ArchiveAsk) -> (), Manage;
         /// Stops a Task waiting (#3323): each wait it has ends, of a fact or
-        /// a time, and its Agent reads so in Banda's line, with no turn. A
-        /// Task that waits on nothing is refused.
-        command stop_waiting(OneThread) -> (), Manage;
+        /// a time, or the one named by its `source` and `subject` alone,
+        /// and its Agent reads so in Banda's line, with no turn. A Task
+        /// that waits on nothing, or not on that, is refused.
+        command stop_waiting(waits::StopWaiting) -> (), Manage;
         /// Pins a Thread for its Person, or not (#3205), as `pinned` says: not
         /// one in Archive. An Agent of a trusted Project pins too (ADR 0162).
         command pin(PinAsk) -> (), Manage;
@@ -2325,9 +2326,9 @@ impl Agents {
             .await
     }
 
-    async fn stop_waiting(&self, call: Call, ask: OneThread) -> Result<(), Refusal> {
+    async fn stop_waiting(&self, call: Call, ask: waits::StopWaiting) -> Result<(), Refusal> {
         let author = call.participant();
-        call.command(move |tx| waits::stop_waiting(tx, author, ask.thread))
+        call.command(move |tx| waits::stop_waiting(tx, author, ask))
             .await
     }
 
