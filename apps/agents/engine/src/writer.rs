@@ -15,6 +15,7 @@
 use crate::effects::{START, STOP, TurnEffect};
 use crate::model::{Body, Fact, Item, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
+use crate::waits::limited;
 use crate::{changes, emit, marks, questions, store};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
@@ -183,6 +184,7 @@ fn write(
             }
         }
         None if (was, step.state) == (TurnState::Queued, TurnState::Running) => {
+            limited::over(tx, turn.thread)?;
             store::waiting_behind(tx.sql(), turn)?;
             store::set_turn(tx.sql(), turn.id, step.state, None, None, tx.now())?;
             let harness = store::run_on(tx.sql(), turn.id)?;
@@ -297,7 +299,11 @@ fn end(
         into_wait,
         silent,
     };
+    let goes_on = limited::resets(tx, turn, failure)?;
     emit(tx, author, turn.thread, &ended)?;
+    if let Some(at_its) = goes_on {
+        limited::goes_on(tx, turn, at_its)?;
+    }
     crate::memory::ended(tx, turn, state)?;
     if state == TurnState::Done {
         crate::titles::after_first(tx, turn.thread, turn.id)?;

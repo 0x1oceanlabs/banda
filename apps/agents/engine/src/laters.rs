@@ -190,7 +190,7 @@ fn resumed(
     }
     // One its Harness refused would be refused the same (#4733).
     let turns = store::turns(tx.sql(), thread)?;
-    let retry = rules::retry(&turns, failed.id, failed.opener.by_notice())?;
+    let retry = rules::retry(&turns, failed.id, failed.opener)?;
     if requested.is_some() && !retry {
         return Err(Refusal::conflict("That turn was already tried again.").into());
     }

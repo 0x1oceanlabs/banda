@@ -1161,6 +1161,16 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the turn before it stands as it did, calls or not (`store::latest_told`),
   from then on where the silent one hid its end (`waits::hand_back`). A Later
   till its end is over, and calls no one.
+- **A turn Banda opened that a usage limit stopped goes on** (#5609;
+  `waits/limited.rs`). It can be tried again as a Person's can, on another
+  account too, and then runs on the same notice, its Agent told to go on from
+  where it stood. By itself it does so once: as it ends, Banda puts its Task
+  off till the reset with the Later its Person would have set, which wakes
+  without a call and is over once any turn starts. Not where the reset is not
+  known or a time the Task waits on comes before it, nor in a Task that asks
+  its Person or that they put off themselves: then it stands as failed, and
+  calls them. News that
+  finds such a turn the latest tells its Agent that it was stopped.
 - **A Task may wait on what an installed App publishes** (ADR 0217;
   `waits/facts.rs`), by its name, `basket.wanted@1`, and of one subject or
   any: `wait` with a `fact`. The listener `app-facts` names no App, and

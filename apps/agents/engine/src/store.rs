@@ -54,6 +54,7 @@ pub use lanes::{
 };
 pub use latest::{
     ended_turn, hidden_by, last_begun, latest_ended, latest_told, outlasted, set_calls_from,
+    stopped_by_limit,
 };
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
@@ -1893,6 +1894,24 @@ mod tests {
             4,
             "three messages and a reply, none that waits"
         );
+    }
+
+    /// One tried again goes before what waited, one of Banda's news too,
+    /// which stays that (#5609).
+    #[test]
+    fn a_turn_of_news_tried_again_goes_before_what_waited() {
+        let kept = kept();
+        let sql = &kept.sql;
+        let (failed, news) = kept.asked("It merged.");
+        set_turn(sql, failed, TurnState::Failed, None, None, 5).unwrap();
+        let (waits, _) = kept.asked("A check failed.");
+        set_turn(sql, waits, TurnState::Queued, None, None, 5).unwrap();
+        let again = Turn::queued(kept.thread, kept.agent, news, Opener::Told);
+        let by = Participant::Agent(kept.agent);
+        insert_turn(sql, &again, by, 6, &Settings::default()).unwrap();
+        let queued = queued(sql, kept.thread).unwrap();
+        let order: Vec<_> = queued.iter().map(|turn| turn.id).collect();
+        assert_eq!(order, [again.id, waits]);
     }
 
     #[test]

@@ -273,7 +273,8 @@ function laterOf({
     ...(until === undefined ? {} : { until }),
     ...(resume && { resume }),
     ...(someday ? { someday: true } : {}),
-    ...(by.kind === "agent" ? { byAgent: true } : {}),
+    // One that goes on by itself is Banda's or its Person's, never its Agent's.
+    ...(by.kind === "agent" && !resume ? { byAgent: true } : {}),
     ...(woke ? { woke } : {}),
     ...(woke_seen ? { wokeSeen: true } : {}),
   }

@@ -718,14 +718,19 @@ pub(crate) fn retry(
     // A closed Task runs nothing again until it is reopened (#3425).
     crate::marks::open(tx.sql(), found.thread)?;
     let turns = store::turns(tx.sql(), found.thread)?;
-    if !rules::retry(&turns, found.id, found.opener.by_notice())? {
+    if !rules::retry(&turns, found.id, found.opener)? {
         return Ok(None);
     }
-    // One another Thread's Agent asked for still answers that Thread.
+    // One another Thread's Agent asked for still answers that Thread, and
+    // one of Banda's news stays that.
+    let told = found.opener == Opener::Told;
+    let opener = if told { Opener::Told } else { Opener::Retry };
     let again = store::Turn {
         from_thread: found.answers(),
         person: found.person,
-        ..store::Turn::queued(found.thread, found.agent, found.message, Opener::Retry)
+        news: found.news.clone(),
+        times: found.times.clone(),
+        ..store::Turn::queued(found.thread, found.agent, found.message, opener)
     };
     writer::make(tx, author, &again, Event::Queue, None)?;
     if again.from_thread.is_some()

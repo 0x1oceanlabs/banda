@@ -119,14 +119,15 @@ pub fn wake_of(fact: &Fact, author: Participant) -> Option<Wake> {
 /// Whether `by`, as `author` says, wakes `person`'s `later` of a Thread
 /// at `now`: it sleeps; the end of a turn wakes only one put off until it
 /// is done, the end of what it waited on only one its Agent put off (ADR
-/// 0159), and a message only its writer's own and one an Agent put off,
-/// which whoever writes to it wakes (#3425).
+/// 0159) and none that goes on by itself (#5609), and a message only its
+/// writer's own and one an Agent put off, which whoever writes to it wakes
+/// (#3425).
 pub fn wakes(later: &Later, (by, author): (Wake, Participant), person: PersonId, now: i64) -> bool {
     let agents = later.by.agent().is_some();
     asleep(later, now)
         && match by {
             Wake::Done => later.ends() == Until::Done,
-            Wake::Waited => agents,
+            Wake::Waited => agents && later.resume.is_none(),
             Wake::Message => author == Participant::Person(person) || agents,
             _ => true,
         }
@@ -335,6 +336,15 @@ mod tests {
             ..theirs
         };
         assert!(wakes(&agents, by, other, NOW));
+        // The end of what it waited on wakes one an Agent put off, and none
+        // that goes on by itself (#5609).
+        let waited = (Wake::Waited, agents.by);
+        assert!(wakes(&agents, waited, other, NOW));
+        let goes_on = Later {
+            resume: Some(TurnId::new()),
+            ..agents
+        };
+        assert!(!wakes(&goes_on, waited, other, NOW));
         // Anything else wakes everyone's.
         let asked = (Wake::Question, Participant::Agent(AgentId::new()));
         assert!(wakes(&until(Some(NOW + 60)), asked, other, NOW));

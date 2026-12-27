@@ -64,6 +64,10 @@
 //! that names no App ([`facts`], ADR 0217). And an Arc's may be on other
 //! Tasks, all of a kind at once ([`tasks`], ADR 0220).
 //!
+//! A turn Banda opened that a usage limit stopped goes on as the limit
+//! resets, once, or as its Person sends it on; else the next one is told of
+//! it ([`limited`], #5609).
+//!
 //! Banda bounds what it starts itself (decision 8): news that comes while
 //! a turn it opened still waits joins it, as a quiet line its prompt
 //! takes along; and after [`IN_A_ROW`] turns in a row that Banda opened
@@ -71,6 +75,7 @@
 //! the Task is the Person's again, until the first of them is a day old.
 
 mod facts;
+pub(crate) mod limited;
 mod own;
 mod remote;
 pub mod tasks;
@@ -82,9 +87,8 @@ use facts::{off_fact, on_fact};
 pub use own::{WaitAsk, Waiting, answer, owed};
 pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, watch};
 pub(crate) use within::tell_within;
-pub use words::prompt;
 use words::{
-    called, came_to_person, meant, meant_each, of_task, several, short, titled, watch_ended,
+    called, came_to_person, meant, meant_each, of_task, prompt, several, short, titled, watch_ended,
 };
 
 use crate::elsewhere::{Place, RemoteWatch};
@@ -802,6 +806,12 @@ fn tell_both(
         let reads = reads.as_deref().map(stays);
         return put(tx, by, thread, &stays(says), reads, task);
     }
+    let reads = if store::stopped_by_limit(tx.sql(), thread)? {
+        let news = reads.as_deref().unwrap_or(says);
+        Some(format!("{news}{}", limited::STOPPED))
+    } else {
+        reads
+    };
     let turn = store::Turn {
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),
         times: news.map(|(_, times)| times).unwrap_or_default(),
