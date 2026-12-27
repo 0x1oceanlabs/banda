@@ -220,7 +220,7 @@ test("turns in a row that left the Person nothing are one line, which holds what
   ).toEqual([
     "m",
     "r",
-    { looked: [["n1", "w", "a"], ["n2"]] },
+    { looked: [["n1", "a", "w"], ["n2"]] },
     "n3",
     "r3",
     { looked: [["n4"]] },
@@ -361,6 +361,17 @@ test("a message of an Arc that is held or came to nothing stays in sight, as a p
     expect(shown).toContain(id)
     expect(shown).toContain("n1")
   }
+  // What it said on its way is of its work there too (#5390).
+  expect(
+    quietly(
+      ...day,
+      ...wake("n1", () => [
+        does("a", "un1"),
+        sent("un1", "held"),
+        says("w", "un1"),
+      ])
+    )
+  ).toEqual(["m", "r", "n1", { fold: ["a", "w"] }, "s"])
 })
 
 test("a notice said while a silent turn ran is no part of it: its Agent has yet to read it (#5644)", () => {
