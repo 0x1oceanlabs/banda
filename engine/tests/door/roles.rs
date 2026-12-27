@@ -198,6 +198,17 @@ async fn an_admin_lets_a_person_in_anew_by_the_invitation_they_were_refused_by()
     unread(&first.comes_in(&engine, &secret).await);
 }
 
+/// Waits until no device of `person`, removed from the machine of `engine`, is
+/// one of it: they go just after their Person does.
+fn devices_go(engine: &Engine, person: &Value) {
+    let gone = || {
+        let listed = engine.banda(&["devices", "list"]);
+        let devices = listed["ok"]["devices"].as_array()?.clone();
+        (devices.iter().all(|one| one["person"] != *person)).then_some(())
+    };
+    common::wait_for(Duration::from_secs(10), gone).expect("their devices removed");
+}
+
 /// #5369: a member is removed and let in again as themselves, with the
 /// Project open all along: what they had waiting there ended with the
 /// removal, and what they write since goes on.
@@ -253,6 +264,8 @@ async fn what_a_member_had_waiting_stays_over_as_they_come_in_again() {
 
     let removed = json!({ "person": ann }).to_string();
     engine.banda(&["call", "members.remove", "--params", &removed]);
+    // Until then her laptop is let in as the device it was, not anew.
+    devices_go(&engine, &ann);
     let mut session = comes_in().await;
     let since = commanded(&mut session, "agents.send", Some(&work), says("since")).await;
     owner("agents.resume", json!({ "thread": works["task"] }));
@@ -562,12 +575,7 @@ async fn a_person_an_admin_invited_with_a_role_and_their_own_devices_stand_as_th
     assert_eq!(late["type"], "goodbye", "{late}");
     let code = late["reason"]["code"].as_str();
     assert!(matches!(code, Some("forbidden" | "revoked")), "{late}");
-    let gone = || {
-        let listed = engine.banda(&["devices", "list"]);
-        let devices = listed["ok"]["devices"].as_array()?.clone();
-        devices.iter().all(|one| one["person"] != ann).then_some(())
-    };
-    common::wait_for(Duration::from_secs(10), gone).expect("her devices removed");
+    devices_go(&engine, &ann);
     let (_, goodbye) = come_in_from(engine.door(), &second, &laptop, Some(BROWSER)).await;
     assert_eq!(goodbye["reason"]["code"], "revoked", "{goodbye}");
 }

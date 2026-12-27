@@ -151,8 +151,7 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
             [task.as_str().unwrap(), &bob.to_string(), &tomorrow.to_string()],
         );
         assert_eq!(put_off.unwrap(), 1);
-        // Set last: its three seconds may not end before she goes.
-        let wait = json!({ "after": "0.05m", "to": "look again" });
+        let wait = json!({ "after": "1h", "to": "look again" });
         (world.by_its_agent(&task, "agents.wait", wait).await).unwrap();
         world.removes(ann).await;
 
@@ -181,6 +180,12 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         assert!(world.listed(&asks["task"]).await.archived.is_some());
         assert_eq!(world.thread(&asks["task"]).await.turns.len(), 1);
         assert!(world.listed(&task).await.waits.is_empty());
+        // Her time is let go of: nothing of it is left to come.
+        let time = "SELECT COUNT(*) FROM agents_waits WHERE thread = ?1";
+        let time = store_of(root).query_row(time, [task.as_str().unwrap()], |row| {
+            row.get::<_, i64>(0)
+        });
+        assert_eq!(time.unwrap(), 0);
         // Her turn that ran as she went ends as it would.
         let done = |of: Value| move |v: &ThreadView| state(v, &of) == Some(TurnState::Done);
         std::fs::write(world.folder().await.join("go"), "").unwrap();
@@ -208,7 +213,7 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         let (_, view) = world.finish(Some(&theirs), "goes on").await;
         assert_eq!(last_reply(&view), "message: You said: goes on");
 
-        // What hers goes on with by itself opens no turn, nor did her time.
+        // What hers goes on with by itself opens no turn.
         std::fs::write(world.folder().await.join("cue"), "").unwrap();
         tokio::time::sleep(Duration::from_secs(4)).await;
         let view = world.thread(&own["task"]).await;
