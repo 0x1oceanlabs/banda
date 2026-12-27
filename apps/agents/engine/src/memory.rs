@@ -548,10 +548,11 @@ fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
     let folder = own(arc).join("goals");
     // Where a link stands for a folder on the way, as it is seen, no
     // name is listed; and each file is read through none.
-    let plain = |folder: &PathBuf| {
-        found(&data.join(folder)).is_ok_and(|at| at.is_some_and(|at| at.is_dir()))
+    let plain = |part: &Path| {
+        part.as_os_str().is_empty()
+            || found(&data.join(part)).is_ok_and(|at| at.is_some_and(|at| at.is_dir()))
     };
-    if blocked(data).is_some() || ![own(arc), folder.clone()].iter().all(plain) {
+    if !folder.ancestors().all(plain) {
         return Vec::new();
     }
     let breaks = |c: char| c.is_control() || matches!(c, '`' | '\u{2028}' | '\u{2029}');
@@ -576,7 +577,8 @@ fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Goal {
-    /// The short goal: its document's first heading, on one line.
+    /// The short goal, on one line: its document's first heading, or
+    /// its first line of text where it has none.
     pub goal: String,
     /// The document's path, whole, on the Arc's machine: there for a
     /// caller who may open it, one who administers that machine.
@@ -617,44 +619,38 @@ fn short(bytes: &[u8]) -> Option<String> {
     // What does not show goes first, as a mark of byte order before `#`.
     let text = text_of(bytes, bytes.len() as u64 == GOAL_READ)?;
     let says = |words: &str| words.chars().any(char::is_alphanumeric);
-    let short = |words: &str| Some(title::start(&title::one_line(words), GOAL_MOST));
-    // The heading that is read now, and the first line of text so far.
-    let (mut heading, mut line) = (None::<String>, String::new());
-    let (mut aside, mut found) = (0, false);
+    let short = |words: String| title::start(&title::one_line(&words), GOAL_MOST);
+    // The line that is read now, and the first one that had words.
+    let (mut words, mut first) = (String::new(), None);
+    let (mut heading, mut aside) = (false, false);
     for event in Parser::new_ext(&text, Options::ENABLE_YAML_STYLE_METADATA_BLOCKS) {
         match event {
-            Event::Start(Tag::CodeBlock(_) | Tag::MetadataBlock(_) | Tag::HtmlBlock) => aside += 1,
-            Event::End(TagEnd::CodeBlock | TagEnd::MetadataBlock(_) | TagEnd::HtmlBlock) => {
-                aside -= 1
-            }
-            Event::Start(Tag::Heading { .. }) => heading = Some(String::new()),
-            Event::End(TagEnd::Heading(_)) => {
-                if let Some(words) = heading.take().filter(|words| says(words)) {
-                    return short(&words);
+            Event::Text(more) | Event::Code(more) if !aside => words.push_str(&more),
+            Event::SoftBreak | Event::HardBreak if heading => words.push(' '),
+            // What is no word, and a word's own marks, end no line.
+            Event::Text(_)
+            | Event::Html(_)
+            | Event::InlineHtml(_)
+            | Event::Start(Tag::Emphasis | Tag::Strong | Tag::Link { .. } | Tag::Image { .. })
+            | Event::End(TagEnd::Emphasis | TagEnd::Strong | TagEnd::Link | TagEnd::Image) => {}
+            // A line or a block ends, or another starts.
+            event => {
+                let line = std::mem::take(&mut words);
+                if says(&line) {
+                    if heading {
+                        return Some(short(line));
+                    }
+                    first.get_or_insert(line);
                 }
+                heading = matches!(event, Event::Start(Tag::Heading { .. }));
+                aside = matches!(
+                    event,
+                    Event::Start(Tag::CodeBlock(_) | Tag::MetadataBlock(_) | Tag::HtmlBlock)
+                );
             }
-            Event::Text(words) | Event::Code(words) if aside == 0 => match &mut heading {
-                Some(heading) => heading.push_str(&words),
-                None if !found => line.push_str(&words),
-                None => {}
-            },
-            Event::SoftBreak | Event::HardBreak if heading.is_some() => {
-                heading.iter_mut().for_each(|heading| heading.push(' '));
-            }
-            // A line or a block ends, and not a word's own marks.
-            Event::End(
-                TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link,
-            ) => {}
-            Event::SoftBreak | Event::HardBreak | Event::End(_) if !found => {
-                found = says(&line);
-                if !found {
-                    line.clear();
-                }
-            }
-            _ => {}
         }
     }
-    short(&line).filter(|_| found || says(&line))
+    first.map(short)
 }
 
 /// What a session is told of the `goals` of the Arc whose Memory is in
@@ -1119,6 +1115,7 @@ mod tests {
                 Some("Run ten km"),
             ),
             ("# 👨\u{200d}👩 `Family` first\n", Some("👨👩 Family first")),
+            ("- Run ![ten](x.png) km\n  - warm up\n", Some("Run ten km")),
             ("---\n\n```\n# only code\n```\n", None),
         ] {
             assert_eq!(short(text.as_bytes()).as_deref(), goal, "{text:?}");

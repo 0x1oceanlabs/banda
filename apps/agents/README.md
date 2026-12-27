@@ -257,17 +257,18 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 
 - **An Arc's goals are documents in its Memory** (ADR 0224;
   `memory::goals`, #5615): each plain file `goals/<name>.md` that has
-  text, by its short goal, the file's first heading. That one function
-  reads them, through no link and no more than each file's start, for
-  both who ask: `memory::told`, which tells a session as it opens each
-  short goal and its document's path, before its Memory and outside
-  `INDEX_MOST`, so a long `MEMORY.md` cuts none; and the `Read` call
-  `agents.goals`, `{ thread }`, for the Arc's desk, whose `path` is there
-  only for one who administers the machine (`Call::reaches_whole`), who
-  alone opens a file of a Project's data. `memory::GOALS_MOST` bounds
-  how many are read. No goals, or a Task that is no Arc: nothing is
-  told, and the list is empty. Nothing is kept of them in the database,
-  and no event says one changed.
+  text, by its short goal: the file's first heading, or its first line
+  of text where it has none. That one function reads them, through no
+  link and no more than each file's start, for both who ask:
+  `memory::told`, which tells a session as it opens each short goal and
+  its document's path, before its Memory and outside `INDEX_MOST`, so a
+  long `MEMORY.md` cuts none; and the `Read` call `agents.goals`,
+  `{ thread }`, for the Arc's desk, whose `path` is there only for one
+  who administers the machine (`Call::reaches_whole`), who alone opens a
+  file of a Project's data. `memory::GOALS_MOST` bounds how many are
+  told and listed, the first by their files' names. No goals, or a Task
+  that is no Arc: nothing is told, and the list is empty. Nothing is
+  kept of them in the database, and no event says one changed.
 
 - **A Task at its Person's turn wakes the Arcs that asked for it** (ADR
   0185, decision 6; ADR 0220; `wakes.rs`). An Arc's Agent asks with `wait`
