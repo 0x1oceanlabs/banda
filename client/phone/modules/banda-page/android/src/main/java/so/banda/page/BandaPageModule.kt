@@ -3,6 +3,8 @@ package so.banda.page
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.webkit.MimeTypeMap
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
@@ -81,6 +83,22 @@ class BandaPageView(context: Context, appContext: AppContext) : ExpoView(context
   /** The token of the main document now, and the way back to it. */
   private var token = ""
   private var back: JavaScriptReplyProxy? = null
+
+  // The horizontal ScrollView sees a move before its child does. Give
+  // the page the first move, even when a finger drifts sideways (#4531).
+  private val drag = PageDrag(ViewConfiguration.get(context).scaledTouchSlop) { keep ->
+    parent?.requestDisallowInterceptTouchEvent(keep)
+  }
+
+  override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+    when (event.actionMasked) {
+      MotionEvent.ACTION_DOWN -> drag.start(event.x, event.y)
+      MotionEvent.ACTION_MOVE -> drag.move(event.x, event.y)
+      MotionEvent.ACTION_POINTER_DOWN -> drag.keep()
+      MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> drag.end()
+    }
+    return super.dispatchTouchEvent(event)
+  }
 
   private val client = object : WebViewClient() {
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {

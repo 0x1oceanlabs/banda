@@ -135,6 +135,13 @@ so in its log alone. iOS takes none yet.
 
 ## The page in the frame
 
+On Android the page keeps the drag until the finger moves beyond the
+system's touch slop. Only a swipe to the right that travels more than
+twice as far across as up or down can return to the Inbox. A vertical
+drag stays in the WebView even if the finger later moves sideways.
+After Android prebuild and copying the page, run
+`./gradlew :banda-page:testDebugUnitTest` in `android/` to check the gestures.
+
 The page is a second session of the same device (ADR 0202, decisions 3 to
 6). It has no key and no link: across the bridge it asks the app where its
 engine is, for its hello's signature and for its sockets, and the app
