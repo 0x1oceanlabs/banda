@@ -339,6 +339,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   network to join, it reads `agents.at_turn` (its Person's Tasks
   at their turn, why and which turn, no words) on this machine and the
   others, again while a machine does not answer, some thirty seconds,
+  or until the Project opens again, whose own takes its place (#5518),
   and is told in one turn of those `agents_woken` does not hold yet, of
   those it asked for. What it was told is kept by
   Task, cause and turn, never by a time of another machine, and while

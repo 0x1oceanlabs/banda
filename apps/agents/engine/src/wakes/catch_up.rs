@@ -8,7 +8,7 @@
 //! their Arcs again at once (#4606).
 
 use super::{
-    ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, LIMIT_KEPT, WOKEN_KEPT, asked_of,
+    ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, Known, LIMIT_KEPT, WOKEN_KEPT, asked_of,
     at_turn::at_turn_in, by_turn, limits, live, named_out, told, woken,
 };
 use crate::model::{ThreadId, WaitsOn, gathered};
@@ -34,6 +34,10 @@ struct CatchUp {
     back: bool,
     #[serde(default)]
     only_read: bool,
+    /// The start it is of; none where it is of no start, or was queued by a
+    /// Banda that did not say.
+    #[serde(default)]
+    opened: Option<i64>,
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
@@ -58,6 +62,7 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
             quiet: false,
             back,
             only_read: false,
+            opened: Some(opened),
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
@@ -80,6 +85,7 @@ pub(super) fn again_elsewhere(tx: &mut Tx<'_>, task: ThreadId, quiet: bool) -> R
         quiet: true,
         back: false,
         only_read: !quiet,
+        opened: None,
     };
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
@@ -88,10 +94,13 @@ pub(super) fn again_elsewhere(tx: &mut Tx<'_>, task: ThreadId, quiet: bool) -> R
 /// that it asked to be told of, and was not, in one turn. While
 /// a machine does not answer it reads again, [`CATCH_UP_TRIES`] times,
 /// then goes on with what it has. One of a member who was removed catches
-/// up on nothing.
+/// up on nothing, and so does one of a start before the last: the last's own
+/// reads all it would, and it would say of a Task that ends now that it came
+/// while Banda was off (#5518).
 pub(super) async fn catch_up(
     project: ModuleProject,
     effect: &Effect,
+    known: &Known,
     gone: &Gone,
     rule: ArcSettings,
     holds: bool,
@@ -102,6 +111,7 @@ pub(super) async fn catch_up(
         quiet,
         back,
         only_read,
+        opened,
     }) = CatchUp::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
@@ -141,6 +151,10 @@ pub(super) async fn catch_up(
     let read = project.read_everywhere("at_turn", author, by);
     let (mut found, answered, reached) = gathered::<AtTurn>(read.await);
     let heard = now_ms();
+    // Asked after the reads, as a start may come while they last.
+    if opened.is_some_and(|opened| known.started_since(here, opened)) {
+        return Outcome::Done;
+    }
     let whole = mine.is_ok() && answered && reached;
     // One made now reads once: a machine it does not reach is caught up
     // with as it is met.

@@ -363,6 +363,51 @@ fn an_arc_catches_up_once_as_its_engine_starts_with_what_each_machine_held() {
     });
 }
 
+/// #5518: the catch-up a start left waiting for a machine ends as the next
+/// start's comes, so it says of no Task that comes to its turn after it that
+/// it came while Banda was off.
+#[test]
+fn a_catch_up_an_older_start_left_tells_nothing_after_the_next() {
+    let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let runtime = || tokio::runtime::Runtime::new().unwrap();
+    let restart = |run| both_let_go(run, arc.path(), mac.path());
+    let first = runtime();
+    let (kept, arc_task) = first.block_on(async {
+        let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
+        let (home, _) = on_mac.beside("Home").await;
+        let (arc_task, _) = home.finish(None, "keep it all in view").await;
+        make_arc(&home, &arc_task, None).await;
+        ((home.owner, on_arc.project, home.project), arc_task)
+    });
+    restart(first);
+    // It reads at 1 s and at 3 s, arc away, and is to read again at 7 s.
+    let second = runtime();
+    second.block_on(async {
+        let (on_arc, _home) = again(arc.path(), mac.path(), &kept, true).await;
+        on_arc.finish(None, "while apart").await;
+        tokio::time::sleep(Duration::from_millis(3500)).await;
+    });
+    restart(second);
+    let third = runtime();
+    third.block_on(async {
+        let agents = |name: &str| {
+            let root = if name == "arc" { &arc } else { &mac };
+            named(name).config_in(tells_all(root.path()))
+        };
+        let back = again_on(arc.path(), mac.path(), &kept, false, agents);
+        let (on_arc, home, to_mac) = back.await;
+        home.until(&arc_task, |v| !caught_up(v).is_empty()).await;
+        // The wake of this one is lost on the road, so only a catch-up
+        // could tell of it.
+        to_mac.away.store(true, SeqCst);
+        let (now, _) = on_arc.finish(None, "now").await;
+        tokio::time::sleep(Duration::from_secs(8)).await;
+        let view = home.thread(&arc_task).await;
+        assert_eq!(caught_up(&view).len(), 1, "{:?}", agent_reads(&view));
+        assert_eq!(woken_for(&view, &now), 0);
+    });
+}
+
 /// #5302: on machines the owner shares with Ann, each has one main Arc over
 /// both, woken by their Tasks on either and by no other's; and as one starts
 /// again, each Arc is told of its own Person's Task that came to its turn on

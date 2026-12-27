@@ -262,7 +262,7 @@ pub async fn start(
     config: Option<PathBuf>,
 ) -> Result<(), Error> {
     let heard = project.listen(LISTENER, heard()).await?;
-    tokio::spawn(watch(heard, known, config));
+    tokio::spawn(watch(heard, known.clone(), config));
     let filter = project.hears(limits::LISTENER)?;
     if let Some(heard) = project.listen_to_machine(limits::LISTENER, filter).await? {
         tokio::spawn(limits::watch(heard));
@@ -277,6 +277,7 @@ pub async fn start(
         }
     });
     let opened = start.await?;
+    known.starts(project.id(), opened);
     if let Some(heard) = project.listen_to_machine(MET, project.hears(MET)?).await? {
         tokio::spawn(met(heard, opened));
     }
@@ -316,7 +317,7 @@ pub async fn run(
 ) -> Outcome {
     match effect.kind.as_str() {
         limits::WARN => limits::carry(project, effect, known, gone, rule).await,
-        CATCH_UP => catch_up(project, effect, gone, rule, holds).await,
+        CATCH_UP => catch_up(project, effect, known, gone, rule, holds).await,
         WAKE => carry(project, effect, known, gone, rule).await,
         other => Outcome::Fail(format!("no effect of kind {other} wakes an Arc")),
     }
@@ -549,14 +550,28 @@ async fn arcs(project: &ModuleProject, person: PersonId) -> Result<Vec<ArcOf>, R
 
 /// The Arcs of this engine's Persons, as last read, until when they
 /// stand, and how many times it forgot them: a read begun before is not
-/// kept.
+/// kept. And when each Project opened last, by which a start's catch-ups
+/// take the place of those the starts before left ([`catch_ups`]).
 #[derive(Default)]
-pub struct Known(Mutex<(u64, HashMap<PersonId, Read>)>);
+pub struct Known(
+    Mutex<(u64, HashMap<PersonId, Read>)>,
+    Mutex<HashMap<ProjectId, i64>>,
+);
 
 /// A Person's Arcs as read, and until when they stand.
 type Read = (Instant, Vec<ArcOf>);
 
 impl Known {
+    /// `project` opened at `opened`.
+    fn starts(&self, project: ProjectId, opened: i64) {
+        self.1.lock().unwrap().insert(project, opened);
+    }
+
+    /// Whether `project` opened again since it did at `opened`.
+    fn started_since(&self, project: ProjectId, opened: i64) -> bool {
+        (self.1.lock().unwrap().get(&project)).is_some_and(|last| *last > opened)
+    }
+
     /// Reads the Arcs again for the next fact: one was made here, or
     /// turned back, archived or brought back, or one of another machine
     /// catches up, made now or met again, and asks [`at_turn`] (#4580).
