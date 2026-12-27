@@ -1367,7 +1367,7 @@ mod tests {
                 look: LimitsLook::Meter,
             }
         );
-        let problem = read("[limits]\nwarn = 90\nlook = \"ring\"\n").unwrap_err();
+        let problem = read("[limits]\nwarn = 90\nlook = \"pie\"\n").unwrap_err();
         assert_eq!(problem.line, Some(3), "{problem}");
         assert!(problem.message.contains("`look`"), "{problem}");
         for wrong in ["\"1m\"", "\"15\"", "\"m\"", "\"15 days\""] {

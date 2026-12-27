@@ -2,6 +2,6 @@
 
 /**
  * How the bar's widget shows the room left: `[limits] look` (ADR 0055,
- * decision 2).
+ * decision 2; ADR 0223).
  */
-export type LimitsLook = "icon" | "meter" | "number" | "providers";
+export type LimitsLook = "ring" | "icon" | "meter" | "number" | "providers";
