@@ -7,20 +7,27 @@ import type { LineProps } from "./types"
 
 /** What a turn that ended did before its last reply, folded into one
  * line: how long it took, what it did and how much it changed. An Arc's
- * is quieter, under its words: how long, and the rest as it opens
- * (#5597). */
+ * is quieter, under its words: how long and how many files it changed,
+ * and the rest as it opens (#5597). */
 export function FoldLine({ line, facts }: LineProps<"fold">) {
   const { arc } = useThreadAround()
   const { turn, lines } = line
   const Icon = line.stopped ? CircleSlashIcon : CircleCheckIcon
   const done = did(workOf(lines), turn.state)
+  const files = lines.reduce(
+    (sum, one) => sum + (one.kind === "changes" ? one.files.length : 0),
+    0
+  )
   return (
     <Folded
-      icon={<Icon />}
+      icon={!arc && <Icon />}
       quiet={arc}
       title={
         <>
           {foldTitle(line)}
+          {arc &&
+            files > 0 &&
+            ` · ${files === 1 ? "1 file" : `${files} files`}`}
           {!arc && done.kinds.length > 0 && (
             <>
               {" · "}

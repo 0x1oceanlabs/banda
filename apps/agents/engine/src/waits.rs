@@ -88,7 +88,9 @@ use words::{
 };
 
 use crate::elsewhere::{Place, RemoteWatch};
-use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
+use crate::model::{
+    Body, Fact, Item, ItemId, Opener, TaskKind, ThreadId, TurnId, TurnState, WaitsOn, Wake,
+};
 use crate::notices::{post, put};
 use crate::rules::Event;
 use crate::rules::message::{own_thread, silence};
@@ -686,7 +688,12 @@ fn came(
     let quiet = stays(&openers, now) || archived || shut || told_waits(tx.sql(), thread, person)?;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
     let mut was_late = None;
+    // In an Arc's chat the line of what opened a turn says when it did, so a
+    // time set once is not said twice (#5644).
+    let arc = store::thread(tx.sql(), thread)?.is_some_and(|task| task.kind == TaskKind::Arc);
+    let mut dated = arc && !quiet;
     for (on, every, due, _) in up {
+        dated &= every == 0;
         let line = match every {
             0 => {
                 wait(tx, by, thread, (TIME, &on.subject, None), None)?;
@@ -733,7 +740,7 @@ fn came(
     let (came, times): (Vec<String>, Vec<String>) =
         ended.map(|(label, _, subject)| (label, subject)).unzip();
     let labels = came.join(", ");
-    let says = came_to_person(came, was_late.as_deref());
+    let says = came_to_person(came, dated, was_late.as_deref());
     let news = Some((labels.as_str(), times));
     tell_both(tx, whose, &says, Some(&reads), None, &meant, news)
 }
@@ -1002,13 +1009,21 @@ mod tests {
 
     #[test]
     fn the_person_reads_the_times_that_came_in_a_sentence_of_their_own() {
-        let once = came_to_person(vec!["Dec 21, 09:00".into()], None);
+        let once = |dated| came_to_person(vec!["Dec 21, 09:00".into()], dated, None);
         assert_eq!(
-            once,
+            once(false),
             "The time this Agent waited for has come: Dec 21, 09:00."
+        );
+        assert_eq!(once(true), "The time this Agent waited for has come.");
+        let late = came_to_person(vec!["Dec 21, 09:00".into()], true, Some("It is late:"));
+        assert_eq!(
+            late,
+            "The time this Agent waited for has come: Dec 21, 09:00. It is late: this machine \
+             was asleep or Banda was off."
         );
         let late = came_to_person(
             vec!["every 1 h".into()],
+            false,
             Some("It was due at Dec 21, 08:00, but"),
         );
         assert_eq!(
@@ -1018,7 +1033,7 @@ mod tests {
         );
         let two = vec!["Dec 21, 09:00".into(), "every 1 h".into()];
         assert_eq!(
-            came_to_person(two, Some("It is late:")),
+            came_to_person(two, false, Some("It is late:")),
             "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. At least \
              one was late: this machine was asleep or Banda was off."
         );

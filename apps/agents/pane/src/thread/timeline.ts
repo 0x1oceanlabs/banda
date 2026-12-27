@@ -40,7 +40,7 @@ import {
   labelOf,
   siblingsOf,
 } from "./subagents"
-import { staysOf, asTalk } from "./arc-chat"
+import { asTalk, quiet, staysOf } from "./arc-chat"
 import { byApp, byOther, isOpenAsk, type QuestionBody } from "./asks"
 import {
   isPersons,
@@ -92,6 +92,17 @@ export type Line =
   | { kind: "plan"; turn: TurnView; item: Said }
   /** The files a turn that ended changed, after what it wrote. */
   | { kind: "changes"; turn: TurnView; files: FileChange[] }
+  /** In an Arc's chat, turns in a row that came by themselves and left its
+   * Person nothing (#5644). `more`: the row may go on above, on a page
+   * not read yet. */
+  | { kind: "looked"; id: string; wakes: Wake[]; more: boolean }
+  /** In an Arc's chat, what another Task wrote to it (#5644); `came`
+   * where that opened a turn. */
+  | { kind: "letter"; item: Said; came: boolean }
+
+/** One turn of a row that `looked`: what opened it, where that is read,
+ * and all it did. */
+export type Wake = { turn: TurnView; opener?: Item; lines: Line[] }
 
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
  * Harness's short name, "Claude", who goes on after its sub-agents.
@@ -110,11 +121,12 @@ export function timeline(
   const folded = changed(
     fold(grouped, state.turns, {
       inChat: true,
-      ...(arc && { stay: staysOf(grouped, self) }),
+      ...(arc && { stay: staysOf(grouped, self), sentFolds: true }),
     }),
     state
   )
-  const came = cameBack(arc ? asTalk(folded, self) : folded, state, short)
+  const talk = arc ? quiet(asTalk(folded, self), state, self) : folded
+  const came = cameBack(talk, state, short)
   const lines = withLanesAsks(came, state)
   return turn
     ? working(lines, turn, doing(state, turn))
@@ -229,6 +241,23 @@ function pictures(item: Item): boolean {
   return PICTURE.test(item.body.text.replace(CODE, ""))
 }
 
+/** Whether `item` is a message to another Task that its machine or Person
+ * holds, or that came to nothing: its Person may have to act. */
+function isStuck({ body }: Item): boolean {
+  return (
+    body.kind === "sent" &&
+    (body.state === "held" ||
+      body.state === "refused" ||
+      body.state === "undelivered")
+  )
+}
+
+/** Whether `item` is for its Person to see, though its turn ended silent
+ * (#5644). */
+export function isToSee(item: Item): boolean {
+  return isStuck(item) || shows(item) || pictures(item)
+}
+
 /** Whether a Question of the Thread's Agent stands out of its turn's
  * fold: its own with a form, or an App's once answered (#2361, #3439). */
 function standsOut(body: QuestionBody): boolean {
@@ -315,8 +344,11 @@ export function turnOf(line: Line): string | undefined {
     case "work":
     case "subagents":
       return line.turn
+    case "letter":
+      return line.item.turn
     case "at-work":
     case "back":
+    case "looked":
       return undefined
     default:
       return line.turn.id
@@ -379,16 +411,24 @@ function fold(
   {
     inChat = false,
     stay = [],
+    sentFolds = false,
   }: {
     inChat?: boolean
     /** The entries that stay out of it besides, by their IDs. */
     stay?: readonly string[]
+    /** What it sent another Task is work of its own, as an Arc's (#5644). */
+    sentFolds?: boolean
   } = {}
 ): Line[] {
   const starts = new Map<number, Line>()
   const plans = new Map<number, Line>()
   const gone = new Set<number>()
   const asked = new Set([...asks(lines, inChat), ...stay])
+  const isSent = (line: Line) =>
+    sentFolds &&
+    line.kind === "item" &&
+    line.item.body.kind === "sent" &&
+    !isStuck(line.item)
   for (const turn of turns) {
     if (!FOLDS.has(turn.state)) continue
     const its = lines.flatMap((line, at) =>
@@ -400,7 +440,9 @@ function fold(
     )
     // A Visual stays out, as the turn's message does: the Agent showed it
     // to be seen (ADR 0037), as T3 Code keeps its pages out of a fold.
-    const own = its.filter((at) => !staysOut(lines[at], asked))
+    const own = its.filter(
+      (at) => isSent(lines[at]) || !staysOut(lines[at], asked)
+    )
     // The last reply, though it stays out itself, as one with a picture. One
     // that ended silent has none: what it said is of its work (#5390).
     const reply = its.findLast((at) => {
@@ -452,7 +494,10 @@ function fold(
         }
       })
       .filter(({ rows }) =>
-        rows.some((at) => lines[at].kind === "work" || isWork(lines[at]))
+        rows.some(
+          (at) =>
+            lines[at].kind === "work" || isWork(lines[at]) || isSent(lines[at])
+        )
       )
     if (parts.length === 0) continue
     for (const [n, { from, to, rows }] of parts.entries()) {
@@ -552,7 +597,9 @@ function working(
 ): Line[] {
   const last = lines.findLastIndex((line) => turnOf(line) === turn.id)
   const message = lines.findIndex(
-    (line) => line.kind === "item" && line.item.id === turn.message
+    (line) =>
+      (line.kind === "item" || line.kind === "letter") &&
+      line.item.id === turn.message
   )
   const after = Math.max(last, message)
   const at = after >= 0 ? after + 1 : lines.length
@@ -586,7 +633,10 @@ function atOf(line: Line): number | undefined {
   switch (line.kind) {
     case "item":
     case "plan":
+    case "letter":
       return line.item.at
+    case "looked":
+      return line.wakes[0]?.opener?.at ?? line.wakes[0]?.turn.started
     case "work":
     case "subagents":
       return line.items[0]?.at

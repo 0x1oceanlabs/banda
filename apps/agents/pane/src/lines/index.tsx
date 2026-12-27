@@ -9,6 +9,8 @@ import { ChangesLine } from "./changes"
 import { EndedLine } from "./ended"
 import { EntryLine } from "./entry"
 import { FoldLine } from "./fold"
+import { LetterLine } from "./letter"
+import { LookedLine } from "./looked"
 import { ProposedPlanLine } from "./proposed-plan"
 import { SubagentsLine } from "./subagents"
 import type { LineFacts, LineView } from "./types"
@@ -27,6 +29,8 @@ const VIEWS: { [K in Line["kind"]]: LineView<K> } = {
   plan: ProposedPlanLine,
   changes: ChangesLine,
   ended: EndedLine,
+  looked: LookedLine,
+  letter: LetterLine,
 }
 
 /** One line, drawn by its kind. */
@@ -40,11 +44,13 @@ export function key(line: Line): string {
   switch (line.kind) {
     case "item":
     case "plan":
+    case "letter":
       return line.item.id
     case "work":
     case "subagents":
     case "fold":
     case "back":
+    case "looked":
       return line.id
     case "working":
       return `working-${line.turn.id}`

@@ -4,8 +4,8 @@
  * words, with the files it changed inside. Pure, so plain tests cover it.
  */
 import type { Item } from "@banda/contract/agents"
-import { isPersons, isReply } from "./state"
-import { type Line, turnOf } from "./timeline"
+import { isPersons, isReply, type Said, type ThreadState } from "./state"
+import { isToSee, type Line, turnOf, type Wake } from "./timeline"
 
 /** Whether the Arc whose Agent is `self` said `item` itself: another Task's
  * message is one of its chat too, and none of its words. */
@@ -64,4 +64,86 @@ export function asTalk(lines: readonly Line[], self?: string): Line[] {
     .filter((_, at) => !inside.has(at))
     .sort((a, b) => a.at - b.at)
     .map(({ line }) => line)
+}
+
+/** Whether `item` is a message of another Task's Agent to the Arc whose
+ * Agent is `self`. */
+function isLetter(item: Item, self?: string): item is Said {
+  return isReply(item) && !isOwn(item, self)
+}
+
+/**
+ * `lines` with what has no voice in a talk made quiet (#5644): what another
+ * Task wrote is a line that folds it, and turns in a row that left the
+ * Person nothing, as the engine says of each (`TurnView.silent`), are one,
+ * which holds all that came of them. One with a thing for them to see is as
+ * any other.
+ */
+export function quiet(
+  lines: readonly Line[],
+  { turns, earlier }: Pick<ThreadState, "turns" | "earlier">,
+  self?: string
+): Line[] {
+  const opened = new Map(turns.map((turn) => [turn.message, turn]))
+  const seen = new Set(
+    lines.flatMap((line) =>
+      line.kind === "item" && isToSee(line.item) ? [line.item.turn] : []
+    )
+  )
+  const wakes = new Map<string, Wake>(
+    turns
+      .filter((turn) => turn.silent && !seen.has(turn.id))
+      .map((turn) => [turn.id, { turn, lines: [] }])
+  )
+  for (const line of lines) {
+    if (line.kind !== "item") continue
+    const wake = wakes.get(opened.get(line.item.id)?.id ?? "")
+    if (wake) wake.opener = line.item
+  }
+  const silent = [...wakes.values()]
+  // The wake whose news waited as Banda said `item` too: it joined it, as
+  // news of a Task or with words for the Agent alone. Any other line is the
+  // Person's to see. One said as the turn ran, its Agent has yet to read.
+  const joined = (item: Item) =>
+    item.body.kind === "notice" &&
+    (item.body.agent ?? item.body.task) !== undefined &&
+    item.turn === undefined
+      ? silent.find(
+          ({ turn, opener }) =>
+            opener &&
+            opener.at <= item.at &&
+            item.at <= (turn.started ?? -Infinity)
+        )
+      : undefined
+  const out: Line[] = []
+  const placed = new Set<Wake>()
+  for (const line of lines) {
+    const item = line.kind === "item" ? line.item : undefined
+    const opens = item && opened.get(item.id)
+    const said: Line =
+      item && isLetter(item, self)
+        ? { kind: "letter", item, came: !!opens && !opens.by_person }
+        : line
+    const wake = wakes.get(opens?.id ?? turnOf(line) ?? "")
+    if (!wake) {
+      const its = item && !opens && joined(item)
+      ;(its ? its.lines : out).push(said)
+      continue
+    }
+    // Its work stands open there: one click shows it.
+    if (said.kind === "fold") wake.lines.push(...said.lines)
+    else if (!opens) wake.lines.push(said)
+    if (placed.has(wake)) continue
+    placed.add(wake)
+    const row = out.at(-1)
+    if (row?.kind === "looked") row.wakes.push(wake)
+    else
+      out.push({
+        kind: "looked",
+        id: `looked-${wake.turn.id}`,
+        wakes: [wake],
+        more: out.length === 0 && earlier !== undefined,
+      })
+  }
+  return out
 }
