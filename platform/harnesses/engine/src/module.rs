@@ -369,8 +369,14 @@ pub struct LimitsNow {
     /// The share spent from which the bar's widget warns and an Arc is
     /// woken: `[limits] warn`.
     pub warn: u8,
-    /// How the bar's widget shows the room left: `[limits] look`.
+    /// How the bar's widget shows the room left: `[limits] look`, but the
+    /// gauge for a ring, which a window from before it does not know.
+    #[ts(type = "\"icon\" | \"meter\" | \"number\" | \"providers\"")]
     pub look: LimitsLook,
+    /// Whether the look is the ring (ADR 0223).
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ring: bool,
 }
 
 #[derive(Deserialize, TS, JsonSchema)]
@@ -697,12 +703,17 @@ impl HarnessesModule {
                 one.subscription = None;
             }
         }
-        let (warn, look) = (settings.warn, settings.look);
+        let ring = settings.look == LimitsLook::Ring;
         Ok(LimitsNow {
             at,
             limits,
-            warn,
-            look,
+            warn: settings.warn,
+            look: if ring {
+                LimitsLook::Icon
+            } else {
+                settings.look
+            },
+            ring,
         })
     }
 
