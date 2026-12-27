@@ -313,9 +313,17 @@ export function inboxOf(
   let away = 0
   // The Tasks each Arc leads, by its key, hidden or not: its line counts
   // what waits for the Person in them (#5598).
+  // By the Arc's ID alone, whatever machine has the Task, as its desk
+  // and its Tasks tab find them (`startedBy`).
+  const arcsById = new Map(
+    rows
+      .filter((row) => row.listed.arc && row.stand !== "archived")
+      .map((row) => [row.listed.id, row])
+  )
   const led: Record<string, Row[]> = {}
   for (const row of rows) {
-    const arc = !row.listed.archived && ledBy(row)
+    const { parent, archived, on } = row.listed
+    const arc = parent && !archived && on === undefined && arcsById.get(parent)
     if (arc) (led[itemKey(arc)] ??= []).push(row)
   }
   const viaArc: Jumps = {}

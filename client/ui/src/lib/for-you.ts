@@ -8,24 +8,28 @@
  */
 import type { Started } from "../hooks/use-item"
 import type { Listed, Need } from "../pane"
+import { asleep } from "../status"
 
 /** One thing that waits for the Person: a `Need`, and the Task that asks
  * where it is one the Arc leads, not the Arc itself. */
 export type ForYou = Need & { task?: Started }
 
 /**
- * All that waits for the Person of the Arc whose own needs are `own`
- * (`Listed.needs`), which leads `led`: the Questions first, the oldest
- * first, each once by its id, then the steps that wait. A step that
- * last changed at a Question in the list is that Question, said once.
+ * All that waits at `now` for the Person of the Arc whose own needs are
+ * `own` (`Listed.needs`), which leads `led`: the Questions first, the
+ * oldest first, each once by its id, then the steps that wait. A step
+ * that last changed at a Question in the list is that Question, said
+ * once. A Task its Person put off calls no one until it wakes, so what it
+ * asks is not here.
  */
 export function forYou(
   own: Listed["needs"],
-  led: readonly Started[]
+  led: readonly Started[],
+  now: number
 ): ForYou[] {
   const asks = new Map<string, ForYou>()
   for (const one of own ?? []) if (!one.step) asks.set(one.id, one)
-  for (const task of led)
+  for (const task of led.filter(({ listed }) => !asleep(listed, now)))
     for (const one of task.listed.needs ?? [])
       if (!one.step && !asks.has(one.id)) asks.set(one.id, { ...one, task })
   const steps = (own ?? []).filter(

@@ -145,7 +145,8 @@ export function folderOf(
             (led[itemKey(row)] ?? []).map(({ project, listed }) => ({
               project: project.id,
               listed,
-            }))
+            })),
+            now
           ).length,
           unread: (row.listed.arc?.unread ?? 0) > 0,
         }
@@ -174,7 +175,8 @@ export function folderOf(
           unread:
             under.length === 0
               ? (saysOf(head)?.unread ?? false)
-              : (sum?.unread ?? 0) > 0,
+              : // A sum not known whole may miss some: no clean line.
+                (sum?.unread ?? 0) > 0 || sum?.partial === true,
         },
         callsOf(calling, now)
       ),
