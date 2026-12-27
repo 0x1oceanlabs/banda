@@ -165,18 +165,10 @@ function Mark({
   working,
   plain,
 }: Pick<TaskStep, "state"> & { working: boolean; plain: boolean }) {
-  if (state === "waits")
-    return (
-      <Dot
-        className={
-          plain
-            ? "border-foreground text-foreground"
-            : "border-attention text-attention"
-        }
-      />
-    )
+  if (state === "waits" && !plain)
+    return <Dot className="border-attention text-attention" />
   // At rest nothing turns: the step it left off at is a dot.
-  if (state === "in_progress" && !working)
+  if (state === "waits" || (state === "in_progress" && !working))
     return <Dot className="border-foreground text-foreground" />
   return <StepMark state={state} />
 }

@@ -258,9 +258,12 @@ export function OnItSection({
                     // does in plain words, and never a command itself.
                     (listed.plan?.doing ??
                     subagentsSaid(does, listed.subagents?.said) ??
-                    (does.kind === "execute"
-                      ? "Runs a command"
-                      : worksWords(does, now)))
+                    worksWords(
+                      does.kind === "execute" && does.on !== undefined
+                        ? { ...does, on: "Runs a command" }
+                        : does,
+                      now
+                    ))
               }
               title="Open the Task"
               onClick={() => onOpen(task)}

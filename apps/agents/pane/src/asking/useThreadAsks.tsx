@@ -134,10 +134,10 @@ export function useThreadAsks({
       pointed.find(
         ({ question }) => question === questionOf(to.task!.project, to.id)
       )
-    if (to.task && !here) desk?.open(to.task)
+    if (here) onGo(here.id)
+    else if (to.task) desk?.open(to.task)
     // A Question of a side chat of the Arc's is not in this chat: its row
     // leads nowhere yet (#5681), and looks for nothing in the chat's past.
-    else if (here) onGo(here.id)
     else if (to.item && (to.step || open.some(({ id }) => id === to.id)))
       onGo(to.item)
   }
@@ -149,29 +149,26 @@ export function useThreadAsks({
   )
   const beside = pointed.filter(({ question }) => !inList.has(question))
   const onDesk = (id: string) => list.find((one) => one.id === id)
-  const others = beside.map((one) => ({ ...one, other: true }))
   // With "For you" in sight the line says only what the desk has not.
-  const onDeskNow = desk !== null && details.sees(FOR_YOU)
-  const waits = onDeskNow
-    ? others
-    : [
-        ...(desk
-          ? list.map(({ id, words, at, task, who }) => ({
-              id,
-              who: task?.listed.title ?? who,
-              other: task !== undefined,
-              words,
-              at,
-            }))
-          : open.map((ask) => ({
-              id: ask.id,
-              who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
-              other: byOther(ask.body),
-              words: waitsFor(ask.body),
-              at: ask.at,
-            }))),
-        ...others,
-      ]
+  const inSight = desk !== null && details.sees(FOR_YOU)
+  const onLine = inSight
+    ? []
+    : desk
+      ? list.map(({ id, words, at, task, who }) => ({
+          id,
+          who: task?.listed.title ?? who,
+          other: task !== undefined,
+          words,
+          at,
+        }))
+      : open.map((ask) => ({
+          id: ask.id,
+          who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+          other: byOther(ask.body),
+          words: waitsFor(ask.body),
+          at: ask.at,
+        }))
+  const waits = [...onLine, ...beside.map((one) => ({ ...one, other: true }))]
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -192,7 +189,7 @@ export function useThreadAsks({
     /** The line over the composer that counts those in the chat. */
     line: waits.length > 0 && (
       <AskBar
-        forYou={desk !== null && !onDeskNow}
+        forYou={desk !== null && !inSight}
         waits={waits}
         inView={(id) => asks.inView(onDesk(id)?.item ?? id)}
         onGo={(id) => go(onDesk(id) ?? id)}
