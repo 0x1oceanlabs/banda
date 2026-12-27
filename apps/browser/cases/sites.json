@@ -1,5 +1,5 @@
 {
-  "about": "The site of each address and the rule over it, as the engine (`apps/browser/engine/src/site.rs`) and the window (`apps/browser/desktop/src/hands.ts`) both take them: each runs these cases. The engine asks of the site of a Person's tab and the window acts there only while the tab is at the host the engine checked, so the two must say the same. `site` null is a page that never asks: this computer's own, or one not of the web.",
+  "about": "The host and the site of each address and the rule over it, as the engine takes them (`apps/browser/engine/src/site.rs`), and the host as the window does (`apps/browser/desktop/src/hands.ts`): each runs these cases. The engine asks of the site of a Person's tab and the window acts there only while the tab is at the host the engine checked, so the two must say the same host. `site` null is a page that never asks: this computer's own, or one not of the web.",
   "sites": [
     {
       "url": "https://gist.github.com/a?b#c",
@@ -77,6 +77,7 @@
       { "url": "https://api.github.com/", "rule": "allow" },
       { "url": "https://gist.github.com/", "rule": "deny" },
       { "url": "https://a.b.gist.github.com/", "rule": "deny" },
+      { "url": "https://gist.github.com./", "rule": "deny" },
       { "url": "https://gitlab.com/", "rule": null },
       { "url": "https://example.com/", "rule": null },
       { "url": "https://banda.github.io/", "rule": null },

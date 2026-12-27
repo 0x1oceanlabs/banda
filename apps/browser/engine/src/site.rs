@@ -1,8 +1,7 @@
 //! The site of a page, which an Agent may use once the Person says so
-//! (ADR 0029, decision 7, B), as the window's main process finds it
-//! (`apps/browser/desktop/src/hands.ts`, `siteAt` and `ruleAt`): the two
-//! give one answer for one address, so a rule of `browser.toml` means the
-//! same in a window's tab and in a machine's.
+//! (ADR 0029, decision 7, B), in a window's tab and in a machine's alike.
+//! The window's main process finds only its host
+//! (`apps/browser/desktop/src/hands.ts`, `hostAt`), which must be the same.
 
 use crate::settings::SiteRule;
 use std::collections::BTreeMap;
@@ -41,10 +40,17 @@ pub(crate) fn at(url: &str) -> Option<Site> {
     Some(Site { host, site })
 }
 
+/// The host of the page at `url`, as [`at`] has it: empty where it has no
+/// site.
+pub(crate) fn host(url: &str) -> String {
+    at(url).map(|at| at.host).unwrap_or_default()
+}
+
 /// The rule of `rules` for a page at `at`: its host's, or the nearest
 /// domain's above it, up to its site's.
 pub(crate) fn rule(rules: &BTreeMap<String, SiteRule>, at: &Site) -> Option<SiteRule> {
-    let mut name = at.host.as_str();
+    // A name that ends in a dot is the same name.
+    let mut name = at.host.strip_suffix('.').unwrap_or(&at.host);
     loop {
         let rule = rules.get(name).copied();
         if rule.is_some() || name == at.site {
@@ -90,11 +96,13 @@ mod tests {
     }
 
     #[test]
-    fn a_page_s_site_is_its_domain_as_the_window_takes_it() {
+    fn a_page_s_site_is_its_domain_and_its_host_the_window_s() {
         for case in cases().sites {
             let at = at(&case.url);
             let host = at.as_ref().map(|at| at.host.clone());
             assert_eq!(host, case.host, "{}", case.url);
+            let said = super::host(&case.url);
+            assert_eq!(said, case.host.unwrap_or_default(), "{}", case.url);
             assert_eq!(at.map(|at| at.site), case.site, "{}", case.url);
         }
     }

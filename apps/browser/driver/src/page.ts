@@ -118,6 +118,20 @@ async function loading(page: Page, dialogs: Dialogs): Promise<boolean> {
   }
 }
 
+/** The address of `page` and the title it had there, as `title` reads
+ * it: never another page's, as one that went on meanwhile, nor the
+ * address of the next, which Playwright says of a page it leaves. A page
+ * that keeps going on has none. */
+async function titled(page: Page, title: () => string | Promise<string>) {
+  for (let tries = 0; tries < 3; tries++) {
+    const url = page.url()
+    const said = await title()
+    if (page.url() === url && !/^Loading [\w-]+:/.test(said))
+      return { url, title: said }
+  }
+  return { url: page.url(), title: "" }
+}
+
 /** Where the tab `tab` is once its `page` loaded, or `LOADING` passed,
  * and what `changed`. While a dialog stops the page its title is the
  * browser's, `title`, not the page's own. Whether the Person touched it
@@ -133,8 +147,7 @@ export async function shown(
   const dialog = dialogs.current()
   return {
     tab,
-    url: page.url(),
-    title: dialog ? await title() : await page.title(),
+    ...(await titled(page, dialog ? title : () => page.title())),
     loading: still,
     moved: false,
     opened: [],
@@ -148,8 +161,8 @@ export async function shown(
 /** `page` as a snapshot reads it: its tree with its refs and its secret
  * fields' values hidden, and its errors since the last one. */
 export async function read(page: Page): Promise<Omit<ReadTab, "dialog">> {
-  const [title, tree, values, messages, thrown] = await Promise.all([
-    page.title(),
+  const [{ title }, tree, values, messages, thrown] = await Promise.all([
+    titled(page, () => page.title()),
     page.ariaSnapshot({ mode: "ai" }),
     secrets(page),
     page.consoleMessages(),

@@ -26,6 +26,7 @@ export {
 } from "./hands"
 export { readIcon } from "./icons"
 export { keptLists } from "./lists"
+export { ERROR_PAGE } from "./loads"
 export {
   ANSWERING,
   during,

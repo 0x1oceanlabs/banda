@@ -148,13 +148,16 @@ async fn with_a_window_an_agent_s_tab_opens_on_the_machine_and_each_tab_is_asked
     let reading = ask(kernel, project, "browser.snapshot", json!({ "tab": 9 }));
     let asked = crate::heard(&mut hear, kernel, machine.owner).await;
     assert_eq!(asked["method"], "browser.snapshot");
-    let read = crate::read("Example", "- main".into(), Vec::new());
+    let read = crate::ReadTab {
+        url: "http://localhost:5173/".into(),
+        ..crate::read("Example", "- main".into(), Vec::new())
+    };
     answer(kernel, machine.owner, &asked, json!(read)).await;
     let said = reading.await.unwrap().unwrap();
     assert!(
         said.as_str()
             .unwrap()
-            .starts_with("Page: https://example.com/\n")
+            .starts_with("Page: http://localhost:5173/\n")
     );
 
     // The list has both: the window's first.

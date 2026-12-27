@@ -127,7 +127,7 @@ export type Point = { x: number; y: number }
  * 0029, decision 6). Its calls on the tab are refused until the Person
  * answers. It `asked` the Person since then: one they stopped asks once
  * it calls there again and is refused; one that handed the tab over asks
- * at once. A new site waits too, in a later step.
+ * at once.
  */
 export type Wait = { agent: string; asked?: number } &
   /** The Person stopped it there; they let it drive again. */
@@ -136,8 +136,6 @@ export type Wait = { agent: string; asked?: number } &
     /** It handed the tab to the Person for a step that is theirs, `why`;
      * they hand it back once done. */
     | { reason: "handoff"; why: string }
-    /** It may not use `site` yet; the Person says whether it may. */
-    | { reason: "site"; site: string }
   )
 
 /** The Person's answer to whether a Thread may use a site: for it, until
@@ -178,12 +176,6 @@ export const BROWSER_BRIDGE = {
    * page: it may use the page again. False when it waited no more, as
    * after an answer already given. */
   answered: invoke<[contents: number, agent: string], boolean>(),
-  /** The Person's answer to whether the Thread of `agent` may use the
-   * site it waits for on the page: false when it waited no more. */
-  allowed: invoke<
-    [contents: number, agent: string, answer: SiteAnswer],
-    boolean
-  >(),
   /** The turn of the Thread of `agent` ended: it drives no tab now. */
   settled: send<[agent: string]>(),
   /** The Thread of `agent` is gone from the window's lists: its session

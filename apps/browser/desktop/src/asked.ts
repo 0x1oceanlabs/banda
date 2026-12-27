@@ -49,8 +49,8 @@ const tabOf = (request: WindowRequest): number | undefined => {
   return typeof tab === "number" ? tab : undefined
 }
 
-/** The host where the engine asked of the tab's site already, if it did
- * (#2573, B2): the call is done only while the tab is still there. */
+/** The host the engine checked the site of (#2573, B2), where the tab was
+ * or is to go: an Agent's call is done only there. */
 const checkedOf = (request: WindowRequest): string | undefined => {
   const checked = paramOf(request, "checked")
   return typeof checked === "string" ? checked : undefined
@@ -66,8 +66,8 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
       const reach = yield* reachOf(request)
       return reach.map((page) => seenTab(page, cdp, !!tabs.lentTo(page)))
     }),
-  /** Where a tab is, for the engine to ask of its site before an
-   * Agent's read or action there. */
+  /** Where a tab is, for the engine to check its site before an Agent's
+   * call there. */
   where: (request) =>
     Drive.use((drive) =>
       drive.where((request.params as OneTab).tab, byOf(request))
@@ -94,7 +94,11 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
    * `browser_navigate`; the engine checked the address. */
   navigate: (request) =>
     Drive.use((drive) =>
-      drive.navigate(request.params as Navigate, byOf(request))
+      drive.navigate(
+        request.params as Navigate,
+        byOf(request),
+        checkedOf(request)
+      )
     ),
   /** One action on a ref, for `browser_act`; the engine checked that it
    * has what it needs. The tabs it opened are said only when in reach. */

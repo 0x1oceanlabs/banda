@@ -422,8 +422,10 @@ impl Machine {
     ) -> Result<(), Refusal> {
         self.access(call.participant(), work == Work::Pictures)?;
         self.waiting(call, tab)?;
-        if work != Work::Moves {
-            self.gated(driver, call, tab, None).await?;
+        if work != Work::Moves
+            && let Some(agent) = call.participant().agent()
+        {
+            self.gated(driver, call, (agent, tab)).await?;
         }
         Ok(())
     }
@@ -446,9 +448,7 @@ impl Machine {
         // An Agent's address on a site it may not use yet loads nothing
         // until the Person allows it; back, forward and reload ask as a
         // read does, once the page is there.
-        let to = params.get("to").and_then(Value::as_str);
-        if let (Work::Moves, Some(agent), Some(url)) = (work, by.agent(), to)
-            && !matches!(url, "back" | "forward" | "reload")
+        if let (Work::Moves, Some(agent), Some(url)) = (work, by.agent(), going(&params))
             && let Some(site) = self.unsaid(agent, url, false)?
         {
             let stays = "stays where it is";
@@ -531,9 +531,11 @@ impl Machine {
             // No picture leaves once the Person took their yes back, or
             // of a site the page went to meanwhile.
             self.access(by, true)?;
-            let at = answer.get("url").and_then(Value::as_str);
-            self.gated(driver, call, tab, Some(at.unwrap_or_default()))
-                .await?;
+            if let Some(agent) = by.agent() {
+                let at = answer.get("url").and_then(Value::as_str);
+                self.gate_at(call, (agent, tab), at.unwrap_or_default(), false)
+                    .await?;
+            }
         }
         self.own_named(call, &answer, false);
         decoded(answer)
@@ -803,6 +805,12 @@ impl Machine {
         driver.ask("watched", params, LISTING, false).await?;
         Ok(())
     }
+}
+
+/// The address a move's `params` go to: none for back, forward and reload.
+fn going(params: &Value) -> Option<&str> {
+    let to = params.get("to").and_then(Value::as_str);
+    to.filter(|to| !matches!(*to, "back" | "forward" | "reload"))
 }
 
 /// The driver's answer as a `T`; one that is none is refused, as the

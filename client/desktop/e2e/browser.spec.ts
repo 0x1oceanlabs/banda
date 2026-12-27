@@ -1885,6 +1885,18 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
     "The Person lets no Agent use deny.localhost."
   )
   await expect(third.question).toHaveCount(0)
+  // Nor may an Agent take another tab of the Person's there.
+  const gone = await agentCalls(window, "browser_navigate", {
+    tab: first.tab,
+    to: `${on("deny")}/`,
+  })
+  expect(gone.isError).toBe(true)
+  expect(gone.content[0]!.text).toContain(
+    "The Person lets no Agent use deny.localhost."
+  )
+  expect(
+    await agentSays(window, "browser_snapshot", { tab: first.tab })
+  ).toContain("once.localhost")
 
   // Settings shows them; a line changes, or ↶ takes it out.
   await page.keyboard.press("Alt+Comma")

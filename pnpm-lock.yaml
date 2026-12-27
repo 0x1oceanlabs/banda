@@ -137,9 +137,6 @@ importers:
       playwright-core:
         specifier: 'catalog:'
         version: 1.64.1(patch_hash=c025bf81f4dec4d249243279cd570a13a553b4c688fa4c7bce9250f0b8d54533)
-      tldts-experimental:
-        specifier: 7.4.19
-        version: 7.4.19
     devDependencies:
       '@banda/ui':
         specifier: workspace:*
