@@ -30,7 +30,7 @@ export const imagePane = definePane<ImageArgs>({
   title: (args) => args.name,
   icon: ImageIcon,
   // One Pane per image.
-  identity: (args) => args.image,
+  own: ["image"],
   // Another machine's Thread's image opens too, read from that machine's
   // engine, as its Visual does.
   elsewhere: true,

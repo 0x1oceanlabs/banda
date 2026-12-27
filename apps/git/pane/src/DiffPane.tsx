@@ -86,9 +86,9 @@ export const diffPane = definePane<DiffArgs>({
   // machine's Project too (ADR 0106, decision 2).
   elsewhere: true,
   header: false,
-  // One Diff per Project: another scope is the same Pane.
-  // One Diff for the Project's folder, and one for each Copy of it.
-  identity: (args) => (args.copy === undefined ? "diff" : `diff ${args.copy}`),
+  // One Diff for the Project's folder, and one for each Copy of it:
+  // another scope is the same Pane.
+  own: ["copy"],
   inCopy: true,
   // Beside a Task that moved: the same scope of the folder there, or of
   // the Task's Copy of it. The file picked was the other folder's.

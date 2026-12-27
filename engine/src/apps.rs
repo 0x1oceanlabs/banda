@@ -515,6 +515,7 @@ mod build {
             .home_kinds(crate::modules::kinds_with(|pane| pane.home))
             .narrow_kinds(crate::modules::kinds_with(|pane| pane.narrow))
             .gone_kinds(crate::modules::kinds_with(|pane| pane.gone))
+            .own_args(crate::modules::own_args())
             .elsewhere_kinds(crate::modules::kinds_with(|pane| pane.elsewhere))
             .agent_panes(super::agent_panes())
             .tiling(move || banda_workspaces::tiling::read(&config))

@@ -4,11 +4,17 @@
       "kind": "files.tree",
       "icon": "FolderTree",
       "narrow": true,
+      "own": [
+        "copy"
+      ],
       "elsewhere": true
     },
     {
       "kind": "files.file",
       "icon": "File",
+      "own": [
+        "path"
+      ],
       "elsewhere": true
     }
   ],

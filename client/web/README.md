@@ -316,8 +316,9 @@ PR.
   (Ctrl Shift T, ⌘ on a Mac), asks it back by `workspaces.reopen`. Its
   key and "Reopen ‹its name›" under + are available only
   while there is one to bring back (`closedIn` of `tiling/card.ts`):
-  none once a Pane that is the same one by its kind's `identity`
-  stands in its Group or in none, which the engine does not know. Only
+  none once a Pane that is the same one by its kind's `own` args or
+  `identity` stands in its Group or in none, which the engine does not
+  ask. Only
   the root takes
   `next/`. It shares `card/` with a Task in its own window
   (`architecture.test.ts`).

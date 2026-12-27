@@ -1400,6 +1400,7 @@ fn check_share(value: Option<&str>, what: &str, of: &str) -> Result<(), Refusal>
 pub(crate) mod tests {
     use super::*;
     use crate::named::NAME_CHARS;
+    use crate::placing::Facts;
     use crate::placing::agents_place;
     use serde_json::json;
 
@@ -1416,6 +1417,15 @@ pub(crate) mod tests {
     /// The kinds that lead a Group, as the placing takes them.
     pub(crate) fn leading() -> BTreeSet<String> {
         leads().into_iter().collect()
+    }
+
+    /// What two arrangements join by: no kind here says its own args, so
+    /// each Pane is told by all of them.
+    pub(crate) fn facts() -> Facts {
+        Facts {
+            leads: leading(),
+            ..Facts::default()
+        }
     }
 
     /// The kinds that lead a Group, as the window parts say: a Thread's.
@@ -2630,7 +2640,7 @@ pub(crate) mod tests {
         let mut list = start();
         opened(&mut list, shown(work, "a.a", 2), None);
         opened(&mut list, shown(work, "a.a", 3), None);
-        take(&mut list, window.clone(), &leading(), &seed()).unwrap();
+        take(&mut list, window.clone(), &facts(), &seed()).unwrap();
         // The second showings go, their columns with them, and of the
         // empty workspaces only the last stays.
         assert_eq!(layout(&list), [vec![vec![1, 2]], vec![vec![3]], vec![]]);
@@ -2642,7 +2652,7 @@ pub(crate) mod tests {
             column(vec![pane(2)]),
         ])];
         same[0].columns[1].id = same[0].columns[0].id;
-        assert!(take(&mut list, same, &leading(), &seed()).is_err());
+        assert!(take(&mut list, same, &facts(), &seed()).is_err());
 
         // A name it brings is kept as `name` keeps one: as long as a line
         // of a list, what its close ends too, and of no words none.
@@ -2656,17 +2666,17 @@ pub(crate) mod tests {
             vec![workspace(vec![column(vec![one])])]
         };
         let mut list = start();
-        take(&mut list, named(&"x".repeat(300)), &leading(), &seed()).unwrap();
+        take(&mut list, named(&"x".repeat(300)), &facts(), &seed()).unwrap();
         let kept = panes(&list).next().unwrap().named.as_ref().unwrap();
         assert_eq!(kept.title.chars().count(), NAME_CHARS);
         assert_eq!(kept.ends.as_ref().unwrap().chars().count(), NAME_CHARS);
         let mut list = start();
-        take(&mut list, named(" "), &leading(), &seed()).unwrap();
+        take(&mut list, named(" "), &facts(), &seed()).unwrap();
         assert_eq!(panes(&list).next().unwrap().named, None);
         // Of no words as it is kept, too.
         let mut list = start();
         let spaced = format!("{}x", " ".repeat(NAME_CHARS));
-        take(&mut list, named(&spaced), &leading(), &seed()).unwrap();
+        take(&mut list, named(&spaced), &facts(), &seed()).unwrap();
         assert_eq!(panes(&list).next().unwrap().named, None);
     }
 
@@ -2761,7 +2771,7 @@ pub(crate) mod tests {
             .cloned()
             .collect();
         let back = seed();
-        take(&mut aside, start(), &leading(), &back).unwrap();
+        take(&mut aside, start(), &facts(), &back).unwrap();
         assert_eq!(aside.last().unwrap().id, back.bottom());
     }
 

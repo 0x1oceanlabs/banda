@@ -9,16 +9,25 @@
     },
     {
       "kind": "agents.subagent",
-      "icon": "Orbit"
+      "icon": "Orbit",
+      "own": [
+        "thread"
+      ]
     },
     {
       "kind": "agents.side",
       "icon": "MessagesSquare",
+      "own": [
+        "thread"
+      ],
       "elsewhere": true
     },
     {
       "kind": "agents.crew",
-      "icon": "Users"
+      "icon": "Users",
+      "own": [
+        "thread"
+      ]
     },
     {
       "kind": "agents.led",
@@ -28,11 +37,17 @@
     {
       "kind": "agents.visual",
       "icon": "ChartLine",
+      "own": [
+        "visual"
+      ],
       "elsewhere": true
     },
     {
       "kind": "agents.image",
       "icon": "Image",
+      "own": [
+        "image"
+      ],
       "elsewhere": true
     },
     {
@@ -43,6 +58,9 @@
     {
       "kind": "agents.diagram",
       "icon": "Workflow",
+      "own": [
+        "source"
+      ],
       "elsewhere": true
     }
   ],

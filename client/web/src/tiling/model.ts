@@ -402,7 +402,7 @@ export function find(state: Workspaces, id: string): Spot | undefined {
 }
 
 /** What makes a Pane that one Pane, as its kind names it
- * (`PaneKind.identity`): its args whole, by default. */
+ * (`PaneKind.own`, `identity`): its args whole, by default. */
 export type Identity = (pane: PaneState) => PaneState
 
 const WHOLE: Identity = (pane) => pane

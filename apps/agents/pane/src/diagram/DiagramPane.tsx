@@ -32,7 +32,7 @@ export const diagramPane = definePane<DiagramArgs>({
   title: () => "Diagram",
   icon: WorkflowIcon,
   // One Pane per diagram.
-  identity: (args) => args.source,
+  own: ["source"],
   elsewhere: true,
   Pane: DiagramPane,
 })

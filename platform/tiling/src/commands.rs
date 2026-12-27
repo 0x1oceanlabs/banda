@@ -687,7 +687,7 @@ pub fn apply(
         }
         "take" => {
             let Take { workspaces } = read(list, seed, params)?;
-            model::take(list, workspaces, &facts.leads, seed)?;
+            model::take(list, workspaces, facts, seed)?;
         }
         "follow" => {
             let following = read(list, seed, params)?;

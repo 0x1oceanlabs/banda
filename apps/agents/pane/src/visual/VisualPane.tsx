@@ -21,7 +21,7 @@ export const visualPane = definePane<VisualArgs>({
   title: (args) => args.title,
   icon: ChartLineIcon,
   // One Pane per Visual.
-  identity: (args) => args.visual,
+  own: ["visual"],
   // Another machine's Visual opens too, its page from that machine's
   // engine (ADR 0106, step 4d).
   elsewhere: true,

@@ -92,9 +92,14 @@ Group, and for the Project a Task left as its Group follows it.
 
 Where two arrangements join (`platform/tiling/src/model/join.rs`: by
 `bring_back`, by `take` of a window's own, as a device is known by
-another's ID), the first keeps what both show. A Task is there once, by its Thread. Any other Pane repeats one its
-Task has in sight, in its Group or in none, so a Diff beside two Tasks
-stays beside both. What stood beside a Task that is open already goes
+another's ID), the first keeps what both show. A Task is there once, by its Thread. Any
+other Pane repeats one its Task has in sight, in its Group or in none, so
+a Diff beside two Tasks stays beside both. Where two Groups of a Task
+become one, the Person's Pane of each is one by the args its kind calls
+its own (`PaneKind.own`, from `window.json`), as a Diff by its folder
+whatever its scope. One an Agent opened is a second tab beside theirs, and
+two the Person opened in one Group were meant: those go only where both
+show the very same. What stood beside a Task that is open already goes
 into the Group that one is in, with what that Group closed last; where
 the Person took the Task out of its Group, those Panes stay in none.
 

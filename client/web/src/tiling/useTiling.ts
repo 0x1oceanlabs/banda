@@ -18,6 +18,7 @@ import {
   HOME_KINDS,
   LEAD_KINDS,
   NARROW_KINDS,
+  OWN_ARGS,
   startable,
 } from "../registry"
 import {
@@ -62,6 +63,7 @@ export function factsOf(
     rules,
     narrow: [...NARROW_KINDS],
     gone: [...GONE_KINDS],
+    own: OWN_ARGS,
     narrowest: columns.presets[0],
   }
 }

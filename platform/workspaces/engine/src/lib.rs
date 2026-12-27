@@ -96,7 +96,7 @@ use rusqlite::OptionalExtension;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::Value;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use tiling::Tiling;
 use ts_rs::TS;
@@ -130,6 +130,9 @@ pub struct Workspaces {
     /// The Pane kinds whose close ends what they show, as their window
     /// parts say (`PaneKind.gone`): none of them is kept to come back.
     gone: BTreeSet<String>,
+    /// The args that make a Pane the one it is, by its kind, as their
+    /// window parts say (`PaneKind.own`).
+    own_args: BTreeMap<String, Vec<String>>,
     /// The Pane kinds this build shows for a Project of another machine,
     /// as their window parts say (`PaneKind.elsewhere`).
     elsewhere: BTreeSet<String>,
@@ -231,6 +234,7 @@ impl Workspaces {
             rules,
             narrow: self.narrow.clone(),
             gone: self.gone.clone(),
+            own: self.own_args.clone(),
             // Narrowest first, as the file resolves them. Any other
             // column that names no width is each client's to draw, from
             // `default` and `alone`, by what stands beside it.
@@ -258,6 +262,13 @@ impl Workspaces {
     /// ends its program: a closed Pane of one does not come back.
     pub fn gone_kinds(mut self, kinds: impl IntoIterator<Item = impl Into<String>>) -> Self {
         self.gone = kinds.into_iter().map(Into::into).collect();
+        self
+    }
+
+    /// The args that make a Pane the one it is, by its kind: two
+    /// arrangements that join show the Person no second one.
+    pub fn own_args(mut self, own: BTreeMap<String, Vec<String>>) -> Self {
+        self.own_args = own;
         self
     }
 
@@ -860,7 +871,7 @@ impl Module for Workspaces {
             })
             .await?;
         let heard = project.listen(REMOVED, project.hears(REMOVED)?).await?;
-        tokio::spawn(stood::follow(heard, self.grouped.clone()));
+        tokio::spawn(stood::follow(heard, self.facts()));
         Ok(())
     }
 
@@ -950,7 +961,7 @@ impl Workspaces {
     }
 
     async fn bring_back(&self, call: Call, _: Nothing) -> Result<Done, Refusal> {
-        let (whose, leads) = (self.whose(&call), self.grouped.clone());
+        let (whose, facts) = (self.whose(&call), self.facts());
         let how = move |list: &mut Arrangement, tx: &mut Tx<'_>, seed: &Seed| {
             let aside = load_aside(tx.sql(), whose)?;
             if aside.is_empty() {
@@ -958,7 +969,7 @@ impl Workspaces {
             }
             // The ones there are now first; what a Task sees in both, once.
             let now = std::mem::replace(list, aside);
-            model::take(list, now, &leads, seed)?;
+            model::take(list, now, &facts, seed)?;
             keep_aside(tx, whose, &[])
         };
         self.change(&call, Fact::BroughtBack, None, Say::Aside, how)
@@ -1268,7 +1279,7 @@ impl Workspaces {
     }
 
     async fn take(&self, call: Call, take: Take) -> Result<Done, Refusal> {
-        let (row, leads) = (self.whose(&call).row(), self.grouped.clone());
+        let (row, facts) = (self.whose(&call).row(), self.facts());
         self.change(
             &call,
             Fact::Taken,
@@ -1290,7 +1301,7 @@ impl Workspaces {
                     "UPDATE workspaces_arrangements SET taken = 1 WHERE device = ?1",
                     [&row],
                 )?;
-                Ok(model::take(list, take.workspaces, &leads, seed)?)
+                Ok(model::take(list, take.workspaces, &facts, seed)?)
             },
         )
         .await

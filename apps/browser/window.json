@@ -6,7 +6,10 @@
     },
     {
       "kind": "browser.site",
-      "icon": "AppWindow"
+      "icon": "AppWindow",
+      "own": [
+        "app"
+      ]
     }
   ],
   "actions": [
