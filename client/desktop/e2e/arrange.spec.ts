@@ -84,7 +84,10 @@ test("Arrange by Project puts a Project's terminal first on its workspace, in no
     groups: 3,
   })
 
-  // Again, nothing moves.
+  // Again, nothing moves. The terminal's name comes when its shell runs,
+  // which may be after all this: it is there first, so it is no move.
+  const terminal = () => works()?.columns[0]?.panes[0]
+  await expect.poll(terminal).toHaveProperty("named")
   const before = works()
   await arrange()
   expect(works()).toEqual(before)

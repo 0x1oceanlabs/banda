@@ -290,11 +290,13 @@ test("a Thread that finishes on screen makes its sound, and no toast", async () 
   const notes = await countNotes(page)
   await composer.fill("slow hello")
   await composer.press("Enter")
-  // The focus in Files, beside its Agent, which stays in sight.
+  // The focus in Files, beside its Agent, which stays in sight. It goes
+  // there once the Task started, which takes the focus to its message box.
+  const thread = page.getByRole("region", { name: "slow hello" })
+  await expect(thread).toBeVisible()
   await page.keyboard.press("Alt+KeyE")
-  await expect(page.getByRole("region", { name: "slow hello" })).toBeInViewport(
-    { ratio: 0.5 }
-  )
+  await expect(thread).toBeInViewport({ ratio: 0.5 })
+  await expect(thread).not.toHaveAttribute("data-focused", "true")
   await expect.poll(notes).toBeGreaterThan(0)
   // A toast would be told with the sound (`tell`): a moment after it,
   // none has come.

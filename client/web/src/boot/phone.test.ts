@@ -4,7 +4,7 @@
  * fake that writes down what the page says and answers as the app would.
  */
 import type { Runs } from "@banda/contract"
-import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest"
 
 /** What the page gave `runsOn`, each time. */
 const ran: Partial<Runs>[] = []
@@ -33,6 +33,12 @@ type Fake = {
   hears: ((line: string) => void) | null
 }
 let app: Fake
+
+// The first import compiles all it reads, which on a loaded machine took
+// more than a test's 5 s (#5667). Each test loads the module anew.
+beforeAll(async () => {
+  await import("./phone")
+}, 60_000)
 
 beforeEach(() => {
   ran.length = 0
