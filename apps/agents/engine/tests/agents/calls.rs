@@ -288,6 +288,10 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
          Banda goes on asking it, and tells you no more of this until it answers: mend the App, \
          or end the wait with `call` and `off`."
     );
+    // Where its Task shows it, it gives no answer since it answered last.
+    let on = world.listed(&task).await.waits.remove(0);
+    assert!(on.silent_since.is_some() && on.silent_since == on.looked);
+    assert!(on.changed.is_some(), "{on:?}");
     quiet(11).await;
     // Then it answers as before: the wait goes on, with nothing to say.
     prices.answers(Ok(json!({ "at": "shop", "price": 9 })));
@@ -462,6 +466,16 @@ async fn a_moved_task_waits_on_its_call_where_it_went() {
     looked(&world, &sql, agent_of(&another), (&prices, 2)).await;
     world.finish(None, "meanwhile").await;
     assert_eq!(world.thread(&task).await.turns.len(), 1);
+    // Where its Task shows it, the wait says its App, how often, when it
+    // answered last and when it is asked next: not what it answered.
+    let on = world.listed(&task).await.waits.remove(0);
+    assert_eq!(
+        (on.app.as_deref(), on.every),
+        (Some("prices"), Some(600_000))
+    );
+    assert!(on.looked.is_some() && on.next > on.looked, "{on:?}");
+    assert_eq!((on.changed, on.silent_since), (None, None), "{on:?}");
+    assert!(!json!(on).to_string().contains("rate"), "{on:?}");
 
     let (home, _) = world.beside("Home").await;
     let moved = world.move_to(world.person(), &task, home.project);

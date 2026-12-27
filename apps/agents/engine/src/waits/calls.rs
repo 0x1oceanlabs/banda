@@ -29,7 +29,7 @@ use crate::rules::prompt::quoted;
 use crate::rules::title::start;
 use crate::{marks, store, times};
 use banda_kernel::{
-    AgentId, Call, Code, Error, ModuleProject, Participant, Refusal, Tx, WeakModuleProject,
+    AgentId, Call, Error, ModuleProject, Participant, Refusal, Tx, WeakModuleProject,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -345,8 +345,6 @@ fn answered(tx: &mut Tx<'_>, look: &Look, answer: Result<Value, Refusal>) -> Res
             let by = Participant::Agent(look.agent);
             return super::wait(tx, by, thread, (CALL, subject, None), None);
         }
-        // Banda's own, and passing: the App was not asked.
-        Err(refused) if refused.code == Code::Busy => return Ok(()),
         Err(refused) => {
             if store::call_failed(tx.sql(), thread, subject)? != FAILED {
                 return Ok(());

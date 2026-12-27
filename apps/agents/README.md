@@ -2367,9 +2367,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its Person's list and starts no turn; `wait` with a time starts one.
 - **Stop waiting** (#3323): its Person ends every wait of a Task at once,
   of a fact and of a time (`agents.stop_waiting`, `waits::stop_waiting`,
-  right Manage, so an Agent of a trusted Project does as they do). Banda's
+  right Manage, so an Agent of a trusted Project does as they do), or one
+  alone, named by its `source` and `subject` (#5626). Banda's
   line tells its Agent, with no turn, and the card leaves Waits on; a Task
-  that waits on nothing is refused in words. The window has one item
+  that waits on nothing, or not on the one named, is refused in words.
+  A wait says in the list what its row keeps of its moments
+  (`WaitsOn::timed`), each optional: `next` and `every` of a time and of a
+  call, and of a call its `app`, when it answered last (`looked`), when
+  that was last another thing (`changed`) and since when it gives no
+  answer (`silent_since`); never what it answered. A look that changes
+  nothing writes its row alone, so these are as fresh as the list's last
+  read, and no fact is written to keep them so. The window has one item
   action, "Stop waiting", whose row shows only while the Task waits: the
   Task's menu, the card's menu after Later…, the Pane menu and Banda's.
 - **A turn says what a Person may do with it** (`can`, ADR 0014): stop

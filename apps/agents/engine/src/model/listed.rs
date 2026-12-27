@@ -218,9 +218,7 @@ impl ListedThread {
             starting,
             asking,
             message,
-            waits: (waits.into_iter())
-                .map(|on| WaitsOn { words: None, ..on })
-                .collect(),
+            waits: waits.into_iter().map(WaitsOn::shared).collect(),
             later: None,
             seen: None,
             rung: Ring::default(),

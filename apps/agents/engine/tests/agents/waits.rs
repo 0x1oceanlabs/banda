@@ -1341,6 +1341,29 @@ async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
         let ask = json!({ "thread": thread });
         world.call(world.person(), "agents.stop_waiting", ask)
     };
+    // One named by its source and subject ends alone, and the time that
+    // stays says when it comes next, and how often.
+    let one = |named: Value| {
+        let mut ask = json!({ "thread": thread });
+        ask.as_object_mut()
+            .unwrap()
+            .extend(named.as_object().unwrap().clone());
+        world.call(world.person(), "agents.stop_waiting", ask)
+    };
+    let half = one(json!({ "source": "pulls" })).await.unwrap_err();
+    assert!(half.message.contains("both"), "{half:?}");
+    let other = json!({ "source": "pulls", "subject": "none" });
+    let refused = one(other).await.unwrap_err();
+    assert_eq!(refused.message, "This Task does not wait on that.");
+    (one(json!({ "source": "pulls", "subject": pull })).await).unwrap();
+    let told = world.events_of(&thread, "notice.posted").await;
+    assert_eq!(told.last().unwrap()["text"], "Stopped waiting on #7.");
+    let left = world.listed(&thread).await.waits;
+    assert_eq!(left.len(), 1, "{left:?}");
+    let time = &left[0];
+    assert!(time.next.is_some_and(|next| next > banda_kernel::now_ms()));
+    assert_eq!(time.every, Some(24 * 3_600_000), "{time:?}");
+    assert_eq!((&time.app, time.looked), (&None, None), "{time:?}");
     stop().await.unwrap();
     assert!(world.listed(&thread).await.waits.is_empty());
     // What its turn's end says was held by the wait: it calls from now on,
@@ -1351,10 +1374,7 @@ async fn the_persons_stop_waiting_ends_every_wait_with_a_line_and_no_turn() {
     let told = world.events_of(&thread, "notice.posted").await;
     let said = told.last().unwrap()["text"].as_str().unwrap();
     assert!(said.starts_with("Stopped waiting on "), "{said}");
-    assert!(
-        said.contains("#7") && said.contains("09:00 every day"),
-        "{said}"
-    );
+    assert!(said.contains("09:00 every day"), "{said}");
     assert_eq!(world.thread(&thread).await.turns.len(), 1, "no turn");
     let refused = stop().await.unwrap_err();
     assert_eq!(refused.message, "This Task waits on nothing.");
