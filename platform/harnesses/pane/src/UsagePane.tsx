@@ -14,7 +14,7 @@ import { GaugeIcon } from "lucide-react"
 import { lazy, Suspense, useMemo } from "react"
 import { AccountLine, Fact } from "./AccountLine"
 import { type Machine, localOf } from "./across"
-import { limitGroups, outWords, readAge } from "./limits"
+import { limitGroups, readAge } from "./limits"
 import { Dot, Quiet } from "./parts"
 import { useReadings } from "./readings"
 import {
@@ -165,8 +165,6 @@ function UsagePane({
             <Harness
               key={section.id}
               section={section}
-              warnings={limits.warnings}
-              warn={meters?.warn ?? 80}
               origins={limits.origins}
               now={now}
             />
@@ -283,24 +281,15 @@ function Sum({
 
 function Harness({
   section,
-  warnings,
-  warn,
   origins,
   now,
 }: {
   section: Page["sections"][number]
-  /** On all machines, each account's machine has its own. */
-  warnings?: ReadonlyMap<string, number>
-  warn: number
   origins?: ReadonlyMap<string, string[]>
   now: number
 }) {
-  const { title, plan, colour, window, lines, amount, outside } = section
+  const { title, plan, colour, window, lines, out, amount, outside } = section
   const names = lines.map(({ entry }) => entry.name)
-  const out = outWords(
-    lines.map(({ entry }) => entry),
-    now
-  )
   return (
     <section aria-label={title} className="mt-4 border-t border-border pt-3.5">
       <h2 className="mb-1 flex items-baseline gap-2">
@@ -324,7 +313,6 @@ function Harness({
           machines={origins?.get(entry.id)}
           twice={names.filter((name) => name === entry.name).length > 1}
           now={now}
-          warn={warnings?.get(entry.id) ?? warn}
           spent={spent}
           more={
             total.requests > 0 && (

@@ -74,7 +74,7 @@ export function accountsOf(
 }
 
 /** What a chart counts of a total. */
-type Sum = Omit<UsageTotal, "sessions">
+export type Sum = Omit<UsageTotal, "sessions">
 export type Measure = (total: Sum) => number
 
 export const tokensOf = (tokens: UsageTokens): number =>
@@ -426,6 +426,7 @@ export function pageOf(
         accounts: [entry],
         window: undefined,
         plan: undefined,
+        out: undefined,
       })
   }
 
@@ -580,6 +581,6 @@ export function lastDayWords(usage: Counted | undefined): string | undefined {
     usage.counting ||
     !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
-    (usage.total.unpriced > 0 && !unpriced(usage.total))
+    (usage.total.unpriced > 0 && !none)
   return `${spent} in the last 24h${none ? ", unpriced" : ""}${partial ? " · Partial" : ""}`
 }

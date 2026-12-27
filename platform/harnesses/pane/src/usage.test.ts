@@ -177,10 +177,10 @@ test("the pace word compares the share with even spending", () => {
     lasts: 7 * DAY,
     resets_at: now + 3.5 * DAY,
   } as const
-  expect(paceOf({ ...week, used: 80 }, now)?.words).toBe("Ahead of pace")
-  expect(paceOf({ ...week, used: 52 }, now)?.words).toBe("On pace")
-  expect(paceOf({ ...week, used: 20 }, now)?.words).toBe("Under pace")
-  expect(paceOf({ ...week, used: 100 }, now)?.words).toBe("Out")
+  expect(paceOf({ ...week, used: 80 }, now)).toBe("Ahead of pace")
+  expect(paceOf({ ...week, used: 52 }, now)).toBe("On pace")
+  expect(paceOf({ ...week, used: 20 }, now)).toBe("Under pace")
+  expect(paceOf({ ...week, used: 100 }, now)).toBe("Out")
   expect(paceOf({ ...week, used: 20, lasts: undefined }, now)).toBeUndefined()
 })
 
@@ -288,11 +288,7 @@ test("combined limits keep local IDs and warning thresholds separate and hide a 
   const groups = limitGroups(joined.list, joined.live.view.limits, 0)
   expect(
     groups.flatMap((g) =>
-      g.accounts.map((a) => [
-        a.name,
-        joined.origins.get(a.id),
-        joined.warnings.get(a.id),
-      ])
+      g.accounts.map((a) => [a.name, joined.origins.get(a.id), a.limits?.warn])
     )
   ).toEqual([
     ["Claude Code", ["here", "arc"], 80],

@@ -306,6 +306,7 @@ impl Reader {
             limits.title = (limits.kind.as_deref())
                 .and_then(crate::list::program)
                 .map(str::to_owned);
+            limits.unlimited |= harness.kind == crate::model::AccountKind::Api;
             for window in &mut limits.windows {
                 if window.resets_at.is_some_and(|at| at <= now) {
                     window.used = 0.0;

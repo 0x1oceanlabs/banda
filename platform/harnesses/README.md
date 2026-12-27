@@ -370,7 +370,7 @@ PR.
   the engine's zero says "Awaiting read" until confirmed. The bar's
   popover has the same lines (`AccountLine`), by Harness over all
   machines. A limit has a colour only while it asks something of the
-  Person (ADR 0223, `toneOf`): yellow from `warn` where it runs out
+  Person (ADR 0223, `callOf`): yellow from `warn` where it runs out
   before its reset, red where a Harness has no account with room.
   The first read asks for a scan before querying the preceding interval.
   Every minute and on a change of sources the Pane reads again. An
