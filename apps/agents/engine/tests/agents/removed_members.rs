@@ -116,10 +116,12 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         let greeted = send(hers, None, "hello").await;
         world.ended(&greeted).await;
         let task = greeted["task"].clone();
-        let slow = send(hers, Some(&task), "slow").await["turn"].clone();
+        // Both turns that run last until the test lets go of them: she goes
+        // while they do, however slow the machine is (#5659).
+        let runs = send(hers, Some(&task), "pages 1").await["turn"].clone();
         let waiting = send(hers, Some(&task), "then this").await["turn"].clone();
         // So does the owner's: hers, and one she changed, before theirs.
-        let mine = send(world.person(), None, "slow, mine").await["task"].clone();
+        let mine = send(world.person(), None, "wait here, mine").await["task"].clone();
         let passed = send(hers, Some(&mine), "a word of hers").await["turn"].clone();
         let changed = send(world.person(), Some(&mine), "as I say").await["turn"].clone();
         let edit = json!({ "turn": changed, "text": "as she says" });
@@ -181,7 +183,8 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         assert!(world.listed(&task).await.waits.is_empty());
         // Her turn that ran as she went ends as it would.
         let done = |of: Value| move |v: &ThreadView| state(v, &of) == Some(TurnState::Done);
-        world.until(&task, done(slow)).await;
+        std::fs::write(world.folder().await.join("go"), "").unwrap();
+        world.until(&task, done(runs)).await;
 
         // What is the owner's goes on: the answer their Agent asked for,
         // though her Task gave it, and what they wrote after hers.
@@ -194,6 +197,7 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
         assert!(steered.ends_with("mine."), "{steered}");
         let heard = (view.turns.iter()).find(|turn| Some(turn.message) == answer(&view));
         assert_eq!(heard.unwrap().state, TurnState::Done);
+        world.steer(&mine, "go on").await;
         let view = world.until(&mine, done(last)).await;
         assert!(texts(&view).contains(&"message: a word of hers".to_owned()));
 
@@ -214,15 +218,15 @@ fn a_member_who_was_removed_has_no_turn_start_for_them() {
 
         // One of Bob's works as Banda stops, and one waits.
         let his = Participant::Person(bob);
-        let slow = send(his, None, "slow").await;
-        let runs = |v: &ThreadView| state(v, &slow["turn"]) == Some(TurnState::Running);
-        world.until(&slow["task"], runs).await;
-        let next = send(his, Some(&slow["task"]), "then his").await;
+        let ran = send(his, None, "wait here").await;
+        let runs = |v: &ThreadView| state(v, &ran["turn"]) == Some(TurnState::Running);
+        world.until(&ran["task"], runs).await;
+        let next = send(his, Some(&ran["task"]), "then his").await;
         (
             task,
             waiting,
             [
-                slow["turn"].clone(),
+                ran["turn"].clone(),
                 next["turn"].clone(),
                 next["task"].clone(),
             ],
@@ -404,11 +408,12 @@ fn another_member_goes_on_with_the_task_of_one_who_was_removed() {
             ],
         );
         assert_eq!(put_off.unwrap(), 1);
-        world.write(hers, Some(&task), "slow").await.unwrap();
+        world.write(hers, Some(&task), "pages 1").await.unwrap();
         let waiting = world.write(hers, Some(&task), "then this").await.unwrap();
         world.removes(ann).await;
         let stopped = |v: &ThreadView| state(v, &waiting["turn"]) == Some(TurnState::Stopped);
         world.until(&task, stopped).await;
+        std::fs::write(world.folder().await.join("go"), "").unwrap();
         world.until(&task, settled(3)).await;
         // Her Arc is held with all it had, in the Archive too.
         let held = |v: &ThreadView| v.held && says(v, ARC_WAITS) == 1;
