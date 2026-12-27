@@ -124,11 +124,13 @@ more (ADR 0183, decision 5). It dials from this machine's own endpoint at
 its own relay, as a second endpoint with the same key would push the
 first out: it reaches a machine dialled at the same relay, and one at
 another relay only by a direct path. It keeps one connection to each, and
-calls at once wait for the one dial that makes it (#5607). The door holds
-a machine of the network in the pool of its devices only while it is one:
-removed, it is a stranger at once, and its connections end. A machine not
-met at its last
-try, or that a road to it found away since (`at_member` in the engine,
+calls at once wait for the one dial that makes it (#5607), for as long as
+that machine is of the network: as it is removed, the connection closes, a
+dial under way stops, and it is told so by a connection of its own. The
+door holds a machine of the network in the pool of its devices only while
+it is one: removed, it is a stranger at once, and its connections end. A
+machine not met at its last try, or that a road to it found away since
+(`at_member` in the engine,
 which a command brought to its Projects takes), is in `network.unmet`, with since when and why in words: the relay
 refuses this machine's key, or the other does not answer by its key there
 (asleep, or at another relay, which the log says but the meeting does

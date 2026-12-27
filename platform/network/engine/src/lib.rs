@@ -835,6 +835,8 @@ impl Paired {
         // (`network.machines`).
         let members = members_of(log.read(), &host_key);
         tell_changed(&self.0.members, members);
+        // After them, so none is dialled anew for a machine that went.
+        self.0.dials.keep_only(|key| self.is_other(key));
         tell_changed(&self.0.owners, log.read().owners.clone());
         self.tell_held(log, &host_key);
         self.0.kept.send_modify(|kept| *kept += 1);
