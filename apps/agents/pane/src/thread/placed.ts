@@ -46,9 +46,26 @@ export async function sendThere(
 /** Why a message past the composer's longest did not go. */
 const TOO_LONG = "Your message is too long to send: shorten it."
 
+/** The composer's part as `place` takes it: words put back, a quote and an
+ * example's words go to its box, which puts them under what is there; what
+ * names a file or a sub-agent goes nowhere. */
+export function handsTo(place: Pick<WritesThere, "put">): ComposerHandle {
+  const none = () => undefined
+  const words = (text: string) => place.put({ text })
+  return {
+    putBack: words,
+    example: words,
+    quote: (text) => place.put({ text, quote: true }),
+    take: none,
+    point: none,
+    focus: none,
+    about: none,
+    comment: none,
+  }
+}
+
 /** Gives `composerRef`, where `place` writes the messages, the composer's
- * part such a place takes: words put back and quotes go to it, and what
- * names a file or a sub-agent stays here. The place takes the Thread's
+ * part such a place takes ({@link handsTo}). The place takes the Thread's
  * `send` as it is when it sends, steered as the Person's Enter sends
  * where the turn takes it (`steering`, #4422). */
 export function useWrittenThere(
@@ -76,17 +93,7 @@ export function useWrittenThere(
   })
   useLayoutEffect(() => {
     if (!place) return
-    const none = () => undefined
-    composerRef.current = {
-      putBack: (text) => place.put({ text }),
-      quote: (text) => place.put({ text, quote: true }),
-      take: none,
-      point: none,
-      focus: none,
-      about: none,
-      comment: none,
-      example: none,
-    }
+    composerRef.current = handsTo(place)
     const letGo = place.takes(async (text) => {
       const { send, held, steering } = now.current
       const steer = steers(fileNow(AGENTS_FILE).enter, false) && steering
