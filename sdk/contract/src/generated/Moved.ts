@@ -21,8 +21,10 @@ held: Array<string>,
  */
 left_out: Array<LeftOut>, 
 /**
- * Whether it lands trusted there: as it is here, where a Person
- * moves it; never where an Agent does, which says so.
+ * Whether it is trusted there, as that machine said when it landed it:
+ * false where its answer was lost. A check says whether it goes as
+ * trusted: as it is here, where a Person moves it; never where an Agent
+ * does, which says so.
  */
 trusted: boolean, 
 /**

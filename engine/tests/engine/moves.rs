@@ -408,15 +408,18 @@ fn the_engines_move_a_project_to_another_machine() {
     let hello = json!({ "harness": "fake", "text": "hello" });
     let sent = arc.ok("agents.send", Some(&project), hello);
     let task = text(&sent["task"]).to_owned();
-    let rested = common::wait_for(Duration::from_secs(30), || {
-        let view = arc.ok("agents.task", Some(&project), json!({ "thread": task }));
-        let turns = view["turns"].as_array()?;
-        turns
-            .iter()
-            .all(|turn| turn["state"] == "done")
-            .then_some(())
-    });
-    assert!(rested.is_some(), "its turn ended");
+    let rests = || {
+        let rested = common::wait_for(Duration::from_secs(30), || {
+            let view = arc.ok("agents.task", Some(&project), json!({ "thread": task }));
+            let turns = view["turns"].as_array()?;
+            turns
+                .iter()
+                .all(|turn| turn["state"] == "done")
+                .then_some(())
+        });
+        assert!(rested.is_some(), "its turn ended");
+    };
+    rests();
 
     // The Person moves it from arc's CLI, paired at devbox (#3584): a
     // check first, which moves nothing. A machine hosts.toml does not name
@@ -455,9 +458,28 @@ fn the_engines_move_a_project_to_another_machine() {
     assert_eq!(checked["epoch"], Value::Null, "a check moves nothing");
     let guests = devbox.ok("network.list", None, json!({}))["guests"].clone();
     assert_eq!(guests, json!([]), "a check leaves nothing expected there");
+    // Refused there, its folder having files: it is here as it was, and
+    // works on at once.
+    std::fs::create_dir(&landed_at).unwrap();
+    std::fs::write(landed_at.join("theirs.md"), "theirs").unwrap();
+    let (said, _) = moving("devbox", false);
+    let words = String::from_utf8_lossy(&said.stdout) + String::from_utf8_lossy(&said.stderr);
+    assert!(
+        !said.status.success() && words.contains("it is here as it was"),
+        "{said:?}"
+    );
+    let on = json!({ "thread": task, "text": "goes on" });
+    arc.ok("agents.send", Some(&project), on);
+    rests();
+    std::fs::remove_dir_all(&landed_at).unwrap();
+    let guests = devbox.ok("network.list", None, json!({}))["guests"].clone();
+    assert_eq!(guests, json!([]), "the refused guest left too");
+
     let (said, moved) = moving("devbox", false);
     assert!(said.status.success(), "{said:?}");
-    assert_eq!(moved["ok"]["epoch"], json!(1), "{moved}");
+    assert_eq!(moved["ok"]["epoch"], json!(3), "{moved}");
+    // From a machine that is none of devbox's network: as a restored one.
+    assert_eq!(moved["ok"]["trusted"], json!(false), "{moved}");
 
     // There: under its id, with its Task and its file, and written to.
     let kept = std::fs::read_to_string(landed_at.join("notes.md")).unwrap();

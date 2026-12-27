@@ -657,8 +657,8 @@ impl banda_kernel::Mover for Roads {
         door: &Value,
         id: &str,
         file: &std::path::Path,
-        arrive: Value,
-    ) -> Result<(), (Refusal, bool)> {
+        mut arrive: Value,
+    ) -> Result<bool, (Refusal, bool)> {
         // Till it is asked to land, nothing landed there.
         let sent = async {
             let to: There = said(door.clone())?;
@@ -676,11 +676,21 @@ impl banda_kernel::Mover for Roads {
             Ok::<_, Refusal>(door)
         };
         let mut door = sent.await.map_err(|refusal| (refusal, false))?;
-        let arrived = door.call("projects.arrive", arrive).await;
-        if !door.gone {
+        let asks = arrive.as_object_mut().and_then(|ask| ask.remove("asks"));
+        let landed = door.call("projects.arrive", arrive).await;
+        // Refused, it is asked at once whether it landed all the same: a guest
+        // that left is told nothing.
+        let mut may_be_there = true;
+        if landed.is_err() && !door.gone {
+            let (method, params): (String, Value) = said(json!(asks)).map_err(|why| (why, true))?;
+            let there = door.call(&method, params).await;
+            may_be_there = !matches!(there, Ok(Value::Bool(false)));
+        }
+        if !door.gone && (landed.is_ok() || !may_be_there) {
             let _ = door.call(LEAVE, json!({})).await;
         }
-        arrived.map(drop).map_err(|refusal| (refusal, true))
+        let landed = landed.map_err(|refusal| (refusal, may_be_there))?;
+        Ok(landed["trusted"] == true)
     }
 
     /// Asks once, with no wait for a machine away: the kernel reads
@@ -688,7 +698,12 @@ impl banda_kernel::Mover for Roads {
     async fn ask(&self, door: &Value, method: &str, params: Value) -> Result<Value, Refusal> {
         let to: There = said(door.clone())?;
         let mut door = self.there(&to).await?;
-        door.call(method, params).await
+        let answer = door.call(method, params).await;
+        // It is there: this guest carries nothing more.
+        if matches!(answer, Ok(Value::Bool(true))) {
+            let _ = tokio::time::timeout(ANSWERS, door.call(LEAVE, json!({}))).await;
+        }
+        answer
     }
 }
 

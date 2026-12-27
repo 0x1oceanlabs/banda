@@ -2,7 +2,7 @@
 //! members say it, at its `hello` and for as long as its session lasts.
 
 use super::{Device, Door, left, revoked, unexpected};
-use crate::access::Role;
+use crate::access::{Members, Role};
 use crate::{DeviceId, PersonId, Refusal, now_ms};
 use std::collections::BTreeMap;
 use tokio::sync::watch;
@@ -11,8 +11,8 @@ use tokio::sync::watch;
 /// is let in while they are a member (ADR 0179, decision 1), and a guest,
 /// which stands as the Person who expected it, while they are one and its
 /// time lasts; neither once it was removed.
-pub(super) fn stands(door: &Door, paired: &Device) -> Result<(), Refusal> {
-    let member = door.kernel.members.has(paired.person);
+pub(crate) fn stands(members: &Members, paired: &Device) -> Result<(), Refusal> {
+    let member = members.has(paired.person);
     match paired.guest {
         Some(guest) if member && !paired.removed && now_ms() < guest.until => Ok(()),
         Some(_) => Err(unexpected()),
@@ -68,7 +68,7 @@ impl Changes {
             if came.removed && door.devices.stands_for(device) != device {
                 return None;
             }
-            if let Err(reason) = stands(door, &came) {
+            if let Err(reason) = stands(&door.kernel.members, &came) {
                 return Some(reason);
             }
         }

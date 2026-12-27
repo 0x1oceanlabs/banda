@@ -122,6 +122,7 @@ The kernel holds only what every module needs, and it names no module.
   phrase | key, folder, copy?, trusted?}` lands it, by one of them, as `projects.add` adds a
   Project, its Agents seeing no other Project's Panes till its Person lets
   them again (`sees_others`; a Person's move of a trusted one keeps it).
+  A move from outside the network lands so too, and not trusted.
   What stays out of a file does not land from one either, by its name in any
   case of letters. Neither is an Agent's: a file carries the
   whole conversation past its wall. Its folder goes as `folder.bundle`, which the `Copier`
@@ -993,7 +994,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `members.rs` | The kernel's `members.*`: who is a member of this machine and as what (ADR 0179) |
 | `methods.rs` | A module's methods, declared once by `methods!` (ADR 0014), and its facts by `facts!`: each kind with its version and payload, written by the declaration and listed in the contract's `Facts.ts` (ADR 0082, decision 2) |
 | `module.rs` | The `Module` trait, through which alone the kernel knows a module; its scope and streams |
-| `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces (kept by `banda_system::host::pieces`) and landing there, which only a guest expected for the Project's move reaches (`access::GuestFor::Project`; ADR 0184, decision 7) |
+| `moves.rs` | A Project's move to another machine, both ends: `projects.move_to` here, the pieces (kept by `banda_system::host::pieces`) and landing there, which only a guest expected for the Project's move reaches (`access::GuestFor::Project`, or `ProjectFromOutside`; ADR 0184, decision 7) |
 | `named.rs` | What a host is called and drawn by, the same in every window (ADR 0095) |
 | `old.rs` | What older engines kept, moved once to where this one keeps it |
 | `outbox.rs` | Side effects, run from the outbox in order, never from a live subscription; `outbox/carried.rs` has each module hear what a Project's file abandoned of them, once, as its Project opens (#3555) |

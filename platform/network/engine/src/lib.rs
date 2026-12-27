@@ -896,7 +896,7 @@ impl Paired {
             ));
         }
         let _changing = self.0.changing.lock().unwrap();
-        if !self.0.log.lock().unwrap().read().signs(host_key) {
+        if !self.signs(host_key) {
             return Err(Refusal::not_found("The network has no such machine."));
         }
         let key = host_key.to_owned();
@@ -1107,10 +1107,11 @@ impl Devices for Paired {
                 guest: Some(devices::Guest {
                     project: guest.project,
                     until: guest.until,
-                    of: if guest.moves {
-                        GuestFor::Project
-                    } else {
-                        GuestFor::Module
+                    of: match guest.moves {
+                        // By the key its door proved, not by the file's word.
+                        true if self.signs(&guest.key) => GuestFor::Project,
+                        true => GuestFor::ProjectFromOutside,
+                        false => GuestFor::Module,
                     },
                 }),
             });
@@ -2425,14 +2426,18 @@ mod tests {
         };
         let moving = paired.expect(moving, None, ann).unwrap();
         let of = |paired: &Paired, id| paired.device(id).unwrap().guest.unwrap().of;
-        assert_eq!(of(&paired, moving.id), GuestFor::Project);
+        assert_eq!(
+            of(&paired, moving.id),
+            GuestFor::ProjectFromOutside,
+            "none of this machine's network"
+        );
         assert_eq!(of(&paired, guest.id), GuestFor::Module);
         assert_eq!(paired.expected().len(), 2);
 
         // Kept: an engine that starts again still expects them.
         let reopened = Paired::open(state.path(), PersonId::new()).unwrap();
         assert_eq!(reopened.expected().len(), 2);
-        assert_eq!(of(&reopened, moving.id), GuestFor::Project);
+        assert_eq!(of(&reopened, moving.id), GuestFor::ProjectFromOutside);
 
         // Let go of, as its move ended or the Person removed it, its
         // sessions hear, and it is known no more; the other stays (#3717).
@@ -2670,6 +2675,8 @@ mod tests {
             moves: true,
         };
         let guest = arc.expect(moving, None, arc.0.owner).unwrap();
+        let of = arc.device(guest.id).unwrap().guest.unwrap().of;
+        assert_eq!(of, GuestFor::Project, "a machine of the network");
         let ended = arc.removals();
         arc.remove_machine(crate::invited::Owner::machine(), &mac.host_key_text(), None)
             .unwrap();

@@ -767,10 +767,21 @@ pub enum GuestFor {
     /// Its Project's move here (ADR 0184, decision 7): that too, and the
     /// kernel's methods of a move.
     Project,
+    /// The same, from a machine that is none of this one's network: the
+    /// Project lands as one restored from a file does, for who made that
+    /// file is not known here.
+    ProjectFromOutside,
     /// It is a machine of the Person's network, come by its own host key
     /// (ADR 0164, decision 6), not one expected for a move: it brings
     /// what its Projects deliver here (ADR 0166, decision 6).
     Network,
+}
+
+impl GuestFor {
+    /// Whether it is a Project's move here.
+    pub(crate) fn moves(self) -> bool {
+        matches!(self, GuestFor::Project | GuestFor::ProjectFromOutside)
+    }
 }
 
 impl Caller {

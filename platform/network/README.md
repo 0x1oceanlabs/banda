@@ -827,7 +827,9 @@ a guest (ADR 0125): `network.expect` lets its host key in for one move
 into one Project, a day at most, and the kernel holds it to the methods a
 move needs. Each move is a guest of its own (#3717). A Project's move asks
 `moves: true`: only that guest reaches the kernel's methods of a move,
-`projects.take_piece`, `arrive` and `landed` (#3596).
+`projects.take_piece`, `arrive` and `landed` (#3596). Whether the machine
+signs for the network, by the key its door proved, says how the Project
+lands: one from outside the network lands as a restored one.
 
 ## Where things are
 

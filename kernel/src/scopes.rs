@@ -306,6 +306,7 @@ impl KernelBuilder {
             environment: self.environment,
             copier: self.copier,
             back_from: self.back_from,
+            door: Default::default(),
             sealer: self.sealer,
             mover: self.mover,
             starters: self.starters,
