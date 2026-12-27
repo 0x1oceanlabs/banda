@@ -72,10 +72,12 @@ fn move_spaces(spaces: &Path, projects: &Path) -> std::io::Result<()> {
 }
 
 /// Gives a Space's files in `folder` their new names, unless an older
-/// Banda holds it open.
+/// Banda holds it open. With its database and its manifest there it is done:
+/// an old name there is none of its own.
 pub(crate) fn rename_files(folder: &Path) -> Result<(), Error> {
     let left = |(old, new): &(&str, &str)| folder.join(old).exists() && !folder.join(new).exists();
-    if !SPACE_FILES.iter().any(left) {
+    let done = [project::DATABASE, MANIFEST].map(|new| folder.join(new).exists());
+    if done == [true; 2] || !SPACE_FILES.iter().any(left) {
         return Ok(());
     }
     let lock = project::locked(&folder.join(SPACE_LOCK))?;
@@ -412,6 +414,13 @@ mod tests {
         );
         assert!(moved.join(MANIFEST).is_file() && moved.join("kept").is_dir());
         assert!(!moved.join("space.json").exists() && !moved.join(SPACE_LOCK).exists());
+        std::fs::rename(
+            moved.join("project.sqlite3-wal"),
+            moved.join("space.sqlite3-wal"),
+        )
+        .unwrap();
+        rename_files(&moved).unwrap();
+        assert!(!moved.join("project.sqlite3-wal").exists(), "done once");
         assert!(!data.path().join(SPACES).exists());
         assert_eq!(
             std::fs::read(machine.join("project.sqlite3")).unwrap(),

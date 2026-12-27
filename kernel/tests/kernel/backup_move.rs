@@ -896,6 +896,57 @@ async fn a_module_does_not_hear_of_a_project_that_moved_that_it_was_restored() {
     assert_eq!(heard(&there, &moved.await.unwrap()).await, ["lost"]);
 }
 
+/// What a Project's Agents see of the others is its Person's to say on this
+/// machine (ADR 0032): a file says nothing of it, their own backup too, until
+/// they let them again. A trusted Project a Person moved goes on as it was;
+/// one an Agent moved, which lands not trusted, does not.
+#[tokio::test]
+async fn a_restored_projects_agents_see_no_other_projects_panes_till_let_again() {
+    let [a, b, c] = [(); 3].map(|()| tempfile::tempdir().unwrap());
+    let owner = PersonId::new();
+    let person = Participant::Person(owner);
+    let notes = Notes::default();
+    let [here, back, there] = [&a, &b, &c].map(|root| open(root.path(), owner, &notes));
+    let (here, back, there) = (here.await, back.await, there.await);
+    let lets = async |kernel: &Kernel, project: ProjectId| {
+        let ask = json!({ "project": project, "sees_others": true });
+        let command = Some(CommandId::new());
+        let let_them = kernel.call(person, "projects.update", None, command, ask);
+        assert_eq!(let_them.await.unwrap()["sees_others"], true);
+    };
+    let pack = async |project: ProjectId, whose: banda_kernel::SealedFor, file: &Path| {
+        let made = std::fs::File::create(file).unwrap();
+        here.pack(project, whose, made).await.unwrap();
+    };
+
+    let project = create(&here, owner, "Work").await.id;
+    lets(&here, project).await;
+    let file = a.path().join("work.banda");
+    pack(project, banda_kernel::SealedFor::Person(owner), &file).await;
+    let phrase = Opening::Phrase(RIGHT.to_owned());
+    let restored = land(&back, &file, &b.path().join("Work"), phrase, person).await;
+    assert!(!restored.unwrap().sees_others);
+    lets(&back, project).await;
+
+    for (name, trusted) in [("Mine", true), ("Its", false)] {
+        let project = create(&here, owner, name).await.id;
+        lets(&here, project).await;
+        hand_on(&here, project, &host_of(c.path()), "there", person).await;
+        let file = c.path().join(format!("{name}.banda"));
+        let whose = banda_kernel::SealedFor::Machine("machine-key".to_owned());
+        pack(project, whose, &file).await;
+        let landing = Landing {
+            folder: c.path().join(name),
+            anew: false,
+            trusted,
+            by: person,
+        };
+        let opened = std::fs::File::open(&file).unwrap();
+        let moved = there.unpack(opened, Opening::Machine, landing).await;
+        assert_eq!(moved.unwrap().1.sees_others, trusted, "{name}");
+    }
+}
+
 /// A file one of whose modules cannot write that it was restored does not
 /// land, so nothing it carried goes on by itself (#4767).
 #[tokio::test]

@@ -120,8 +120,11 @@ The kernel holds only what every module needs, and it names no module.
   for it, and `here`, its Project on this machine and not handed on,
   writing nothing (`peek.rs`); `projects.restore {from,
   phrase | key, folder, copy?, trusted?}` lands it, by one of them, as `projects.add` adds a
-  Project. Neither is an Agent's: a file carries the whole conversation
-  past its wall. Its folder goes as `folder.bundle`, which the `Copier`
+  Project, its Agents seeing no other Project's Panes till its Person lets
+  them again (`sees_others`; a Person's move of a trusted one keeps it).
+  What stays out of a file does not land from one either, by its name in any
+  case of letters. Neither is an Agent's: a file carries the
+  whole conversation past its wall. Its folder goes as `folder.bundle`, which the `Copier`
   port writes and reads (`bundle`, `unbundle`; git's, `apps/git`): every
   ref, and the work not committed, new and ignored files as a snapshot
   commit, the folder left as it was, and each Copy's branch, `HEAD` and
