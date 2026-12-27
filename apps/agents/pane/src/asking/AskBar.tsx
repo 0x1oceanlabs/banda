@@ -27,7 +27,8 @@ export type Waits = {
   /** A sub-agent asks, or a Crew's agent. */
   other: boolean
   words: string
-  at: number
+  /** When it was asked; none for a step of a Plan that waits. */
+  at?: number
 }
 
 type Props = {
@@ -35,10 +36,13 @@ type Props = {
   waits: readonly Waits[]
   inView: (id: string) => boolean
   onGo: (id: string) => void
+  /** An Arc's: all that waits for its Person (`forYou`), led Tasks'
+   * Questions and its Plan's steps among them, so it says "For you". */
+  forYou?: boolean
 }
 
 export function AskBar(props: Props) {
-  const { waits, onGo } = props
+  const { waits, onGo, forYou = false } = props
   const [first] = waits
   const many = waits.length > 1
   const line = (
@@ -53,8 +57,12 @@ export function AskBar(props: Props) {
         {many ? (
           <span>
             {waits.length}
-            <span className="@max-md:sr-only"> questions</span>
+            <span className="@max-md:sr-only">
+              {forYou ? " for you" : " questions"}
+            </span>
           </span>
+        ) : forYou ? (
+          "For you"
         ) : (
           "Question"
         )}
@@ -71,14 +79,14 @@ export function AskBar(props: Props) {
   return (
     <div
       role="group"
-      aria-label="Questions that wait"
+      aria-label={forYou ? "Waiting for you" : "Questions that wait"}
       className="@container shrink-0"
     >
       {many ? (
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger render={line} />
           <DropdownMenuContent
-            aria-label="Open questions"
+            aria-label={forYou ? "For you" : "Open questions"}
             side="top"
             sideOffset={6}
             className="flex w-(--anchor-width) flex-col overflow-hidden"
@@ -95,7 +103,7 @@ export function AskBar(props: Props) {
 
 /** Keep the heading and the way to more rows in view. Measure actual
  * rows, as a long title can wrap and the room above the line varies. */
-function QuestionList({ waits, inView, onGo }: Props) {
+function QuestionList({ waits, inView, onGo, forYou }: Props) {
   const now = useMinute()
   const rows = useRef<HTMLDivElement>(null)
   const [below, setBelow] = useState<number>()
@@ -148,10 +156,12 @@ function QuestionList({ waits, inView, onGo }: Props) {
   return (
     <>
       <div className="flex shrink-0 items-center justify-between px-2.5 py-1.5 text-meta">
-        <span className="font-semibold">Open questions</span>
-        {waits.every((one, i) => !i || waits[i - 1].at <= one.at) && (
-          <span className="text-muted-foreground">Oldest first</span>
-        )}
+        <span className="font-semibold">
+          {forYou ? "For you" : "Open questions"}
+        </span>
+        {waits.every(
+          (one, i) => !i || (waits[i - 1].at ?? 0) <= (one.at ?? Infinity)
+        ) && <span className="text-muted-foreground">Oldest first</span>}
       </div>
       <div
         ref={rows}
@@ -172,8 +182,9 @@ function QuestionList({ waits, inView, onGo }: Props) {
               <span className="min-w-0 flex-1">
                 <span className="block font-medium wrap-anywhere">{words}</span>
                 <span className="mt-0.5 block truncate text-meta text-muted-foreground">
-                  {who && `${who} · `}
-                  {short(at, now)}
+                  {[who, at !== undefined && short(at, now)]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </span>
               </span>
               {inView(id) ? (

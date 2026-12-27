@@ -51,13 +51,25 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
+import type { Started } from "@banda/ui/hooks/use-item"
+import type { ForYou } from "@banda/ui/lib/for-you"
+import {
+  type Desk,
+  deskHolds,
+  EyeSection,
+  ForYouSection,
+  OnItSection,
+} from "./Desk"
 import { DetailsSections } from "./sections"
 import type { ThreadState } from "./state"
 import { TaskPlan } from "./TaskPlan"
 import { progress } from "./plan"
 
-/** The Plan's section, by its id. */
+/** The Plan's section, by its id, and those of an Arc's desk. */
 const PLAN = "agents.plan"
+const FOR_YOU = "agents.desk.for-you"
+const ON_IT = "agents.desk.on-it"
+const EYE = "agents.desk.eye"
 
 /** Whether `pane` is wide enough to hold the card beside the messages,
  * kept current. */
@@ -95,12 +107,18 @@ export function useDetailsSwitch(
   /** The Task's Plan, which the card is drawn of with its rows; none where
    * the Thread draws no card, as one in no Project. A Thread with no card
    * takes no place, so no key shows an empty one. */
-  plan: TaskStep[] | null
+  plan: TaskStep[] | null,
+  /** An Arc's desk. Its card is drawn once something is on it or it has a
+   * Plan, whatever rows the modules give: an Arc nobody talked to yet has
+   * no desk. */
+  desk?: Desk | null
 ): DetailsSwitch {
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
-  const drawn = plan !== null && hasCard(rows, plan)
+  const drawn =
+    plan !== null &&
+    (desk ? deskHolds(desk) || progress(plan) !== null : hasCard(rows, plan))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -140,8 +158,16 @@ export function ThreadDetails({
   state,
   onGo,
   run,
+  desk,
   ...props
 }: Omit<DetailsProps, "copy"> & {
+  /** An Arc's desk, the way to one thing that waits for its Person, and
+   * the way to open a Task it leads. */
+  desk?: {
+    on: Desk
+    go: (one: ForYou) => void
+    open: (task: Started) => void
+  } | null
   /** The Task as its engine says it, once it does: its Plan, the Copy it
    * works in, and what its session read of Banda as it last opened (ADR
    * 0165). */
@@ -167,7 +193,34 @@ export function ThreadDetails({
   const card = (
     <DetailsSections
       sections={[
+        ...(desk
+          ? [
+              {
+                id: FOR_YOU,
+                label: "For you",
+                holds: <ForYouSection list={desk.on.forYou} onGo={desk.go} />,
+              },
+              {
+                id: ON_IT,
+                label: "On it",
+                holds: desk.on.onIt.length > 0 && (
+                  <OnItSection tasks={desk.on.onIt} onOpen={desk.open} />
+                ),
+              },
+            ]
+          : []),
         { id: PLAN, label: "Plan", holds: steps },
+        ...(desk
+          ? [
+              {
+                id: EYE,
+                label: "Keeping an eye on",
+                holds: desk.on.eye.length > 0 && (
+                  <EyeSection waits={desk.on.eye} />
+                ),
+              },
+            ]
+          : []),
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({
           id,
@@ -178,24 +231,38 @@ export function ThreadDetails({
       run={run}
     />
   )
-  // The count, where the card does not show to say it, or not the Plan.
-  const planOff = layout?.hidden.includes(PLAN) === true
-  const count = far && (planOff || where === "popover" || !shown) ? far : null
+  // The count, where the card does not show to say it, or not its
+  // section: how far a Task's Plan is; of an Arc, how much waits for its
+  // Person, the desk's one count.
+  const off = (id: string) =>
+    layout?.hidden.includes(id) === true || where === "popover" || !shown
+  const count = !desk && far && off(PLAN) ? far : null
+  const mine = desk && off(FOR_YOU) ? desk.on.forYou.length : 0
   const button = (
     <Button
       variant="ghost"
-      size={count ? "xs" : "icon-xs"}
+      size={count || mine ? "xs" : "icon-xs"}
       aria-label="Task details"
       aria-pressed={shown}
       title={
-        far
-          ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
-          : "Task details (Ctrl+Shift+B)"
+        desk
+          ? `Desk (Ctrl+Shift+B) · ${desk.on.forYou.length || "Nothing"} for you`
+          : far
+            ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
+            : "Task details (Ctrl+Shift+B)"
       }
-      className={cn("shrink-0", count && "px-1.5")}
+      className={cn("shrink-0", (count || mine > 0) && "px-1.5")}
       onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
+      {mine > 0 && (
+        <span
+          data-for-you=""
+          className="font-medium text-attention tabular-nums"
+        >
+          {mine}
+        </span>
+      )}
       {count && (
         <span
           className={cn(

@@ -50,6 +50,8 @@ import {
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { FOOTER_GIVES } from "../composer/footer"
+import type { Started } from "@banda/ui/hooks/use-item"
+import { useDesk } from "./Desk"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing, useThreadZoom } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
@@ -241,7 +243,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // The Questions that wait, in the chat; Esc and Enter answer
   // one from anywhere in the Pane that leaves them free.
   const { claimed, claim } = useClaims()
+  // An Arc's desk: what waits for its Person, the Tasks at work for it
+  // and what it keeps an eye on (#5598).
+  const desk = useDesk(writers.own)
+  const openLed = (task: Started) =>
+    run?.("pane.beside", { project: task.project, pane: task.listed.pane })
   const asks = useThreadAsks({
+    desk: desk && { list: desk.forYou, open: openLed },
     engine,
     project,
     thread,
@@ -297,7 +305,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     args.details !== false,
     (shown) => update({ ...args, details: shown ? undefined : false }),
     // A side chat's rows are its Task's, beside it.
-    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? [])
+    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? []),
+    desk
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -617,6 +626,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               opening={detailsShown ? opening : null}
               opened={() => setOpening(null)}
               at={details}
+              desk={desk && { on: desk, go: asks.go, open: openLed }}
               scope={scope}
             />
           )}
@@ -844,7 +854,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {asks.line || <TrustLine project={project} fence={fence} />}
+        {/* An Arc's line says what its desk does, where the desk is not
+            in sight. */}
+        {(desk && details.shown && details.where !== "popover"
+          ? null
+          : asks.line) || <TrustLine project={project} fence={fence} />}
         {handoff && (
           <Handoff
             move={handoff.move}

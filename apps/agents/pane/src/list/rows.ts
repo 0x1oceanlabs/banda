@@ -25,6 +25,7 @@ import {
   type ListedAsk,
   type ListedLater,
   type ListedSubagents,
+  type Need,
   NO_REASON,
   paneOf,
   type PaneState,
@@ -102,6 +103,35 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
   return allow && deny ? [allow, deny] : choices.slice(0, 2)
 }
 
+/** What of `thread` waits for its Person (`Listed.needs`): its open
+ * Questions, then the steps of its Plan that wait. */
+export function needsOf({
+  asking,
+  plan,
+}: Pick<ListedThread, "asking" | "plan">): Need[] {
+  return [
+    ...asking.map(({ item, asked, held, title }) => ({
+      id: item,
+      item,
+      words: headline(held ?? title),
+      ...(asked !== undefined && { at: asked }),
+    })),
+    ...(plan ?? []).flatMap(({ state, text, needs, at }, index) =>
+      state === "waits"
+        ? [
+            {
+              id: `step:${index}`,
+              ...(at && { item: at }),
+              words: text,
+              step: true as const,
+              ...(needs && { under: needs }),
+            },
+          ]
+        : []
+    ),
+  ]
+}
+
 export function listedOf(
   thread: Shown,
   harness: string,
@@ -133,6 +163,7 @@ export function listedOf(
   const asks =
     mark === "asking" ? thread.asking.map((one) => askOf(one, project)) : []
   const [first] = asks
+  const forPerson = needsOf(thread)
   // Why its Harness declined the latest command, which calls as done.
   const refusedWhy = refusedAsAsked(latest?.failure)
     ? latest?.reason
@@ -213,6 +244,7 @@ export function listedOf(
     ...(answers.length ? { answers } : {}),
     // None, a moment after the last is answered: then nothing is told.
     ...(mark === "asking" ? { asks } : {}),
+    ...(forPerson.length ? { needs: forPerson } : {}),
     ...(said ? { said } : {}),
     ...(harness ? { by: harness } : {}),
     ...(thread.harness ? { harness: thread.harness } : {}),
