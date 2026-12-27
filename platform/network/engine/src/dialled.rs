@@ -817,16 +817,13 @@ impl Dialler {
         })
     }
 
-    /// Closes the connection kept for `line`'s machine, for `why`, so the
-    /// next stream dials anew. One being made is new already, and is left
-    /// to be made.
+    /// Closes the connection to `line`'s machine, for `why`, so the next
+    /// stream dials anew ([`slot::Connections::close`]). One being made is
+    /// new already, and is left to be made.
     async fn forget(&self, line: &Line, why: &[u8], only_idle: bool) {
         let slot = self.connections.lock().await.get(line).cloned();
-        if let Some(slot) = slot
-            && let Some(old) =
-                (slot.now().kept).take_if(|one| !only_idle || Arc::get_mut(one).is_some())
-        {
-            old.close(AGAIN, why);
+        if let Some(slot) = slot {
+            slot.now().close(why, only_idle);
         }
     }
 
@@ -842,11 +839,7 @@ impl Dialler {
             .collect();
         for slot in slots {
             let _dialling = slot.dialling.lock().await;
-            let mut connections = slot.now();
-            let (kept, loose) = (connections.kept.take(), connections.loose.upgrade());
-            for old in kept.into_iter().chain(loose) {
-                old.close(AGAIN, b"refused");
-            }
+            slot.now().close(b"refused", false);
         }
     }
 
@@ -1156,21 +1149,28 @@ pub(crate) mod tests {
         }
     }
 
-    /// #3234, #3275: what a door refuses is closed at once, one no road
-    /// keeps too.
+    /// #3234, #3275: what a door refuses is closed at once, and what does not
+    /// answer a stream, one no road keeps too; a new dial leaves that one be.
     #[tokio::test]
-    async fn a_refusal_closes_a_connection_only_its_streams_hold() {
-        let (_held, _door, dialler, host_key) = a_door_near().await;
-        let (_, lease, slot, made) = a_road_held(&dialler, &host_key).await;
-        let let_go = slot.now().let_go;
-        // As made for a road that ended meanwhile.
-        slot.now().kept = None;
-        drop(lease);
-        slot.now().keep(&made, let_go);
-        assert_eq!(kept(&dialler).await, 0);
-        let line = line(&Seed([9; 32]), &host_key, "http://127.0.0.1:9").unwrap();
-        dialler.refused(&(line.0, line.1)).await;
-        assert!(made.close_reason().is_some());
+    async fn what_is_refused_or_does_not_answer_closes_one_only_its_streams_hold() {
+        for refused in [true, false] {
+            let (_held, _door, dialler, host_key) = a_door_near().await;
+            let (_, lease, slot, made) = a_road_held(&dialler, &host_key).await;
+            let let_go = slot.now().let_go;
+            // As made for a road that ended meanwhile.
+            slot.now().kept = None;
+            drop(lease);
+            slot.now().keep(&made, let_go);
+            assert_eq!(kept(&dialler).await, 0);
+            let line = line(&Seed([9; 32]), &host_key, "http://127.0.0.1:9").unwrap();
+            dialler.forget(&line, b"dialled again", true).await;
+            assert!(made.close_reason().is_none(), "a stream is on it");
+            match refused {
+                true => dialler.refused(&(line.0, line.1)).await,
+                false => dialler.forget(&line, b"did not answer", false).await,
+            }
+            assert!(made.close_reason().is_some());
+        }
     }
 
     /// What a door near holds while it serves.
