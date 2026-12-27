@@ -13,6 +13,7 @@ import {
   bandaMenu,
   cardTask,
   GLASS,
+  lineOf,
   passOf,
   send,
   startWindow,
@@ -562,6 +563,8 @@ test("Alt+Minus goes to the Task shown before and again forth, from the Agent an
     await sidebar.getByRole("option", { name }).click()
   }
 
+  // Drawn before the pointer comes: the list takes no new line under it.
+  await expect(lineOf(page, "Write the docs")).toBeVisible()
   await pick(/^hello,/)
   await expect(title).toHaveText("hello")
   await pick(/^Write the docs,/)
