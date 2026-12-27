@@ -292,9 +292,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await expect.poll(order).toEqual([GIT, PLAN, PULLS])
   await expect
     .poll(file)
-    .toContain(
-      'order = ["agents.hears", "agents.spent", "git.branch", "agents.plan", "pulls.linked"]'
-    )
+    .toContain('order = ["git.branch", "agents.plan", "pulls.linked"]')
   // The first one goes no higher.
   await head(GIT).hover()
   await more.click()
@@ -393,9 +391,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await expect.poll(order).toEqual([PULLS, GIT, PLAN])
   await expect
     .poll(file)
-    .toContain(
-      'order = ["agents.hears", "agents.spent", "pulls.linked", "git.branch", "agents.plan"]'
-    )
+    .toContain('order = ["pulls.linked", "git.branch", "agents.plan"]')
   await done.click()
   // The release folded nothing.
   await expect(beside.getByRole("button", { name: /^PR 41/ })).toBeVisible()
@@ -434,9 +430,7 @@ test("the Person puts the sections in order and hides them, for every Task: by â
   await page.mouse.up()
   await expect
     .poll(file)
-    .toContain(
-      'order = ["agents.hears", "agents.spent", "pulls.linked", "agents.plan", "git.branch"]'
-    )
+    .toContain('order = ["pulls.linked", "agents.plan", "git.branch"]')
   const button = card.getByRole("button", { name: "Task details" })
   await expect(button).toHaveText("")
   window.banda(

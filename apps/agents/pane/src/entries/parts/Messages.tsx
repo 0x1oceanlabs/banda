@@ -54,6 +54,7 @@ import { type ImageReader, MessageImages } from "./MessageImages"
 import { firstLine } from "./messageText"
 import { FADES, RowTrigger } from "./RowTrigger"
 import { MESSAGE, useClamp } from "./clamp"
+import { comeIntoView } from "./into-view"
 import { lookOf } from "../../thread/subagents"
 import { useMessageMenu } from "../../thread/ThreadMenu"
 import type { Listing } from "../../thread/state"
@@ -340,9 +341,8 @@ export function filesWords(back: Back | undefined): string {
   return `Its copy goes back to how it was before this message: ${many} changed since.`
 }
 
-/** The Agent's reply: markdown as prose, without a bubble, but an Arc's
- * in one (#3881); another Task's Agent's, under its {@link Writer}, in a
- * bubble on the left. */
+/** The Agent's reply: markdown as prose, without a bubble; another Task's
+ * Agent's, under its {@link Writer}, in a bubble on the left. */
 export function AgentMessage({
   entry,
   from,
@@ -356,7 +356,7 @@ export function AgentMessage({
   found?: boolean
 }) {
   const { text, live, onFork } = message
-  const { arc, thread } = useThreadAround()
+  const { thread } = useThreadAround()
   const menu = useMessageMenu({ kind: "reply", text, fork: onFork })
   // In a card the writer is inside the bubble. Zoom only the words
   // there so the writer's button keeps the same size as other controls.
@@ -389,14 +389,6 @@ export function AgentMessage({
               <TaskMessage text={text} found={found}>
                 {reply}
               </TaskMessage>
-            </BubbleContent>
-          </Bubble>
-        ) : arc && text ? (
-          // An Arc's: a short one hugs its words, a long one is as wide as
-          // the chat (#2742, rows 68 and 71).
-          <Bubble variant="block" className="max-w-full">
-            <BubbleContent className="border-0 px-4 py-2.5">
-              {reply}
             </BubbleContent>
           </Bubble>
         ) : (
@@ -449,13 +441,7 @@ export function TaskMessage({
   // Reveal the expanded text above the jump button. Leave Find in charge
   // of scrolling to its match, and keep the writer in view on tall replies.
   useLayoutEffect(() => {
-    if (!open) return
-    const nearest = {
-      block: "nearest",
-      inline: "nearest",
-      container: "nearest",
-    } as const
-    row.current?.scrollIntoView(nearest)
+    if (open && row.current) comeIntoView(row.current)
   }, [open])
   return (
     <Collapsible

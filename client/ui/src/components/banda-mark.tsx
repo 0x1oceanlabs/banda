@@ -1304,8 +1304,8 @@ function drawnOf(p: Pose, arc = false): Drawn {
   return { d, turns, eyes, lids, glyph, cursor, shown, bells }
 }
 
-// A draft or an earlier reply has no live status. Use the same still
-// face without mounting an Animator or its masks for each old message.
+// The same still face where there is no live status, as for a draft, with
+// no Animator and none of its masks.
 const face = drawnOf(STILL.idle, true)
 const archFace =
   face.d +

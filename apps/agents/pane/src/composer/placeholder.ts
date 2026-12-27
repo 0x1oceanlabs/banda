@@ -9,8 +9,8 @@ import { ARC_ASKS } from "../thread/new-arc"
  * decision 7). What waits says its own, before this ({@link whileWaiting}).
  * With `queues`, as the new window says where Enter queues, its button
  * one for both, it does not call that steering (#2742, row 60). To an
- * `arc`, by its name, as that window says it, it tells what one is for
- * (#3881).
+ * `arc`, by its name, it says only whom one writes to, at work too: one
+ * talks to it, and steers nothing (#5597).
  */
 export function placeholder(
   name: string,
@@ -20,11 +20,10 @@ export function placeholder(
   queues = false,
   arc?: string
 ): string {
-  if (steering) return queues ? "Write what comes next…" : "Steer this thread…"
-  const who = arc === undefined ? name : arc || "Arc"
+  const who = arc ?? name
   const to = machine === undefined ? who : `${who} on ${machine}`
-  if (arc !== undefined)
-    return `Write to ${to}. It can start Tasks and lead them`
+  if (arc !== undefined) return `Write to ${to}…`
+  if (steering) return queues ? "Write what comes next…" : "Steer this thread…"
   return `Write to ${to}. @ files, / commands${skills ? ", $ skills" : ""}`
 }
 

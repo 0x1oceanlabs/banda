@@ -40,6 +40,13 @@ import { threadPaneOf } from "../list/rows"
 /** How many of the Project's Threads the start shows. */
 const RECENT = 3
 
+/** What a Person may ask of their first Arc (#5597). */
+const TRIES = [
+  "Lead the launch of my site",
+  "Tell me every morning what waits for me",
+  "Watch my pull requests and tell me what matters",
+] as const
+
 /** The phrase's line: what starts, and the words that pick. */
 const PHRASE =
   "flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-heading font-medium text-muted-foreground"
@@ -61,11 +68,14 @@ export function Start({
   instead,
   arc,
   first = false,
+  onTry,
 }: {
   /** It starts an Arc, as this asks; none for a Task. */
   arc?: NewArc
   /** That Arc is its Person's first, their main one (#3892). */
   first?: boolean
+  /** Puts an example's words in the message box, for the Person to send. */
+  onTry: (words: string) => void
   /** What the Window offers in its place, as a new tile's first screen
    * (`PaneProps.instead`): drawn under the phrase. */
   instead?: React.ReactNode
@@ -137,6 +147,20 @@ export function Start({
           Tell it what you work on. It starts Tasks, leads them, and tells you
           here.
         </p>
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {TRIES.map((words) => (
+            <Button
+              key={words}
+              variant="outline"
+              size="sm"
+              className="rounded-full font-normal"
+              disabled={disabled}
+              onClick={() => onTry(words)}
+            >
+              {words}
+            </Button>
+          ))}
+        </div>
         {why && <Why>{why}</Why>}
       </div>
     )

@@ -70,6 +70,12 @@ export type HeaderProps = {
       at: "end"
     }
   | {
+      /** Under the title in that same head: how what it shows stands, in
+       * one line of words, `data-under` on it, which makes the head taller
+       * and leaves its Project's sign out (#5597). */
+      at: "under"
+    }
+  | {
       /** On the Pane's tile in the Overview, at a size to read. */
       at: "overview"
       /** The Item calls the Person now, as the tile's ring says. */

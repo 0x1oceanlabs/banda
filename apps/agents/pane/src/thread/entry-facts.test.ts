@@ -115,3 +115,21 @@ test("a turn that ends draws again only what it may now be forked or edited from
       .map((item) => item.id)
   )
 })
+
+test("only Banda's word that opened a turn no Person did says the Agent came by itself (#5597)", () => {
+  const opens = (item: string, by_person?: boolean) => [
+    event("notice.posted", { item, text: "The time has come: 08:30." }),
+    event("turn.queued", { turn: `u-${item}`, message: item, by_person }),
+  ]
+  const state = play(
+    EMPTY,
+    ...opens("came", false),
+    // An engine from before does not say, and no one guesses.
+    ...opens("unsaid"),
+    event("notice.posted", { item: "apart", text: "Resumed." })
+  )
+  const facts = factsOf(knownOf(state), writers)
+  expect(
+    state.items.flatMap((item) => (facts(item).came ? [item.id] : []))
+  ).toEqual(["came"])
+})

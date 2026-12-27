@@ -85,6 +85,7 @@ export function useWrittenThere(
       focus: none,
       about: none,
       comment: none,
+      example: none,
     }
     const letGo = place.takes(async (text) => {
       const { send, held, steering } = now.current

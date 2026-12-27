@@ -1380,17 +1380,23 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   no `pointed`, and a Question refused to this Person or Project is out of
   reach: the line, which says where to answer. Nothing shows while it
   reads.
-- **In the new window an Arc's chat is a messenger** (ADR 0187, decision 6;
-  #3881): its messages stand in bubbles that hug their words, its orb at
-  the first line of each run of its own (`thread/arc-chat.ts`) and in its
-  card's head, and what it did is the turn's fold over them. The entries,
-  their menus and the lines are a Task's. `ThreadAround.arc` says it, from
-  the row's `kind`.
-- **An Arc's details say first what it hears and what it spent** (#3889;
-  `thread/ArcDetails.tsx`): its Projects, as the list says (`ListedThread.hears`, #3912), and its
-  session's cost and context. While its machine is away or stopped, one line under
-  its chat says since when, and how many messages wait for it
-  (`thread/ArcAway.tsx`).
+- **In the new window an Arc's chat is a talk with an assistant** (#5597;
+  ADR 0187, decision 6). Its head in the card is its face: its Mark, and
+  under its name one line of words for how it stands (`headWords`, at work
+  the words of its card, `worksWords`). It speaks in plain text, as any
+  Agent. `asTalk` (`thread/arc-chat.ts`) puts what a turn that ended did
+  in one line after the words it led to, the files it changed inside; and
+  its first words after a message its Person wrote into a running turn
+  stay out of that line. A turn no Person opened (`TurnView.by_person`)
+  says "Came by itself" and when, on the notice that opened it. Its
+  message box is one row at every width (`Composer.tsx`): all it runs with
+  is under ⋯, with its context, its session's cost, its folder, the
+  Projects it hears (`ListedThread.hears`, #3912) and its last changes
+  (`thread/ArcFacts.tsx`). The rest, its entries, menus and lines, is a
+  Task's. `ThreadAround.arc` says it, from the row's `kind`.
+- **While an Arc's machine is away or stopped** its head says since when,
+  and one line under its chat how many messages wait for it (#3889;
+  `thread/ArcAway.tsx`).
 - **The Tasks an Arc leads are a tab beside its chat** (#2742, row 69;
   `thread/led.ts`, `thread/LedPane.tsx`, `agents.led`): a Pane like any
   other, so its place, its width, its × and its keys are the Tiling's. It

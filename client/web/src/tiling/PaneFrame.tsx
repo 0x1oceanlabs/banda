@@ -198,6 +198,28 @@ export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolut
 
 const notHeld = () => false
 
+/** A Pane's name in its header, with what an App says `under` it in the
+ * head of the card's lead. */
+function Titled({
+  under,
+  children,
+}: {
+  under: ReactNode
+  children: ReactNode
+}) {
+  if (!under) return children
+  return (
+    // It takes the free room while the name is written anew (`TitleField`).
+    <div
+      data-slot="pane-titled"
+      className="flex min-w-0 flex-col has-[[data-under]]:[--project-sign:none] has-[input]:flex-1"
+    >
+      <div className="flex min-w-0 items-center gap-2">{children}</div>
+      {under}
+    </div>
+  )
+}
+
 /**
  * One tile: a header with the Pane's icon and title, and its Project when the
  * workspace mixes Projects, unless the Pane draws its own; under it, the Pane
@@ -442,33 +464,40 @@ export const PaneFrame = memo(function PaneFrame({
               className={kind?.header === "bare" ? "border-b-0" : undefined}
             >
               {card === "lead" && back}
-              {item && (
-                <>
-                  {summary &&
-                    (card === "lead" ? (
-                      // The card's head names the Task: its Project is
-                      // its sign alone (#2742, row 43).
-                      <ProjectAlone project={summary} />
-                    ) : (
-                      <ProjectName
-                        project={summary}
-                        className="shrink-0 text-muted-foreground"
-                      />
-                    ))}
-                  <PaneSlot {...slot} at="project" />
-                </>
-              )}
-              {item && subject && reach.engine ? (
-                <Title
-                  project={entry.project}
-                  thing={subject}
-                  title={title}
-                  focused={focused}
-                />
-              ) : (
-                // A tab's Pane is named by its tab.
-                card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
-              )}
+              <Titled
+                under={card === "lead" && <PaneSlot {...slot} at="under" />}
+              >
+                {item && (
+                  <>
+                    {summary &&
+                      (card === "lead" ? (
+                        // The card's head names the Task: its Project is
+                        // its sign alone (#2742, row 43), and none beside
+                        // an App's own words (`Titled`).
+                        <span className="[display:var(--project-sign,flex)]">
+                          <ProjectAlone project={summary} />
+                        </span>
+                      ) : (
+                        <ProjectName
+                          project={summary}
+                          className="shrink-0 text-muted-foreground"
+                        />
+                      ))}
+                    <PaneSlot {...slot} at="project" />
+                  </>
+                )}
+                {item && subject && reach.engine ? (
+                  <Title
+                    project={entry.project}
+                    thing={subject}
+                    title={title}
+                    focused={focused}
+                  />
+                ) : (
+                  // A tab's Pane is named by its tab.
+                  card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
+                )}
+              </Titled>
               <Edits edits={edits} />
               {/* The detail takes what room the title leaves: a long
                   one, as a folder's path, gives way first. */}

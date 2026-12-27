@@ -110,7 +110,7 @@ const PLATFORM = new Set(["look", "machines", "settings", "sidebar"])
  * what its Agent does and its pull request by them. It only falls. */
 // list: sidebar-apps
 const APPS: Record<string, string[]> = {
-  "cards/model.ts": ["agents", "pulls"],
+  "cards/model.ts": ["pulls"],
 }
 
 test("the sidebar names no App", () => {

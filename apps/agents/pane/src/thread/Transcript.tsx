@@ -11,10 +11,8 @@ import {
   MessageScrollerProvider,
   MessageScrollerViewport,
 } from "@banda/ui/components/message-scroller"
-import { ArcOrb, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Spinner } from "@banda/ui/components/spinner"
-import { useMinute, useNow } from "@banda/ui/hooks/use-now"
-import { lookOf } from "@banda/ui/status"
+import { useNow } from "@banda/ui/hooks/use-now"
 import {
   Trace,
   TraceIcon,
@@ -25,20 +23,17 @@ import { type Known, NOTHING_KNOWN } from "@banda/ui/lib/prompt"
 import { cn } from "@banda/ui/lib/utils"
 import { ArrowDownIcon, ClockIcon } from "lucide-react"
 import { ArcAway, useAway } from "./ArcAway"
-import { isPersons, liveOrbAt, orbAt } from "./arc-chat"
-import { withDoing } from "../list/list"
-import { listedOf } from "../list/rows"
-import { useDoings } from "../list/ThreadsWatch"
 import { CHAT } from "./chat-layout"
 import { isOpenAsk } from "./asks"
 import {
   isCut,
+  isPersons,
   pointsAt,
   type Listing,
   threadOf,
   working,
-  writerOf,
 } from "./state"
+import { isOwn } from "./arc-chat"
 import { type QueueActions, steerable, type Waiting } from "./queued"
 import { isWorkKind } from "../entries/kinds"
 import type { Asker } from "../entries/parts/Brief"
@@ -154,12 +149,13 @@ export function Transcript({
   }, [unread, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
+  const { self } = writers
   const turn = working(state)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short)),
-    [state, short, ofLane]
+    () => (ofLane ? laneTimeline(state) : timeline(state, short, arc, self)),
+    [state, short, ofLane, arc, self]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -243,15 +239,9 @@ export function Transcript({
     () => state.forkedFrom && threadOf(writers, state.forkedFrom),
     [writers, state.forkedFrom]
   )
-  const byTask = (item: Item) => writerOf(writers, item) !== undefined
-  const liveOrb = arc ? liveOrbAt(lines, byTask) : -1
-  const face = arc && <LiveOrb own={writers.own} away={Boolean(away)} />
   const viewport = useRef<HTMLDivElement>(null)
   const messages = lines.flatMap((line) =>
-    line.kind === "item" &&
-    line.item.author.kind === "person" &&
-    line.item.body.kind === "message" &&
-    line.item.body.text
+    line.kind === "item" && isPersons(line.item) && line.item.body.text
       ? [{ id: line.item.id, text: line.item.body.text }]
       : []
   )
@@ -334,23 +324,16 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
+                  arc && line.kind === "fold" && BESIDE_ACTIONS,
                   line !== lastRow &&
-                    roomAfter(line, lines[index + 1], known.live),
-                  arc && !isPersons(line) && ORB_ROOM
+                    roomAfter(line, lines[index + 1], arc, self, known.live)
                 )}
               >
-                {arc &&
-                  orbAt(line, lines[index - 1], byTask) &&
-                  (index === liveOrb ? face : <ArcOrb className={ORB} />)}
                 <LineOf line={line} facts={facts} />
               </MessageScrollerItem>
             ))}
             {turn?.state === "queued" && (
-              <MessageScrollerItem
-                key="getting-ready"
-                className={arc ? ORB_ROOM : undefined}
-              >
-                {liveOrb === lines.length && face}
+              <MessageScrollerItem key="getting-ready">
                 <Trace>
                   {state.now === "restarts" ? (
                     // The engine drains before a restart: the turn waits,
@@ -425,10 +408,21 @@ export function Transcript({
   )
 }
 
+/** An Arc's fold stands in the row its reply's actions take, which are at
+ * that row's end (#5597): only its words and its list take the pointer. */
+const BESIDE_ACTIONS =
+  "pointer-events-none [&_[data-slot^=trace-collapsible-]]:pointer-events-auto"
+
 /** Adjust the scroller's gap-5 once per pair, on the earlier row.
  * The last row stays whole. An absent next line here is a row outside
  * the timeline, such as the Queue. */
-function roomAfter(line: Line, next: Line | undefined, live?: Item) {
+function roomAfter(
+  line: Line,
+  next: Line | undefined,
+  arc?: boolean,
+  self?: string,
+  live?: Item
+) {
   const message =
     next?.kind === "item" &&
     next.item.body.kind === "message" &&
@@ -440,7 +434,11 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
     // A new request leaves extra room. A Question has no actions,
     // a streaming reply reserves theirs, a finished message includes them.
     if (pointsAt(line.item)) return request ? "mb-2" : undefined
-    if (line.item === live && !isPersons(line)) return request ? "mb-3" : "mb-1"
+    if (line.item === live && !isPersons(line.item))
+      return request ? "mb-3" : "mb-1"
+    // An Arc's fold comes after its words ({@link asTalk}).
+    if (arc && next?.kind === "fold" && isOwn(line.item, self))
+      return "-mb-11 [&_[data-slot=message-meta]]:self-end"
     return request ? "-mb-3" : "-mb-5"
   }
   if (request) return "mb-4"
@@ -455,34 +453,6 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
   if (!message) return
   if (line.kind === "fold") return "-mb-2"
   if (turn && message.turn === turn) return "mb-1"
-}
-
-/** An Arc's lines leave its orb's room at their left, all of them, so
- * they stand in one column. */
-const ORB_ROOM = "relative ps-8"
-
-const ORB = "absolute start-0 top-0.5 size-5.5"
-
-/** The chat already follows its own row. Only the last face needs the
- * stream of what the Agent does, and only while a turn runs. */
-function LiveOrb({ own, away }: { own: Listing["own"]; away: boolean }) {
-  const { engine, project } = useThreadAround()
-  const doings = useDoings(
-    own?.latest?.state === "running" && !away ? engine : undefined,
-    project
-  )
-  const now = useMinute()
-  if (own?.kind !== "arc") return <ArcOrb className={ORB} />
-  const listed = listedOf(withDoing([own], doings)[0]!, own.harness)
-  if (away) listed.away = true
-  return (
-    <ThreadMark
-      listed={listed}
-      {...lookOf(listed, now)}
-      current
-      className={ORB}
-    />
-  )
 }
 
 const MINUTE = 60_000

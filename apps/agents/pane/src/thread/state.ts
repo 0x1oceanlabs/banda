@@ -821,6 +821,11 @@ export function isReply(item: Item): item is Said {
   )
 }
 
+/** Whether a Person wrote the message `item`. */
+export function isPersons(item: Item): item is Said {
+  return item.body.kind === "message" && item.author.kind === "person"
+}
+
 /** Whether `item` points at another Task's Question (#3493): a message
  * that says no words of its own, and draws that Question instead. */
 export function pointsAt(item: Item): boolean {
@@ -883,11 +888,9 @@ export function working(state: ThreadState): TurnView | undefined {
  * composer: each text once in a row, no empty messages or actions. */
 export function sent(state: ThreadState): string[] {
   const texts: string[] = []
-  for (const { author, body } of state.items) {
-    const said =
-      author.kind === "person" && body.kind === "message" && !body.draft
-    if (said && body.text && texts.at(-1) !== body.text) texts.push(body.text)
-  }
+  for (const { body } of state.items.filter(isPersons))
+    if (!body.draft && body.text && texts.at(-1) !== body.text)
+      texts.push(body.text)
   return texts
 }
 
@@ -961,12 +964,7 @@ function limitsSaid(state: ThreadState): Set<string> {
   if (reasons.size === 0) return said
   for (const item of state.items) {
     const reason = item.turn && reasons.get(item.turn)
-    if (
-      reason &&
-      item.author.kind !== "person" &&
-      item.body.kind === "message" &&
-      item.body.text.trim() === reason
-    )
+    if (reason && isReply(item) && item.body.text.trim() === reason)
       said.add(item.id)
   }
   return said

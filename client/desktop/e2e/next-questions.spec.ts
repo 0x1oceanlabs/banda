@@ -613,12 +613,17 @@ test("a question on an issue links it on GitHub, and offers to post nothing ther
 })
 
 test("an Arc's chat draws its answered questions as a Task's does (#3439)", async () => {
-  const { task, chat, question } = await nextWindow("hello")
+  const { task, card, chat, question } = await nextWindow("hello")
   call(window, "agents.make_arc", { task, arc: true })
-  await expect(chat.locator("[data-slot=arc-orb]").first()).toBeVisible()
+  await expect(card.locator("header [data-under]")).toHaveText("Here")
   const lines = chat.locator("[data-answered]")
   ask(task, "Which layout stays?")
   const nightly = question("Which layout stays?")
+  // The Arc asks by its own name, as one writes to it.
+  await expect(nightly).toContainText(/hello asks · now/)
+  await expect(
+    card.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toHaveAttribute("aria-placeholder", "Answer above, or write to hello")
   await nightly.getByRole("radio", { name: /^Drop the old one/ }).click()
   await nightly.getByRole("button", { name: /^Submit/ }).click()
   await expect(lines).toHaveCount(1)
@@ -643,7 +648,7 @@ for (const elsewhere of [false, true]) {
     const { task, card, chat, question, line } = await nextWindow("wait")
     await expect(card.getByText("Waiting.")).toBeVisible()
     call(window, "agents.make_arc", { task, arc: true })
-    await expect(chat.locator("[data-slot=arc-orb]").first()).toBeVisible()
+    await expect(card.locator("header [data-under]")).toBeVisible()
     const arc = { dir: await passOf(window) }
     call(window, "agents.send", {
       harness: "fake",
