@@ -62,6 +62,8 @@ pub(crate) struct Held {
     /// The address the Harness keeps, where the account's ID beside it tells
     /// whose it is.
     pub address: Option<Address>,
+    /// The plan the sign-in names, `Max 20x`, where its Harness keeps it.
+    pub plan: Option<String>,
     pub ends: Option<i64>,
     pub digest: Option<[u8; 32]>,
     /// The folder, whole: two entries of one folder share its sign-in and
@@ -136,14 +138,18 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
 
 /// Puts right the address `who` has, as `harness` said it, by the account
 /// its folder is signed in to: Claude Code says the one it keeps, which may
-/// be of a sign-in before, and its process the one it started with. An
-/// address no ID tells of stays as said.
+/// be of a sign-in before, and its process the one it started with. The
+/// plan said beside it may be of that one too, so the folder's sign-in
+/// names it then. An address no ID tells of stays as said.
 pub(super) async fn put_right(harness: &Harness, who: &mut SignedInAs) {
     let Some(said) = who.email.clone() else {
         return;
     };
     let same = |one: &str| one.eq_ignore_ascii_case(&said);
-    match (held(harness).await.flatten()).and_then(|held| held.address) {
+    let Some(held) = held(harness).await.flatten() else {
+        return;
+    };
+    match held.address {
         Some(Address::Another(another)) if same(&another) => {
             who.email = None;
             who.email_of_another = true;
@@ -153,6 +159,11 @@ pub(super) async fn put_right(harness: &Harness, who: &mut SignedInAs) {
     }
     // It was kept beside the address said, and is of that account.
     who.organization = None;
+    if let Some(kind) = Kind::of(harness).filter(|_| who.signed_in) {
+        let account = kind.row().account;
+        who.label = (held.plan).map_or_else(|| account.into(), |plan| format!("{account} {plan}"));
+        who.detail = None;
+    }
 }
 
 impl Accounts {
@@ -273,6 +284,7 @@ fn codex(harness: &Harness) -> Option<Held> {
             email,
         },
         address: None,
+        plan: None,
         ends: None,
         digest: digest(renews),
         folder: dunce::canonicalize(&home).unwrap_or(home),
@@ -313,6 +325,7 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let oauth = json!({ "claudeAiOauth": {
             "accessToken": "at-secret", "refreshToken": "rt-secret", "accountUuid": "acc-1",
+            "subscriptionType": "pro",
             "expiresAt": 1.0, "refreshTokenExpiresAt": 1_800_000_000_000_i64,
         } });
         std::fs::write(home.path().join(".credentials.json"), oauth.to_string()).unwrap();
@@ -358,7 +371,21 @@ mod tests {
         let mut who = said(Some("p@example.com"));
         put_right(&harness, &mut who).await;
         assert_eq!((who.email, who.organization), (None, None));
+        assert_eq!(who.label, "Claude Pro", "the sign-in's own plan");
         assert!(who.email_of_another);
+        // Signed in anew in a terminal, its process says the account before:
+        // the plan is the folder's sign-in's all the same (#5569).
+        std::fs::write(&file, profile("acc-1").to_string()).unwrap();
+        let mut who = said(Some("before@example.com"));
+        put_right(&harness, &mut who).await;
+        assert_eq!(
+            (who.email.as_deref(), &*who.label, who.organization),
+            (Some("p@example.com"), "Claude Pro", None)
+        );
+        let mut who = said(Some("P@example.com"));
+        put_right(&harness, &mut who).await;
+        assert_eq!(who, said(Some("P@example.com")), "the same account");
+        std::fs::write(&file, profile("acc-0").to_string()).unwrap();
         // One that said no email is not said to be a different account's.
         let mut who = said(None);
         put_right(&harness, &mut who).await;

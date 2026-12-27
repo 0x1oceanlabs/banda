@@ -455,6 +455,7 @@ pub(crate) async fn signed(harness: &Harness) -> Option<crate::accounts::SignInH
     Some(crate::accounts::SignInHeld {
         login: crate::accounts::Login { id, email },
         address,
+        plan: plan(login.subscription.as_deref(), login.tier.as_deref()),
         ends: login.ends.map(|ends| ends as i64),
         digest: login.of.renews,
         folder: dunce::canonicalize(place.folder()).unwrap_or_else(|_| place.folder()),
