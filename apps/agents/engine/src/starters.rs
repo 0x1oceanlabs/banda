@@ -167,10 +167,11 @@ fn as_said(sql: &Connection, thread: ThreadId) -> Result<(Vec<Option<PersonId>>,
 /// turn holds if they keep one (#2950; `banda_harnesses::github`): its
 /// author, where no other changed its words, nor is its turn another's
 /// ([`whose_turn`]); for an Agent, and for what Banda tells a Task's Agent,
-/// the one Person that Task is for ([`as_said`]). None where they are several,
-/// or one not known here: such words never work with one Person's token.
-/// So does what is no entry of `thread`, whose turn it is: a Task that came
-/// may name another's.
+/// the one Person that Task is for ([`for_one`]). None, so never one Person's
+/// token, where they are several, or one is not known here; where a file says
+/// whose the words are, or an App does and one not known may have written
+/// (`store/filed.rs`); and for what is no entry of `thread`, whose turn it is:
+/// a Task that came may name another's.
 pub fn works_for(
     sql: &Connection,
     thread: ThreadId,
@@ -183,12 +184,12 @@ pub fn works_for(
     let Some((_, item)) = store::item(sql, item)?.filter(|(of, _)| *of == thread) else {
         return Ok(None);
     };
-    // By those something says wrote: one more who may have is the kernel's to
-    // judge, as it alone knows whether there was another.
-    let alone = |thread| {
-        let said: Vec<_> = by_name(sql, as_said(sql, thread)?.0)?;
-        Ok::<_, Error>(one(&said))
-    };
+    match store::said_by(sql, item.id)? {
+        Some(store::SaidBy::File) => return Ok(None),
+        Some(store::SaidBy::App) if writers(sql, thread)?.contains(&None) => return Ok(None),
+        _ => {}
+    }
+    let alone = |thread| for_one(sql, thread);
     let mut by = Vec::new();
     match &item.body {
         Body::Message { edited_by, .. } => {
@@ -204,6 +205,22 @@ pub fn works_for(
         by.push(Some(names::of(sql, person)?));
     }
     Ok(one(&by))
+}
+
+/// The one Person `thread` is for, whose own GitHub token what Banda has its
+/// Agent write apart from a turn holds, as a title: none where [`works_for`]
+/// says none of its Agent's words.
+pub fn works_alone(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
+    match wrote::logged::through(sql)? {
+        true => for_one(sql, thread),
+        false => Ok(None),
+    }
+}
+
+/// The one Person `thread` is for; none for several, nor where one not known
+/// may have written in it ([`wrote::LOST`]).
+fn for_one(sql: &Connection, thread: ThreadId) -> Result<Option<PersonId>, Error> {
+    Ok(one(&writers(sql, thread)?))
 }
 
 /// The Person `author` is, or, for an Agent, the one `of_task` says its
@@ -1090,6 +1107,10 @@ pub(crate) mod tests {
         // Banda's news, while the Task is its Person's alone.
         let news = put(Participant::Agent(owners), told());
         assert_eq!(who(news), Some(owner));
+        // And what an App says its Person answered.
+        let apps = put(Participant::Person(owner), message(vec![]));
+        store::keep_said_by_app(&sql, apps).unwrap();
+        assert_eq!(who(apps), Some(owner));
         let hers = put(Participant::Agent(owners), told());
         let turn = store::Turn {
             person: Some(ann),
@@ -1117,14 +1138,16 @@ pub(crate) mod tests {
             store::insert_turn(&sql, &turn, by, 0, &Default::default()).unwrap();
             assert_eq!(who(agents), works, "as its turn says");
         }
+        assert_eq!((who(news), who(apps)), (None, Some(owner)));
         for unknown in [
             Participant::Agent(AgentId::new()),
             Participant::Machine(banda_kernel::DeviceId::new()),
         ] {
             assert_eq!(who(put(unknown, message(vec![]))), None);
         }
-        // Once others wrote in the Task, its news is no one Person's.
-        assert_eq!(who(news), None);
+        // Once others wrote in the Task, its news is no one Person's; nor is
+        // what an App says one answered, where they are not all known.
+        assert_eq!((who(news), who(apps)), (None, None));
         assert_eq!(who(ItemId::new()), None);
         // Nor is another Task's message, whatever a turn here names; and a
         // word from another Project is no Agent's of here.

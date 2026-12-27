@@ -252,6 +252,11 @@ pub fn decided(tx: &mut Tx<'_>, item: ItemId, choice: &str) -> Result<(), Error>
 /// for an answer is of this Project, and hears them.
 fn take_in(tx: &mut Tx<'_>, thread: ThreadId, held: Held) -> Result<(), Error> {
     let sender = held.asked.asker.clone();
+    // Only an Agent writes what is held: a row that names another, as a file
+    // may, is no one's word.
+    if !matches!(held.author, Participant::Agent(_)) {
+        return dropped(tx, thread, &sender);
+    }
     match let_in(tx, (held.author, held.person), held.asked) {
         Ok(_) => sent::let_in(tx, thread, &sender),
         Err(Error::Refused(why)) if sender.answers.is_some() => {

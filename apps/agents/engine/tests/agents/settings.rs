@@ -700,6 +700,17 @@ async fn only_a_project_the_person_said_they_trust_gets_their_github_token_and_s
     assert_eq!(agent_of(said.project), [(true, false)]);
 }
 
+/// What the fake Agent says of a token that is no Person's own of a test.
+const MACHINES: &str = "message: Token none of a test's";
+
+/// Whose own GitHub token `turn` said it holds as it started, if one's.
+async fn token_of(world: &World, turn: &Value) -> Option<Value> {
+    let said = world.facts("turn.started").await;
+    let mut said = said.iter().map(|one| &one.payload);
+    let said = said.find(|one| one["turn"] == *turn).unwrap();
+    said.get("token_of").cloned()
+}
+
 /// A turn holds the GitHub token its message's writer keeps of their own,
 /// once they keep one, and the machine's once they keep none, in one Task
 /// too. A message sent into a turn that holds another token waits for a
@@ -709,7 +720,6 @@ async fn a_turn_holds_the_github_token_its_messages_writer_keeps() {
     use banda_harnesses::github;
     let root = tempfile::tempdir().unwrap();
     let (world, secrets) = World::with_secrets(root.path()).await;
-    const MACHINES: &str = "message: Token none of a test's";
 
     let (task, view) = world.finish(None, "which token").await;
     assert_eq!(last_reply(&view), MACHINES);
@@ -764,6 +774,148 @@ async fn a_turn_holds_the_github_token_its_messages_writer_keeps() {
         why.contains("GitHub sign-in of the person this Agent works for could not be read"),
         "{why}"
     );
+}
+
+/// What came in a Project's file holds no one's own GitHub token by the
+/// file's word, nor does what an Agent or Banda says in its Tasks: the
+/// machine's, and its turn says so, one its Person changed too. Their own new
+/// message there holds theirs, as in a Task begun since.
+#[tokio::test]
+async fn only_a_persons_own_new_message_holds_their_token_in_a_restored_project() {
+    let root = tempfile::tempdir().unwrap();
+    let (world, secrets) = World::with_secrets(root.path()).await;
+    const OWN: &str = "message: Token test-one";
+    (banda_harnesses::github::keep_own(&secrets, world.owner, "test-one").await).unwrap();
+    let (task, view) = world.finish(None, "which token").await;
+    assert_eq!(last_reply(&view), OWN);
+    let _ran = world.waiting(Some(&task)).await;
+    let waits = world.send(Some(&task), "which token").await;
+    let changed = world.send(Some(&task), "to change").await;
+
+    let copy = world.restored_beside(root.path()).await;
+    let edit = json!({ "turn": changed["turn"], "text": "which token" });
+    copy.call(copy.person(), "agents.edit", edit).await.unwrap();
+    copy.resumes(&task).await;
+    copy.ended(&waits).await;
+    let view = copy.ended(&changed).await;
+    assert_eq!(last_reply_in(&view, &waits["turn"]), MACHINES);
+    assert_eq!(last_reply_in(&view, &changed["turn"]), MACHINES);
+    let (_, view) = copy.finish(Some(&task), "which token").await;
+    assert_eq!(last_reply(&view), OWN);
+    let (begun, new) = copy.finish(None, "which token").await;
+    assert_eq!(last_reply(&new), OWN);
+    // Nor are an App's words its Person's own there, though they answered it.
+    for (task, holds) in [(&task, MACHINES), (&begun, OWN)] {
+        let ask = ItemId::new();
+        let choices = json!([{ "id": "once", "name": "Once", "allows": true, "always": false }]);
+        let asked = json!({ "thread": task, "ask": ask, "title": "May it?", "choices": choices });
+        let by = Participant::Agent(copy.listed(task).await.agent);
+        copy.call(by, "browser.asked", asked).await.unwrap();
+        copy.until(task, |view| asked_of(view, ask).is_some()).await;
+        copy.answer(ask, "once").await;
+        let turns = copy.thread(task).await.turns.len();
+        let heard = json!({ "thread": task, "ask": ask, "says": "which token" });
+        let heard = copy.call(copy.person(), "browser.heard", heard);
+        heard.await.unwrap();
+        let view = copy.until(task, settled(turns + 1)).await;
+        assert_eq!(last_reply(&view), holds);
+    }
+    // Another Task's Agent is its Person's, but not one of the file's.
+    for (by, to, holds) in [(&new, &task, OWN), (&view, &begun, MACHINES)] {
+        let told = copy.write(agent_of(by), Some(to), "which token").await;
+        let told = told.unwrap();
+        let ended = copy.ended(&told).await;
+        assert_eq!(last_reply_in(&ended, &told["turn"]), holds);
+    }
+    let said = token_of(&copy, &waits["turn"]).await;
+    assert_eq!(said, None, "the machine's, and it says so");
+}
+
+/// A message that came in a Project's file is the file's word still as it
+/// runs again, in a fork and in the Project its Task moved to, and as the Task
+/// of the Agent it names comes later.
+#[tokio::test]
+async fn a_message_of_a_projects_file_is_the_files_word_wherever_it_goes() {
+    let root = tempfile::tempdir().unwrap();
+    let (world, secrets) = World::with_secrets(root.path()).await;
+    (banda_harnesses::github::keep_own(&secrets, world.owner, "test-one").await).unwrap();
+    let (task, _) = world.finish(None, "hello").await;
+    let _ran = world.waiting(Some(&task)).await;
+    let failed = world.send(None, "which token").await;
+    world.ended(&failed).await;
+    by_hand(
+        root.path(),
+        "UPDATE agents_turns SET state = 'failed' WHERE state = 'done' AND thread =
+             (SELECT id FROM agents_threads ORDER BY rowid DESC LIMIT 1);
+         UPDATE agents_items SET harness_message = 'named' WHERE turn IN
+             (SELECT id FROM agents_turns WHERE state = 'failed')",
+    );
+    // By the file, another Project's Agent said this one, whose Task did not
+    // come in it.
+    let (home, _) = world.beside("Home").await;
+    let (theirs, view) = home.finish(None, "hello").await;
+    let said = world.send(Some(&task), "which token").await;
+    let author = "UPDATE agents_items SET author = ?1 WHERE id =
+        (SELECT message FROM agents_turns WHERE id = ?2)";
+    let by = [
+        json!(agent_of(&view)).to_string(),
+        said["turn"].as_str().unwrap().to_owned(),
+    ];
+    let (store, _) = store_in(root.path(), world.project);
+    assert_eq!(store.execute(author, by).unwrap(), 1);
+    // And its Person moves the other one there, with words of theirs.
+    let ask = uuid::Uuid::new_v4().to_string();
+    let asked = json!({ "id": ask, "thread": failed["task"], "project": home.project,
+        "asked_at": 0, "message": "which token" });
+    let moves = "INSERT INTO agents_moves (thread, id, asked, arriving) VALUES (?1, ?2, ?3, 1)";
+    let row = [failed["task"].as_str().unwrap(), &ask, &asked.to_string()];
+    store.execute(moves, row).unwrap();
+
+    let copy = world.restored_beside(root.path()).await;
+    let (store, _) = store_in(root.path(), copy.project);
+    let lands = "SELECT count(*) FROM agents_moves WHERE arriving";
+    let lands = store.query_row(lands, [], |row| row.get::<_, i64>(0));
+    assert_eq!(lands.unwrap(), 0, "no words go on");
+    // Whose the token is that the message sent holds as it goes again.
+    let again = async |of: &World, sent: &Value| {
+        let (_, again) = of.retried(sent).await;
+        token_of(of, &again["turn"]).await
+    };
+    let forked = copy.on_turn("agents.fork", &failed["turn"]).await.unwrap();
+    let whose = |item: &Value| -> Option<String> {
+        let whose = "SELECT said_by FROM agents_items WHERE id = ?1";
+        let item = item.as_str().unwrap();
+        store.query_row(whose, [item], |row| row.get(0)).unwrap()
+    };
+    let its = copy.thread(&forked["thread"]).await.turns[0].message;
+    assert_eq!(whose(&json!(its)).as_deref(), Some("file"), "in a fork");
+    // What an Agent of the copy wrote in a new Task there is not said by the
+    // one with its ID in the Project the copy was made from.
+    let (begun, _) = copy.finish(None, "hello").await;
+    let by = agent_of(&copy.thread(&failed["task"]).await);
+    let told = copy.write(by, Some(&begun), "which token").await.unwrap();
+    copy.ended(&told).await;
+    let fails = "UPDATE agents_turns SET state = 'failed' WHERE id = ?1";
+    let turn = told["turn"].as_str().unwrap();
+    assert_eq!(store.execute(fails, [turn]).unwrap(), 1);
+    let moved = copy.move_to(copy.person(), &begun, world.project);
+    moved.await.unwrap();
+    assert_eq!(again(&world, &told).await, None, "beside its twin");
+    // What it changed is the file's word too.
+    let ran = copy.waiting(None).await;
+    let changed = copy.send(Some(&ran["task"]), "to change").await;
+    let edit = json!({ "turn": changed["turn"], "text": "which token" });
+    copy.call(by, "agents.edit", edit).await.unwrap();
+    assert_eq!(whose(&changed["item"]).as_deref(), Some("file"));
+    let moved = copy.move_to(copy.person(), &failed["task"], home.project);
+    moved.await.unwrap();
+    assert_eq!(again(&home, &failed).await, None, "moved");
+
+    let comes = home.move_to(home.person(), &theirs, copy.project);
+    comes.await.unwrap();
+    copy.resumes(&task).await;
+    let view = copy.ended(&said).await;
+    assert_eq!(last_reply_in(&view, &said["turn"]), MACHINES);
 }
 
 /// A turn the Agent opens by itself says whose GitHub token it holds, as

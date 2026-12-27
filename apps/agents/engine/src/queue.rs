@@ -396,6 +396,7 @@ pub fn post(
         },
     };
     store::insert_item(tx.sql(), thread, &item, None)?;
+    store::keep_said_by_file(tx.sql(), item.id, &author)?;
     if discusses.is_some() || draft.is_some() {
         let card = store::sides::discuss(tx.sql(), thread, item.id, discusses)?;
         if let Some(SideDraft::Answer { field }) = draft
@@ -506,6 +507,7 @@ pub fn edit(tx: &mut Tx<'_>, author: Participant, turn: TurnId, text: String) ->
     }
     let edited_by = edited_by.clone();
     store::set_body(tx.sql(), item, &message.body)?;
+    store::keep_said_by_file(tx.sql(), item, &author)?;
     // And the turn is the editor's now (#5369), but one of another Task's
     // Agent: that stays whose it was, as its answer is theirs.
     if found.from_thread.is_none() {
@@ -680,6 +682,8 @@ pub fn requeue(tx: &mut Tx<'_>, item: ItemId) -> Result<(), Error> {
         return Ok(());
     };
     store::set_item_turn(tx.sql(), item, None)?;
+    // One of a restored file had no turn yet.
+    store::keep_said_by_file(tx.sql(), item, &found.author)?;
     // A message another Thread's Agent wrote never joins a turn.
     let turn = store::Turn {
         person: store::person_of_message(tx.sql(), item)?,

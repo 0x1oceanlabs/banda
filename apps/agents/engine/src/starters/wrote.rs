@@ -203,12 +203,16 @@ pub fn from_elsewhere(
     keep(sql, thread, &[store::json(&Kept::Elsewhere { elsewhere })?])
 }
 
-/// [`from_elsewhere`], of each word in `thread` that says so, as it lands: a
-/// Task takes no marks along to another machine. What was kept of it here while
-/// no log named its Agent ([`logged`]) is that Agent's now.
+/// [`from_elsewhere`], of each word in `thread` that says so, as it lands, and
+/// [`from_a_file`], where it or a word in it came in one (`store/filed.rs`): it
+/// takes no marks of who wrote along to another machine. What was kept of it
+/// here while no log named its Agent ([`logged`]) is that Agent's now.
 pub fn landed(sql: &Connection, thread: ThreadId) -> Result<(), Error> {
     if let Some(agent) = store::agent_of(sql, thread)? {
         logged::named(sql, thread, agent)?;
+        if store::from_file(sql, thread)? {
+            from_a_file(sql, thread, agent)?;
+        }
     }
     let said = "SELECT DISTINCT author FROM agents_items WHERE thread = ?1
         AND json_extract(body, '$.kind') = 'message' AND json_extract(body, '$.from') IS NOT NULL";
@@ -298,8 +302,39 @@ pub fn all_went(sql: &Connection, members: &[(ThreadId, Wrote)]) -> Result<bool,
 
 #[cfg(test)]
 mod tests {
-    use super::super::tests::{migrated, task};
+    use super::super::tests::{message, migrated, task};
     use super::*;
+
+    /// A Task that came in its Project's file is one's not known on the machine
+    /// it lands on too, and so are what was forked from it and one its Agent
+    /// wrote in: no title of theirs is written with a Person's own token.
+    #[test]
+    fn a_task_of_a_file_is_one_s_not_known_where_it_lands() {
+        let sql = migrated();
+        let ann = Participant::Person(PersonId::new());
+        let its = AgentId::new();
+        let came = task(&sql, ann, its);
+        store::all_from_file(&sql).unwrap();
+        let [side, fork, told, beside, new] = [(); 5].map(|()| task(&sql, ann, AgentId::new()));
+        for (to, author) in [(told, its), (new, AgentId::new())] {
+            let item = crate::model::Item {
+                id: ItemId::new(),
+                turn: None,
+                author: ann,
+                at: 0,
+                body: message(vec![]),
+            };
+            store::insert_item(&sql, to, &item, None).unwrap();
+            store::keep_said_by_file(&sql, item.id, &Participant::Agent(author)).unwrap();
+        }
+        for (to, from) in [(side, came), (fork, side), (beside, told), (new, new)] {
+            store::keep_from_file(&sql, to, from).unwrap();
+        }
+        for one in [came, fork, told, beside, new] {
+            landed(&sql, one).unwrap();
+            assert_eq!(works_alone(&sql, one).unwrap().is_some(), one == new);
+        }
+    }
 
     /// Whom a Task is for stays known as the words that say so go: of a Task
     /// deleted or moved, by its ID and its Agent's, a Task one of its Agent's

@@ -848,14 +848,20 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (ADR 0179, decision 18; #2950; `starters.rs`): the one they keep of
   their own, else the machine's, as `harnesses::github` answers. An
   Agent's message, and what Banda tells one, is the Person's its Task is
-  for. Words several Persons wrote, a Task's several wrote in, those of no
-  one known here, or whose turn is another's, hold the machine's. A token that cannot be read fails
-  the turn, and the queue waits behind it, as where a Harness did not start. A Person's own token has a process of
-  its own, where the Task's session opens again as after a restart; its
-  lanes at work in the other are stopped, as when it moves to another
-  entry. A message sent into a turn that holds another token waits for a
-  turn of its own. A run apart holds its asker's: a title its Task's
-  Person's, `write` its caller's.
+  for. Words several Persons wrote, a Task's several wrote in, those of
+  no one known here, or whose turn is another's, hold the machine's. So
+  do those that came in the Project's file, though a Person change them
+  (`agents_items.said_by`, which goes with a Task that moves and to its
+  fork). Where one not known may have written in the Task
+  (`wrote::LOST`), also on a machine of one Person, only their own new
+  message holds theirs, not what an App or Banda says they answered. A
+  token that cannot be read fails the turn, and the queue waits behind
+  it, as where a Harness did not start. A Person's own token has a
+  process of its own, where the Task's session opens again as after a
+  restart; its lanes at work in the other are stopped, as when it moves
+  to another entry. A message sent into a turn that holds another token
+  waits for a turn of its own. A run apart holds its asker's: a title
+  the one Person's its Task is for, `write` its caller's.
 - **A Claude session of a Task takes no message from another session**
   (ADR 0166, decision 9): each opens with
   `_meta.claudeCode.options.settings: { crossSessionInbound: "refuse" }`,

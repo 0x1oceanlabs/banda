@@ -146,6 +146,33 @@ async fn a_message_from_a_project_not_trusted_waits_for_the_persons_yes() {
     assert_eq!(inbound().await.unwrap()["projects"][0]["says"], "refuse");
 }
 
+/// What is held is an Agent's word: a row that names a Person as who wrote it,
+/// as only a Project's file may, comes in as no one's, whatever is answered.
+#[tokio::test]
+async fn a_held_word_no_agent_wrote_does_not_come_in() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::new(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (_, sender) = work.at_work().await;
+    let (task, _) = home.finish(None, "hi there").await;
+    let trust = json!({ "project": work.project, "trusted": false });
+    let untrusts = work.call_in(None, work.person(), "projects.trust", trust);
+    untrusts.await.unwrap();
+    let ask = json!({ "thread": task, "project": home.project, "text": "count" });
+    let held = work.call(sender, "agents.send", ask).await.unwrap();
+    let theirs = "UPDATE agents_held SET held = json_set(held, '$.author', json(?1))";
+    let theirs =
+        (store_in(root.path(), home.project).0).execute(theirs, [json!(home.person()).to_string()]);
+    assert_eq!(theirs.unwrap(), 1);
+
+    let answer = json!({ "item": held["item"], "choice": "in" });
+    let answers = home.call(home.person(), "agents.answer", answer);
+    answers.await.unwrap();
+    let view = home.thread(&task).await;
+    assert_eq!(view.turns.len(), 1);
+    assert!(!texts(&view).iter().any(|text| text.ends_with("count")));
+}
+
 /// A Task closed for everyone holds no message for a yes it would refuse
 /// (#5077): its sender, of a Project not trusted, is told, and the Task
 /// asks no one. Reopened, it holds one again.
