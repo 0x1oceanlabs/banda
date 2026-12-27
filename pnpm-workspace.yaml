@@ -97,6 +97,11 @@ overrides:
   # stylesheet no longer fits 0.16's markup (its classes have a prefix).
   # Goes once rehype-katex and Mermaid ask for 0.18.
   katex: ^0.19.0
+  # These two releases ask for ~7.7.3. The range parsing fix in
+  # semver 7.8.6 (GHSA-rfgr-cjwv-66j6) keeps the API both use.
+  # Remove each pin when upgrading its parent and check the new range.
+  electron-updater@6.8.11>semver: 7.8.6
+  app-builder-lib@26.18.0>semver: 7.8.6
   # The browser's extensions are unpacked by adm-zip, under
   # electron-chrome-web-store, whose newest (0.13.0) still asks for
   # ^0.5.16. adm-zip 0.6.1 fixes GHSA-xcpc-8h2w-3j85, GHSA-7q85-xj36-vmfc,
