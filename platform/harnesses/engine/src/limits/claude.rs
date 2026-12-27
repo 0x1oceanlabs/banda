@@ -12,10 +12,10 @@
 //! never in what is kept. Claude Code renews its own sign-in as it runs.
 
 use super::{Failure, Found, WAIT, WRITTEN, instant, window};
-use crate::Harness;
 use crate::accounts::Address;
 use crate::kinds::Kind;
 use crate::model::{LimitWindow, SubscriptionId, WindowKind};
+use crate::{Harness, Model};
 use banda_system::https::{cause, client};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -559,11 +559,12 @@ fn windows(body: &Value) -> Vec<LimitWindow> {
         .collect();
     let scoped = body.get("limits").and_then(Value::as_array);
     for entry in scoped.into_iter().flatten() {
-        let model = entry.pointer("/scope/model");
-        let Some(model) = model.and_then(|model| {
-            let name = model.get("display_name").or_else(|| model.get("id"));
-            name?.as_str().filter(|name| !name.is_empty())
-        }) else {
+        let said = |key| {
+            let name = entry.pointer("/scope/model")?.get(key)?.as_str();
+            name.filter(|name| !name.is_empty())
+        };
+        let (name, by_id) = (said("display_name"), said("id"));
+        let Some(model) = name.or(by_id) else {
             continue;
         };
         let Some(used) = entry.get("percent").and_then(Value::as_f64) else {
@@ -575,7 +576,9 @@ fn windows(body: &Value) -> Vec<LimitWindow> {
             continue;
         }
         let (kind, label, lasts) = scope(kind_said);
-        let kind = (kind, format!("{label} · {model}"));
+        // It is of all versions, though an ID names one.
+        let models = name.map_or_else(|| Model::named(model).family(), str::to_owned);
+        let kind = (kind, format!("{label} · {models}"));
         windows.push(window(id, kind, used, resets(entry), lasts));
     }
     windows
@@ -968,6 +971,8 @@ mod tests {
                   "scope": { "model": { "id": "claude-fable-5-1", "display_name": "Fable" } } },
                 { "kind": "weekly_scoped", "percent": 31,
                   "scope": { "model": { "id": "claude-fable-5-1", "display_name": "Fable" } } },
+                { "kind": "weekly_scoped", "percent": 9,
+                  "scope": { "model": { "id": "claude-opus-5-5" } } },
                 { "kind": "weekly", "percent": 74.4 }
             ]
         });
@@ -982,7 +987,8 @@ mod tests {
             [
                 ("Session", 12.0),
                 ("Weekly", 74.4),
-                ("Weekly · Fable", 31.0)
+                ("Weekly · Fable", 31.0),
+                ("Weekly · opus", 9.0)
             ]
         );
         assert_eq!(found.windows[0].resets_at, Some(1_793_804_400_000));

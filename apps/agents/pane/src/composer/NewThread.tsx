@@ -66,23 +66,20 @@ export function groupsOf(
 
 /**
  * A new Thread's args as it moves to another Project, on the `same`
- * machine or another, from `args` on Harness `harness`: the folder its
- * draft made goes; on another machine its Harness and how that folder was
+ * machine or another, from `args`: the folder its draft made goes; on
+ * another machine the Harness its Person chose and how that folder was
  * made go too, as a Harness of one machine may not be on another, which
- * starts it on its own. They name no machine: the directory places its
- * new Project (ADR 0106, decision 1).
+ * starts it on its own. One its machine chose is no choice to keep: it
+ * chooses again. They name no machine: the directory places its new
+ * Project (ADR 0106, decision 1).
  */
-export function movedArgs(
-  args: ThreadArgs,
-  harness: string,
-  same: boolean
-): ThreadArgs {
+export function movedArgs(args: ThreadArgs, same: boolean): ThreadArgs {
   return {
     ...args,
     host: undefined,
     scratch: undefined,
     scratchCommand: same ? args.scratchCommand : undefined,
-    harness: same ? harness : "",
+    harness: same ? args.harness : "",
   }
 }
 

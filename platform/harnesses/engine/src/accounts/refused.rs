@@ -3,10 +3,11 @@
 //! while its limits are not known. Where a new Task starts goes by it
 //! ([`super::starts`]) till something that began after the refusal shows
 //! room, its time comes, or its sign-in is another. What ends it must show
-//! what it was refused for ([`Shows`]): a read of the windows ends no hold
-//! (#5570). In memory alone: after a restart one more refused turn says it
-//! again.
+//! what it was refused for ([`Shows`]): a read of the windows ends no hold,
+//! and a turn on one model no limit of another (#5570). In memory alone:
+//! after a restart one more refused turn says it again.
 
+use super::of_models::Model;
 use super::sign_ins::{self, Whose};
 use crate::Harnesses;
 use crate::hosts::Held;
@@ -22,13 +23,21 @@ use tokio::time::Instant;
 const UNTIMED: Duration = Duration::from_secs(15 * 60);
 
 /// What a turn was refused for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Limit {
     /// Of many requests at once: it says nothing of what the account has
     /// left, unless its Harness says when it ends.
     Brief,
-    /// A spent window, which a read of the limits shows.
+    /// A spent window of all its models, which a read of the limits shows.
     Window,
+    /// A limit of some of its models alone: those its Harness named, else
+    /// the family of the one the turn ran.
+    Models(Option<String>),
+    /// Of a model whose use is paid beyond the plan, the one the turn ran
+    /// where its Harness names none: no window shows it, and no window's
+    /// reset is its end, as credits may be bought meanwhile. Of one not
+    /// known, it stops those that are not known either: the plan has others.
+    Credits(Option<String>),
     /// The account itself: no window shows it, so only a turn that goes
     /// through does.
     Account(AccountStop),
@@ -36,21 +45,35 @@ pub enum Limit {
 
 impl Limit {
     /// Why the account itself is stopped, where that is what it was.
-    pub fn account(self) -> Option<AccountStop> {
+    pub fn account(&self) -> Option<AccountStop> {
         match self {
-            Limit::Account(why) => Some(why),
-            Limit::Brief | Limit::Window => None,
+            Limit::Account(why) => Some(*why),
+            _ => None,
+        }
+    }
+
+    /// Whether it stops one on model `runs`; where that is not known, it may.
+    fn stops(&self, runs: Option<&Model>) -> bool {
+        match (self, runs) {
+            (Limit::Models(Some(models)) | Limit::Credits(Some(models)), Some(runs)) => {
+                runs.is_of(models)
+            }
+            (Limit::Credits(None), runs) => runs.is_none(),
+            _ => true,
         }
     }
 }
 
 /// What showed that an entry had room.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Shows {
-    /// A read of its limits: its windows alone.
+    /// A read of its limits: the windows of all its models.
     Windows,
-    /// A turn that went through: all of it.
-    All,
+    /// A read of its limits: the windows of these models, as it names them.
+    Models(String),
+    /// A turn that went through, on this model where that is known: the
+    /// account, the windows of all its models and what limits this one.
+    Turn(Option<Model>),
 }
 
 /// Shared by the turns, which say it, the limits' reads, which do too, and
@@ -127,9 +150,25 @@ impl Refused {
 
     /// Whether `room` that an entry of its subscription showed ends it.
     fn ended_by(&self, room: &Room) -> bool {
-        (room.by == Shows::All || self.limit.account().is_none())
-            && self.at <= room.at
-            && Whose::same(&self.whose, &room.whose)
+        let shown = match (&self.limit, &room.by) {
+            (Limit::Models(Some(refused)), Shows::Models(read)) => {
+                // Either may say the version too.
+                Model::named(refused).is_of(read) || Model::named(read).is_of(refused)
+            }
+            (
+                Limit::Models(Some(refused)) | Limit::Credits(Some(refused)),
+                Shows::Turn(Some(ran)),
+            ) => ran.is_of(refused),
+            (Limit::Credits(None), Shows::Turn(None)) => true,
+            // A read may list no window for those, and one that does is out by
+            // it, whatever was refused: past the time a refusal with none
+            // holds, room of all is enough.
+            (Limit::Models(_), Shows::Windows) => room.at >= self.at + UNTIMED,
+            (Limit::Models(_) | Limit::Credits(_), _) => false,
+            (Limit::Account(_), by) => matches!(by, Shows::Turn(_)),
+            (_, by) => !matches!(by, Shows::Models(_)),
+        };
+        shown && self.at <= room.at && Whose::same(&self.whose, &room.whose)
     }
 }
 
@@ -156,11 +195,13 @@ impl Refusals {
         refused.any(|one| one.holds() && since.is_none_or(|at| one.at.into_std() > at))
     }
 
-    /// Whether the entries of `one`, those of one subscription, are out by
-    /// what their turns said; `whose` says whom an entry's folder names now.
+    /// Whether the entries of `one`, those of one subscription, are out for
+    /// model `runs` by what their turns said, for all where it is not known;
+    /// `whose` says whom an entry's folder names now.
     pub(super) fn out(
         &self,
         one: &[&str],
+        runs: Option<&Model>,
         whose: impl Fn(&str) -> Option<Whose>,
     ) -> Option<Unusable> {
         let mut refused: Vec<_> = {
@@ -176,7 +217,8 @@ impl Refusals {
                 // is signed in to another subscription later.
                 (entry.refused)
                     .retain(|one| one.holds() && !rooms.iter().any(|room| one.ended_by(room)));
-                refused.extend(entry.refused.iter().map(|refused| (*id, refused.clone())));
+                let stops = entry.refused.iter().filter(|one| one.limit.stops(runs));
+                refused.extend(stops.map(|refused| (*id, refused.clone())));
             }
             refused
         };
@@ -217,6 +259,9 @@ pub(crate) struct Began {
     at: Instant,
     signed: u64,
     whose: Option<Whose>,
+    /// What it ran, each time it said so, where it is a turn: what its
+    /// Harness refused may be of any of them.
+    ran: Vec<Option<Model>>,
 }
 
 impl Began {
@@ -231,6 +276,7 @@ impl Began {
             at: Instant::now(),
             signed,
             whose: whose(harnesses, id),
+            ran: Vec::new(),
         }
     }
 
@@ -252,14 +298,30 @@ impl Began {
         }
     }
 
+    /// The one thing `of` says of all it ran, where it is one and known.
+    fn ran<T: PartialEq>(&self, of: impl Fn(&Model) -> T) -> Option<T> {
+        let mut all = self.ran.iter().map(|ran| ran.as_ref().map(&of));
+        let first = all.next()??;
+        (all.all(|other| other.as_ref() == Some(&first))).then_some(first)
+    }
+
     /// It was refused for `limit`, till `until` if that is said.
     fn refused(&self, limit: Limit, until: Option<i64>) {
         // One that passed already is of another clock than this one's.
         let until = until.filter(|at| *at > banda_kernel::now_ms());
+        let until = until.filter(|_| !matches!(limit, Limit::Credits(_)));
         let limit = match (limit, until) {
             (Limit::Brief, None) => return,
             // One with an end to come is waited for as a window is.
             (Limit::Brief, Some(_)) => Limit::Window,
+            (Limit::Models(None), _) => match self.ran(Model::family) {
+                Some(family) => Limit::Models(Some(family)),
+                // Which it stops is not known: it may be any.
+                None => Limit::Window,
+            },
+            // One kind of a model alone may cost more, as `Opus 5.5 (1M
+            // context)`.
+            (Limit::Credits(None), _) => Limit::Credits(self.ran(|ran| ran.name.clone())),
             (limit, _) => limit,
         };
         self.say(|entries, whose| {
@@ -288,8 +350,8 @@ impl Began {
             let own = entry.refused.extract_if(.., |one| one.ended_by(&room));
             let own = own.filter(Refused::holds).count() > 0;
             let before = entry.rooms.clone();
-            if !before.iter().any(|one| one.by == by && one.at >= room.at) {
-                entry.rooms.retain(|one| one.by != by);
+            if !(before.iter()).any(|one| one.by == room.by && one.at >= room.at) {
+                entry.rooms.retain(|one| one.by != room.by);
                 entry.rooms.push(room.clone());
             }
             // It may be of the subscription of another entry too, whose
@@ -319,15 +381,26 @@ impl AtWork {
         }
     }
 
+    /// The turn runs `model`, as its session says now: as it begins, and as
+    /// it ends, since its Harness may go on with another by itself.
+    pub fn runs(&mut self, model: Option<Model>) {
+        self.began.ran.push(model);
+    }
+
     /// Its Harness refused the turn for `limit`, which ends at `until`, in
     /// ms since the epoch, if it said.
     pub fn refused(&self, limit: Limit, until: Option<i64>) {
         self.began.refused(limit, until);
     }
 
-    /// The turn went through, so its account had room as it began.
+    /// The turn went through, so its account had room as it began: for its
+    /// model too, where it kept to one, or to one family.
     pub fn went(&self) {
-        self.began.room(Shows::All);
+        let one = self.began.ran(|ran| ran.name.clone());
+        let one = one.and_then(|_| self.began.ran.last().cloned().flatten());
+        let family = || self.began.ran(Model::family);
+        let ran = one.or_else(|| Some(Model::named(&family()?)));
+        self.began.room(Shows::Turn(ran));
     }
 }
 
@@ -346,7 +419,10 @@ mod tests {
 
     /// Whether `one` is out, their folders naming no account.
     fn out(harnesses: &Harnesses, one: &[&str]) -> Option<Option<i64>> {
-        harnesses.refusals().out(one, |_| None).map(|out| out.until)
+        harnesses
+            .refusals()
+            .out(one, None, |_| None)
+            .map(|out| out.until)
     }
 
     /// The list Banda knows, each entry with no folder that names anyone.
@@ -465,12 +541,154 @@ mod tests {
         assert_eq!(out(&harnesses, &["work"]), None);
     }
 
+    /// A limit of one model puts its account out for that one alone, and only
+    /// what shows that one's room ends it (#5570).
+    #[tokio::test(start_paused = true)]
+    async fn a_limit_of_one_model_is_not_the_accounts() {
+        let harnesses = harnesses();
+        let model = |value: &str, name: &str| {
+            let (value, name) = (value.to_owned(), name.to_owned());
+            Model { value, name }
+        };
+        let fable = model("claude-fable-5-2", "Fable 5.2");
+        let opus = model("opus", "Opus 5.5");
+        let older = model("claude-fable-5-1", "Fable 5.1");
+        let out = |model: Option<&Model>| {
+            let refusals = harnesses.refusals();
+            refusals.out(&["work"], model, |_| None).is_some()
+        };
+        let stops = || (out(Some(&fable)), out(Some(&opus)), out(None));
+        let on = |model: &Model| {
+            let mut turn = harnesses.at_work("work");
+            turn.runs(Some(model.clone()));
+            turn
+        };
+        let read = async |rooms: &[Shows]| {
+            tokio::time::advance(MINUTE).await;
+            let began = Began::now(&harnesses, "work");
+            rooms.iter().for_each(|by| began.room(by.clone()));
+        };
+        let of = |models: &str| Shows::Models(models.to_owned());
+
+        // It is the one the turn ran, where its Harness names none. One not
+        // known may be it.
+        on(&fable).refused(Limit::Models(None), Some(i64::MAX));
+        assert_eq!(stops(), (true, false, true));
+        assert!(out(Some(&older)), "of its family");
+        // Room of all models, or of another, is not its own.
+        read(&[Shows::Windows, of("Opus")]).await;
+        on(&opus).went();
+        harnesses.at_work("work").went();
+        assert_eq!(stops(), (true, false, true));
+        read(&[of("Fable")]).await;
+        assert_eq!(stops(), (false, false, false));
+        // A read that lists no window of its own ends it in the end.
+        tokio::time::advance(MINUTE).await;
+        on(&fable).refused(Limit::Models(None), Some(i64::MAX));
+        tokio::time::advance(UNTIMED).await;
+        assert_eq!(stops(), (true, false, true));
+        read(&[Shows::Windows]).await;
+        assert_eq!(stops(), (false, false, false));
+        on(&fable).refused(Limit::Models(None), Some(i64::MAX));
+        tokio::time::advance(MINUTE).await;
+        on(&fable).went();
+        assert_eq!(stops(), (false, false, false));
+        on(&fable).refused(Limit::Models(None), Some(i64::MAX));
+        read(&[of("claude-fable-5-2")]).await;
+        assert_eq!(stops(), (false, false, false));
+
+        // One by another word is the same model still.
+        tokio::time::advance(MINUTE).await;
+        let mut turn = on(&fable);
+        turn.runs(Some(model("fable", "Fable 5.2")));
+        turn.refused(Limit::Models(None), None);
+        assert_eq!(stops(), (true, false, true));
+        read(&[of("Fable")]).await;
+        assert_eq!(stops(), (false, false, false));
+        // One that went on with another shows no model's room.
+        tokio::time::advance(MINUTE).await;
+        on(&fable).refused(Limit::Models(None), Some(i64::MAX));
+        tokio::time::advance(MINUTE).await;
+        let mut turn = on(&opus);
+        turn.runs(Some(fable.clone()));
+        turn.went();
+        assert_eq!(stops(), (true, false, true));
+        read(&[of("Fable")]).await;
+        tokio::time::advance(MINUTE).await;
+
+        // Named, it is that one's, whichever the turn ran.
+        on(&fable).refused(Limit::Models(Some("Opus".into())), None);
+        assert_eq!(stops(), (false, true, true));
+        // A window of all models beside it is every one's, ends by its own
+        // room, and takes nothing from it.
+        tokio::time::advance(MINUTE).await;
+        on(&fable).refused(Limit::Window, None);
+        assert_eq!(stops(), (true, true, true));
+        read(&[Shows::Windows]).await;
+        assert_eq!(stops(), (false, true, true));
+        read(&[of("Opus")]).await;
+        assert_eq!(stops(), (false, false, false));
+
+        // One paid beyond the plan is that model's too. No window shows it,
+        // nor is one's reset its end: a turn on it is, or its time.
+        on(&fable).refused(Limit::Credits(None), Some(i64::MAX));
+        read(&[Shows::Windows, of("Fable")]).await;
+        on(&opus).went();
+        assert_eq!(stops(), (true, false, true));
+        on(&fable).went();
+        assert_eq!(stops(), (false, false, false));
+        on(&fable).refused(Limit::Credits(None), Some(i64::MAX));
+        tokio::time::advance(UNTIMED).await;
+        assert_eq!(stops(), (false, false, false));
+
+        // One that reads more costs more alone: the plan has the other.
+        let long = model("opus[1m]", "Opus 5.5 (1M context)");
+        let changed = |first: &Model, then: Option<&Model>| {
+            let mut turn = on(first);
+            turn.runs(then.cloned());
+            turn
+        };
+        let longs = || (out(Some(&long)), out(Some(&opus)));
+        on(&long).refused(Limit::Credits(None), None);
+        assert_eq!(longs(), (true, false));
+        // A turn that ran both shows the room of their family alone, and
+        // which of them was refused is not known: no known one is out for it.
+        on(&opus).refused(Limit::Models(None), None);
+        assert_eq!(longs(), (true, true));
+        tokio::time::advance(MINUTE).await;
+        changed(&opus, Some(&long)).went();
+        assert_eq!(longs(), (true, false));
+        tokio::time::advance(UNTIMED).await;
+        changed(&long, Some(&opus)).refused(Limit::Credits(None), None);
+        changed(&long, None).refused(Limit::Credits(None), None);
+        assert_eq!((longs(), out(None)), ((false, false), true));
+        tokio::time::advance(MINUTE).await;
+        harnesses.at_work("work").went();
+        assert!(!out(None));
+
+        // Where the turn did not say what it ran, it may be any.
+        tokio::time::advance(MINUTE).await;
+        harnesses.at_work("work").refused(Limit::Models(None), None);
+        assert_eq!(stops(), (true, true, true));
+        // Nor is it known where the turn went on with another.
+        for first in [Some(fable.clone()), None] {
+            read(&[Shows::Windows]).await;
+            assert_eq!(stops(), (false, false, false));
+            tokio::time::advance(MINUTE).await;
+            let mut turn = harnesses.at_work("work");
+            turn.runs(first);
+            turn.runs(Some(opus.clone()));
+            turn.refused(Limit::Models(None), None);
+            assert_eq!(stops(), (true, true, true));
+        }
+    }
+
     /// What the account itself is stopped for is said beside a window, and
     /// no longer than it holds; the latest, where there are two.
     #[tokio::test(start_paused = true)]
     async fn why_an_account_is_stopped_is_said_while_that_holds() {
         let harnesses = harnesses();
-        let account = |one: &[&str]| harnesses.refusals().out(one, |_| None)?.account;
+        let account = |one: &[&str]| harnesses.refusals().out(one, None, |_| None)?.account;
         let until = i64::MAX;
         harnesses.at_work("work").refused(HOLD, None);
         assert_eq!(account(&["work"]), Some(AccountStop::OnHold));
@@ -540,7 +758,7 @@ mod tests {
         let harnesses = Harnesses::new(vec![entry]);
         let out = || {
             let now = |id: &str| whose(&harnesses, id);
-            (harnesses.refusals().out(&["claude"], now)).map(|out| out.until)
+            (harnesses.refusals().out(&["claude"], None, now)).map(|out| out.until)
         };
         // A folder that names no one yet names no other.
         let unnamed = harnesses.at_work("claude");
@@ -591,12 +809,12 @@ mod tests {
         let another = Whose::named("acc-4");
         let mut entries = refusals.0.entries.lock().unwrap();
         entries.entry("home".into()).or_default().rooms = vec![Room {
-            by: Shows::All,
+            by: Shows::Turn(None),
             at: Instant::now(),
             whose: Some(another),
         }];
         drop(entries);
-        let one = refusals.out(&["claude", "home"], |id| whose(&harnesses, id));
+        let one = refusals.out(&["claude", "home"], None, |id| whose(&harnesses, id));
         assert_eq!(one.unwrap().until, Some(until));
     }
 

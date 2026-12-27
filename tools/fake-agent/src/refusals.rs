@@ -18,7 +18,14 @@ pub fn stopped(words: &str) -> Option<Error> {
     billing.then(|| refused("billing_error", "Your credit balance is too low."))
 }
 
-pub fn over_the_limit() -> Error {
+/// The account's limit is spent, or, if `words` ask it, that of the model
+/// the session runs alone, which Claude Code does not name.
+pub fn over_the_limit(words: &str) -> Error {
+    if words.contains("this model's limit") {
+        let limit = json!({ "status": "rejected", "rateLimitType": "seven_day_overage_included" });
+        let data = json!({ "errorKind": "rate_limit", "rateLimit": limit });
+        return Error::new(-32003, "You've hit this model's limit.").data(data);
+    }
     refused("rate_limit", "You've hit your limit.")
 }
 

@@ -884,7 +884,7 @@ async fn turn(
     }
     if words.contains("limit") {
         refusals::limit_reached(&cx, &session)?;
-        return Err(refusals::over_the_limit());
+        return Err(refusals::over_the_limit(&words));
     }
     if words.contains("warn") && fake.notices.load(Ordering::Relaxed) {
         let notice = Notice::new(NoticeSeverity::Warning, "The model is busy.")

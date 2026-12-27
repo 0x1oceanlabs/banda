@@ -312,6 +312,7 @@ impl Server {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::accounts::refused::Shows;
 
     /// What Codex 0.166.0's app-server answered on 2026-11-04.
     fn answered() -> Value {
@@ -352,7 +353,8 @@ mod tests {
                 ),
             }
             let found = found(Ok(limits.clone()), None, None).unwrap();
-            assert_eq!(found.has_room(), room, "{allowed:?}");
+            let shows = if room { vec![Shows::Windows] } else { vec![] };
+            assert_eq!(found.rooms(), shows, "{allowed:?}");
         }
     }
 

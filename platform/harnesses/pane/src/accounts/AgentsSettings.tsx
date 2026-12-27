@@ -46,6 +46,7 @@ import { CircleAlertIcon, CircleCheckIcon, PlusIcon } from "lucide-react"
 import {
   type StartsOn,
   useLimitsNow,
+  useAgentsTold,
   useStartsOn,
 } from "@banda/ui/hooks/use-starts-on"
 import { wordsOf } from "./sign-in"
@@ -142,7 +143,8 @@ export function AgentsSettings({
   }>()
   const here = useThisName(engine)
   const scoped = props.others?.length ? (props.there ?? here) : undefined
-  const { starts: last, waiting, refusal } = useStartsOn(engine)
+  const told = useAgentsTold(engine, true).count
+  const { starts: last, waiting, refusal } = useStartsOn(engine, told)
   const starts = waiting || refusal ? undefined : last
   const { limits, answered, now } = useLimitsNow(engine)
   const signIns = useSignIns(engine)

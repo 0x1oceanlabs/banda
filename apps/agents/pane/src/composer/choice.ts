@@ -60,6 +60,7 @@ export function useChoice({
   offer,
   startsOn,
   configure,
+  pickAgain,
   moveTo,
 }: {
   engine: Engine
@@ -77,6 +78,9 @@ export function useChoice({
   /** The account a new Task starts on, as its machine says. */
   startsOn?: StartsOn
   configure: (next: Settings) => unknown
+  /** As the model shown is picked, which changes no setting; none where
+   * that says nothing. */
+  pickAgain?: () => unknown
   moveTo: (harness: string) => unknown
 }): Choice {
   const accounts = useAccounts(engine)
@@ -94,6 +98,7 @@ export function useChoice({
     settings,
     offer,
     configure,
+    pickAgain,
   })
 
   // Where a started Task may move, and whether a move to another Harness
@@ -171,6 +176,7 @@ export function useHow({
   settings,
   offer,
   configure,
+  pickAgain,
 }: {
   engine: Engine
   /** The Harness, whose menu of models it is: `claude`. */
@@ -181,6 +187,7 @@ export function useHow({
   /** What it offers; none while unknown. */
   offer?: Offer
   configure: (next: Settings) => unknown
+  pickAgain?: () => unknown
 }): Pick<
   Choice,
   "picked" | "how" | "howActs" | "allModels" | "closeAllModels"
@@ -201,6 +208,7 @@ export function useHow({
   ) => {
     const next = settings && changed(settings, picked[option], value)
     if (next) configure(next)
+    else if (option === "model") pickAgain?.()
   }
   const howActs: HowActs | undefined = how && {
     onModel: (value) => set("model", value),

@@ -181,6 +181,10 @@ Agents; v2 is the one this ADR follows).
      fallback is signed in and not spent itself; else on the default, with
      ADR 0078's warning. Once the default resets, new Threads start there
      again.
+   - As built (#5570): a limit window of some models alone, as Fable's
+     week, counts only where new Threads on that account start on one of
+     them, or where the Person picked one in the draft: the draft then
+     moves with what was chosen in it, and back as they pick another.
    - The section says what happens now: "Work is out until 14:20: new
      Threads start on Personal until then."
    - The fallback may be another Harness's account. A new Thread has

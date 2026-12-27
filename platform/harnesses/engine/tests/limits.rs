@@ -11,7 +11,7 @@ mod common;
 use banda_environments::{Asks, Local, Recorded};
 use banda_harnesses::accounts::{AccountFile, AccountStore};
 use banda_harnesses::model::AccountStop;
-use banda_harnesses::{Harnesses, HarnessesModule, Limit, Secrets};
+use banda_harnesses::{Harnesses, HarnessesModule, Limit, Model, PickedModel, Runs, Secrets};
 use banda_kernel::{CommandId, EventFilter, Holes, Kernel, Participant, PersonId, Whose};
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -600,8 +600,13 @@ async fn machine_of(
 
 /// Where a new Task of `owner` starts now.
 async fn starts_on(kernel: &Kernel, owner: PersonId) -> Value {
+    starts_as(kernel, owner, json!({})).await
+}
+
+/// [`starts_on`], where it is `asked` with.
+async fn starts_as(kernel: &Kernel, owner: PersonId, asked: Value) -> Value {
     let person = Participant::Person(owner);
-    let starts = kernel.call(person, "harnesses.starts_on", None, None, json!({}));
+    let starts = kernel.call(person, "harnesses.starts_on", None, None, asked);
     starts.await.unwrap()["starts"].clone()
 }
 
@@ -758,7 +763,7 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         let entries = entries(root.path());
         let chain = ["work", "home"];
         let (kernel, harnesses) = machine_of(owner, root.path(), &entries, chain, &anthropic).await;
-        harnesses.at_work("work").refused(limit, None);
+        harnesses.at_work("work").refused(limit.clone(), None);
         // Told a moment after it is kept, so its end is waited for too.
         let then = (then.0.to_owned(), then.1);
         for tried in 0.. {
@@ -779,6 +784,81 @@ async fn a_refused_turn_puts_a_default_out_till_a_read_shows_room() {
         assert_eq!(at(&starts), then, "{limit:?} {used}");
         drop(kernel);
         common::let_go(root.path()).await;
+    }
+}
+
+/// A model picked for the Task goes before what its accounts start on, both
+/// ways, and its Harness's accounts before another's (#5570).
+#[tokio::test]
+async fn a_new_task_starts_where_the_model_picked_for_it_has_room() {
+    let (root, owner) = (tempfile::tempdir().unwrap(), PersonId::new());
+    let anthropic = Anthropic::start().await;
+    let gateway = |id: &str, of: &str| {
+        let url = "https://gateway.example.com";
+        format!(
+            "\n[[harness]]\nid = {id:?}\nof = {of:?}\ncommand = \"acp\"\nkind = \"gateway\"\nurl = {url:?}\n"
+        )
+    };
+    let entries = [("work", "claude"), ("home", "claude"), ("other", "codex")];
+    let entries = entries.map(|(id, of)| gateway(id, of)).concat();
+    for fallback in ["home", "other"] {
+        let root = root.path().join(fallback);
+        std::fs::create_dir_all(&root).unwrap();
+        let (kernel, harnesses) =
+            machine_of(owner, &root, &entries, ["work", fallback], &anthropic).await;
+        // Each starts on Opus, or on GPT, but for a pick on one like it;
+        // Work alone has no Haiku.
+        harnesses.runs_from(|of, id, picked: Option<&PickedModel>| {
+            let own = if id == "other" { "gpt" } else { "opus" };
+            let picked = picked.filter(|one| of.alike(&one.harness, id));
+            let has = picked.filter(|one| (id, &*one.model) != ("work", "haiku"));
+            let value = has.map_or(own, |one| &one.model).to_owned();
+            let model = Model {
+                name: value.clone(),
+                value,
+            };
+            Some(Runs {
+                offered: vec![model.clone()],
+                model: Some(model),
+                instead: picked.is_some() && has.is_none(),
+            })
+        });
+        let at = async |picked: Option<(&str, &str)>| {
+            let asked = picked.map_or(
+                json!({}),
+                |(harness, model)| json!({ "picked": { "harness": harness, "model": model } }),
+            );
+            let starts = starts_as(&kernel, owner, asked).await;
+            let id = starts["id"].as_str().unwrap().to_owned();
+            (id, starts["out"].is_object())
+        };
+        let (work, then) = (
+            || ("work".to_owned(), false),
+            || (fallback.to_owned(), true),
+        );
+        let fable = Limit::Models(Some("fable".into()));
+        harnesses.at_work("work").refused(fable, None);
+        assert_eq!(at(None).await, work());
+        assert_eq!(at(Some(("work", "fable"))).await, then());
+        if fallback == "home" {
+            // Picked where it went to, the start's own model brings it back.
+            assert_eq!(at(Some(("home", "fable"))).await, then());
+            assert_eq!(at(Some(("home", "opus"))).await, work());
+            // One Work has not stays where it is, till that is out for it.
+            let home = || ("home".to_owned(), false);
+            assert_eq!(at(Some(("home", "haiku"))).await, home());
+            let haiku = Limit::Models(Some("haiku".into()));
+            harnesses.at_work("home").refused(haiku, None);
+            assert_eq!(at(Some(("home", "haiku"))).await, ("work".into(), true));
+        } else {
+            // One picked on another Harness is that one's, while it has room.
+            let other = || ("other".to_owned(), false);
+            assert_eq!(at(Some(("other", "gpt"))).await, other());
+            harnesses.at_work("other").refused(Limit::Window, None);
+            assert_eq!(at(Some(("other", "gpt"))).await, ("work".into(), true));
+        }
+        drop(kernel);
+        common::let_go(&root).await;
     }
 }
 

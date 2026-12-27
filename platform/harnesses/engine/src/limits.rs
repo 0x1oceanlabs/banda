@@ -33,7 +33,7 @@ use rusqlite::{Connection, OptionalExtension};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ts_rs::TS;
@@ -121,9 +121,26 @@ struct Found {
 }
 
 impl Found {
-    /// Whether it shows room: windows, with some left in each.
-    fn has_room(&self) -> bool {
-        !self.shut && !self.windows.is_empty() && self.windows.iter().all(|one| one.used < 100.0)
+    /// What it shows room for: all models by the windows of all, and some
+    /// by theirs, each with some left in every one (#5570). Where none is
+    /// of all, room in each is room of all.
+    fn rooms(&self) -> Vec<Shows> {
+        if self.shut {
+            return Vec::new();
+        }
+        let mut left = BTreeMap::new();
+        for window in &self.windows {
+            *left.entry(window.models()).or_insert(true) &= window.used < 100.0;
+        }
+        if !left.is_empty() && !left.contains_key(&None) && left.values().all(|left| *left) {
+            left.insert(None, true);
+        }
+        (left.into_iter().filter(|(_, left)| *left))
+            .map(|(models, _)| match models {
+                Some(models) => Shows::Models(models.to_owned()),
+                None => Shows::Windows,
+            })
+            .collect()
     }
 
     /// An account with no limits, and why.
@@ -373,10 +390,9 @@ impl Reader {
                 read.is_ok(),
                 read.as_ref().err().and_then(|failure| failure.wait),
             );
-            let has_room = read.as_ref().is_ok_and(Found::has_room);
+            let rooms = read.as_ref().map(Found::rooms).unwrap_or_default();
             match keep(&project, &harness.id, read, warn).await {
-                Ok(()) if has_room => began.room(Shows::Windows),
-                Ok(()) => {}
+                Ok(()) => rooms.into_iter().for_each(|by| began.room(by)),
                 Err(error) => {
                     tracing::warn!(%error, harness = harness.id, "the limits read were not kept");
                 }
@@ -513,7 +529,7 @@ fn windows_of(account: &str, windows: &[LimitWindow]) -> Vec<Warned> {
         .map(|window| Warned {
             id: LimitId::of(account, &window.id, window.resets_at),
             limit: window.kind,
-            some_models: window.some_models(),
+            some_models: window.models().is_some(),
             used: window.used,
             resets_at: window.resets_at,
         })
@@ -659,6 +675,36 @@ pub(crate) fn instant(text: &str) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Room of all models, and of some, each by its own windows (#5570).
+    #[test]
+    fn a_read_shows_room_for_all_models_and_for_some_apart() {
+        let of = |label: &str, used: f64| {
+            let kind = (WindowKind::Weekly, label.to_owned());
+            window(label.to_owned(), kind, used, None, None)
+        };
+        let rooms = |windows: &[(&str, f64)]| {
+            let windows = windows.iter().map(|(label, used)| of(label, *used));
+            let windows = windows.collect();
+            let found = Found {
+                windows,
+                ..Found::default()
+            };
+            found.rooms()
+        };
+        let fable = || Shows::Models("Fable".into());
+        let week = |all, fable| [("Weekly", all), ("Weekly · Fable", fable)];
+        assert_eq!(rooms(&week(40.0, 10.0)), [Shows::Windows, fable()]);
+        assert_eq!(rooms(&week(40.0, 100.0)), [Shows::Windows]);
+        assert_eq!(rooms(&week(100.0, 10.0)), [fable()]);
+        // Every window of the same has to have some left.
+        let both = [("Session · Fable", 100.0), ("Weekly · Fable", 10.0)];
+        assert_eq!(rooms(&both), []);
+        // With no window of all, those there are say it.
+        let apart = [("Weekly · Fable", 10.0)];
+        assert_eq!(rooms(&apart), [Shows::Windows, fable()]);
+        assert_eq!(rooms(&[]), []);
+    }
 
     #[test]
     fn times_read_as_anthropic_writes_them() {

@@ -145,6 +145,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     settings,
     offer,
     configure,
+    pickAgain,
     startOn,
     startsOn,
     plan,
@@ -199,6 +200,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     offer,
     startsOn,
     configure,
+    pickAgain,
     moveTo,
   })
   const { moves, who, how, howActs, handoff } = choice
@@ -637,7 +639,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // (ADR 0095, decision 7).
               onProject={(other, same) =>
                 open(
-                  paneOf(threadPane, movedArgs(args, harness, same)),
+                  paneOf(threadPane, movedArgs(args, same)),
                   "instead",
                   other
                 )

@@ -574,7 +574,7 @@ async fn work(
     .map_err(unplanned)?;
     // While it works, and once after, its account's limits are read with
     // no window open too (ADR 0043, decision 4).
-    let at_work = harnesses.at_work(&harness.id);
+    let mut at_work = harnesses.at_work(&harness.id);
     // The Agent has no name of its own: its Harness's is the one to show.
     let name = harness.name.clone();
     let connection = live
@@ -807,6 +807,7 @@ async fn work(
         harness: harness.name.clone(),
     };
     crews.hear(&session);
+    at_work.runs(session.model());
     let (mut hear, done) = session.prompt(&prompt);
     // The prompt holds it now.
     drop(opening);
@@ -827,6 +828,7 @@ async fn work(
     // A stopped turn always ends (ADR 0109, decision 4).
     let unanswered = live.unanswered(project.id(), thread, turn.id);
     let ending = drive(&run, transcript, &mut hear, ended, unanswered).await;
+    at_work.runs(session.model());
     crate::drive::tell(&at_work, &ending, slash);
     if handed && ending.state == TurnState::Done {
         project

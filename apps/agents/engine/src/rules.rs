@@ -118,8 +118,8 @@ impl Ending {
     /// is of no other limit: a hold would last till a window's reset, days
     /// after its bill was paid.
     pub fn resets(mut self, at: Option<i64>) -> Ending {
-        if let (Limit::Window, Some(Failure::UsageLimit { until, .. })) =
-            (self.limit, &mut self.failure)
+        if let (Limit::Window | Limit::Models(_), Some(Failure::UsageLimit { until, .. })) =
+            (&self.limit, &mut self.failure)
         {
             *until = until.or(at);
         }
@@ -521,7 +521,7 @@ mod tests {
         for limit in [Limit::Brief, Limit::Account(AccountStop::OnHold)] {
             let other = spent(None);
             let ended = Ending {
-                limit,
+                limit: limit.clone(),
                 ..Ending::failed("On hold.", Some(other))
             };
             assert_eq!(ended.resets(Some(5)).failure, Some(other), "{limit:?}");

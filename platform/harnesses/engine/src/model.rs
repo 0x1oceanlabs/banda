@@ -444,9 +444,10 @@ pub struct LimitWindow {
 }
 
 impl LimitWindow {
-    /// Whether it is for some of the account's models alone.
-    pub(crate) fn some_models(&self) -> bool {
-        self.label.contains(" · ")
+    /// The models it is for, as its label names them, where it is not for
+    /// all of the account's.
+    pub(crate) fn models(&self) -> Option<&str> {
+        self.label.split_once(" · ").map(|(_, models)| models)
     }
 }
 
