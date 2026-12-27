@@ -55,6 +55,7 @@ import { Dialogs } from "./dialogs"
 import { Drive } from "./drive"
 import { BoxArg, Extensions } from "./extensions"
 import { keepInForce, keys } from "./keys"
+import { follow } from "./outside"
 import { swipes } from "./swipes"
 import { keepSandbox, sandboxNews } from "./sandbox"
 import { attaching, downloads, forgetAgents, keepProfile } from "./profile"
@@ -220,8 +221,9 @@ function keep(
   extensions.attached(page)
   const open = (url: string, background: boolean) =>
     tell({ kind: "open", from: page.id, url, background })
+  const way = follow(page, tell)
   page.on("context-menu", (_event, params) =>
-    menuOf(page, params, open, extensions).popup()
+    menuOf(page, params, open, extensions, way.address).popup()
   )
   page.setWindowOpenHandler(({ url, disposition }) => {
     if (!opens(url)) return { action: "deny" }
@@ -259,14 +261,16 @@ function keep(
 
 /**
  * A page's menu, as Chrome's in short: the link, the picture, the words or
- * the field under the pointer, the way back and forward, the extensions'
- * own items, and Inspect.
+ * the field under the pointer, the way back and forward, the page
+ * `outside` Banda, where it has an address, the extensions' own items, and
+ * Inspect.
  */
 function menuOf(
   page: WebContents,
   params: Electron.ContextMenuParams,
   open: (url: string, background: boolean) => void,
-  extensions: Extensions["Service"]
+  extensions: Extensions["Service"],
+  outside: string | undefined
 ): Menu {
   const items: Electron.MenuItemConstructorOptions[][] = []
   const tab = (url: string) => open(url, true)
@@ -315,6 +319,14 @@ function menuOf(
     },
     { label: "Reload", click: () => page.reload() },
   ])
+  if (outside) {
+    items.push([
+      {
+        label: "Open in External Browser",
+        click: () => void shell.openExternal(outside),
+      },
+    ])
+  }
   const groups: (Electron.MenuItemConstructorOptions | MenuItem)[][] = [
     ...items,
     extensions.menuItems(page, params),

@@ -1917,6 +1917,82 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   expect(textOf(file)).not.toContain("always.localhost")
 })
 
+test("a page Google refuses to sign in to opens in the external browser, never its sign-in", async () => {
+  window = await startWindow()
+  const { app, page } = window
+  await cardTask(window, "start")
+  // Stands in for both sites, and for the system's browser.
+  await app.evaluate(({ session, shell, Menu }) => {
+    const kept = globalThis as unknown as { outside: string[] }
+    kept.outside = []
+    shell.openExternal = async (url) => {
+      kept.outside.push(url)
+    }
+    Menu.prototype.popup = function () {
+      this.items.find((item) => /External/.test(item.label))?.click()
+    }
+    session
+      .fromPartition("persist:browser")
+      .protocol.handle("https", async ({ url }) => {
+        // As slow as a site: a page that swaps between a key's press and
+        // its lift never answers the lift, and `press` waits for it.
+        await new Promise((done) => setTimeout(done, 150))
+        const { host, pathname } = new URL(url)
+        const signIn = "https://accounts.google.com/v3/signin/"
+        if (host === "play.google.com")
+          return Response.redirect(`${signIn}identifier?continue=${url}&t=1`)
+        const type = { headers: { "content-type": "text/html;charset=utf-8" } }
+        return pathname.endsWith("/rejected")
+          ? new Response("<title>Couldn’t sign you in</title>", type)
+          : new Response(
+              `<title>Sign in</title><a href="${signIn}rejected?rrk=46">Next</a>`,
+              type
+            )
+      })
+  })
+  const outside = () =>
+    app.evaluate(() => (globalThis as unknown as { outside: string[] }).outside)
+  const line = page.getByRole("group", { name: "Google sign-in" })
+  const bar = await openBrowser(page)
+  await bar.fill("https://play.google.com/console")
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Sign in" })).toBeVisible()
+  await expect(line).toHaveCount(0)
+
+  await inPages(app, "document.querySelector('a').click()")
+  await expect(line).toContainText(
+    "Google does not sign you in here. Go to play.google.com in your external browser."
+  )
+  await page.screenshot({ path: "test-results/browser-refused.png" })
+  await line.getByRole("button", { name: "Open" }).click()
+  await expect.poll(outside).toEqual(["https://play.google.com/console"])
+
+  // The page's menu opens the same.
+  await app.evaluate(({ webContents }) => {
+    const at = webContents.getAllWebContents()
+    const tab = at.find((contents) => contents.getType() === "webview")!
+    for (const type of ["mouseDown", "mouseUp"] as const)
+      tab.sendInputEvent({ type, x: 20, y: 90, button: "right", clickCount: 1 })
+  })
+  await expect
+    .poll(outside)
+    .toEqual(Array(2).fill("https://play.google.com/console"))
+
+  // The line goes with Google's page, for one that does not open too, and
+  // is back with it.
+  await bar.fill("http://127.0.0.1:1/")
+  await bar.press("Enter")
+  await expect(bar).toHaveValue("127.0.0.1:1")
+  await expect(line).toHaveCount(0)
+  await page.getByRole("button", { name: "Back", exact: true }).click()
+  await expect(line).toContainText("Go to play.google.com")
+
+  // A sign-in the Person opens themselves goes nowhere else.
+  await bar.fill("https://accounts.google.com/v3/signin/rejected?rrk=1")
+  await bar.press("Enter")
+  await expect(line).toHaveCount(0)
+})
+
 test("an Agent takes a tab to an address, back, forward and again", async () => {
   const address = await serve({
     "/": "<title>First</title>",

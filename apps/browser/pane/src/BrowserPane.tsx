@@ -35,6 +35,7 @@ import {
 import { stopIn, usePersonPage } from "./PersonPage"
 import { PROTECTION_LINK } from "./protection"
 import { ProtectionLine, useProtectionLine } from "./ProtectionLine"
+import { RefusedLine } from "./RefusedLine"
 import { Shell, type TabsProps } from "./Shell"
 import {
   afterTabKey,
@@ -431,7 +432,14 @@ function Browser({
       pages={person.pages}
       tabsAt={tabsAt}
       onMove={(to) => void browserHost()?.tabs(to)}
-      line={missing && <ProtectionLine step={missing} onShow={onProtection} />}
+      // One line at a time: what the page needs of the Person first.
+      line={
+        person.refused ? (
+          <RefusedLine to={person.refused} />
+        ) : (
+          missing && <ProtectionLine step={missing} onShow={onProtection} />
+        )
+      }
       tools={<Downloads />}
       search={settings.search}
       phone={phone}

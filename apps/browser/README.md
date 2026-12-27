@@ -97,6 +97,15 @@ PR.
     its page, Banda's or a Pane's own (#4887). Banda's page shows no remote image, so the desktop
     fetches the icon in the page's profile, of 64 KB at most, read as a
     machine's tab's is (`readIcon` in `driver/src/icons.ts`, #4348).
+  - A page opens in the Person's external browser from its right-click
+    menu. At Google's sign-in, which Google may refuse in a browser inside
+    another app, main keeps where the Person was going before it
+    (`apps/browser/desktop/src/outside.ts`, #5356): that address opens,
+    never the sign-in's own, and a line over Google's refusal offers it. A
+    site's own sign-in on the way there, known by its OAuth or SAML
+    request, is no such address. A sign-in the tab was opened at offers
+    nothing. Not followed: a sign-in in a window of its own, and an App's
+    site shows no line (#5630).
   - Agents drive tabs with Banda's tools (ADR 0029). Of the window's
     tabs, an Agent reaches only those the Person lent its Thread (ADR
     0083, decision 4): for one of them the engine part asks main, and

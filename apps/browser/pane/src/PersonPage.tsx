@@ -60,8 +60,8 @@ export function usePersonPage({
   dimmed: boolean
   /** Where the tabs are, which sizes the slot. */
   tabsAt: string | undefined
-  /** What the line over the slot says, as its words size the slot too;
-   * none where there is no line. */
+  /** The Pane's own line over the slot, by what it says, as its words
+   * size the slot too; none where there is none. */
   lined: string | undefined
   onOpen: (url: string) => void
   onStore: () => void
@@ -73,6 +73,9 @@ export function usePersonPage({
    * a page out of sight. */
   lendKey: (pressed?: Event) => boolean
   pages: readonly Page[]
+  /** Where the Person was going as Google refused to sign in on the page
+   * that shows, which its line says; none on any other. */
+  refused: string | null
 } {
   // The page is made once its tab shows with an address to open. A
   // machine's tab has none: its machine has the page.
@@ -120,11 +123,12 @@ export function usePersonPage({
   // which no Configure says: the page follows before the frame shows.
   useLayoutEffect(() => {
     page?.relaid()
-  }, [tabsAt, lined, page])
+  }, [tabsAt, lined, state.refused, page])
 
   const pages = tabs.flatMap((each) => pageAt(each.id) ?? [])
   return {
     pages,
+    refused: state.refused,
     // Its key lends the shown tab, or takes it back: pressed in the Pane,
     // or in the page it shows. One from a page out of sight is no gesture
     // on the tab that shows.

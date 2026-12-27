@@ -17,6 +17,9 @@ export { passSwipes } from "./passes"
  * decision 2). */
 export const PARTITION = "persist:browser"
 
+/** Chromium's code for a load that was stopped, as by a new one. */
+export const ABORTED = -3
+
 /** The addresses a page of the browser loads: the web, a blank page and
  * the Person's files. */
 export function opens(url: string): boolean {
@@ -85,6 +88,9 @@ export type BrowserNews =
   /** The Threads that wait for the Person on the tab (ADR 0029,
    * decision 6). */
   | { kind: "waits"; from: number; waits: readonly Wait[] }
+  /** Google refuses to sign in on the page, and where the Person was
+   * going, which their external browser opens (#5356); or no more. */
+  | { kind: "refused"; from: number; to: string | null }
   /** The tab's lend now, or none (ADR 0083, decision 4). */
   | { kind: "lent"; from: number; lend: Lend | null }
   /** This window runs without Chromium's sandbox, and the step that
