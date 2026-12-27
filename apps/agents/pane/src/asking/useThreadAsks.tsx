@@ -144,6 +144,25 @@ export function useThreadAsks({
     list.flatMap(({ task, id }) => (task ? [questionOf(task.project, id)] : []))
   )
   const beside = pointed.filter(({ question }) => !inList.has(question))
+  const onDesk = (id: string) => list.find((one) => one.id === id)
+  const waits = [
+    ...(desk
+      ? list.map(({ id, words, at, task, who }) => ({
+          id,
+          who: task?.listed.title ?? who,
+          other: task !== undefined,
+          words,
+          at,
+        }))
+      : open.map((ask) => ({
+          id: ask.id,
+          who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
+          other: byOther(ask.body),
+          words: waitsFor(ask.body),
+          at: ask.at,
+        }))),
+    ...beside.map((one) => ({ ...one, other: true })),
+  ]
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -162,43 +181,14 @@ export function useThreadAsks({
       points,
     },
     /** The line over the composer that counts those in the chat. */
-    line: desk
-      ? list.length + beside.length > 0 &&
-        !details.sees(FOR_YOU) && (
-          <AskBar
-            forYou
-            waits={[
-              ...list.map(({ id, words, at, task, who }) => ({
-                id,
-                who: task?.listed.title ?? who,
-                other: task !== undefined,
-                words,
-                at,
-              })),
-              ...beside.map((one) => ({ ...one, other: true })),
-            ]}
-            inView={(id) =>
-              asks.inView(list.find((one) => one.id === id)?.item ?? id)
-            }
-            onGo={(id) => go(list.find((one) => one.id === id) ?? id)}
-          />
-        )
-      : (open.length > 0 || pointed.length > 0) && (
-          <AskBar
-            waits={[
-              ...open.map((ask) => ({
-                id: ask.id,
-                who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
-                other: byOther(ask.body),
-                words: waitsFor(ask.body),
-                at: ask.at,
-              })),
-              ...pointed.map((one) => ({ ...one, other: true })),
-            ]}
-            inView={asks.inView}
-            onGo={onGo}
-          />
-        ),
+    line: waits.length > 0 && !(desk && details.sees(FOR_YOU)) && (
+      <AskBar
+        forYou={desk !== null}
+        waits={waits}
+        inView={(id) => asks.inView(onDesk(id)?.item ?? id)}
+        onGo={(id) => go(onDesk(id) ?? id)}
+      />
+    ),
     /** Escape stops the running turn unless it says no to a Question. */
     escStops: running && (keyed === undefined || stops),
     /** Whether one stands open whose form this Pane draws (#4513). */

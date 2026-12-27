@@ -161,6 +161,7 @@ export function folderOf(
       ...made,
       ...others,
     ]
+  const says = [head, ...under].map(saysOf)
   return [
     {
       // It says the whole folder's: all that waits at its Arcs, and
@@ -169,12 +170,10 @@ export function folderOf(
       ...line(
         head,
         {
-          count: [head, ...under]
-            .map((row) => saysOf(row)?.count ?? 0)
-            .reduce((a, b) => a + b, 0),
+          count: says.reduce((sum, one) => sum + (one?.count ?? 0), 0),
           unread:
             under.length === 0
-              ? (saysOf(head)?.unread ?? false)
+              ? (says[0]?.unread ?? false)
               : // A sum not known whole may miss some: no clean line.
                 (sum?.unread ?? 0) > 0 || sum?.partial === true,
         },
