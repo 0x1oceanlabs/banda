@@ -55,9 +55,14 @@ async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machi
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
     let (a, va) = on_arc.finish(None, "hello").await;
-    // Two, as one whose Person is no member stands as no one once read.
-    let (c, vc) = on_arc.finish(None, "good day").await;
-    let (d, vd) = on_arc.finish(None, "good night").await;
+    // Two, as one whose Person is no member stands as no one once read. The
+    // news of a turn that ended reads it too, and may come late: theirs were
+    // stopped, which is no news.
+    let (c, of_c) = on_arc.at_work().await;
+    let (d, of_d) = on_arc.at_work().await;
+    for task in [&c, &d] {
+        on_arc.rests(task).await;
+    }
     let (b, vb) = on_mac.finish(None, "hi there").await;
     let (sql, ann) = (store_of(arc.path()), Participant::Person(PersonId::new()));
     for task in [&c, &d] {
@@ -79,18 +84,21 @@ async fn only_the_owners_own_task_reads_and_asks_those_of_the_owners_other_machi
 
     // The Mac was asked, and had nothing for her: no card, and it is
     // neither away nor said to keep any.
-    let read = on_arc.call(agent_of(&vc), "agents.tasks", everywhere());
+    let read = on_arc.call(of_c, "agents.tasks", everywhere());
     let read = read.await.unwrap();
     assert!(read.get("elsewhere").is_none(), "{read}");
     assert!(read.get("withheld").is_none(), "{read}");
     assert!(read.get("away").is_none(), "{read}");
-    let refused = on_arc.call(agent_of(&vd), "agents.send", ask()).await;
+    let refused = on_arc.call(of_d, "agents.send", ask()).await;
     let refused = refused.unwrap_err();
     assert_eq!(refused.code, Code::Forbidden, "{refused:?}");
     assert!(refused.message.contains("is no member of"), "{refused:?}");
     assert_eq!(on_mac.thread(&b).await.turns.len(), 3);
 
-    let back = json!({ "thread": c, "project": on_arc.project, "text": "count" });
+    // One of hers that nobody stopped, whose queue is not held, answers.
+    let (asked, _) = on_arc.finish(None, "good day").await;
+    began_by(&sql, &asked, &ann);
+    let back = json!({ "thread": asked, "project": on_arc.project, "text": "count" });
     on_mac
         .call(agent_of(&vb), "agents.send", back)
         .await
