@@ -9,7 +9,7 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
 import { type Asked, byApp, byHarness, byOther } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
-import type { DetailsSwitch } from "../thread/Details"
+import { type DetailsSwitch, FOR_YOU } from "../thread/Details"
 import { kept } from "../thread/kept"
 import { followDiscussions } from "../thread/Outcome"
 import type { Followed } from "../thread/live-thread"
@@ -62,7 +62,7 @@ export function useThreadAsks({
   /** The details card's switch. An Arc's has its desk: its line counts
    * all that waits for its Person (`Desk.forYou`) in place of the chat's
    * own, where the desk is not in sight to say it. */
-  details: Pick<DetailsSwitch, "desk" | "shown" | "where">
+  details: Pick<DetailsSwitch, "desk" | "sees">
 }) {
   const { desk } = details
   const list = desk?.forYou ?? []
@@ -137,10 +137,13 @@ export function useThreadAsks({
     if (to.task && !here) desk?.open(to.task)
     else if (here ?? to.item) onGo(here?.id ?? to.item!)
   }
-  // An Arc's line is its desk's list; with nothing on that, the chat's
-  // own, as a Question it points at in a Task the window does not list
-  // still waits in the chat.
-  const ofDesk = desk && list.length > 0
+  // An Arc's line is its desk's list, then what its chat points at that
+  // the desk has not: a Question of a Task it does not lead, or of one
+  // the window does not list, still waits in the chat.
+  const inList = new Set(
+    list.flatMap(({ task, id }) => (task ? [questionOf(task.project, id)] : []))
+  )
+  const beside = pointed.filter(({ question }) => !inList.has(question))
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -159,25 +162,25 @@ export function useThreadAsks({
       points,
     },
     /** The line over the composer that counts those in the chat. */
-    line: ofDesk
-      ? !(details.shown && details.where !== "popover") && (
+    line: desk
+      ? list.length + beside.length > 0 &&
+        !details.sees(FOR_YOU) && (
           <AskBar
             forYou
-            waits={list.map(({ id, words, at, task }) => ({
-              id,
-              who: task?.listed.title,
-              other: task !== undefined,
-              words,
-              at,
-            }))}
-            inView={(id) => {
-              const item = list.find((one) => one.id === id)?.item
-              return item !== undefined && asks.inView(item)
-            }}
-            onGo={(id) => {
-              const one = list.find((one) => one.id === id)
-              if (one) go(one)
-            }}
+            waits={[
+              ...list.map(({ id, words, at, task, who }) => ({
+                id,
+                who: task?.listed.title ?? who,
+                other: task !== undefined,
+                words,
+                at,
+              })),
+              ...beside.map((one) => ({ ...one, other: true })),
+            ]}
+            inView={(id) =>
+              asks.inView(list.find((one) => one.id === id)?.item ?? id)
+            }
+            onGo={(id) => go(list.find((one) => one.id === id) ?? id)}
           />
         )
       : (open.length > 0 || pointed.length > 0) && (

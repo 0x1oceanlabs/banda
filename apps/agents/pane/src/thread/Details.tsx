@@ -69,7 +69,7 @@ import { progress } from "./plan"
 
 /** The Plan's section, by its id, and those of an Arc's desk. */
 const PLAN = "agents.plan"
-const FOR_YOU = "agents.desk.for-you"
+export const FOR_YOU = "agents.desk.for-you"
 const ON_IT = "agents.desk.on-it"
 const GOALS = "agents.desk.goals"
 const EYE = "agents.desk.eye"
@@ -125,12 +125,15 @@ export function useDetailsSwitch(
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
   if (popped && (aside || wide)) setPopped(false)
-  const some = { rows, drawn, desk }
-  if (aside)
-    return { ...some, where: "aside", shown: aside.front, show: aside.ask }
-  return wide
-    ? { ...some, where: "beside", shown: kept, show: keep }
-    : { ...some, where: "popover", shown: popped, show: setPopped }
+  const hidden = useFile(AGENTS_FILE).details?.hidden
+  const at = aside
+    ? { where: "aside" as const, shown: aside.front, show: aside.ask }
+    : wide
+      ? { where: "beside" as const, shown: kept, show: keep }
+      : { where: "popover" as const, shown: popped, show: setPopped }
+  const sees = (id: string) =>
+    drawn && at.shown && at.where !== "popover" && !hidden?.includes(id)
+  return { rows, drawn, desk, ...at, sees }
 }
 
 export type DetailsSwitch = {
@@ -145,6 +148,10 @@ export type DetailsSwitch = {
   where: "aside" | "beside" | "popover"
   shown: boolean
   show: (shown: boolean) => void
+  /** Whether the section `id` is in sight now: the card shows where it
+   * stays, and its Person did not hide the section. What a section says
+   * in a number is said elsewhere while it is not. */
+  sees: (id: string) => boolean
 }
 
 /** A module may provide a row only for some Tasks. */
@@ -157,7 +164,7 @@ const hasCard = (rows: readonly Filler<"thread.details">[], plan: TaskStep[]) =>
  * Plan, no module gives it rows and no session of its read Banda's words
  * yet. */
 export function ThreadDetails({
-  at: { rows: details, drawn, desk, where, shown, show: onShown },
+  at: { rows: details, drawn, desk, where, shown, show: onShown, sees },
   scope,
   state,
   onGo,
@@ -181,7 +188,6 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
-  const layout = useFile(AGENTS_FILE).details
   if (!drawn) return null
   const { plan = [], copy } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
@@ -240,10 +246,8 @@ export function ThreadDetails({
   // The count, where the card does not show to say it, or not its
   // section: how far a Task's Plan is; of an Arc, how much waits for its
   // Person, the desk's one count.
-  const off = (id: string) =>
-    layout?.hidden.includes(id) === true || where === "popover" || !shown
-  const count = !desk && far && off(PLAN) ? far : null
-  const mine = desk && off(FOR_YOU) ? desk.forYou.length : 0
+  const count = !desk && far && !sees(PLAN) ? far : null
+  const mine = desk && !sees(FOR_YOU) ? desk.forYou.length : 0
   const button = (
     <Button
       variant="ghost"

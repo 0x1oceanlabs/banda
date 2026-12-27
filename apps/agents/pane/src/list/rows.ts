@@ -110,9 +110,10 @@ export function needsOf({
   plan,
 }: Pick<ListedThread, "asking" | "plan">): Need[] {
   return [
-    ...asking.map(({ item, asked, held, title }) => ({
+    ...asking.map(({ item, asked, held, title, asker }) => ({
       id: item,
       item,
+      ...(asker && { who: asker }),
       words: headline(held ?? title),
       ...(asked !== undefined && { at: asked }),
     })),
