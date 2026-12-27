@@ -320,7 +320,12 @@ export function ThreadDetails({
               // The dock's own room under the composer, `pb-4`.
               maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
             }}
-            className="absolute z-float flex flex-col rounded-card border bg-block not-has-[section:not(:empty),[data-none]]:hidden"
+            className={cn(
+              "absolute z-float flex flex-col not-has-[section:not(:empty),[data-none]]:hidden",
+              // An Arc's desk lies straight on the chat's ground; a Task's
+              // card has its own, and a border.
+              !desk && "rounded-card border bg-block"
+            )}
           >
             <ScrollArea
               stop={false}
