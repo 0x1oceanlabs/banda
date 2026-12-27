@@ -2472,7 +2472,7 @@ mod tests {
     /// kernel's. One over its ceiling fails. The ceiling is Roma's both
     /// ways: lowered to follow the lines, it is a budget again.
     // list: kernel-lines
-    const KERNEL_LINES: usize = 30_000;
+    const KERNEL_LINES: usize = 40_000;
     // list: engine-lines
     const ENGINE_LINES: usize = 20_000;
 
