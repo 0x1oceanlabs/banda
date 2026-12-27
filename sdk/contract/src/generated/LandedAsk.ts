@@ -8,4 +8,9 @@ export type LandedAsk = { project: ProjectId,
 /**
  * The epoch of the move it was handed on by.
  */
-epoch: number, };
+epoch: number, 
+/**
+ * That move's `project.handed_off`, by its ID: another move here may have
+ * had the same epoch. None from an older engine.
+ */
+event?: string, };

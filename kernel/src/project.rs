@@ -298,7 +298,7 @@ impl Aside {
     pub(crate) fn write(
         projects: &Path,
         manifest: &Manifest,
-        fill: impl FnOnce(&Path) -> std::io::Result<()>,
+        fill: impl FnOnce(&Path) -> Result<(), Error>,
     ) -> Result<Aside, Error> {
         // Said now, not once all of it is written.
         if projects.join(manifest.id.to_string()).exists() {

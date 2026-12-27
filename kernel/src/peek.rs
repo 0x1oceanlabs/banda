@@ -3,10 +3,12 @@
 //! as its restore opens it. The file is made, and landed, by
 //! [`crate::backup`].
 
-use crate::backup::{Wrapped, contents, opened, opening};
+use crate::backup::{Wrapped, contents, log_in, opened, opening, store_in};
+use crate::handed;
 use crate::kernel::Kernel;
+use crate::project::DATABASE;
 use crate::projects::{Own, banda_s_own};
-use crate::{Error, ProjectId, Refusal};
+use crate::{Error, Refusal};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::PathBuf;
@@ -82,47 +84,51 @@ impl Kernel {
     }
 
     /// `projects.peek`: what the file `from` says it holds, opened as a
-    /// restore opens it, and whether its Project is here. Only the file's
-    /// first two entries are read, and nothing is written: what the rest holds,
-    /// whole or cut short, is found as it lands.
+    /// restore opens it, and whether its Project is here: so that it lands
+    /// only under an id of its own, unless it comes after the move that
+    /// handed it on from here. Only the file's first two entries are read:
+    /// what the rest holds, whole or cut short, is found as it lands. But
+    /// where its epoch leaves that open, its log is read too, written aside
+    /// for as long (`handed::went_past`).
     pub(crate) async fn peek(&self, ask: Own<'_>, peek: PeekAsk) -> Result<Peeked, Refusal> {
         self.persons(&ask, "opens a Project's file")?;
         let by = opening(peek.phrase, peek.key)?;
         let sealer = self.sealer()?;
-        let file = opened(&peek.from)?;
+        let (projects, modules) = (self.projects_data.clone(), self.runs().in_projects.clone());
+        let placed = self.placed().await;
         let said = tokio::task::spawn_blocking(move || {
-            contents(sealer.open(Box::new(io::BufReader::new(file)), &by)?)
+            let file = || sealer.open(Box::new(io::BufReader::new(opened(&peek.from)?)), &by);
+            let (made_at, held, own) = contents(file()?)?;
+            let here = match placed.iter().find(|(id, _)| *id == held.id) {
+                None => false,
+                Some((_, data)) => {
+                    let at = handed::log_of(data)?;
+                    let after = || -> Result<bool, Refusal> {
+                        let aside = log_in(file()?, &projects)?;
+                        let log = store_in(&aside.path().join(DATABASE), Some(&modules))?;
+                        Ok(handed::went_past(&at, &log)?)
+                    };
+                    let older = handed::taken_by(&at, held.epoch)?
+                        && match after() {
+                            Ok(after) => after,
+                            // This machine failed, or has no room to read it.
+                            Err(ours) if !ours.code.is_final() => return Err(ours),
+                            // Such a file does not land: its restore says why.
+                            Err(_) => true,
+                        };
+                    !older
+                }
+            };
+            Ok::<_, Refusal>((made_at, held.name, own, here))
         });
-        let (made_at, held, own) = said.await.map_err(|_| Error::Closed)??;
+        let (made_at, name, own, here) = said.await.map_err(|_| Error::Closed)??;
         Ok(Peeked {
-            here: self.here(held.id, held.epoch).await?,
-            folder: self.free_folder(&held.name).await.display().to_string(),
-            name: held.name,
+            here,
+            folder: self.free_folder(&name).await.display().to_string(),
+            name,
             made_at,
             instructions: Some(own.words_to_show()).filter(|words| !words.is_empty()),
         })
-    }
-
-    /// Whether the Project `id` is here, so that a file of it at `epoch`
-    /// lands only under an id of its own: it is, unless the file comes
-    /// after the move that handed it on from here (`handed::taken_by`).
-    async fn here(&self, id: ProjectId, epoch: u64) -> Result<bool, Refusal> {
-        let data = self
-            .projects
-            .read()
-            .await
-            .get(&id)
-            .map(|entry| entry.data());
-        let Some(data) = data else {
-            return Ok(false);
-        };
-        let here = tokio::task::spawn_blocking(move || -> Result<bool, Error> {
-            Ok(!crate::handed::taken_by(
-                &crate::handed::log_of(&data)?,
-                epoch,
-            )?)
-        });
-        Ok(here.await.map_err(|_| Error::Closed)??)
     }
 
     /// A folder under the root that is not there and is no Project's, by

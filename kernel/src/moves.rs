@@ -16,13 +16,15 @@
 //!   ([`pieces::sweep`]), and land by this machine's own key.
 use crate::access::GuestFor;
 use crate::backup::{Landing, Mover, Opening, SealedFor};
-use crate::devices::{stands, unexpected};
+use crate::devices::{Device, stands, unexpected};
+use crate::handed::Handed;
 use crate::kernel::Kernel;
 use crate::project::Project;
 use crate::projects::{Own, from_home};
 use crate::{DeviceId, Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
 use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
+use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -154,7 +156,7 @@ impl Kernel {
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;
         if let Some(fence) = fence.filter(|fence| !fence.doubled && fence.to == to.to) {
-            match self.landed_there(&*mover, &to, fence.epoch).await {
+            match self.landed_there(&*mover, &to, &fence).await {
                 Ok(true) => {
                     moved.epoch = Some(fence.epoch);
                     moved.left_out = self.would_leave(&project).await;
@@ -164,13 +166,14 @@ impl Kernel {
                 Err(asked) => return Err(unheard(&to, None, &asked)),
             }
         }
-        let epoch = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
-        moved.epoch = Some(epoch);
+        // Before the fence, so that failing here leaves none up.
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.outgoing()?.join(format!("{id}.banda"));
+        let handed = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
+        moved.epoch = Some(handed.epoch);
         let carried = match self.packed(&to, &project, trusted, (&id, &file)).await {
             Ok((mut arrive, left_out)) => {
-                arrive["asks"] = json!(landed_ask(to.project, epoch));
+                arrive["asks"] = json!(landed_ask(to.project, &handed));
                 moved.left_out = left_out;
                 mover.carry(&to.door, &id, &file, arrive).await
             }
@@ -184,7 +187,7 @@ impl Kernel {
             }
             // Not there: the fence is lifted.
             Err((cut, false)) => {
-                self.take_back(to.project, epoch, by).await?;
+                self.take_back(to.project, handed.epoch, by).await?;
                 return Err(Refusal::conflict(format!(
                     "The Project did not leave for {} ({}): it is here as it was.",
                     to.name, cut.message
@@ -192,10 +195,10 @@ impl Kernel {
             }
             Err((cut, true)) => cut,
         };
-        match self.landed_there(&*mover, &to, epoch).await {
+        match self.landed_there(&*mover, &to, &handed).await {
             Ok(true) => Ok(moved),
             Ok(false) => {
-                self.take_back(to.project, epoch, by).await?;
+                self.take_back(to.project, handed.epoch, by).await?;
                 tracing::warn!(
                     project = %to.project, machine = %to.name, %cut,
                     "a Project's move was refused there, and taken back here"
@@ -253,14 +256,14 @@ impl Kernel {
         Ok((arrive, left_out))
     }
 
-    /// Whether the target says the move of `epoch` landed there.
+    /// Whether the target says the move `handed` landed there.
     async fn landed_there(
         &self,
         mover: &dyn Mover,
         to: &MoveTo,
-        epoch: u64,
+        handed: &Handed,
     ) -> Result<bool, Refusal> {
-        let (method, ask) = landed_ask(to.project, epoch);
+        let (method, ask) = landed_ask(to.project, handed);
         let landed = mover.ask(&to.door, method, ask).await?;
         landed
             .as_bool()
@@ -275,7 +278,7 @@ impl Kernel {
         crate::access::within(ask.only, Some(piece.project))?;
         let (moves, id, at) = (self.moves(), named(&piece.id)?, piece.at);
         let kept = tokio::task::spawn_blocking(move || {
-            let data = base64::engine::general_purpose::STANDARD.decode(&piece.data);
+            let data = STANDARD.decode(&piece.data);
             let data = data.map_err(|_| Refusal::invalid("A piece is base64."))?;
             if data.len() > PIECE {
                 return Err(Refusal::invalid("A piece is 512 KiB at most."));
@@ -326,7 +329,8 @@ impl Kernel {
             ));
         }
         // What a machine of the network says of trust is its Person's word.
-        let known = self.known_now(ask.device, ask.guest == Some(GuestFor::Project))?;
+        let known = ask.guest == Some(GuestFor::Project);
+        let known = of_network(self.at_door(ask.device)?.as_ref(), known);
         let landing = Landing {
             folder: from_home(&arrive.folder)?,
             anew: false,
@@ -343,31 +347,32 @@ impl Kernel {
         Ok(landed.await?.1)
     }
 
-    /// Whether the machine that came in as the guest `device`, `known` then
-    /// as one of this one's network, is so now: this machine, or that one,
-    /// may have left it since. A guest the door lets in no more is refused.
-    fn known_now(&self, device: Option<DeviceId>, known: bool) -> Result<bool, Refusal> {
+    /// What the door knows now of the machine that came in as the guest
+    /// `device`; none of one that came by no door, and one the door lets in
+    /// no more is refused.
+    fn at_door(&self, device: Option<DeviceId>) -> Result<Option<Device>, Refusal> {
         let Some(device) = device else {
-            return Ok(known);
+            return Ok(None);
         };
         let door = self.door.get().and_then(std::sync::Weak::upgrade);
         let now = door.and_then(|door| door.device(device));
         let now = now.ok_or_else(unexpected)?;
         stands(&self.members, &now)?;
-        let of = now.guest.map(|guest| guest.of);
-        Ok(known && of == Some(GuestFor::Project))
+        Ok(Some(now))
     }
 
-    /// Refuses, as the last thing before its Project is put in place, what
-    /// `by` brings if its machine is expected here no more, or was taken at
-    /// its word and is of the network no more: nothing of it lands, and it
-    /// is still whole where it was.
-    pub(crate) fn still_comes(&self, by: &MovedBy) -> Result<(), Refusal> {
-        match self.known_now(by.device, by.known)? != by.known {
+    /// Refuses what `by` brings if its machine is expected here no more, or
+    /// was taken at its word and is of the network no more: nothing of it
+    /// lands, and it is still whole where it was. Else answers the host key
+    /// that machine proved at the door, as its file's own word of who made it
+    /// is no proof; none of one that came by no door.
+    pub(crate) fn still_comes(&self, by: &MovedBy) -> Result<Option<String>, Refusal> {
+        let now = self.at_door(by.device)?;
+        match of_network(now.as_ref(), by.known) != by.known {
             true => Err(Refusal::conflict(
                 "The two machines are of one network no more: move the Project again.",
             )),
-            false => Ok(()),
+            false => Ok(now.map(|machine| URL_SAFE_NO_PAD.encode(machine.key))),
         }
     }
 
@@ -402,9 +407,18 @@ impl Kernel {
     }
 }
 
-/// What a move's target is asked, to know whether the move of `epoch` landed.
-fn landed_ask(project: ProjectId, epoch: u64) -> (&'static str, Value) {
-    let ask = json!({ "project": project, "epoch": epoch });
+/// Whether a move's machine, `known` as one of this one's network as it came
+/// in, is so as the door knows it `now`: this machine, or that one, may have
+/// left it since.
+fn of_network(now: Option<&Device>, known: bool) -> bool {
+    let is = |now: &Device| now.guest.as_ref().map(|guest| guest.of) == Some(GuestFor::Project);
+    known && now.is_none_or(is)
+}
+
+/// What a move's target is asked, to know whether the move `handed` landed:
+/// by its event, and by its epoch, which an older engine goes by.
+fn landed_ask(project: ProjectId, handed: &Handed) -> (&'static str, Value) {
+    let ask = json!({ "project": project, "epoch": handed.wrote, "event": handed.event });
     ("projects.landed", ask)
 }
 
