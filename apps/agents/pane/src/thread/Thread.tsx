@@ -39,15 +39,9 @@ import { NO_SCREENS, opensOf, type Screens, subagentOpening } from "./screens"
 import { byApp, byOther } from "./asks"
 import { opensBeside } from "./SubagentPane"
 import { SubagentScreens } from "./SubagentScreen"
-import {
-  CrewScreen,
-  crewOpening,
-  OPEN_CREW,
-  openedCrews,
-  opensCrew,
-  rememberOpened,
-} from "./CrewPane"
-import { keyOf, toOpen } from "./crew-pane"
+import { CrewScreen, crewOpening, OPEN_CREW, opensCrew } from "./CrewPane"
+import { useCrewOpens } from "./crew-opens"
+import { keyOf } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { FOOTER_GIVES } from "../composer/footer"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
@@ -412,20 +406,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // What the Thread's parts ask, and the Pane does (ADR 0091, decision 4).
   // The Agent whose Thread this is, whose Group its Panes open in.
   const writer = writers.self ?? writers.own?.agent
-  // Its Crew Pane opens by itself, once a Crew, where it opens beside it,
-  // and leaves the focus be; closed, it stays closed for that Crew
-  // (decision 22). Over a Thread alone it does not: a screen would cover
-  // what the Person writes.
   const crews = state?.crews
-  useEffect(() => {
-    if (!run || thread === null || crewOpens !== "beside" || !crews) return
-    const opening = toOpen(crews, openedCrews())
-    if (opening.length === 0) return
-    rememberOpened(opening.map((crew) => crew.id))
-    const quiet = { agent: writer, quiet: true }
-    for (const crew of opening)
-      run(OPEN_CREW, crewOpening(project, thread, crew.id, quiet))
-  }, [crews, run, thread, crewOpens, project, writer])
+  useCrewOpens(run, { project, thread }, crews, crewOpens === "beside", writer)
 
   const acts: ThreadActs = {
     openFile: (path) => files?.openPath(path),
