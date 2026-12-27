@@ -5,7 +5,7 @@
  */
 import { expect, test, vi } from "vitest"
 import { LONGEST } from "../composer/message"
-import { type Send, sendThere } from "./placed"
+import { handsTo, type Send, sendThere } from "./placed"
 
 const sends = (go: Send = async () => true) => vi.fn(go)
 
@@ -52,4 +52,17 @@ test("one at a time, as the composer's Send waits for the last", async () => {
     unsent: "Your last message is still on its way.",
   })
   expect(send).not.toHaveBeenCalled()
+})
+
+test("an example's words, as a first Arc's, go to the place's box, as words put back and a quote do (#5597)", () => {
+  const put = vi.fn()
+  const composer = handsTo({ put })
+  composer.example("Plan my week")
+  composer.putBack("put back", [])
+  composer.quote("a line")
+  expect(put.mock.calls).toEqual([
+    [{ text: "Plan my week" }],
+    [{ text: "put back" }],
+    [{ text: "a line", quote: true }],
+  ])
 })
