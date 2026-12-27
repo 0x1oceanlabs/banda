@@ -237,7 +237,13 @@ export function ThreadDetails({
               {
                 id: EYE,
                 label: "Keeping an eye on",
-                holds: desk.eye.length > 0 && <EyeSection waits={desk.eye} />,
+                holds: desk.eye.length > 0 && (
+                  <EyeSection
+                    waits={desk.eye}
+                    onStop={desk.stop}
+                    now={desk.eyeNow}
+                  />
+                ),
               },
             ]
           : []),
