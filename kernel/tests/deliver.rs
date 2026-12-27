@@ -1496,7 +1496,7 @@ struct NoMoves;
 
 #[async_trait::async_trait]
 impl banda_kernel::Mover for NoMoves {
-    async fn carry(&self, _: &Value, _: &str, _: &Path, _: Value) -> Result<(), (Refusal, bool)> {
+    async fn carry(&self, _: &Value, _: &str, _: &Path, _: Value) -> Result<bool, (Refusal, bool)> {
         panic!("nothing moves here")
     }
 

@@ -326,7 +326,7 @@ impl Kernel {
         drop(self.adding.lock().await);
         // What waits of the move goes only as its own guest hears no.
         let unwaited = || async {
-            if ask.guest {
+            if ask.guest.is_some() {
                 self.unwaited(landed.project).await;
             }
         };

@@ -680,7 +680,8 @@ impl Kernel {
                 only,
                 command,
                 strict,
-                guest,
+                guest: of,
+                device,
             };
             let machine = self.machine.as_deref();
             let ask = crate::members::Asked { own, machine };
@@ -700,7 +701,7 @@ impl Kernel {
                         "This machine expects the one that calls {method} for another move than the Project's: expect it again with network.expect's moves: true."
                     )));
                 }
-                _ => guest_only(guest, guests && of == Some(GuestFor::Project), method)?,
+                _ => guest_only(guest, guests && of.is_some_and(GuestFor::moves), method)?,
             }
             access::within(only, project.or(only))?;
             let trusted = self.trusts(only).await;
@@ -711,7 +712,8 @@ impl Kernel {
                 only,
                 command,
                 strict,
-                guest,
+                guest: of,
+                device,
             };
             // Boxed: inline, the kernel's own methods grew every call's
             // future past the stack of Windows' threads (#3302).

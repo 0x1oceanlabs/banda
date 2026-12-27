@@ -31,6 +31,7 @@
 
 use crate::access::Role;
 use crate::kernel::Kernel;
+use crate::moves::MovedBy;
 use crate::project::{Aside, DATABASE, LOCK, MANIFEST, Manifest, Project, UNFINISHED};
 use crate::projects::{Own, folder_to_be, from_home};
 use crate::projects::{SCRATCH_TRUSTED, folder_found, say_trust};
@@ -230,17 +231,19 @@ pub trait Sealer: Send + Sync + 'static {
 pub trait Mover: Send + Sync + 'static {
     /// Carries the file `file` to the machine `door` names as the move
     /// `id`, in pieces through its `projects.take_piece`, then lands it
-    /// there by `projects.arrive`, asked `arrive`. Answers once it landed;
-    /// refused in words where it did not, or where that is not known, with
-    /// whether `projects.arrive` was asked: where it was not, the Project
-    /// never landed there.
+    /// there by `projects.arrive`, asked `arrive` but for its `asks`: the method
+    /// and the params that machine is asked by, where it refuses, whether it
+    /// landed all the same. Answers once it landed, with whether that
+    /// machine says it is trusted there; refused in words where it did not,
+    /// or where that is not known, with whether it may be there: not where
+    /// `projects.arrive` was never asked, nor where `asks` is answered false.
     async fn carry(
         &self,
         door: &Value,
         id: &str,
         file: &Path,
         arrive: Value,
-    ) -> Result<(), (Refusal, bool)>;
+    ) -> Result<bool, (Refusal, bool)>;
 
     /// Asks the machine `door` names `method` with `params`: a move asks
     /// whether it landed (`projects.landed`).
@@ -416,14 +419,14 @@ impl Kernel {
         self.unpack_of(from, by, landing, None).await
     }
 
-    /// [`Kernel::unpack`], of the Project `only` alone where it says one:
-    /// a move's file lands only as the Project its guest was expected for.
+    /// [`Kernel::unpack`], of a move's file: it lands only as the Project
+    /// its guest was expected for.
     pub(crate) async fn unpack_of(
         &self,
         from: impl Read + Send + 'static,
         by: Opening,
         landing: Landing,
-        only: Option<ProjectId>,
+        moved_by: Option<MovedBy>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let sealer = self.sealer()?;
         let folder = folder_to_be(&landing.folder)?;
@@ -443,7 +446,7 @@ impl Kernel {
         }
         banda_system::kernel::folder_made(&folder).map_err(Error::from)?;
         // What it lands is taken away again where it does not land whole.
-        let landed = self.land(&folder, sealer, from, by, landing, only).await;
+        let landed = (self.land(&folder, sealer, from, by, landing, moved_by)).await;
         if landed.is_err() {
             match made {
                 true => drop(crate::host::remove_all(&folder)),
@@ -464,7 +467,7 @@ impl Kernel {
         from: impl Read + Send + 'static,
         by: Opening,
         landing: Landing,
-        only: Option<ProjectId>,
+        moved_by: Option<MovedBy>,
     ) -> Result<(Contents, ProjectSummary), Refusal> {
         let folder = folder_found(folder)?;
         self.not_bandas(&folder)?;
@@ -485,6 +488,9 @@ impl Kernel {
         let (here, by_whom) = (sealer.host_key(), landing.by);
         let going = self.going.clone();
         let moved = matches!(by, Opening::Machine);
+        let only = moved_by.as_ref().map(|by| by.project);
+        // Who made a Person's backup is not known here either.
+        let known = moved && moved_by.as_ref().is_none_or(|by| by.known);
         // Read in the task that asks: no blocking thread sees the call's.
         let source = crate::events::current();
         let read = tokio::task::spawn_blocking(move || {
@@ -538,7 +544,7 @@ impl Kernel {
             let store = aside.path().join(DATABASE);
             let landed = Connection::open(&store).map_err(Error::from);
             let met = landed.and_then(|mut sql| {
-                if !moved {
+                if !known {
                     fits(&store, 13, ("Restoring", "restore"))?;
                     // Whoever made it: its rows alone.
                     let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
@@ -601,6 +607,9 @@ impl Kernel {
         // keeps the older copy, and nothing lands.
         if let Some(id) = older {
             self.may_go(id).await?;
+        }
+        if let Some(by) = &moved_by {
+            self.still_comes(by)?;
         }
         let placed = tokio::task::spawn_blocking(move || aside.place_whole());
         let data = placed.await.map_err(|_| Error::Closed)??;

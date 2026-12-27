@@ -95,7 +95,8 @@ use ts_rs::TS;
 use asking::asked;
 pub use bounds::{Knock, Pipes, pipes};
 use bounds::{Place, Unproved};
-use standing::{Changes, stands};
+use standing::Changes;
+pub(crate) use standing::stands;
 
 /// The protocols this engine speaks at its door. A client says the range
 /// it speaks, and the door picks the newest both do. At 4 the door asks a
@@ -565,7 +566,7 @@ fn fits(said: &str) -> bool {
 
 struct Door {
     kernel: Arc<Kernel>,
-    devices: Box<dyn Devices>,
+    devices: Arc<dyn Devices>,
     /// The host key, as every frame says it.
     host_key: String,
     engine: String,
@@ -577,10 +578,12 @@ struct Door {
 /// The door's routes: one WebSocket at [`api::PATH`], for the devices
 /// `devices` keeps.
 pub fn router(kernel: Arc<Kernel>, devices: impl Devices, engine: impl Into<String>) -> Router {
+    let devices: Arc<dyn Devices> = Arc::new(devices);
+    let _ = kernel.door.set(Arc::downgrade(&devices));
     let door = Arc::new(Door {
         kernel,
         host_key: URL_SAFE_NO_PAD.encode(devices.host_key()),
-        devices: Box::new(devices),
+        devices,
         engine: engine.into(),
         unproved: Arc::default(),
     });
@@ -802,7 +805,7 @@ fn admit(
     if paired.origin.as_deref() != origin || !signs(&paired.key) {
         return Err(forbidden());
     }
-    stands(door, &paired).inspect_err(|reason| {
+    stands(&door.kernel.members, &paired).inspect_err(|reason| {
         if reason.code == Code::Revoked && paired.guest.is_none() {
             door.devices.refused_revoked(now, &paired.key);
         }
@@ -871,7 +874,7 @@ fn revoked() -> Refusal {
 /// Why a guest this machine expects no more gets no session, and loses
 /// the one it has: its time ran out, its move ended, the Person removed
 /// it, or they are no member now.
-fn unexpected() -> Refusal {
+pub(crate) fn unexpected() -> Refusal {
     Refusal::new(
         Code::Revoked,
         "This machine expects no Task from that one now. Ask for the move again.",

@@ -118,6 +118,11 @@ impl Paired {
         self.0.log.lock().unwrap().read().removed_machine(host_key)
     }
 
+    /// Whether the machine of `host_key` signs for the network now.
+    pub(crate) fn signs(&self, host_key: &str) -> bool {
+        self.0.log.lock().unwrap().read().signs(host_key)
+    }
+
     /// Expects the machine `expect` describes, by `by`'s session, none
     /// for the console, of `person`, whom it stands as: a guest at the
     /// door from now on, for one move.

@@ -947,6 +947,179 @@ async fn a_restored_projects_agents_see_no_other_projects_panes_till_let_again()
     }
 }
 
+/// A Project a machine of the network moves here is taken at its word. One
+/// from outside it lands as a restored one, whatever the other machine says:
+/// not trusted, its Agents seeing no other Project, and its modules hearing
+/// that it was restored. The machine it left hears which it is.
+#[tokio::test]
+async fn a_project_moved_from_outside_the_network_lands_as_a_restored_one() {
+    let owner = PersonId::new();
+    let (posts, by) = (Posts::default(), Participant::Person(owner));
+    for (of, known) in [
+        (GuestFor::Project, true),
+        (GuestFor::ProjectFromOutside, false),
+    ] {
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let there = open_posts(b.path(), owner, &posts).await;
+        let cut = Arc::new(Mutex::new(Cut::Not));
+        let carrier = Carrier {
+            there: there.clone(),
+            by,
+            of,
+            device: None,
+            cut,
+        };
+        let here = open_carrying(a.path(), owner, posts.clone(), carrier).await;
+        let project = create(&here, owner, "Atlas").await;
+        let lets = json!({ "project": project.id, "sees_others": true });
+        projects(&here, owner, "update", lets).await.unwrap();
+        post(&here, owner, &project, "post", "a").await;
+
+        let checked = move_to(&here, by, project.id, b.path(), true).await;
+        assert_eq!(checked.unwrap()["trusted"], json!(true), "it goes so");
+        let went = move_to(&here, by, project.id, b.path(), false).await;
+        assert_eq!(went.unwrap()["trusted"], json!(known), "{of:?}");
+        let landed = there.projects().await.remove(0);
+        assert_eq!((landed.trusted, landed.sees_others), (known, known));
+        let restored = (heard(&there, &landed).await).contains(&"restored".to_owned());
+        assert_eq!(restored, !known, "{of:?}");
+
+        // A Task in No Project is trusted, so one from outside does not land,
+        // and works on where it is.
+        let scratch = create_scratch(&here, owner, CommandId::new()).await;
+        let scratch = scratch.unwrap();
+        let ask = json!({
+            "project": scratch.id, "to": host_of(b.path()), "name": "there",
+            "seal": "machine-key", "door": {}, "folder": b.path().join("Scratch"),
+        });
+        let went = moved(&here, by, ask).await;
+        if known {
+            assert_eq!(went.unwrap()["trusted"], json!(true));
+            continue;
+        }
+        let refused = went.unwrap_err().message;
+        assert!(refused.contains("it is here as it was"), "{refused}");
+        post(&here, owner, &scratch, "post", "b").await;
+        assert_eq!(there.projects().await.len(), 1);
+        assert!(!b.path().join("Scratch").exists());
+    }
+}
+
+/// The devices of a door whose one guest is there for `of`, one each time it
+/// is asked for and the last from then on; none where it is expected no more.
+struct Leaves {
+    guest: DeviceId,
+    owner: PersonId,
+    project: ProjectId,
+    of: &'static [Option<GuestFor>],
+    asked: Arc<AtomicUsize>,
+}
+
+impl banda_kernel::devices::Devices for Leaves {
+    fn host_key(&self) -> [u8; 32] {
+        [0; 32]
+    }
+
+    fn sign(&self, _: &[u8]) -> [u8; 64] {
+        [0; 64]
+    }
+
+    fn device(&self, id: DeviceId) -> Option<banda_kernel::devices::Device> {
+        assert_eq!(id, self.guest);
+        let asked = self.asked.fetch_add(1, Ordering::SeqCst);
+        let guest = banda_kernel::devices::Guest {
+            project: self.project,
+            until: i64::MAX,
+            of: self.of[asked.min(self.of.len() - 1)]?,
+        };
+        Some(banda_kernel::devices::Device {
+            key: [0; 32],
+            person: self.owner,
+            origin: None,
+            removed: false,
+            guest: Some(guest),
+        })
+    }
+
+    fn removals(&self) -> tokio::sync::watch::Receiver<u64> {
+        tokio::sync::watch::channel(0).1
+    }
+}
+
+/// Whether a move's machine is of the network is asked as its Project lands,
+/// not as its session opened: one that left before it arrived lands as from
+/// outside, and one that left as it landed lands nothing, its Project whole
+/// and at work where it is. So does one expected here no more: its door lets
+/// it ask no more whether it landed, so its Person keeps the Project there.
+#[tokio::test]
+async fn a_move_whose_machine_leaves_the_network_on_the_way_brings_no_trust() {
+    let owner = PersonId::new();
+    let by = Participant::Person(owner);
+    const IN: Option<GuestFor> = Some(GuestFor::Project);
+    const OUT: Option<GuestFor> = Some(GuestFor::ProjectFromOutside);
+    let (left, gone) = ("of one network no more", "expects no Task");
+    let cases: [(&'static [Option<GuestFor>], _); 6] = [
+        (&[IN], Ok(true)),
+        (&[OUT], Ok(false)),
+        (&[IN, OUT], Err(left)),
+        (&[None], Err(gone)),
+        (&[IN, None], Err(gone)),
+        (&[OUT, None], Err(gone)),
+    ];
+    for (of, lands) in cases {
+        let cut = match lands == Err(gone) {
+            true => Cut::Gone,
+            false => Cut::Not,
+        };
+        let (a, b) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let posts = Posts::default();
+        let there = open_posts(b.path(), owner, &posts).await;
+        let guest = DeviceId::new();
+        let carrier = Carrier {
+            there: there.clone(),
+            by,
+            of: GuestFor::Project,
+            device: Some(guest),
+            cut: Arc::new(Mutex::new(cut)),
+        };
+        let here = open_carrying(a.path(), owner, posts.clone(), carrier).await;
+        let project = create(&here, owner, "Atlas").await;
+        post(&here, owner, &project, "post", "a").await;
+        let asked = Arc::new(AtomicUsize::new(0));
+        let devices = Leaves {
+            guest,
+            owner,
+            project: project.id,
+            of,
+            asked: asked.clone(),
+        };
+        let _door = banda_kernel::devices::router(there.clone(), devices, "test");
+
+        let went = move_to(&here, by, project.id, b.path(), false).await;
+        let all = there.projects().await;
+        assert!(asked.load(Ordering::SeqCst) > 0, "the door was asked");
+        match lands {
+            Ok(trusted) => {
+                assert_eq!(went.unwrap()["trusted"], json!(trusted), "{of:?}");
+                assert_eq!(all[0].trusted, trusted, "{of:?}");
+            }
+            Err(why) => {
+                let refused = went.unwrap_err().message;
+                assert!(refused.contains(why), "{of:?}: {refused}");
+                assert!(all.is_empty(), "nothing of it landed: {of:?}");
+                assert!(!b.path().join("Atlas").exists());
+                let waits = walkdir(&b.path().join(".data/moves"));
+                assert!(!waits.iter().any(|path| path.is_file()), "nor its file");
+                if why == gone {
+                    let keep = json!({ "project": project.id, "epoch": 1 });
+                    projects(&here, owner, "keep_here", keep).await.unwrap();
+                }
+                post(&here, owner, &project, "post", "b").await;
+            }
+        }
+    }
+}
+
 /// A file one of whose modules cannot write that it was restored does not
 /// land, so nothing it carried goes on by itself (#4767).
 #[tokio::test]
@@ -997,7 +1170,21 @@ enum Cut {
 struct Carrier {
     there: Arc<Kernel>,
     by: Participant,
+    of: GuestFor,
+    /// The device its session came in as, at the door of `there`.
+    device: Option<DeviceId>,
     cut: Arc<Mutex<Cut>>,
+}
+
+impl Carrier {
+    /// Who its session there acts as, as it was let in.
+    fn guest(&self, project: ProjectId) -> Caller {
+        let guest = Caller::from(self.by).as_guest(project, self.of);
+        match self.device {
+            Some(device) => guest.on(device),
+            None => guest,
+        }
+    }
 }
 
 #[async_trait::async_trait]
@@ -1008,7 +1195,7 @@ impl banda_kernel::Mover for Carrier {
         id: &str,
         file: &Path,
         arrive: Value,
-    ) -> Result<(), (Refusal, bool)> {
+    ) -> Result<bool, (Refusal, bool)> {
         use base64::Engine as _;
         eventually(|| async { *self.cut.lock().unwrap() != Cut::Held }).await;
         let cut = *self.cut.lock().unwrap();
@@ -1016,7 +1203,7 @@ impl banda_kernel::Mover for Carrier {
             return Err((Refusal::conflict("the road is cut"), true));
         }
         let project: ProjectId = serde_json::from_value(arrive["project"].clone()).unwrap();
-        let guest = Caller::from(self.by).as_guest(project, GuestFor::Project);
+        let guest = self.guest(project);
         let bytes = std::fs::read(file).unwrap();
         for (n, piece) in bytes.chunks(4096).enumerate() {
             let data = base64::engine::general_purpose::STANDARD.encode(piece);
@@ -1034,7 +1221,7 @@ impl banda_kernel::Mover for Carrier {
             ));
         }
         let command = Some(CommandId::new());
-        (self
+        let landed = (self
             .there
             .call(guest, "projects.arrive", None, command, arrive))
         .await
@@ -1043,7 +1230,7 @@ impl banda_kernel::Mover for Carrier {
             Cut::AfterArrive | Cut::Gone => {
                 Err((Refusal::conflict("the road was cut as it arrived"), true))
             }
-            _ => Ok(()),
+            _ => Ok(landed["trusted"] == true),
         }
     }
 
@@ -1052,7 +1239,7 @@ impl banda_kernel::Mover for Carrier {
             return Err(Refusal::conflict("no answer"));
         }
         let project: ProjectId = serde_json::from_value(params["project"].clone()).unwrap();
-        let guest = Caller::from(self.by).as_guest(project, GuestFor::Project);
+        let guest = self.guest(project);
         self.there.call(guest, method, None, None, params).await
     }
 }
@@ -1066,11 +1253,27 @@ async fn open_mover(
     there: Arc<Kernel>,
     cut: Arc<Mutex<Cut>>,
 ) -> Arc<Kernel> {
-    let by = Participant::Person(owner);
+    let carrier = Carrier {
+        there,
+        by: Participant::Person(owner),
+        of: GuestFor::Project,
+        device: None,
+        cut,
+    };
+    open_carrying(here, owner, notes.clone(), carrier).await
+}
+
+/// Opens the machine at `here` with `module`, its moves carried by `carrier`.
+async fn open_carrying(
+    here: &Path,
+    owner: PersonId,
+    module: impl Module,
+    carrier: Carrier,
+) -> Arc<Kernel> {
     Kernel::builder(here, here.join(".data"), owner)
-        .module(notes.clone())
+        .module(module)
         .sealer(Phrased(host_of(here)))
-        .mover(Carrier { there, by, cut })
+        .mover(carrier)
         .open()
         .await
         .unwrap()
@@ -1152,6 +1355,7 @@ async fn a_project_moves_to_another_machine_by_its_method() {
         .unwrap();
     assert_eq!(moved["left_out"], json!([folder]), "said as it moved too");
     assert_eq!(moved["epoch"], json!(1));
+    assert_eq!(moved["trusted"], json!(true), "as it was said there");
     let late = add(&here, person, &project, "late").await.unwrap_err();
     assert!(late.message.contains("moved to there"), "{late:?}");
     let landed = there.projects().await.remove(0);
@@ -1224,6 +1428,7 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         .await
         .unwrap();
     assert_eq!(moved["epoch"], json!(7), "taken back at 6, unheard at 5");
+    assert_eq!(moved["trusted"], json!(false), "its answer was lost");
     let all = json!(["first", "not fenced", "second"]);
     assert_eq!(notes_of(&there, person, project.id).await, all);
     *cut.lock().unwrap() = Cut::Not;
@@ -1235,6 +1440,7 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         json!(7),
         "it landed there: asked, not carried"
     );
+    assert_eq!(again["trusted"], json!(false), "nor heard now");
 }
 
 /// A Project moved to a machine that never answers is kept here by its

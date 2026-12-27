@@ -9,14 +9,14 @@ mod going;
 pub(crate) use folders::{folder_found, folder_to_be, from_home};
 pub(crate) use going::Going;
 
-use crate::access;
+use crate::access::{self, GuestFor};
 use crate::cursors;
 use crate::foreign::{self, Foreign};
 use crate::kernel::{Entry, Kernel, ProjectSummary, no_project, present};
 use crate::methods::{Asks, Kind, Nothing, Tool, needs_command_id};
 use crate::project::{self, Manifest, Project, Said, SaidBy};
 use crate::sign::{self, Kept, Picked, SignPick};
-use crate::{CommandId, Error, Participant, ProjectId, Refusal};
+use crate::{CommandId, DeviceId, Error, Participant, ProjectId, Refusal};
 use folders::subfolders;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -166,7 +166,9 @@ pub(crate) struct Own<'a> {
     pub(crate) command: Option<CommandId>,
     pub(crate) strict: bool,
     /// A machine expected for one move calls (ADR 0125, decision 4).
-    pub(crate) guest: bool,
+    pub(crate) guest: Option<GuestFor>,
+    /// The device whose key opened its session at the door.
+    pub(crate) device: Option<DeviceId>,
 }
 
 impl Asks for Own<'_> {
@@ -1516,7 +1518,8 @@ mod tests {
             only: None,
             command: Some(command),
             strict: true,
-            guest: false,
+            guest: None,
+            device: None,
         }
     }
 

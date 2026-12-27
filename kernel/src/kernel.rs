@@ -50,6 +50,9 @@ pub struct Kernel {
     pub(crate) going: crate::projects::Going,
     /// Held while a Project moves from here, so two moves never cross.
     pub(crate) moving: tokio::sync::Mutex<()>,
+    /// The devices of its door, once it has one: who a guest is, asked anew
+    /// as what it brings lands ([`Kernel::known_now`]).
+    pub(crate) door: std::sync::OnceLock<std::sync::Weak<dyn crate::devices::Devices>>,
     /// Held while a move's file lands here, and while `projects.landed`
     /// answers: no answer is given while a landing is under way.
     pub(crate) arriving: tokio::sync::Mutex<()>,

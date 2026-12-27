@@ -14,11 +14,13 @@
 //!   Project it was expected for: the file's pieces wait in `moves/` of
 //!   the engine's data, bound by [`MOST`] bytes and a day
 //!   ([`pieces::sweep`]), and land by this machine's own key.
+use crate::access::GuestFor;
 use crate::backup::{Landing, Mover, Opening, SealedFor};
+use crate::devices::{stands, unexpected};
 use crate::kernel::Kernel;
 use crate::project::Project;
 use crate::projects::{Own, from_home};
-use crate::{Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
+use crate::{DeviceId, Error, LeftOut, Participant, ProjectId, ProjectSummary, Refusal};
 use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use serde::{Deserialize, Serialize};
@@ -68,8 +70,10 @@ pub(crate) struct Moved {
     /// or what its bundle left of it, and of each of its Copies. A check
     /// knows only whether its folder goes, and its Copies with it.
     left_out: Vec<LeftOut>,
-    /// Whether it lands trusted there: as it is here, where a Person
-    /// moves it; never where an Agent does, which says so.
+    /// Whether it is trusted there, as that machine said when it landed it:
+    /// false where its answer was lost. A check says whether it goes as
+    /// trusted: as it is here, where a Person moves it; never where an Agent
+    /// does, which says so.
     trusted: bool,
     /// The move's epoch, where it moved; none for a check.
     #[ts(type = "number | null")]
@@ -101,6 +105,16 @@ pub(crate) struct Arrive {
     trusted: bool,
 }
 
+/// The move a file came by, as its guest was expected for it.
+pub(crate) struct MovedBy {
+    /// The only Project it lands as.
+    pub(crate) project: ProjectId,
+    /// By a machine of this one's network, whose file is taken at its word.
+    pub(crate) known: bool,
+    /// The device it came in as.
+    device: Option<DeviceId>,
+}
+
 impl Kernel {
     /// `projects.move_to`.
     pub(crate) async fn move_to(&self, ask: Own<'_>, to: MoveTo) -> Result<Moved, Refusal> {
@@ -119,14 +133,15 @@ impl Kernel {
         if summary.scratch && !trusted {
             held.push(crate::projects::SCRATCH_TRUSTED.to_owned());
         }
+        let check = to.check == Some(true);
         let mut moved = Moved {
             stays: self.stays()?,
             held,
             left_out: Vec::new(),
-            trusted,
+            trusted: check && trusted,
             epoch: None,
         };
-        if to.check == Some(true) {
+        if check {
             moved.left_out = self.would_leave(&project).await;
             return Ok(moved);
         }
@@ -154,7 +169,8 @@ impl Kernel {
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.outgoing()?.join(format!("{id}.banda"));
         let carried = match self.packed(&to, &project, trusted, (&id, &file)).await {
-            Ok((arrive, left_out)) => {
+            Ok((mut arrive, left_out)) => {
+                arrive["asks"] = json!(landed_ask(to.project, epoch));
                 moved.left_out = left_out;
                 mover.carry(&to.door, &id, &file, arrive).await
             }
@@ -162,8 +178,11 @@ impl Kernel {
         };
         let _ = crate::host::remove_left(&file);
         let cut = match carried {
-            Ok(()) => return Ok(moved),
-            // Never asked to land, it is not there: the fence is lifted.
+            Ok(trusted) => {
+                moved.trusted = trusted;
+                return Ok(moved);
+            }
+            // Not there: the fence is lifted.
             Err((cut, false)) => {
                 self.take_back(to.project, epoch, by).await?;
                 return Err(Refusal::conflict(format!(
@@ -241,8 +260,8 @@ impl Kernel {
         to: &MoveTo,
         epoch: u64,
     ) -> Result<bool, Refusal> {
-        let ask = json!({ "project": to.project, "epoch": epoch });
-        let landed = mover.ask(&to.door, "projects.landed", ask).await?;
+        let (method, ask) = landed_ask(to.project, epoch);
+        let landed = mover.ask(&to.door, method, ask).await?;
         landed
             .as_bool()
             .ok_or_else(|| Refusal::invalid("projects.landed answers true or false."))
@@ -278,7 +297,19 @@ impl Kernel {
         crate::access::within(ask.only, Some(arrive.project))?;
         let _arriving = self.arriving.lock().await;
         let file = waiting(&self.moves(), arrive.project, &named(&arrive.id)?);
-        let path = file.clone();
+        let landed = self.arrived(ask, arrive, &file).await;
+        let _ = crate::host::remove_left(&file);
+        landed
+    }
+
+    /// [`Kernel::arrive`]'s work, with the `file` that waits here.
+    async fn arrived(
+        &self,
+        ask: Own<'_>,
+        arrive: Arrive,
+        file: &Path,
+    ) -> Result<ProjectSummary, Refusal> {
+        let path = file.to_owned();
         let sha256 = tokio::task::spawn_blocking(move || sha256_of(&path));
         let sha256 = match sha256.await.map_err(|_| Error::Closed)? {
             Ok(sha256) => sha256,
@@ -290,23 +321,54 @@ impl Kernel {
             Err(error) => return Err(Error::from(error).into()),
         };
         if sha256 != arrive.sha256 {
-            let _ = crate::host::remove_left(&file);
             return Err(Refusal::conflict(
                 "The Project's file did not come whole: move it again.",
             ));
         }
+        // What a machine of the network says of trust is its Person's word.
+        let known = self.known_now(ask.device, ask.guest == Some(GuestFor::Project))?;
         let landing = Landing {
             folder: from_home(&arrive.folder)?,
             anew: false,
-            trusted: arrive.trusted,
+            trusted: arrive.trusted && known,
             by: ask.participant,
         };
-        let opened = File::open(&file).map_err(Error::from)?;
-        let from = io::BufReader::new(opened);
-        let landed = self.unpack_of(from, Opening::Machine, landing, Some(arrive.project));
-        let landed = landed.await;
-        let _ = crate::host::remove_left(&file);
-        Ok(landed?.1)
+        let from = io::BufReader::new(File::open(file).map_err(Error::from)?);
+        let moved_by = MovedBy {
+            project: arrive.project,
+            known,
+            device: ask.device,
+        };
+        let landed = self.unpack_of(from, Opening::Machine, landing, Some(moved_by));
+        Ok(landed.await?.1)
+    }
+
+    /// Whether the machine that came in as the guest `device`, `known` then
+    /// as one of this one's network, is so now: this machine, or that one,
+    /// may have left it since. A guest the door lets in no more is refused.
+    fn known_now(&self, device: Option<DeviceId>, known: bool) -> Result<bool, Refusal> {
+        let Some(device) = device else {
+            return Ok(known);
+        };
+        let door = self.door.get().and_then(std::sync::Weak::upgrade);
+        let now = door.and_then(|door| door.device(device));
+        let now = now.ok_or_else(unexpected)?;
+        stands(&self.members, &now)?;
+        let of = now.guest.map(|guest| guest.of);
+        Ok(known && of == Some(GuestFor::Project))
+    }
+
+    /// Refuses, as the last thing before its Project is put in place, what
+    /// `by` brings if its machine is expected here no more, or was taken at
+    /// its word and is of the network no more: nothing of it lands, and it
+    /// is still whole where it was.
+    pub(crate) fn still_comes(&self, by: &MovedBy) -> Result<(), Refusal> {
+        match self.known_now(by.device, by.known)? != by.known {
+            true => Err(Refusal::conflict(
+                "The two machines are of one network no more: move the Project again.",
+            )),
+            false => Ok(()),
+        }
     }
 
     /// Where a move's file waits: `moves/` beside `projects/` in the
@@ -340,6 +402,12 @@ impl Kernel {
     }
 }
 
+/// What a move's target is asked, to know whether the move of `epoch` landed.
+fn landed_ask(project: ProjectId, epoch: u64) -> (&'static str, Value) {
+    let ask = json!({ "project": project, "epoch": epoch });
+    ("projects.landed", ask)
+}
+
 /// Why a Project stays fenced: its move's target said nothing of whether
 /// it arrived, asked after the carry was `cut` or before a move again.
 /// Said in the engine's log too, apart from a move refused there, which
@@ -364,8 +432,8 @@ fn unheard(to: &MoveTo, cut: Option<&Refusal>, asked: &Refusal) -> Refusal {
 /// alone: a member here lands a Project by `projects.restore`.
 fn guests_alone(ask: &Own<'_>) -> Result<(), Refusal> {
     match ask.guest {
-        true => Ok(()),
-        false => Err(Refusal::forbidden(format!(
+        Some(_) => Ok(()),
+        None => Err(Refusal::forbidden(format!(
             "{} is for a machine that moves a Project here.",
             ask.method
         ))),
