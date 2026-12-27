@@ -1,0 +1,674 @@
+//! Site permission questions, browser setup prompts, redirects and question retraction.
+
+use super::*;
+
+/// A site with no rule asks the Person in the Agent's Task, once, and the
+/// call is refused at once; their answer holds before the Agent hears of
+/// it (ADR 0132, decision 5).
+#[tokio::test]
+async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds() {
+    let machine = with_tasks().await;
+    let tab = machine
+        .open_allowed("https://gist.github.com/b", "github.com")
+        .await;
+    let (one, other) = (AgentId::new(), AgentId::new());
+    let (thread, others) = (uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    let asked = "Tab 100001 is on github.com, which you may not use yet: Banda asked your Person \
+                 in your Task. End your turn, and their message says what they chose.";
+    for _ in 0..2 {
+        let read = machine.reads(one, thread, tab).await;
+        refused(read, Code::Forbidden, asked);
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 1, "it asks once while its Question waits");
+    let ask = &asks[0];
+    assert_eq!(ask.subject, Some(thread.to_string()));
+    assert_eq!(ask.author, Participant::Agent(one));
+    let id = ask.payload["ask"].clone();
+    let choice = |id: &str, name: &str, allows: bool| json!({ "id": id, "name": name, "allows": allows, "always": false });
+    assert_eq!(
+        ask.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "site": "github.com",
+            "title": "Let this Task use github.com in its browser on this machine?",
+            "note": "Once is for this Task, until Banda restarts. Always and Deny are for every Agent on this machine.",
+            "choices": [choice("once", "Once", true), choice("always", "Always", true), choice("deny", "Deny", false)],
+        })
+    );
+    // Another Agent's Thread asks for itself.
+    refused(
+        machine.reads(other, others, tab).await,
+        Code::Forbidden,
+        asked,
+    );
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 2);
+    let others_id = asks[1].payload["ask"].clone();
+
+    // An answer to a Question that is not the browser's is none of its.
+    let not_its = json!(uuid::Uuid::now_v7());
+    (machine.says("question.answered", thread, &not_its, Some("once"))).await;
+    // Once: for that Agent, from before it hears so.
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": thread, "ask": id, "says": "github.com: allowed once. Carry on." })
+    );
+    machine.reads(one, thread, tab).await.unwrap();
+    refused(
+        machine.reads(other, others, tab).await,
+        Code::Forbidden,
+        asked,
+    );
+    assert_eq!(machine.facts("browser.asked").await.len(), 2);
+    assert!(!machine.root.path().join("config/browser.toml").exists());
+
+    // Deny: for every Agent, in browser.toml.
+    (machine.says("question.answered", others, &others_id, Some("deny"))).await;
+    let heard = machine.heard_answers(2).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: denied. Carry on without it."
+    );
+    let file = machine.root.path().join("config/browser.toml");
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "agents.sites.\"github.com\" = \"deny\"\n"
+    );
+    let denied = "The Person lets no Agent use github.com. Do not use it: carry on without it, \
+                  or tell them why you need it.";
+    for (by, thread) in [(one, thread), (other, others), (AgentId::new(), thread)] {
+        refused(
+            machine.reads(by, thread, tab).await,
+            Code::Forbidden,
+            denied,
+        );
+    }
+
+    // A Question that closed is asked again; Always is for every Agent.
+    // The Person takes the tab there, who is asked nothing.
+    let to = json!({ "tab": tab, "to": "https://www.example.org/" });
+    let person = Participant::Person(machine.owner);
+    let gone = (machine.kernel).call(person, "browser.navigate", Some(machine.project), None, to);
+    gone.await.unwrap();
+    let asked = asked.replace("github.com", "example.org");
+    refused(
+        machine.reads(one, thread, tab).await,
+        Code::Forbidden,
+        &asked,
+    );
+    let closed = machine.facts("browser.asked").await[2].payload["ask"].clone();
+    machine.says("question.closed", thread, &closed, None).await;
+    // The listener takes one fact at a time: the next answer it hears
+    // comes after the close.
+    (machine.says("question.answered", thread, &not_its, Some("once"))).await;
+    for _ in 0..500 {
+        refused(
+            machine.reads(one, thread, tab).await,
+            Code::Forbidden,
+            &asked,
+        );
+        if machine.facts("browser.asked").await.len() == 4 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 4, "asked again once the first closed");
+    let again = asks[3].payload["ask"].clone();
+    (machine.says("question.answered", thread, &again, Some("always"))).await;
+    let heard = machine.heard_answers(3).await;
+    assert_eq!(
+        heard.payload["says"],
+        "example.org: always allowed. Carry on."
+    );
+    assert_eq!(
+        std::fs::read_to_string(&file).unwrap(),
+        "agents.sites.\"example.org\" = \"allow\"\nagents.sites.\"github.com\" = \"deny\"\n"
+    );
+    // A pass that names no Thread uses it too.
+    let read = json!({ "tab": tab });
+    machine.call("browser.snapshot", read).await.unwrap();
+}
+
+/// A Question the Person answered as the engine stopped, before it said
+/// `browser.heard`, is no Question to take back as it starts again: the
+/// answer reaches the Agent, and holds (#1949).
+#[tokio::test]
+async fn an_answer_given_as_the_engine_stopped_is_heard_and_not_taken_back() {
+    let machine = with_tasks().await;
+    let tab = machine
+        .open_allowed("https://github.com/a", "github.com")
+        .await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("always"))).await;
+
+    let machine = started_again(machine).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: always allowed. Carry on."
+    );
+    // Always is the machine's rule now.
+    let tab = machine.open("https://github.com/a").await;
+    machine.reads(by, thread, tab).await.unwrap();
+    assert!(machine.facts("browser.unasked").await.is_empty());
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A Question still asked as the engine starts again is taken back: what
+/// it was asked on ended with the run before. One the Person closed is
+/// let be. The Agent's next call asks once more, and that answer holds
+/// (#1949).
+#[tokio::test]
+async fn a_question_asked_before_the_engine_started_again_is_taken_back() {
+    let machine = with_tasks().await;
+    let tab = machine
+        .open_allowed("https://github.com/a", "github.com")
+        .await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    let (other, closed) = (AgentId::new(), uuid::Uuid::now_v7());
+    assert!(machine.reads(other, closed, tab).await.is_err());
+    let shut = machine.facts("browser.asked").await[1].payload["ask"].clone();
+    (machine.says("question.closed", closed, &shut, None)).await;
+
+    let machine = started_again(machine).await;
+    let tab = machine
+        .open_allowed("https://github.com/a", "github.com")
+        .await;
+    let unasked = machine.unasked(1).await;
+    let [one] = &unasked[..] else {
+        panic!("{unasked:?}")
+    };
+    assert_eq!(
+        (&one.payload["thread"], &one.payload["ask"]),
+        (&json!(thread), &id)
+    );
+    assert!(machine.reads(by, thread, tab).await.is_err());
+    let asked = machine.facts("browser.asked").await;
+    assert_eq!(asked.len(), 3);
+    let again = asked[2].payload["ask"].clone();
+    (machine.says("question.answered", thread, &again, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.payload["says"], "github.com: allowed once. Carry on.");
+    machine.reads(by, thread, tab).await.unwrap();
+    assert_eq!(machine.facts("browser.unasked").await.len(), 1);
+}
+
+/// A machine whose system keeps Chromium's sandbox from the browser,
+/// which is fetched already, and whose password dialog is `pkexec`, a
+/// shell's lines: with the Tasks' App to hear.
+#[cfg(target_os = "linux")]
+async fn unallowed(pkexec: &str) -> Machine {
+    let root = tempfile::tempdir().unwrap();
+    let at = |name: &str| root.path().join(name);
+    std::fs::create_dir_all(at("profiles")).unwrap();
+    std::fs::write(at("restricts"), "1\n").unwrap();
+    // Another process writes the program, so this one never holds it
+    // open as it starts one.
+    let written = std::process::Command::new("sh")
+        .args([
+            "-c",
+            r#"printf '%s\n' '#!/bin/sh' "$2" > "$1" && chmod +x "$1""#,
+        ])
+        .arg("sh")
+        .arg(at("pkexec"))
+        .arg(pkexec)
+        .status()
+        .unwrap();
+    assert!(written.success());
+    let pin = Pin::ours();
+    let program = at("banda-dev/browser")
+        .join(&pin.version)
+        .join("chrome-headless-shell-linux64");
+    std::fs::create_dir_all(&program).unwrap();
+    std::fs::write(program.join("chrome-headless-shell"), "").unwrap();
+    let owner = PersonId::new();
+    let kernel = tasks_with(root.path(), owner, guarded(root.path())).await;
+    let project = project(&kernel, owner, "Work").await;
+    Machine {
+        root,
+        owner,
+        kernel,
+        project,
+    }
+}
+
+/// The fetched Chromium of [`unallowed`]'s machine in `root`, which its
+/// system keeps the sandbox from.
+#[cfg(target_os = "linux")]
+fn guarded(root: &Path) -> Arc<Chromium> {
+    use banda_browser::chromium::AppArmor;
+    let at = |name: &str| root.join(name);
+    let chromium = Chromium::pinned(&at("banda-dev"), Pin::ours(), Some("linux64"));
+    Arc::new(chromium.guarded_by(AppArmor {
+        restricts: at("restricts"),
+        profiles: at("profiles"),
+        pkexec: at("pkexec"),
+        parser: "/bin/true".into(),
+    }))
+}
+
+#[cfg(target_os = "linux")]
+const SETUP_ASKED: &str = "Banda's browser for Agents is not set up on this machine yet: Banda \
+                           asked your Person in your Task. End your turn, and their message says \
+                           when it is ready.";
+
+#[cfg(target_os = "linux")]
+const SETUP_TOLD: &str = "Banda's browser for Agents is not set up on this machine. Carry on \
+                          without it: your Person sets it up in Settings → Browser.";
+
+/// Where the system wants the Person's leave for Chromium's sandbox, an
+/// Agent's call asks them in its Task to set the browser up, once, and is
+/// refused at once; "Set up" runs the setup, and the Agent hears it is
+/// ready once it is.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_browser_not_set_up_asks_the_person_in_the_task_and_set_up_makes_it_ready() {
+    let allows = r#"[ "$1" = --disable-internal-agent ] && shift && exec "$@""#;
+    let machine = unallowed(allows).await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    refused(
+        machine.previews(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    for _ in 0..2 {
+        let opened = machine.opens(by, thread).await;
+        refused(opened, Code::AppUnavailable, SETUP_ASKED);
+    }
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 1, "it asks once");
+    let ask = &asks[0];
+    assert_eq!(ask.subject, Some(thread.to_string()));
+    assert_eq!(ask.author, Participant::Agent(by));
+    let id = ask.payload["ask"].clone();
+    let choice = |id: &str, name: &str, allows: bool| json!({ "id": id, "name": name, "allows": allows, "always": false });
+    assert_eq!(
+        ask.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "setup": true,
+            "title": "Set up the browser for this Task's Agent on this machine?",
+            // It is fetched already here: only the leave is left.
+            "note": "Ubuntu asks for your password once, to let it run safely.",
+            "choices": [choice("set_up", "Set up", true), choice("not_now", "Not now", false)],
+        })
+    );
+    // A pass that names no Thread has none to ask in: the command, as before.
+    refused(
+        machine.call("browser.open", json!({})).await,
+        Code::AppUnavailable,
+        "This system keeps Chromium's sandbox from Banda's browser for Agents. Your Person \
+         allows it once: `banda browser setup` in a terminal, which asks for sudo.",
+    );
+    // The setup is the Person's to read and start, and no Agent's to start.
+    let setup = machine.setup("browser.setup").await;
+    assert_eq!(setup["steps"][0]["id"], "allow");
+    assert_eq!(setup["steps"][0]["state"], "waiting");
+    assert_eq!(setup["steps"][1]["state"], "done");
+    let start = machine.call("browser.setup_start", json!({})).await;
+    assert_eq!(start.unwrap_err().code, Code::Forbidden);
+
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": thread, "ask": id, "says": "Banda's browser is ready. Carry on." })
+    );
+    assert!(
+        machine
+            .root
+            .path()
+            .join("profiles/banda-dev-browser")
+            .is_file()
+    );
+    assert_eq!(machine.setup("browser.setup").await["ready"], true);
+    machine.previews(by, thread).await.unwrap();
+    assert_eq!(machine.asked(), ["lay_out"]);
+    machine.opens(by, thread).await.unwrap();
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A setup that stops, as on a machine with no screen session, tells the
+/// Agent why with the command for a terminal, and "Not now" tells it so:
+/// after either, that Task is not asked again.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_setup_that_stopped_or_not_now_tells_the_agent_and_its_task_is_not_asked_again() {
+    let machine = unallowed("echo 'No authentication agent found.' >&2; exit 127").await;
+    let (by, thread, other) = (AgentId::new(), uuid::Uuid::now_v7(), uuid::Uuid::now_v7());
+    refused(
+        machine.opens(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    refused(
+        machine.opens(by, other).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    let asks = machine.facts("browser.asked").await;
+    assert_eq!(asks.len(), 2, "each Task asks for itself");
+    let (id, others) = (
+        asks[0].payload["ask"].clone(),
+        asks[1].payload["ask"].clone(),
+    );
+
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "Banda's browser was not set up: Ubuntu showed no password window: this computer has no \
+         screen session, or nothing on its screen can show that window (in a terminal on this \
+         machine, `banda browser setup` does it). Carry on without it, or ask your Person."
+    );
+    let setup = machine.setup("browser.setup").await;
+    assert_eq!(setup["steps"][0]["state"], "failed");
+    assert_eq!(
+        setup["output"],
+        "Run this in a terminal on this machine, then try again:\nbanda browser setup"
+    );
+
+    (machine.says("question.answered", other, &others, Some("not_now"))).await;
+    let heard = machine.heard_answers(2).await;
+    assert_eq!(
+        heard.payload,
+        json!({ "thread": other, "ask": others, "says": "Not now: carry on without Banda's browser." })
+    );
+    for thread in [thread, other] {
+        refused(
+            machine.previews(by, thread).await,
+            Code::AppUnavailable,
+            SETUP_TOLD,
+        );
+        refused(
+            machine.opens(by, thread).await,
+            Code::AppUnavailable,
+            SETUP_TOLD,
+        );
+    }
+    assert_eq!(machine.facts("browser.asked").await.len(), 2);
+}
+
+/// A setup the Person said "Set up" to, still running as the engine
+/// stopped, never ends to tell its Agent: the engine started again tells
+/// it, once, and takes no answered Question back (#1956).
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_setup_the_engine_stopped_in_is_told_to_its_agent_as_it_starts_again() {
+    // The password dialog stays open.
+    let machine = unallowed("exec sleep 30").await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    refused(
+        machine.opens(by, thread).await,
+        Code::AppUnavailable,
+        SETUP_ASKED,
+    );
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("set_up"))).await;
+    for tries in 0.. {
+        if machine.setup("browser.setup").await["running"] == true {
+            break;
+        }
+        assert!(tries < 500, "the setup never ran");
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    // Its answer is acked just after the setup began.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert!(machine.facts("browser.heard").await.is_empty());
+
+    let root = machine.root.path().to_owned();
+    let machine = started_again_with(machine, guarded(&root)).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(heard.subject, Some(thread.to_string()));
+    assert_eq!(heard.author, Participant::Person(machine.owner));
+    assert_eq!(
+        heard.payload,
+        json!({
+            "thread": thread,
+            "ask": id,
+            "says": "Banda's browser was not set up: Banda stopped before the setup ended. Carry \
+                     on without it, or ask your Person.",
+        })
+    );
+    // The answer is not run again as well, nor taken back.
+    tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+    assert_eq!(machine.facts("browser.heard").await.len(), 1);
+    assert!(machine.facts("browser.unasked").await.is_empty());
+}
+
+/// An Agent's tab to an address on a site with no rule opens blank and
+/// asks in its Task, and the list says so; once the Person allows it, the
+/// tab goes there by itself, and the Agent hears where it is (ADR 0029,
+/// decision 7, B, as amended on 2026-12-09).
+#[tokio::test]
+async fn a_tab_to_a_site_with_no_rule_waits_blank_and_loads_once_the_person_allows_it() {
+    let machine = with_tasks().await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let mut following = machine.follow().await;
+    assert_eq!(listed(&mut following).await, json!([]));
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let url = "https://gist.github.com/b";
+    let open = (machine.kernel).call(
+        caller.clone(),
+        "browser.open",
+        None,
+        None,
+        json!({ "url": url }),
+    );
+    // The call did not fail: its Task waits for the Person by the Question.
+    assert_eq!(
+        open.await.unwrap(),
+        "Tab 100001 opened with nothing in it: https://gist.github.com/b is on github.com, \
+         which you may not use yet, and nothing was loaded there. Banda asked your Person in \
+         your Task; the tab goes there once they allow it. End your turn, and their message \
+         says what they chose."
+    );
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    let asks = json!({ "asks": "github.com", "question": { "thread": thread, "ask": id } });
+    let blank = json!([followed(
+        100_001,
+        "about:blank",
+        by,
+        "Opening a new tab",
+        asks
+    )]);
+    assert_eq!(until_listed(&mut following, &blank).await, blank);
+    assert!(
+        !machine.asked().contains(&"navigate".to_owned()),
+        "nothing loaded"
+    );
+
+    // Another address there waits instead, on the same Question.
+    let url = "https://github.com/c";
+    let to = json!({ "tab": 100_001, "to": url });
+    let moved = (machine.kernel).call(caller, "browser.navigate", None, None, to);
+    assert_eq!(
+        moved.await.unwrap(),
+        "Tab 100001 stays where it is: https://github.com/c is on github.com, which you may \
+         not use yet, and nothing was loaded there. Banda asked your Person in your Task; the \
+         tab goes there once they allow it. End your turn, and their message says what they \
+         chose."
+    );
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+
+    // The Person answers: the tab goes there, and the Agent hears so.
+    (machine.says("question.answered", thread, &id, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: allowed once. Carry on. Tab 100001 is on https://github.com/c now."
+    );
+    let there = json!([followed(100_001, url, by, "Going there", json!({}))]);
+    assert_eq!(until_listed(&mut following, &there).await, there);
+    machine.reads(by, thread, 100_001).await.unwrap();
+}
+
+/// A page the Agent opened on a site it may use can go on by itself to
+/// one it may not, as a redirect does: that loaded before anyone was
+/// asked, so its first read asks, as before (ADR 0029, decision 7, B).
+#[tokio::test]
+async fn a_redirect_to_a_site_with_no_rule_asks_at_the_first_read() {
+    let machine = with_tasks().await;
+    machine.settings("[agents.sites]\n\"example.com\" = \"allow\"\n");
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let open = json!({ "url": "https://example.com/?to=https://gist.github.com/b" });
+    let opened = (machine.kernel).call(caller, "browser.open", None, None, open);
+    let said = opened.await.unwrap();
+    assert!(
+        said.as_str().unwrap().contains("https://gist.github.com/b"),
+        "{said}"
+    );
+    let asked = "Tab 100001 is on github.com, which you may not use yet: Banda asked your Person \
+                 in your Task. End your turn, and their message says what they chose.";
+    refused(
+        machine.reads(by, thread, 100_001).await,
+        Code::Forbidden,
+        asked,
+    );
+    assert_eq!(machine.facts("browser.asked").await.len(), 1);
+}
+
+/// A Person's Deny leaves the tab blank, and its Question closed.
+#[tokio::test]
+async fn a_tab_to_a_site_the_person_denies_stays_blank() {
+    let machine = with_tasks().await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let open = json!({ "url": "https://gist.github.com/b" });
+    let opened = (machine.kernel).call(caller.clone(), "browser.open", None, None, open);
+    opened.await.unwrap();
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", thread, &id, Some("deny"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        "github.com: denied. Carry on without it."
+    );
+    assert!(
+        !machine.asked().contains(&"navigate".to_owned()),
+        "nothing loaded"
+    );
+    let tabs = (machine.kernel).call(caller, "browser.tabs", None, None, Value::Null);
+    assert_eq!(tabs.await.unwrap()[0]["url"], "about:blank");
+    assert!(machine.facts("browser.unasked").await.is_empty());
+}
+
+/// A site's Question goes with the tabs it was asked on (#1949): the
+/// Agent closes the tab, the Person does, or the Task leaves the machine,
+/// and each time the Task asks no more. One asked on two tabs waits on
+/// until both closed.
+#[tokio::test]
+async fn a_site_s_question_is_taken_back_once_its_tabs_closed() {
+    let machine = with_tasks().await;
+    let person = Participant::Person(machine.owner);
+    let mut taken = 0;
+    for close in ["agent", "person", "left"] {
+        let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        let mut tabs = Vec::new();
+        for _ in 0..2 {
+            let open = json!({ "url": "https://gist.github.com/b" });
+            let opened = (machine.kernel).call(caller.clone(), "browser.open", None, None, open);
+            let said = opened.await.unwrap();
+            let tab: u64 = said.as_str().unwrap()["Tab ".len()..][..6].parse().unwrap();
+            tabs.push(tab);
+        }
+        let asked = machine.facts("browser.asked").await;
+        let id = asked.last().unwrap().payload["ask"].clone();
+        for (at, tab) in tabs.iter().enumerate() {
+            match close {
+                "agent" => {
+                    let one = json!({ "tab": tab });
+                    let closed =
+                        (machine.kernel).call(caller.clone(), "browser.close", None, None, one);
+                    closed.await.unwrap();
+                }
+                "person" => {
+                    let one = json!({ "tab": tab });
+                    let closed = (machine.kernel).call(
+                        person,
+                        "browser.close",
+                        Some(machine.project),
+                        None,
+                        one,
+                    );
+                    closed.await.unwrap();
+                }
+                _ if at == 0 => {
+                    let left = json!({ "agent": by });
+                    let closed = (machine.kernel).call(
+                        person,
+                        "browser.left",
+                        Some(machine.project),
+                        None,
+                        left,
+                    );
+                    assert_eq!(closed.await.unwrap(), json!(2));
+                }
+                _ => {}
+            }
+            // While a tab it was asked on stays, it waits on.
+            if at == 0 && close != "left" {
+                assert_eq!(machine.facts("browser.unasked").await.len(), taken);
+            }
+        }
+        taken += 1;
+        let unasked = machine.unasked(taken).await;
+        let last = &unasked.last().unwrap().payload;
+        assert_eq!(
+            (&last["thread"], &last["ask"]),
+            (&json!(thread), &id),
+            "{close}"
+        );
+    }
+}
+
+/// A driver that ends takes its tabs with it, and so does a Chromium that
+/// ends under a driver that runs on: a site's Question asked on them is
+/// taken back in its Task, as of a tab that closed (#2781).
+#[tokio::test]
+async fn a_site_s_question_is_taken_back_once_its_driver_or_chromium_ended() {
+    for key in ["Die", "Crash"] {
+        let machine = with_tasks().await;
+        let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+        let caller = Caller::agent(by, machine.project).in_thread(thread);
+        let call = |method: &'static str, params: Value| {
+            (machine.kernel).call(caller.clone(), method, None, None, params)
+        };
+        let asking = call(
+            "browser.open",
+            json!({ "url": "https://gist.github.com/b" }),
+        );
+        asking.await.unwrap();
+        let asked = machine.facts("browser.asked").await;
+        let id = asked.last().unwrap().payload["ask"].clone();
+        let other = call("browser.open", json!({ "url": "http://localhost/" }));
+        other.await.unwrap();
+        assert!(machine.facts("browser.unasked").await.is_empty());
+
+        let ends = json!({ "tab": 100_002, "action": "press", "key": key });
+        // Refused either way: the tab went under the call.
+        let _ = call("browser.act", ends).await;
+        let unasked = machine.unasked(1).await;
+        let [one] = &unasked[..] else {
+            panic!("{key}: {unasked:?}")
+        };
+        let said = (&one.payload["thread"], &one.payload["ask"]);
+        assert_eq!(said, (&json!(thread), &id), "{key}");
+    }
+}
