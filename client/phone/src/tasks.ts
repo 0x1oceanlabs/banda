@@ -15,6 +15,7 @@ import {
   Refused,
   type Status,
 } from "@banda/contract"
+import type { Look } from "@banda/contract/look"
 import {
   heardRow,
   LIST_KINDS,
@@ -23,6 +24,7 @@ import {
 } from "@banda/contract/agents"
 import {
   type KeptHosts,
+  machineLook,
   type Readable,
   sameEach,
   type Shown,
@@ -287,6 +289,7 @@ const PROJECTS = "projects"
  * it says, its own link, the Projects a Task starts in there, and why
  * its list did not read. */
 export type Reached = {
+  look?: Look
   key: string
   name: string
   status: Status
@@ -324,6 +327,7 @@ export function followMachines(
 ): () => void {
   type One = {
     engine: Engine
+    look?: Look
     rows?: Row[]
     complete?: boolean
     projects: Named[]
@@ -356,6 +360,10 @@ export function followMachines(
           ? [
               {
                 key: name,
+                ...(one.look &&
+                  one.engine.status.state !== "refused" && {
+                    look: one.look,
+                  }),
                 name: labels.get(name) ?? named.name,
                 status:
                   one.engine.stale && one.engine.status.state !== "refused"
@@ -392,6 +400,13 @@ export function followMachines(
         stop: () => undefined,
       }
       at.set(name, one)
+      // Like its rows, a machine's look stays current while the Person
+      // reads another screen. The stream gives the current revision first.
+      const unpaint = machineLook(engine).listen((look) => {
+        if (over || at.get(name) !== one) return
+        one.look = look
+        tell()
+      })
       const unwatch = engine.watch(tell)
       const stop = followTasks(
         engine,
@@ -410,6 +425,7 @@ export function followMachines(
       )
       const detach = listen?.(name, engine)
       one.stop = () => {
+        unpaint?.()
         detach?.()
         stop()
         unwatch()

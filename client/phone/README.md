@@ -18,7 +18,7 @@ share one list. A Task opens as the page of its machine under a native bar.
 | `src/hosts.ts` | The phone's port for `KeptHosts`. The first machine hands over the others on `network.machines`. The phone keeps their relay addresses by host key in `machines.json` for this pairing alone, so it can reach them while the first is away |
 | `src/tasks.ts` | Follows each machine's Projects and each Project's `agents.tasks`. A row is the contract's `ListedThread`, updated by `heardRow`. Losing a link leaves its last rows in memory. Removal or refusal drops them |
 | `src/words.ts` | The frame's own words: what a row says, how long ago, where a Task stands, why there is no link |
-| `src/look.ts` | The look, written once (#4494): the Banda look's colours for the system's light and dark, its type scale and lengths. A test refuses a colour or a length anywhere else in the frame |
+| `src/look.ts` | The frame follows the same machine look as the page (#4571). The Inbox uses the paired machine, a Task its own. The contract chooses the scheme. Unsupported CSS colours use Banda’s defaults for that scheme. A test refuses a colour or a length anywhere else in the frame |
 | `src/glass.tsx` | Glass, the control layer's material, and never the content's: the system's Liquid Glass where the phone has it (`expo-glass-effect`), a solid material where it does not, Android among them |
 | `src/icons.tsx`, `src/marks.ts` | The frame's few icons, and Banda's Mark by the state it shows. `scripts/marks.mjs` writes the Marks from the kit's drawing (`docs/design/kit/mark.js`), and a test holds them to it |
 | `src/frame.tsx` | The screens: pair, then the machine's screens side by side, the list of Tasks and a Task beside it, paged by a swipe |

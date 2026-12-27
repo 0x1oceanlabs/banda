@@ -9,11 +9,11 @@
  */
 import { type Engine, mine } from "@banda/contract"
 import { invitedIn } from "@banda/contract/door"
-import { ownEngine } from "@banda/core"
+import { machineLook, ownEngine } from "@banda/core"
 import { toastsShow } from "@banda/ui/components/sonner"
 import type { ReactNode } from "react"
 import { device } from "../boot"
-import { browser, machineAtDoor, machineLook, selfOf } from "../boot/browser"
+import { browser, machineAtDoor, selfOf } from "../boot/browser"
 import { followLook } from "../look"
 import { servedAgain } from "../safe/starts"
 import { followStale } from "./stale"

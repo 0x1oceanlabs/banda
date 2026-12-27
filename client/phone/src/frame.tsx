@@ -40,11 +40,12 @@ import {
 
 import { type Drafts, drafts } from "./drafts"
 import type { Link, Native } from "./link"
-import { followNetwork, hosts } from "./hosts"
+import { FIRST, followNetwork, hosts } from "./hosts"
 import { behind, settled } from "./losses"
 import { Fade, Glass, Notice } from "./glass"
 import { Icon, Mark } from "./icons"
 import { Inbox } from "./inbox"
+import { MachineTheme } from "./theme"
 import { dim, sheet, size, type, useLook, weight } from "./look"
 import { kept, owner, pair, type Paired, type Entry, scanned } from "./pairing"
 import { Scanner } from "./scanner"
@@ -72,7 +73,7 @@ import {
   waiting,
 } from "./screens"
 import { type Shown, Task } from "./task"
-import { type Listed, type Row } from "./tasks"
+import { type Listed, type Reached, type Row } from "./tasks"
 import {
   linksSaid,
   joinedSaid,
@@ -224,18 +225,25 @@ function Linked({
     const paired = kept(native)
     return paired && joined(paired)
   })
+  const [source, setSource] = useState<Reached["look"]>()
   const [again, setAgain] = useState(false)
   const cancel = useCallback(() => setAgain(false), [])
   return session && !again ? (
-    <Tasks
-      native={native}
-      link={link}
-      paired={session.paired}
-      shown={shown}
-      drafts={session.written}
-      delivery={session.delivery}
-      onPair={() => setAgain(true)}
-    />
+    <MachineTheme source={source}>
+      <Tasks
+        onLook={setSource}
+        native={native}
+        link={link}
+        paired={session.paired}
+        shown={shown}
+        drafts={session.written}
+        delivery={session.delivery}
+        onPair={() => {
+          setSource(undefined)
+          setAgain(true)
+        }}
+      />
+    </MachineTheme>
   ) : (
     <Pair
       native={native}
@@ -446,6 +454,7 @@ function Tasks({
   shown,
   drafts,
   delivery,
+  onLook,
   onPair,
 }: {
   native: Phone
@@ -454,6 +463,7 @@ function Tasks({
   shown: Shown
   drafts: Drafts
   delivery: Pushes
+  onLook: (source: Reached["look"]) => void
   onPair: () => void
 }) {
   // The machines this phone reaches (#4532): the one it paired at and
@@ -489,12 +499,13 @@ function Tasks({
       followNetwork(
         machines,
         (now) => {
+          onLook(now.machines.find(({ key }) => key === FIRST)?.look)
           setListed(now)
           setRead(Date.now())
         },
         notices.follow
       ),
-    [machines, notices]
+    [machines, notices, onLook]
   )
 
   // Behind, the phone has no link (ADR 0202, decision 7): the link
@@ -813,26 +824,31 @@ function Tasks({
       </View>
       {beside && place ? (
         <View style={{ width }}>
-          {opening === chose ? (
-            <Task
-              link={link}
-              paired={place}
-              second={beside}
-              front={front === 1}
-              machines={reached}
-              waiting={waiting(
-                rows ?? [],
-                "row" in beside ? beside.row : undefined
-              )}
-              shown={shown}
-              drafts={drafts}
-              onBack={back}
-              onStarted={started}
-              sending={sending}
-              onSending={sendingChanged}
-              onStartsIn={choose}
-            />
-          ) : null}
+          <MachineTheme
+            source={reached.find(({ key }) => key === beside.machine)?.look}
+            front={front === 1}
+          >
+            {opening === chose ? (
+              <Task
+                link={link}
+                paired={place}
+                second={beside}
+                front={front === 1}
+                machines={reached}
+                waiting={waiting(
+                  rows ?? [],
+                  "row" in beside ? beside.row : undefined
+                )}
+                shown={shown}
+                drafts={drafts}
+                onBack={back}
+                onStarted={started}
+                sending={sending}
+                onSending={sendingChanged}
+                onStartsIn={choose}
+              />
+            ) : null}
+          </MachineTheme>
         </View>
       ) : null}
     </ScrollView>

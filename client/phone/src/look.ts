@@ -2,11 +2,12 @@
  * The frame's look (#4494), in one place: the Banda look's tokens
  * (`docs/design/README.md`: colours, the type scale, the five radii) as a
  * native view takes them, in dark and in light. The theme's tokens are
- * CSS, which a native view does not read, so their values are written
- * here once; a test holds that no colour and no length is written
+ * CSS. Unsupported colours fall back to the same scheme of Banda.
+ * A test holds that no colour and no length is written
  * anywhere else in the frame.
  */
-import { useMemo } from "react"
+import { createContext, useContext, useMemo } from "react"
+import { shown, type Look as Resolved } from "@banda/contract/look"
 import {
   StyleSheet,
   type TextStyle,
@@ -16,6 +17,7 @@ import {
 
 /** The colours of one scheme, by the theme's names. */
 export type Look = {
+  scheme: "light" | "dark"
   background: string
   foreground: string
   /** Meta and quiet words: `--muted-foreground`. */
@@ -49,6 +51,7 @@ export type Look = {
 }
 
 const dark: Look = {
+  scheme: "dark",
   background: "#19191c",
   foreground: "#ededef",
   muted: "#a1a1aa",
@@ -70,6 +73,7 @@ const dark: Look = {
 }
 
 const light: Look = {
+  scheme: "light",
   background: "#ffffff",
   foreground: "#18181b",
   muted: "#71717a",
@@ -163,9 +167,48 @@ export const float = {
 /** How far a pressed thing dims, and a thing that cannot be pressed. */
 export const dim = { pressed: 0.6, off: 0.4 } as const
 
-/** The look of the system's scheme now. */
-export const useLook = (): Look =>
-  LOOKS[useColorScheme() === "light" ? "light" : "dark"]
+export const Theme = createContext<Look>(light)
+
+/** A native view cannot parse CSS like oklch() or var(). Keep the
+ * fallback of the selected scheme for tokens it cannot display. */
+export function palette(
+  machine: Resolved | undefined,
+  systemDark: boolean
+): Look {
+  if (!machine) return systemDark ? LOOKS.dark : LOOKS.light
+  const { dark, colors } = shown(machine, systemDark)
+  const base = dark ? LOOKS.dark : LOOKS.light
+  const color = (key: Exclude<keyof Look, "scheme">, token: string = key) => {
+    const value = colors["--" + token]
+    return value && /^#(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/i.test(value)
+      ? value
+      : base[key]
+  }
+  return {
+    ...base,
+    background: color("background"),
+    foreground: color("foreground"),
+    muted: color("muted", "muted-foreground"),
+    popover: color("popover"),
+    block: color("block"),
+    raised: color("raised"),
+    current: color("current", "raised"),
+    border: color("border"),
+    input: color("input"),
+    attention: color("attention"),
+    destructive: color("destructive"),
+    added: color("added"),
+    woke: color("woke"),
+    working: color("working"),
+  }
+}
+
+export function usePalette(machine?: Resolved): Look {
+  const dark = useColorScheme() === "dark"
+  return useMemo(() => palette(machine, dark), [machine, dark])
+}
+
+export const useLook = () => useContext(Theme)
 
 /** Styles by their names, a view's or a text's. */
 type Styles = Record<string, ViewStyle | TextStyle>
@@ -173,7 +216,7 @@ type Styles = Record<string, ViewStyle | TextStyle>
 /** Styles made of the look: made once for each scheme, and taken by the
  * scheme the system has now. */
 export function sheet<T extends Styles>(make: (look: Look) => T): () => T {
-  const made = new Map<Look, T>()
+  const made = new WeakMap<Look, T>()
   return () => {
     const look = useLook()
     return useMemo(() => {
