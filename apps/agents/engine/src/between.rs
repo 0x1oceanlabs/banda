@@ -459,6 +459,7 @@ pub fn cut_short(tx: &mut Tx<'_>) -> Result<(), Error> {
 /// Task, a message on its way in the file, the news of a wait or of an
 /// Arc, waits for its Person. As a `copy` of the Project, whose turns may
 /// run on where the file was made, it lets no other Project hear of them.
+/// Who wrote in its Tasks only the file says, so one not known may have.
 pub fn restored(tx: &mut Tx<'_>, copy: bool) -> Result<(), Error> {
     if copy {
         store::answers_nobody(tx.sql())?;
@@ -472,6 +473,7 @@ pub fn restored(tx: &mut Tx<'_>, copy: bool) -> Result<(), Error> {
     let every = store::every_thread(tx.sql())?;
     // Before the ends, which would wake a Later that waits for one.
     for &(thread, agent) in &every {
+        starters::wrote::from_a_file(tx.sql(), thread, agent)?;
         laters::rests(tx, Participant::Agent(agent), thread)?;
     }
     for &(thread, agent) in &every {

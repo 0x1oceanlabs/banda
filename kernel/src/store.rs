@@ -33,6 +33,7 @@ mod before;
 mod closed;
 mod fence;
 mod off;
+pub(crate) mod remade;
 pub(crate) mod said;
 pub use beat::stepped_at;
 pub(crate) use before::back;

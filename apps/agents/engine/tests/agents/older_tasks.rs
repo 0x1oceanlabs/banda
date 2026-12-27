@@ -1,4 +1,4 @@
-use super::whose_agents::{an_admins, trusts};
+use super::whose_agents::{an_admins, anns, trusts};
 use super::*;
 
 /// Leaves the store of `project` beneath `root` as the version did that kept
@@ -127,8 +127,8 @@ fn a_member_who_comes_after_the_update_counts_from_their_first_word() {
 /// A Task that was in another Project of this machine, whose log alone had who
 /// wrote there: once there is another member its Agent is no admin's, nor is
 /// one it writes to, though that was at work before and nothing is started
-/// anew. The Task says why. So it stays as that member goes, and in a copy
-/// restored; who writes only to its Person loses nothing.
+/// anew. The Task says why. So it stays as that member goes; who writes only to
+/// its Person loses nothing, but in a copy restored.
 #[test]
 fn one_no_log_here_names_lowers_those_at_work_too() {
     const WHY: &str = "Banda could not tell who wrote in this Task, so its Agent now works with a \
@@ -169,12 +169,67 @@ fn one_no_log_here_names_lowers_those_at_work_too() {
         let copy = world.restored_beside(root).await;
         trusts(&copy).await;
         world.removes(ann).await;
-        for world in [world, &copy] {
-            log_read(root, world).await;
-            assert!(!admins(world, &came).await && !admins(world, &works).await);
-            assert!(admins(world, &alone).await);
+        assert!(!admins(world, &came).await && !admins(world, &works).await);
+        assert!(admins(world, &alone).await);
+        // The copy's file alone says that no other wrote in this one.
+        for task in [came, works, alone] {
+            assert!(!admins(&copy, &task).await);
         }
     };
     let agents = || Agents::new(harnesses());
+    across_a_restart_with(root, agents, before, joins, after);
+}
+
+/// A Project's file says who wrote in its Tasks, and whoever restores one may
+/// have written it: no Agent has an admin's rights by what it says, once the
+/// machine has another member. A Task begun in it since counts as any.
+#[test]
+fn a_restored_file_makes_no_agent_an_admins() {
+    let root = tempfile::tempdir().unwrap();
+    let (root, ann) = (root.path(), PersonId::new());
+    let before = async |world: &World| {
+        let (home, _) = world.beside("Home").await;
+        home.project
+    };
+    let agents = || Agents::new(harnesses());
+    let joins = |owner, _, _: &ProjectId| {
+        roles::write_role(&root.join(".machine"), owner, ann, json!("member"));
+    };
+    let after = async |world: &World, home: ProjectId| {
+        let hers = World {
+            owner: ann,
+            ..world.of(home)
+        };
+        trusts(&hers).await;
+        let (task, _) = hers.finish(None, "remember figs").await;
+        assert!(!admins(&hers, &task).await);
+        // As one writes the file by hand: every word is the owner's, and the
+        // Agent none this engine heard of.
+        let agent = Participant::Agent(banda_kernel::AgentId::new());
+        anns(root, home, ann, world.owner, agent);
+        let sql = store_in(root, home).0;
+        for table in ["agents_threads", "agents_turns"] {
+            let forget = format!("UPDATE {table} SET person = NULL");
+            sql.execute(&forget, []).unwrap();
+        }
+        // It says of the doubt itself that it is another Agent's.
+        let doubts = "INSERT INTO agents_wrote (thread, agent, author)
+            SELECT id, 'another', '{\"lost\":true}' FROM agents_threads";
+        sql.execute(doubts, []).unwrap();
+        let copy = hers.restored_beside(root).await;
+        let of_its_own = "SELECT COUNT(*) FROM agents_wrote w
+            JOIN agents_threads t ON t.id = w.thread AND t.agent = w.agent
+            WHERE w.author = '{\"lost\":true}'";
+        let kept = store_in(root, copy.project).0;
+        let kept = kept.query_row(of_its_own, [], |row| row.get::<_, i64>(0));
+        assert_eq!(kept.unwrap(), 1);
+        trusts(&copy).await;
+        assert!(!admins(&copy, &task).await, "by its file's word alone");
+        let owners = world.of(copy.project);
+        let (alone, _) = owners.finish(None, "hello").await;
+        assert!(admins(&owners, &alone).await);
+        world.removes(ann).await;
+        assert!(!admins(&owners, &task).await);
+    };
     across_a_restart_with(root, agents, before, joins, after);
 }

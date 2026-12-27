@@ -15,7 +15,13 @@ pub(super) async fn trusts(world: &World) {
 
 /// Has the Tasks in the store of `project` beneath `root` be `ann`'s, and
 /// their Agent the one that `to_be` says.
-fn anns(root: &Path, project: ProjectId, owner: PersonId, ann: PersonId, to_be: Participant) {
+pub(super) fn anns(
+    root: &Path,
+    project: ProjectId,
+    owner: PersonId,
+    ann: PersonId,
+    to_be: Participant,
+) {
     let sql = store_in(root, project).0;
     let agent: String = sql
         .query_row("SELECT agent FROM agents_threads", [], |row| row.get(0))
