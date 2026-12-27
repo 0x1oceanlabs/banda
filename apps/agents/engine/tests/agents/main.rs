@@ -2314,6 +2314,18 @@ async fn again_with(
     away: bool,
     agents: impl Fn(&str) -> Agents,
 ) -> (World, World) {
+    let (on_arc, home, _) = again_on(arc, mac, kept, away, agents).await;
+    (on_arc, home)
+}
+
+/// The same, with the switches of the road from arc to the Mac.
+async fn again_on(
+    arc: &Path,
+    mac: &Path,
+    kept: &(PersonId, ProjectId, ProjectId),
+    away: bool,
+    agents: impl Fn(&str) -> Agents,
+) -> (World, World, Switches) {
     let (owner, on_arc, home) = *kept;
     let open = |kernel, project| World {
         kernel,
@@ -2326,8 +2338,8 @@ async fn again_with(
     let (to_mac, to_arc) = (Switches::default(), Switches::default());
     to_mac.away.store(away, SeqCst);
     to_arc.away.store(away, SeqCst);
-    joined(&on_arc, &home, to_mac, to_arc);
-    (on_arc, home)
+    joined(&on_arc, &home, to_mac.clone(), to_arc);
+    (on_arc, home, to_mac)
 }
 
 /// Seals a Project's file with nothing: the kernel's part of it alone.
