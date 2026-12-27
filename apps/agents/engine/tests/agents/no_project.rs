@@ -73,14 +73,20 @@ async fn a_task_in_no_project_is_offered_its_persons_commands_alone() {
     let commands = world.commands_with("mine").await;
     let all = ["review", "compact", "mine", "clear", "explain"];
     assert_eq!(names(&commands), all, "no Project's");
-    let told = EventFilter {
+    // Written once it is kept, so a window reads it again and finds it.
+    let filter = EventFilter {
         module: Some("agents".to_owned()),
         subject: None,
         kinds: Some(vec!["harness.offered".to_owned()]),
     };
     let after = first["at"].as_i64().unwrap();
-    let told = log.events_after(after, told, 100).await.unwrap();
-    assert!(!told.is_empty(), "its window reads it again");
+    let told = async {
+        while (log.events_after(after, filter.clone(), 100).await.unwrap()).is_empty() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    };
+    let told = tokio::time::timeout(Duration::from_secs(60), told).await;
+    told.expect("its window reads it again");
 
     // Opened again, it is as kept: no other process is asked.
     let ran = started(home.path());
