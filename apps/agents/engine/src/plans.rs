@@ -103,6 +103,12 @@ pub fn waits(plan: &[TaskStep]) -> Option<&TaskStep> {
     plan.iter().find(|step| step.state == TaskStepState::Waits)
 }
 
+/// Whether a step of `thread`'s Plan waits for the Person.
+pub fn has_waiting(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let task = store::thread(sql, thread)?;
+    Ok(task.is_some_and(|task| waits(&task.plan).is_some()))
+}
+
 /// Whether a step of `thread`'s Plan came to wait for the Person in `turn`.
 pub fn waits_since(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
     // One kept before `turn` began may stand at the message it began with.

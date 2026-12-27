@@ -806,12 +806,6 @@ fn tell_both(
         let reads = reads.as_deref().map(stays);
         return put(tx, by, thread, &stays(says), reads, task);
     }
-    let reads = if store::stopped_by_limit(tx.sql(), thread)? {
-        let news = reads.as_deref().unwrap_or(says);
-        Some(format!("{news}{}", limited::STOPPED))
-    } else {
-        reads
-    };
     let turn = store::Turn {
         news: news.as_ref().map(|(label, _)| (*label).to_owned()),
         times: news.map(|(_, times)| times).unwrap_or_default(),

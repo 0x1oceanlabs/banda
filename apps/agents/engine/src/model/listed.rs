@@ -34,9 +34,10 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub latest: Option<LatestTurn>,
-    /// Whether a turn a Person opened, by a message or an answer, is on
-    /// its way: it waits, and starts with no word of theirs. Until it
-    /// begins, a step of its Plan that waits does not call them (#5322).
+    /// Whether a turn a Person opened, by a message or an answer, or one
+    /// that goes on with a turn that failed, is on its way: it waits, and
+    /// starts with no word of theirs. Until it begins, neither a step of its
+    /// Plan that waits (#5322) nor that failure (#5609) calls them.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub starting: bool,
