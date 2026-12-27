@@ -245,7 +245,13 @@ export function ThreadDetails({
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({
           id,
-          holds: <Fill {...props} copy={copy} arc={desk !== null} />,
+          holds: (
+            <Fill
+              {...props}
+              copy={copy}
+              arc={desk !== null && deskHolds(desk)}
+            />
+          ),
         })),
       ]}
       opening={props.opening}
