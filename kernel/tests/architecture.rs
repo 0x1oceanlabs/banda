@@ -217,8 +217,6 @@ const PRODUCT_WORDS_SAID: &[(&str, usize)] = &[
     ("kernel/src/lib.rs", 12),
     // The Thread and the Copy a module's call comes from.
     ("kernel/src/module.rs", 10),
-    // A Project's data copied whole into another folder: no Copy.
-    ("kernel/src/old.rs", 3),
     // The Thread and the Copy a pass is for.
     ("kernel/src/passes.rs", 24),
     // A Project's Copies: made, kept, landed from its file, removed and
@@ -1781,7 +1779,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // The pieces of a file another machine sends here: a Project's move, a
     // Task's carry, a file's copy (#3597).
     ("kernel/system/src/host/pieces.rs", 1),
-    ("kernel/src/old.rs", 9),
+    ("kernel/src/old.rs", 5),
     ("kernel/src/passes.rs", 4),
     ("kernel/src/project.rs", 8),
     ("kernel/src/projects.rs", 5),

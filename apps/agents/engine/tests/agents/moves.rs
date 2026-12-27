@@ -866,11 +866,10 @@ async fn a_task_that_goes_while_its_move_is_carried_ends_it() {
     work.until_moving(&[]).await;
 }
 
-/// What an engine before kept of a Project's moves in a file is carried
-/// by this one, once, and the file is gone. One in it whose job had ended,
-/// as the outbox gave it up, is let go of (#3700).
+/// A file in a Project's data moves none of its Tasks, as an engine before
+/// #3700 kept its asks in one: an ask is a row, written with its job.
 #[test]
-fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
+fn a_file_of_asks_moves_no_task() {
     let root = tempfile::tempdir().unwrap();
     let (said, heard) = given();
     across_a_restart_with(
@@ -878,39 +877,21 @@ fn a_move_an_engine_before_kept_in_a_file_is_carried_once() {
         || carried_by(&said, false),
         async |work| {
             let (home, _) = work.beside("Home").await;
-            let (over, _) = work.finish(None, "hello").await;
-            // Its turn runs: one still queued starts anew after the restart,
-            // and waits there with no end.
             let thread = work.waiting(None).await["task"].clone();
             work.ask_move(&thread, home.project).await.unwrap();
-            (home.project, thread, over)
+            thread
         },
-        |_, project, (_, _, over)| {
+        |_, project, _| {
             let (sql, data) = store_in(root.path(), project);
-            let asked: String = sql
-                .query_row("SELECT asked FROM agents_moves", [], |row| row.get(0))
-                .unwrap();
-            sql.execute("DELETE FROM agents_moves", []).unwrap();
-            let asked: Value = serde_json::from_str(&asked).unwrap();
-            let mut ended = asked.clone();
-            (ended["id"], ended["thread"]) = (json!(uuid::Uuid::new_v4()), over.clone());
+            let row = "DELETE FROM agents_moves RETURNING asked";
+            let asked: String = sql.query_row(row, [], |row| row.get(0)).unwrap();
             std::fs::create_dir_all(data.join("moves")).unwrap();
-            let kept = json!([asked, ended]).to_string();
-            std::fs::write(data.join("moves/asked.json"), kept).unwrap();
+            std::fs::write(data.join("moves/asked.json"), format!("[{asked}]")).unwrap();
         },
-        async |work, (home, thread, over)| {
-            work.thread(&thread).await;
-            assert_eq!(next_carried(&heard).await, thread);
-            let (_, data) = store_in(root.path(), work.project);
-            assert!(!data.join("moves/asked.json").exists());
+        async |work, thread| {
             work.until_moving(&[]).await;
-            let more = heard.lock().await.try_recv();
-            assert!(more.is_err(), "once, and never the other");
-            // Neither ask is left: each may be asked for anew.
-            for thread in [&over, &thread] {
-                work.ask_move(thread, home).await.unwrap();
-                assert_eq!(next_carried(&heard).await, *thread);
-            }
+            work.thread(&thread).await;
+            assert!(heard.lock().await.try_recv().is_err());
         },
     );
 }

@@ -180,8 +180,8 @@ impl KernelBuilder {
         self
     }
 
-    /// Opens every Project the data holds, once the old Projects under the root
-    /// have moved theirs out (ADR 0026). A Project that fails to open is
+    /// Opens every Project the data holds, and none a folder says it is: what
+    /// a folder holds is anyone's to write. A Project that fails to open is
     /// logged and left closed, so it cannot keep the others shut.
     pub async fn open(self) -> Result<Arc<Kernel>, Error> {
         for (index, module) in self.modules.iter().enumerate() {
@@ -210,7 +210,6 @@ impl KernelBuilder {
         let projects_data = self.data.join("projects");
         crate::old::from_spaces(&self.data, &projects_data, self.machine.as_deref());
         std::fs::create_dir_all(&projects_data)?;
-        crate::old::move_out(&self.root, &projects_data);
         let of_machine: Vec<_> = (self.modules.iter())
             .filter(|module| module.scope() == Scope::Machine)
             .cloned()

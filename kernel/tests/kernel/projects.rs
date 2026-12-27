@@ -427,16 +427,11 @@ async fn a_project_trusted_before_the_fence_is_said_trusted_once_by_the_upgrade(
     assert_eq!(read(mine.id)["said"]["by"], "person");
 }
 
-/// A Project's data found in a folder under the root, as engines before
-/// ADR 0026 kept it, is anyone's to write there: an Agent's, or a clone's.
-/// The Project it makes is foreign, whatever it says (ADR 0083, F0-3), and
-/// it never takes a folder a Project names.
+/// A `.banda/` in a folder under the root, as engines before ADR 0026 kept a
+/// Project's data, is anyone's to write: an Agent's, or a clone's. It makes
+/// no Project, and stays as it was.
 #[tokio::test]
-#[cfg_attr(
-    windows,
-    ignore = "no Banda on Windows ever kept a Project's data in its folder"
-)]
-async fn a_project_found_in_a_folder_is_foreign_and_takes_no_folder_a_project_names() {
+async fn a_folder_that_says_it_is_a_project_makes_none() {
     let root = tempfile::tempdir().unwrap();
     let (owner, notes) = (PersonId::new(), Notes::default());
     let kernel = open(root.path(), owner, &notes).await;
@@ -466,7 +461,7 @@ async fn a_project_found_in_a_folder_is_foreign_and_takes_no_folder_a_project_na
     let cloned = root.path().join("Cloned");
     planted(&cloned, "00000000-0000-0000-0000-000000000001");
 
-    let kernel = reopen(root.path(), owner, &notes, 2).await;
+    let kernel = reopen(root.path(), owner, &notes, 1).await;
     let listed = kernel.projects().await;
     let folder_of = |name: &Path| dunce::canonicalize(name).unwrap().display().to_string();
     let theirs = listed
@@ -475,14 +470,9 @@ async fn a_project_found_in_a_folder_is_foreign_and_takes_no_folder_a_project_na
         .unwrap();
     assert_eq!(theirs.id, mine.id, "the Person's Project keeps its folder");
     assert!(root.path().join("Mine/.banda/project.json").is_file());
-    let found = listed
-        .iter()
-        .find(|one| one.folder == folder_of(&cloned))
-        .unwrap();
-    assert!(
-        !found.trusted && !found.trust_said && !found.sees_others,
-        "{found:?}"
-    );
+    let folder = folder_of(&cloned);
+    assert!(listed.iter().all(|one| one.folder != folder), "{listed:?}");
+    assert!(cloned.join(".banda/project.json").is_file());
 }
 
 #[tokio::test]

@@ -23,10 +23,9 @@ The kernel holds only what every module needs, and it names no module.
   to do (a full disk, no right to its data), never a raw error, which
   stays in the engine's log. It is refused in those words, and tried
   again every 30 s; one whose folder is gone is `missing` till located
-  (`Entry::Closed`, #2820). Projects from before ADR 0026 move their `.banda/` there the first time an engine
-  starts, each as a foreign Project, not trusted, and only to a folder no
-  Project names (ADR 0083, F0-3): what a folder holds is anyone's to
-  write. The kernel's own methods manage them: `projects.create` makes a
+  (`Entry::Closed`, #2820). No Project is made of what a folder holds, a
+  `.banda/` in it too: that is anyone's to write. The kernel's own methods
+  manage them: `projects.create` makes a
   new folder (none named `scratch` or `copies`, the root's own; the same
   command again, or twice at once, gets the one it made), `projects.add` adds any folder (resolved, so one folder is one
   Project) but Banda's own and those in them, which the engine names

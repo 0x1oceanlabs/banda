@@ -3,21 +3,14 @@
 //! - Before ADR 0069 a Project was a Space: its data was in `spaces/<id>/`,
 //!   its files `space.json`, `space.sqlite3` and `space.lock`, and so were
 //!   the machine's (ADR 0069, decision 3).
-//! - Before ADR 0026 a Project kept its data in its folder, in `.banda/`.
-//!   The first engine to see one moves that data out, into
-//!   `projects/<id>/`, and the folder keeps the work alone (ADR 0026,
-//!   decision 2).
 //! - Before the fence a Project was trusted or not, and nobody had said it
 //!   (ADR 0083, F0-3). The first engine with the fence says the trust of
 //!   each that was trusted then, once for the whole store
 //!   ([`said_before_fence`]).
 
 use crate::Error;
-use crate::project::{self, LOCK, MANIFEST, Manifest, Said, SaidBy};
-use std::path::{Path, PathBuf};
-
-/// The folder inside a Project that Banda kept for itself.
-const OLD: &str = ".banda";
+use crate::project::{self, MANIFEST, Manifest, Said, SaidBy};
+use std::path::Path;
 
 /// Where the Projects' data was while they were Spaces.
 const SPACES: &str = "spaces";
@@ -93,129 +86,6 @@ pub(crate) fn rename_files(folder: &Path) -> Result<(), Error> {
     Ok(())
 }
 
-/// Moves out the data of every old Project in `root`'s folders that `projects`
-/// does not hold yet, and whose folder no Project there names. A move that
-/// fails leaves `.banda/` as it was, and the next start tries again.
-pub(crate) fn move_out(root: &Path, projects: &Path) {
-    let Ok(entries) = std::fs::read_dir(root) else {
-        return;
-    };
-    let mut folders: Vec<_> = entries.filter_map(|e| e.ok().map(|e| e.path())).collect();
-    folders.sort();
-    let mut named: Option<Vec<PathBuf>> = None;
-    for folder in folders {
-        if !folder.join(OLD).is_dir() {
-            continue;
-        }
-        let named = named.get_or_insert_with(|| named_folders(projects));
-        match move_one(&folder, projects, named) {
-            Ok(true) => tracing::info!(folder = %folder.display(), "a Project's data moved out"),
-            Ok(false) => {}
-            Err(error) => tracing::error!(
-                folder = %folder.display(),
-                %error,
-                "a Project's data did not move out; it stays in .banda/"
-            ),
-        }
-    }
-}
-
-/// The folders the Projects in `projects` name.
-fn named_folders(projects: &Path) -> Vec<PathBuf> {
-    let Ok(entries) = std::fs::read_dir(projects) else {
-        return Vec::new();
-    };
-    (entries.flatten())
-        .filter_map(|entry| Manifest::read(&entry.path()).ok())
-        .map(|manifest| manifest.folder)
-        .collect()
-}
-
-/// Whether it moved: `false` when `.banda/` holds no Project, or
-/// `projects` holds that one already, or one of them names its folder
-/// (`named`).
-///
-/// What a folder holds is anyone's to write, a clone's or an Agent's as
-/// much as an older Banda's, so the Project it makes is foreign until the
-/// Person trusts it (ADR 0083, F0-3): not trusted, its trust not said, and
-/// seeing no other Project, whatever its manifest says.
-fn move_one(folder: &Path, projects: &Path, named: &mut Vec<PathBuf>) -> Result<bool, Error> {
-    let old = folder.join(OLD);
-    // Its files are a Space's: they take their new names first.
-    rename_files(&old)?;
-    if !old.join(MANIFEST).is_file() {
-        return Ok(false);
-    }
-    let mut manifest = Manifest::read(&old)?;
-    let data = projects.join(manifest.id.to_string());
-    if data.exists() {
-        tracing::warn!(
-            folder = %folder.display(),
-            "this Project's data is already out of its folder; .banda/ stays"
-        );
-        return Ok(false);
-    }
-    let canonical = dunce::canonicalize(folder)?;
-    if named.contains(&canonical) {
-        tracing::warn!(
-            folder = %folder.display(),
-            "a Project names this folder already; .banda/ stays"
-        );
-        return Ok(false);
-    }
-    manifest.folder = canonical.clone();
-    manifest.untrusted = true;
-    manifest.trust_said = false;
-    manifest.said = None;
-    manifest.sees_others = false;
-    manifest.scratch = false;
-    manifest.version = project::VERSION;
-    named.push(canonical);
-    // An older Banda that has it open holds this lock.
-    let lock = project::locked(&old.join(LOCK))?;
-    // One rename on one disk; a copy across two, which takes the old
-    // folder away only once the copy is in place and on the disk.
-    manifest.write(&old)?;
-    match std::fs::rename(&old, &data) {
-        Ok(()) => return Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::CrossesDevices => {}
-        Err(error) => return Err(error.into()),
-    }
-    copied_out(&old, projects, &manifest)?;
-    drop(lock);
-    std::fs::remove_dir_all(&old)?;
-    Ok(true)
-}
-
-/// Copies `old` into `projects` as `manifest`'s Project, in place and on
-/// the disk, as a landing is (`Aside::place_whole`), so a power cut after
-/// the old one goes takes nothing.
-fn copied_out(old: &Path, projects: &Path, manifest: &Manifest) -> Result<PathBuf, Error> {
-    project::Aside::write(projects, manifest, |to| copy(old, to))?
-        .on_disk()?
-        .place_whole()
-}
-
-/// Copies what the folder `from` holds into the folder `to`, all but the
-/// lock.
-fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name == LOCK {
-            continue;
-        }
-        let kind = entry.file_type()?;
-        if kind.is_dir() {
-            std::fs::create_dir(to.join(&name))?;
-            copy(&entry.path(), &to.join(&name))?;
-        } else if kind.is_file() {
-            std::fs::copy(entry.path(), to.join(&name))?;
-        }
-    }
-    Ok(())
-}
-
 /// The first version of a manifest from the fence on, which says whether
 /// its trust was said.
 const FENCE: u32 = 1;
@@ -277,109 +147,7 @@ pub(crate) fn said_before_fence(data: &Path, manifest: &mut Manifest) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{CommandId, Participant, PersonId, ProjectId};
-
-    fn old_project(root: &Path, name: &str) -> ProjectId {
-        let old = root.join(name).join(OLD);
-        std::fs::create_dir_all(old.join("kept/1")).unwrap();
-        std::fs::write(old.join("kept/1/notes.md"), "# hi").unwrap();
-        std::fs::write(old.join("space.sqlite3"), "db").unwrap();
-        std::fs::write(old.join(SPACE_LOCK), "").unwrap();
-        let id = ProjectId::new();
-        let manifest = serde_json::json!({
-            "id": id,
-            "name": name,
-            "author": Participant::Person(PersonId::new()),
-            "command": CommandId::new(),
-            "created_at": 1,
-        });
-        std::fs::write(old.join("space.json"), manifest.to_string()).unwrap();
-        id
-    }
-
-    #[test]
-    #[cfg_attr(
-        windows,
-        ignore = "no Banda on Windows ever kept a Project's data in its folder"
-    )]
-    fn an_old_projects_data_moves_out_and_names_its_folder() {
-        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let id = old_project(root.path(), "Work");
-        std::fs::write(root.path().join("Work/README.md"), "work").unwrap();
-
-        move_out(root.path(), data.path());
-
-        let moved = data.path().join(id.to_string());
-        let manifest = Manifest::read(&moved).unwrap();
-        assert_eq!(manifest.id, id);
-        // Foreign until the Person trusts it (ADR 0083, F0-3).
-        assert!(manifest.untrusted && !manifest.trust_said && manifest.said.is_none());
-        assert_eq!(manifest.version, project::VERSION);
-        assert_eq!(
-            manifest.folder,
-            dunce::canonicalize(root.path().join("Work")).unwrap()
-        );
-        assert_eq!(
-            std::fs::read(moved.join("kept/1/notes.md")).unwrap(),
-            b"# hi"
-        );
-        assert_eq!(std::fs::read(moved.join("project.sqlite3")).unwrap(), b"db");
-        assert!(!root.path().join("Work").join(OLD).exists());
-        assert!(root.path().join("Work/README.md").is_file());
-    }
-
-    /// Across two disks its data is copied, placed whole and on the disk
-    /// (#4897), before the old one goes.
-    #[test]
-    fn a_project_copied_out_is_in_place_with_all_but_the_lock() {
-        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let id = old_project(root.path(), "Work");
-        let old = root.path().join("Work").join(OLD);
-        rename_files(&old).unwrap();
-        std::fs::write(old.join(LOCK), "").unwrap();
-        let manifest = Manifest::read(&old).unwrap();
-
-        let placed = copied_out(&old, data.path(), &manifest).unwrap();
-
-        assert_eq!(placed, data.path().join(id.to_string()));
-        assert_eq!(Manifest::read(&placed).unwrap().id, id);
-        assert_eq!(
-            std::fs::read(placed.join("kept/1/notes.md")).unwrap(),
-            b"# hi"
-        );
-        assert!(!placed.join(LOCK).exists());
-        let left = std::fs::read_dir(data.path()).unwrap().count();
-        assert_eq!(left, 1, "nothing aside is left");
-    }
-
-    #[test]
-    fn a_project_an_older_banda_holds_open_stays_where_it_is() {
-        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let id = old_project(root.path(), "Work");
-        let _held = project::locked(&root.path().join("Work").join(OLD).join(SPACE_LOCK)).unwrap();
-
-        move_out(root.path(), data.path());
-
-        assert!(!data.path().join(id.to_string()).exists());
-        assert!(
-            root.path()
-                .join("Work")
-                .join(OLD)
-                .join("space.json")
-                .is_file()
-        );
-    }
-
-    #[test]
-    fn a_project_already_out_keeps_its_old_folder_untouched() {
-        let (root, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-        let id = old_project(root.path(), "Work");
-        std::fs::create_dir_all(data.path().join(id.to_string())).unwrap();
-
-        move_out(root.path(), data.path());
-
-        assert!(root.path().join("Work").join(OLD).join(MANIFEST).is_file());
-    }
+    use crate::ProjectId;
 
     /// A Space's data, as an engine before ADR 0069 kept it.
     fn space(spaces: &Path) -> ProjectId {
