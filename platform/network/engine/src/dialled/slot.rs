@@ -72,9 +72,19 @@ impl Connections {
         if self.leases == 0 && self.let_go != let_go {
             self.loose = Arc::downgrade(one);
         } else {
-            // With a `Weak` left, one idle could not be told (`forget`).
+            // With a `Weak` left, one idle could not be told ([`Self::close`]).
             self.loose = Weak::new();
             self.kept = Some(one.clone());
+        }
+    }
+
+    /// Closes the one kept, for `why`, and one its streams alone hold; or,
+    /// where `only_idle`, the one kept alone, with no stream on it.
+    pub(super) fn close(&mut self, why: &[u8], only_idle: bool) {
+        let kept = (self.kept).take_if(|one| !only_idle || Arc::get_mut(one).is_some());
+        let loose = self.loose.upgrade().filter(|_| !only_idle);
+        for old in kept.into_iter().chain(loose) {
+            old.close(AGAIN, why);
         }
     }
 }
