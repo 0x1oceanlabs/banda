@@ -37,6 +37,7 @@ import type { EntriesAsk } from "./EntriesAsk";
 import type { Forked } from "./Forked";
 import type { Found } from "./Found";
 import type { GoOn } from "./GoOn";
+import type { Goal } from "./Goal";
 import type { Image } from "./Image";
 import type { ImageData } from "./ImageData";
 import type { ImportMarks } from "./ImportMarks";
@@ -306,6 +307,13 @@ arcs: CallMethod<Nothing, Array<ArcOf>>,
  * This Project's Tasks at their Person's turn, for an Arc that catches up.
  */
 at_turn: CallMethod<AtTurnFor, Array<AtTurn>>, 
+/**
+ * An Arc's goals (ADR 0224), by their files' names: the short goal
+ * of each document in `goals/` of its Memory, and the document's
+ * path for one who administers this machine, who alone opens it.
+ * None for a Task that is no Arc.
+ */
+goals: CallMethod<OneThread, Array<Goal>>, 
 /**
  * A waiting message's new text.
  */

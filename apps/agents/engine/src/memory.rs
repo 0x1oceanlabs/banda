@@ -22,7 +22,7 @@ use crate::model::{Opener, ThreadId, TurnState};
 use crate::rules::prompt::{self, quoted};
 use crate::rules::title;
 use crate::{notices, store};
-use banda_kernel::{Effect, Error, ModuleProject, Outcome, Participant, Refusal, Tx, hidden};
+use banda_kernel::{Call, Effect, Error, ModuleProject, Outcome, Participant, Refusal, Tx, hidden};
 use banda_system::host::{
     copy_beneath, move_folder, read_beneath, refused_name, remove_all, write_beneath,
 };
@@ -529,7 +529,7 @@ pub fn told(data: &Path, arc: ThreadId) -> String {
 /// first line of text where it has none, on one line of [`LINE_MOST`]
 /// characters at most. Banda reads no more of a goal, and this is the one
 /// place that reads it: a session is told what it answers ([`told`]), and
-/// the window lists it (`agents.goals`). A link is not followed, here or
+/// the window lists it ([`listed`], `agents.goals`). A link is not followed, here or
 /// on the way; what cannot be read is no goal, and fails nothing.
 pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
     let folder = own(arc).join("goals");
@@ -550,6 +550,42 @@ pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
         })
         .take(GOALS_MOST)
         .collect()
+}
+
+/// A goal of an Arc's, as `agents.goals` answers it ([`goals`]).
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
+#[ts(export, export_to = "agents/")]
+pub struct Goal {
+    /// The short goal: its document's first heading, on one line.
+    pub goal: String,
+    /// The document's path, whole, on the Arc's machine: there for a
+    /// caller who may open it, one who administers that machine.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub path: Option<String>,
+}
+
+/// What `agents.goals` answers `call` of the Task `arc`: its goals, and
+/// none for a Task that is no Arc. A goal's path is the machine's own, in
+/// the Project's data (`Reach::of`): only a caller who reaches that is
+/// given it.
+pub async fn listed(call: &Call, arc: ThreadId) -> Result<Vec<Goal>, Refusal> {
+    let found = call.project().read(move |sql| store::thread(sql, arc));
+    let found = found
+        .await?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?;
+    if found.kind.is_task() {
+        return Ok(Vec::new());
+    }
+    let (data, opens) = (call.project().data().to_owned(), call.reaches_whole());
+    let read = crate::images::blocking(move || Ok(goals(&data, arc)));
+    let goals = read.await.unwrap_or_default().into_iter();
+    Ok(goals
+        .map(|(goal, path)| Goal {
+            goal,
+            path: opens.then(|| path.display().to_string()),
+        })
+        .collect())
 }
 
 /// The short goal of a goal's file, of which `bytes` is the start: none

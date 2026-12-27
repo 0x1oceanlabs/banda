@@ -76,6 +76,7 @@ export const DOES = {
   "agents.warn_arc": "act",
   "agents.arcs": "read",
   "agents.at_turn": "read",
+  "agents.goals": "read",
   "agents.edit": "act",
   "agents.withdraw": "act",
   "agents.steer": "act",
