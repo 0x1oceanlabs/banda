@@ -888,4 +888,10 @@ export type Inboxed<View = unknown> = {
 /** How far a Task's Plan is (ADR 0163): how many of its steps are done,
  * and whether one waits for the Person, which gives the count the
  * attention's colour. */
-export type PlanProgress = { done: number; of: number; waits: boolean }
+export type PlanProgress = {
+  done: number
+  of: number
+  waits: boolean
+  /** The step done now, in its words, where one is. */
+  doing?: string
+}

@@ -8,10 +8,12 @@ import type { PlanProgress } from "@banda/ui/pane"
 /** How far `plan` is; none for no Plan. */
 export function progress(plan: TaskStep[] | undefined): PlanProgress | null {
   if (!plan || plan.length === 0) return null
+  const doing = plan.find((step) => step.state === "in_progress")?.text
   return {
     done: plan.filter((step) => step.state === "done").length,
     of: plan.length,
     waits: waiting(plan) !== undefined,
+    ...(doing && { doing }),
   }
 }
 

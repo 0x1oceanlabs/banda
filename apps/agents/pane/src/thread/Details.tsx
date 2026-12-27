@@ -192,7 +192,16 @@ export function ThreadDetails({
   const { plan = [], copy } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
   const far = progress(plan)
-  const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
+  const steps = far && (
+    <TaskPlan
+      steps={plan}
+      working={working}
+      onGo={onGo}
+      brief={desk !== null}
+    />
+  )
+  // An Arc's card is its desk, and is called so.
+  const called = desk ? "Desk" : "Task details"
   const card = (
     <DetailsSections
       sections={[
@@ -236,7 +245,7 @@ export function ThreadDetails({
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({
           id,
-          holds: <Fill {...props} copy={copy} />,
+          holds: <Fill {...props} copy={copy} arc={desk !== null} />,
         })),
       ]}
       opening={props.opening}
@@ -252,7 +261,7 @@ export function ThreadDetails({
     <Button
       variant="ghost"
       size={count || mine ? "xs" : "icon-xs"}
-      aria-label="Task details"
+      aria-label={called}
       aria-pressed={shown}
       title={
         desk
@@ -302,7 +311,7 @@ export function ThreadDetails({
         <InHeader>{button}</InHeader>
         {shown && (
           <aside
-            aria-label="Task details"
+            aria-label={called}
             style={{
               width: CARD,
               top: GAP / 2,
@@ -327,7 +336,7 @@ export function ThreadDetails({
       <Popover open={shown} onOpenChange={onShown}>
         <PopoverTrigger render={button} />
         <PopoverContent
-          aria-label="Task details"
+          aria-label={called}
           style={{ width: CARD }}
           className="p-1.5"
         >
