@@ -288,7 +288,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   document with `show.file@1`; "Keeping an eye on", its row's `waits`,
   each by its label with its words under it. A section with nothing is
   not drawn, but "For you", which says "Nothing needed."; an Arc with
-  nothing on its desk, no Plan and no Task it leads has no desk. A row of
+  nothing on its desk, no Plan and no Task it leads has no desk, only the
+  modules' rows if any. What a Task put off asks is not counted until it
+  wakes; another member's Arc, and an Arc in a window that lists nothing,
+  have the card of any Task. A row of
   "For you" leads to where the thing is: in the chat, or, for a led
   Task's Question the Arc did not point at, the Task. The Thread reads an
   Arc's own row whole (`writersSource`), as a wait's words are its

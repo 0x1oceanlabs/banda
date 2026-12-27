@@ -59,13 +59,11 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
     0
   )
 
-  // Its row leads to the Task, where the Question is answered; the desk
-  // stays, and says that nothing is needed.
+  // Its row leads to the Task, where the Question is answered: it
+  // leaves the line, the head and the desk at once.
   await forYou.getByRole("listitem").getByRole("button").click()
   await page.getByRole("button", { name: "Allow", exact: true }).first().click()
   await expect(line.locator("[data-arc-count]")).toHaveCount(0)
   await expect(details.locator("[data-for-you]")).toHaveCount(0)
-  await page.getByRole("tab", { name: "Task details" }).click()
-  await expect(forYou).toContainText("Nothing needed.")
   await expect(forYou.getByRole("listitem")).toHaveCount(0)
 })

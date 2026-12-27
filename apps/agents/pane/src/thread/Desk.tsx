@@ -93,7 +93,9 @@ export function useDesk({
   own,
   turn,
 }: DeskOf): Desk | null {
-  const arc = own?.kind === "arc" ? own : undefined
+  // Another member's Arc waits for them, not for its reader: it has the
+  // card of any Task (#5370).
+  const arc = own?.kind === "arc" && own.of === undefined ? own : undefined
   const led = useLed(arc?.id ?? null)
   const goals = useGoals(
     engine,
@@ -104,9 +106,11 @@ export function useDesk({
   const now = useMinute()
   return useMemo(
     () =>
-      arc
+      // A window that lists nothing, as a popped-out Pane's, knows no led
+      // Task: no desk there says that nothing waits.
+      arc && led
         ? {
-            forYou: forYou(needsOf(arc), led),
+            forYou: forYou(needsOf(arc), led, now),
             onIt:
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],

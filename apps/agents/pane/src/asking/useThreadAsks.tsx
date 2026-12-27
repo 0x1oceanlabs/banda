@@ -19,7 +19,7 @@ import { aboutOf, keyAnswer, type Press, waitsFor } from "./asking"
 import { usePointedEarly } from "./early"
 import type { Values } from "./form"
 import { StandsInChat, useAsksInChat } from "./InChat"
-import { onceEach } from "./in-view"
+import { onceEach, questionOf } from "./in-view"
 import { type AnswerKeys, QuestionCard } from "./Questions"
 
 export function useThreadAsks({
@@ -127,11 +127,20 @@ export function useThreadAsks({
   // its own or one it pointed at is; a led Task's that is not here opens
   // its Task.
   const go = (to: ForYou | string) => {
-    if (typeof to === "string") onGo(to)
-    else if (to.task && !pointed.some(({ id }) => id === to.id))
-      desk?.open(to.task)
-    else if (to.item) onGo(to.item)
+    if (typeof to === "string") return onGo(to)
+    // A led Task's: the entry of this chat that points at it, if any.
+    const here =
+      to.task &&
+      pointed.find(
+        ({ question }) => question === questionOf(to.task!.project, to.id)
+      )
+    if (to.task && !here) desk?.open(to.task)
+    else if (here ?? to.item) onGo(here?.id ?? to.item!)
   }
+  // An Arc's line is its desk's list; with nothing on that, the chat's
+  // own, as a Question it points at in a Task the window does not list
+  // still waits in the chat.
+  const ofDesk = desk && list.length > 0
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -150,9 +159,8 @@ export function useThreadAsks({
       points,
     },
     /** The line over the composer that counts those in the chat. */
-    line: desk
-      ? list.length > 0 &&
-        !(details.shown && details.where !== "popover") && (
+    line: ofDesk
+      ? !(details.shown && details.where !== "popover") && (
           <AskBar
             forYou
             waits={list.map(({ id, words, at, task }) => ({

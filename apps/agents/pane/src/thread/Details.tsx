@@ -111,9 +111,8 @@ export function useDetailsSwitch(
    * the Thread draws no card, as one in no Project. A Thread with no card
    * takes no place, so no key shows an empty one. */
   plan: TaskStep[] | null,
-  /** What an Arc's desk is made of (`useDesk`). Its card is drawn once
-   * something is on it or it has a Plan, whatever rows the modules give:
-   * an Arc nobody gave anything has no desk. */
+  /** What an Arc's desk is made of (`useDesk`). An Arc nobody gave
+   * anything has no desk: its card is the modules' rows alone, if any. */
   arc: DeskOf
 ): DetailsSwitch {
   const desk = useDesk(arc)
@@ -121,8 +120,7 @@ export function useDetailsSwitch(
   const given = useAside()
   const rows = useSlot("thread.details")
   const drawn =
-    plan !== null &&
-    (desk ? deskHolds(desk) || progress(plan) !== null : hasCard(rows, plan))
+    plan !== null && (hasCard(rows, plan) || (!!desk && deskHolds(desk)))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -197,7 +195,11 @@ export function ThreadDetails({
               {
                 id: FOR_YOU,
                 label: "For you",
-                holds: <ForYouSection list={desk.forYou} onGo={onGo} />,
+                // Not on a desk with nothing on it: an Arc nobody gave
+                // anything is not told that nothing is needed.
+                holds: (deskHolds(desk) || far) && (
+                  <ForYouSection list={desk.forYou} onGo={onGo} />
+                ),
               },
               {
                 id: ON_IT,

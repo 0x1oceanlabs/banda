@@ -1219,6 +1219,10 @@ test("in sections the Arcs are a folder above every place, a line each, and stan
     "turn: asks",
     "## Archive, folded",
   ])
+  // A sum not known whole is no 0 that reads as nothing missed.
+  expect(
+    shape(folder(SECTIONS, { arcs: { unread: 0, partial: true } }))[0]
+  ).toBe("arc: chief* • ▸")
   expect(
     shape(folder(SECTIONS, { arcs: { unread: 0, partial: false } }))[0]
   ).toBe("arc: chief* ▸")
