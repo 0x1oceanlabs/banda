@@ -501,12 +501,9 @@ impl Paired {
         };
         let dialler = &self.0.dialler;
         let port = match (&reach, machine.relay) {
-            // The connection the go made is the page's: it is kept.
+            // On the connection the go made, or the one the hold has.
             (Reach::Live { road: Road::Relay }, Some(relay)) => {
-                match dialler
-                    .port_kept(seed.clone(), &host_key, &relay, None)
-                    .await
-                {
+                match dialler.port_kept(seed.clone(), &host_key, &relay).await {
                     Ok(port) => Some(port),
                     // The hold's road stands: what failed is this port.
                     Err(refusal) if held => return Err(refusal),
