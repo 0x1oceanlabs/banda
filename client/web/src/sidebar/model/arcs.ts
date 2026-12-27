@@ -4,6 +4,7 @@
  * order, and what each line says. Pure, as `inbox.ts`, whose list it
  * begins; its tests go through `sidebarOf`.
  */
+import { forYou } from "@banda/ui/lib/for-you"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc } from "@banda/ui/status"
 import { jumpFor } from "./groups"
@@ -14,17 +15,19 @@ import { sectionFolded, sectionKey } from "./sections"
 export type ArcBlock =
   /** An Arc's line in the Arcs' folder, the list's first part where
    * every place stands in one list (ADR 0187, decision 6; #2742, rows 77,
-   * 78 and 91): its `count` of unread messages, its card's, as its engine
-   * counted them. The folder's first line, the main Arc's, says whether
-   * it `folds` where Arcs stand under it; folded, its count is the whole
-   * folder's, the lists' sums added, `partial` where that is at least so
-   * many. */
+   * 78 and 91): its one number, the `count` of what waits for its Person,
+   * its desk's (`forYou`, #5598); with nothing waiting, `unread` where
+   * its Agent wrote them what they have not seen, as its engine counted,
+   * which the line says with a dot and no number. The folder's first
+   * line, the main Arc's, says whether it `folds` where Arcs stand under
+   * it; folded, both are the whole folder's, with the `calls` of other
+   * members' Arcs that call the Person. */
   | {
       kind: "arc"
       key: string
       row: Row
       count?: number
-      partial?: true
+      unread?: true
       folds?: boolean
       calls?: ArcCalls
     }
@@ -59,15 +62,16 @@ const NEW_ARC = "arcs:new"
 
 /**
  * The Arcs' folder: a line an Arc, the main one first, the others as the
- * lists have them. Each says its own card's count, and none while its
+ * lists have them. Each says how much waits for its Person, of its own
+ * and of the Tasks it leads (`led`, by the Arc's key), and none while its
  * machine is out of reach. Folded, the first line stands for the folder,
- * with the sum the lists said, and under it only the Arc that is open.
+ * with all its Arcs' added, and under it only the Arc that is open.
  * "New Arc" is the last of the Person's own lines, and while one is a
  * draft it stands in the folded folder too. A Person with no main Arc
  * listed is offered none here: their first Arc is their main one and
  * hears every Project, whatever it was asked to hear. With none of theirs listed, the folder
  * is that first one's line, "Arc", which asks for it as "New Arc" does,
- * with nothing to fold (#3892). It counts no message: a count is a
+ * with nothing to fold (#3892). It counts no message: unread is a
  * card's, the sum the stores'. All that is of the Person's own Arcs:
  * other members' are no part of its head or its count, and stand after
  * them under one line of their own, folded at first, each member's
@@ -80,7 +84,7 @@ export function folderOf(
   turned: ReadonlySet<string>,
   { sum, focus, draft }: ArcsHeard,
   none: boolean,
-  asking: Readonly<Record<string, readonly Row[]>>,
+  led: Readonly<Record<string, readonly Row[]>>,
   now: number
 ): ArcBlock[] {
   const arcs = all.filter((row) => ownArc(row.listed))
@@ -96,12 +100,12 @@ export function folderOf(
   const [head, ...under] = main
     ? [main, ...arcs.filter((row) => row !== main)]
     : arcs
-  // Its calls are its own; the folded head's, its whole branch's.
-  const line = (row: Row, count?: number, calls?: ArcCalls) => ({
+  const line = (row: Row, says?: Says, calls?: ArcCalls) => ({
     kind: "arc" as const,
     key: itemKey(row),
     row,
-    ...(count ? { count } : {}),
+    ...(says?.count ? { count: says.count } : {}),
+    ...(!says?.count && says?.unread ? { unread: true as const } : {}),
     ...(calls ? { calls } : {}),
   })
   const shut = sectionFolded("others", turned)
@@ -130,10 +134,22 @@ export function folderOf(
   // line (#3892); with some only archived, none. Others' follow either way.
   if (!head)
     return [...(none ? [{ ...newArc, first: true as const }] : []), ...others]
-  const countOf = ({ listed }: Row) =>
-    listed.away ? undefined : listed.arc?.unread
-  const own = (row: Row) =>
-    line(row, countOf(row), callsOf(asking[itemKey(row)] ?? [], now))
+  // What waits for the Person at an Arc, the desk's own count, and
+  // whether it wrote them something not seen yet.
+  const saysOf = (row: Row): Says | undefined =>
+    row.listed.away
+      ? undefined
+      : {
+          count: forYou(
+            row.listed.needs,
+            (led[itemKey(row)] ?? []).map(({ project, listed }) => ({
+              project: project.id,
+              listed,
+            }))
+          ).length,
+          unread: (row.listed.arc?.unread ?? 0) > 0,
+        }
+  const own = (row: Row) => line(row, saysOf(row))
   const made: ArcBlock[] = main ? [newArc] : []
   // One Arc alone with nothing under it is no folder to fold.
   if (under.length + made.length + others.length === 0) return [own(head)]
@@ -146,14 +162,22 @@ export function folderOf(
     ]
   return [
     {
-      // One Arc alone says its own count, folded too; its calls are the
-      // whole folder's all the same, other members' among them.
+      // It says the whole folder's: all that waits at its Arcs, and
+      // whether any wrote something unseen, as the lists' sum has it; and
+      // the calls of other members' Arcs.
       ...line(
         head,
-        under.length === 0 ? countOf(head) : sum?.unread,
-        callsOf([...Object.values(asking).flat(), ...calling], now)
+        {
+          count: [head, ...under]
+            .map((row) => saysOf(row)?.count ?? 0)
+            .reduce((a, b) => a + b, 0),
+          unread:
+            under.length === 0
+              ? (saysOf(head)?.unread ?? false)
+              : (sum?.unread ?? 0) > 0,
+        },
+        callsOf(calling, now)
       ),
-      ...(under.length > 0 && sum?.partial && { partial: true as const }),
       folds: true,
     },
     ...[...under, ...theirs].filter(inFocus).map((row) => line(row)),
@@ -161,10 +185,14 @@ export function folderOf(
   ]
 }
 
-/** What an Arc's line shows of the Tasks it leads that ask the Person
- * while the list hides them (#2742, row 17; #4106): the loudest look,
- * as a folded Project's header shows it, how many, and the one a click
- * on it opens, the loudest, the one that asked first of those. */
+/** What a line says of its Arc: how much waits for its Person, and
+ * whether its Agent wrote them something they have not seen. */
+type Says = { count: number; unread: boolean }
+
+/** What a folded line shows of other members' Arcs that call the Person
+ * (#5370): the loudest look, as a folded Project's header shows it, how
+ * many, and the one a click on it opens, the loudest, the one that asked
+ * first of those. */
 export type ArcCalls = { mark: MarkState; count: number; first: Row }
 
 function callsOf(rows: readonly Row[], now: number): ArcCalls | undefined {

@@ -56,10 +56,9 @@ export function ArcRow({
 }) {
   const open = useOpen()
   const view = useContext(ViewContext)
-  const { row, count, partial, folds, calls } = arc
+  const { row, count, unread, folds, calls } = arc
   const { listed } = row
   const away = listed.away === true
-  const said = count !== undefined || partial
   const whose = useWhose(row)
   const field = useNameField(
     row,
@@ -103,15 +102,24 @@ export function ArcRow({
         </span>
       )}
       {calls && <CallsMark calls={calls} />}
-      {said && (
+      {/* Its one number: what waits for the Person, its desk's count;
+          with nothing waiting, a dot for what it wrote them unseen. */}
+      {count !== undefined && (
         <Badge
           data-arc-count=""
-          aria-label={`${count ?? 0}${partial ? " or more" : ""} unread`}
+          aria-label={`${count} for you`}
           variant="count"
         >
-          {count ?? 0}
-          {partial && "+"}
+          {count}
         </Badge>
+      )}
+      {unread && (
+        <span
+          data-arc-unread=""
+          role="img"
+          aria-label="Unread"
+          className="mx-1 size-1.5 shrink-0 rounded-full bg-muted-foreground"
+        />
       )}
     </>
   )
