@@ -65,7 +65,7 @@ import { useSlot } from "@banda/ui/slots"
 import type { Engine } from "@banda/contract"
 import { Emblem, emblemOf } from "@banda/ui/components/emblem"
 import { RingMeter } from "@banda/ui/components/ring-meter"
-import { GaugeIcon, ZapIcon } from "lucide-react"
+import { GaugeIcon } from "lucide-react"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import {
   type Entry,
@@ -488,7 +488,9 @@ export function Look({
   const loud = TONES[call]
   const shown = percent(share)
   switch (look) {
-    // The bolt says what fills it: a bare ring reads as loading.
+    // The spark says whose limits fill it, AI's: a bare ring reads as
+    // loading, and a bolt is the composer's fast mode. Lucide's spark has
+    // thin arms, which at this size are a plus.
     case "ring":
       return (
         <span
@@ -496,7 +498,9 @@ export function Look({
           aria-hidden="true"
         >
           <RingMeter thin value={share} className="size-full" />
-          <ZapIcon className="absolute size-2.25 fill-current stroke-none" />
+          <svg viewBox="0 0 24 24" className="absolute size-2.5 fill-current">
+            <path d="M12 0Q15 9 24 12Q15 15 12 24Q9 15 0 12Q9 9 12 0z" />
+          </svg>
         </span>
       )
     case "meter":
