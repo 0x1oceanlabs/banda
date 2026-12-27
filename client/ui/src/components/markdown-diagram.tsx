@@ -170,6 +170,16 @@ function base64(bytes: ArrayBuffer): string {
  * names Inter Variable. */
 export const familyOf = (font: string) => unquoted(font.split(",")[0] ?? "")
 
+/** Mermaid's `svg`, which is HTML, as the XML a picture and a saved file
+ * are read as: a label's `<br>` has no end there, and its `&nbsp;` is no
+ * entity XML knows (#5619). Parsed apart from the page, it runs and loads
+ * nothing. */
+function asXml(svg: string): string {
+  const page = new DOMParser().parseFromString(svg, "text/html")
+  const drawn = page.querySelector("svg")
+  return drawn ? new XMLSerializer().serializeToString(drawn) : svg
+}
+
 /** The air round a diagram's picture, in its own px: Mermaid ends it at
  * its lines. */
 const AIR = 24
@@ -230,7 +240,11 @@ export function useDiagramSvg(source: string): Drawn {
           .render(id, source)
         const fonts = await facesOf(familyOf(config.fontFamily))
         return {
-          svg: grounded(sized(svg), config.themeVariables.background, fonts),
+          svg: grounded(
+            sized(asXml(svg)),
+            config.themeVariables.background,
+            fonts
+          ),
         }
       } catch (error) {
         return {
