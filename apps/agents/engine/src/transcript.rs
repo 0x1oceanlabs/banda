@@ -16,6 +16,7 @@
 mod content;
 mod offer;
 mod output;
+mod words;
 
 use crate::acp::ToolPart;
 use crate::acp::{Answer, Running, Said, ToolChange, unstarted};
@@ -26,6 +27,7 @@ use crate::model::{
     Body, CrewId, Fact, Item, ItemId, Mode, PlanStep, Settings, SubagentId, ThreadId, ToolKind,
     ToolStatus, TurnId, Usage,
 };
+use crate::rules::message::silence;
 use crate::touching::{Place, Toucher, Touches, diffed};
 use crate::{emit, lanes, plain, questions, store};
 use banda_kernel::{AgentId, Error, ModuleProject, Participant, Tx};
@@ -330,7 +332,7 @@ impl Transcript {
             harness,
             settings,
             running,
-            pieces: Pieces::default(),
+            pieces: Pieces::new(silence::may(turn.opener)),
             tools: HashMap::new(),
             asked: HashMap::new(),
             plan: None,
@@ -496,7 +498,11 @@ impl Transcript {
         }
         match said {
             Said::Reply { text, message } => {
-                self.after_steer(holder).await?;
+                // Not in the middle of the word for silence, which would
+                // show in two.
+                if !self.pieces.midst_of_silence(&text) {
+                    self.after_steer(holder).await?;
+                }
                 self.next_message(message).await?;
                 self.gather(Text::Reply, &text).await
             }
@@ -530,7 +536,9 @@ impl Transcript {
             } => {
                 // What the Agent says after a tool call moves on is a new
                 // message; what the command prints is gathered still.
-                self.end_text().await?;
+                if !self.pieces.midst_of_silence("") {
+                    self.end_text().await?;
+                }
                 if !self.tools.contains_key(&call) {
                     let titled = change.title.take();
                     let (tool, title, status) = unstarted(titled.as_deref(), change.status.take());
@@ -977,73 +985,6 @@ impl Transcript {
             })
             .await
             .map_err(plain)
-    }
-
-    async fn gather(&mut self, kind: Text, text: &str) -> Result<(), String> {
-        if let Some(ended) = self.pieces.add(kind, text, ItemId::new()) {
-            self.write(ended).await?;
-        }
-        if self.due.is_none() {
-            self.due = Some(Instant::now() + GATHER);
-        }
-        Ok(())
-    }
-
-    /// Writes what has gathered.
-    pub async fn write_gathered(&mut self) -> Result<(), String> {
-        self.due = None;
-        if let Some(piece) = self.pieces.take() {
-            self.write(piece).await?;
-        }
-        self.write_output().await
-    }
-
-    /// Writes what is gathered and ends the open item.
-    pub async fn close(&mut self) -> Result<(), String> {
-        self.due = None;
-        self.end_text().await?;
-        self.write_output().await
-    }
-
-    /// A message a Person sent into the turn ends what the Agent said
-    /// before it, for a Harness that does not name its messages.
-    async fn after_steer(&mut self, holder: Holder<'_>) -> Result<(), String> {
-        if holder.take_steered() {
-            self.end_text().await?;
-        }
-        Ok(())
-    }
-
-    /// A message the Harness names anew ends the one it said before.
-    async fn next_message(&mut self, message: Option<String>) -> Result<(), String> {
-        if message.is_none() {
-            return Ok(());
-        }
-        if self.message.is_some() && message != self.message {
-            self.end_text().await?;
-        }
-        self.message = message;
-        Ok(())
-    }
-
-    /// Ends the open message or thought: what the Agent says next starts a
-    /// new one.
-    async fn end_text(&mut self) -> Result<(), String> {
-        match self.pieces.close() {
-            Some(piece) => self.write(piece).await,
-            None => Ok(()),
-        }
-    }
-
-    /// Writes a piece of a reply or a thought; a reply keeps the ID the
-    /// Harness gave its message, which a fork goes to (ADR 0027).
-    async fn write(&self, Piece { item, kind, text }: Piece) -> Result<(), String> {
-        let grew = kind.grew(item, self.turn, text.clone(), self.sub);
-        let named = match kind {
-            Text::Reply => self.message.clone(),
-            Text::Thought => None,
-        };
-        self.put(item, kind.body(text), grew, named).await
     }
 
     /// Writes an item, or a piece of one, and the fact of it; a reply

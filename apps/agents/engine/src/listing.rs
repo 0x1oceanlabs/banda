@@ -53,7 +53,7 @@ pub fn listed(
     };
     rows.into_iter()
         .map(|(thread, (agent, parent), plan_mode, (archived, marks))| {
-            let (person, (later, seen, pinned, hidden)) = match &mut each {
+            let (person, (later, mut seen, pinned, hidden)) = match &mut each {
                 None => (marks_of, marks),
                 Some((persons, marks)) => {
                     let person = persons.get(&thread.id).copied().flatten();
@@ -62,12 +62,21 @@ pub fn listed(
                     (Some(person), marks)
                 }
             };
-            let mut latest = store::last_begun(sql, thread.id)?;
+            let last = store::last_begun(sql, thread.id)?;
+            let mut latest = store::latest_told(sql, thread.id)?;
             if let Some(latest) = latest.as_mut() {
                 (latest.into_wait, latest.quiet) = crate::waits::of_latest(sql, latest.turn)?;
                 if latest.rested.is_some() {
                     let after = store::outlasted(sql, thread.id, latest.turn)?;
                     latest.rested = latest.rested.max(after);
+                }
+                // Seen by the end of a silent turn after it, it is seen.
+                let place = |turn| store::ended_turn(sql, thread.id, turn);
+                if last.as_ref().is_some_and(|last| last.turn != latest.turn)
+                    && let Some(saw) = seen
+                    && place(saw)? > place(latest.turn)?
+                {
+                    seen = Some(latest.turn);
                 }
             }
             let now = latest.as_ref().and_then(|latest| {
@@ -104,7 +113,7 @@ pub fn listed(
                 plan_mode,
                 agent,
                 parent,
-                subagents: subagents(sql, thread.id, latest.as_ref())?,
+                subagents: subagents(sql, thread.id, last.as_ref())?,
                 crew: crew(sql, thread.id)?,
                 crew_ended: store::crew_went_on(sql, thread.id, latest.as_ref())?,
                 stands: None,

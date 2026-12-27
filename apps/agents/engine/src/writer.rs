@@ -278,6 +278,15 @@ fn end(
         crate::notices::post(tx, author, task, &line)?;
     }
     store::set_changed_lines(tx.sql(), turn.id, changed_lines)?;
+    let silent = ending.silent
+        && crate::waits::may_be_silent(tx.sql(), turn.id)?
+        && !crate::plans::waits_since(tx.sql(), turn.thread, turn.id)?
+        && store::set_silent(tx.sql(), turn, ending)?;
+    if silent {
+        crate::waits::hand_back(tx.sql(), turn.thread, turn.id, tx.now())?;
+    }
+    let into_wait = crate::waits::into_wait(tx.sql(), turn.id)?;
+    store::set_into_wait(tx.sql(), turn.id, into_wait)?;
     let ended = Fact::TurnEnded {
         turn: turn.id,
         state,
@@ -285,7 +294,8 @@ fn end(
         failure,
         note: store::note(tx.sql(), turn.id)?,
         changed_lines,
-        into_wait: crate::waits::into_wait(tx.sql(), turn.id)?,
+        into_wait,
+        silent,
     };
     emit(tx, author, turn.thread, &ended)?;
     crate::memory::ended(tx, turn, state)?;

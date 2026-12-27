@@ -1071,6 +1071,14 @@ test("a reply in plan mode is a plan that waits for the Person", () => {
   expect(proposedPlan(state)).toBeUndefined()
   const done = apply(state, event("turn.ended", { turn: "u", state: "done" }))
   expect(proposedPlan(done)?.id).toBe("r")
+  // News that left its Person nothing takes no plan away (#5390).
+  const news = [
+    event("message.posted", { item: "n", turn: "v", text: "news", images: [] }),
+    event("turn.started", { turn: "v" }),
+    event("reply.grew", { item: "s", turn: "v", text: "I look." }),
+    event("turn.ended", { turn: "v", state: "done", silent: true }),
+  ].reduce(apply, done)
+  expect(proposedPlan(news)?.id).toBe("r")
   // Out of plan mode, a reply is a reply.
   const off = { ...done, settings: { ...done.settings, plan: false } }
   expect(proposedPlan(off)).toBeUndefined()

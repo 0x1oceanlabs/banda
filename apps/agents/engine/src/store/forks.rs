@@ -60,7 +60,8 @@ pub(super) fn copy_turns(
         .collect();
     let new_crews: HashMap<CrewId, CrewId> =
         crews.iter().map(|(id, ..)| (*id, CrewId::new())).collect();
-    // Its own items to the last of `through`'s, but for a later turn's, as
+    // Its own items to the last of `through`'s, or to its message where it
+    // wrote none (#5390), but for a later turn's, as
     // a message queued while it ran, which names no turn; and its lanes' and
     // Crews' items and the Questions they asked, which may come after and end
     // nothing. An anchor, a Question a lane or a Crew asked, a message that
@@ -79,10 +80,13 @@ pub(super) fn copy_turns(
               HAVING MIN(rowid) > (SELECT rowid FROM agents_turns WHERE id = ?2)))
          AND (sub IS NOT NULL OR json_extract(body, '$.sub') IS NOT NULL
               OR crew IS NOT NULL OR json_extract(body, '$.crew') IS NOT NULL
-              OR rowid <= (SELECT MAX(rowid) FROM agents_items
-                           WHERE thread = ?1 AND turn = ?2 AND sub IS NULL AND crew IS NULL
-                             AND json_extract(body, '$.sub') IS NULL
-                             AND json_extract(body, '$.crew') IS NULL))
+              OR rowid <= COALESCE(
+                  (SELECT MAX(rowid) FROM agents_items
+                   WHERE thread = ?1 AND turn = ?2 AND sub IS NULL AND crew IS NULL
+                     AND json_extract(body, '$.sub') IS NULL
+                     AND json_extract(body, '$.crew') IS NULL),
+                  (SELECT rowid FROM agents_items
+                   WHERE id = (SELECT message FROM agents_turns WHERE id = ?2))))
          ORDER BY rowid",
     )?;
     let items = listed
@@ -196,10 +200,10 @@ pub(super) fn copy_turns(
     let mut insert = sql.prepare(
         "INSERT INTO agents_turns (id, thread, agent, author, message, state, reason,
              created_at, failure, settings, started_at, ended_at, opener, from_thread,
-             changed_lines, news, calls_from, forgotten, harness, person)
+             changed_lines, news, calls_from, forgotten, harness, person, silent, into_wait)
          SELECT ?2, ?3, ?4, ?5, ?6, state, reason, created_at, failure, settings,
              started_at, ended_at, opener, from_thread, changed_lines, news, calls_from,
-             forgotten, harness, person
+             forgotten, harness, person, silent, into_wait
          FROM agents_turns WHERE id = ?1",
     )?;
     for (id, author, message) in turns {

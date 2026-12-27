@@ -191,6 +191,13 @@ pub struct TurnView {
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub forgotten: bool,
+    /// It left its Person nothing, and calls no one: no Person opened it or
+    /// wrote into it, it ended well, and its Agent asked and showed nothing
+    /// and said last that it had nothing to say: what it said before is of
+    /// its work (#5390). An engine from before says none.
+    #[ts(as = "Option<bool>", optional)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
     /// What a Person may do with it now.
     #[serde(default)]
     pub can: Can,
@@ -656,7 +663,9 @@ pub struct Asking {
 }
 
 /// A Thread's latest turn that began, and where it stands: it runs, or how
-/// it ended. A turn that waits, or that a Person took back, never began.
+/// it ended. A turn that waits, or that a Person took back, never began. Of
+/// one that ended silent ([`TurnView::silent`]) it is the one before
+/// that did not, if any.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "agents/")]
 pub struct LatestTurn {
@@ -688,7 +697,8 @@ pub struct LatestTurn {
     /// open it, as one Banda opened with news, or what its Task waits on
     /// was set since it began. While its Task still waits, its end calls
     /// no one. A turn its Person opened in a Task that waited already
-    /// calls as any other.
+    /// calls as any other. So too one that left its Person nothing
+    /// ([`TurnView::silent`]), whatever its Task waits on.
     #[ts(as = "Option<bool>", optional)]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub into_wait: bool,

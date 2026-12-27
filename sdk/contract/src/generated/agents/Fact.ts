@@ -149,7 +149,11 @@ changed_lines?: ChangedLines,
  * It went into a wait, as [`LatestTurn::into_wait`] says: while
  * its Task waits on a fact, its end calls no one (ADR 0168).
  */
-into_wait?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, 
+into_wait?: boolean, 
+/**
+ * As [`TurnView::silent`] says.
+ */
+silent?: boolean, } } | { "kind": "turn.queued", "payload": { turn: TurnId, message: ItemId, 
 /**
  * As [`TurnView::by_person`] says.
  */

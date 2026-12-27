@@ -323,6 +323,7 @@ mod tests {
             by_person: true,
             requeued: false,
             forgotten: false,
+            silent: false,
             can: Can::default(),
         }
     }

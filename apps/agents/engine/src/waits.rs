@@ -91,7 +91,7 @@ use crate::elsewhere::{Place, RemoteWatch};
 use crate::model::{Body, Fact, Item, ItemId, Opener, ThreadId, TurnId, TurnState, WaitsOn, Wake};
 use crate::notices::{post, put};
 use crate::rules::Event;
-use crate::rules::message::own_thread;
+use crate::rules::message::{own_thread, silence};
 use crate::rules::title::{one_line, start};
 use crate::rules::to_thread::IN_A_ROW;
 use crate::{elsewhere, emit, emit_at, laters, starters, store, times, wakes, writer};
@@ -876,21 +876,61 @@ fn stays(latest: &[store::Opened], at: i64) -> bool {
     stops(latest).is_some_and(|day| day.contains(&at))
 }
 
-/// Whether `turn` went into a wait, and so calls no one as it ends (ADR
+/// Whether `turn` ends [`IN_A_ROW`] turns within a day whose others were all
+/// silent: that may be a loop no one sees, so this one comes to its Person
+/// whatever it leaves them, and the count begins anew.
+fn ends_silence(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    store::after_silence(sql, turn, IN_A_ROW - 1, times::DAY)
+}
+
+/// Whether `turn` may end with no word (#5390): it is offered that, and what
+/// it says is held to it. No one waits for one: who opened it does not
+/// ([`silence::may`]), nor its Person, who wrote into it or saw the one before
+/// go wrong, nor another Task. And it neither ends a long silence nor is
+/// the last Banda tells of news.
+pub fn may_be_silent(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    let Some(turn) = store::turn(sql, turn)?.filter(|turn| silence::may(turn.opener)) else {
+        return Ok(false);
+    };
+    let (thread, turn) = (turn.thread, turn.id);
+    Ok(!store::person_joined(sql, thread, turn)?
+        && !store::follows_failure(sql, thread, turn)?
+        && !store::is_waited_on(sql, thread)?
+        && stops(&store::latest_openers(sql, thread, IN_A_ROW)?).is_none()
+        && !ends_silence(sql, turn)?)
+}
+
+/// `turn` of `thread` ended silent: the end of the one before it, which its
+/// Person could not see as this one waited or ran, calls them from now on.
+pub fn hand_back(sql: &Connection, thread: ThreadId, turn: TurnId, now: i64) -> Result<(), Error> {
+    if let Some(before) = store::latest_told(sql, thread)?
+        && before.turn != turn
+        && store::hidden_by(sql, before.turn, turn)?
+        && !into_wait(sql, before.turn)?
+    {
+        store::set_calls_from(sql, before.turn, now)?;
+    }
+    Ok(())
+}
+
+/// Whether `turn` calls no one as it ends: it left its Person nothing
+/// ([`TurnView::silent`](crate::model::TurnView)), or went into a wait (ADR
 /// 0168, decision 1). It did when its Person did not open it, or what its
 /// Task waits on was set since it began, and the wait goes on: its Task
 /// waits still, or a turn that is not its Person's waits behind it, as
 /// the news that ends a wait does. It did not when its Person wrote into
 /// it, or when it is the last of the [`IN_A_ROW`] turns Banda tells
-/// without them ([`stops`]): that one comes back to its Person.
+/// without them ([`stops`]) or that were silent ([`ends_silence`]): that one
+/// comes back to its Person.
 /// The list says it of a Task's latest turn, and a turn's end says it.
 pub fn into_wait(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
     Ok(of_latest(sql, turn)?.0)
 }
 
-/// `thread`'s latest turn, if it went into a wait ([`into_wait`]).
+/// `thread`'s latest turn, past those that ended silent, if it went into a
+/// wait ([`into_wait`]).
 fn went_into_wait(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    let Some(latest) = store::last_begun(sql, thread)? else {
+    let Some(latest) = store::latest_told(sql, thread)? else {
         return Ok(None);
     };
     Ok(into_wait(sql, latest.turn)?.then_some(latest.turn))
@@ -910,8 +950,10 @@ pub fn of_latest(sql: &Connection, turn: TurnId) -> Result<(bool, bool), Error> 
     let behind = latest
         .iter()
         .any(|turn| turn.state.queued() && !turn.opener.by_person());
-    let into =
-        (waits || behind) && stops(&latest).is_none() && !store::person_joined(sql, thread, turn)?;
+    let into = (waits || behind || store::silent(sql, turn)?)
+        && stops(&latest).is_none()
+        && !ends_silence(sql, turn)?
+        && !store::person_joined(sql, thread, turn)?;
     Ok((into, quiet))
 }
 

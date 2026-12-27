@@ -611,6 +611,19 @@ test("the reply a turn in plan mode ended with is its plan", () => {
   expect(shape(timeline(replying, "Claude")).slice(-2)).toEqual(["m3", "r3"])
 })
 
+test("what a turn that ended silent said on its way folds with its work, and is no plan (#5390)", () => {
+  const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
+  const silent = { turn: "u", state: "done", silent: true }
+  const lines = [
+    asked(),
+    event("turn.started", { turn: "u" }),
+    reply("r"),
+    tool("a"),
+    event("turn.ended", silent),
+  ].reduce(apply, planning)
+  expect(shape(timeline(lines, "Claude"))).toEqual(["m", { fold: ["r", "a"] }])
+})
+
 test("a plan the Agent asked to carry out is in its Question, not its reply", () => {
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const choices = [{ id: "yes", name: "Yes", allows: true, always: false }]

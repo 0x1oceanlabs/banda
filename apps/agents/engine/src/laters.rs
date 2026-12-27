@@ -293,7 +293,11 @@ pub fn heard(
     let Some(by) = wake_of(fact, author) else {
         return Ok(());
     };
-    wake_each(tx, author, (thread, None), by)
+    // A silent end leaves its Person nothing (#5390): a Later till then is
+    // over, and calls no one.
+    let silent = matches!(fact, Fact::TurnEnded { silent: true, .. });
+    let says = if silent { Wake::Woken } else { by };
+    wake_as(tx, author, (thread, None), (by, says))
 }
 
 /// Wakes each Person's Later of `thread` that `by` wakes now, or `only`
@@ -301,13 +305,24 @@ pub fn heard(
 pub(crate) fn wake_each(
     tx: &mut Tx<'_>,
     author: Participant,
-    (thread, only): (ThreadId, Option<PersonId>),
+    whose: (ThreadId, Option<PersonId>),
     by: Wake,
+) -> Result<(), Error> {
+    wake_as(tx, author, whose, (by, by))
+}
+
+/// [`wake_each`], where the Later says that `says` woke it.
+fn wake_as(
+    tx: &mut Tx<'_>,
+    author: Participant,
+    (thread, only): (ThreadId, Option<PersonId>),
+    (by, says): (Wake, Wake),
 ) -> Result<(), Error> {
     let now = tx.now();
     for (person, later) in store::laters(tx.sql(), thread)? {
         if only.is_none_or(|only| only == person) && wakes(&later, (by, author), person, now) {
-            woke(tx, author, (thread, person), later, Woke { at: now, by })?;
+            let woken = Woke { at: now, by: says };
+            woke(tx, author, (thread, person), later, woken)?;
         }
     }
     Ok(())

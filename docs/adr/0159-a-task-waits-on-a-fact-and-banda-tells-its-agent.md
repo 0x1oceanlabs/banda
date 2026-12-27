@@ -129,6 +129,9 @@ Evidence: [the research](../research/2026-12-06-a-task-that-wakes-on-an-event.md
        (decision 8).
      - There is no "only on a merge": the Agent hears each piece of news
        and says that nothing is needed. A filter is added when one asks.
+       _Amended 2026-12-27 (Roma's call, #5644; #5390):_ it may leave
+       its Person no word instead, by one agreed word as its whole reply,
+       and such a turn calls no one.
      - So `agents` reads no pull request's address and no kind of
        `pulls`' facts, and all of a wait is in one module, `waits.rs`.
 

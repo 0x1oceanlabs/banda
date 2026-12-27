@@ -62,6 +62,13 @@ requeued?: boolean,
  */
 forgotten?: boolean, 
 /**
+ * It left its Person nothing, and calls no one: no Person opened it or
+ * wrote into it, it ended well, and its Agent asked and showed nothing
+ * and said last that it had nothing to say: what it said before is of
+ * its work (#5390). An engine from before says none.
+ */
+silent?: boolean, 
+/**
  * What a Person may do with it now.
  */
 can: Can, };

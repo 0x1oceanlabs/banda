@@ -11,7 +11,7 @@ use banda_kernel::hidden;
 const AFTER: &str = "This is Banda's message, not your Person's, and no decision of theirs, as \
      one to merge. A watch it is about stays on unless it says that watch ended: do not set it \
      again, do not poll for it and do not sleep in a loop. Do what this calls for in your Task, \
-     or say that nothing is needed, and end your turn.";
+     and end your turn.";
 
 /// What a Person reads where the wait on a Task ended as it did `what`:
 /// a sentence of their own, read cold, where its Agent reads

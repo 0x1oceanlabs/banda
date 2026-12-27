@@ -24,11 +24,29 @@ pub(super) fn latest_first() -> String {
 /// went into a wait, and what its Task rested after, the list says
 /// (`threads`).
 pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
+    newest(sql, thread, "")
+}
+
+/// The latest of them a list tells of: one that ended silent (#5390) left
+/// nothing to tell, so the turn before it stands as it did. Where all were,
+/// the latest.
+pub fn latest_told(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTurn>, Error> {
+    match newest(sql, thread, SPOKE)? {
+        None => last_begun(sql, thread),
+        told => Ok(told),
+    }
+}
+
+/// Leaves out the turns that ended silent, as SQL.
+pub(super) const SPOKE: &str = "AND NOT silent";
+
+/// The latest turn of `thread` that began, of those `among` leaves.
+fn newest(sql: &Connection, thread: ThreadId, among: &str) -> Result<Option<LatestTurn>, Error> {
     // In two steps, so each reads the index's last few rows: the list asks
     // it of every Task.
     let newest = |and: &str| {
         format!(
-            "(SELECT id FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3) {and}
+            "(SELECT id FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3) {among} {and}
               ORDER BY rowid DESC LIMIT 1)"
         )
     };
@@ -62,14 +80,28 @@ pub fn last_begun(sql: &Connection, thread: ThreadId) -> Result<Option<LatestTur
 
 /// When the last of what may outlast `turn`, `thread`'s latest, ended: a
 /// direct sub-agent or a Crew of the Thread, and the wait that turn went
-/// into ([`set_calls_from`]).
+/// into ([`set_calls_from`]). What a silent turn started tells of none.
 pub fn outlasted(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<Option<i64>, Error> {
-    Ok(sql.query_row(
+    let silent = "COALESCE((SELECT silent FROM agents_turns WHERE id = turn), 0)";
+    let latest = format!(
         "SELECT MAX(at) FROM (
-             SELECT ended_at AS at FROM agents_subagents WHERE thread = ?1 AND parent IS NULL
-             UNION ALL SELECT ended_at FROM agents_crews WHERE thread = ?1
-             UNION ALL SELECT calls_from FROM agents_turns WHERE id = ?2)",
-        params![thread, turn],
+             SELECT ended_at AS at FROM agents_subagents
+                 WHERE thread = ?1 AND parent IS NULL AND NOT {silent}
+             UNION ALL SELECT ended_at FROM agents_crews WHERE thread = ?1 AND NOT {silent}
+             UNION ALL SELECT calls_from FROM agents_turns WHERE id = ?2)"
+    );
+    Ok(sql.query_row(&latest, params![thread, turn], |row| row.get(0))?)
+}
+
+/// Whether the end of `before` was out of its Person's sight as `turn`, the
+/// next, waited or ran: it went into a wait and called no one since, or
+/// `turn` waited already as it ended.
+pub fn hidden_by(sql: &Connection, before: TurnId, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT (b.into_wait IS 1 AND b.calls_from IS NULL)
+             OR t.created_at <= MAX(COALESCE(b.ended_at, 0), COALESCE(b.calls_from, 0))
+         FROM agents_turns b, agents_turns t WHERE b.id = ?1 AND t.id = ?2",
+        params![before, turn],
         |row| row.get(0),
     )?)
 }
@@ -108,11 +140,11 @@ pub fn ended_turn(
 }
 
 /// What `read` makes of `column` of the Thread's latest turn that ended, if
-/// one did. One query, so what the list says that turn changed and what a
-/// Person's seen names are always the same turn.
+/// one did, of those `among` leaves.
 pub(super) fn of_latest_ended<T>(
     sql: &Connection,
     thread: ThreadId,
+    among: &str,
     column: &str,
     read: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
 ) -> Result<Option<T>, Error> {
@@ -120,7 +152,8 @@ pub(super) fn of_latest_ended<T>(
     Ok(sql
         .query_row(
             &format!(
-                "SELECT {column} FROM agents_turns WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4)
+                "SELECT {column} FROM agents_turns
+                 WHERE thread = ?1 AND state NOT IN (?2, ?3, ?4) {among}
                  ORDER BY {} LIMIT 1",
                 latest_first()
             ),
@@ -132,5 +165,5 @@ pub(super) fn of_latest_ended<T>(
 
 /// The Thread's latest turn that ended, if one did.
 pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>, Error> {
-    of_latest_ended(sql, thread, "id", |row| row.get(0))
+    of_latest_ended(sql, thread, "", "id", |row| row.get(0))
 }
