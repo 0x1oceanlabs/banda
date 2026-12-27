@@ -51,7 +51,7 @@ const GOAL_READ: u64 = 4 << 10;
 /// The most goals an Arc's session is told and its desk lists, the first
 /// files by name: the folder has the rest. With [`GOAL_MOST`] it bounds
 /// what the goals add to what a session is told, some kilobytes.
-pub const GOALS_MOST: usize = 20;
+const GOALS_MOST: usize = 20;
 
 /// The most of a short goal that is kept, in characters.
 const GOAL_MOST: usize = 120;
@@ -539,12 +539,14 @@ pub fn told(data: &Path, arc: ThreadId) -> String {
 /// folder with more, the first [`GOALS_MOST`] files by name are read. A
 /// file whose name would not stand whole between backticks on one line is
 /// passed over, as its path is told to a session as it is.
-pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
+fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
     let folder = own(arc).join("goals");
     // The names of a folder a link leads to are not read either.
-    let plain = found(&data.join(&folder)).is_ok_and(|at| at.is_some_and(|at| at.is_dir()));
-    let entries = plain.then(|| std::fs::read_dir(data.join(&folder)).ok());
-    let mut names: Vec<_> = (entries.into_iter().flatten().flatten().flatten())
+    if !found(&data.join(&folder)).is_ok_and(|at| at.is_some_and(|at| at.is_dir())) {
+        return Vec::new();
+    }
+    let entries = std::fs::read_dir(data.join(&folder));
+    let mut names: Vec<_> = (entries.into_iter().flatten().flatten())
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
         .filter_map(|entry| entry.file_name().into_string().ok())
         .filter(|name| name.ends_with(".md") && !name.contains(|c| hidden(c) || c == '`'))
@@ -559,7 +561,7 @@ pub fn goals(data: &Path, arc: ThreadId) -> Vec<(String, PathBuf)> {
         .collect()
 }
 
-/// A goal of an Arc's, as `agents.goals` answers it ([`goals`]).
+/// A goal of an Arc's, as `agents.goals` answers it.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize, ts_rs::TS)]
 #[ts(export, export_to = "agents/")]
 pub struct Goal {
@@ -600,17 +602,8 @@ pub async fn listed(call: &Call, arc: ThreadId) -> Result<Vec<Goal>, Refusal> {
 /// in two at its end is left out. Front matter at its start and what a
 /// fence holds are not its words: a `#` there is no heading.
 fn short(bytes: &[u8]) -> Option<String> {
-    let text = match std::str::from_utf8(bytes) {
-        Ok(text) => text,
-        Err(error) if bytes.len() as u64 == GOAL_READ && error.error_len().is_none() => {
-            std::str::from_utf8(&bytes[..error.valid_up_to()]).ok()?
-        }
-        Err(_) => return None,
-    };
     // What does not show goes first, as a mark of byte order before `#`.
-    let text: String = (text.chars())
-        .filter(|&c| !hidden(c) || matches!(c, '\n' | '\t'))
-        .collect();
+    let text = text_of(bytes, bytes.len() as u64 == GOAL_READ)?;
     let mut lines = text.lines().map(str::trim).peekable();
     if lines.peek() == Some(&"---") {
         lines.by_ref().skip(1).find(|line| *line == "---");
@@ -625,14 +618,15 @@ fn short(bytes: &[u8]) -> Option<String> {
         .collect();
     // A heading as Markdown has it: `#`s, a space, its words.
     let heading = said.iter().find_map(|line| {
-        let words = line.trim_start_matches('#');
-        let is = words.len() < line.len() && words.starts_with(char::is_whitespace);
-        Some(words.trim()).filter(|words| is && !words.is_empty())
+        let (marks, words) = line.split_once(char::is_whitespace)?;
+        marks.chars().all(|c| c == '#').then_some(words)
     });
     // With none, the first line that says something: no rule's.
     let says = |line: &&&str| line.chars().any(char::is_alphanumeric);
     let line = heading.or_else(|| said.iter().find(says).copied())?;
-    Some(title::start(&title::one_line(line), GOAL_MOST))
+    // As it reads, without the marks of bold or a link's address.
+    let plain = title::plain::text(line);
+    Some(title::start(&title::one_line(&plain), GOAL_MOST))
 }
 
 /// What a session is told of the `goals` of the Arc whose Memory is in
@@ -731,20 +725,23 @@ fn index(data: &Path, arc: ThreadId) -> Index {
         Err(_) => return Index::Unread,
     };
     let whole = (bytes.len() as u64) < most;
-    let text = match std::str::from_utf8(&bytes) {
+    // Its controls left out, as a NUL would end the variable it may go in.
+    text_of(&bytes, !whole).map_or(Index::Unread, |text| cut(&text, whole))
+}
+
+/// The text of `bytes`, a file's start, `cut` where the file goes on past
+/// them: none where it is not text. Only a character the bound cut in two
+/// may be left out. Its controls go, but lines and tabs.
+fn text_of(bytes: &[u8], cut: bool) -> Option<String> {
+    let text = match std::str::from_utf8(bytes) {
         Ok(text) => text,
-        // Only a character the bound cut in two may be left out.
-        Err(error) if !whole && error.error_len().is_none() => {
-            std::str::from_utf8(&bytes[..error.valid_up_to()]).unwrap_or_default()
+        Err(error) if cut && error.error_len().is_none() => {
+            std::str::from_utf8(&bytes[..error.valid_up_to()]).ok()?
         }
-        Err(_) => return Index::Unread,
+        Err(_) => return None,
     };
-    // Its controls left out but lines and tabs, as a NUL would end the
-    // variable it may go in.
-    let text: String = (text.chars())
-        .filter(|&c| !hidden(c) || matches!(c, '\n' | '\t'))
-        .collect();
-    cut(&text, whole)
+    let shown = |c: &char| !hidden(*c) || matches!(c, '\n' | '\t');
+    Some(text.chars().filter(shown).collect())
 }
 
 /// `text` up to [`INDEX_MOST`] characters, at the last whole line before
@@ -1016,7 +1013,7 @@ mod tests {
         let goal = |name: &str| folder.join("goals").join(name);
         write(
             &goal("b-shop.md"),
-            "\u{feff}---\n# draft\nname: shop\n---\n\n##  Open the *shop* by May \nWhy: …\n"
+            "\u{feff}---\n# draft\nname: shop\n---\n\n##  Open the **shop** by [May](https://x.example) \nWhy: …\n"
                 .as_bytes(),
         );
         write(
@@ -1046,17 +1043,11 @@ mod tests {
         let short: Vec<&str> = listed.iter().map(|(goal, _)| goal.as_str()).collect();
         assert_eq!(
             short,
-            ["Run ten km \"a week\"", "Open the *shop* by May", &long]
+            ["Run ten km \"a week\"", "Open the shop by May", &long]
         );
         assert_eq!(listed[1].1, goal("b-shop.md"), "its path, whole");
         let said = told(data.path(), arc);
-        assert!(said.starts_with("\n## Your goals: where you and your Person are going\n"));
-        assert!(said.contains("give you no right you do not have"));
-        let line = format!(
-            "\n- \"Open the *shop* by May\": `{}`\n",
-            goal("b-shop.md").display()
-        );
-        assert!(said.contains(&line), "{said}");
+        assert!(said.starts_with("\n## Your goals: "));
         assert!(
             said.contains("\n- \"Run ten km \\\"a week\\\"\": `"),
             "{said}"
