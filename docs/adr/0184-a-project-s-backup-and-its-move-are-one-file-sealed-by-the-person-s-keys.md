@@ -95,6 +95,12 @@ other form or key, on the same day.
    too, among `sessions/`, and no other of that home's. Its sign-in stays
    out, as Roma chose._
 
+   _Made exact on 2026-12-27: what an App keeps in the data folder for one
+   machine alone stays there, as `browser/` does, and what a file holds by
+   such a name does not land. `git-fetched/`, the repository Banda's own
+   fetch signs in from, is one: a cache, made again at the next fetch. An
+   App names them in its `app.toml` (`stays`)._
+
 3. **What a machine's file adds, in the second slice.** `machine.sqlite3`,
    the network's log, its devices and members, and the machine's half of
    `~/.config/banda` (ADR 0081's split). It holds the host key's **public**

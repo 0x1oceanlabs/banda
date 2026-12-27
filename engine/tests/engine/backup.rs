@@ -105,6 +105,12 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
         .collect();
     let file = here.root.with_file_name("work.banda");
     let backup = json!({ "project": project, "to": file });
+    // What a fetch of Banda's own signs in from is this machine's alone.
+    let fetched = |places: &Places| {
+        let data = places._dir.path().join("data/projects").join(&project);
+        data.join("git-fetched")
+    };
+    std::fs::create_dir_all(fetched(&here)).unwrap();
     let before = as_it_is();
     let backed = here.ok("projects.backup", None, backup);
     // What the Copy left of its own is said by its path there.
@@ -129,6 +135,7 @@ fn a_project_backed_up_on_one_machine_goes_on_in_the_same_task_on_another() {
     let back = there.ok("projects.restore", None, restore);
     assert_eq!(text(&back["id"]), project, "under its own id");
     assert_ne!(one["host_key"], two["host_key"], "another machine");
+    assert!(!fetched(&there).exists());
     // Its folder is back: the branch at its commit, the work not
     // committed on top, the secret and the remote; not the build's.
     let read = |name: &str| std::fs::read_to_string(folder.join(name)).unwrap();

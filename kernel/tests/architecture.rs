@@ -1800,7 +1800,7 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // The fence: the folders and files it mounts over.
     ("platform/fence/src/linux/launch.rs", 4),
     // git's own: a shadow repository and the files it is run with.
-    ("platform/git-cli/src/lib.rs", 10),
+    ("platform/git-cli/src/lib.rs", 9),
     // The Harnesses: their accounts' homes, secrets and shadows, and a
     // turn's recording.
     // With the marker that Omarchy's Accounts were adopted, moved from
