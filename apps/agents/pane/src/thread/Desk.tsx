@@ -5,31 +5,33 @@
  * it leads that work now; its Plan, as any Task's; "Goals", the short
  * goal of each document in `goals/` of its Memory (ADR 0224), which its
  * engine reads (`agents.goals`); and "Keeping an eye on", what Banda
- * watches for it, each by its label with what its Agent meant in grey.
+ * watches for it, each by its label with what its Agent meant in grey;
+ * a line opens what the wait does (`eye.ts`) and the Stop of it alone.
  * A section with nothing in it is not drawn, but "For you", which then
  * says so. A row leads to where the thing is: in its chat, the Task that
  * has it, or the goal's document.
  */
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Goal, ListedThread } from "@banda/contract/agents"
+import type { Goal, ListedThread, ThreadId } from "@banda/contract/agents"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
+import { Button } from "@banda/ui/components/button"
 import { DetailsSection, ROW_HOVER } from "@banda/ui/components/thread-details"
 import type { Started } from "@banda/ui/hooks/use-item"
 import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import { type ForYou, forYou } from "@banda/ui/lib/for-you"
 import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import { cn } from "@banda/ui/lib/utils"
+import { problem } from "@banda/ui/lib/words"
 import type { WindowApi } from "@banda/ui/module"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
-import { CircleDotIcon, EyeIcon, FlagIcon } from "lucide-react"
+import { CircleDotIcon, EyeIcon, EyeOffIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import { toast } from "@banda/ui/components/sonner"
 import { isNews, needsOf } from "../list/rows"
+import { eyeFacts, keyOf, lineOf, silentWords, type Watched } from "./eye"
 import { grouped } from "./led"
 import { useAllLed, useLed } from "./LedPane"
-
-/** What Banda watches for a Task, as its list says each. */
-type Watched = NonNullable<ListedThread["waits"]>[number]
 
 /** What is on an Arc's desk now. */
 export type Desk = {
@@ -46,6 +48,11 @@ export type Desk = {
   open: (task: Started) => void
   /** Opens a goal's document. */
   openGoal: (path: string) => void
+  /** Stops it waiting on this one alone. */
+  stop: (on: Watched) => void
+  /** What it waits on, read anew: a look that changed nothing wrote no
+   * fact, so the list's last read may be older than its last look. */
+  eyeNow: () => Promise<readonly Watched[]>
 }
 
 /** What a desk is made of: the Thread's engine and Project, the way to
@@ -127,9 +134,21 @@ export function useDesk({
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>
               run?.("show.file@1", { file, project, line: null }),
+            stop: ({ source, subject }) => {
+              const one = { thread: arc.id as ThreadId, source, subject }
+              engine
+                .command("agents.stop_waiting", one, project)
+                .catch((error: unknown) =>
+                  toast.error(problem(error, "Stop waiting"))
+                )
+            },
+            eyeNow: () =>
+              engine
+                .call("agents.tasks", { task: arc.id }, { project })
+                .then(({ tasks }) => tasks[0]?.waits ?? []),
           }
         : null,
-    [arc, led, started, goals, now, run, project]
+    [arc, led, started, goals, now, run, project, engine]
   )
 }
 
@@ -144,6 +163,7 @@ export const deskHolds = ({ forYou, leads, goals, eye }: Desk): boolean =>
 function Line({
   sign,
   under,
+  below,
   onClick,
   title,
   children,
@@ -151,10 +171,13 @@ function Line({
 }: {
   sign: ReactNode
   under?: ReactNode
+  /** What it opens, under the line. */
+  below?: ReactNode
   onClick?: () => void
   title?: string
   children: ReactNode
   "data-eye"?: string
+  "aria-expanded"?: boolean
 }) {
   const look =
     "flex w-full items-start gap-2 rounded-control px-2 py-1 text-left text-ui"
@@ -174,11 +197,12 @@ function Line({
     </>
   )
   return (
-    <li {...data}>
+    <li data-eye={data["data-eye"]}>
       {onClick ? (
         <button
           type="button"
           title={title}
+          aria-expanded={data["aria-expanded"]}
           className={cn(
             look,
             ROW_HOVER,
@@ -191,6 +215,7 @@ function Line({
       ) : (
         <div className={look}>{inner}</div>
       )}
+      {below}
     </li>
   )
 }
@@ -312,21 +337,100 @@ export function GoalsSection({
 }
 
 /** "Keeping an eye on": what Banda watches for it, by each one's label,
- * with what its Agent said it watches for under it. */
-export function EyeSection({ waits }: { waits: readonly Watched[] }) {
+ * with what its Agent said it watches for under it, or in grey that it
+ * gives no answer. A line opens what the wait does, and its Stop. */
+export function EyeSection({
+  waits,
+  onStop,
+  now: readNow,
+}: {
+  waits: readonly Watched[]
+  onStop: (on: Watched) => void
+  /** Reads them anew. */
+  now: () => Promise<readonly Watched[]>
+}) {
+  const now = useMinute()
+  const [open, setOpen] = useState<string>()
+  // A look that changed nothing writes no event, so the list's row grows
+  // old: while they show, they are read anew each minute and as the list
+  // says them again, and that read stands until the list says another.
+  const said = JSON.stringify(waits)
+  const [read, setRead] = useState<{
+    said: string
+    waits: readonly Watched[]
+  }>()
+  const reads = useEffectEvent(() => readNow())
+  useEffect(() => {
+    let gone = false
+    reads().then(
+      (waits) => gone || setRead({ said, waits }),
+      () => undefined
+    )
+    return () => {
+      gone = true
+    }
+  }, [said, now])
+  const fresh = read?.said === said ? read.waits : undefined
+  const toggle = (key: string) => setOpen(open === key ? undefined : key)
   return (
     <DetailsSection name="Keeping an eye on">
       <ul className={LIST}>
-        {waits.map(({ label, words }, index) => (
-          <Line
-            key={index}
-            data-eye={label}
-            sign={<EyeIcon className="text-muted-foreground" />}
-            under={words}
-          >
-            {label}
-          </Line>
-        ))}
+        {waits.map((listed) => {
+          const key = keyOf(listed)
+          const on = fresh?.find((one) => keyOf(one) === key) ?? listed
+          const silent = silentWords(on, now)
+          const [says, under] = lineOf(on)
+          const facts = eyeFacts(on, now)
+          // A line opens where it has facts: only an engine that knows a
+          // Stop of one wait says them, so its Stop is never an older
+          // engine's Stop of them all.
+          const opens = facts.length > 0
+          // Shut, its words are one line; opened, they are whole.
+          const cut = (words: string) =>
+            open === key ? (
+              words
+            ) : (
+              <span className="block truncate">{words}</span>
+            )
+          const Sign = silent ? EyeOffIcon : EyeIcon
+          return (
+            <Line
+              key={key}
+              data-eye={on.label}
+              aria-expanded={open === key}
+              sign={<Sign className="text-muted-foreground" />}
+              under={silent ?? (under && cut(under))}
+              title={opens ? "What it does" : undefined}
+              onClick={opens ? () => toggle(key) : undefined}
+              below={
+                open === key && (
+                  <dl className="mr-3 ml-8 flex min-w-0 flex-col gap-1 pb-1.5 text-meta">
+                    {facts.map(([name, says]) => (
+                      <div key={name} className="flex gap-2">
+                        <dt className="w-20 shrink-0 text-muted-foreground">
+                          {name}
+                        </dt>
+                        <dd className="min-w-0 flex-1 wrap-break-word">
+                          {says}
+                        </dd>
+                      </div>
+                    ))}
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      className="-ml-2 self-start text-muted-foreground"
+                      onClick={() => onStop(on)}
+                    >
+                      Stop
+                    </Button>
+                  </dl>
+                )
+              }
+            >
+              {cut(says)}
+            </Line>
+          )
+        })}
       </ul>
     </DetailsSection>
   )
