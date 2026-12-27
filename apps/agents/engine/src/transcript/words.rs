@@ -21,7 +21,9 @@ pub(crate) fn in_words(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<(), Error>
         at: tx.now(),
         body: Text::Reply.body(text.clone()),
     };
-    store::put(tx.sql(), turn.thread, &item, None, None)?;
+    // The ID its Harness gave the word, which the entry before it keeps.
+    let named = store::last_named_reply(tx.sql(), turn.thread, turn.id)?;
+    store::put(tx.sql(), turn.thread, &item, named.as_deref(), None)?;
     let grew = Text::Reply.grew(id, turn.id, text, None);
     emit(tx, agent, turn.thread, &grew)
 }

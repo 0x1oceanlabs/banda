@@ -268,6 +268,9 @@ async fn an_agent_told_news_may_leave_its_person_no_word() {
     // Stopped after they wrote, it says that itself: no words are put in.
     let words = |v: &ThreadView| texts(v).iter().filter(|&said| said == IN_WORDS).count();
     let before = words(&view);
+    say(json!({ "subject": pull, "thread": thread, "waits": true }))
+        .await
+        .unwrap();
     say(json!({ "subject": pull, "notice": "say nothing and work on" }))
         .await
         .unwrap();

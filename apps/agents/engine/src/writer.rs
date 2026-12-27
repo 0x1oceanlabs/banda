@@ -303,7 +303,11 @@ fn end(
         into_wait,
         silent,
     };
-    let goes_on = limited::resets(tx, turn, failure)?;
+    // A step of its Plan that waits for its Person calls them on.
+    let goes_on = match crate::plans::has_waiting(tx.sql(), turn.thread)? {
+        true => None,
+        false => limited::resets(tx, turn, failure)?,
+    };
     emit(tx, author, turn.thread, &ended)?;
     if let Some(at_its) = goes_on {
         limited::goes_on(tx, turn, at_its)?;
@@ -315,7 +319,9 @@ fn end(
     // The Tasks that wait for this one are told (ADR 0166, decision 5): not
     // of a clear, in which its Agent did nothing (#4733).
     if ran && !store::turn_cleared(tx.sql(), turn.thread, turn.id)? {
-        crate::waits::turn_ended(tx, author, turn, state, reason.as_deref())?;
+        let goes_on = goes_on.map_or("", |_| limited::GOES_ON);
+        let why = reason.as_ref().map(|why| format!("{why}{goes_on}"));
+        crate::waits::turn_ended(tx, author, turn, state, why.as_deref())?;
     }
     // The answer goes back by itself to the Task whose Agent asked.
     crate::talk::answer_back(tx, turn, state, reason.as_deref())

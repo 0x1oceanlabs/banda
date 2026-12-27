@@ -53,8 +53,8 @@ pub use lanes::{
     working_crew,
 };
 pub use latest::{
-    ended_turn, hidden_by, last_begun, latest_ended, latest_told, outlasted, set_calls_from,
-    stopped_by_limit,
+    ended_turn, follows_failure, follows_limit, hidden_by, last_begun, latest_ended, latest_told,
+    outlasted, set_calls_from,
 };
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
@@ -73,14 +73,13 @@ pub use threads::{
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
     Opened, Turn, account_uses, after_silence, any_ongoing, awaited, ended_since, every_queued,
-    every_running, every_turn, follows_failure, forget_turns, goes_on, going_on, insert_turn,
-    last_changed_lines, last_failed, latest_openers, latest_run, news_of, note, on_its_way,
-    ongoing_threads, openers, person_joined, person_message, person_of_message, persons_of_turns,
-    queued, queued_word, ran_before, ran_since, run_by, run_on, running, set_changed_lines,
-    set_into_wait, set_note, set_person, set_restarted, set_silent, set_stopping, set_turn,
-    set_turn_settings, silent, starts_last, stopped_word, told_for, told_since, turn, turn_cleared,
-    turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind, waiting_for,
-    withdrawn_word,
+    every_running, every_turn, forget_turns, goes_on, going_on, insert_turn, last_changed_lines,
+    last_failed, latest_openers, latest_run, news_of, note, on_its_way, ongoing_threads, openers,
+    person_joined, person_message, person_of_message, persons_of_turns, queued, queued_word,
+    ran_before, ran_since, run_by, run_on, running, set_changed_lines, set_into_wait, set_note,
+    set_person, set_restarted, set_silent, set_stopping, set_turn, set_turn_settings, silent,
+    starts_last, stopped_word, told_for, told_since, turn, turn_cleared, turn_settings, turn_waits,
+    turns, turns_of, turns_ran, waiting_behind, waiting_for, withdrawn_word,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
@@ -1750,6 +1749,17 @@ mod tests {
         waits(Opener::Told);
         waits(Opener::Tell);
         assert!(!starting(), "news and another Task's word");
+        let failed = Turn::queued(thread, agent, ItemId::new(), Opener::Told);
+        let (author, settings) = (Participant::Agent(agent), Settings::default());
+        insert_turn(&sql, &failed, author, 1, &settings).unwrap();
+        for state in [TurnState::Running, TurnState::Failed] {
+            set_turn(&sql, failed.id, state, None, None, 2).unwrap();
+        }
+        let again = Turn::queued(thread, agent, failed.message, Opener::Told);
+        insert_turn(&sql, &again, author, 3, &settings).unwrap();
+        assert!(starting(), "one that goes on with a turn that failed");
+        set_turn(&sql, again.id, TurnState::Stopped, None, None, 4).unwrap();
+        assert!(!starting());
         let said = waits(Opener::Person);
         assert!(starting());
         set_held(&sql, thread, true).unwrap();

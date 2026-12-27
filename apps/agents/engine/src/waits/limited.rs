@@ -3,7 +3,7 @@
 //! told where nothing went on with it.
 
 use super::TIME;
-use crate::model::{Failure, Later, Opener, ThreadId, Wake};
+use crate::model::{Failure, Later, Opener, ThreadId, TurnId, Wake};
 use crate::{laters, marks, rules, starters, store};
 use banda_kernel::{Error, Participant, PersonId, Tx};
 use rusqlite::Connection;
@@ -11,35 +11,44 @@ use rusqlite::Connection;
 /// What goes before the news of a turn that goes on: its session may not
 /// hold it, as after a move to another account, so the news is said again.
 const GO_ON: &str = "A usage limit stopped your last turn. Go on from where it stood, and do \
-     nothing again that it did. It began with this:";
+     nothing again that it did. It began with this:\n\n";
 
-/// What goes after news that comes to an Agent whose turn before it a
-/// limit stopped.
-pub(super) const STOPPED: &str = " A usage limit stopped your turn before this one: what it \
+/// What goes after the news of a turn whose one before it a limit stopped,
+/// as that began.
+const STOPPED: &str = " A usage limit stopped your turn before this one: what it \
      was to do may not be done.";
+
+/// What a Task that waits for the end of a turn is told besides, where that
+/// goes on by itself.
+pub const GOES_ON: &str = " It goes on by itself as the limit resets: wait on it again to hear \
+     its end.";
 
 /// What the Agent of `turn`, one Banda opened, reads for its notice's
 /// words, `news`.
 pub fn reads(sql: &Connection, turn: &store::Turn, news: &str) -> Result<String, Error> {
-    Ok(super::prompt(&match goes_again(sql, turn)? {
-        true => format!("{GO_ON}\n\n{news}"),
-        false => news.to_owned(),
-    }))
+    let first = first_of(sql, turn)?;
+    let go_on = if first == turn.id { "" } else { GO_ON };
+    let stopped = match store::follows_limit(sql, turn.thread, first)? {
+        true => STOPPED,
+        false => "",
+    };
+    Ok(super::prompt(&format!("{go_on}{news}{stopped}")))
 }
 
-/// Whether `turn` goes on with one before it, on the same news.
-fn goes_again(sql: &Connection, turn: &store::Turn) -> Result<bool, Error> {
+/// The first turn on the news of `turn`: itself, or the one it goes on with.
+fn first_of(sql: &Connection, turn: &store::Turn) -> Result<TurnId, Error> {
     let first = store::turns_of(sql, turn.message)?.into_iter().next();
-    Ok(first.is_some_and(|first| first.id != turn.id))
+    Ok(first.map_or(turn.id, |first| first.id))
 }
 
 /// Whose `turn`, which ends now with `failure`, goes on by itself, and
 /// when: one Banda opened, as the limit that stopped it resets. Not where a
 /// time of its Task comes first, whose turn is told instead ([`STOPPED`]);
-/// not one that went on so already, as a moment gets one turn more at most;
-/// and not in a Task no turn runs in, or that asks its Person, whom it
-/// calls on, or that they put off themselves: their Later is theirs, and
-/// the failure wakes it.
+/// not one that went on so already, as a moment gets one turn more at most,
+/// that its Person wrote into, who waits for its answer, or that left them a
+/// note, which its end says; and not in a Task no turn runs in, that asks its
+/// Person, whom it calls on, or that they put off themselves: their Later is
+/// theirs, and the failure wakes it.
 pub fn resets(
     tx: &Tx<'_>,
     turn: &store::Turn,
@@ -48,7 +57,8 @@ pub fn resets(
     let (sql, thread) = (tx.sql(), turn.thread);
     let at = match failure {
         Some(Failure::UsageLimit {
-            until: Some(at), ..
+            until: Some(at),
+            account: None,
         }) if turn.opener == Opener::Told => at,
         _ => return Ok(None),
     };
@@ -56,18 +66,21 @@ pub fn resets(
     let Some(person) = starters::or_began(sql, thread, whose)? else {
         return Ok(None);
     };
-    let sleeps = store::later(sql, thread, person)?
-        .is_some_and(|later| rules::later::asleep(&later, tx.now()));
+    let put_off = store::later(sql, thread, person)?.is_some_and(|later| {
+        matches!(later.by, Participant::Person(_)) && rules::later::asleep(&later, tx.now())
+    });
     let comes_first = || -> Result<bool, Error> {
         let up = store::waits_up(sql, thread, at)?;
         Ok(up.iter().any(|(on, ..)| on.source == TIME))
     };
     let stays = at <= tx.now()
-        || sleeps
+        || put_off
+        || store::person_joined(sql, thread, turn.id)?
+        || store::note(sql, turn.id)?.is_some()
         || marks::shut(sql, thread)?
         || store::asks(sql, thread)?
         || store::archived(sql, thread)?.is_some()
-        || goes_again(sql, turn)?
+        || first_of(sql, turn)? != turn.id
         || comes_first()?;
     Ok((!stays).then_some((person, at)))
 }

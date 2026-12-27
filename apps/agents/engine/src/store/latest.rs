@@ -1,9 +1,9 @@
 //! A Thread's latest turn that began, and when the Thread came to rest
 //! after it, as `agents_turns` and its lanes' tables keep it.
 
-use super::turns::{turn, unended};
+use super::turns::unended;
 use super::{word, word_of};
-use crate::model::{Failure, LatestTurn, Opener, ThreadId, TurnId, TurnState};
+use crate::model::{LatestTurn, ThreadId, TurnId, TurnState};
 use banda_kernel::Error;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 
@@ -168,15 +168,37 @@ pub fn latest_ended(sql: &Connection, thread: ThreadId) -> Result<Option<TurnId>
     of_latest_ended(sql, thread, "", "id", |row| row.get(0))
 }
 
-/// Whether the latest turn of `thread` that began is one of Banda's news
-/// that a usage limit stopped (#5609).
-pub fn stopped_by_limit(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
-    match last_begun(sql, thread)? {
-        Some(LatestTurn {
-            turn: latest,
-            failure: Some(Failure::UsageLimit { .. }),
-            ..
-        }) => Ok(turn(sql, latest)?.is_some_and(|turn| turn.opener == Opener::Told)),
-        _ => Ok(false),
-    }
+/// Whether the turn of `thread` before `turn`, past the silent ones, went
+/// wrong: the first after it says that the work goes on.
+pub fn follows_failure(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    let failed = "state IN ('failed', 'interrupted')";
+    before(sql, (thread, turn), failed, SPOKE)
+}
+
+/// Whether the last of Banda's news that `thread` was told before `turn` was
+/// stopped by a usage limit (#5609), and no turn went on with it: any other
+/// since then took its place.
+pub fn follows_limit(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    let limit = "json_extract(failure, '$.class') IS 'usage_limit'";
+    before(sql, (thread, turn), limit, "AND opener = 'told'")
+}
+
+/// What the SQL `asks` of the turn that began before `turn` of `thread`, of
+/// those `among` leaves: no where none did.
+fn before(
+    sql: &Connection,
+    (thread, turn): (ThreadId, TurnId),
+    asks: &str,
+    among: &str,
+) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        &format!(
+            "SELECT COALESCE((SELECT {asks} FROM agents_turns
+                 WHERE thread = ?1 AND started_at IS NOT NULL {among}
+                     AND rowid < (SELECT rowid FROM agents_turns WHERE id = ?2)
+                 ORDER BY rowid DESC LIMIT 1), 0)"
+        ),
+        params![thread, turn],
+        |row| row.get(0),
+    )?)
 }

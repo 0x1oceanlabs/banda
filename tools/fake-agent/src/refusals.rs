@@ -1,12 +1,12 @@
 //! How a prompt fails for its account, as Claude Code's adapter says it.
 
+use crate::Fake;
 use agent_client_protocol::schema::v1::{
     SessionId, SessionUpdate, StopReason, ToolCall, ToolCallStatus, ToolKind, UsageUpdate,
 };
 use agent_client_protocol::{Client, ConnectionTo, Error};
 use serde_json::json;
-use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 fn refused(kind: &str, says: &str) -> Error {
     Error::new(-32603, format!("Internal error: {says}")).data(json!({ "errorKind": kind }))
@@ -41,13 +41,21 @@ pub fn asks_a_limit(words: &str) -> bool {
 /// Any prompt of a session whose `folder` has the file `over-limit` is over
 /// the limit, one Banda opened too, whose words ask nothing. The file's
 /// words change that: `no time`, the limit says no reset; `soon`, one in
-/// seconds; `at work`, it fails after a call and a piece of its reply.
-pub fn by_file(
+/// seconds; `at work`, it fails after a call and a piece of its reply; `on
+/// cue`, as the file is gone.
+pub async fn by_file(
+    fake: &Fake,
     cx: &ConnectionTo<Client>,
     session: &SessionId,
-    folder: &Path,
 ) -> Option<Result<StopReason, Error>> {
-    let how = std::fs::read_to_string(folder.join("over-limit")).ok()?;
+    let file = fake.setup(session).folder.join("over-limit");
+    let how = std::fs::read_to_string(&file).ok()?;
+    while how.contains("on cue") && file.exists() {
+        if fake.cancelled(session) {
+            return Some(Ok(StopReason::Cancelled));
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
     Some(over(cx, session, &how))
 }
 

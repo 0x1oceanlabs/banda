@@ -337,19 +337,6 @@ pub fn set_silent(sql: &Connection, turn: &Turn) -> Result<bool, Error> {
     )?)
 }
 
-/// Whether the turn of `thread` before `turn`, past the silent ones, went
-/// wrong: the first after it says that the work goes on.
-pub fn follows_failure(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
-    Ok(sql.query_row(
-        "SELECT COALESCE((SELECT state IN ('failed', 'interrupted') FROM agents_turns
-             WHERE thread = ?1 AND NOT silent AND started_at IS NOT NULL
-                 AND rowid < (SELECT rowid FROM agents_turns WHERE id = ?2)
-             ORDER BY rowid DESC LIMIT 1), 0)",
-        params![thread, turn],
-        |row| row.get(0),
-    )?)
-}
-
 /// Keeps whether `turn` went into a wait as it ended ([`super::hidden_by`]).
 pub fn set_into_wait(sql: &Connection, turn: TurnId, into_wait: bool) -> Result<(), Error> {
     sql.execute(
@@ -786,19 +773,25 @@ pub fn goes_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     )?)
 }
 
-/// Whether a turn of `thread` its Person opened is on its way: it waits,
-/// and nothing keeps it from its start (`rules::next`, `Event::Start`). One
-/// that news or another Task opened is not: they said nothing.
+/// Whether a turn of `thread` its Person opened, or one that goes on with
+/// one before it, is on its way: it waits, and nothing keeps it from its
+/// start (`rules::next`, `Event::Start`). Another that news or another Task
+/// opened is not: they said nothing.
 pub fn on_its_way(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
     let mut statement = sql.prepare_cached(
-        "SELECT t.opener FROM agents_turns t, agents_threads h
+        "SELECT t.opener, EXISTS(SELECT 1 FROM agents_turns b
+             WHERE b.thread = ?1 AND b.message = t.message AND b.rowid < t.rowid
+                 AND b.started_at IS NOT NULL)
+         FROM agents_turns t, agents_threads h
          WHERE t.thread = ?1 AND t.state = ?2 AND h.id = ?1
              AND (h.held = 0 OR t.restarted = 1)",
     )?;
-    let openers = statement.query_map(params![thread, queued_word()], |row| word_of(row, 0))?;
-    for opener in openers {
-        let opener: Opener = opener?;
-        if opener.by_person() {
+    let waits = statement.query_map(params![thread, queued_word()], |row| {
+        Ok((word_of(row, 0)?, row.get(1)?))
+    })?;
+    for waiting in waits {
+        let (opener, goes_on): (Opener, bool) = waiting?;
+        if opener.by_person() || goes_on {
             return Ok(true);
         }
     }

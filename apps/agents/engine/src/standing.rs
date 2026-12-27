@@ -162,8 +162,9 @@ pub fn asked_since(thread: &ListedThread, asks: &Asking, now: i64) -> Option<i64
 
 /// What `thread`'s latest turn that ended calls its Person for, while
 /// they have not seen it. One they stopped tells them nothing, and
-/// neither does one that went into a wait (ADR 0168, decision 1), unless
-/// a step of its Plan waits for them. One whose Harness declined its
+/// neither does one that failed while a turn of theirs, or one that goes on
+/// with it, is on its way (#5609), nor one that went into a wait (ADR 0168,
+/// decision 1), unless a step of its Plan waits for them. One whose Harness declined its
 /// Person's command ended as asked, broken nothing: it calls as done.
 fn ended(thread: &ListedThread, theirs: bool) -> Option<Calls> {
     let latest = thread.latest.as_ref()?;
@@ -176,7 +177,12 @@ fn ended(thread: &ListedThread, theirs: bool) -> Option<Calls> {
         let quiet = latest.into_wait && plans::waits(&thread.thread.plan).is_none();
         (!quiet).then_some(Calls::Done)
     } else {
-        state.went_wrong().then_some(Calls::Failed)
+        // It goes on by itself, as a Later that has yet to wake says, or its
+        // next is on its way.
+        let goes_on = thread.starting
+            || (thread.later.as_ref())
+                .is_some_and(|later| later.woke.is_none() && later.resume == Some(latest.turn));
+        (state.went_wrong() && !goes_on).then_some(Calls::Failed)
     }
 }
 
