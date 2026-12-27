@@ -346,7 +346,14 @@ fn an_agent_reaches_banda_through_banda_mcp() {
         ),
         "{said}"
     );
-    assert!(said.ends_with("Nothing was done."), "{said}");
+    // Where that shell only reads, it is not sent back to a tool.
+    assert!(
+        said.ends_with(
+            " Nothing was done. If `banda` is read-only in your shell and you need to make a \
+             change, ask the Person to make it."
+        ),
+        "{said}"
+    );
     assert!(!keys().contains("column.maximize"), "{}", keys());
     // Codex keeps them as tools: its sandbox lets its shell reach no
     // engine, and it loads a tool's words only as it looks for one.

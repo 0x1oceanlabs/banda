@@ -547,7 +547,8 @@ async fn a_subscription_is_of_whose_turn_it_is_as_it_is_answered() {
     assert!(!answered(&mut turn).await);
     drop(held);
     turn.await.unwrap();
-    assert_eq!(world.next().await["ok"]["subscription"], 3);
+    let said = world.next().await;
+    assert_eq!(said["ok"]["subscription"], 3, "{said}");
     world.turns.start(world.task, world.owner).await;
     assert_eq!(world.next().await["event"]["kind"], "started");
     world.turns.start(world.task, world.ann).await;

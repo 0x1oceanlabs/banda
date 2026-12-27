@@ -781,7 +781,8 @@ fn whole(params: &Value) -> bool {
 fn left(name: &str) -> Value {
     let text = format!(
         "{name} is a command of `banda` now, and no tool: run `banda {name} --help` in your \
-         shell for its flags, then `banda {name}` with them. Nothing was done."
+         shell for its flags, then `banda {name}` with them. Nothing was done. If `banda` is \
+         read-only in your shell and you need to make a change, ask the Person to make it."
     );
     said(text, true)
 }

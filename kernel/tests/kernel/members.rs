@@ -490,7 +490,7 @@ async fn a_record_says_where_it_came_from() {
 }
 
 #[tokio::test]
-async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_as_a_member() {
+async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_only_reads() {
     let root = tempfile::tempdir().unwrap();
     own_top(root.path());
     let owner = PersonId::new();
@@ -532,6 +532,11 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
         socket.send(Message::text(frame.to_string())).await.unwrap();
         next(socket).await
     };
+    let read = async |socket: &mut Socket| -> Value {
+        let list = json!({ "type": "call", "id": 1, "method": "notes.list", "project": work.id });
+        say(socket, list).await;
+        next(socket).await["ok"]["items"].take()
+    };
 
     // The owner's Task administers, as its Person does in a Project they
     // trust.
@@ -552,14 +557,19 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
     );
     assert!(ask(&mut owners, "notes.add").await["error"].is_null());
     // A Harness process's shell names no Task, so no one it acts for is
-    // known: with two members, it is no more than a member (#2813).
+    // known: with two members it reads, and changes neither the work nor
+    // the Project (#2813).
     let mut shared = session(None).await;
-    assert!(ask(&mut shared, "notes.add").await["error"].is_null());
-    let refused = ask(&mut shared, "notes.admin").await;
-    assert_eq!(
-        refused["error"]["message"],
-        "Only the owner or an admin of this machine changes this."
-    );
+    assert_eq!(read(&mut shared).await, json!(["x"]));
+    for change in ["notes.add", "notes.admin", "projects.update"] {
+        let refused = ask(&mut shared, change).await;
+        let said = refused["error"]["message"].as_str().unwrap();
+        assert!(
+            said.contains("in this shell is read-only"),
+            "{change}: {said}"
+        );
+    }
+    assert!(ask(&mut owners, "notes.add").await["error"].is_null());
     // A module asks who a Person its rows name is: the owner, a member now,
     // one no more from the moment they are removed, or none it ever had.
     let known = async |of: PersonId| {
@@ -591,9 +601,8 @@ async fn an_agent_stands_as_the_person_who_started_its_task_and_one_of_no_task_a
         "Only a member of this machine may do this."
     );
     assert_eq!(known(max).await, json!([false, false]));
-    // The owner alone again: the shared shell stands as the owner, as on a
-    // machine of one Person.
-    assert!(ask(&mut shared, "notes.admin").await["error"].is_null());
+    // The owner alone again: the shared shell reads still.
+    assert!(read(&mut shared).await.is_array());
 }
 
 /// A window is its Person's: an Agent's ask goes to the window of the
@@ -676,6 +685,45 @@ async fn an_agents_ask_goes_only_to_the_window_of_the_person_who_started_its_tas
     assert_eq!(next(&mut owners).await["ok"], "shown");
 }
 
+/// The pass every shell of a Harness process shares names no Task: whoever
+/// has it changes the work while its machine never had another member, only
+/// reads once it has one, on a session open since before too, and for good.
+#[tokio::test]
+async fn a_pass_of_no_task_changes_nothing_once_its_machine_had_another_member() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, notes) = (PersonId::new(), Notes::default());
+    let person = Participant::Person(owner);
+    let changes = async |kernel: &Arc<Kernel>, socket: &mut Socket, work: &ProjectSummary| {
+        say(socket, adding(1, work, CommandId::new(), "x", 0)).await;
+        let added = next(socket).await["error"].is_null();
+        let listed = notes_of(kernel, person, work.id).await;
+        (added, listed.as_array().unwrap().len())
+    };
+    let session = async |kernel: &Arc<Kernel>, work: &ProjectSummary| {
+        session_of(kernel, owner, work.id, json!({ "agent": AgentId::new() })).await
+    };
+    let alone = tempfile::tempdir().unwrap();
+    let kernel = open(alone.path(), owner, &notes).await;
+    let work = create(&kernel, owner, "Work").await;
+    let mut shell = session(&kernel, &work).await;
+    assert_eq!(changes(&kernel, &mut shell, &work).await, (true, 1));
+
+    let (kernel, work, max) = beside_max(root.path(), owner, &notes).await;
+    let mut shell = session(&kernel, &work).await;
+    let was = changes(&kernel, &mut shell, &work).await;
+    assert!(!was.0, "with another member");
+    let (command, out) = (Some(CommandId::new()), json!({ "person": max }));
+    let removed = kernel.call(person, "members.remove", None, command, out);
+    removed.await.unwrap();
+    assert_eq!(changes(&kernel, &mut shell, &work).await, was);
+    let mut anew = session(&kernel, &work).await;
+    assert_eq!(
+        changes(&kernel, &mut anew, &work).await,
+        was,
+        "one begun after"
+    );
+}
+
 /// A machine of `owner`, with `notes`, a Project, and Max, a member beside
 /// them.
 pub(super) async fn beside_max(
@@ -711,6 +759,16 @@ async fn agent_of(
     let task = Uuid::now_v7();
     notes.started.lock().unwrap().insert(task, person);
     let ask = json!({ "agent": AgentId::new(), "thread": task });
+    session_of(kernel, owner, project, ask).await
+}
+
+/// A session in `project` with the pass `ask` asks for.
+async fn session_of(
+    kernel: &Arc<Kernel>,
+    owner: PersonId,
+    project: ProjectId,
+    ask: Value,
+) -> Socket {
     let owns = Participant::Person(owner);
     let pass = kernel.call(owns, "notes.pass", Some(project), None, ask);
     let hello = json!({ "type": "hello", "protocol": 1, "token": pass.await.unwrap() });

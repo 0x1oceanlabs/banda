@@ -308,11 +308,16 @@ The kernel holds only what every module needs, and it names no module.
   its own rows (`author`, then `parent`, up the chain, the authors of
   messages and who answered Questions; ADR 0179, decision 21), and the
   engine wires it as it wires `Copier`.
-  An Agent whose Person is not known, as a Harness process's shells',
-  whose pass names no Task, stands as the owner while the owner is the
-  machine's one member, and as a member once it has more (#2813). An Agent reads and changes the work, changes the
-  Project itself (`Manage`) where its Person trusts the Project its pass
-  keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
+  An Agent whose Person is not known stands as the owner while the owner
+  is the machine's one member, and as a member once it has more (#2813).
+  One whose pass names no Task, as the one a Harness process's shells
+  share, only reads once the machine has another member, no Person's own
+  though, and for good: nothing says for whom a shell works. Banda's own
+  tools carry the session's pass, which names its Task, and go on changing
+  what it may; what a session is given no tool for, such an Agent asks its
+  Person for. An Agent reads and changes the work,
+  changes the Project itself (`Manage`) where its Person trusts the Project
+  its pass keeps it in (ADR 0162): a Project's modules and `projects.*`, never the
   machine's or the window's. It never says what is trusted (`Trust`, nor
   `trusted: true` in `projects.create` or `add`: a Project it makes is not
   trusted), nor what its Project's Agents see (`sees_others`), and its pass
