@@ -29,7 +29,7 @@ export type Known = ReturnType<typeof knownOf>
 
 export function knownOf(state: ThreadState) {
   const turns = new Map(state.turns.map((one) => [one.id, one]))
-  // Each Person's message's first turn, as `firstTurnOf` finds it.
+  // The first turn of each message that opened one.
   const firsts = new Map<string, TurnView>()
   for (const turn of state.turns) {
     if (turn.state !== "withdrawn" && !firsts.has(turn.message)) {
@@ -87,6 +87,10 @@ export function factsOf(
     goesTo:
       item.body.kind === "sent" && item.body.to.project === undefined
         ? threadOf(writers, item.body.to.thread)
+        : undefined,
+    came:
+      item.body.kind === "notice" && firsts.get(item.id)?.by_person === false
+        ? true
         : undefined,
     moved: moved?.[item.id],
   })

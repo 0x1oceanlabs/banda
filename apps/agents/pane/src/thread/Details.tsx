@@ -20,17 +20,13 @@
  *
  * In the new window each section has a head that folds it
  * (`DetailsSection`; #2742, rows 45, 47 and 48), in the order the Person
- * put them (`sections.tsx`), an Arc's own two before the Plan; the
- * card beside the messages looks as the composer does and grows down to
- * its bottom line; and what the session read is not in it.
+ * put them (`sections.tsx`); the card beside the messages looks as the
+ * composer does and grows down to its bottom line; and what the session
+ * read is not in it.
  */
 import { type RefObject, useState } from "react"
 import type { JsonValue } from "@banda/contract"
-import {
-  AGENTS_FILE,
-  type ListedThread,
-  type TaskStep,
-} from "@banda/contract/agents"
+import { AGENTS_FILE, type TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   type AsidePlace,
@@ -55,7 +51,6 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
 import { SquareMenuIcon } from "lucide-react"
-import { Hears, Spent } from "./ArcDetails"
 import { DetailsSections } from "./sections"
 import type { ThreadState } from "./state"
 import { TaskPlan } from "./TaskPlan"
@@ -97,16 +92,15 @@ export function useDetailsSwitch(
   wide: boolean,
   kept: boolean,
   keep: (shown: boolean) => void,
-  /** What the card is drawn of; none where the Thread draws no card, as
-   * one in no Project. A Thread with no card takes no place, so no key
-   * shows an empty one. */
-  of: { plan: TaskStep[]; arc: boolean } | null
+  /** The Task's Plan, which the card is drawn of with its rows; none where
+   * the Thread draws no card, as one in no Project. A Thread with no card
+   * takes no place, so no key shows an empty one. */
+  plan: TaskStep[] | null
 ): DetailsSwitch {
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
-  // An Arc's says at least what it hears, in the new window.
-  const drawn = of !== null && (of.arc || hasCard(rows, of.plan))
+  const drawn = plan !== null && hasCard(rows, plan)
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -144,18 +138,14 @@ export function ThreadDetails({
   at: { rows: details, drawn, where, shown, show: onShown },
   scope,
   state,
-  arc,
   onGo,
   run,
   ...props
 }: Omit<DetailsProps, "copy"> & {
   /** The Task as its engine says it, once it does: its Plan, the Copy it
-   * works in, what its session read of Banda as it last opened (ADR 0165)
-   * and what it used. */
+   * works in, and what its session read of Banda as it last opened (ADR
+   * 0165). */
   state: ThreadState | undefined
-  /** The Arc it is of, as the list says it, in the new window: what it
-   * hears and spent shows first (#2742, row 67). */
-  arc: ListedThread | undefined
   /** How the card runs the window's actions, as the settings that change
    * what its session read. */
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
@@ -170,25 +160,13 @@ export function ThreadDetails({
 }) {
   const layout = useFile(AGENTS_FILE).details
   if (!drawn) return null
-  const { plan = [], copy, usage } = state ?? {}
+  const { plan = [], copy } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
   const far = progress(plan)
   const steps = far && <TaskPlan steps={plan} working={working} onGo={onGo} />
-  const { project } = props
   const card = (
     <DetailsSections
       sections={[
-        // Named for a Task too, so an order made there keeps their place.
-        {
-          id: "agents.hears",
-          label: "Hears",
-          holds: arc?.hears && <Hears hears={arc.hears} project={project} />,
-        },
-        {
-          id: "agents.spent",
-          label: "Spent",
-          holds: arc && usage && <Spent usage={usage} />,
-        },
         { id: PLAN, label: "Plan", holds: steps },
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({

@@ -25,6 +25,7 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
+import { cn } from "@banda/ui/lib/utils"
 import {
   CircleAlertIcon,
   ClockIcon,
@@ -52,6 +53,9 @@ import { knownOf, ownCommand, sideWords, type Suggested } from "./slash"
 import { tookFocus, useStray } from "./stray"
 import { useSuggestions } from "./suggestions"
 
+/** What the ⋯ of a foot that folds holds. */
+const FOLDED = "Mode, account and model"
+
 /**
  * Where a Person writes to the Agent: the text, with the slash commands
  * it can start with; the images it carries, added with the button or by
@@ -69,6 +73,8 @@ import { useSuggestions } from "./suggestions"
  * cannot reach it, Send waits and says why; what is written stays (ADR
  * 0095, decision 7). In a started Thread, Send then reads "Send when
  * back" instead, and the message waits for that machine (ADR 0105, Q2).
+ * To an Arc it is one row (#5597): +, the text, ⋯ with all it runs with
+ * and its `facts`, and the button; it grows with the text as any.
  * In the new window the row says none of it (#2742, row 60): the button is
  * ↑ or ■, the empty field says why a message waits, and the chat's last
  * line that Esc stops.
@@ -80,6 +86,7 @@ export function Composer({
   placeholder,
   machine,
   arc,
+  facts,
   held,
   discussion,
   whenBack,
@@ -123,8 +130,11 @@ export function Composer({
    * Thread; none for this machine's. */
   machine?: string
   /** The Arc it writes to, by its name, which the new window's empty box
-   * says in place of its Agent's. */
+   * says in place of its Agent's. Its box is one row, with all it runs
+   * with under its ⋯. */
   arc?: string
+  /** What an Arc's ⋯ says of it, after what it runs with. */
+  facts?: React.ReactNode
   /** Why Send waits, while the machine cannot be reached: Enter and the
    * button send nothing, and what is written stays. */
   held?: string
@@ -207,12 +217,16 @@ export function Composer({
   const shut = useCallback(() => setMore(false), [])
   const enter = useEnterKey()
   const field = useRef<PromptEditorHandle>(null)
+  const example = useRef<string>(undefined)
   const files = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
   // Under 14rem of the Task, as the foot's other widths, a probe shows
   // and the foot folds what the Task runs with into one ⋯ (#4538).
   const under = useRef<HTMLSpanElement>(null)
-  const folds = useWiderThan(under, 1)
+  const narrow = useWiderThan(under, 1)
+  // An Arc's is one row at every width, and always folds.
+  const row = arc !== undefined
+  const folds = narrow || row
   useEffect(() => {
     if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
@@ -253,6 +267,14 @@ export function Composer({
     putBack: (back, carried) => {
       images.putBack(carried)
       field.current?.add(text && back ? `\n${back}` : back)
+    },
+    example: (words) => {
+      if (text && text !== example.current) field.current?.add(`\n${words}`)
+      else {
+        setText(words)
+        field.current?.focus()
+      }
+      example.current = words
     },
   }))
 
@@ -390,6 +412,49 @@ export function Composer({
     }
   )
 
+  const add = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      className={FOOTER_ICON}
+      aria-label="Add files"
+      title="Add images and files"
+      onClick={() => files.current?.click()}
+    >
+      <PlusIcon />
+    </Button>
+  )
+  // In a narrow Task the controls fold into one ⋯ beside + (#4538): its
+  // rows are the same controls, each drawn as a row, kept while it is shut,
+  // so what one opened outlives it.
+  // An Arc's facts are known while its machine is away, before its controls.
+  const folded = folds && (children || arc) && (
+    <Popover open={more} onOpenChange={setMore}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className={FOOTER_ICON}
+            aria-label={FOLDED}
+            title={FOLDED}
+          />
+        }
+      >
+        <EllipsisIcon />
+      </PopoverTrigger>
+      <PopoverContent
+        variant="menu"
+        side="top"
+        align={row ? "end" : "start"}
+        keepMounted
+      >
+        <Folded.Provider value={shut}>{children}</Folded.Provider>
+        {facts}
+      </PopoverContent>
+    </Popover>
+  )
+
   return (
     <form
       ref={form}
@@ -469,132 +534,114 @@ export function Composer({
             }
           />
         )}
-        <ContextMenu>
-          <ContextMenuTrigger render={<div className="contents" />}>
-            <div ref={scope} className="contents">
-              <PromptEditor
-                ref={field}
-                value={text}
-                placeholder={
-                  placeholder ??
-                  says(
-                    name,
-                    steering && !takesOver,
-                    skills.length > 0,
-                    machine,
-                    enter === "queue",
-                    arc
-                  )
-                }
-                known={known}
-                attributes={{
-                  "aria-label": `Message to ${name}`,
-                  "data-esc-stops": runs && !suggestions.open ? "" : undefined,
-                  ...suggestions.field,
-                }}
-                className="max-h-48 px-3.5 pt-3 pb-1.5"
-                onTyping={suggestions.onTyping}
-                onChange={(value) => {
-                  setText(value)
-                  setBack(0)
-                }}
-                onPaste={(event) => intake.takePaste(event, "caret")}
-                // Its suggestions' own keys; the rest are the composer's
-                // actions, which its scope runs (`keys`).
-                onKeyDown={suggestions.onKeyDown}
-              />
-            </div>
-          </ContextMenuTrigger>
-          <ComposerMenu
-            field={field}
-            paste={
-              paste &&
-              ((plain) => {
-                // As Ctrl+Shift+V: long text stays text, not a file.
-                intake.pasteAsText(plain)
-                paste(plain)
-              })
-            }
-          />
-        </ContextMenu>
-        {/* One row: + on the left, what is on beside it; what the Thread
+        {/* As one row, the text stands between the foot's + and the rest,
+            which stay at its last line as it grows. */}
+        <div className={row ? "flex items-end gap-1 p-2.5" : "contents"}>
+          {row && add}
+          <ContextMenu>
+            <ContextMenuTrigger render={<div className="contents" />}>
+              <div ref={scope} className="contents">
+                <PromptEditor
+                  ref={field}
+                  value={text}
+                  placeholder={
+                    placeholder ??
+                    says(
+                      name,
+                      steering && !takesOver,
+                      skills.length > 0,
+                      machine,
+                      enter === "queue",
+                      arc
+                    )
+                  }
+                  known={known}
+                  attributes={{
+                    "aria-label": `Message to ${name}`,
+                    "data-esc-stops":
+                      runs && !suggestions.open ? "" : undefined,
+                    ...suggestions.field,
+                  }}
+                  className={
+                    row
+                      ? "my-auto max-h-48 min-w-0 flex-1 py-0.5"
+                      : "max-h-48 px-3.5 pt-3 pb-1.5"
+                  }
+                  onTyping={suggestions.onTyping}
+                  onChange={(value) => {
+                    setText(value)
+                    setBack(0)
+                  }}
+                  onPaste={(event) => intake.takePaste(event, "caret")}
+                  // Its suggestions' own keys; the rest are the composer's
+                  // actions, which its scope runs (`keys`).
+                  onKeyDown={suggestions.onKeyDown}
+                />
+              </div>
+            </ContextMenuTrigger>
+            <ComposerMenu
+              field={field}
+              paste={
+                paste &&
+                ((plain) => {
+                  // As Ctrl+Shift+V: long text stays text, not a file.
+                  intake.pasteAsText(plain)
+                  paste(plain)
+                })
+              }
+            />
+          </ContextMenu>
+          {/* One row: + on the left, what is on beside it; what the Thread
             runs with and the button on the right (ADR 0031), every one
             28px (ADR 0058, decision 8). */}
-        <div className="flex items-center gap-0.5 px-2 pt-1 pb-2 in-data-[dock=tile]:px-1.5 in-data-[dock=tile]:pb-1.5">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className={FOOTER_ICON}
-            aria-label="Add files"
-            title="Add images and files"
-            onClick={() => files.current?.click()}
+          <div
+            className={cn(
+              "flex items-center gap-0.5",
+              !row &&
+                "px-2 pt-1 pb-2 in-data-[dock=tile]:px-1.5 in-data-[dock=tile]:pb-1.5"
+            )}
           >
-            <PlusIcon />
-          </Button>
-          {plan && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className={FOOTER_CONTROL}
-              aria-label="Plan"
-              title="Plan mode is on. Click, Shift+Tab or /default turns it off."
-              onClick={() => onPlanMode(false)}
-            >
-              Plan
-            </Button>
-          )}
-          {/* In a narrow Task the controls fold into one ⋯ beside +
-              (#4538): its rows are the same controls, each drawn as a
-              row, kept while it is shut, so what one opened outlives it. */}
-          {folds && children && (
-            <Popover open={more} onOpenChange={setMore}>
-              <PopoverTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    className={FOOTER_ICON}
-                    aria-label="Mode, account and model"
-                    title="Mode, account and model"
-                  />
-                }
+            {!row && add}
+            {plan && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className={FOOTER_CONTROL}
+                aria-label="Plan"
+                title="Plan mode is on. Click, Shift+Tab or /default turns it off."
+                onClick={() => onPlanMode(false)}
               >
-                <EllipsisIcon />
-              </PopoverTrigger>
-              <PopoverContent
-                variant="menu"
-                side="top"
-                align="start"
-                keepMounted
-              >
-                <Folded.Provider value={shut}>{children}</Folded.Provider>
-              </PopoverContent>
-            </Popover>
-          )}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-            {!folds && children}
+                Plan
+              </Button>
+            )}
+            {folded}
+            {!row && (
+              <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+                {!folds && children}
+              </div>
+            )}
+            {!row && usage && <ContextUsed usage={usage} />}
+            <SendButton
+              name={name}
+              enter={enter}
+              steering={steering}
+              takesOver={takesOver}
+              working={working}
+              written={written}
+              ready={ready}
+              busy={busy}
+              held={held}
+              whenBack={whenBack}
+              onStop={onStop}
+              stopTitle={keyFor("agents.composer.stop", "Stop")}
+              plain={{
+                stop: runs && stopKey,
+                send: sendKey,
+                other: keyFor("agents.composer.send-other"),
+              }}
+              onSend={(steer) => void send(steer)}
+            />
           </div>
-          {usage && <ContextUsed usage={usage} />}
-          <SendButton
-            name={name}
-            enter={enter}
-            steering={steering}
-            takesOver={takesOver}
-            working={working}
-            written={written}
-            ready={ready}
-            busy={busy}
-            held={held}
-            whenBack={whenBack}
-            onStop={onStop}
-            stopTitle={keyFor("agents.composer.stop", "Stop")}
-            plain={{
-              stop: runs && stopKey,
-              send: sendKey,
-              other: keyFor("agents.composer.send-other"),
-            }}
-            onSend={(steer) => void send(steer)}
-          />
         </div>
       </div>
       {over > 0 && (
@@ -627,4 +674,7 @@ export type ComposerHandle = {
   /** Puts a message back, after what is written, the caret at its end:
    * its text, and the images it carried (ADR 0027, decision 1). */
   putBack: (text: string, images: Image[]) => void
+  /** Puts an example of a message there, in place of another that stands as
+   * it was put, else after what is written. */
+  example: (text: string) => void
 }

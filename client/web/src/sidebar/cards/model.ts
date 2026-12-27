@@ -9,18 +9,22 @@
  */
 import type { PaneRow } from "../model/panes"
 import type { ProjectSummary } from "@banda/contract"
-import type { DoingKind } from "@banda/contract/agents"
 import type { Named } from "@banda/contract/machines"
 import type { Card, GroupBy } from "@banda/contract/sidebar"
 import type { Pull } from "@banda/contract/pulls"
 import { type CallColor, callColor } from "@banda/ui/components/banda-mark"
-import { type MarkDoing, type MarkState, works } from "@banda/ui/lib/mark-state"
+import { type MarkState, works } from "@banda/ui/lib/mark-state"
 import { NO_REASON } from "@banda/ui/pane"
 import { projectLabel } from "@banda/ui/lib/projects"
 import { PULL_SAID, type PullState, pullStateOf } from "@banda/ui/lib/pulls"
-import { type CallWord, callWord } from "@banda/ui/lib/stand-words"
+import {
+  type CallWord,
+  callWord,
+  subagentsSaid,
+  worksWords,
+} from "@banda/ui/lib/stand-words"
 import { dayOf, type HostState } from "@banda/core"
-import { agoOf, hourOf, short, wakes } from "@banda/ui/lib/words"
+import { agoOf, hourOf } from "@banda/ui/lib/words"
 import {
   type Does,
   doesOf,
@@ -511,57 +515,6 @@ export function saysWords(
     putOff &&
     `${putOff.byAgent ? "Its Agent" : "You"} put it off ${words === "now" ? "just now" : `${words} ago`}`
   return [off, text].filter(Boolean).join(" · ")
-}
-
-/** What line 2 says of a doing that works on nothing named (§2.6). */
-const SAID: Partial<Record<MarkDoing, string>> = {
-  think: "Thinks",
-  reply: "Writes to you",
-  compacting: "Compacting the context",
-}
-
-/** How line 2 says each kind of what a turn does to what it works on
- * (§2.6); a command, and a tool with no words of its own, is said by
- * what it works on alone. */
-const VERBS: Partial<Record<DoingKind, (on: string) => string>> = {
-  edit: (on) => `Edits ${on}`,
-  read: (on) => `Reads ${on}`,
-  search: (on) => `Searches “${on}”`,
-  fetch: (on) => `Fetches ${on}`,
-  delete: (on) => `Deletes ${on}`,
-  move: (on) => `Moves ${on}`,
-}
-
-/**
- * What a working card says its Agent does at `now` (ADR 0098, decision 8;
- * §2.6), in `doesOf`'s order: "Usage limit · goes on at 15:00"; "No
- * events for 6m", by `ago`'s words for how long; "Compacting the
- * context"; what its turn does, "pnpm test", "Edits Row.tsx"; or, with
- * nothing named yet, that it works.
- */
-export function worksWords(
-  { doing, kind, on, at }: Does,
-  now: number,
-  ago: (at: number, now: number) => string = short
-): string {
-  // Only a limit and silence have a moment.
-  if (at !== undefined)
-    return doing === "limit"
-      ? `Usage limit · goes on at ${wakes(at, now)}`
-      : `No events for ${ago(at, now)}`
-  const said = SAID[doing]
-  if (said) return said
-  if (on === undefined) return "Working"
-  const verb = kind && VERBS[kind]
-  return verb ? verb(on) : on
-}
-
-/** What line 2 says of the sub-agents at work, `said`, while its Agent
- * `does` what it does (ADR 0103, decision 32): before what its turn does,
- * as it says more, but after a usage limit and no events, which say that
- * the work does not go on. */
-function subagentsSaid(does: Does, said?: string): string | undefined {
-  return does.doing === "limit" || does.doing === "stuck" ? undefined : said
 }
 
 /** What line 2 says at work, as `card` holds it at `now`: its sub-agents

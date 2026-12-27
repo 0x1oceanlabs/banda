@@ -54,7 +54,7 @@ const useNamedByTab = () => useContext(TileHeader).form === "tab"
 
 /** How high a head of that one card is, the kit's 40 (#4425): its
  * Agent's, with the tabs beside it on one line, and a Pane's quiet line
- * under its tab. */
+ * under its tab. An Agent's with words under its title is taller. */
 const CARD_HEAD = "h-10"
 
 /** Where a Pane's own buttons go in the header the frame draws for it. */
@@ -174,7 +174,9 @@ function PaneHeader({
         "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
         className,
         form && cn(CARD_HEAD, "border-b-0"),
-        form === "lead" && "px-3",
+        // An Arc's, whose face has a line of words beside it (#5597).
+        form === "lead" &&
+          "px-3 has-data-under:h-16 has-data-under:gap-3 has-data-under:px-4",
         form === "tab" && "pl-3"
       )}
       onDoubleClick={(event) => {

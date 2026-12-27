@@ -108,7 +108,8 @@ export type ThreadActs = {
 }
 
 export type ThreadAround = {
-  /** It is an Arc's chat there: a messenger (#3881; `arc-chat.ts`). */
+  /** It is an Arc's chat there: a talk with an assistant (#5597;
+   * `arc-chat.ts`). */
   arc: boolean
   engine: Engine
   project: ProjectId

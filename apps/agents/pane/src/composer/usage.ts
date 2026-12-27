@@ -1,7 +1,6 @@
 /**
  * What an Agent used, in words: how full its context is, and what its
- * session cost so far. The composer's ring and an Arc's details say it
- * alike. Pure, so plain tests cover it.
+ * session cost so far. The composer's ring and an Arc's ⋯ say it alike. Pure, so plain tests cover it.
  */
 import type { Cost, Usage } from "@banda/contract/agents"
 

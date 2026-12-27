@@ -54,6 +54,18 @@ export function writersSource(
   }
 }
 
+/** Whether a Thread is an Arc, and what its chat calls who speaks in it: an
+ * Arc by its own title, a Task by its `harness`. `own` is its own page or its
+ * row in the Project's list, the first to come: until then it is drawn as a
+ * Task (#3888). */
+export function calledOf(
+  own: Pick<ListedThread, "kind" | "title"> | undefined,
+  harness: string
+): { ofArc: boolean; called: string } {
+  const ofArc = own?.kind === "arc"
+  return { ofArc, called: ofArc ? own.title || "Arc" : harness }
+}
+
 /** The Project's other Threads by their Agents' IDs, as the sidebar follows
  * them, so a message from one names it as it is now; and this Thread's own
  * Agent, so a message from one the list no longer has still says so. */

@@ -1,11 +1,39 @@
 /**
- * What an Arc's chat and details say of it in the new window (#3889;
- * #2742, row 67): since when it is away, and what it hears. Pure, so plain
- * tests cover it.
+ * What an Arc's head, chat and message box say of it in the new window
+ * (#3889, #5597; #2742, row 67): how it stands, since when it is away, and
+ * what it hears. Pure, so plain tests cover it.
  */
 import type { ProjectId } from "@banda/contract"
 import type { Hears } from "@banda/contract/agents"
 import { clock } from "@banda/core/react"
+import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
+import type { Listed } from "@banda/ui/pane"
+import { type Does, lookOf, STAND_WORDS, standOf } from "@banda/ui/status"
+
+/** How an Arc stands at `now`, the one line under its name: at work what
+ * its Agent `does`, as its card's words are; that it waits for its Person;
+ * away, `since` when, where the window knows; else that it is here. */
+export function headWords(
+  listed: Listed,
+  now: number,
+  { does, since }: { does?: Does; since?: number } = {}
+): string {
+  if (listed.away)
+    return since === undefined ? "Away" : `Away since ${hour(since, now)}`
+  if (does)
+    return subagentsSaid(does, listed.subagents?.said) ?? worksWords(does, now)
+  // Put off with its Question open, it calls no one, as its Mark sleeps.
+  const stand = standOf(listed, now)
+  if (stand === "later" || stand === "archived") return STAND_WORDS[stand]
+  if (listed.mark === "asking") return "Waits for your answer"
+  const { look } = lookOf(listed, now)
+  // A step of its Plan is its Person's, with no Question asked.
+  if (look === "asking") return "Waits for you"
+  return look === "failed" ? "Failed" : "Here"
+}
+
+/** A moment by the clock, the day too where that is not today's. */
+const hour = (at: number, now: number) => clock(at, now, { hours: 24 })
 
 /** "devbox arc away since 14:02 · 3 waiting": since when it was last
  * heard, the day too where that is not today's, and how many messages
@@ -19,7 +47,7 @@ export function awayWords(
   const away =
     since === undefined
       ? `${name} is away`
-      : `${name} away since ${clock(since, now, { hours: 24 })}`
+      : `${name} away since ${hour(since, now)}`
   return waiting > 0 ? `${away} · ${waiting} waiting` : away
 }
 

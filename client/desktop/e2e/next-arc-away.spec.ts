@@ -1,9 +1,9 @@
 /**
- * What an Arc's chat and details say of it in the new window (#3889): the
- * Projects it hears and what it spent, first in its details, and, while
- * its machine is away, one quiet line under what it said last. Its
- * pictures are `next-arc-details-*.png` and `next-arc-away-*.png`, wide
- * and narrow, in the dark and the light.
+ * What an Arc's chat says of it in the new window (#3889, #5597): the
+ * Projects it hears and what it spent, under its message box's ⋯, and,
+ * while its machine is away, its head and one quiet line under what it
+ * said last. Its pictures are `next-arc-away-*.png`, wide and narrow, in
+ * the dark and the light.
  */
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
@@ -21,7 +21,7 @@ test.afterEach(async () => {
   window = arc = stopArc = undefined
 })
 
-test("an Arc's details say what it hears and what it spent, a Task's do not; while its machine is away one line under its chat says since when and how many messages wait (#3889)", async () => {
+test("an Arc's message box says under its ⋯ what it hears and what it spent, a Task's does not; while its machine is away its head says since when, and one line under its chat how many messages wait (#3889, #5597)", async () => {
   test.setTimeout(180_000)
   arc = newArc()
   stopArc = await arc.start()
@@ -73,45 +73,41 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await expect(task).toBeVisible()
   await page.setViewportSize({ width: 1440, height: 900 })
   const card = page.locator("[data-next-card]")
-  const beside = card.getByRole("complementary", { name: "Task details" })
-  const hears = beside.getByRole("button", { name: /^Hears/ })
-  const spent = beside.getByRole("button", { name: /^Spent/ })
+  // What it hears and what it spent are under its message box's ⋯ (#5597).
+  const more = card.getByRole("button", { name: "Mode, account and model" })
+  // The other Arc's, shut, is kept there too.
+  const about = page.locator('[aria-label="About this Arc"]:visible')
+  const says = card.locator("header [data-under]:visible")
+  const closed = async () => {
+    await page.keyboard.press("Escape")
+    await expect(about).toBeHidden()
+  }
 
-  // A Task's details have neither.
+  // A Task's foot has no ⋯, and none of it.
   await task.click()
   await expect(card.getByText("You said: read one")).toBeVisible()
-  await expect(beside).toBeVisible()
-  await expect(beside.getByText("Hears")).toHaveCount(0)
-  await expect(beside.getByText("Spent")).toHaveCount(0)
+  await expect(more).toHaveCount(0)
 
-  // The main Arc's say it hears every Project, which is all there is.
+  // The main Arc hears every Project.
   await sidebar.locator(`[data-arc="${chief}"]`).click()
-  await expect(beside.getByRole("region", { name: "Hears" })).toContainText(
-    "Every Project"
-  )
-  await expect(hears).toHaveCount(0)
+  await more.click()
+  await expect(about).toContainText("HearsEvery Project")
+  await closed()
 
-  // A narrower one's name them, and what it spent, first.
+  // A narrower one's are named, with what it spent.
   await sidebar.locator("[data-arc-fold]").click()
   await sidebar.locator(`[data-arc="${lead}"]`).click()
-  await expect(hears).toHaveText("Hears2 Projects")
-  await expect(spent).toHaveText("Spent$0.25 this session")
-  await expect(beside.getByRole("listitem").getByText("site")).toBeVisible()
-  await expect(
-    beside.getByText("26% of the context used: 52K of 200K tokens")
-  ).toBeVisible()
+  await expect(says).toHaveText("Here")
+  await more.click()
+  await expect(about).toContainText("Hearsbanda, site")
+  await expect(about).toContainText("Spent$0.25 this session")
+  await expect(about).toContainText("Context26% used")
   // Told to hear one alone, it says so at once, and both again.
   call("agents.make_arc", { task: lead, arc: true, hears: [site] })
-  await expect(beside.getByRole("region", { name: "Hears" })).toHaveText(
-    /^Hears\w?site$/
-  )
+  await expect(about).toContainText("Hearssite")
   call("agents.make_arc", { task: lead, arc: true, hears: [banda, site] })
-  await expect(hears).toHaveText("Hears2 Projects")
-  const heads = beside.locator("[data-section-head]")
-  await expect(heads.first()).toContainText("Hears")
-  await expect(heads.nth(1)).toContainText("Spent")
-  await leaveSidebar(page)
-  await pictures(window, "next-arc-details")
+  await expect(about).toContainText("Hearsbanda, site")
+  await closed()
 
   // Its machine goes: one line under what it said last, and each message
   // written meanwhile counts in it.
@@ -124,6 +120,8 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await expect(line).toHaveText(/^steps lead away since \d\d:\d\d$/, {
     timeout: 60_000,
   })
+  // So does its head, in place of how it stood.
+  await expect(says).toHaveText(/^Away since \d\d:\d\d$/)
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("back again")
   await box.press("Enter")
@@ -146,18 +144,17 @@ test("an Arc's details say what it hears and what it spent, a Task's do not; whi
   await leaveSidebar(page)
   await pictures(window, "next-arc-away")
 
-  // Its details, shown anew meanwhile, say what it hears all the same:
-  // the list says it, which the window keeps (#3912).
-  const button = card.getByRole("button", { name: "Task details" })
-  await button.click()
-  await expect(beside).toHaveCount(0)
-  await button.click()
-  await expect(hears).toHaveText("Hears2 Projects")
+  // What it hears is known all the same: the list says it, which the
+  // window keeps (#3912).
+  await more.click()
+  await expect(about).toContainText("Hearsbanda, site")
+  await closed()
 
   // Back, it is gone, and what waited went: the fake agent answers with
   // all it was sent, the note that it is an Arc first.
   arc.blackhole(false)
   await expect(line).toHaveCount(0, { timeout: 90_000 })
+  await expect(says).not.toContainText("Away")
   await expect(card.getByText(/^You said: Since your last turn/)).toBeVisible()
   await expect(card.getByRole("list", { name: "Waiting for arc" })).toHaveCount(
     0

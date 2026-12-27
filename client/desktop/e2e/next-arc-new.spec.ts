@@ -190,13 +190,18 @@ test("a first run is the first Arc's: its line alone, its draft in the card, and
   await expect(card.getByRole("region", { name: "Arc" })).toBeVisible()
   await expect(page.getByRole("region", { name: "New Task" })).toHaveCount(0)
   const box = card.getByRole("textbox", { name: /^Message to / })
-  await expect(box).toHaveAttribute(
-    "aria-placeholder",
-    "Write to Arc. It can start Tasks and lead them"
-  )
+  await expect(box).toHaveAttribute("aria-placeholder", "Write to Arc…")
   await leaveSidebar(page)
   await pictures(window, "next-arc-first")
 
+  // An example is the box's words, to send or to change (#5597).
+  // Another takes the place of one left as it was.
+  const words = "Lead the launch of my site"
+  await card.getByRole("button", { name: /^Watch my pull requests/ }).click()
+  await card.getByRole("button", { name: words }).click()
+  await expect(box).toHaveText(words)
+  await expect(box).toBeFocused()
+  await expect(sidebar.locator("[data-arc]")).toHaveCount(0)
   await box.fill("I build a landing page")
   await box.press("Enter")
   await expect(card.getByText("You said: I build a landing page")).toBeVisible()

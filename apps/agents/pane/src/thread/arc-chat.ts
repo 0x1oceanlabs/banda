@@ -1,47 +1,67 @@
 /**
- * An Arc's chat in the new window (#3881; #2742, row 68; ADR 0187): a
- * messenger with an assistant. Which lines are the Arc's own, and which of
- * them its orb stands beside: the first of each run, as a messenger shows
- * who speaks once. Pure, so plain tests cover it.
+ * The order of an Arc's chat (#5597; ADR 0187): a talk with an assistant.
+ * What it says comes first, and what it did for that is one line after its
+ * words, with the files it changed inside. Pure, so plain tests cover it.
  */
 import type { Item } from "@banda/contract/agents"
-import type { Line } from "./timeline"
+import { isPersons, isReply } from "./state"
+import { type Line, turnOf } from "./timeline"
 
-/** Whether the Person wrote `line`: it stands at the right. Every other
- * line leaves the orb's room at the left. */
-export const isPersons = (line: Line): boolean =>
-  line.kind === "item" &&
-  line.item.body.kind === "message" &&
-  line.item.author.kind === "person"
+/** Whether the Arc whose Agent is `self` said `item` itself: another Task's
+ * message is one of its chat too, and none of its words. */
+export function isOwn(item: Item, self?: string): boolean {
+  return isReply(item) && (self === undefined || item.author.id === self)
+}
 
-/** Whether `line` is the Arc's own, its messages and its work: not what
- * the Person wrote or asked for, nor another Task's message, as `byTask`
- * says, nor Banda's word, as that the chat moved to another account. */
-const isArcs = (line: Line, byTask: (item: Item) => boolean): boolean =>
-  line.kind !== "item" ||
-  (line.item.author.kind !== "person" &&
-    line.item.body.kind !== "moved" &&
-    line.item.body.kind !== "notice" &&
-    !byTask(line.item))
+/** What an Arc said that no fold hides, by the entries' IDs: first after
+ * each message its Person wrote into a turn that ran, as it answers them
+ * there though it worked on after, and last in each turn, though another
+ * Task's message came after. */
+export function staysOf(lines: readonly Line[], self?: string): string[] {
+  const asked = new Set<string | undefined>()
+  const last = new Map<string | undefined, string>()
+  const answers = lines.flatMap((line) => {
+    if (line.kind !== "item") return []
+    const { item } = line
+    if (isPersons(item)) asked.add(item.turn)
+    if (!isOwn(item, self)) return []
+    last.set(item.turn, item.id)
+    return asked.delete(item.turn) ? [item.id] : []
+  })
+  return [...answers, ...last.values()]
+}
 
-/** Whether the Arc's orb stands beside `line`, or beside what the Arc does
- * after the last, "next", where it comes after `before`: the Arc speaks
- * there, and did not just before. */
-export const orbAt = (
-  line: Line | "next",
-  before: Line | undefined,
-  byTask: (item: Item) => boolean
-): boolean =>
-  (line === "next" || isArcs(line, byTask)) &&
-  (before === undefined || !isArcs(before, byTask))
-
-/** Only the run still at the end of the chat shows the Arc's live face.
- * If it hasn't spoken yet, the queued line can take that place. */
-export function liveOrbAt(
-  lines: readonly Line[],
-  byTask: (item: Item) => boolean
-): number {
-  let at = lines.length
-  while (at > 0 && isArcs(lines[at - 1]!, byTask)) at--
-  return at
+/**
+ * `lines` with each fold after the words its work led to: its turn's last
+ * reply, or the last before its Person wrote into the turn again. One that
+ * led to no words stays where it is. The files a turn changed go into its
+ * last fold; a turn with none keeps their card.
+ */
+export function asTalk(lines: readonly Line[], self?: string): Line[] {
+  const placed = lines.map((line, at) => ({ line, at }))
+  // Each turn's last fold so far, and whether its words may still come.
+  const folds = new Map<string, { its: (typeof placed)[0]; open: boolean }>()
+  const inside = new Set<number>()
+  for (const [at, line] of lines.entries()) {
+    const turn = turnOf(line)
+    if (turn === undefined) continue
+    if (line.kind === "fold") folds.set(turn, { its: placed[at]!, open: true })
+    const fold = folds.get(turn)
+    if (!fold) continue
+    const { its } = fold
+    if (line.kind === "changes" && its.line.kind === "fold") {
+      its.line = { ...its.line, lines: [...its.line.lines, line] }
+      inside.add(at)
+    } else if (line.kind === "item" && isPersons(line.item)) fold.open = false
+    else if (
+      fold.open &&
+      (line.kind === "plan" || (line.kind === "item" && isOwn(line.item, self)))
+    )
+      // Right after it, before the line that followed it.
+      its.at = at + 0.5
+  }
+  return placed
+    .filter((_, at) => !inside.has(at))
+    .sort((a, b) => a.at - b.at)
+    .map(({ line }) => line)
 }

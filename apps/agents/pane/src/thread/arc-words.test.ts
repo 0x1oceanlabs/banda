@@ -1,6 +1,7 @@
 import type { ProjectId } from "@banda/contract"
 import { expect, test } from "vitest"
-import { awayWords, heardBy } from "./arc-words"
+import type { Listed } from "@banda/ui/pane"
+import { awayWords, headWords, heardBy } from "./arc-words"
 
 const now = new Date(2026, 11, 17, 18, 0).getTime()
 
@@ -25,4 +26,52 @@ test("an Arc hears the Projects it names, every one, or none while its own is no
   expect(heardBy("every", false)).toEqual([])
   expect(heardBy({ projects }, false)).toEqual([])
   expect(heardBy("every", undefined)).toBeUndefined()
+})
+
+test("an Arc's head says in one line how it stands: what it does, that it waits for its Person, that it is away, else that it is here (#5597)", () => {
+  const says = (more: Partial<Listed>, by?: Parameters<typeof headWords>[2]) =>
+    headWords(
+      {
+        id: "t",
+        title: "banda arc",
+        mark: "rest",
+        changed: 1,
+        pane: { kind: "agents.task", args: {} },
+        ...more,
+      },
+      now,
+      by
+    )
+  const does = { doing: "read", kind: "read", on: "card.ts" } as const
+  expect(says({ mark: "working" }, { does })).toBe("Reads card.ts")
+  expect(
+    says(
+      {
+        mark: "working",
+        subagents: { working: 2, failed: 0, said: "2 sub-agents at work" },
+      },
+      { does }
+    )
+  ).toBe("2 sub-agents at work")
+  expect(says({ mark: "asking" })).toBe("Waits for your answer")
+  // Put off with its Question open, it sleeps.
+  expect(
+    says({
+      mark: "asking",
+      stands: { stand: "later" } as Listed["stands"],
+    })
+  ).toBe("Later")
+  // A step of its Plan is its Person's, with no Question.
+  expect(
+    says({ stands: { stand: "turn", calls: "held" } as Listed["stands"] })
+  ).toBe("Waits for you")
+  expect(says({ mark: "failed" })).toBe("Failed")
+  expect(says({})).toBe("Here")
+  expect(says({ mark: "done" })).toBe("Here")
+  // Away, whatever it did as it was last heard.
+  const since = new Date(2026, 11, 17, 14, 2).getTime()
+  expect(says({ mark: "working", away: true }, { does, since })).toBe(
+    "Away since 14:02"
+  )
+  expect(says({ mark: "asking", away: true })).toBe("Away")
 })

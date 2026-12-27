@@ -40,8 +40,10 @@ import {
   labelOf,
   siblingsOf,
 } from "./subagents"
+import { staysOf, asTalk } from "./arc-chat"
 import { byApp, byOther, isOpenAsk, type QuestionBody } from "./asks"
 import {
+  isPersons,
   isReply,
   pointsAt,
   planOf,
@@ -94,17 +96,25 @@ export type Line =
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
  * Harness's short name, "Claude", who goes on after its sub-agents.
  * Each Question that waits stands where it was asked, to be
- * answered there (#3805): none in a fold, and a sub-agent's too. */
-export function timeline(state: ThreadState, short: string): Line[] {
+ * answered there (#3805): none in a fold, and a sub-agent's too. An
+ * `arc`'s, whose Agent is `self`, are in the order of a talk
+ * ({@link asTalk}). */
+export function timeline(
+  state: ThreadState,
+  short: string,
+  arc = false,
+  self?: string
+): Line[] {
   const turn = running(state)
-  const came = cameBack(
-    changed(
-      fold(group(sentApart(answeredOnce(rows(state)))), state.turns, true),
-      state
-    ),
-    state,
-    short
+  const grouped = group(sentApart(answeredOnce(rows(state))))
+  const folded = changed(
+    fold(grouped, state.turns, {
+      inChat: true,
+      ...(arc && { stay: staysOf(grouped, self) }),
+    }),
+    state
   )
+  const came = cameBack(arc ? asTalk(folded, self) : folded, state, short)
   const lines = withLanesAsks(came, state)
   return turn
     ? working(lines, turn, doing(state, turn))
@@ -280,12 +290,6 @@ function asks(lines: Line[], inChat: boolean): Set<string> {
   return ids
 }
 
-/** What a Person sent into a turn that ran, by Steer: they wrote it to
- * be read, so no fold hides it (ADR 0170). */
-function steered(item: Item): boolean {
-  return item.body.kind === "message" && item.author.kind === "person"
-}
-
 /** Whether `line` is an entry that stays out of its turn's fold, or the
  * sub-agents its anchors start. `asked` is what {@link asks} gives. */
 function staysOut(line: Line, asked: Set<string>): boolean {
@@ -296,13 +300,15 @@ function staysOut(line: Line, asked: Set<string>): boolean {
         pointsAt(line.item) ||
         shows(line.item) ||
         pictures(line.item) ||
-        steered(line.item) ||
+        // What a Person sent into a turn that ran, by Steer: they wrote it
+        // to be read (ADR 0170).
+        isPersons(line.item) ||
         asked.has(line.item.id)))
   )
 }
 
 /** The turn a line belongs to, if any. */
-function turnOf(line: Line): string | undefined {
+export function turnOf(line: Line): string | undefined {
   switch (line.kind) {
     case "item":
       return line.item.turn
@@ -367,11 +373,22 @@ function group(input: Row[]): Line[] {
  * its fold, and only there, unless its end says why. */
 const FOLDS: ReadonlySet<TurnView["state"]> = new Set(["done", "stopped"])
 
-function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
+function fold(
+  lines: Line[],
+  turns: TurnView[],
+  {
+    inChat = false,
+    stay = [],
+  }: {
+    inChat?: boolean
+    /** The entries that stay out of it besides, by their IDs. */
+    stay?: readonly string[]
+  } = {}
+): Line[] {
   const starts = new Map<number, Line>()
   const plans = new Map<number, Line>()
   const gone = new Set<number>()
-  const asked = asks(lines, inChat)
+  const asked = new Set([...asks(lines, inChat), ...stay])
   for (const turn of turns) {
     if (!FOLDS.has(turn.state)) continue
     const its = lines.flatMap((line, at) =>
@@ -412,7 +429,7 @@ function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
     const cuts: { at: number; when: number; id: string }[] = []
     for (const at of its) {
       const line = lines[at]
-      if (line.kind !== "item" || !steered(line.item)) continue
+      if (line.kind !== "item" || !isPersons(line.item)) continue
       if (reply !== undefined && at > reply) continue
       // One that waited before it was sent now keeps when it was written,
       // so its time is held between the cut before it and the turn's end.

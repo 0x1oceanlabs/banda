@@ -21,6 +21,7 @@ import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
 import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
+import { ArcFacts } from "./ArcFacts"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
 import { QuoteSelection, selectedReply } from "./Quote"
@@ -92,7 +93,7 @@ import { CHAT } from "./chat-layout"
 import { Centered } from "./Centered"
 import { stepToOwn, UNSEEN } from "./ScrollPlace"
 import { WaitsAlone, WaitsFor } from "./WhenBack"
-import { useWriters } from "./writers"
+import { calledOf, useWriters } from "./writers"
 import { MessageDock } from "./MessageDock"
 import { ThreadAroundProvider, type ThreadActs } from "./context"
 
@@ -183,6 +184,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     newArc,
   } = session
   const writers = useWriters(engine, project, thread, live)
+  const { ofArc, called } = calledOf(state ?? writers.own, short)
   const closed = writers.closed !== undefined
   const { held, holds } = holdsOf(at, status, {
     noProject: newArc !== undefined && !newArc.hears && !args.first,
@@ -249,7 +251,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     listed: writers.own?.asking,
     readEarlier: live.readEarlier,
     name,
-    short,
+    short: called,
     running: turn?.state === "running",
     answering: acting,
     onAnswer: answer,
@@ -272,10 +274,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     if (from.closest(COMPOSER_SCOPE)) composer.current?.focus()
     else from.focus({ preventScroll: true })
   })
-  // By its own page or the Project's list, the first to come: until then it
-  // is drawn as a Task (#3888).
-  const own = state ?? writers.own
-  const ofArc = own?.kind === "arc"
   const replies = useReplying(thread, state, send, composer)
   const fromBox = side.writing(replies.send)
   const occupied = asks.open || closed
@@ -299,9 +297,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     args.details !== false,
     (shown) => update({ ...args, details: shown ? undefined : false }),
     // A side chat's rows are its Task's, beside it.
-    unplaced || state?.sideOf !== undefined
-      ? null
-      : { plan: state?.plan ?? [], arc: ofArc }
+    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? [])
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -615,7 +611,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
               state={state}
-              arc={ofArc ? writers.own : undefined}
               run={run}
               onGo={onGo}
               open={open}
@@ -631,6 +626,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               instead={props.instead}
               arc={newArc}
               first={args.first === true}
+              onTry={(words) => composer.current?.example(words)}
               now={choice.start.now}
               groups={choice.start.groups}
               engine={engine}
@@ -707,7 +703,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 thread={thread}
                 host={host}
                 reader={reader}
-                agent={ofArc ? own.title : short}
+                agent={called}
                 acts={acts}
                 opens={opens}
                 arc={ofArc}
@@ -867,7 +863,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             ownHeld={ownHeld}
             thread={draft}
             history={history}
-            placeholder={whileWaiting(name, {
+            placeholder={whileWaiting(ofArc ? called : name, {
               discussing: !!side.note,
               unreached:
                 whenBack &&
@@ -886,7 +882,16 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               // The first Arc's says whom it writes to, as one made does.
               arc: newArc !== undefined && !args.first,
             })}
-            arc={ofArc ? own.title : args.first ? FIRST_ARC : undefined}
+            arc={ofArc ? called : args.first ? FIRST_ARC : undefined}
+            about={labels}
+            facts={
+              <ArcFacts
+                arc={writers.own}
+                project={project}
+                usage={state?.usage}
+                folder={folder}
+              />
+            }
             plan={plan}
             focused={focused && !covered}
             busy={sending}
@@ -896,7 +901,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             usage={state?.usage}
             commands={commands}
             skills={offer.skills}
-            about={labels}
             images={images}
             dropping={dropping}
             onPlanMode={setPlan}

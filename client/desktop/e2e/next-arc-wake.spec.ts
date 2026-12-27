@@ -25,7 +25,9 @@ test.afterEach(async () => {
   window = undefined
 })
 
-const LINE = "A Task of yours asks you."
+/** No Person opened that turn: the line says so and when, then its words
+ * (#5597). */
+const LINE = /^Came by itself · \d.* · A Task of yours asks you\.$/
 
 /** The cards the Person's `tasks` finds of `task`, across their Projects:
  * none of one gone, which it may refuse to read too. */
@@ -67,7 +69,7 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
 
   await sidebar.locator("[data-arc]").click()
   const card = page.locator("[data-next-card]")
-  const line = card.getByText(LINE, { exact: true })
+  const line = card.getByText(LINE)
   const title = card.getByRole("button", { name: `· ${task.title}` })
   await expect(line).toBeVisible({ timeout: 30_000 })
   await expect(title).toBeVisible()
@@ -110,12 +112,12 @@ test("an Arc's wake line is followed by the title of the Task it is of, cut befo
   await sidebar.locator("[data-arc]").click()
   await card.getByRole("button", { name: /^· / }).click()
   await expect(card.getByRole("button", { name: /^· / })).toHaveCount(0)
-  await expect(card.getByText(LINE, { exact: true })).toBeVisible()
+  await expect(card.getByText(LINE)).toBeVisible()
   // Shown again, it reads none: the line alone.
   await sidebar.getByRole("option", { name: /^read one,/ }).click()
   await expect(card.getByText("You said: read one")).toBeVisible()
   await sidebar.locator("[data-arc]").click()
-  await expect(card.getByText(LINE, { exact: true })).toBeVisible()
+  await expect(card.getByText(LINE)).toBeVisible()
   await expect(card.getByRole("button", { name: /^· / })).toHaveCount(0)
   await leaveSidebar(page)
   await pictures(window, "next-arc-wake-gone")

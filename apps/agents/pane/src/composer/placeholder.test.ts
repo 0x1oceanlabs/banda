@@ -24,16 +24,12 @@ test("where Enter queues, the new window does not call it steering", () => {
   )
 })
 
-test("to an Arc it says what one is for, by its name and its machine, and at work as to any Task (#3881)", () => {
+test("to an Arc it says whom one writes to, by its name and its machine, at work too (#5597)", () => {
   const to = (arc: string, machine?: string, steering = false) =>
     placeholder("Claude", steering, true, machine, true, arc)
-  expect(to("banda arc")).toBe(
-    "Write to banda arc. It can start Tasks and lead them"
-  )
-  expect(to("", "devbox")).toBe(
-    "Write to Arc on devbox. It can start Tasks and lead them"
-  )
-  expect(to("banda arc", undefined, true)).toBe("Write what comes next…")
+  expect(to("banda arc")).toBe("Write to banda arc…")
+  expect(to("banda arc", "devbox")).toBe("Write to banda arc on devbox…")
+  expect(to("banda arc", undefined, true)).toBe("Write to banda arc…")
 })
 
 test("what waits says its own: the machine in the new window, a Question, a plan", () => {

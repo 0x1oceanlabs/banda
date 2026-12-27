@@ -2,6 +2,7 @@ import type { ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import type { Pull, Snapshot } from "@banda/contract/pulls"
 import { type Listed, NO_REASON } from "@banda/ui/pane"
+import { worksWords } from "@banda/ui/lib/stand-words"
 import type { Stand } from "@banda/ui/status"
 import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 import { describe, expect, test } from "vitest"
@@ -19,7 +20,6 @@ import {
   timeOf,
   timeShown,
   workSaid,
-  worksWords,
 } from "./model"
 import { atOf } from "@banda/ui/status"
 import { timeWords } from "./Time"

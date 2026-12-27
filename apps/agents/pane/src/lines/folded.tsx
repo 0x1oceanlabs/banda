@@ -1,10 +1,16 @@
 /** What a line of work and a fold share: one line that says what they did
  * and how much they changed, opening to their list (ADR 0058, decision
  * 4). */
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Trace } from "@banda/ui/components/trace"
 import { Command } from "../entries/parts/ToolCall"
-import { WorkFold, type WorkSummary } from "../entries/parts/WorkFold"
+import {
+  Counts,
+  Kinds,
+  WorkFold,
+  type WorkSummary,
+} from "../entries/parts/WorkFold"
+import { growIntoView } from "../entries/parts/into-view"
 import { holds } from "../thread/findIn"
 import { type Line, workDetails } from "../thread/timeline"
 import type { LineProps } from "./types"
@@ -12,16 +18,34 @@ import { key, LineOf } from "./index"
 
 type FoldProps = LineProps<"work" | "fold">
 
-/** Find reveals a match without changing what the Person opened. */
+/** Find reveals a match without changing what the Person opened. A quiet
+ * line stands at the end of its words, where all it opens to would be out
+ * of sight: it comes into view. */
 export function Folded({ line, facts, ...summary }: FoldProps & WorkSummary) {
   const [open, setOpen] = useState(false)
+  const { quiet = false } = summary
+  const row = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (open && quiet && row.current) return growIntoView(row.current)
+  }, [open, quiet])
   return (
-    <Trace>
+    <Trace ref={row} className="scroll-my-16">
       <WorkFold
         {...summary}
         open={open || holds(line, facts.finding)}
         onOpenChange={setOpen}
       >
+        {/* What a quiet line leaves out, first in its list. */}
+        {quiet && summary.did !== "live" && (
+          <p className="flex flex-wrap items-center gap-2 pt-0.5 pb-2 text-meta empty:hidden">
+            {summary.did.kinds.length > 0 && (
+              <span>
+                <Kinds did={summary.did} capital />
+              </span>
+            )}
+            <Counts did={summary.did} />
+          </p>
+        )}
         <Details line={line} facts={facts} />
       </WorkFold>
     </Trace>

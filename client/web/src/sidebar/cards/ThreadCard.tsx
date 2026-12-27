@@ -2,16 +2,10 @@ import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import type { ProjectSummary } from "@banda/contract"
+import { useHeldDoes } from "@banda/ui/hooks/use-held-does"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { THINKING, useThinking } from "@banda/ui/lib/naming"
 import { short } from "@banda/ui/lib/words"
-import {
-  type Does,
-  type Held,
-  heldDoing,
-  HOLD,
-  sameDoes,
-} from "@banda/ui/status"
 import {
   ArchiveRestoreIcon,
   CheckIcon,
@@ -25,8 +19,6 @@ import {
   type ReactElement,
   type ReactNode,
   useContext,
-  useEffect,
-  useState,
 } from "react"
 import type { Act } from "../model/acts"
 import { awayShort, unfitShort, unfitTip } from "../../machines/words"
@@ -114,7 +106,7 @@ const shownAct = ({ act, key, note, run }: CardAct): ShownAct => {
  * with ↳, and its lines go in by as much (decision 24). Colour is only on
  * a call's mark and time. Its times are drawn again as each minute
  * begins, on one timer for every card (`useMinute`), and, at work, as
- * what its Agent does shows (`useHeld`). A click opens the Pane it stands
+ * what its Agent does shows (`useHeldDoes`). A click opens the Pane it stands
  * for, by `pane.pick`; a screen reader hears it by `spokenOf`. Its acts
  * show under the pointer (decision 10).
  */
@@ -147,7 +139,9 @@ export function ThreadCard({
   /** The Harness list its emblem is read from; none, the Harness's own. */
   harnesses?: readonly EmblemOf[]
 }) {
-  const card = useHeld(model)
+  // Its words, its time and its Mark never disagree.
+  const does = useHeldDoes(model.does)
+  const card = does === model.does ? model : { ...model, does }
   const now = useMinute()
   const unfit = card.unfit && unfitTip(card.unfit.bandas, card.unfit.machine)
   const spoken = spokenOf(card, now, unfit)
@@ -203,32 +197,6 @@ export function ThreadCard({
       }}
     />
   )
-}
-
-/**
- * `card` as it shows what its Agent does at work (ADR 0099, decision 2):
- * held as a Mark holds what it shows, each doing at least `HOLD`
- * (`heldDoing`), so its words do not flicker and its words, its time and
- * its Mark never disagree. A first shows at once; a next one, once the one
- * shown has held. Nothing holds, and nothing waits, while it does not
- * work.
- */
-function useHeld(card: CardModel): CardModel {
-  const { does } = card
-  const [held, setHeld] = useState<Held<Does> | undefined>(
-    () => does && { doing: does, since: Date.now() }
-  )
-  if (!does && held) setHeld(undefined)
-  const waits = does && !(held && sameDoes(held.doing, does))
-  useEffect(() => {
-    if (!waits || !does) return
-    const timer = setTimeout(
-      () => setHeld((was) => heldDoing(was, does, Date.now(), sameDoes)),
-      held ? held.since + HOLD - Date.now() : 0
-    )
-    return () => clearTimeout(timer)
-  }, [waits, does, held])
-  return waits && held ? { ...card, does: held.doing } : card
 }
 
 /** What a slot of a Thread's card draws, by the parts every card has. */
