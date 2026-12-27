@@ -1,9 +1,9 @@
 //! What a Project's file says it holds, read from its first entries, and
 //! which of its names may land.
 
-use super::{CONTENTS, Contents, DATA, FORMAT, Held, gone, not_one, stays_out};
-use crate::Refusal;
-use crate::project::{MANIFEST, Manifest};
+use super::{CONTENTS, Contents, DATA, FORMAT, Held, STORE, gone, laid, not_one, stays_out};
+use crate::project::{Aside, DATABASE, MANIFEST, Manifest};
+use crate::{Error, ProjectId, Refusal};
 use banda_system::kernel::Dir;
 use serde::Deserialize;
 use std::io::{self, Read};
@@ -34,6 +34,25 @@ pub(crate) fn contents(from: impl Read) -> Result<(i64, Held, Manifest), Refusal
     Ok((contents.made_at, held, own))
 }
 
+/// The store of the opened file `from`, its third entry, which holds its
+/// log: written aside in `projects`, to be read, and gone with the answer.
+/// The rest of the file is not read.
+pub(crate) fn log_in(from: impl Read, projects: &Path) -> Result<Aside, Error> {
+    let mut tar = tar::Archive::new(zstd::Decoder::new(from).map_err(not_one)?);
+    let mut entries = tar.entries().map_err(not_one)?;
+    next(&mut entries, CONTENTS)?;
+    let mut manifest = own(&mut entries)?;
+    // Beside the Project it may be of.
+    manifest.id = ProjectId::new();
+    let mut entry = named(&mut entries, STORE)?;
+    if entry.header().entry_type() != tar::EntryType::Regular {
+        return Err(not_one(()).into());
+    }
+    Aside::write(projects, &manifest, |into| {
+        laid(&mut entry, &into.join(DATABASE))
+    })
+}
+
 /// The manifest of a file's Project, its next entry.
 pub(super) fn own<R: Read>(entries: &mut tar::Entries<'_, R>) -> Result<Manifest, Refusal> {
     let own = next(entries, &format!("{DATA}/{MANIFEST}"))?;
@@ -45,14 +64,23 @@ pub(super) fn next<R: Read>(
     entries: &mut tar::Entries<'_, R>,
     name: &str,
 ) -> Result<Vec<u8>, Refusal> {
-    let entry = entries.next().transpose().map_err(not_one)?;
-    let mut entry = entry.ok_or_else(|| not_one(()))?;
-    if entry.path().map_err(not_one)? != Path::new(name) {
-        return Err(not_one(()));
-    }
     let mut bytes = Vec::new();
+    let mut entry = named(entries, name)?;
     entry.read_to_end(&mut bytes).map_err(not_one)?;
     Ok(bytes)
+}
+
+/// The next entry of a file, which is `name`.
+fn named<'a, R: Read>(
+    entries: &mut tar::Entries<'a, R>,
+    name: &str,
+) -> Result<tar::Entry<'a, R>, Refusal> {
+    let entry = entries.next().transpose().map_err(not_one)?;
+    let entry = entry.ok_or_else(|| not_one(()))?;
+    match entry.path().is_ok_and(|path| path == Path::new(name)) {
+        true => Ok(entry),
+        false => Err(not_one(())),
+    }
 }
 
 /// A file's first entry, `said`, as what it holds; refused where a newer

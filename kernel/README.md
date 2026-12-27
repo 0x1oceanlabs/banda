@@ -119,8 +119,9 @@ The kernel holds only what every module needs, and it names no module.
   (`client/web/src/devices/seal.ts`); `projects.peek {from, phrase |
   key}` opens it as a restore would and reads its first two entries alone:
   its Project's name, when it was made, a folder under the root free
-  for it, and `here`, its Project on this machine and not handed on,
-  writing nothing (`peek.rs`); `projects.restore {from,
+  for it, and `here`, its Project on this machine, which the file did not
+  go on from: where their epochs leave that open it reads the file's log
+  too, written aside for as long (`peek.rs`); `projects.restore {from,
   phrase | key, folder, copy?, trusted?, instructions?}` lands it, by one of them, as `projects.add` adds a
   Project, its Agents seeing no other Project's Panes till its Person lets
   them again (`sees_others`; a Person's move of a trusted one keeps it).
@@ -157,9 +158,11 @@ The kernel holds only what every module needs, and it names no module.
   handing event is in the log here, or it has none); it takes the copy's
   place, under the Project's own id, where that copy was handed on by a
   move the file's log holds (refused where its Copies or another Banda
-  would lose it, as `projects.remove` is); else the two changed apart,
-  and the copy here is fenced by `project.doubled {to, name, epoch}`,
-  naming the machine of the file as the network does ("…changed here
+  would lose it, as `projects.remove` is); else the two changed apart.
+  A Person's file, or a move's from outside the network, is then refused
+  and writes nothing here: who made it is not known. One of a machine of
+  the network fences the copy here by `project.doubled {to, name, epoch}`,
+  naming that machine by the key it proved at the door ("…changed here
   and on devbox since a move: keep one copy"), a fence up already
   staying: `projects.keep_here` keeps it, removing it keeps the other.
   The same method lifts the fence of a Project handed to a machine that
@@ -167,9 +170,10 @@ The kernel holds only what every module needs, and it names no module.
   other machine nothing, says first what follows and the move's epoch
   (`check`), and by that epoch takes the Project back as `take_back`
   does, refused while that very move runs. A move's
-  source asks its target `projects.landed {project, epoch}` (`Administer`):
-  true where the Project is here at that epoch or past it, no answer
-  where it is here and did not open. Not yet: the move that
+  source asks its target `projects.landed {project, epoch, event}`
+  (`Administer`): true where the log here holds that very move, by its
+  `project.handed_off`'s ID (by its epoch alone where an older engine asks
+  or is asked), no answer where the Project is here and did not open. Not yet: the move that
   carries it (`projects.move`, step 4b), a Copy's folder, a folder that
   is no repository, the window's screens that restore a file (step 5),
   and a team member's file (#2949, #3049, #3064).

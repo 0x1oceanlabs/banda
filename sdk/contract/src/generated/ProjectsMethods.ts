@@ -165,8 +165,8 @@ backup: CallMethod<BackupProject, Backed>,
  * Lands a Project's file here, opened by the recovery phrase or a
  * device's key, its Tasks at rest, its folder in `folder`, which is
  * empty or not made yet. Of a Project here, it lands as a copy, or
- * by the two logs: refused as the older, in the place of a copy
- * it moved on from, or fencing one changed apart. One cut short
+ * by the two logs: in the place of a copy it moved on from, or
+ * refused, as the older or where both changed. One cut short
  * or not opened lands nothing. Only a Person restores one.
  */
 restore: CommandMethod<RestoreProject, ProjectSummary>, 

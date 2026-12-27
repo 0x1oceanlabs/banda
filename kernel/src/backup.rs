@@ -49,7 +49,7 @@ use ts_rs::TS;
 
 mod packing;
 mod said;
-pub(crate) use said::contents;
+pub(crate) use said::{contents, log_in};
 use said::{kept_out, let_out, next, own, said, within};
 mod written;
 use written::write;
@@ -480,9 +480,7 @@ impl Kernel {
             )));
         }
         let projects = self.projects_data.clone();
-        let held: Vec<(ProjectId, PathBuf)> = (self.projects.read().await.iter())
-            .map(|(id, entry)| (*id, entry.data()))
-            .collect();
+        let held = self.placed().await;
         let stays = self.stays()?;
         let modules = self.runs().in_projects.clone();
         let into = folder.clone();
@@ -547,13 +545,8 @@ impl Kernel {
             // decision 7); it, or a Person's backup, says there it arrived.
             let (_, manifest, aside) = &read;
             let store = aside.path().join(DATABASE);
-            let landed = Connection::open(&store).map_err(Error::from);
-            let met = landed.and_then(|mut sql| {
+            let met = store_in(&store, (!known).then_some(&*modules)).and_then(|sql| {
                 if !known {
-                    fits(&store, 13, ("Restoring", "restore"))?;
-                    // Whoever made it: its rows alone.
-                    let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
-                    crate::store::remade::remade(&mut sql, &tables)?;
                     crate::outbox::restored(&sql, landing.anew)?;
                 }
                 let before = crate::handed::last(&sql)?.map(|(id, ..)| id);
@@ -562,25 +555,23 @@ impl Kernel {
                     return Ok(None);
                 };
                 let there = crate::handed::log_of(there)?;
-                Ok(Some((
-                    *id,
-                    crate::handed::meets(&there, &sql, before.as_deref())?,
-                )))
+                let older = crate::handed::meets(&there, &sql, before.as_deref())?;
+                Ok(Some((*id, older, crate::handed::epoch_of(&sql)?)))
             });
             met.map(|met| (read, met)).map_err(Refusal::from)
         })
         .await
         .map_err(|_| Error::Closed)??;
         let ((contents, mut manifest, aside), met) = read;
-        if let Some((id, false)) = met {
-            let file = contents.projects.first().map_or(0, |held| held.epoch);
-            let peers = self.machine.as_ref().and_then(|own| own.peers.as_ref());
-            let name = peers.and_then(|peers| peers.road()?.name_of(&contents.host));
-            let (project, from) = (self.project(id).await?, (contents.host, name, file));
-            return Err(crate::handed::doubled(&project, from, by_whom).await?);
+        if let Some((id, false, epoch)) = met {
+            if !known {
+                return Err(crate::handed::apart(moved));
+            }
+            let from = (contents.host, epoch);
+            return Err(self.met_apart(id, from, moved_by.as_ref(), by_whom).await?);
         }
         // The older copy here, whose place it takes.
-        let older = met.map(|(id, _)| id);
+        let older = met.map(|(id, ..)| id);
         let one = contents.projects.first();
         let carried = one.map_or(&[][..], |one| &one.copies[..]);
         let held = one.and_then(|one| one.folder.as_ref());
@@ -613,6 +604,7 @@ impl Kernel {
         if let Some(id) = older {
             self.may_go(id).await?;
         }
+        // The last thing before the Project is put in place.
         if let Some(by) = &moved_by {
             self.still_comes(by)?;
         }
@@ -823,6 +815,22 @@ pub(crate) fn opened(from: &str) -> Result<File, Refusal> {
     })
 }
 
+/// The store at `path` that came in a file, opened. Of one whose maker is not
+/// known here, its rows alone, in the tables of Banda's `modules`: nothing its
+/// maker wrote runs.
+pub(crate) fn store_in(
+    path: &Path,
+    modules: Option<&[Arc<dyn crate::Module>]>,
+) -> Result<Connection, Error> {
+    let mut sql = Connection::open(path)?;
+    if let Some(modules) = modules {
+        fits(path, 13, ("Restoring", "restore"))?;
+        let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
+        crate::store::remade::remade(&mut sql, &tables)?;
+    }
+    Ok(sql)
+}
+
 /// Refuses, in words, a store at `path` whose copy in memory would not fit
 /// in what this machine has free: packing one takes about twice its size
 /// (measured: 100 MB took 227 MB, 400 MB took 864 MB), restoring one about its
@@ -838,14 +846,14 @@ fn fits(path: &Path, tenths: u64, (does, again): (&str, &str)) -> Result<(), Ref
     };
     system.refresh_memory();
     let free = system.available_memory();
-    match needs <= free {
-        true => Ok(()),
-        false => Err(Refusal::conflict(format!(
-            "{does} this Project takes about {} MB of memory, and this machine has {} MB free: free some, then {again} it again.",
-            needs >> 20,
-            free >> 20
-        ))),
+    if needs <= free {
+        return Ok(());
     }
+    let (needs, free) = (needs >> 20, free >> 20);
+    let full = format!(
+        "{does} this Project takes about {needs} MB of memory, and this machine has {free} MB free: free some, then {again} it again."
+    );
+    Err(Refusal::new(crate::Code::Busy, full))
 }
 
 /// Copies the whole store at `path` into a database in memory by SQLite's
@@ -910,6 +918,22 @@ pub(crate) fn not_one<E>(_: E) -> Refusal {
     Refusal::invalid("This is not a Project's file from Banda, or not whole.")
 }
 
+/// Writes an entry of a file `to` this machine: the one place that does. It
+/// fails as this machine does where it could not write, and else the file is
+/// refused, as one cut short.
+fn laid(entry: &mut tar::Entry<'_, impl Read>, to: &Path) -> Result<(), Error> {
+    entry
+        .unpack(to)
+        .map(drop)
+        .map_err(|error| match error.kind() {
+            io::ErrorKind::StorageFull
+            | io::ErrorKind::PermissionDenied
+            | io::ErrorKind::ReadOnlyFilesystem
+            | io::ErrorKind::QuotaExceeded => error.into(),
+            _ => not_one(error).into(),
+        })
+}
+
 /// Reads a file from `from` into `projects/`: its Project's manifest as
 /// `land` makes it this machine's, its store and its data, aside till they
 /// are put in place. Answers what it held, the manifest and that. What
@@ -930,22 +954,16 @@ fn read(
         return Err(not_one(()).into());
     }
     land(&mut manifest)?;
-    // What the file holds wrongly, apart from what this machine failed at.
-    let mut wrong = false;
     let mut stored = false;
     let mut bundled = false;
     let wants_bundle = contents.projects.iter().any(|held| held.folder.is_some());
     // Its store and its folder's bundle take their names last, over what else
     // it holds: till then by names no file knows.
     let [store, bundle] = [(); 2].map(|()| ProjectId::new().to_string());
-    let written = Aside::write(projects, &manifest, |into| {
-        let mut refuse = |error| {
-            wrong = true;
-            error
-        };
+    let aside = Aside::write(projects, &manifest, |into| {
         for entry in entries {
-            let mut entry = entry.map_err(&mut refuse)?;
-            let path = entry.path().map_err(&mut refuse)?.into_owned();
+            let mut entry = entry.map_err(not_one)?;
+            let path = entry.path().map_err(not_one)?.into_owned();
             let to = match path.strip_prefix(DATA) {
                 _ if path == Path::new(STORE) && !stored => {
                     stored = true;
@@ -957,38 +975,26 @@ fn read(
                 }
                 Ok(inside) if within(inside) && kept_out(inside, stays) => continue,
                 Ok(inside) if within(inside) => into.join(inside),
-                _ => return Err(refuse(io::ErrorKind::InvalidData.into())),
+                _ => return Err(not_one(()).into()),
             };
             // A folder comes before what it holds, as the file is written.
             let kind = entry.header().entry_type();
             if !matches!(kind, tar::EntryType::Directory | tar::EntryType::Regular) {
-                return Err(refuse(io::ErrorKind::InvalidData.into()));
+                return Err(not_one(()).into());
             }
-            // What is wrong with the stream, as one cut short, is the
-            // file's; what this machine fails to write is its own.
-            entry.unpack(&to).map_err(|error| match error.kind() {
-                io::ErrorKind::StorageFull
-                | io::ErrorKind::PermissionDenied
-                | io::ErrorKind::ReadOnlyFilesystem
-                | io::ErrorKind::QuotaExceeded => error,
-                _ => refuse(error),
-            })?;
+            laid(&mut entry, &to)?;
         }
         if !stored || bundled != wants_bundle {
-            return Err(refuse(io::ErrorKind::InvalidData.into()));
+            return Err(not_one(()).into());
         }
         let_out(into, stays)?;
         crate::host::rename(&into.join(store), &into.join(DATABASE))?;
-        match bundled {
-            true => crate::host::rename(&into.join(bundle), &into.join(BUNDLE)),
-            false => Ok(()),
+        if bundled {
+            crate::host::rename(&into.join(bundle), &into.join(BUNDLE))?;
         }
-    });
-    match written {
-        Ok(aside) => Ok((contents, manifest, aside)),
-        Err(_) if wrong => Err(not_one(()).into()),
-        Err(error) => Err(error),
-    }
+        Ok(())
+    })?;
+    Ok((contents, manifest, aside))
 }
 
 #[cfg(test)]
@@ -1003,6 +1009,16 @@ mod tests {
         assert!(!within(Path::new("../x")));
         assert!(!within(Path::new("files/../../x")));
         assert!(!within(Path::new("/etc/passwd")));
+    }
+
+    /// It says nothing of the file: it may be asked again.
+    #[test]
+    fn a_store_this_machine_has_no_room_for_is_refused_as_busy() {
+        let store = tempfile::NamedTempFile::new().unwrap();
+        store.as_file().set_len(4096).unwrap();
+        let fits = |tenths| fits(store.path(), tenths, ("Restoring", "restore"));
+        assert!(fits(13).is_ok());
+        assert_eq!(fits(1 << 50).unwrap_err().code, crate::Code::Busy);
     }
 
     #[test]

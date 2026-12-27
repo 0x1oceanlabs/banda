@@ -118,8 +118,8 @@ crate::methods! {
         /// Lands a Project's file here, opened by the recovery phrase or a
         /// device's key, its Tasks at rest, its folder in `folder`, which is
         /// empty or not made yet. Of a Project here, it lands as a copy, or
-        /// by the two logs: refused as the older, in the place of a copy
-        /// it moved on from, or fencing one changed apart. One cut short
+        /// by the two logs: in the place of a copy it moved on from, or
+        /// refused, as the older or where both changed. One cut short
         /// or not opened lands nothing. Only a Person restores one.
         command restore(crate::backup::RestoreProject) -> ProjectSummary, Manage;
         /// The keys a Project's file on this machine is sealed to, each
@@ -958,6 +958,13 @@ impl Kernel {
         (projects.values())
             .find(|s| crate::host::same(&s.folder(), folder))
             .cloned()
+    }
+
+    /// The Projects here, each with where its data is.
+    pub(crate) async fn placed(&self) -> Vec<(ProjectId, PathBuf)> {
+        let projects = self.projects.read().await;
+        let placed = projects.iter().map(|(id, entry)| (*id, entry.data()));
+        placed.collect()
     }
 
     /// Makes the data of a new Project, whose folder exists, opens it and

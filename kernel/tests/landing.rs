@@ -335,7 +335,7 @@ async fn moved(
     file: &Path,
     folder: PathBuf,
 ) -> (u64, Result<ProjectId, Refusal>) {
-    let epoch = from.hand_off(id, key.into(), key.into(), by).await.unwrap();
+    let handed = from.hand_off(id, key.into(), key.into(), by).await.unwrap();
     let sealed = SealedFor::Machine(key.into());
     let made = fs::File::create(file).unwrap();
     from.pack(id, sealed, made).await.unwrap();
@@ -347,7 +347,7 @@ async fn moved(
     };
     let opened = fs::File::open(file).unwrap();
     let landed = to.unpack(opened, Opening::Machine, landing).await;
-    (epoch, landed.map(|(_, landed)| landed.id))
+    (handed.epoch, landed.map(|(_, landed)| landed.id))
 }
 
 /// The engines of the machines `here` and `there`, each in its folder of

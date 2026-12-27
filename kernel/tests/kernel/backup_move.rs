@@ -411,21 +411,31 @@ async fn a_person_backs_a_project_up_and_restores_it_by_its_methods() {
     assert!(!stale.exists(), "swept as the engine starts again");
 }
 
-/// Hands `project` to `to`, named `name`, once no effect of it runs: each
-/// note added queues one, which may run still. Answers the epoch.
-async fn hand_on(
+/// Hands `project` to `to`, named `name`. Answers the epoch.
+pub(super) async fn hand_on(
     kernel: &Kernel,
     project: ProjectId,
     to: &str,
     name: &str,
     by: Participant,
 ) -> u64 {
+    handed_on(kernel, project, (to, name), by).await.unwrap()
+}
+
+/// What handing `project` on answers once no effect of it runs: each note
+/// added queues one, which may run still.
+pub(super) async fn handed_on(
+    kernel: &Kernel,
+    project: ProjectId,
+    (to, name): (&str, &str),
+    by: Participant,
+) -> Result<u64, Refusal> {
     for _ in 0..500 {
         match kernel.hand_off(project, to.into(), name.into(), by).await {
             Err(refused) if refused.message.contains("runs now") => {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            handed => return handed.unwrap(),
+            handed => return handed.map(|handed| handed.epoch),
         }
     }
     panic!("an effect of the Project never ended");
@@ -574,7 +584,7 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
 
 /// Moves `id` from `from` to the machine whose engine's folder is `to_root`
 /// by a file at `file`, which `to` lands in `folder`: what `to` answers.
-async fn move_by_file(
+pub(super) async fn move_by_file(
     (from, to): (&Kernel, &Kernel),
     id: ProjectId,
     to_root: &Path,
@@ -818,7 +828,7 @@ async fn a_project_is_not_handed_on_while_an_effect_of_it_runs() {
         .finish(lease.claim, posted("w1", person))
         .await
         .unwrap();
-    assert_eq!(hand().await.unwrap(), 1);
+    assert_eq!(hand().await.unwrap().epoch, 1);
     let left = worker.lease("w2", &["post"], minute).await.unwrap();
     assert!(left.is_none(), "b waits, and goes with the file");
 }
@@ -1019,12 +1029,37 @@ async fn a_project_moved_from_outside_the_network_lands_as_a_restored_one() {
 
 /// The devices of a door whose one guest is there for `of`, one each time it
 /// is asked for and the last from then on; none where it is expected no more.
-struct Leaves {
+pub(super) struct Leaves {
     guest: DeviceId,
     owner: PersonId,
     project: ProjectId,
     of: &'static [Option<GuestFor>],
     asked: Arc<AtomicUsize>,
+}
+
+impl Leaves {
+    /// The door of `kernel` that lets the device `guest` of `owner` in for
+    /// `of`, to bring `project`: as long as it is held.
+    pub(super) fn let_in(
+        kernel: &Arc<Kernel>,
+        (guest, owner): (DeviceId, PersonId),
+        project: ProjectId,
+        of: GuestFor,
+    ) -> impl Sized + use<> {
+        let of: &[_] = match of {
+            GuestFor::Project => &[Some(GuestFor::Project)],
+            _ => &[Some(GuestFor::ProjectFromOutside)],
+        };
+        let asked = Arc::default();
+        let devices = Leaves {
+            guest,
+            owner,
+            project,
+            of,
+            asked,
+        };
+        banda_kernel::devices::router(kernel.clone(), devices, "test")
+    }
 }
 
 impl banda_kernel::devices::Devices for Leaves {
@@ -1161,7 +1196,7 @@ async fn a_file_does_not_land_where_a_module_cannot_say_it_was_restored() {
 
 /// Where a move's road gives out, as [`Carrier`] carries it.
 #[derive(Clone, Copy, PartialEq)]
-enum Cut {
+pub(super) enum Cut {
     /// Nowhere: it lands.
     Not,
     /// Its pieces came, and it never arrived.
@@ -1179,13 +1214,13 @@ enum Cut {
 /// Carries a move to the kernel `there` as the engine does on its road:
 /// the file in pieces, then its arrival, each as a guest of the Project
 /// alone; and asks it there whether it landed, so too.
-struct Carrier {
-    there: Arc<Kernel>,
-    by: Participant,
-    of: GuestFor,
+pub(super) struct Carrier {
+    pub(super) there: Arc<Kernel>,
+    pub(super) by: Participant,
+    pub(super) of: GuestFor,
     /// The device its session came in as, at the door of `there`.
-    device: Option<DeviceId>,
-    cut: Arc<Mutex<Cut>>,
+    pub(super) device: Option<DeviceId>,
+    pub(super) cut: Arc<Mutex<Cut>>,
 }
 
 impl Carrier {
@@ -1276,7 +1311,7 @@ async fn open_mover(
 }
 
 /// Opens the machine at `here` with `module`, its moves carried by `carrier`.
-async fn open_carrying(
+pub(super) async fn open_carrying(
     here: &Path,
     owner: PersonId,
     module: impl Module,
@@ -1309,7 +1344,11 @@ async fn move_to(
 
 /// `projects.move_to` asked `ask`, as `by`, once no effect of its Project
 /// runs.
-async fn moved(kernel: &Kernel, by: impl Into<Caller>, ask: Value) -> Result<Value, Refusal> {
+pub(super) async fn moved(
+    kernel: &Kernel,
+    by: impl Into<Caller>,
+    ask: Value,
+) -> Result<Value, Refusal> {
     let by = by.into();
     for _ in 0..500 {
         let command = Some(CommandId::new());
@@ -1465,9 +1504,17 @@ async fn a_person_keeps_here_a_project_whose_other_machine_never_answers() {
     let owner = PersonId::new();
     let (notes, person) = (Notes::default(), Participant::Person(owner));
     let there = open(b.path(), owner, &notes).await;
-    let cut = Arc::new(Mutex::new(Cut::Gone));
-    let here = open_mover(a.path(), owner, &notes, there.clone(), cut.clone()).await;
+    let (cut, guest) = (Arc::new(Mutex::new(Cut::Gone)), DeviceId::new());
+    let carrier = Carrier {
+        there: there.clone(),
+        by: person,
+        of: GuestFor::Project,
+        device: Some(guest),
+        cut: cut.clone(),
+    };
+    let here = open_carrying(a.path(), owner, notes.clone(), carrier).await;
     let project = create(&here, owner, "Atlas").await;
+    let _door = Leaves::let_in(&there, (guest, owner), project.id, GuestFor::Project);
     add(&here, person, &project, "first").await.unwrap();
     let keep = async |kernel: &Kernel, by: Caller, with: Value| {
         let mut ask = json!({ "project": project.id });
