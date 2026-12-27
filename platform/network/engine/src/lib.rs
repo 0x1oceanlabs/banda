@@ -360,7 +360,7 @@ struct Kept {
     /// network's other machines too ([`Paired::by_key`]).
     endpoint: watch::Sender<Option<iroh::Endpoint>>,
     /// The connection it keeps to each of them, which their pipes share.
-    dialled: Mutex<HashMap<iroh::PublicKey, iroh::endpoint::Connection>>,
+    dials: relayed::KeptDials,
     /// The machines this one's window dials by their host keys, by its
     /// device's key.
     dialler: Arc<dialled::Dialler>,
@@ -502,7 +502,7 @@ impl Paired {
             installs: Mutex::default(),
             holds: Mutex::default(),
             endpoint: watch::channel(None).0,
-            dialled: Mutex::default(),
+            dials: relayed::KeptDials::default(),
             dialler: Arc::default(),
             unmet: watch::channel(Vec::new()).0,
             met_again: broadcast::channel(16).0,
