@@ -1142,7 +1142,7 @@ async fn only_one_who_administers_the_machine_is_given_a_goals_path() {
     let none = world.call(
         world.person(),
         "agents.goals",
-        json!({ "thread": ThreadId::new() }),
+        json!({ "thread": banda_agents::model::ThreadId::new() }),
     );
     assert_eq!(none.await.unwrap_err().code, Code::NotFound);
 }
