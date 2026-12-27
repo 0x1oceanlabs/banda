@@ -62,6 +62,11 @@ read_at?: number,
  */
 note?: string, 
 /**
+ * Signed in with what has no limits, as an API key: it always has
+ * room (ADR 0223, decision 2).
+ */
+unlimited?: boolean, 
+/**
  * Why the last read failed, when it did: the windows are the read
  * before it.
  */

@@ -37,11 +37,13 @@ went with the same ADR: the share is the best account's.
      out before it resets, by more than five points over even spending.
      With no known pace, by its share alone;
    - red: it is out. The bar and a Harness's heading are red only while no
-     account of that Harness has room;
+     account of that Harness has room, and one with no limits, as an API
+     key (`Limits.unlimited`), always has;
    - else none. An account that is out beside one with room is quiet, and
      says when it is back.
 3. **The bar shows the Harness that asks the most,** then the fullest: one
-   that runs out early is not hidden by a fuller one that lasts. The dot
+   that runs out early is not hidden by a fuller one that lasts, nor is
+   such a limit of one account by another of it. The dot
    is gone. On hover, a line for each Harness: its share, and when it
    resets or is back.
 4. **The popover says each thing once.** A Harness with one account is one

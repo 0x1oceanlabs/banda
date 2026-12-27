@@ -358,7 +358,7 @@
           "default": "15m"
         },
         "warn": {
-          "description": "The share spent, out of 100, from which the bar's widget warns and\nan Arc is woken.",
+          "description": "The share spent, out of 100, from which an Arc is woken, and the\nbar's widget warns if the limit runs out before it resets.",
           "type": "integer",
           "format": "uint8",
           "minimum": 1,
@@ -368,18 +368,24 @@
         "look": {
           "title": "Shows",
           "description": "How the bar's widget shows the room left.",
-          "default": "icon",
+          "default": "ring",
           "$ref": "#/$defs/LimitsLook"
         }
       },
       "additionalProperties": false
     },
     "LimitsLook": {
-      "description": "How the bar's widget shows the room left: `[limits] look` (ADR 0055,\ndecision 2).",
+      "description": "How the bar's widget shows the room left: `[limits] look` (ADR 0055,\ndecision 2; ADR 0223).",
       "oneOf": [
         {
-          "title": "Icon",
-          "description": "A gauge.",
+          "title": "Ring",
+          "description": "A ring that fills with the share.",
+          "type": "string",
+          "const": "ring"
+        },
+        {
+          "title": "Gauge",
+          "description": "A gauge, which says no share.",
           "type": "string",
           "const": "icon"
         },

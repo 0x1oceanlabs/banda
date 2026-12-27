@@ -83,9 +83,10 @@ fn found(
     match signed_in {
         Some(None) => return Ok(Found::none("No one is signed in to Codex.")),
         Some(Some("apiKey")) => {
-            return Ok(Found::none(
-                "Codex is signed in with an API key, which has no limits.",
-            ));
+            return Ok(Found {
+                unlimited: true,
+                ..Found::none("Codex is signed in with an API key, which has no limits.")
+            });
         }
         _ => {}
     }
@@ -113,6 +114,7 @@ fn found(
         subscription,
         windows,
         note: None,
+        unlimited: false,
         shut: shut(&limits),
     })
 }
@@ -405,21 +407,13 @@ mod tests {
     fn an_account_with_no_limits_says_why() {
         let refused = || Err(Failure::new("wants ChatGPT"));
         let key = json!({ "account": { "type": "apiKey" } });
-        assert!(
-            found(refused(), Some(&key), None)
-                .unwrap()
-                .note
-                .unwrap()
-                .contains("API key")
-        );
+        let free = found(refused(), Some(&key), None).unwrap();
+        assert!(free.unlimited);
+        assert!(free.note.unwrap().contains("API key"));
         let none = json!({ "account": null });
-        assert!(
-            found(refused(), Some(&none), None)
-                .unwrap()
-                .note
-                .unwrap()
-                .contains("No one")
-        );
+        let nobody = found(refused(), Some(&none), None).unwrap();
+        assert!(!nobody.unlimited);
+        assert!(nobody.note.unwrap().contains("No one"));
         let plan = json!({ "account": { "type": "chatgpt", "planType": "plus" } });
         let mut limits = answered();
         limits["rateLimitsByLimitId"]["codex"]["planType"] = Value::Null;

@@ -67,6 +67,7 @@ import { RingMeter } from "@banda/ui/components/ring-meter"
 import { GaugeIcon, ZapIcon } from "lucide-react"
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
 import {
+  type Entry,
   type Room,
   limitGroups,
   limitless,
@@ -76,7 +77,6 @@ import {
   shortName,
   staleOf,
   percent,
-  toneOf,
   tooltipOf,
 } from "./limits"
 import { picked, writtenIn } from "./look"
@@ -174,7 +174,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
   const limits = all.live.state === "ready" ? all.live.view.limits : []
   const share = shareOf(limits, now, warn)
   if (!share) return <>{followed}</>
-  const words = tooltipOf(limits, now)
+  const words = tooltipOf(limits, now, warn)
   const card = (
     <Popover
       open={open}
@@ -209,13 +209,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
           />
         }
       >
-        <Look
-          look={look}
-          room={share}
-          rooms={roomsOf(limits, now)}
-          now={now}
-          warn={warn}
-        />
+        <Look look={look} room={share} rooms={roomsOf(limits, now, warn)} />
       </PopoverTrigger>
       <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
@@ -317,12 +311,19 @@ function Card({
       <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
         {groups.map((group) => {
           const known = group.accounts.filter((a) => a.limits?.windows.length)
-          const rest = limitless(group.accounts)
+          const awayOf = ({ id }: Entry) => {
+            const other = machines.find((m) => m.name === ofId(id)[0])
+            return other ? other.away : hereAway
+          }
+          const twice = ({ name }: Entry) =>
+            group.accounts.filter((a) => a.name === name).length > 1
+          const rest = limitless(group.accounts, (entry) => {
+            const [machine] = all.origins.get(entry.id) ?? []
+            if (awayOf(entry)) return `${machine ?? "machine"} away`
+            return twice(entry) ? machine : undefined
+          })
           const alone = known.length === 1 && rest.length === 0
-          const out = outWords(
-            known.flatMap((a) => a.limits ?? []),
-            now
-          )
+          const out = outWords(group.accounts, now)
           const emblem = (
             <span aria-hidden="true" className="flex shrink-0">
               {/* Graphite: a colour here would only be one more. */}
@@ -355,7 +356,7 @@ function Card({
                 {known.map((entry) => {
                   const [machine, local] = ofId(entry.id)
                   const other = machines.find((m) => m.name === machine)
-                  const away = other ? other.away : hereAway
+                  const away = awayOf(entry)
                   const total = spent(entry.id)
                   return (
                     <Fragment key={entry.id}>
@@ -368,9 +369,7 @@ function Card({
                         machines={
                           machines.length ? all.origins.get(entry.id) : []
                         }
-                        twice={
-                          known.filter((a) => a.name === entry.name).length > 1
-                        }
+                        twice={twice(entry)}
                         away={away}
                         now={now}
                         warn={all.warnings.get(entry.id) ?? own.warn}
@@ -410,12 +409,12 @@ function Card({
                     </Fragment>
                   )
                 })}
-                {rest.map(([says, names]) => (
+                {rest.map(({ says, names }) => (
                   <p
                     key={says}
                     className="pb-1 text-meta wrap-anywhere text-muted-foreground"
                   >
-                    {names.join(", ")}
+                    {names}
                     {says && ` · ${says}`}
                   </p>
                 ))}
@@ -440,18 +439,13 @@ function Card({
 /** The widget in the look the Person picked (ADR 0055, decision 2). */
 export function Look({
   look,
-  room: { share, window },
+  room: { share, tone: loud },
   rooms,
-  now,
-  warn,
 }: {
   look: LimitsLook
   room: Room
   rooms: readonly Room[]
-  now: number
-  warn: number
 }) {
-  const loud = toneOf(window, now, warn)
   const shown = percent(share)
   switch (look) {
     // The bolt says what fills it: a bare ring reads as loading.
@@ -492,9 +486,7 @@ export function Look({
           <span className="text-muted-foreground/70">
             {shortName(room.harness)}
           </span>
-          <span className={toneOf(room.window, now, warn)}>
-            {percent(room.share)}
-          </span>
+          <span className={room.tone}>{percent(room.share)}</span>
         </span>
       ))
     case "icon":
