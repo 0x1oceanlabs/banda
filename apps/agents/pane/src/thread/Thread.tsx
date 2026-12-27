@@ -50,8 +50,6 @@ import {
 import { keyOf, toOpen } from "./crew-pane"
 import { drafted } from "../composer/drafts"
 import { FOOTER_GIVES } from "../composer/footer"
-import type { Started } from "@banda/ui/hooks/use-item"
-import { useDesk } from "./Desk"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing, useThreadZoom } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
@@ -243,19 +241,20 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // The Questions that wait, in the chat; Esc and Enter answer
   // one from anywhere in the Pane that leaves them free.
   const { claimed, claim } = useClaims()
-  // An Arc's desk: what waits for its Person, the Tasks at work for it,
-  // its goals and what it keeps an eye on (#5598). Its goals are read
-  // again as a turn of its starts or ends.
-  const desk = useDesk(
-    engine,
-    project,
-    writers.own,
-    turn && `${turn.id}:${turn.state}`
+  // The details card: kept open on a wide Thread until hidden, popped
+  // open for a moment on a narrow one; in its frame's place where it
+  // gives one, which then says whether it shows (`useDetailsSwitch`).
+  const wide = useWide(root)
+  const details = useDetailsSwitch(
+    wide,
+    args.details !== false,
+    (shown) => update({ ...args, details: shown ? undefined : false }),
+    // A side chat's rows are its Task's, beside it.
+    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? []),
+    { engine, project, run, own: writers.own, turn }
   )
-  const openLed = (task: Started) =>
-    run?.("pane.beside", { project: task.project, pane: task.listed.pane })
   const asks = useThreadAsks({
-    desk: desk && { list: desk.forYou, open: openLed },
+    details,
     engine,
     project,
     thread,
@@ -292,10 +291,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const fromBox = side.writing(replies.send)
   const occupied = asks.open || closed
   useWrittenThere(composer, place, fromBox, holds, session, occupied)
-  // The details card: kept open on a wide Thread until hidden, popped
-  // open for a moment on a narrow one; in its frame's place where it
-  // gives one, which then says whether it shows (`useDetailsSwitch`).
-  const wide = useWide(root)
   // Ctrl or ⌘ with + − 0 sizes its words, kept till the window starts
   // again (ADR 0063, decision 5).
   const zoom = useThreadZoom(zoomKey(thread), area)
@@ -305,14 +300,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     folder,
     place || closed ? undefined : says,
     project
-  )
-  const details = useDetailsSwitch(
-    wide,
-    args.details !== false,
-    (shown) => update({ ...args, details: shown ? undefined : false }),
-    // A side chat's rows are its Task's, beside it.
-    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? []),
-    desk
   )
   const { shown: detailsShown, show: setDetailsShown } = details
   // What the key last asked for: a wide Thread's card is in its args, which
@@ -627,20 +614,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               harness={harness ? { id: harness, name: short } : null}
               state={state}
               run={run}
-              onGo={onGo}
+              onGo={asks.go}
               open={open}
               opening={detailsShown ? opening : null}
               opened={() => setOpening(null)}
               at={details}
-              desk={
-                desk && {
-                  on: desk,
-                  go: asks.go,
-                  open: openLed,
-                  openGoal: (path) =>
-                    run?.("show.file@1", { file: path, project, line: null }),
-                }
-              }
               scope={scope}
             />
           )}
@@ -868,11 +846,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {/* An Arc's line says what its desk does, where the desk is not
-            in sight. */}
-        {(desk && details.shown && details.where !== "popover"
-          ? null
-          : asks.line) || <TrustLine project={project} fence={fence} />}
+        {asks.line || <TrustLine project={project} fence={fence} />}
         {handoff && (
           <Handoff
             move={handoff.move}

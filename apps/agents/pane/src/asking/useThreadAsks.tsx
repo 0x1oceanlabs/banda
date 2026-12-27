@@ -4,12 +4,12 @@
  * Task that an entry points at (#4099).
  */
 import { useLayoutEffect, useMemo, useRef } from "react"
-import type { Started } from "@banda/ui/hooks/use-item"
 import type { ForYou } from "@banda/ui/lib/for-you"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
 import { type Asked, byApp, byHarness, byOther } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
+import type { DetailsSwitch } from "../thread/Details"
 import { kept } from "../thread/kept"
 import { followDiscussions } from "../thread/Outcome"
 import type { Followed } from "../thread/live-thread"
@@ -37,7 +37,7 @@ export function useThreadAsks({
   onAnswer,
   onSide,
   onGo,
-  desk,
+  details,
 }: {
   engine: Engine
   project: ProjectId
@@ -59,11 +59,13 @@ export function useThreadAsks({
   onAnswer: (ask: Item["id"], choice: string, values?: Values) => void
   /** Scrolls the chat to a Question. */
   onGo: (ask: string) => void
-  /** An Arc's: all that waits for its Person (`forYou`), which its line
-   * counts in place of the chat's own, and the way to open a Task it
-   * leads. */
-  desk?: { list: readonly ForYou[]; open: (task: Started) => void } | null
+  /** The details card's switch. An Arc's has its desk: its line counts
+   * all that waits for its Person (`Desk.forYou`) in place of the chat's
+   * own, where the desk is not in sight to say it. */
+  details: Pick<DetailsSwitch, "desk" | "shown" | "where">
 }) {
+  const { desk } = details
+  const list = desk?.forYou ?? []
   const early = usePointedEarly(engine, project, thread, state?.earlier)
   const asks = useAsksInChat(state, claimed, listed, readEarlier)
   const { sideOf, items, earlier } = state ?? {}
@@ -124,10 +126,11 @@ export function useThreadAsks({
   // One of an Arc's desk: to where it is in this chat, as a Question of
   // its own or one it pointed at is; a led Task's that is not here opens
   // its Task.
-  const go = (one: ForYou) => {
-    if (one.task && !pointed.some(({ id }) => id === one.id))
-      desk?.open(one.task)
-    else if (one.item) onGo(one.item)
+  const go = (to: ForYou | string) => {
+    if (typeof to === "string") onGo(to)
+    else if (to.task && !pointed.some(({ id }) => id === to.id))
+      desk?.open(to.task)
+    else if (to.item) onGo(to.item)
   }
   return {
     go,
@@ -148,10 +151,11 @@ export function useThreadAsks({
     },
     /** The line over the composer that counts those in the chat. */
     line: desk
-      ? desk.list.length > 0 && (
+      ? list.length > 0 &&
+        !(details.shown && details.where !== "popover") && (
           <AskBar
             forYou
-            waits={desk.list.map(({ id, words, at, task }) => ({
+            waits={list.map(({ id, words, at, task }) => ({
               id,
               who: task?.listed.title,
               other: task !== undefined,
@@ -159,11 +163,11 @@ export function useThreadAsks({
               at,
             }))}
             inView={(id) => {
-              const item = desk.list.find((one) => one.id === id)?.item
+              const item = list.find((one) => one.id === id)?.item
               return item !== undefined && asks.inView(item)
             }}
             onGo={(id) => {
-              const one = desk.list.find((one) => one.id === id)
+              const one = list.find((one) => one.id === id)
               if (one) go(one)
             }}
           />
