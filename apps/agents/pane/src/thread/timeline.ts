@@ -121,7 +121,10 @@ export function timeline(
   const folded = changed(
     fold(grouped, state.turns, {
       inChat: true,
-      ...(arc && { stay: staysOf(grouped, self), sentFolds: true }),
+      ...(arc && {
+        stay: staysOf(grouped, state.turns, self),
+        sentFolds: true,
+      }),
     }),
     state
   )

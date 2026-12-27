@@ -16,8 +16,16 @@ export function isOwn(item: Item, self?: string): boolean {
 /** What an Arc said that no fold hides, by the entries' IDs: first after
  * each message its Person wrote into a turn that ran, as it answers them
  * there though it worked on after, and last in each turn, though another
- * Task's message came after. */
-export function staysOf(lines: readonly Line[], self?: string): string[] {
+ * Task's message came after. One that ended silent has no last word: what
+ * it said is of its work (#5390). */
+export function staysOf(
+  lines: readonly Line[],
+  turns: ThreadState["turns"],
+  self?: string
+): string[] {
+  const silent = new Set<string | undefined>(
+    turns.filter((turn) => turn.silent).map((turn) => turn.id)
+  )
   const asked = new Set<string | undefined>()
   const last = new Map<string | undefined, string>()
   const answers = lines.flatMap((line) => {
@@ -25,7 +33,7 @@ export function staysOf(lines: readonly Line[], self?: string): string[] {
     const { item } = line
     if (isPersons(item)) asked.add(item.turn)
     if (!isOwn(item, self)) return []
-    last.set(item.turn, item.id)
+    if (!silent.has(item.turn)) last.set(item.turn, item.id)
     return asked.delete(item.turn) ? [item.id] : []
   })
   return [...answers, ...last.values()]
