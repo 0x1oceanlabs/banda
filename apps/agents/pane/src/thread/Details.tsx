@@ -123,9 +123,7 @@ export function useDetailsSwitch(
   // a module would say under it, as an offer to initialize Git.
   const drawn =
     plan !== null &&
-    (desk
-      ? deskHolds(desk) || progress(plan) !== null
-      : hasCard(rows, plan))
+    (desk ? deskHolds(desk) || progress(plan) !== null : hasCard(rows, plan))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -144,7 +142,8 @@ export function useDetailsSwitch(
 export type DetailsSwitch = {
   /** The modules' rows, the Slot `thread.details`, read here alone. */
   rows: readonly Filler<"thread.details">[]
-  /** Whether there is a card to draw (`hasCard`, and a Project). */
+  /** Whether there is a card to draw, in a Project: a Task's by
+   * `hasCard`; an Arc's, with something on its desk or a Plan. */
   drawn: boolean
   /** An Arc's desk, which its card begins with; none for a Task. */
   desk: Desk | null
@@ -165,9 +164,8 @@ const hasCard = (rows: readonly Filler<"thread.details">[], plan: TaskStep[]) =>
 
 /** The card and its button, where the switch says (`at.where`): in the
  * frame's place, at the Thread's top right, or in a popover; `shown` as
- * the Thread says it, the place's or its own. None when the Task has no
- * Plan, no module gives it rows and no session of its read Banda's words
- * yet. */
+ * the Thread says it, the place's or its own. None where the switch says
+ * there is no card to draw (`drawn`). */
 export function ThreadDetails({
   at: { rows: details, drawn, desk, where, shown, show: onShown, sees },
   scope,

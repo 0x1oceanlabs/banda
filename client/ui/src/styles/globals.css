@@ -1004,7 +1004,10 @@ a[data-file][data-kind="text"] {
 [data-section-room] {
   flex: none;
   width: calc(var(--section-tools) * 1.25rem);
-  /* Without it, not the head's gap either. */
+}
+/* Without it, not the head's gap either. */
+[data-section-room],
+[data-desk] [data-section-chevron="open"] {
   margin-left: calc((var(--section-tools) - 1) * 0.375rem);
 }
 /* On an Arc's desk the chevron of an open head has room only while it
@@ -1012,7 +1015,6 @@ a[data-file][data-kind="text"] {
    (#5598). */
 [data-desk] [data-section-chevron="open"] {
   width: calc(var(--section-tools) * 0.75rem);
-  margin-left: calc((var(--section-tools) - 1) * 0.375rem);
 }
 /* What the Person puts in order, a section of a Task's details or a
    widget of the Bar (#2742, rows 32 and 45): it sways, every other one
