@@ -59,6 +59,11 @@ pub(crate) struct Peeked {
     /// move that handed it on from here: it lands here only under an id of
     /// its own, as `restore` is asked.
     here: bool,
+    /// The instructions it comes with, which its Agents read here only once
+    /// its Person, shown them, says so (`restore`'s `instructions`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    instructions: Option<String>,
 }
 
 impl Kernel {
@@ -78,7 +83,7 @@ impl Kernel {
 
     /// `projects.peek`: what the file `from` says it holds, opened as a
     /// restore opens it, and whether its Project is here. Only the file's
-    /// first entry is read, and nothing is written: what the rest holds,
+    /// first two entries are read, and nothing is written: what the rest holds,
     /// whole or cut short, is found as it lands.
     pub(crate) async fn peek(&self, ask: Own<'_>, peek: PeekAsk) -> Result<Peeked, Refusal> {
         self.persons(&ask, "opens a Project's file")?;
@@ -88,12 +93,13 @@ impl Kernel {
         let said = tokio::task::spawn_blocking(move || {
             contents(sealer.open(Box::new(io::BufReader::new(file)), &by)?)
         });
-        let (made_at, held) = said.await.map_err(|_| Error::Closed)??;
+        let (made_at, held, own) = said.await.map_err(|_| Error::Closed)??;
         Ok(Peeked {
             here: self.here(held.id, held.epoch).await?,
             folder: self.free_folder(&held.name).await.display().to_string(),
             name: held.name,
             made_at,
+            instructions: Some(own.words_to_show()).filter(|words| !words.is_empty()),
         })
     }
 

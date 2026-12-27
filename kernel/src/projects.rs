@@ -5,6 +5,7 @@
 mod closed;
 mod folders;
 mod going;
+mod trust;
 
 pub(crate) use folders::{folder_found, folder_to_be, from_home};
 pub(crate) use going::Going;
@@ -22,6 +23,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use trust::TrustProject;
 use ts_rs::TS;
 
 crate::methods! {
@@ -58,6 +60,8 @@ crate::methods! {
         call foreign(OneFolder) -> Foreign, Manage, read;
         /// Trusts a Project, or takes its trust back, from its Harnesses'
         /// next turn. Only the Person trusts; a scratch Project always is.
+        /// Its Agents read the instructions it came with only where this
+        /// says so too.
         command trust(TrustProject) -> ProjectSummary, Trust;
         /// Renames, pins or archives a Project, lets its Agents see the
         /// other Projects' Panes, keeps its words to its Agents
@@ -77,7 +81,9 @@ crate::methods! {
         /// (`sign.text`) and asks again only when that changes.
         call sign(OneProject) -> Option<String>, Read;
         /// A Project's words to its Agents, as `update` keeps them; empty
-        /// when it says none. Not in its summary, which every list carries.
+        /// when it says none. Those it came with (`instructions_wait`) are
+        /// told to a Person alone until they say its Agents read them. Not
+        /// in its summary, which every list carries.
         call instructions(OneProject) -> String, Read;
         /// Looks in a Project's folder for its sign's picture again.
         command find_sign(OneProject) -> ProjectSummary, Manage;
@@ -362,12 +368,6 @@ struct RemoveCopy {
 struct OneFolder {
     /// Absolute, or from the home folder.
     folder: String,
-}
-
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-struct TrustProject {
-    project: ProjectId,
-    trusted: bool,
 }
 
 /// This machine's Projects as of its log's position `at`: a client
@@ -919,7 +919,7 @@ impl Kernel {
                         if author.agent().is_some() {
                             return Err(only_a_person());
                         }
-                        self.trusting(already.id, trusted).await
+                        self.trusting(already.id, trusted, None).await
                     }
                     _ => Ok(already),
                 };
@@ -1109,47 +1109,6 @@ impl Kernel {
         Ok(foreign)
     }
 
-    /// Changes whether the Person trusts a Project. It waits for a Project
-    /// being added or located, as `update` does, so its manifest has one
-    /// writer at a time.
-    async fn trust(&self, _: Own<'_>, trust: TrustProject) -> Result<ProjectSummary, Refusal> {
-        let _adding = self.adding.lock().await;
-        let summary = self.trusting(trust.project, trust.trusted).await?;
-        Ok(self.lettered(summary).await)
-    }
-
-    /// Sets whether the Person trusts `project`, missing or open, and tells
-    /// its modules when it changed, so what runs under the old trust goes.
-    /// Who calls holds `adding`.
-    async fn trusting(&self, project: ProjectId, trusted: bool) -> Result<ProjectSummary, Refusal> {
-        let untrusted = !trusted;
-        let mut projects = self.projects.write().await;
-        let entry = projects.get_mut(&project).ok_or_else(no_project)?;
-        if untrusted && entry.scratch() {
-            return Err(Refusal::invalid(SCRATCH_TRUSTED));
-        }
-        let said = |manifest: &mut Manifest| say_trust(manifest, trusted);
-        let (summary, changed) = match entry {
-            Entry::Open(open) => {
-                let changed = open.trust_said() != trusted || open.trusted() != trusted;
-                let summary = open.change(said)?;
-                (summary, changed.then(|| open.clone()))
-            }
-            Entry::Closed { data, manifest, .. } => {
-                let _held = free(data)?;
-                manifest.change_in(data, said)?;
-                (entry.summary(), None)
-            }
-        };
-        drop(projects);
-        if let Some(project) = changed {
-            for module in project.modules().iter() {
-                module.trust_changed(project.module(module.name())).await;
-            }
-        }
-        Ok(summary)
-    }
-
     async fn update(&self, ask: Own<'_>, update: UpdateProject) -> Result<ProjectSummary, Refusal> {
         access::within(ask.only, Some(update.project))?;
         // What its Agents see is what widens their reach: the Person's to
@@ -1169,6 +1128,9 @@ impl Kernel {
         let Some(entry) = projects.get_mut(&update.project) else {
             return Err(no_project());
         };
+        if words.is_some() {
+            self.words_to_agree(&ask, entry)?;
+        }
         // A scratch Project has no name; a Project has one.
         let was = entry.scratch();
         let scratch = update.scratch.unwrap_or(was);
@@ -1300,7 +1262,7 @@ impl Kernel {
                 manifest.scratch = scratch;
             }
             if let Some(words) = words {
-                manifest.instructions = words.to_owned();
+                manifest.say_words(words);
             }
         };
         // A missing Project keeps its name, pin and archive too.
@@ -1340,10 +1302,9 @@ impl Kernel {
     ) -> Result<String, Refusal> {
         access::within(ask.only, Some(project))?;
         let projects = self.projects.read().await;
-        projects
-            .get(&project)
-            .map(Entry::instructions)
-            .ok_or_else(no_project)
+        let entry = projects.get(&project).ok_or_else(no_project)?;
+        self.words_to_agree(&ask, entry)?;
+        Ok(entry.came_with())
     }
 
     async fn find_sign(

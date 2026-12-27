@@ -506,9 +506,10 @@ async fn a_project_handed_on_is_read_here_and_lands_only_where_it_went() {
         .await
         .unwrap();
     assert_eq!(landed.id, project.id);
-    let summary = |id| ProjectSummary {
-        id,
-        ..landed.clone()
+    let summary = |id| {
+        let mut of = landed.clone();
+        of.id = id;
+        of
     };
     add(&other, person, &summary(project.id), "third")
         .await
@@ -949,8 +950,8 @@ async fn a_restored_projects_agents_see_no_other_projects_panes_till_let_again()
 
 /// A Project a machine of the network moves here is taken at its word. One
 /// from outside it lands as a restored one, whatever the other machine says:
-/// not trusted, its Agents seeing no other Project, and its modules hearing
-/// that it was restored. The machine it left hears which it is.
+/// not trusted, its Agents seeing no other Project and reading none of its
+/// instructions, and its modules hearing that it was restored. The machine it left hears which it is.
 #[tokio::test]
 async fn a_project_moved_from_outside_the_network_lands_as_a_restored_one() {
     let owner = PersonId::new();
@@ -971,7 +972,9 @@ async fn a_project_moved_from_outside_the_network_lands_as_a_restored_one() {
         };
         let here = open_carrying(a.path(), owner, posts.clone(), carrier).await;
         let project = create(&here, owner, "Atlas").await;
-        let lets = json!({ "project": project.id, "sees_others": true });
+        let lets = json!({
+            "project": project.id, "sees_others": true, "instructions": "Be brief.",
+        });
         projects(&here, owner, "update", lets).await.unwrap();
         post(&here, owner, &project, "post", "a").await;
 
@@ -981,6 +984,15 @@ async fn a_project_moved_from_outside_the_network_lands_as_a_restored_one() {
         assert_eq!(went.unwrap()["trusted"], json!(known), "{of:?}");
         let landed = there.projects().await.remove(0);
         assert_eq!((landed.trusted, landed.sees_others), (known, known));
+        assert_eq!(words_wait(&landed), !known);
+        let told = posts
+            .projects
+            .lock()
+            .unwrap()
+            .last()
+            .unwrap()
+            .instructions();
+        assert_eq!(told.is_some(), known, "{of:?}");
         let restored = (heard(&there, &landed).await).contains(&"restored".to_owned());
         assert_eq!(restored, !known, "{of:?}");
 

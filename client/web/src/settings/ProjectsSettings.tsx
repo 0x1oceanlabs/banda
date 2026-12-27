@@ -11,7 +11,6 @@ import { useCallback, useState } from "react"
 import {
   WORDS_MOST,
   type Engine,
-  type ProjectId,
   type ProjectSummary,
   type UpdateProject,
 } from "@banda/contract"
@@ -47,6 +46,7 @@ import {
   CircleDashedIcon,
   FolderOpenIcon,
   FolderSearchIcon,
+  PauseIcon,
   Trash2Icon,
 } from "lucide-react"
 import { LOCATE } from "../menu/menu"
@@ -59,7 +59,7 @@ import { Field, Lines } from "./SettingRow"
 import { SignField, signAbout } from "./SignField"
 import { notNow } from "@banda/ui/lib/not-now"
 import { Soon, TrustCard, type Trusting } from "../trust/TrustCard"
-import { ISOLATED, offersSaying, trustAbout } from "../trust/trust"
+import { ISOLATED, offersSaying, trustAbout, wordsWait } from "../trust/trust"
 
 /** `engine`: of the machine whose Projects it shows; `lit`: the Project a
  * link names, `projects/<id>`. */
@@ -303,8 +303,10 @@ function Project({ engine, lit, run, runs }: Props) {
               wide
             >
               <Words
+                key={project.id}
                 engine={engine}
-                project={project.id}
+                project={project}
+                busy={busy}
                 onCommit={(instructions) => change({ instructions })}
               />
             </RowFrame>
@@ -370,22 +372,24 @@ function Project({ engine, lit, run, runs }: Props) {
 }
 
 /** The row of a Project's words, and their field's name. */
-const WORDS = "Words for its Agents"
+const WORDS = "Instructions"
 
 /** A Project's words to its Agents (ADR 0165, decision 5), read apart:
  * its summary, which every list carries, has them not. */
 function Words({
   engine,
   project,
+  busy,
   onCommit,
 }: {
   engine: Engine
-  project: ProjectId
+  project: ProjectSummary
+  busy: boolean
   onCommit: (instructions: string) => void
 }) {
   const read = useCallback(
-    () => engine.call("projects.instructions", { project }),
-    [engine, project]
+    () => engine.call("projects.instructions", { project: project.id }),
+    [engine, project.id]
   )
   const words = useRead(read)
   if (words.state === "loading") return <Spinner />
@@ -400,6 +404,27 @@ function Words({
       most={WORDS_MOST}
       placeholder="Nothing yet. As: “The client's repo: never push to main, open a PR to their fork.”"
       onCommit={onCommit}
+      under={(text, over) =>
+        project.instructions_wait && (
+          <div className="flex items-center gap-2.5">
+            <PauseIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <span className="min-w-0 flex-1 text-meta text-muted-foreground">
+              <span className="font-[550] text-foreground">
+                Its Agents don't read these yet.
+              </span>{" "}
+              {wordsWait(project.trusted)}
+            </span>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy || over}
+              onClick={() => onCommit(text)}
+            >
+              Use them
+            </Button>
+          </div>
+        )
+      }
     />
   )
 }

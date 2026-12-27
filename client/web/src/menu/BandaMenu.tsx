@@ -93,8 +93,8 @@ import { opened, useOpened, weightOf } from "./opened"
 import { themeNowOf } from "./theme"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
-import { Waits } from "../trust/TrustCard"
-import { ASK, ASK_ABOUT, askedOf } from "../trust/trust"
+import { Came, Waits } from "../trust/TrustCard"
+import { ASK, ASK_ABOUT, askedOf, CAME_WITH_WORDS } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
 
 /**
@@ -567,6 +567,7 @@ function Menu({
   const { busy: adding, problem, act } = useAct()
   const { busy: lookingIn, problem: unseen, act: lookIn } = useAct()
   const field = useRef<HTMLInputElement>(null)
+  const read = useRef<HTMLDivElement>(null)
   const add = async (how: Adding) => {
     if (busy) return
     setNote(undefined)
@@ -734,6 +735,12 @@ function Menu({
       setActing(acting === undefined && acts.length > 0 ? 0 : undefined)
       return
     }
+    const page = { PageDown: 1, PageUp: -1 }[event.key]
+    const text = read.current?.querySelector("[data-slot=scroll-area-viewport]")
+    if (page !== undefined && text) {
+      event.preventDefault()
+      return text.scrollBy({ top: page * 0.8 * text.clientHeight })
+    }
     if (event.key === "Backspace" && words === "" && path.length > 0) {
       event.preventDefault()
       return goBack()
@@ -762,6 +769,9 @@ function Menu({
 
   // The question a folder that looks foreign asks, and why.
   const asked = inside?.kind === "trust" ? askedOf(inside.foreign) : undefined
+  // What a restored Project's Agents would read as their Person's words.
+  const came =
+    inside?.kind === "vouch" ? inside.how.peeked.instructions : undefined
   // A file's steps say their own refusal, not one of adding.
   const said =
     note ??
@@ -845,6 +855,17 @@ function Menu({
           <h3 className="text-title font-semibold">{ASK}</h3>
           <p className="mb-1 text-meta text-muted-foreground">{ASK_ABOUT}</p>
           <Waits waits={asked.waits} />
+        </div>
+      )}
+      {came && (
+        <div
+          ref={read}
+          // The keys stay the field's: Page Up and Page Down read on.
+          onMouseDown={(event) => event.preventDefault()}
+          className="flex flex-col gap-1.5 px-3.5 pt-3 pb-1"
+        >
+          <p className="text-meta text-muted-foreground">{CAME_WITH_WORDS}</p>
+          <Came words={came} />
         </div>
       )}
       <SuggestionList

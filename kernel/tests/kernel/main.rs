@@ -865,6 +865,7 @@ mod members;
 mod modules;
 mod projects;
 mod turns;
+mod words_that_came;
 
 /// The notes of the Project `id` on `kernel`, as `by` reads them.
 async fn notes_of(kernel: &Kernel, by: Participant, id: ProjectId) -> Value {
@@ -879,6 +880,12 @@ async fn open_posts(root: &Path, owner: PersonId, posts: &Posts) -> Arc<Kernel> 
         .open()
         .await
         .unwrap()
+}
+
+/// Whether a Project's summary says that the words it came with wait.
+fn words_wait(listed: &ProjectSummary) -> bool {
+    let said = serde_json::to_value(listed).unwrap();
+    said.get("instructions_wait") == Some(&json!(true))
 }
 
 /// Queues a `kind` of effect for a worker, as the owner.

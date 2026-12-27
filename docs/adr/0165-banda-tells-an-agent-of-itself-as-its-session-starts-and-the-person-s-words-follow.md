@@ -99,6 +99,11 @@ defaults and stay Roma's to change.
      which its Harness reads from its folder: they are for what the
      Person says of the Project without writing into its folder, as a
      Project of someone else's code.
+   - _2026-12-27, Roma:_ those a Project came with, restored from a file or
+     moved from a machine outside the network, are kept and shown, and its
+     Agents read them only once its Person, shown them, says so: with its
+     trust, or by writing them. A move inside the network brings them as
+     they were.
 
 6. **The Person sees what an Agent was given.** The Task's details
    (ADR 0163's card) name what its session started with: Banda's facts,

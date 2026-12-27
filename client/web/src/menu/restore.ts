@@ -84,6 +84,9 @@ export function useRestore(
           folder,
           ...(peeked.here && { copy: true }),
           trusted,
+          // Shown on the step that asked.
+          ...(trusted &&
+            peeked.instructions && { instructions: peeked.instructions }),
         })
       } catch (error) {
         if (!here()) {

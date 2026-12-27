@@ -139,6 +139,29 @@ test("a refused device key leaves the phrase, a refused folder leaves the path t
   await m.close()
 })
 
+test("the instructions a file comes with are its Agents' only by the trust answer that showed them", async () => {
+  for (const [answer, says] of [
+    ["restore.trust", { trusted: true, instructions: "Be brief." }],
+    ["restore.not-yet", { trusted: false }],
+  ] as const) {
+    const m = await menu()
+    vi.mocked(fileKey).mockResolvedValue("device")
+    m.call.mockResolvedValueOnce({ ...peeked, instructions: "Be brief." })
+    await m.open()
+    await m.choose("restore.here")
+    m.command.mockResolvedValueOnce(project)
+    await m.choose(answer)
+    expect(m.command).toHaveBeenCalledExactlyOnceWith("projects.restore", {
+      from,
+      folder,
+      key: "device",
+      ...says,
+    })
+    await m.close()
+    vi.resetAllMocks()
+  }
+})
+
 test("leaving before the file's recipients arrive skips the device lookup", async () => {
   const m = await menu()
   const recipients = delayed({ keys: [] })

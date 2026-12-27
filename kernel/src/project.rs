@@ -34,6 +34,7 @@ use tokio::sync::{broadcast, watch};
 use uuid::Uuid;
 
 mod arrival;
+mod came;
 mod discovery;
 mod landed;
 mod opening;
@@ -114,6 +115,11 @@ pub(crate) struct Manifest {
     /// in its summary: the list goes to every window and Agent that asks.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub instructions: String,
+    /// The words it came with, from a file or from a machine outside the
+    /// network, till its Person says its Agents read them: apart from
+    /// `instructions`, so nothing that reads those reads these.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) instructions_waiting: String,
     /// Which [`VERSION`] wrote it: none in a manifest from before the fence,
     /// whose trust the upgrade says once ([`crate::old::said_before_fence`]).
     #[serde(default)]
@@ -173,6 +179,7 @@ impl Manifest {
             copies: Vec::new(),
             starts_in_copy: false,
             instructions: String::new(),
+            instructions_waiting: String::new(),
             version: VERSION,
         }
     }
@@ -194,6 +201,7 @@ impl Manifest {
             sign: Sign::of(&self.name, self.sign.as_ref(), self.picture.as_ref()),
             trusted: !self.untrusted,
             trust_said: !self.untrusted && self.trust_said,
+            instructions_wait: !self.instructions_waiting.is_empty(),
         }
     }
 

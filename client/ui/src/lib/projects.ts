@@ -51,6 +51,7 @@ export function sameProjects(
         one.scratch === b[n].scratch &&
         one.trusted === b[n].trusted &&
         one.trust_said === b[n].trust_said &&
+        one.instructions_wait === b[n].instructions_wait &&
         (one.starts_in_copy ?? false) === (b[n].starts_in_copy ?? false) &&
         sameSign(one.sign, b[n].sign)
     )
@@ -78,13 +79,19 @@ export function updateProject(
 }
 
 /** Trusts a Project, or takes its trust back (ADR 0083, decision 5): only
- * the Person's gesture does. */
+ * the Person's gesture does. With `instructions`, those it came with as they
+ * were shown, its Agents read them too. */
 export function trustProject(
   engine: Engine,
   project: ProjectId,
-  trusted: boolean
+  trusted: boolean,
+  instructions?: string
 ): Promise<ProjectSummary> {
-  return engine.command("projects.trust", { project, trusted })
+  return engine.command("projects.trust", {
+    project,
+    trusted,
+    ...(instructions !== undefined && { instructions }),
+  })
 }
 
 /** Looks in a Project's folder for its sign's picture again (ADR 0070). */
