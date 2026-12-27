@@ -16,7 +16,7 @@ import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { cn } from "@banda/ui/lib/utils"
 import { clock } from "@banda/core/react"
 import { PLACES, useProblems } from "../problems/live"
-import { lookingInto } from "../problems/look"
+import { lookingInto, reportToCopy } from "../problems/look"
 import type { SectionProps } from "@banda/ui/settings"
 import { Group, Rows } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
@@ -96,8 +96,8 @@ export function ProblemsSettings({
         </Rows>
       </Group>
       <p className="px-1 text-meta text-muted-foreground">
-        A report holds what broke, where it broke, the system, and the last log
-        lines. Your Panes appear by kind only, never by what they show.
+        A report holds what broke, where it broke and the system. It holds no
+        log lines.
       </p>
     </div>
   )
@@ -134,7 +134,7 @@ function ProblemRow({
       const report = await engine.call("problems.problem", {
         fingerprint: problem.fingerprint,
       })
-      await navigator.clipboard.writeText(report.text)
+      await navigator.clipboard.writeText(reportToCopy(report))
       setCopied("copied")
     } catch {
       setCopied("failed")

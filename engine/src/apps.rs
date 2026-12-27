@@ -61,6 +61,22 @@ pub struct Part {
     pub takes: Option<fn() -> Takes>,
 }
 
+/// The parts whose lines in the engine's log are other programs' words, by
+/// their names there: an App's server and worker, the browser's download
+/// and its driver, a Harness, ssh, another machine's banda, and the system
+/// as it opens Banda's app. No Person is given one. It names them till they
+/// log those words as a value, which [`Problems`] leaves out by itself.
+const LOGS_OTHERS: [&str; 8] = [
+    "banda::service::app",
+    "banda_apps::server",
+    "banda_apps::worker",
+    "banda_browser::chromium",
+    "banda_browser::driver",
+    "banda_harnesses::acp",
+    "banda_network::bringing",
+    "banda_network::ssh",
+];
+
 /// What this engine builds the engine parts from: this host's places and
 /// what its parts share (refactor.md's `HostContext`).
 pub struct HostContext<'a> {
@@ -425,6 +441,7 @@ mod build {
     pub fn problems(host: &HostContext<'_>) -> Problems {
         // What `sharing` never sends, it is not handed (ADR 0172).
         let problems = Problems::new(host.places.problems(), host.places.logs())
+            .without(&LOGS_OTHERS)
             .hands(never_shares().is_none());
         if from_checkout() {
             problems.from_checkout()
@@ -605,6 +622,22 @@ mod tests {
 
     fn cargo(path: &str) -> toml::Table {
         toml::from_str(&read(path)).unwrap_or_else(|error| panic!("{path}: {error}"))
+    }
+
+    /// A part moved or named anew would log others' words as Banda's own.
+    #[test]
+    fn each_part_that_logs_others_words_is_there() {
+        for part in LOGS_OTHERS {
+            let (krate, module) = part.split_once("::").unwrap();
+            let file = format!("src/{}.rs", module.replace("::", "/"));
+            let is = |(name, _): &&(String, String)| name.replace('-', "_") == krate;
+            let crates = scanned_crates();
+            let folder = match krate {
+                "banda" => "engine",
+                _ => &crates.iter().find(is).expect(part).1,
+            };
+            assert!(repository().join(folder).join(&file).is_file(), "{part}");
+        }
     }
 
     /// The folder `path` names, from the repository's top, without `..`.

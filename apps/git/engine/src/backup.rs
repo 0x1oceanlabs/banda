@@ -559,7 +559,7 @@ pub async fn unbundle(
         };
         // Tried again as it is made, and none fails the folder or another.
         if let Err(refused) = kept.await {
-            tracing::warn!(copy = name, refused = %refused.message, "its work is on no branch yet");
+            tracing::warn!(copy = name, refused = ?refused.code, "its work is on no branch yet");
         }
     }
     lay(
@@ -717,13 +717,20 @@ pub async fn sweep_laid(
             continue;
         };
         match holds_laid(&copy.folder, &snapshot, made, environment.clone()).await {
-            Ok(()) => gone.push_str(&format!("delete {branch} {snapshot}\n")),
-            Err(refused) => {
-                let refused = refused.message;
+            Ok(None) => gone.push_str(&format!("delete {branch} {snapshot}\n")),
+            Ok(Some(file)) => {
                 tracing::info!(
                     copy = copy.name,
                     branch,
-                    refused,
+                    ?file,
+                    "its laid work stays on its branch: a file is not as laid, and changed no later"
+                );
+            }
+            Err(refused) => {
+                tracing::info!(
+                    copy = copy.name,
+                    branch,
+                    refused = ?refused.code,
                     "its laid work stays on its branch"
                 );
             }
@@ -732,13 +739,12 @@ pub async fn sweep_laid(
     if !gone.is_empty()
         && let Err(refused) = checkpoint::update_refs(&repo, gone).await
     {
-        let refused = refused.message;
-        tracing::warn!(refused, "the laid work's branches stay");
+        tracing::warn!(refused = ?refused.code, "the laid work's branches stay");
     }
 }
 
-/// Whether the Copy in `folder`, laid at `made`, holds the work of
-/// `snapshot`: each file of it as it was laid, held against the folder by
+/// The first file that says the Copy in `folder`, laid at `made`, does not
+/// hold the work of `snapshot`, none where it does: each file of it as it was laid, held against the folder by
 /// an index of its own and by its bytes as git reads them, or changed
 /// [`LAID_STAYS`] after the lay or later, which a power cut then did not
 /// do; one gone, where its folder changed so. One empty, cut short or not
@@ -748,7 +754,7 @@ async fn holds_laid(
     snapshot: &str,
     made: SystemTime,
     environment: Arc<dyn Environment>,
-) -> Result<(), Refusal> {
+) -> Result<Option<String>, Refusal> {
     let copy = crate::copy::top_at(folder, environment).await?;
     let (_scratch, index) = crate::index::own_index(&copy).await?;
     let opts = || whole(Some(&index), None);
@@ -768,13 +774,10 @@ async fn holds_laid(
             at(&file).or_else(|| at(file.parent()?))
         });
         if changed.is_none_or(|changed| changed < since) {
-            return Err(Refusal::conflict(format!(
-                "{} is not as that work laid it, and changed no later than the lay.",
-                String::from_utf8_lossy(path)
-            )));
+            return Ok(Some(String::from_utf8_lossy(path).into_owned()));
         }
     }
-    Ok(())
+    Ok(None)
 }
 
 /// Has the work of the Copy `name`, whole in `held`, on [`kept_on`]'s
@@ -865,6 +868,10 @@ pub async fn laid_again(
         }
     }
     let on: Vec<&str> = own.iter().map(|(_, kept)| *kept).collect();
+    tracing::info!(
+        copy = name,
+        "the Copy is not at the commit its kept work was on"
+    );
     Err(Refusal::conflict(format!(
         "Its work kept on {} was not laid: the Copy is not at the commit that work was on.",
         on.join(", ")
@@ -908,9 +915,11 @@ async fn laid_copy(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::run::tests::{in_log, log_in};
     use sha2::{Digest, Sha256};
     use std::path::PathBuf;
     use std::process::Command;
+    use tracing::instrument::WithSubscriber as _;
 
     fn git(folder: &Path, args: &[&str]) -> String {
         git_with(folder, args, &[])
@@ -1410,6 +1419,7 @@ mod tests {
             from: None,
             made_at: 0,
         };
+        let log = tempfile::NamedTempFile::new().unwrap();
         let start = || async {
             let found = laid_before(&landed, vec![copy.clone()]).await;
             sweep_laid(
@@ -1418,6 +1428,7 @@ mod tests {
                 environment.clone(),
                 SystemTime::now(),
             )
+            .with_subscriber(log_in(&log))
             .await;
             git(&there, &["branch", "--list", &laid])
         };
@@ -1435,6 +1446,8 @@ mod tests {
         std::fs::write(again.join("README"), "").unwrap();
         stamp("README", ago);
         assert!(!start().await.trim().is_empty(), "cut short: it stays");
+        let said = in_log(&log);
+        assert!(said.contains("file=\"README\""), "the log names it: {said}");
         std::fs::write(again.join("README"), "one's").unwrap();
         stamp("README", ago);
         assert_eq!(start().await, "", "as laid: it goes");

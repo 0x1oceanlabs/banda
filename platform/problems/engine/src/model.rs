@@ -119,21 +119,25 @@ pub struct Report {
     pub problem: Problem,
     /// The system and its machine: `linux x86_64`.
     pub system: String,
-    /// The last lines of each log there is.
+    /// For a Person who administers the machine, the last lines of the
+    /// engine's log in the shape Banda writes, with what looks like a path,
+    /// an address or a key taken out; empty for anyone else, and for every
+    /// Agent. It goes by shape, which proves nothing: a line may still hold
+    /// something private. Not in `text`.
     pub logs: Vec<Log>,
     /// The checkout of Banda's source the engine runs from, where an Agent
-    /// can fix it; none for a released Banda. Not in `text`: it is a path
-    /// of the Person's.
+    /// can fix it; none for a released Banda, and for an Agent. Not in
+    /// `text`: it is a path of the Person's.
     pub checkout: Option<String>,
-    /// All of it in Markdown, as `banda problems report` prints it and
-    /// the Person copies it.
+    /// What broke, where, and the system in Markdown, as
+    /// `banda problems report` prints it and the Person copies it.
     pub text: String,
 }
 
 #[derive(Serialize, Deserialize, TS)]
 #[ts(export_to = "problems/")]
 pub struct Log {
-    /// `engine.log`, `window.log`.
+    /// `engine.log`.
     pub name: String,
     pub lines: Vec<String>,
 }
@@ -150,7 +154,7 @@ impl Record {
         // What a message names on the Person's computer stays there: a
         // report and its issue go further, and the same fault on another
         // machine gives the same fingerprint.
-        self.message = scrubbed(&self.message);
+        self.message = crate::clean::places(&self.message);
         cut(&mut self.kind, KIND);
         cut(&mut self.message, MESSAGE);
         self.frames.truncate(FRAMES);
@@ -191,41 +195,6 @@ fn cut(text: &mut String, most: usize) {
     }
 }
 
-/// `message` with each path and address in it said as `<path>` and
-/// `<address>`: what a message names on the Person's computer, as a file
-/// it could not open, stays there.
-fn scrubbed(message: &str) -> String {
-    let mut out = String::with_capacity(message.len());
-    let mut word = String::new();
-    for c in message.chars() {
-        if c.is_whitespace() || matches!(c, '\'' | '"' | '`' | '(' | ')' | '<' | '>' | ',') {
-            out.push_str(&said(&word));
-            word.clear();
-            out.push(c);
-        } else {
-            word.push(c);
-        }
-    }
-    out.push_str(&said(&word));
-    out
-}
-
-fn said(word: &str) -> String {
-    if word.contains("://") || word.contains('@') && word.contains('.') {
-        return "<address>".to_owned();
-    }
-    let drive = word.len() > 2
-        && word.as_bytes()[0].is_ascii_alphabetic()
-        && word.as_bytes()[1] == b':'
-        && matches!(word.as_bytes()[2], b'\\' | b'/');
-    let path = word.starts_with('/') || word.starts_with('~') || word.starts_with("\\\\") || drive;
-    if path {
-        "<path>".to_owned()
-    } else {
-        word.to_owned()
-    }
-}
-
 /// `text` with each run of digits as one `#`: an address, a count or an
 /// ID does not make another Problem.
 fn numberless(text: &str) -> String {
@@ -251,6 +220,7 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::clean::places;
 
     fn record(message: &str, frames: &[(&str, &str, u32)]) -> Record {
         Record {
@@ -297,16 +267,18 @@ mod tests {
     #[test]
     fn a_message_keeps_no_path_and_no_address_of_the_person() {
         assert_eq!(
-            scrubbed("ENOENT: no such file, open '/home/roma/work/notes.md'"),
+            places("ENOENT: no such file, open '/home/roma/work/notes.md'"),
             "ENOENT: no such file, open '<path>'"
         );
         assert_eq!(
-            scrubbed(r"cannot read C:\Users\roma\a.txt or ~/x (see https://a.b/c?d)"),
+            places(r"cannot read C:\Users\roma\a.txt or ~/x (see https://a.b/c?d)"),
             "cannot read <path> or <path> (see <address>)"
         );
-        assert_eq!(scrubbed("mail roma@example.com now"), "mail <address> now");
+        assert_eq!(places("mail roma@example.com now"), "mail <address> now");
+        let kept = record("refused at=192.0.2.7 by 2001:db8::.", &[]).cut();
+        assert_eq!(kept.message, "refused at=<address> by <address>");
         assert_eq!(
-            scrubbed("Cannot read properties of undefined (reading 'tabs')"),
+            places("Cannot read properties of undefined (reading 'tabs')"),
             "Cannot read properties of undefined (reading 'tabs')"
         );
     }

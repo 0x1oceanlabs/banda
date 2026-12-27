@@ -38,7 +38,13 @@ fn an_agents_banda_acts_under_its_pass() {
     let problem = places.ok("problems.record", None, problem);
     let report = ["problems", "report", text(&problem["fingerprint"])];
     let whole = places.banda(&report).output().unwrap();
-    assert!(String::from_utf8_lossy(&whole.stdout).contains("## The workspaces of"));
+    let whole = String::from_utf8_lossy(&whole.stdout).into_owned();
+    assert!(whole.contains("## The workspaces of"), "{whole}");
+    assert!(whole.contains("## The last lines of engine.log"), "{whole}");
+    let one = json!({ "fingerprint": problem["fingerprint"] });
+    let owners = places.ok("problems.problem", None, one.clone());
+    assert_ne!(owners["logs"], json!([]), "{owners}");
+    assert!(owners["checkout"].is_string(), "{owners}");
 
     // A Person names the Project a tool's command is asked in.
     let person = places
@@ -49,6 +55,7 @@ fn an_agents_banda_acts_under_its_pass() {
     let person: Value = serde_json::from_slice(&person.stdout).unwrap();
     assert_eq!(person["tasks"][0]["id"], sent["task"]);
 
+    let made = json!({ "source": "page", "kind": "MadeUp", "message": "made up" });
     for (whose, variables) in [("session", session), ("process", process)] {
         // It sees its own Project alone, and a call that names none runs
         // there.
@@ -110,7 +117,33 @@ fn an_agents_banda_acts_under_its_pass() {
         let reported = String::from_utf8_lossy(&reported.stdout);
         assert!(reported.starts_with("# Problem "), "{whose}: {reported}");
         assert!(!reported.contains("## The workspaces of"), "{whose}");
+        // Nor a line of the machine's log, nor the checkout's folder: it is
+        // no Person, though its own is an admin who trusts its Project
+        // (ADR 0234). The rest is what the owner is told.
+        assert!(!reported.contains("engine.log"), "{whose}: {reported}");
+        let told = ["call", "problems.problem", "--params", &one.to_string()];
+        let told = places.as_agent(variables, &told);
+        assert!(told.status.success(), "{whose}: {told:?}");
+        let told: Value = serde_json::from_slice(&told.stdout).unwrap();
+        assert_eq!(told["ok"]["logs"], json!([]), "{whose}: {told}");
+        assert!(told["ok"]["checkout"].is_null(), "{whose}: {told}");
+        assert_eq!(told["ok"]["text"], owners["text"], "{whose}: {told}");
+        // What broke in Banda, only Banda says: a pass records none.
+        let recorded = ["call", "problems.record", "--params", &made.to_string()];
+        let forged = places.as_agent(variables, &recorded);
+        assert_eq!(refusal(&forged), "forbidden", "{whose}");
     }
+    let of_kind = || {
+        let kept = places.ok("problems.list", None, json!({}));
+        let kept = kept["problems"].as_array().unwrap().clone();
+        let made = kept.into_iter().filter(|one| one["kind"] == made["kind"]);
+        made.map(|one| one["message"].clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(of_kind(), Vec::<Value>::new());
+    // The very same is taken from the Person, so it was the pass it was
+    // refused for.
+    places.ok("problems.record", None, made.clone());
+    assert_eq!(of_kind(), [made["message"].clone()]);
 
     // It sets its Person's Quiet, as they do with the bell: the owner's,
     // for the Agent of the Task they started and for one whose Task is
@@ -924,4 +957,54 @@ fn an_agents_pass_outlives_an_engine_restart_until_its_project_goes() {
 
     drop(stdin);
     assert!(engine.wait().unwrap().success());
+}
+
+/// What a report takes of the engine's log, through the engine as it is
+/// built: Banda's own line, and none that another program's words are in,
+/// by the parts the engine names, nor one of a git from before Banda left
+/// its words out. Every word here is made up.
+#[test]
+fn a_problems_report_holds_no_line_of_another_programs_words() {
+    use std::io::Write as _;
+    let places = Places::new();
+    let (_engine, stdin, _) = places.serve();
+    let made = json!({ "source": "page", "kind": "MadeUp", "message": "made up" });
+    let kept = places.ok("problems.record", None, made);
+    let mut log = std::fs::File::options()
+        .append(true)
+        .open(places.state.join("logs/engine.log"))
+        .unwrap();
+    let at = "2026-12-27T11:41:09.524163Z";
+    for line in [
+        " INFO banda_apps::server: marker-of-a-server app=one",
+        " INFO banda_apps::worker: marker-of-a-worker app=one",
+        " WARN banda_browser::driver: the browser's driver: marker-of-a-driver",
+        " WARN banda_browser::chromium: it was not fetched: marker-of-a-download",
+        "DEBUG banda_harnesses::acp: marker-of-a-harness harness=one",
+        " INFO banda_network::ssh: ssh said: marker-of-ssh machine=\"one\"",
+        " WARN banda_network::bringing: its banda refused: marker-of-a-machine",
+        " WARN banda::service::app: Banda's app did not open: marker-of-the-system",
+        " WARN banda_git::run: git failed args=fetch reason=Other stderr=marker-of-a-git",
+        " INFO banda::serve: control-line turns=2",
+    ] {
+        writeln!(log, "{at} {line}").unwrap();
+    }
+    let one = json!({ "fingerprint": kept["fingerprint"] });
+    let report = places.ok("problems.problem", None, one);
+    let lines = report["logs"][0]["lines"].to_string();
+    assert!(
+        lines.contains("banda::serve: control-line turns=2"),
+        "{lines}"
+    );
+    assert!(!report.to_string().contains("marker-of"), "{report}");
+    let words = text(&report["text"]);
+    assert!(!words.contains("control-line"), "{words}");
+    // An admin's CLI prints it once, after the text and apart from it.
+    let printed = ["problems", "report", text(&kept["fingerprint"])];
+    let printed = places.banda(&printed).output().unwrap();
+    let printed = String::from_utf8_lossy(&printed.stdout).into_owned();
+    let after = printed.strip_prefix(words).expect("the text comes first");
+    assert_eq!(after.matches("control-line").count(), 1, "{printed}");
+    assert!(!printed.contains("marker-of"), "{printed}");
+    drop(stdin);
 }

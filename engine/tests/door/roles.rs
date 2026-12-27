@@ -843,8 +843,19 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
         let read = commanded(&mut session, method, None, json!({})).await;
         assert!(read.to_string().contains("sk-in-the-file"), "{read}");
     }
+    // The machine's log is an admin's: a member gets the rest of a report,
+    // the folder too, and its text is the owner's own.
+    let whole = engine.banda(&["call", "problems.problem", "--params", &problem.to_string()]);
+    assert_ne!(whole["ok"]["logs"], json!([]), "{whole}");
+    assert!(whole["ok"]["checkout"].is_string(), "{whole}");
+    let read = commanded(&mut session, "problems.problem", None, problem.clone()).await;
+    assert_eq!(read["ok"]["logs"], json!([]), "{read}");
+    assert_eq!(read["ok"]["checkout"], whole["ok"]["checkout"], "{read}");
+    assert_eq!(read["ok"]["text"], whole["ok"]["text"], "{read}");
+    role("admin");
     let read = commanded(&mut session, "problems.problem", None, problem.clone()).await;
     assert_ne!(read["ok"]["logs"], json!([]), "{read}");
+    role("member");
     let status = commanded(
         &mut session,
         "harnesses.account_status",
@@ -932,6 +943,7 @@ async fn a_viewer_is_answered_no_secret_and_has_no_work_done() {
     assert_eq!(read["ok"]["problem"]["message"], "it broke", "{read}");
     assert_eq!(read["ok"]["logs"], json!([]), "{read}");
     assert!(read["ok"]["checkout"].is_null(), "{read}");
+    assert_eq!(read["ok"]["text"], whole["ok"]["text"], "{read}");
     for method in ["harnesses.list", "harnesses.accounts"] {
         let read = commanded(&mut session, method, None, json!({})).await;
         assert!(read.to_string().contains("codex"), "{read}");

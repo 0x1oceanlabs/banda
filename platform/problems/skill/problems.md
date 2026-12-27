@@ -19,9 +19,11 @@ here sends anything anywhere.
 ## When the Person asks you to look into one
 
 1. Read it with `problem`: what broke, its frames, Banda's version and
-   system, and the last lines of the logs. `text` is all of it in
-   Markdown. `checkout` is the folder of Banda's source the engine runs
-   from, or null for a released Banda.
+   system. `text` is all of it in Markdown. It gives you no line of the
+   machine's log and no `checkout`, whose folder is your Person's: both
+   are theirs alone. Where the log would tell more, say what you would
+   look for in it, and go on with what you have. Never open the log's
+   file yourself.
 2. Say whether it is Banda's. It is when its frames are in Banda's code
    (`client/`, `apps/`, `platform/`, `sdk/`, `engine/`, `kernel/`; in a
    Problem kept before these folders, `app/`, `modules/`, `contract/`). A
@@ -30,18 +32,17 @@ here sends anything anywhere.
 3. Then, one of the two below.
 
 A released Banda's page frames name its bundles, `assets/App.js`, not
-its source files: say where it likely broke from the message and the
-logs, and say that you guess.
+its source files: say where it likely broke from the message, and say
+that you guess.
 
-### `checkout` is this Task's folder: fix it here
+### This Task's folder is the source this Banda runs from: fix it here
 
-Fix it there, as the repository's `AGENTS.md` says: find the cause from
-the frames, fix it at its root, add a test that broke before the fix,
-and run the checks. Do not draft an issue unless the Person asks for one.
-When `checkout` is another folder, say so: a Task in that folder's
-Project can fix it.
+What you were asked says so, or your Person does. Fix it there, as the
+repository's `AGENTS.md` says: find the cause from the frames, fix it at
+its root, add a test that broke before the fix, and run the checks. Do
+not draft an issue unless the Person asks for one.
 
-### `checkout` is null: find its issue
+### It is not, or nobody said: find its issue
 
 1. Search Banda's issues for the fingerprint, closed ones too:
    `gh search issues <fingerprint> --repo 0x1oceanlabs/banda`. Without
@@ -58,8 +59,11 @@ Project can fix it.
 `draft_issue` shows your Person a card with Send, Edit and Cancel. Never
 open an issue or comment yourself, with `gh` or otherwise: the Person
 sends it, or not.
-A report holds no Task's words, no paths outside Banda's code, and the
-Panes by their kinds alone; keep it so.
+Read what you put in a draft all the same: what broke is in the words of
+the part that broke, and Banda takes paths and addresses out of them by
+their shape, which proves nothing. Leave out a Task's words, paths outside
+Banda's code, names and anything secret. If your Person tells you what the
+log says, put what it shows in your own words; never paste a line.
 
 ## When Banda is in your way
 
