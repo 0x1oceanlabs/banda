@@ -244,22 +244,21 @@ async fn one_whose_plan_waits_for_its_person_calls_them() {
     calls_as_failed(&world, &thread).await;
 }
 
-/// One its Person wrote into puts nothing off: their word, which its Agent
-/// had not read, runs at once and calls them.
+/// One its Person wrote into puts nothing off: they wait for its answer, so
+/// it calls them.
 #[tokio::test]
-async fn one_its_person_wrote_into_answers_them() {
+async fn one_its_person_wrote_into_calls_them() {
     let root = tempfile::tempdir().unwrap();
     let world = World::new(root.path()).await;
-    let thread = at_its_limit(&world, "on cue").await;
+    // Its Agent read their word before the limit stopped it.
+    let thread = at_its_limit(&world, "on word").await;
     news(&world, "a check failed.").await;
     world.until(&thread, |v| runs(v, 2)).await;
     world.steer(&thread, "fix the README too").await;
-    limits(&world, None).await;
-    let view = world.until(&thread, settled(3)).await;
-    assert_eq!(view.turns[1].state, TurnState::Failed);
-    assert!(last_reply(&view).contains("fix the README too"));
-    assert!(world.listed(&thread).await.later.is_none());
-    calls(&world, &thread, Some(Calls::Done)).await;
+    let (view, listed) = stopped(&world, &thread, 2).await;
+    assert!(view.turns[1].can.retry, "theirs to send on");
+    assert!(listed.later.is_none());
+    calls_as_failed(&world, &thread).await;
 }
 
 /// A Task its Agent put off is no one's to keep: it goes on at the reset.

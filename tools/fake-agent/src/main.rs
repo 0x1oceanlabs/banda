@@ -809,7 +809,7 @@ async fn turn(
     let said = prompt::words_of(&prompt.prompt);
     let said = prompt::past_context(&said).to_owned();
     let words = prompt::asked(&said).to_owned();
-    if let Some(over) = refusals::by_file(&fake, &cx, &session).await {
+    if let Some(over) = refusals::by_file(&fake, &cx, &session, &mut steered).await {
         return over;
     }
     if let Some(asked) = words.strip_prefix("banda call ") {
