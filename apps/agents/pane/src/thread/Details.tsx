@@ -112,15 +112,20 @@ export function useDetailsSwitch(
    * takes no place, so no key shows an empty one. */
   plan: TaskStep[] | null,
   /** What an Arc's desk is made of (`useDesk`). An Arc nobody gave
-   * anything has no desk: its card is the modules' rows alone, if any. */
+   * anything has no desk, and so no card. */
   arc: DeskOf
 ): DetailsSwitch {
   const desk = useDesk(arc)
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
+  // An Arc's card is its desk: with nothing on it there is none, whatever
+  // a module would say under it, as an offer to initialize Git.
   const drawn =
-    plan !== null && (hasCard(rows, plan) || (!!desk && deskHolds(desk)))
+    plan !== null &&
+    (desk
+      ? deskHolds(desk) || progress(plan) !== null
+      : hasCard(rows, plan))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -202,7 +207,7 @@ export function ThreadDetails({
   )
   // An Arc's card is its desk, and is called so.
   const called = desk ? "Desk" : "Task details"
-  const card = (
+  const sections = (
     <DetailsSections
       sections={[
         ...(desk
@@ -210,11 +215,7 @@ export function ThreadDetails({
               {
                 id: FOR_YOU,
                 label: "For you",
-                // Not on a desk with nothing on it: an Arc nobody gave
-                // anything is not told that nothing is needed.
-                holds: (deskHolds(desk) || far) && (
-                  <ForYouSection list={desk.forYou} onGo={onGo} />
-                ),
+                holds: <ForYouSection list={desk.forYou} onGo={onGo} />,
               },
               {
                 id: ON_IT,
@@ -245,19 +246,15 @@ export function ThreadDetails({
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({
           id,
-          holds: (
-            <Fill
-              {...props}
-              copy={copy}
-              arc={desk !== null && deskHolds(desk)}
-            />
-          ),
+          holds: <Fill {...props} copy={copy} arc={desk !== null} />,
         })),
       ]}
       opening={props.opening}
       run={run}
     />
   )
+  // The desk says so to the look: its count ends at the card's edge.
+  const card = desk ? <div data-desk="">{sections}</div> : sections
   // The count, where the card does not show to say it, or not its
   // section: how far a Task's Plan is; of an Arc, how much waits for its
   // Person, the desk's one count.
