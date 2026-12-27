@@ -49,7 +49,7 @@ use ts_rs::TS;
 mod packing;
 mod said;
 pub(crate) use said::contents;
-use said::{kept_out, next, said, within};
+use said::{kept_out, let_out, next, said, within};
 mod written;
 use written::write;
 
@@ -99,7 +99,7 @@ const DATA: &str = "data";
 const BUNDLE: &str = "folder.bundle";
 /// The names of a Project's data folder that stay out of its file, but
 /// those its modules keep for this machine ([`stays`]).
-const LEFT: [&str; 4] = [LOCK, "move.json", "move.pending", BUNDLING];
+const LEFT: [&str; 5] = [LOCK, "move.json", "move.pending", BUNDLING, BUNDLE];
 /// Where a Project's folder is bundled, in its data, as its file is made.
 pub(crate) const BUNDLING: &str = "bundling";
 
@@ -526,6 +526,9 @@ impl Kernel {
                     return Err(Refusal::invalid(SCRATCH_TRUSTED));
                 }
                 say_trust(manifest, landing.trusted);
+                // So what its Agents see (ADR 0032), but as a Person moved it
+                // from where they let them.
+                manifest.sees_others &= moved && landing.trusted;
                 manifest.version = crate::project::VERSION;
                 Ok(())
             })?;
@@ -847,11 +850,18 @@ fn copy(path: &Path) -> Result<(i64, Connection), Error> {
 
 /// Whether the name `name` in a Project's data folder stays out of its
 /// file: the kernel's own there, what is written half, or what a module
-/// keeps for its machine alone (`stays`). A file that holds one is no
-/// Project's file.
+/// keeps for its machine alone (`stays`), in any case of letters, as some
+/// disks tell none apart. What a file holds by such a name does not land.
 fn stays_out(name: &str, stays: &[String]) -> bool {
+    // Up and down: what is small in two ways is big in one. And some disks
+    // pass over marks that are no letter.
+    let plain = |name: &str| {
+        let name = name.to_uppercase().to_lowercase();
+        name.replace(|one: char| !one.is_ascii() && !one.is_alphanumeric(), "")
+    };
+    let name = &*plain(name);
     LEFT.contains(&name)
-        || stays.iter().any(|stays| stays == name)
+        || stays.iter().any(|stays| plain(stays) == name)
         || name == MANIFEST
         || name.starts_with(DATABASE)
         || name.ends_with(UNFINISHED)
@@ -861,10 +871,15 @@ fn stays_out(name: &str, stays: &[String]) -> bool {
 /// the folder was empty before.
 fn emptied(folder: &Path) {
     for one in std::fs::read_dir(folder).into_iter().flatten().flatten() {
-        let _ = match one.file_type().is_ok_and(|kind| kind.is_dir()) {
-            true => crate::host::remove_all(&one.path()),
-            false => crate::host::remove_left(&one.path()),
-        };
+        let _ = gone(&one.path());
+    }
+}
+
+/// Removes `path`, a file or a folder with all in it.
+fn gone(path: &Path) -> io::Result<()> {
+    match std::fs::symlink_metadata(path)?.is_dir() {
+        true => crate::host::remove_all(path),
+        false => crate::host::remove_left(path),
     }
 }
 
@@ -877,7 +892,8 @@ pub(crate) fn not_one<E>(_: E) -> Refusal {
 /// `land` makes it this machine's, its store and its data, aside till they
 /// are put in place. Answers what it held, the manifest and that. What
 /// is not such a file, or not whole, is refused as invalid: one without
-/// its store, or with a name its data would keep out ([`stays_out`]).
+/// its store, or with a name that leaves its folder. What its data would keep
+/// out ([`stays_out`]) does not land, as an older Banda packed more.
 fn read(
     from: impl Read,
     projects: &Path,
@@ -898,6 +914,9 @@ fn read(
     let mut stored = false;
     let mut bundled = false;
     let wants_bundle = contents.projects.iter().any(|held| held.folder.is_some());
+    // Its store and its folder's bundle take their names last, over what else
+    // it holds: till then by names no file knows.
+    let [store, bundle] = [(); 2].map(|()| ProjectId::new().to_string());
     let written = Aside::write(projects, &manifest, |into| {
         let mut refuse = |error| {
             wrong = true;
@@ -909,13 +928,14 @@ fn read(
             let to = match path.strip_prefix(DATA) {
                 _ if path == Path::new(STORE) && !stored => {
                     stored = true;
-                    into.join(DATABASE)
+                    into.join(&store)
                 }
                 _ if path == Path::new(BUNDLE) && wants_bundle && !bundled => {
                     bundled = true;
-                    into.join(BUNDLE)
+                    into.join(&bundle)
                 }
-                Ok(inside) if within(inside) && !kept_out(inside, stays) => into.join(inside),
+                Ok(inside) if within(inside) && kept_out(inside, stays) => continue,
+                Ok(inside) if within(inside) => into.join(inside),
                 _ => return Err(refuse(io::ErrorKind::InvalidData.into())),
             };
             // A folder comes before what it holds, as the file is written.
@@ -933,9 +953,14 @@ fn read(
                 _ => refuse(error),
             })?;
         }
-        match stored && bundled == wants_bundle {
-            true => Ok(()),
-            false => Err(refuse(io::ErrorKind::InvalidData.into())),
+        if !stored || bundled != wants_bundle {
+            return Err(refuse(io::ErrorKind::InvalidData.into()));
+        }
+        let_out(into, stays)?;
+        crate::host::rename(&into.join(store), &into.join(DATABASE))?;
+        match bundled {
+            true => crate::host::rename(&into.join(bundle), &into.join(BUNDLE)),
+            false => Ok(()),
         }
     });
     match written {
@@ -1034,7 +1059,7 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_leaves_or_one_its_data_keeps_out_or_no_store_lands_nothing() {
+    fn a_name_that_leaves_or_no_store_lands_nothing_and_one_its_data_keeps_out_stays_out() {
         let projects = tempfile::tempdir().unwrap();
         let id = ProjectId::new();
         let held = Held {
@@ -1065,10 +1090,8 @@ mod tests {
             serde_json::to_vec(&contents).unwrap(),
             serde_json::to_vec(&manifest).unwrap(),
         );
-        let wrong: [&[(&str, &[u8])]; 5] = [
+        let wrong: [&[(&str, &[u8])]; 3] = [
             &[("store.sqlite3", b""), ("data/../../escaped", b"x")],
-            &[("store.sqlite3", b""), ("data/move.json", b"{}")],
-            &[("store.sqlite3", b""), ("data/project.sqlite3-wal", b"")],
             &[("store.sqlite3", b""), ("store.sqlite3", b"")],
             &[("data/files", b"")],
         ];
@@ -1080,5 +1103,38 @@ mod tests {
             assert_eq!(std::fs::read_dir(projects.path()).unwrap().count(), 0);
         }
         assert!(!projects.path().parent().unwrap().join("escaped").exists());
+        let kept = [
+            "move.json",
+            "Move.JSON",
+            "mov\u{200c}e.pending",
+            "move.json::$DATA",
+            "move.json. ",
+            "Project.sqlite3",
+            "project.sqlite3-wal",
+            "Project.sqlite3.Before-update-WAL",
+            "Project.json.NEW",
+            "PROJECT.json",
+            "folder.bundle",
+            "kept-here",
+            "Kept-Here",
+        ];
+        let named = kept.iter().chain(&["else.txt", "заметки"]);
+        let named: Vec<_> = named.map(|name| format!("data/{name}")).collect();
+        let mut entries = vec![("data/project.json", &manifest[..]), ("store.sqlite3", b"")];
+        entries.extend(named.iter().map(|name| (&**name, &b"{}"[..])));
+        let file = io::Cursor::new(made(&contents, &entries));
+        let stays = ["kept-here", "кэш"].map(str::to_owned);
+        let (.., aside) = read(file, projects.path(), &stays, |_| Ok(())).unwrap();
+        let names = std::fs::read_dir(aside.path()).unwrap();
+        let mut names: Vec<_> = names.map(|one| one.unwrap().file_name()).collect();
+        names.sort();
+        // What is no name of them but on Windows stays as it is elsewhere.
+        names.retain(|name| cfg!(windows) || !name.to_string_lossy().starts_with("move.json"));
+        assert_eq!(names, ["else.txt", MANIFEST, DATABASE, "заметки"]);
+        // The kernel's own, and the file's store, not what is named as they.
+        for own in [MANIFEST, DATABASE] {
+            let own = std::fs::read(aside.path().join(own)).unwrap();
+            assert_ne!(own, b"{}");
+        }
     }
 }

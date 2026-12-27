@@ -1,10 +1,11 @@
 //! What a Project's file says it holds, read from its first entry, and
 //! which of its names may land.
 
-use super::{CONTENTS, Contents, FORMAT, Held, not_one, stays_out};
+use super::{CONTENTS, Contents, FORMAT, Held, gone, not_one, stays_out};
 use crate::Refusal;
+use banda_system::kernel::Dir;
 use serde::Deserialize;
-use std::io::Read;
+use std::io::{self, Read};
 use std::path::{Component, Path};
 
 /// The version a file's manifest says, read before the rest of it: a
@@ -64,6 +65,19 @@ pub(super) fn said(said: &[u8]) -> Result<Contents, Refusal> {
 pub(super) fn kept_out(inside: &Path, stays: &[String]) -> bool {
     let first = inside.components().next();
     first.is_some_and(|first| stays_out(&first.as_os_str().to_string_lossy(), stays))
+}
+
+/// Takes from `landed`, a Project's data as a file left it, what stays out of
+/// one and is there still: by a name the disk made of another, as Windows
+/// does of one with a dot at its end.
+pub(super) fn let_out(landed: &Path, stays: &[String]) -> io::Result<()> {
+    // All of them first: some disks pass one over as another goes.
+    for name in Dir::root(landed)?.names()? {
+        if stays_out(&name.to_string_lossy(), stays) {
+            gone(&landed.join(name))?;
+        }
+    }
+    Ok(())
 }
 
 /// Whether `path` names something inside the folder it is joined to, and
