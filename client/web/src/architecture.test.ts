@@ -1876,6 +1876,16 @@ const WAITS_SAYERS = ["apps/agents/pane/src/thread/ArcAway.tsx"]
 // list: web-started-readers
 const STARTED_READERS = ["apps/agents/pane/src/thread/LedPane.tsx"]
 
+/** Who lists what waits for an Arc's Person (`forYou`), whose length is
+ * the one count of it: its desk, which its head's button and the line
+ * over its message box take it from, and its line in the sidebar (#5598).
+ * No other file counts an Arc's Questions or its Plan's waiting steps. */
+// list: web-for-you-readers
+const FOR_YOU_READERS = [
+  "apps/agents/pane/src/thread/Desk.tsx",
+  "client/web/src/sidebar/model/arcs.ts",
+]
+
 /** Who reads the title of another machine's Task by its ID
  * (`useTitleElsewhere`): the title after an Arc's wake line alone (#4729).
  * It gets the title, never an Item. */
@@ -1968,6 +1978,9 @@ test("only the Window gives the Apps what they list, and only what fills a Pane'
     file !== kit && /(^|\/)use-item$/.test(path)
   expect(taking("useItem", fromKit)).toEqual(ITEM_READERS)
   expect(taking("useStarted", fromKit)).toEqual(STARTED_READERS)
+  expect(taking("forYou", (path) => /(^|\/)for-you$/.test(path))).toEqual(
+    FOR_YOU_READERS
+  )
   expect(taking("useTitleElsewhere", fromKit)).toEqual(TITLE_READERS)
   expect(
     taking("useSayWaiting", (path) => path === "@banda/core/react")

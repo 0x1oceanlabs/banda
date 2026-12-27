@@ -34,6 +34,8 @@ type Watched = NonNullable<ListedThread["waits"]>[number]
 export type Desk = {
   forYou: ForYou[]
   onIt: Started[]
+  /** How many Tasks it leads, at work or not. */
+  leads: number
   goals: readonly Goal[]
   eye: readonly Watched[]
 }
@@ -86,6 +88,7 @@ export function useDesk(
             onIt:
               grouped(led, now).find(({ group }) => group === "Working")
                 ?.tasks ?? [],
+            leads: led.length,
             goals,
             eye: arc.waits ?? [],
           }
@@ -94,9 +97,11 @@ export function useDesk(
   )
 }
 
-/** Whether there is anything on `desk` but its Plan. */
-export const deskHolds = ({ forYou, onIt, goals, eye }: Desk): boolean =>
-  forYou.length + onIt.length + goals.length + eye.length > 0
+/** Whether `desk` is one to draw, its Plan aside: something is on it, or
+ * its Arc leads a Task, so a desk that emptied as its Tasks ended stays
+ * and says that nothing is needed. An Arc nobody gave anything has none. */
+export const deskHolds = ({ forYou, leads, goals, eye }: Desk): boolean =>
+  forYou.length + leads + goals.length + eye.length > 0
 
 /** A line of the desk: a sign, its words, and what is said under them in
  * grey. A button where it leads somewhere. */
