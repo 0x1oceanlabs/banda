@@ -876,6 +876,26 @@ impl Paired {
         self.0.members.subscribe()
     }
 
+    /// Waits until the machine of `host_key` leaves the network, whoever
+    /// removed it or this one. Whether it is of it is read as this is called:
+    /// one removed before has left, and one from outside never does.
+    pub fn until_left(&self, host_key: &str) -> impl Future<Output = ()> + Send + 'static {
+        let (mut members, key) = (self.members(), host_key.to_owned());
+        let has = move |now: &Vec<Member>| now.iter().any(|one| one.host_key == key);
+        // In two statements: a settle writes the members with the log locked, so
+        // both held here would lock it for good.
+        let had = has(&members.borrow());
+        let removed = self.removed_machine(host_key);
+        async move {
+            if removed {
+                return;
+            }
+            if !had || members.wait_for(|now| !has(now)).await.is_err() {
+                std::future::pending().await
+            }
+        }
+    }
+
     /// The network's log, as this machine has it.
     fn entries(&self) -> Vec<Entry> {
         self.0.log.lock().unwrap().entries().to_vec()

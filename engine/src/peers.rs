@@ -299,6 +299,13 @@ pub(crate) mod tests {
                 .unwrap()
         }
 
+        /// The files of the moves that wait here.
+        pub(crate) fn moves(&self) -> Vec<std::path::PathBuf> {
+            let waiting = std::fs::read_dir(self._dir.path().join("kernel/data/moves"));
+            let waiting = waiting.into_iter().flatten().flatten();
+            waiting.map(|one| one.path()).collect()
+        }
+
         /// Makes this machine, named arc, and `devbox` one network.
         pub(crate) async fn joins(&self, devbox: &Machine) {
             let admit = json!({ "host_key": self.paired.host_key_text(), "name": "arc" });
@@ -324,7 +331,7 @@ pub(crate) mod tests {
 
     /// The engine's own hello, its door on the tailnet a pipe in memory
     /// to the other machine's door.
-    struct InMemory(ToDoor);
+    pub(crate) struct InMemory(pub(crate) ToDoor);
 
     #[async_trait::async_trait]
     impl banda_network::Hello for InMemory {

@@ -25,6 +25,7 @@ use crate::{DeviceId, Error, LeftOut, Participant, ProjectId, ProjectSummary, Re
 use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -150,6 +151,9 @@ impl Kernel {
         if !moved.held.is_empty() {
             return Err(Refusal::conflict(moved.held.join(" ")));
         }
+        // Who is of the network is read now, before the wait for a move before
+        // this and the packing.
+        let mut left = mover.until_left(&to.door);
         let _moving = self.moving.lock().await;
         let _handing = project.handing.lock().await;
         // A move before to the same machine that was not heard of is
@@ -166,7 +170,11 @@ impl Kernel {
                 Err(asked) => return Err(unheard(&to, None, &asked)),
             }
         }
-        // Before the fence, so that failing here leaves none up.
+        // Before the fence, so that failing here leaves none up. One may be up
+        // for another machine: nothing is said of the Project here.
+        if let Some(left) = (&mut left).now_or_never() {
+            return Err(left);
+        }
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.outgoing()?.join(format!("{id}.banda"));
         let handed = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
@@ -175,7 +183,7 @@ impl Kernel {
             Ok((mut arrive, left_out)) => {
                 arrive["asks"] = json!(landed_ask(to.project, &handed));
                 moved.left_out = left_out;
-                mover.carry(&to.door, &id, &file, arrive).await
+                mover.carry(&to.door, &id, &file, arrive, left).await
             }
             Err(refused) => Err((refused, false)),
         };

@@ -1234,6 +1234,8 @@ pub(super) enum Cut {
     Gone,
     /// The road is slow: it goes on once this is another.
     Held,
+    /// The target is of the network no more.
+    Left,
 }
 
 /// Carries a move to the kernel `there` as the engine does on its road:
@@ -1261,12 +1263,20 @@ impl Carrier {
 
 #[async_trait::async_trait]
 impl banda_kernel::Mover for Carrier {
+    fn until_left(&self, _: &Value) -> futures::future::BoxFuture<'static, Refusal> {
+        match *self.cut.lock().unwrap() {
+            Cut::Left => Box::pin(std::future::ready(Refusal::conflict("there left"))),
+            _ => Box::pin(std::future::pending()),
+        }
+    }
+
     async fn carry(
         &self,
         _: &Value,
         id: &str,
         file: &Path,
         arrive: Value,
+        _: futures::future::BoxFuture<'static, Refusal>,
     ) -> Result<bool, (Refusal, bool)> {
         use base64::Engine as _;
         eventually(|| async { *self.cut.lock().unwrap() != Cut::Held }).await;
@@ -1478,6 +1488,13 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         "{unmade:?}"
     );
     add(&here, person, &project, "not fenced").await.unwrap();
+
+    // To a machine that left the network: no fence is put up, so the epochs
+    // below do not count it.
+    *cut.lock().unwrap() = Cut::Left;
+    let refused = move_to(&here, person, project.id, b.path(), false).await;
+    assert_eq!(refused.unwrap_err().message, "there left");
+    *cut.lock().unwrap() = Cut::BeforeArrive;
 
     let refused = move_to(&here, person, project.id, b.path(), false).await;
     let refused = refused.unwrap_err();

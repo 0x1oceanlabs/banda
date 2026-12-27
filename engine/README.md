@@ -75,6 +75,13 @@ same PR.
   side chats in one move. After `agents.leave_task` succeeds, `src/reach.rs`
   calls `browser.left` for the Task's Agent and each side chat's Agent.
   A refused move leaves their tabs open.
+- **A Project moving to another machine** (ADR 0184, decision 7) goes by the
+  same road. As that machine leaves the network meanwhile, by whichever
+  machine's gesture, the move ends, a piece on its way too (one still packing
+  ends once its file is made), and the Project is here as it was; none begins
+  to a machine the network removed. Once that machine was asked to land it
+  (`projects.arrive`), the move goes through: only its word says whether it
+  landed, and with none the Project stays fenced here.
 - **The engine is the machine's, and outlives the window** (ADR 0086,
   decisions 1 and 3). On Linux it is a systemd user unit of the Person's
   session, `<folder>-engine` (`banda-engine`, `banda-dev-engine`; a state
