@@ -161,7 +161,7 @@ test("the update widget shows every machine, updates them with one button that s
   await expect(icon).toHaveAccessibleName("Banda Dev 1763 is ready")
   await expect(icon).toHaveText("")
   await icon.click()
-  const popover = page.locator("[data-slot=popover-content]")
+  const popover = page.locator("[data-slot=popover-content][data-open]")
   await expect(popover.locator("[data-update-title]")).toHaveText(
     "Banda Dev 1763 is ready"
   )
@@ -304,7 +304,7 @@ test("a Pane on arc, of another build with a newer Banda in place, says so and o
   await expect(pill).toContainText("arc runs another build")
   await shot(page, "update-arc-pill")
   await pill.getByRole("button", { name: "Update arc" }).click()
-  const popover = page.locator("[data-slot=popover-content]")
+  const popover = page.locator("[data-slot=popover-content][data-open]")
   await expect(popover.locator('[data-machine="arc"]')).toBeVisible()
   await expect(popover.getByRole("button", { name: "Update" })).toBeVisible()
   // arc alone, though this machine has one ready too.
@@ -339,7 +339,7 @@ test("Agents on arc that never pause are the Person's to stop: the clock has a d
   })
   await expect(icon.locator("[data-update-dot]")).toBeVisible()
   await icon.click()
-  const popover = page.locator("[data-slot=popover-content]")
+  const popover = page.locator("[data-slot=popover-content][data-open]")
   await expect(popover.locator("[data-update-title]")).toHaveText(
     "1763 waits for 7 Agents on arc"
   )
