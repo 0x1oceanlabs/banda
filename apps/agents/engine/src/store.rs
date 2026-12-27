@@ -33,7 +33,8 @@ pub use before::{
 };
 pub use elsewhere::{
     answers_nobody, asker_of_item, asker_of_turn, askers_waiting_on, inbound, inbounds,
-    keep_answer, keep_asker, keep_watcher, set_inbound, take_watcher, take_watchers, watcher_told,
+    is_waited_on, keep_answer, keep_asker, keep_watcher, set_inbound, take_watcher, take_watchers,
+    watcher_told,
 };
 pub use filed::{
     SaidBy, all_from_file, from_file, keep_from_file, keep_said_by_app, keep_said_by_file, said_by,
@@ -51,7 +52,9 @@ pub use lanes::{
     set_launch, subagent, subagents, subagents_at_work, subagents_of, turns_worked_on,
     working_crew,
 };
-pub use latest::{ended_turn, last_begun, latest_ended, outlasted, set_calls_from};
+pub use latest::{
+    ended_turn, hidden_by, last_begun, latest_ended, latest_told, outlasted, set_calls_from,
+};
 pub use migrations::MIGRATIONS;
 pub use points::{keep_pointer, take_followers, take_pointers};
 pub use questions::{asked_by, asking_rows, asks, lane_questions, open_questions, plan_declined};
@@ -68,14 +71,15 @@ pub use threads::{
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
-    Opened, Turn, account_uses, any_ongoing, awaited, ended_since, every_queued, every_running,
-    every_turn, forget_turns, goes_on, going_on, insert_turn, last_changed_lines, last_failed,
-    latest_openers, latest_run, news_of, note, on_its_way, ongoing_threads, openers, person_joined,
-    person_message, person_of_message, persons_of_turns, queued, queued_word, ran_before,
-    ran_since, run_by, run_on, running, set_changed_lines, set_note, set_person, set_restarted,
-    set_stopping, set_turn, set_turn_settings, starts_last, stopped_word, told_for, told_since,
-    turn, turn_cleared, turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind,
-    waiting_for, withdrawn_word,
+    Opened, Turn, account_uses, after_silence, any_ongoing, awaited, ended_since, every_queued,
+    every_running, every_turn, follows_failure, forget_turns, goes_on, going_on, insert_turn,
+    last_changed_lines, last_failed, latest_openers, latest_run, news_of, note, on_its_way,
+    ongoing_threads, openers, person_joined, person_message, person_of_message, persons_of_turns,
+    queued, queued_word, ran_before, ran_since, run_by, run_on, running, set_changed_lines,
+    set_into_wait, set_note, set_person, set_restarted, set_silent, set_stopping, set_turn,
+    set_turn_settings, silent, starts_last, stopped_word, told_for, told_since, turn, turn_cleared,
+    turn_settings, turn_waits, turns, turns_of, turns_ran, waiting_behind, waiting_for,
+    withdrawn_word,
 };
 pub(crate) use turns::{appended_message, before_prompt, completed_calls, ended_items, later_of};
 pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, unread};
@@ -271,12 +275,27 @@ pub fn last_named_reply(
     Ok(sql
         .query_row(
             "SELECT harness_message FROM agents_items
-             WHERE thread = ?1 AND turn = ?2 AND harness_message IS NOT NULL AND sub IS NULL
+             WHERE thread = ?1 AND harness_message IS NOT NULL AND sub IS NULL
+                 AND (turn = ?2 OR id = (SELECT message FROM agents_turns WHERE id = ?2))
              ORDER BY rowid DESC LIMIT 1",
             params![thread, turn],
             |row| row.get(0),
         )
         .optional()?)
+}
+
+/// Keeps `named`, the ID the Harness gave a reply of `turn` that is not kept,
+/// on the turn's last entry, or on its message where it has none: a fork or a
+/// rewind goes to it there.
+pub fn name_last(sql: &Connection, turn: TurnId, named: Option<String>) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_items SET harness_message = COALESCE(?2, harness_message) WHERE rowid =
+             COALESCE((SELECT MAX(rowid) FROM agents_items WHERE turn = ?1 AND sub IS NULL),
+                 (SELECT rowid FROM agents_items WHERE id =
+                     (SELECT message FROM agents_turns WHERE id = ?1)))",
+        params![turn, named],
+    )?;
+    Ok(())
 }
 
 /// The ID the Harness gave the last reply it named before `message`, past
@@ -291,7 +310,8 @@ pub fn named_reply_before(
             "SELECT harness_message FROM agents_items
              WHERE thread = ?1 AND harness_message IS NOT NULL AND sub IS NULL
              AND rowid < (SELECT rowid FROM agents_items WHERE id = ?2)
-             AND NOT COALESCE((SELECT forgotten FROM agents_turns WHERE id = turn), 0)
+             AND NOT EXISTS(SELECT 1 FROM agents_turns t WHERE t.thread = ?1 AND t.forgotten
+                 AND (t.id = turn OR t.message = agents_items.id))
              ORDER BY rowid DESC LIMIT 1",
             params![thread, message],
             |row| row.get(0),
@@ -388,6 +408,16 @@ pub fn last_item(sql: &Connection, thread: ThreadId) -> Result<Option<ItemId>, E
             |row| row.get(0),
         )
         .optional()?)
+}
+
+/// Whether `item` is the message `turn` began with, or after it.
+pub fn is_since(sql: &Connection, item: ItemId, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT EXISTS(SELECT 1 FROM agents_items i, agents_turns t, agents_items m
+             WHERE i.id = ?1 AND t.id = ?2 AND m.id = t.message AND i.rowid >= m.rowid)",
+        params![item, turn],
+        |row| row.get(0),
+    )?)
 }
 
 /// Moves an item after every other: the Thread shows it there now.
@@ -620,7 +650,8 @@ pub fn latest_plan(sql: &Connection, thread: ThreadId) -> Result<Vec<PlanStep>, 
     })
 }
 
-/// What the Agent last said in `turn` of `thread`: its last message there.
+/// What the Agent last said in `turn` of `thread`: its last message there,
+/// and nothing where the turn was silent, whatever it said on its way.
 pub fn last_reply(
     sql: &Connection,
     thread: ThreadId,
@@ -632,6 +663,7 @@ pub fn last_reply(
             "SELECT json_extract(body, '$.text') FROM agents_items
              WHERE thread = ?1 AND turn = ?2 AND author = ?3 AND sub IS NULL
                  AND json_extract(body, '$.kind') = 'message'
+                 AND NOT EXISTS(SELECT 1 FROM agents_turns WHERE id = ?2 AND silent)
              ORDER BY rowid DESC LIMIT 1",
             params![thread, turn, json(&Participant::Agent(agent))?],
             |row| row.get(0),
@@ -2896,6 +2928,53 @@ mod tests {
             [("fake".to_owned(), Some(own))],
             "a handoff reads to the Agent's own last item"
         );
+    }
+
+    /// Which turns that end with that word are kept silent (#5390), what a handoff reads
+    /// to where one is the last, and when a row of them ends.
+    #[test]
+    fn a_turn_with_no_word_is_silent_unless_it_was_cut_off() {
+        use crate::rules::Ending;
+        let kept = kept();
+        let sql = &kept.sql;
+        let done = |reason: Option<&str>| {
+            let (id, message) = kept.asked("News");
+            let turn = turn(sql, id).unwrap().unwrap();
+            let ending = Ending::new(TurnState::Done, reason);
+            sql.execute(
+                "UPDATE agents_turns SET started_at = 1, harness = 'fake' WHERE id = ?1",
+                [id],
+            )
+            .unwrap();
+            (id, message, set_silent(sql, &turn, &ending).unwrap())
+        };
+        let (first, message, silent) = done(None);
+        assert!(silent);
+        let (next, ..) = done(None);
+        let read = turns_ran(sql, kept.thread, next).unwrap();
+        assert_eq!(read[0].1, Some(message), "it read as far as its message");
+        assert!(!done(Some("It took too many steps.")).2);
+
+        for wrong in [TurnState::Failed, TurnState::Interrupted] {
+            let ended = "UPDATE agents_turns SET state = ?2, silent = 0 WHERE id = ?1";
+            let (id, ..) = done(None);
+            sql.execute(ended, params![id, word(wrong)]).unwrap();
+            let (next, ..) = done(None);
+            assert!(follows_failure(sql, kept.thread, next).unwrap());
+            let spoke = "UPDATE agents_turns SET silent = 0 WHERE id = ?1";
+            sql.execute(spoke, [next]).unwrap();
+            let (after, ..) = done(None);
+            assert!(!follows_failure(sql, kept.thread, after).unwrap());
+        }
+
+        // Of turns in a row, all silent and within so long.
+        let (last, ..) = done(None);
+        assert!(after_silence(sql, last, 1, 10).unwrap());
+        assert!(!after_silence(sql, last, 2, 10).unwrap(), "one had a word");
+        assert!(!after_silence(sql, first, 1, 10).unwrap(), "none before it");
+        let later = "UPDATE agents_turns SET created_at = created_at + 10 WHERE id = ?1";
+        sql.execute(later, [last]).unwrap();
+        assert!(!after_silence(sql, last, 1, 10).unwrap(), "long apart");
     }
 
     /// A Task of 10,000 entries is read in pages (P4-1, #3273): each from a

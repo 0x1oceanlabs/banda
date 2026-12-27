@@ -163,6 +163,244 @@ async fn a_task_that_leaves_its_project_says_its_waits_ended() {
     assert_eq!(on, ["agents.time"]);
 }
 
+/// An Agent told news may leave its Person no word (#5390): the one word it
+/// says for that is no message, and the turn says it was silent and calls no
+/// one, whatever its Task waits on. A Person's turn is never offered it, and
+/// one that says anything is as ever.
+#[tokio::test]
+async fn an_agent_told_news_may_leave_its_person_no_word() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, view) = world.finish(None, "hello").await;
+    let first = json!(view.turns[0].id);
+    (world.read(world.person(), &thread, Some(&first)).await).unwrap();
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    // The wait ends after the news, so nothing but silence is behind the turn.
+    let told = async |notice: &str, turns: usize| {
+        let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+        say(wait).await.unwrap();
+        let news = json!({ "subject": pull, "notice": notice });
+        say(news).await.unwrap();
+        let ends = json!({ "subject": pull, "thread": thread, "waits": false });
+        say(ends).await.unwrap();
+        world.until(&thread, settled(turns)).await
+    };
+
+    let before = texts(&world.thread(&thread).await).len();
+    let view = told("say nothing", 2).await;
+    let said = &texts(&view)[before..];
+    assert!(
+        said.iter().all(|said| said.starts_with("notice: ")),
+        "{said:?}"
+    );
+    assert!(view.turns[1].silent && !view.turns[0].silent);
+    let listed = world.listed(&thread).await;
+    assert!(listed.waits.is_empty());
+    assert_eq!(listed.stands.unwrap().calls, None);
+    let ended = world.events_of(&thread, "turn.ended").await;
+    assert_eq!(ended[1]["silent"], true);
+
+    // What it said on its way is of its work, and no reply.
+    let view = told("look first and say nothing", 3).await;
+    assert!(texts(&view).contains(&"message: I look.".to_owned()));
+    assert!(view.turns[2].silent);
+    assert_eq!(world.listed(&thread).await.stands.unwrap().calls, None);
+
+    // Put off till its end, it is so no more, and calls no one.
+    say(json!({ "subject": pull, "thread": thread, "waits": true }))
+        .await
+        .unwrap();
+    say(json!({ "subject": pull, "notice": "say nothing on cue" }))
+        .await
+        .unwrap();
+    let runs = |v: &ThreadView| v.turns.len() == 4 && v.turns[3].state == TurnState::Running;
+    world.until(&thread, runs).await;
+    world.later(world.person(), &thread, None).await.unwrap();
+    std::fs::write(world.folder().await.join("cue"), "").unwrap();
+    let view = world.until(&thread, settled(4)).await;
+    std::fs::remove_file(world.folder().await.join("cue")).unwrap();
+    assert!(view.turns[3].silent);
+    assert_eq!(world.woke(&thread).await, Some(Wake::Woken));
+    assert_eq!(world.listed(&thread).await.stands.unwrap().calls, None);
+
+    // With a word it calls, as ever.
+    let view = told("Every check passed.", 5).await;
+    assert!(!view.turns[4].silent);
+    let stands = world.listed(&thread).await.stands.unwrap();
+    assert!(stands.calls.is_some());
+
+    // In its Person's own turn the word is one as any other.
+    let (_, view) = world.finish(Some(&thread), "say nothing").await;
+    assert_eq!(last_reply(&view), "message: SILENT");
+    assert!(!view.turns[5].silent);
+
+    // Nor where another Task waits for its end: it says so in words.
+    let (_, other) = world.finish(None, "hi").await;
+    let wait = json!({ "thread": thread });
+    (world.call(agent_of(&other), "agents.wait", wait).await).unwrap();
+    let view = told("say nothing", 7).await;
+    assert_eq!(last_reply(&view), "message: Nothing to report.");
+    assert!(!view.turns[6].silent);
+
+    // Nor is one silent that they wrote into: it answers them.
+    let news = json!({ "subject": pull, "thread": thread, "waits": true });
+    say(news).await.unwrap();
+    say(json!({ "subject": pull, "notice": "wait here" }))
+        .await
+        .unwrap();
+    let stands = |v: &ThreadView| v.turns.len() == 8 && last_reply(v) == "message: Waiting.";
+    world.until(&thread, stands).await;
+    world.steer(&thread, "go on").await;
+    let view = world.until(&thread, settled(8)).await;
+    assert_eq!(last_reply(&view), "message: Steered: go on.");
+    assert!(!view.turns[7].silent);
+}
+
+/// A silent turn takes nothing from what its Person has not seen (#5390):
+/// the reply before it calls them still, as the call it was, until they see
+/// it; it adds no unread message; and it is forked as any other.
+#[tokio::test]
+async fn a_silent_turn_takes_no_call_away() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::new(root.path()).await;
+    let (thread, _) = world.finish(None, "hello").await;
+    let called = world.listed(&thread).await;
+    let first = json!(called.latest.as_ref().unwrap().turn);
+    let calls = called.stands.unwrap();
+    assert!(calls.calls.is_some());
+
+    let pull = "https://github.com/acme/app/pull/7";
+    let say = |told: Value| world.call(world.person(), "pulls.say", told);
+    let told = async |notice: &str, turns: usize| {
+        say(json!({ "subject": pull, "thread": thread, "waits": true }))
+            .await
+            .unwrap();
+        say(json!({ "subject": pull, "notice": notice }))
+            .await
+            .unwrap();
+        say(json!({ "subject": pull, "thread": thread, "waits": false }))
+            .await
+            .unwrap();
+        world.until(&thread, settled(turns)).await
+    };
+    let view = told("say nothing", 2).await;
+    assert!(view.turns[1].silent);
+    let listed = world.listed(&thread).await;
+    assert_eq!(json!(listed.latest.unwrap().turn), first);
+    let still = listed.stands.unwrap();
+    assert_eq!((still.calls, still.by), (calls.calls, calls.by));
+
+    // Seen by the silent turn's end, it is seen.
+    let silent = json!(view.turns[1].id);
+    (world.read(world.person(), &thread, Some(&silent)).await).unwrap();
+    assert_eq!(world.listed(&thread).await.stands.unwrap().calls, None);
+    let forked = world.on_turn("agents.fork", &silent).await.unwrap();
+    let fork = world.thread(&forked["thread"]).await;
+    assert!(fork.turns[1].silent && !fork.turns[0].silent);
+    assert_eq!(texts(&fork), texts(&view), "with all that was said");
+
+    // One that went into a wait calls once the wait ended with no news, also
+    // where a silent turn came between.
+    say(json!({ "subject": pull, "thread": thread, "waits": true }))
+        .await
+        .unwrap();
+    say(json!({ "subject": pull, "notice": "Every check passed." }))
+        .await
+        .unwrap();
+    let view = world.until(&thread, settled(3)).await;
+    let went = json!(view.turns[2].id);
+    say(json!({ "subject": pull, "notice": "say nothing" }))
+        .await
+        .unwrap();
+    world.until(&thread, settled(4)).await;
+    assert_eq!(world.listed(&thread).await.stands.unwrap().calls, None);
+    say(json!({ "subject": pull, "thread": thread, "waits": false }))
+        .await
+        .unwrap();
+    world.until_waits(&thread, 0).await;
+    let stands = world.listed(&thread).await.stands.unwrap();
+    assert_eq!(stands.by.map(|by| json!(by)), Some(went));
+    world.read(world.person(), &thread, None).await.unwrap();
+
+    // And where the wait ended as the silent turn waited or ran.
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+    say(wait).await.unwrap();
+    let news = json!({ "subject": pull, "notice": "Every check passed." });
+    say(news).await.unwrap();
+    let view = world.until(&thread, settled(5)).await;
+    let went = json!(view.turns[4].id);
+    assert_eq!(world.listed(&thread).await.stands.unwrap().calls, None);
+    told("say nothing", 6).await;
+    let stands = world.listed(&thread).await.stands.unwrap();
+    assert_eq!(stands.by.map(|by| json!(by)), Some(went));
+    world.read(world.person(), &thread, None).await.unwrap();
+
+    // One its Person could not see as the news waited behind it calls from
+    // the silent turn's end, so they are told then.
+    let sent = world.waiting(Some(&thread)).await;
+    let wait = json!({ "subject": pull, "thread": thread, "waits": true });
+    say(wait).await.unwrap();
+    let news = json!({ "subject": pull, "notice": "say nothing" });
+    say(news).await.unwrap();
+    let ends = json!({ "subject": pull, "thread": thread, "waits": false });
+    say(ends).await.unwrap();
+    world.until(&thread, |v| v.turns.len() == 8).await;
+    world.steer(&thread, "go on").await;
+    let view = world.until(&thread, settled(8)).await;
+    assert!(view.turns[7].silent);
+    let stands = world.listed(&thread).await.stands.unwrap();
+    assert_eq!(stands.by.map(|by| json!(by)), Some(sent["turn"].clone()));
+    assert_eq!(stands.since, view.turns[7].ended);
+    world.read(world.person(), &thread, None).await.unwrap();
+
+    // A wait set as the silent turn runs is not that of the end before it,
+    // one that went into no wait or calls since its own ended.
+    let waits = async |on: bool| {
+        let wait = json!({ "subject": pull, "thread": thread, "waits": on });
+        say(wait).await.unwrap();
+    };
+    for (turns, went) in [(8, false), (10, true)] {
+        if went {
+            waits(true).await;
+            let news = json!({ "subject": pull, "notice": "Every check passed." });
+            say(news).await.unwrap();
+            world.until(&thread, settled(turns + 1)).await;
+            waits(false).await;
+            world.until_waits(&thread, 0).await;
+        } else {
+            world.finish(Some(&thread), "hello again").await;
+        }
+        waits(true).await;
+        let news = json!({ "subject": pull, "notice": "say nothing on cue" });
+        say(news).await.unwrap();
+        let runs = |v: &ThreadView| {
+            v.turns.len() == turns + 2 && v.turns[turns + 1].state == TurnState::Running
+        };
+        world.until(&thread, runs).await;
+        waits(false).await;
+        waits(true).await;
+        std::fs::write(world.folder().await.join("cue"), "").unwrap();
+        let view = world.until(&thread, settled(turns + 2)).await;
+        std::fs::remove_file(world.folder().await.join("cue")).unwrap();
+        assert!(view.turns[turns + 1].silent);
+        let listed = world.listed(&thread).await;
+        assert_eq!(listed.waits.len(), 1);
+        let by = listed.stands.unwrap().by.map(|by| by.to_string());
+        let told = Some(view.turns[turns].id.to_string());
+        assert_eq!(by, told, "went into a wait: {went}");
+        waits(false).await;
+        world.read(world.person(), &thread, None).await.unwrap();
+    }
+
+    // What an Arc says on such a turn's way is no message to read.
+    let arc = json!({ "task": thread, "arc": true });
+    (world.call(world.person(), "agents.make_arc", arc).await).unwrap();
+    told("look first and say nothing", 13).await;
+    let listed = world.listed(&thread).await;
+    assert_eq!((listed.unread, listed.stands.unwrap().calls), (0, None));
+}
+
 /// What a Task waits on is on its list entry, by the label its App
 /// gave, and a turn that went into a wait says so (ADR 0168, decisions 1
 /// and 5): one in which the wait was set, and one Banda opened with

@@ -227,6 +227,8 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  * - a waiting message changed, was taken back, or waits in a turn of its
  *   own as the turn that ran could not take it (#3820): only the engine
  *   knows which message is its latest then;
+ * - a turn ended silent: only the engine knows which turn before it their
+ *   Person is told of (#5390);
  * - the engine said where a Thread stands for another Person than the
  *   list's reader (#3425): only the engine reads where it stands for the
  *   reader. The reader's own marks fold, as one gesture asks one call.
@@ -251,7 +253,8 @@ export function readsAgain(state: ThreadList, event: Event): boolean {
   return (
     movesSubagents(fact) ||
     fact.kind === "message.edited" ||
-    (fact.kind === "turn.ended" && fact.payload.state === "withdrawn") ||
+    (fact.kind === "turn.ended" &&
+      (fact.payload.state === "withdrawn" || fact.payload.silent)) ||
     fact.kind === "wait.set" ||
     fact.kind === "wait.ended" ||
     fact.kind === "thread.kind" ||

@@ -4,12 +4,13 @@
 //! and those its session holds no more (#4733). The latest that began is
 //! `latest.rs`'s.
 
-use super::latest::{latest_first, never_ran, of_latest_ended};
+use super::latest::{SPOKE, latest_first, never_ran, of_latest_ended};
 use super::{ITEM, column, json, maybe_column, read_item, settings, unreadable, word, word_of};
 use crate::model::{
     AccountUse, Body, ChangedLines, Failure, Item, ItemId, Opener, Settings, ThreadId, TurnId,
     TurnState, TurnView,
 };
+use crate::rules::Ending;
 use banda_kernel::{AgentId, Error, Participant, PersonId};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use std::collections::HashMap;
@@ -310,26 +311,98 @@ pub fn set_changed_lines(
     Ok(())
 }
 
+/// Keeps whether `turn`, which ended as `ending` says, left its Person
+/// nothing ([`TurnView::silent`]), and answers it. Asked only of one that
+/// said so and may ([`crate::waits::may_be_silent`]). One its Harness cut
+/// off is not.
+pub fn set_silent(sql: &Connection, turn: &Turn, ending: &Ending) -> Result<bool, Error> {
+    if !ending.state.done() || ending.reason.is_some() {
+        return Ok(false);
+    }
+    Ok(sql.query_row(
+        "UPDATE agents_turns SET silent = note IS NULL AND NOT EXISTS(
+             SELECT 1 FROM agents_items i WHERE i.thread = ?2 AND i.turn = ?1 AND i.sub IS NULL
+                 AND (json_extract(i.body, '$.kind') IN ('question', 'visual', 'issue')
+                     OR json_extract(i.body, '$.points') IS NOT NULL))
+         WHERE id = ?1 RETURNING silent",
+        params![turn.id, turn.thread],
+        |row| row.get(0),
+    )?)
+}
+
+/// Whether the turn of `thread` before `turn`, past the silent ones, went
+/// wrong: the first after it says that the work goes on.
+pub fn follows_failure(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT COALESCE((SELECT state IN ('failed', 'interrupted') FROM agents_turns
+             WHERE thread = ?1 AND NOT silent AND started_at IS NOT NULL
+                 AND rowid < (SELECT rowid FROM agents_turns WHERE id = ?2)
+             ORDER BY rowid DESC LIMIT 1), 0)",
+        params![thread, turn],
+        |row| row.get(0),
+    )?)
+}
+
+/// Keeps whether `turn` went into a wait as it ended ([`super::hidden_by`]).
+pub fn set_into_wait(sql: &Connection, turn: TurnId, into_wait: bool) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_turns SET into_wait = ?2 WHERE id = ?1",
+        params![turn, into_wait],
+    )?;
+    Ok(())
+}
+
+/// Whether the `most` turns before `turn` were all silent, and all opened
+/// `within` so many milliseconds of it.
+pub fn after_silence(
+    sql: &Connection,
+    turn: TurnId,
+    most: usize,
+    within: i64,
+) -> Result<bool, Error> {
+    Ok(sql.query_row(
+        "SELECT COUNT(*) = ?2 AND MIN(b.silent) AND MIN(b.created_at) > t.created_at - ?3
+         FROM agents_turns t, (SELECT silent, created_at FROM agents_turns
+             WHERE thread = (SELECT thread FROM agents_turns WHERE id = ?1)
+                 AND rowid < (SELECT rowid FROM agents_turns WHERE id = ?1)
+             ORDER BY rowid DESC LIMIT ?2) b WHERE t.id = ?1",
+        params![turn, most as i64, within],
+        |row| Ok(row.get::<_, Option<bool>>(0)?.unwrap_or_default()),
+    )?)
+}
+
+/// Whether `turn` left its Person nothing, as [`set_silent`] kept it.
+pub fn silent(sql: &Connection, turn: TurnId) -> Result<bool, Error> {
+    let kept = "SELECT silent FROM agents_turns WHERE id = ?1";
+    Ok(sql.query_row(kept, params![turn], |row| row.get(0))?)
+}
+
 /// How many lines the Thread's latest turn that ended changed, if it
-/// changed any and was kept so: the same turn [`super::latest_ended`] names.
+/// changed any and was kept so: the turn [`super::latest_told`] names, or
+/// while one runs the one before.
 pub fn last_changed_lines(
     sql: &Connection,
     thread: ThreadId,
 ) -> Result<Option<ChangedLines>, Error> {
-    let lines = of_latest_ended(sql, thread, "changed_lines", |row| maybe_column(row, 0))?;
+    let lines = of_latest_ended(sql, thread, SPOKE, "changed_lines", |row| {
+        maybe_column(row, 0)
+    })?;
     Ok(lines.flatten())
 }
 
 /// What `crate::waits::into_wait` reads of `turn`: its Task, who opened it,
 /// whether what its Task waits on was set since it began, and whether
-/// its Task waits on anything, as [`super::waits_on`] reads it.
+/// its Task waits on anything, as [`super::waits_on`] reads it. Of one that
+/// ended in no wait, or calls its Person since that ended, only what was set
+/// before the next turn began: the rest is that one's.
 pub fn turn_waits(sql: &Connection, turn: TurnId) -> Result<(ThreadId, Opener, bool, bool), Error> {
     Ok(sql.query_row(
         "SELECT t.thread, t.opener,
-            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread
-                AND w.source != ?2 AND w.set_at > COALESCE(t.started_at, t.created_at)),
-            EXISTS(SELECT 1 FROM agents_waits w WHERE w.thread = t.thread AND w.source != ?2)
-         FROM agents_turns t WHERE t.id = ?1",
+            COALESCE(MAX(w.set_at) > COALESCE(t.started_at, t.created_at), 0), COUNT(w.set_at) > 0
+         FROM agents_turns t LEFT JOIN agents_waits w ON w.thread = t.thread AND w.source != ?2
+             AND ((t.into_wait IS 1 AND t.calls_from IS NULL) OR NOT EXISTS(SELECT 1 FROM agents_turns n
+                 WHERE n.thread = t.thread AND n.rowid > t.rowid AND n.started_at <= w.set_at))
+         WHERE t.id = ?1 GROUP BY t.id",
         params![turn, crate::waits::TASKS],
         |row| Ok((row.get(0)?, word_of(row, 1)?, row.get(2)?, row.get(3)?)),
     )?)
@@ -392,7 +465,7 @@ pub fn note(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
 pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error> {
     let mut statement = sql.prepare(
         "SELECT id, message, state, reason, failure, started_at, ended_at, settings, harness,
-            opener, forgotten FROM agents_turns WHERE thread = ?1 ORDER BY rowid",
+            opener, forgotten, silent FROM agents_turns WHERE thread = ?1 ORDER BY rowid",
     )?;
     let mut places = 0..;
     let rows = statement.query_map(params![thread], |row| {
@@ -419,6 +492,7 @@ pub fn turns(sql: &Connection, thread: ThreadId) -> Result<Vec<TurnView>, Error>
             by_person: opener.by_person(),
             requeued: opener == Opener::Requeue && row.get::<_, Option<i64>>(5)?.is_none(),
             forgotten: row.get(10)?,
+            silent: row.get(11)?,
             can: Default::default(),
         })
     })?;
@@ -439,17 +513,19 @@ pub fn run_on(sql: &Connection, turn: TurnId) -> Result<Option<String>, Error> {
 /// The Harness entry each of the Thread's turns but `turn` ran on, in
 /// order, and the last of its Agent's own items each one holds: not a
 /// lane's, nor a Question a lane asked, which may come after the next
-/// turn's message (ADR 0103, decision 8).
+/// turn's message (ADR 0103, decision 8). Of one that is done and holds
+/// none, the message it read (#5390).
 pub fn turns_ran(
     sql: &Connection,
     thread: ThreadId,
     turn: TurnId,
 ) -> Result<Vec<(String, Option<ItemId>)>, Error> {
     let mut statement = sql.prepare(
-        "SELECT t.harness, (SELECT i.id FROM agents_items i
+        "SELECT t.harness, COALESCE((SELECT i.id FROM agents_items i
                             WHERE i.turn = t.id AND i.sub IS NULL
                               AND json_extract(i.body, '$.sub') IS NULL
-                            ORDER BY i.rowid DESC LIMIT 1)
+                            ORDER BY i.rowid DESC LIMIT 1),
+                CASE WHEN t.state = 'done' THEN t.message END)
          FROM agents_turns t
          WHERE t.thread = ?1 AND t.id != ?2 AND t.harness IS NOT NULL
          ORDER BY t.rowid",

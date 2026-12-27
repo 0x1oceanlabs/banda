@@ -103,6 +103,24 @@ pub fn waits(plan: &[TaskStep]) -> Option<&TaskStep> {
     plan.iter().find(|step| step.state == TaskStepState::Waits)
 }
 
+/// Whether a step of `thread`'s Plan came to wait for the Person in `turn`.
+pub fn waits_since(sql: &Connection, thread: ThreadId, turn: TurnId) -> Result<bool, Error> {
+    // One kept before `turn` began may stand at the message it began with.
+    if plan_turn(sql, thread)? != Some(turn) {
+        return Ok(false);
+    }
+    let plan = store::thread(sql, thread)?.map(|summary| summary.plan);
+    for step in plan.iter().flatten() {
+        if step.state == TaskStepState::Waits
+            && let Some(at) = step.at
+            && store::is_since(sql, at, turn)?
+        {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 /// The step `plan` stands at, as a card says it in a line: the one that
 /// waits for the Person, or else the one the Agent does now.
 pub fn stands(plan: &[TaskStep]) -> Option<&TaskStep> {

@@ -23,6 +23,7 @@
 //! turn answers the Harness's Questions by the mode where the mode allows,
 //! and asks the Person otherwise.
 
+mod asked;
 mod prompting;
 pub mod ran;
 
@@ -36,17 +37,17 @@ use crate::handoff;
 use crate::kept;
 use crate::live::{Live, TurnRun};
 use crate::model::{
-    Body, Fact, Failure, Image, Item, ItemId, Opener, OptionValue, QuestionState, Settings,
-    ThreadId, TurnId, TurnState,
+    Fact, Failure, Image, ItemId, Opener, OptionValue, Settings, ThreadId, TurnId, TurnState,
 };
-use crate::rules::{Ending, Event};
+use crate::rules::{Ending, Event, message::silence};
 use crate::transcript::{Transcript, notice, offered, used};
 use crate::{emit, lanes, plain, queue, starters, store, writer};
+use asked::{after_answers, after_questions};
 use banda_harnesses::{Harness, Harnesses, github};
 use banda_kernel::{
     Effect, Error, ModuleProject, Outcome, Participant, PersonId, Refusal, Settled, Tx,
 };
-use prompting::{Whose, prompt_of, runs_command};
+use prompting::{Silence, Whose, prompt_of, runs_command};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
@@ -327,56 +328,6 @@ pub struct Message {
     pub images: Vec<Image>,
 }
 
-/// Waits while the Agent asks a Person in a turn of its own in the Thread
-/// of `turn`: the Harness takes a prompt into what it does, and the
-/// Question would go unanswered.
-async fn after_questions(live: &Live, project: &ModuleProject, turn: TurnId) -> Result<(), Error> {
-    let own = project
-        .read(move |sql| {
-            let Some(turn) = store::turn(sql, turn)? else {
-                return Ok(None);
-            };
-            let Some(running) = store::running(sql, turn.thread)? else {
-                return Ok(None);
-            };
-            Ok(running.opener.by_itself().then_some(running.id))
-        })
-        .await?;
-    if let Some(own) = own {
-        live.answered(own).await;
-    }
-    Ok(())
-}
-
-/// Waits until the answers its Person gave `turn`'s Questions are handed
-/// over, so the no a message says goes before the message (#4071): a
-/// prompt the Harness takes first leaves the Question unanswered. A
-/// Question with no answer holds nothing.
-async fn after_answers(live: &Live, project: &ModuleProject, turn: TurnId) -> Result<(), Error> {
-    let asked = live.questions_of(turn);
-    if asked.is_empty() {
-        return Ok(());
-    }
-    let answered = project
-        .read(move |sql| {
-            let mut answered = Vec::new();
-            for item in asked {
-                if let Some((_, Item { body, .. })) = store::item(sql, item)?
-                    && let Body::Question {
-                        state: QuestionState::Answered,
-                        ..
-                    } = body
-                {
-                    answered.push(item);
-                }
-            }
-            Ok(answered)
-        })
-        .await?;
-    live.handed(&answered).await;
-    Ok(())
-}
-
 /// Sends a message into the turn it was sent to. A turn that cannot take
 /// it leaves it to a turn of its own: one that ended or never began, one
 /// whose Harness says no turn runs, and one whose Harness cannot take a
@@ -460,6 +411,7 @@ pub async fn steer(
         thread: turn.thread,
         item,
         from: None,
+        silence: silence::may(turn.opener).then_some(Silence::TakenBack),
     };
     let Ok((prompt, refused)) = prompt_of(&project, session.name(), &running, whose, message).await
     else {

@@ -6,10 +6,10 @@
 use crate::acp::{Prompt, PromptImage, Running};
 use crate::effects::Message;
 use crate::images::Images;
-use crate::model::{Body, Input, Item, ItemId, SideDraft, SlashCommand, ThreadId};
-use crate::rules::{self, to_thread::Wrote};
+use crate::model::{Body, Input, Item, ItemId, SideDraft, SlashCommand, ThreadId, TurnId};
+use crate::rules::{self, message::silence, to_thread::Wrote};
 use crate::{clearing, plain, store};
-use banda_kernel::{Error, ModuleProject};
+use banda_kernel::{Error, ModuleProject, Participant};
 
 /// What its Agent reads before each message there: its session is a copy
 /// of the Task's, and knows nothing else of where it is. Before the
@@ -94,11 +94,24 @@ impl Message {
 }
 
 /// Whose message a prompt sends: its Thread and item, and, when another
-/// Thread's Agent wrote it, that Thread and whether it answers.
+/// Thread's Agent wrote it, that Thread and whether it answers; and what
+/// goes last in it of a reply that is none.
 pub struct Whose {
     pub thread: ThreadId,
     pub item: ItemId,
     pub from: Option<(ThreadId, Wrote)>,
+    pub silence: Option<Silence>,
+}
+
+/// What a prompt says of the one word that is no reply
+/// (`rules::message::silence`).
+#[derive(Clone, Copy)]
+pub enum Silence {
+    /// Its turn is offered it, if it may (`waits::may_be_silent`).
+    Offered(TurnId),
+    /// A message goes into a turn that was offered it: its Person's waits
+    /// for a reply.
+    TakenBack,
 }
 
 impl Whose {
@@ -109,6 +122,7 @@ impl Whose {
             thread: turn.thread,
             item: turn.message,
             from: turn.from_thread.map(|from| (from, wrote)),
+            silence: silence::may(turn.opener).then_some(Silence::Offered(turn.id)),
         }
     }
 }
@@ -123,7 +137,12 @@ pub(crate) async fn prompt_of(
     project: &ModuleProject,
     harness: &str,
     running: &Running,
-    Whose { thread, item, from }: Whose,
+    Whose {
+        thread,
+        item,
+        from,
+        silence,
+    }: Whose,
     Message { mut text, images }: Message,
 ) -> Result<(Prompt, Vec<String>), String> {
     // Another Thread's Agent wrote it: the Harness reads which.
@@ -160,13 +179,14 @@ pub(crate) async fn prompt_of(
         },
         running,
     );
+    let mut last = None;
     // What the Person did meanwhile, as a commit from the Thread's card,
     // goes before it.
     if !runs_command(project, thread, running, &prompt).await? {
         // And which machine the Person writes from, once it is not the
         // one the session was told of (ADR 0122).
         let text = std::mem::take(&mut prompt.text);
-        let (notices, now, told, side, text) = project
+        let (notices, now, told, side, text, says) = project
             .write(move |tx| {
                 let side = store::sides::of(tx.sql(), thread)?
                     .map(|task| store::sides::discussed(tx.sql(), task, thread, item))
@@ -182,7 +202,17 @@ pub(crate) async fn prompt_of(
                 if now.is_some() && now != told {
                     store::set_told_from(tx.sql(), thread, now.as_ref())?;
                 }
-                Ok((notices, now, told, side, text))
+                let says = match silence {
+                    Some(Silence::Offered(turn)) => {
+                        crate::waits::may_be_silent(tx.sql(), turn)?.then_some(silence::OFFER)
+                    }
+                    // Not by another Task's message sent now.
+                    Some(Silence::TakenBack) => store::item(tx.sql(), item)?
+                        .is_some_and(|(_, item)| matches!(item.author, Participant::Person(_)))
+                        .then_some(silence::TAKEN_BACK),
+                    None => None,
+                };
+                Ok((notices, now, told, side, text, says))
             })
             .await
             .map_err(plain)?;
@@ -191,14 +221,20 @@ pub(crate) async fn prompt_of(
             prompt.text = side_prompt(&prompt.text, question.as_ref());
         }
         prompt.text = rules::message::from_machine(now.as_ref(), told.as_ref(), &prompt.text);
+        last = says;
     }
     let mut refused = Vec::new();
-    if running.offer.no_images && !images.is_empty() {
+    // Asked of what its writer wrote, before Banda's own last words.
+    let mut carried = images;
+    if running.offer.no_images && !carried.is_empty() {
         refused.push(rules::message::without_images(harness, &prompt.text)?);
-        return Ok((prompt, refused));
+        carried.clear();
+    }
+    if let Some(last) = last {
+        prompt.text = format!("{}\n\n{last}", prompt.text);
     }
     let files = Images::of(project.data());
-    for image in images {
+    for image in carried {
         match files.read(image.id).await {
             Ok(bytes) => prompt.images.push(PromptImage {
                 mime: image.mime,

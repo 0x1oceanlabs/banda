@@ -166,6 +166,7 @@ fn own_turns(
     let whole = [first, ended, turns.last()].into_iter().flatten();
     own.extend(whole.map(|turn| turn.id));
     own.extend(store::last_begun(sql, ask.thread)?.map(|latest| latest.turn));
+    own.extend(store::latest_told(sql, ask.thread)?.map(|told| told.turn));
     let mut accounts = HashSet::new();
     for turn in turns {
         let goes = turn.state.ongoing();

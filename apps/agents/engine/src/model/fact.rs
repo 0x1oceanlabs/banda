@@ -158,6 +158,10 @@ pub enum Fact in "agents/", version 1 {
         #[ts(as = "Option<bool>", optional)]
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         into_wait: bool,
+        /// As [`TurnView::silent`] says.
+        #[ts(as = "Option<bool>", optional)]
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        silent: bool,
     },
     /// A message waits for a turn of its own: a failed turn's, tried
     /// again, or one that could not join the turn it was sent into; or a

@@ -5,7 +5,9 @@ import type { TurnState } from "./TurnState";
 
 /**
  * A Thread's latest turn that began, and where it stands: it runs, or how
- * it ended. A turn that waits, or that a Person took back, never began.
+ * it ended. A turn that waits, or that a Person took back, never began. Of
+ * one that ended silent ([`TurnView::silent`]) it is the one before
+ * that did not, if any.
  */
 export type LatestTurn = { turn: TurnId, state: TurnState, 
 /**
@@ -36,7 +38,8 @@ failure?: Failure,
  * open it, as one Banda opened with news, or what its Task waits on
  * was set since it began. While its Task still waits, its end calls
  * no one. A turn its Person opened in a Task that waited already
- * calls as any other.
+ * calls as any other. So too one that left its Person nothing
+ * ([`TurnView::silent`]), whatever its Task waits on.
  */
 into_wait?: boolean, 
 /**

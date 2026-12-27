@@ -33,8 +33,8 @@ pub(super) fn asked(said: &str) -> &str {
 }
 
 /// The prompt past Banda's lines of the machine its Person writes from
-/// (ADR 0122) and of a side chat (ADR 0209), which it reads and does not
-/// say back: "what did you read" shows them.
+/// (ADR 0122), of a side chat (ADR 0209) and of silence (#5390), which it
+/// reads and does not say back: "what did you read" shows them.
 pub(super) fn past_context(said: &str) -> &str {
     // A word in quoted history, such as "wait", is not the request.
     let said = if said.starts_with("[Banda: these are earlier entries for a side chat.")
@@ -53,6 +53,14 @@ pub(super) fn past_context(said: &str) -> &str {
         "Your Person writes this from",
         "This is a side chat of your Task",
     ];
+    // The word it is offered to say nothing by (the agents engine's
+    // `rules::message::silence`), it takes where it is told `say nothing`; and what takes that back.
+    let said = [
+        "\n\nWhere this leaves nothing",
+        "\n\nYour Person wrote this just now",
+    ]
+    .iter()
+    .fold(said, |said, last| said.split(last).next().unwrap_or(said));
     lines
         .iter()
         .fold(said, |said, line| match said.starts_with(line) {

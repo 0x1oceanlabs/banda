@@ -141,7 +141,7 @@ pub(super) fn at_turn_in(
             true => store::thread(sql, task)?.map(|task| task.plan),
             false => None,
         };
-        let latest = store::last_begun(sql, task)?.map(|latest| latest.turn);
+        let latest = store::latest_told(sql, task)?.map(|latest| latest.turn);
         found.push(AtTurn {
             task,
             project: here,

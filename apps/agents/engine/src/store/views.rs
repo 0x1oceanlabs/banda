@@ -112,8 +112,8 @@ pub fn marks_of(
 /// How many messages `?1`'s own Agent wrote its Person in the turns
 /// after the one `?2` saw, in the order `seen` moves by ([`super::ended_turn`]),
 /// or in its latest turn that began if none is seen (ADR 0187, decision 8).
-/// A turn another Task asked writes there, not to the Person: none of it
-/// counts.
+/// A turn another Task asked writes there, not to the Person, and what a
+/// silent one said on its way is of its work: none of either counts.
 pub(super) fn unread_query() -> String {
     let (first, unran, its) = (latest_first(), never_ran("agents_turns"), never_ran("t"));
     format!(
@@ -121,10 +121,10 @@ pub(super) fn unread_query() -> String {
     LEFT JOIN agents_views v ON v.thread = a.id AND v.person = ?2
     JOIN agents_turns t ON t.thread = a.id
     JOIN agents_items i ON i.turn = t.id
-    WHERE a.id = ?1 AND t.opener <> 'asked'
+    WHERE a.id = ?1 AND t.opener <> 'asked' AND NOT t.silent
       AND CASE WHEN v.seen IS NULL
           THEN t.id = (SELECT id FROM agents_turns WHERE thread = ?1
-              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked'
+              AND state NOT IN ('queued', 'withdrawn') AND opener <> 'asked' AND NOT silent
               ORDER BY {first} LIMIT 1)
           ELSE (NOT {its}, t.rowid) > (SELECT NOT {unran}, rowid FROM agents_turns WHERE id = v.seen)
       END

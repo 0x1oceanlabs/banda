@@ -384,10 +384,11 @@ function fold(lines: Line[], turns: TurnView[], inChat = false): Line[] {
     // A Visual stays out, as the turn's message does: the Agent showed it
     // to be seen (ADR 0037), as T3 Code keeps its pages out of a fold.
     const own = its.filter((at) => !staysOut(lines[at], asked))
-    // The last reply, though it stays out itself, as one with a picture.
+    // The last reply, though it stays out itself, as one with a picture. One
+    // that ended silent has none: what it said is of its work (#5390).
     const reply = its.findLast((at) => {
       const line = lines[at]
-      return line.kind === "item" && isReply(line.item)
+      return !turn.silent && line.kind === "item" && isReply(line.item)
     })
     // The turn's plan stays out of the fold; one in a reply is a card of
     // its own (ADR 0010, decision 6).

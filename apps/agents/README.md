@@ -1143,6 +1143,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   (`rules::to_thread::IN_A_ROW`: a fuse, not a limit on a Task's work).
   Its Person is called as it stops; where that would be for less than an
   hour it goes on at once (`waits::stops`, #5616).
+- **An Agent told news may leave its Person no word** (#5390;
+  `rules/message/silence.rs`). A Harness ends each turn with a reply, so the
+  prompt of a turn no one waits on, one Banda opened with news or another
+  Task's Agent with an answer or a tell, offers one word that as a whole
+  reply is none. Not where a Person wrote into it, a Task waits for its end,
+  the turn before went wrong, a hundred would be silent in a row within a day
+  or Banda tells it for the last time, so a loop comes to its Person: one rule
+  says it, for the prompt and for what is said (`waits::may_be_silent`). A
+  Person's message into such a turn takes the offer back.
+  `transcript::output::Pieces` holds a reply back while it may still be that
+  word and drops it if it is, so it is never streamed or kept; only the ID
+  its Harness gave it is, for a fork or a rewind (`store::name_last`). A turn
+  that ends well with that word last, no Question, nothing shown and no step
+  of its Plan come to wait for them says it was `silent` (`TurnView`,
+  `turn.ended`; `store::set_silent`). To the list it is as if it never was:
+  the turn before it stands as it did, calls or not (`store::latest_told`),
+  from then on where the silent one hid its end (`waits::hand_back`). A Later
+  till its end is over, and calls no one.
 - **A Task may wait on what an installed App publishes** (ADR 0217;
   `waits/facts.rs`), by its name, `basket.wanted@1`, and of one subject or
   any: `wait` with a `fact`. The listener `app-facts` names no App, and

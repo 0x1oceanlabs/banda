@@ -377,6 +377,8 @@ test("an Arc's count and which Arc is main are read again, as only the engine sa
   expect(readsAgain(one, on("thread.kind", { kind: "arc" }))).toBe(true)
   expect(readsAgain(arcs, on("thread.kind", { kind: "arc" }))).toBe(true)
   expect(readsAgain(one, on("thread.kind", { kind: "arc" }, "t9"))).toBe(false)
+  // A silent end leaves the turn before it to be told of.
+  expect(readsAgain(one, on("turn.ended", { silent: true }))).toBe(true)
   // What may move an Arc's unread messages, or its place in the sum.
   for (const kind of [
     "turn.ended",
@@ -1317,6 +1319,20 @@ test("a row said whole is put in place with its reader's own parts kept, and no 
   ])
     expect(source.apply(rows, fact), fact.kind).toBe(rows)
   expect(asked).toEqual([])
+})
+
+test("a turn its reader saw that the row does not tell of, as one that ended silent, reads the row (#5390)", () => {
+  const { engine } = rowEngine(async () => rows)
+  const source = threadsSource(engine, "p" as ProjectId)
+  const latest = { turn: "u1", state: "done" as const, began: 1 }
+  const told: ThreadList = {
+    ...rows,
+    tasks: rows.tasks.map((task) => ({ ...task, latest })),
+  }
+  const saw = (turn: string) =>
+    source.apply(told, of("thread.seen", { turn, person: "p" }))
+  expect(isPart(saw("u9"))).toBe(true)
+  expect(isPart(saw("u1"))).toBe(false)
 })
 
 test("the reader's own marks fold, as one gesture asks one call; what only the reader's read says is read by one row; another Person's marks change nothing (P4-5)", () => {

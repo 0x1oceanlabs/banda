@@ -160,6 +160,14 @@ pub fn take_watchers(
     Ok(places.collect::<Result<_, _>>()?)
 }
 
+/// Whether a Task of this Project or of another waits for a turn of
+/// `thread` to end.
+pub fn is_waited_on(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let here = super::waiting(sql, crate::waits::TASK, &thread.to_string())?;
+    let elsewhere = "SELECT EXISTS(SELECT 1 FROM agents_watchers WHERE thread = ?1 AND active = 1)";
+    Ok(!here.is_empty() || sql.query_row(elsewhere, params![thread], |row| row.get(0))?)
+}
+
 /// No other Project hears of a turn of this one any more: none waits for
 /// one to end, no pointer, of this Project's Arcs neither, hears its
 /// Questions move, and one of them that asked for a turn, which ended

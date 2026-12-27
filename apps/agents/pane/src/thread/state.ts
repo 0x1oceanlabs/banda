@@ -461,6 +461,7 @@ function project(state: ThreadState, event: Event): ThreadState {
           reason: fact.payload.reason,
           failure: fact.payload.failure,
           ended: event.at,
+          ...(fact.payload.silent && { silent: true }),
         }),
       }
     case "turn.queued": {
@@ -829,7 +830,8 @@ export function pointsAt(item: Item): boolean {
 
 /** Where a turn in plan mode proposed its plan (ADR 0010, decision 6):
  * the Question that asks to carry it out, as Claude Code leaves plan mode,
- * or else the reply the turn ended done with. `items` may hold others'. */
+ * or else the reply the turn ended done with; none where it ended silent.
+ * `items` may hold others'. */
 export function planOf(turn: TurnView, items: Item[]): Item | undefined {
   if (!turn.plan) return undefined
   const own = items.filter((item) => item.turn === turn.id)
@@ -840,16 +842,16 @@ export function planOf(turn: TurnView, items: Item[]): Item | undefined {
       item.body.plan !== undefined &&
       item.body.sub === undefined
   )
-  if (asked || turn.state !== "done") return asked
+  if (asked || turn.state !== "done" || turn.silent) return asked
   return own.findLast(isReply)
 }
 
 /** The plan the Agent proposed in a reply, if it waits for the Person:
- * plan mode is still on, nothing runs or waits, and it is the latest
- * turn's plan. */
+ * plan mode is still on, nothing runs or waits, and it is the plan of the
+ * latest turn, past those that ended silent (#5390). */
 export function proposedPlan(state: ThreadState): Said | undefined {
   if (!state.settings.plan || working(state)) return undefined
-  const settled = settledTurn(state.turns)
+  const settled = settledTurn(state.turns.filter((turn) => !turn.silent))
   const turn = state.turns.find((t) => t.id === settled)
   const plan = turn && planOf(turn, state.items)
   return plan && isReply(plan) ? plan : undefined

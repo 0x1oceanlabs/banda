@@ -80,5 +80,11 @@ pub async fn drive(
         Some(ending) => ending,
         None => ended.await,
     };
-    ending.resets(transcript.resets)
+    match transcript.ends_silent().await {
+        Ok(silent) => Ending {
+            silent,
+            ..ending.resets(transcript.resets)
+        },
+        Err(reason) => Ending::failed(reason, None),
+    }
 }

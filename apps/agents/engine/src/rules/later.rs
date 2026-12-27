@@ -168,6 +168,7 @@ mod tests {
             note: None,
             changed_lines: None,
             into_wait: false,
+            silent: false,
         }
     }
 

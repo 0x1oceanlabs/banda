@@ -49,6 +49,8 @@ pub struct Ending {
     /// Which limit it was, where `failure` is a usage limit, which says it
     /// of the account itself alone.
     pub limit: Limit,
+    /// Its Agent's last word was the one for silence ([`message::silence`]).
+    pub silent: bool,
 }
 
 impl Ending {
@@ -58,6 +60,7 @@ impl Ending {
             reason: reason.map(str::to_owned),
             failure: None,
             limit: Limit::Window,
+            silent: false,
         }
     }
 
@@ -111,6 +114,7 @@ impl Ending {
             reason: Some(reason.into()),
             failure,
             limit: Limit::Window,
+            silent: false,
         }
     }
 
@@ -372,6 +376,7 @@ mod tests {
             by_person: true,
             requeued: false,
             forgotten: false,
+            silent: false,
             can: Can::default(),
         }
     }

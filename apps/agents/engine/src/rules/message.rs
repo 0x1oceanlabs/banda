@@ -1,6 +1,8 @@
 //! What a message may hold: its text, its images, the files it carries
 //! and the settings it is sent with, and the Thread's title it gives.
 
+pub mod silence;
+
 use super::title::{one_line, plain};
 use crate::model::{Body, Field, Image, ImageId, Input, ThreadId, WrittenFrom};
 use banda_kernel::{Participant, Refusal, clean_name};

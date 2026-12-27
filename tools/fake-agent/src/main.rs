@@ -107,6 +107,10 @@
 //!   Thread keeps; `at once` as Claude Code does: the command as its
 //!   title, what it does as its input's description, and all it printed
 //!   at the end.
+//! - `say nothing`: replies with the one word by which an Agent told news
+//!   leaves its Person none (the agents engine's `rules::message::silence`); `look
+//!   first`, it says that it looks, and thinks, before; `on cue`, once a
+//!   file `cue` is in the session's folder.
 //! - `new command`: starts its reply, learns the command `/init`, and ends
 //!   the reply.
 //! - `remember` and a word: keeps the word, and says it did in a reply
@@ -189,6 +193,7 @@ mod modes;
 mod prompt;
 mod refusals;
 mod replay;
+mod silence;
 mod subagents;
 mod toil;
 
@@ -549,7 +554,7 @@ async fn steered_on(
         }
         let heard = tokio::time::timeout(Duration::from_millis(50), steered.recv()).await;
         if let Ok(Some(words)) = heard {
-            return Some(words);
+            return Some(prompt::past_context(&words).to_owned());
         }
     }
 }
@@ -954,6 +959,9 @@ async fn turn(
         )?;
         return Ok(StopReason::EndTurn);
     }
+    if words.contains("say nothing") {
+        return silence::keep(&fake, &cx, &session, &words).await;
+    }
     if words.contains("quit") {
         return Ok(StopReason::Cancelled);
     }
@@ -972,6 +980,7 @@ async fn turn(
             }
             let heard = tokio::time::timeout(Duration::from_millis(50), steered.recv()).await;
             if let Ok(Some(words)) = heard {
+                let words = prompt::past_context(&words);
                 let reply = format!("Steered: {words}.");
                 say(
                     &cx,

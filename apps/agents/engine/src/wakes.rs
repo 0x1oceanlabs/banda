@@ -449,7 +449,8 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
 /// Queues the wake of `thread`'s Arcs for `calls`, as it `stands`, marked
 /// with the turn that calls ([`mark_of`]), so the same standing wakes once
 /// and another of the same turn again: none for an Arc's own, nor for one
-/// heard after a later turn began, which says its own as it ends.
+/// heard after a later turn began, which says its own as it ends, unless it
+/// ended silent.
 fn queue(
     tx: &mut Tx<'_>,
     thread: ThreadId,
@@ -462,7 +463,7 @@ fn queue(
     if task.kind == TaskKind::Arc {
         return Ok(());
     }
-    let latest = store::last_begun(tx.sql(), thread)?.map(|latest| latest.turn);
+    let latest = store::latest_told(tx.sql(), thread)?.map(|latest| latest.turn);
     let mark = mark_of(stands, latest);
     if latest.is_some() && mark != latest {
         return Ok(());

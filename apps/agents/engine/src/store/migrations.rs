@@ -810,4 +810,11 @@ CREATE TABLE agents_log_read (through INTEGER NOT NULL);
 ALTER TABLE agents_items ADD COLUMN said_by TEXT;
 ALTER TABLE agents_threads ADD COLUMN from_file INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Whether a turn left its Person nothing (#5390; `TurnView::silent`), and
+-- whether it went into a wait (`waits::into_wait`), kept as it ends: one from
+-- before stays as it was written.
+ALTER TABLE agents_turns ADD COLUMN silent INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE agents_turns ADD COLUMN into_wait INTEGER;
+"#,
 ];
