@@ -12,7 +12,11 @@
  */
 import { stat } from "node:fs/promises"
 import { basename } from "node:path"
-import type { Input, PointerShape } from "@banda/contract/browser"
+import {
+  type Input,
+  letterOf,
+  type PointerShape,
+} from "@banda/contract/browser"
 import type { CDPSession } from "playwright-core"
 import { type Fields, fieldsOf, invalid } from "./decode"
 import { Refusal } from "./refusal"
@@ -26,31 +30,37 @@ const FILES = 100
 export const COPIED = 1024 * 1024
 
 /** CDP's bits for the keys held. */
+const ALT = 1
 const CTRL = 2
 const META = 4
 const SHIFT = 8
 
-/** The editing command of each chord, by its keys held and its code. On
+/** The editing command of each chord, by its keys held and its letter. On
  * macOS a key sent over CDP runs none, as the Mac's menus do that: the
  * Person's edit chord, Ctrl as the device sends it (`keyOf`), takes its
  * own there (#2023). */
 const EDITING: Record<string, string> = {
-  [`${CTRL} KeyA`]: "selectAll",
-  [`${CTRL} KeyC`]: "copy",
-  [`${CTRL} KeyX`]: "cut",
-  [`${CTRL} KeyZ`]: "undo",
-  [`${CTRL | SHIFT} KeyZ`]: "redo",
+  [`${CTRL} a`]: "selectAll",
+  [`${CTRL} c`]: "copy",
+  [`${CTRL} x`]: "cut",
+  [`${CTRL} z`]: "undo",
+  [`${CTRL | SHIFT} z`]: "redo",
 }
+
+/** The letter of the key `input` is of, for its chord. */
+const letterIn = (input: Pressed) =>
+  letterOf({ ...input, shiftKey: (input.mods & SHIFT) !== 0 })
+type Pressed = Pick<Extract<Input, { kind: "key" }>, "key" | "code" | "mods">
 
 /** The editing command of the key `input` goes down with, on macOS: the
  * page hears the key as it came, and one that takes the key for its own,
  * as a terminal's Ctrl+C, runs no command. */
-export const editing = ({
-  what,
-  code,
-  mods,
-}: Pick<Extract<Input, { kind: "key" }>, "what" | "code" | "mods">) =>
-  what === "down" ? EDITING[`${mods} ${code}`] : undefined
+export const editing = (
+  input: Pressed & Pick<Extract<Input, { kind: "key" }>, "what">
+) =>
+  input.what === "down"
+    ? EDITING[`${input.mods} ${letterIn(input)}`]
+    : undefined
 
 const POINTER = {
   move: "mouseMoved",
@@ -235,21 +245,22 @@ const SIGNS = new Map<string, number>([
   ["Quote", 222],
 ])
 
-/** Windows' code for the key DOM calls `key`, at `code`; 0 for one it
- * has none for, which still types its text. */
-export function keyCodeOf(key: string, code: string): number {
+/** Windows' code for the key `input` is of; 0 for one it has none for,
+ * which still types its text. */
+export function keyCodeOf(input: Pressed): number {
+  const { key, code } = input
   const named = NAMED.get(key)
   if (named !== undefined) return named
   const f = /^F(\d{1,2})$/.exec(key)
   if (f) return 111 + Number(f[1])
-  // Where the key is says which it is, whatever its layout types.
-  const letter = /^Key([A-Z])$/.exec(code)
-  if (letter) return letter[1]!.charCodeAt(0)
+  // Where the key is says which it is, but for a Latin letter it types.
+  const letter = letterIn(input) ?? /^Key([A-Z])$/.exec(code)?.[1]
+  if (letter) return letter.toUpperCase().charCodeAt(0)
   const digit = /^(Digit|Numpad)(\d)$/.exec(code)
   if (digit) return (digit[1] === "Digit" ? 48 : 96) + Number(digit[2])
   const sign = SIGNS.get(code)
   if (sign !== undefined) return sign
-  return /^[a-z0-9]$/i.test(key) ? key.toUpperCase().charCodeAt(0) : 0
+  return /^\d$/.test(key) ? key.charCodeAt(0) : 0
 }
 
 /** The text a key types as it goes down: its own when it is one
@@ -324,7 +335,7 @@ export function dispatch(
       const command = process.platform === "darwin" ? editing(input) : undefined
       const text =
         input.what === "down" ? typedBy(input.key, input.mods) : undefined
-      const code = keyCodeOf(input.key, input.code)
+      const code = keyCodeOf(input)
       return session.send("Input.dispatchKeyEvent", {
         type:
           input.what === "up"
@@ -454,13 +465,15 @@ async function pasted(
   }
 }
 
-/** Whether `input` copies or cuts: C or X going down with Ctrl or Meta.
+/** Whether `input` copies or cuts: C or X going down with Ctrl or Meta,
+ * and no Alt or Shift, with which it is another chord.
  * What is selected is read before it is done, as a cut takes it away. */
 export const copies = (input: Input) =>
   input.kind === "key" &&
   input.what === "down" &&
   (input.mods & (CTRL | META)) !== 0 &&
-  /^[cx]$/i.test(input.key)
+  (input.mods & (ALT | SHIFT)) === 0 &&
+  /^[cx]$/.test(letterIn(input) ?? "")
 
 /** Whether `input` is what lets a page copy, as a browser's user
  * activation has it: a press or a lift, of a key, a button or a finger,
@@ -524,13 +537,18 @@ export const SELECTED = `(() => {
   return text.slice(0, ${COPIED})
 })()`
 
+/** Over once the page told of the copy or cut it just answered itself, as
+ * `COPIES` hears it. */
+export const ANSWERED = "new Promise((done) => setTimeout(done))"
+
 /** What a page hands its copies to, as the driver binds it in each. */
 export const COPYING = "bandaCopied"
 
 /** The script before each page's own: what the page copies itself, by
- * `navigator.clipboard` or `execCommand("copy")` (its copy event's text,
- * or else the selection), goes to the driver from a frame the act
- * activated (#3544). */
+ * `navigator.clipboard`, by `execCommand("copy")` (its copy event's text,
+ * or else the selection) or by the event of a Person's copy or cut that
+ * it answers itself, as an editor does (#5734), goes to the driver from a
+ * frame the act activated (#3544). */
 export const COPIES = `(() => {
   const tell = (text) => {
     const to = globalThis.${COPYING}
@@ -546,25 +564,35 @@ export const COPIES = `(() => {
           return tell(await (await item.getType("text/plain")).text())
     }
   }
+  // What the page's own answer to the last copy or cut event set.
+  let answer
+  let commanded = false
   const exec = Document.prototype.execCommand
   Document.prototype.execCommand = function (command, ...rest) {
     if (String(command).toLowerCase() !== "copy")
       return exec.call(this, command, ...rest)
-    const setData = DataTransfer.prototype.setData
-    let set
-    DataTransfer.prototype.setData = function (type, data) {
-      const kind = String(type).toLowerCase()
-      if (kind === "text/plain" || kind === "text") set = String(data)
-      return setData.call(this, type, data)
-    }
+    answer = undefined
+    commanded = true
     try {
       exec.call(this, command, ...rest)
     } finally {
-      DataTransfer.prototype.setData = setData
+      commanded = false
     }
-    tell(set ?? ${SELECTED})
+    tell(answer?.text ?? ${SELECTED})
     return true
   }
+  const answered = (event) => {
+    const data = event.clipboardData
+    if (!event.isTrusted || !data) return
+    const own = (answer = {})
+    data.setData = (type, text) => {
+      if (/^text(\\/plain)?$/i.test(type)) own.text = String(text)
+      return DataTransfer.prototype.setData.call(data, type, text)
+    }
+    // Once the page's every listener had it.
+    if (!commanded) setTimeout(() => event.defaultPrevented && tell(own.text))
+  }
+  for (const kind of ["copy", "cut"]) addEventListener(kind, answered, true)
 })()`
 
 /** The shapes of the pointer a page may ask for (#2023). */

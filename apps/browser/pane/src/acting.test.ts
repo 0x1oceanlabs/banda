@@ -87,6 +87,14 @@ test("on an Apple device ⌘ with A, C, X, V or Z goes as Ctrl, and no other key
       repeat: false,
     })
   }
+  // By its place on a Cyrillic layout, by its letter on another Latin
+  // one, and never by a sign (#5734).
+  const mods = (code: string, key: string) =>
+    keyOf(press(code, key, { metaKey: true }), "down", true).mods
+  expect(mods("KeyC", "с")).toBe(2)
+  expect(mods("KeyY", "z")).toBe(2)
+  expect(mods("KeyZ", "y")).toBe(4)
+  expect(mods("KeyZ", ";")).toBe(4)
   // Shift stays: ⌘⇧Z is redo.
   const redo = press("KeyZ", "Z", { metaKey: true, shiftKey: true })
   expect(keyOf(redo, "down", true).mods).toBe(10)
@@ -107,14 +115,21 @@ test("on an Apple device ⌘ with A, C, X, V or Z goes as Ctrl, and no other key
 })
 
 test("Ctrl or ⌘ with V pastes, and so does Shift with Insert", () => {
-  expect(pastes({ ...NONE, ctrlKey: true, code: "KeyV" })).toBe(true)
-  expect(pastes({ ...NONE, metaKey: true, code: "KeyV" })).toBe(true)
-  expect(pastes({ ...NONE, shiftKey: true, code: "Insert" })).toBe(true)
-  expect(pastes({ ...NONE, code: "KeyV" })).toBe(false)
-  expect(pastes({ ...NONE, code: "Insert" })).toBe(false)
-  expect(pastes({ ...NONE, ctrlKey: true, altKey: true, code: "KeyV" })).toBe(
-    false
-  )
+  const v = { ...NONE, key: "v", code: "KeyV" }
+  const insert = { ...NONE, key: "Insert", code: "Insert" }
+  expect(pastes({ ...v, ctrlKey: true })).toBe(true)
+  expect(pastes({ ...v, metaKey: true })).toBe(true)
+  expect(pastes({ ...insert, shiftKey: true })).toBe(true)
+  expect(pastes(v)).toBe(false)
+  expect(pastes(insert)).toBe(false)
+  expect(pastes({ ...v, ctrlKey: true, altKey: true })).toBe(false)
+  // On a Cyrillic layout, and on Dvorak, where V is at another place and
+  // K at its own (#5734).
+  expect(pastes({ ...v, ctrlKey: true, key: "м" })).toBe(true)
+  expect(pastes({ ...v, ctrlKey: true, code: "Period" })).toBe(true)
+  expect(pastes({ ...v, ctrlKey: true, key: "k" })).toBe(false)
+  // With Shift an Arabic layout has a sign there.
+  expect(pastes({ ...v, ctrlKey: true, shiftKey: true, key: "{" })).toBe(true)
 })
 
 test("a touch says the fingers still on the page after it: none once the last lifted", () => {

@@ -64,6 +64,29 @@ export const DEFAULT_BROWSER: Browser = {
 /** The key of `site` in `browser.toml`: `agents.sites."github.com"`. */
 export const siteKey = (site: string) => `agents.sites.${JSON.stringify(site)}`
 
+/** The names of keys that type what they do not say. */
+const TYPES = new Set(["Dead", "Process", "Unidentified"])
+
+/** The letter a key pressed in a machine's tab has in a chord, as Ctrl+C,
+ * for the device that sends it and the driver that presses it: the Latin
+ * one it types, or its place's on a layout with none, as a Cyrillic one
+ * (#5734). A sign has none, as Dvorak's at Z's place, but with Shift, as
+ * an Arabic layout has signs there; nor has a named key, as Tab. */
+export function letterOf({
+  key,
+  code,
+  shiftKey,
+}: {
+  key: string
+  code: string
+  shiftKey: boolean
+}): string | undefined {
+  if (/^[a-z]$/i.test(key)) return key.toLowerCase()
+  const shifted = shiftKey && key.length === 1
+  if (/^[ -~]+$/.test(key) && !shifted && !TYPES.has(key)) return undefined
+  return /^Key([A-Z])$/.exec(code)?.[1]?.toLowerCase()
+}
+
 /** The browser's `browser.toml`. */
 export const BROWSER_FILE: ModuleFile<Browser> = {
   name: "browser.toml",

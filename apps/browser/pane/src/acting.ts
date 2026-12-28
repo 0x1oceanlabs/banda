@@ -7,7 +7,12 @@
  * turns summed, so a slow link gets fewer acts and never a backlog. Pure,
  * with the call handed in, so plain tests cover it.
  */
-import type { Input, Point, TouchPoint } from "@banda/contract/browser"
+import {
+  type Input,
+  letterOf,
+  type Point,
+  type TouchPoint,
+} from "@banda/contract/browser"
 import type { Fit } from "./watching"
 
 /** A held key's bit in an act's `mods`, as CDP has them. */
@@ -95,7 +100,7 @@ export class Clicks {
 
 /** The keys an Apple device edits with by ⌘, which a page on another
  * system's Chromium knows by Ctrl. */
-const EDITS = new Set(["KeyA", "KeyC", "KeyX", "KeyV", "KeyZ"])
+const EDITS = new Set<string | undefined>(["a", "c", "x", "v", "z"])
 
 /**
  * A press as the page's key. On an Apple device, `apple`, ⌘ with A, C,
@@ -108,7 +113,7 @@ export function keyOf(
   apple: boolean
 ): Extract<Input, { kind: "key" }> {
   let mods = modsOf(press)
-  if (apple && press.metaKey && !press.ctrlKey && EDITS.has(press.code))
+  if (apple && press.metaKey && !press.ctrlKey && EDITS.has(letterOf(press)))
     mods = (mods & ~META) | CTRL
   return {
     kind: "key",
@@ -122,10 +127,12 @@ export function keyOf(
 
 /** Whether a press pastes: Ctrl or ⌘ with V, or Shift with Insert. The
  * key is not sent: the device's clipboard goes as text. */
-export function pastes(press: Held & Pick<KeyboardEvent, "code">): boolean {
+export function pastes(
+  press: Held & Pick<KeyboardEvent, "key" | "code">
+): boolean {
   if (press.altKey) return false
   if (press.code === "Insert") return press.shiftKey && !press.ctrlKey
-  return press.code === "KeyV" && (press.ctrlKey || press.metaKey)
+  return letterOf(press) === "v" && (press.ctrlKey || press.metaKey)
 }
 
 /** A finger on the picture, as DOM's `Touch` says where. */

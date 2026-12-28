@@ -45,6 +45,7 @@ import { iconAt } from "./icons"
 import { act, type Pointing, raced, timedOut, waitFor } from "./hands"
 import {
   activates,
+  ANSWERED,
   type Answer,
   answers,
   COPIED,
@@ -1056,7 +1057,11 @@ export function browsers(options: Options, log = console.error): Calls {
       const session = await tab.session()
       const reading = await unlessDialog(tab.dialogs, () =>
         Promise.race([
-          session.send("Runtime.evaluate", { expression, returnByValue: true }),
+          session.send("Runtime.evaluate", {
+            expression,
+            returnByValue: true,
+            awaitPromise: true,
+          }),
           sleep(SAYING).then(() => undefined),
         ])
       )
@@ -1182,16 +1187,25 @@ export function browsers(options: Options, log = console.error): Calls {
     for (const input of inputs) {
       // An answer after an act in the page is to one gone by.
       if (answers(input)) break
-      const copied = copies(input) ? await said<string>(tab, SELECTED) : ""
+      const copying = copies(input)
+      const copied = copying ? await said<string>(tab, SELECTED) : ""
       if (activates(input)) acting(tab, watch)
-      const done = await unlessDialog(tab.dialogs, () =>
-        dispatch(session, input, cut)
-      )
-      // A busy page hears it late.
-      if (activates(input)) noted(tab, true)
-      if ("dialog" in done) break
+      // A page may be long about a copy or cut, which is theirs till then.
+      const copier = copying ? tab.actor : undefined
+      if (copier) copier.until = Infinity
+      try {
+        const done = await unlessDialog(tab.dialogs, () =>
+          dispatch(session, input, cut)
+        )
+        // A busy page hears it late.
+        if (activates(input)) noted(tab, true)
+        if ("dialog" in done) break
+        if (copier && !copier.copied) await said(tab, ANSWERED)
+      } finally {
+        if (copier) copier.until = Date.now() + ACTIVE
+      }
       // A page that copied on the keys itself said what it copied.
-      if (copied && !tab.actor?.copied)
+      if (copied && !copier?.copied)
         say(watch, { kind: "copied", text: copied })
       refocused ||= refocuses(input)
       const at = pointsAt(input)
