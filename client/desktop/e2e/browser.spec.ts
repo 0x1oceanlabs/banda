@@ -1955,6 +1955,10 @@ test("an Agent's address on a site with no rule loads in a lent tab once the Per
   await shop.pill.getByRole("button", { name: "Once" }).click()
   await expect(page.getByRole("region", { name: "Order" })).toBeVisible()
   await expect(shop.pill).toHaveCount(0)
+  // Banda took it there, in no turn of the Agent's: none drives it since.
+  await expect(
+    page.getByRole("status", { name: "hello drives this tab" })
+  ).toHaveCount(0)
   await expect(
     task.locator("[data-slot=markdown] p", {
       hasText: `shop.localhost: allowed once. Carry on. Tab ${tab} is on ${on("shop")}/order now.`,
