@@ -289,7 +289,7 @@ export function QuestionCard({
         {discussion && (
           <Button
             type="button"
-            className="-mr-1 ml-auto text-muted-foreground"
+            className="-mr-2 ml-auto text-muted-foreground"
             size="xs"
             variant="ghost"
             disabled={answering}
@@ -427,7 +427,7 @@ function About({ children }: { children: string }) {
       {lead}
     </FadeText>
   )
-  if (!open && plainText && !cut) return <div className="mt-1">{preview}</div>
+  if (!open && plainText && !cut) return preview
   return (
     <div className="mt-2 min-w-0 rounded-control border bg-background/50">
       <button

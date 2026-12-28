@@ -44,6 +44,24 @@ function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
   return named ? <MachineMark named={named} form="full" /> : null
 }
 
+/** The same machine as its sign alone, at the end of the card's head
+ * (#5716): its name under the pointer, and why it is out of reach where
+ * it is. */
+function Sign({ project, pane }: { project: ProjectId; pane: PaneState }) {
+  const there = useNamedOf(project, paneHost(pane))
+  const here = useThisNamed(useLookSidebar().machines.thisToo)
+  const shown = useMachineOf(project, paneHost(pane))?.shown
+  const named = there ?? here
+  if (!named) return null
+  const why = there && shown && reachWords(shown.name, shown, seenNamed)
+  const says = why ? `${named.name} · ${why}` : named.name
+  return (
+    <span role="img" aria-label={says} title={says} className="flex shrink-0">
+      <MachineIcon icon={named.icon} size={16} />
+    </span>
+  )
+}
+
 /**
  * The pill over the top of a Pane on host `shown` while the Pane cannot
  * reach it: its icon and the window's words for its state (`reachWords`).
@@ -180,6 +198,8 @@ function MachineHeader({ at, project, pane }: HeaderProps) {
   switch (at) {
     case "project":
       return <Named project={project} pane={pane} />
+    case "end":
+      return <Sign project={project} pane={pane} />
     case "pill":
       return <Pill project={project} pane={pane} />
     case "absent":

@@ -405,8 +405,7 @@ test("the Tiling names nothing the Apps list", () => {
  * }`) or find an Item by it (`listedOf`), but for tests: the fold that
  * puts what a module says of an Agent's Thread on that Thread's row
  * (`fold.ts`); `besideOf`, which opens an Agent's Pane beside its
- * Thread; the counts, which name the Thread the Pane in focus shows when
- * it is an Agent's; and the Window's adapter to the Tiling, where a
+ * Thread; and the Window's adapter to the Tiling, where a
  * Thread's Agent is its Group's owner. No Tiling file, and not the
  * Window's root: a Group's owner comes through the port. B7a empties the
  * list, as `item@1` names its owner. None joins it, and one that goes
@@ -416,7 +415,6 @@ test("the Tiling names nothing the Apps list", () => {
 const AGENT_READERS = [
   "web/src/calls/fold.ts",
   "web/src/calls/sight.ts",
-  "web/src/sidebar/bar/Counts.tsx",
   "web/src/window/shows.ts",
 ]
 

@@ -31,7 +31,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { isNews, needsOf } from "../list/rows"
 import { eyeFacts, keyOf, lineOf, type Watched } from "./eye"
 import { grouped } from "./led"
-import { OPEN_LED, useAllLed, useLed } from "./LedPane"
+import { ledOpens, useAllLed, useLed } from "./LedPane"
 
 /** What is on an Arc's desk now. */
 export type Desk = {
@@ -132,12 +132,7 @@ export function useDesk({
             started,
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
-            openLed: () =>
-              run?.(OPEN_LED, {
-                project,
-                thread: arc.id,
-                ...(arc.agent && { agent: arc.agent }),
-              }),
+            openLed: () => run?.(...ledOpens(project, arc)),
             open: ({ project, listed }) =>
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>

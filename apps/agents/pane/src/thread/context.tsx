@@ -165,10 +165,6 @@ function openedRows(): OpenedRows {
 /** When a moment was, in a line's words (`clock`). */
 export type Clock = (at: number, now?: number) => string
 
-/** The clock of every Thread's talk and of what stands beside it, by 24
- * hours (#5716). */
-export const talkClock: Clock = arcClock
-
 const Around = createContext<ThreadAround | null>(null)
 
 /** What the Thread around this part gives it. */
@@ -296,7 +292,7 @@ export function ThreadAroundProvider({
   const around = useMemo(
     () => ({
       arc,
-      clock: talkClock,
+      clock: arcClock,
       engine,
       project,
       thread,

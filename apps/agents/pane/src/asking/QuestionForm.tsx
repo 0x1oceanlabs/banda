@@ -271,7 +271,7 @@ export function QuestionForm({
             <Button
               type="button"
               variant="ghost"
-              className="-ml-3 px-3 text-muted-foreground"
+              className="-ml-3 px-3 font-normal text-muted-foreground"
               aria-keyshortcuts={escStops ? undefined : keyOf("Escape")}
               disabled={answering}
               onClick={() => onAnswer(decline.id)}
@@ -285,7 +285,7 @@ export function QuestionForm({
             <Button
               type="button"
               variant="ghost"
-              className="text-muted-foreground"
+              className="font-normal text-muted-foreground"
               disabled={answering}
               onClick={() => setPage(page - 1)}
             >
@@ -298,6 +298,7 @@ export function QuestionForm({
                 key={choice.id}
                 type="button"
                 variant="ghost"
+                className="font-normal"
                 disabled={answering}
                 onClick={() =>
                   choice.allows
@@ -311,7 +312,7 @@ export function QuestionForm({
           {(!last || (main && (!picked || own))) && (
             <Button
               type="button"
-              className="px-3"
+              className="px-3 font-normal"
               aria-keyshortcuts={keyOf("Enter")}
               disabled={answering || !goes}
               onClick={onward}
@@ -470,7 +471,7 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
       className={cn(
         // A hint of a key to press: none where a finger is the only
         // pointer, as on a phone, which has none (#4513).
-        "h-4 min-w-0 border-0 bg-transparent px-0 text-meta font-normal text-current opacity-60 pointer-coarse:hidden",
+        "h-4 min-w-0 border-0 bg-transparent px-0 text-meta font-normal text-current opacity-85 pointer-coarse:hidden",
         !reach && "invisible"
       )}
     >

@@ -117,7 +117,7 @@ function QuestionnaireChoice({
       <span
         aria-hidden="true"
         data-slot="questionnaire-choice-indicator"
-        className="pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-small border border-input group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-primary group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground"
+        className="pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-small border border-foreground/30 group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-primary group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground"
       >
         <span
           data-slot="questionnaire-choice-indicator-dot"
@@ -185,7 +185,7 @@ function QuestionnaireInput({
         className={cn(
           // A row as a choice is, its words under theirs: 8, the mark's
           // 16, 8.
-          "h-8 w-full min-w-0 rounded-control bg-transparent pr-2 pl-8 text-ui transition-colors outline-none placeholder:text-muted-foreground hover:bg-foreground/5 focus-visible:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:ring-inset data-filled:bg-foreground/8",
+          "block h-8 w-full min-w-0 rounded-control bg-transparent pr-2 pl-8 text-ui transition-colors outline-none placeholder:text-muted-foreground hover:bg-foreground/5 focus-visible:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:ring-inset data-filled:bg-foreground/8",
           shortcut && "pr-8 pointer-coarse:pr-2",
           className
         )}

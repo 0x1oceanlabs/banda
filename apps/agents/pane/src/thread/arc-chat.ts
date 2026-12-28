@@ -116,7 +116,8 @@ export function unreadOf(
   const turn = running(state)
   const unread = new Set<string>()
   if (!turn) return unread
-  for (const item of state.items.toReversed()) {
+  for (let at = state.items.length - 1; at >= 0; at--) {
+    const item = state.items[at]!
     if (item.turn !== turn.id || isLetter(item, self)) continue
     if (!isPersons(item) || item.id === turn.message) break
     unread.add(item.id)

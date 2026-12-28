@@ -25,7 +25,7 @@ export function NoticeEntry({ item, came }: EntryProps<"notice">) {
   return (
     <Quiet
       parts={[what, <Time at={item.at} />, rest]}
-      act={task && <NoticeTask thread={task} />}
+      of={task && <NoticeTask thread={task} />}
     />
   )
 }

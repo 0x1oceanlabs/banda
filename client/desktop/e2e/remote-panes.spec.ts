@@ -263,7 +263,12 @@ test("arc's Thread restored as the window starts again with arc away from the fi
   await expect(pill).toHaveText("arc is away", { timeout: 60_000 })
   // Its header and its Message box name arc, and what is sent waits for
   // arc, by the host's name as the directory keeps it (ADR 0105).
-  await expect(thread.locator("header").first()).toContainText("arc")
+  await expect(
+    thread
+      .locator("header")
+      .first()
+      .getByRole("img", { name: /^arc( |$)/ })
+  ).toBeVisible()
   await expect(
     thread.getByRole("textbox", { name: /^Message to / })
   ).toHaveAttribute(
@@ -315,20 +320,23 @@ test("what waits for arc still shows after a restart with arc held from the firs
   await expect(waits).toContainText(words)
   const pill = thread.locator("[data-machine-pill]")
   await expect(pill).toHaveText("arc is away · 1 waiting", { timeout: 60_000 })
-  // "banda · arc · its title" in its header, with its Mark and how it
-  // stood as last heard.
+  // Its Mark as last heard, its title, then banda's sign and arc's.
   expect(await headerShows(thread)).toEqual([
     "mark",
+    TITLE,
     "project",
     "machine",
-    TITLE,
-    expect.stringMatching(/^Open /),
     "buttons",
   ])
   await expect(
     thread.locator("header").first().getByRole("img", { name: "banda" })
   ).toBeVisible()
-  await expect(thread.locator("header").first()).toContainText("arc")
+  await expect(
+    thread
+      .locator("header")
+      .first()
+      .getByRole("img", { name: /^arc( |$)/ })
+  ).toBeVisible()
   await expect(
     thread.getByRole("textbox", { name: "Message to Fake AI" })
   ).toHaveAttribute(

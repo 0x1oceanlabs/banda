@@ -28,6 +28,7 @@ export function Quiet({
   parts,
   tone,
   cut,
+  of,
   act,
   opens,
   children,
@@ -43,6 +44,9 @@ export function Quiet({
   /** Its first words are cut to what one line holds, the rest whole
    * after them: a call's, whose command may be many lines long. */
   cut?: boolean
+  /** What its words are of, as a Task's title: it goes on in the same
+   * text after them, with a dot of its own, or says nothing. */
+  of?: ReactNode
   /** What its Person may do from the line, after its words: the chevron
    * alone opens it then. */
   act?: ReactNode
@@ -79,6 +83,7 @@ export function Quiet({
           </span>
         )
       })}
+      {of}
     </span>
   )
   const line = cn(

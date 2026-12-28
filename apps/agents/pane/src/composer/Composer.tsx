@@ -227,7 +227,7 @@ export function Composer({
   const example = useRef<string>(undefined)
   const files = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  // Under 14rem of the Task, as the foot's other widths, a probe shows
+  // Under 15rem of the Task, as the foot's other widths, a probe shows
   // and the foot folds what the Task runs with into one ⋯ (#4538).
   const under = useRef<HTMLSpanElement>(null)
   const narrow = useWiderThan(under, 1)
@@ -493,7 +493,7 @@ export function Composer({
       <span
         ref={under}
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[14rem]/thread:hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[15rem]/thread:hidden"
       />
       {early && (
         <p

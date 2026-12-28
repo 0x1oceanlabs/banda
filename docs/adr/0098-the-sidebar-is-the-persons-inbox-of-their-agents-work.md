@@ -443,6 +443,9 @@ From the audit (`2-code.md`):
     or Working reveals the first matching card and gives it the pick.
     A folded count leads to the first card it counts._
 
+    _Amended 2026-12-28 (#5716): the counts in the bar name no Thread. The
+    card's head right under them names it, and one place says a thing._
+
 ### Children and empty places
 
 23. **A Harness's sub-agents have no cards**: their Agent's mark shows

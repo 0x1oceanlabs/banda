@@ -47,7 +47,7 @@ export const UNDER_TAKES = 18
 export const FOOTER_ICON =
   "rounded-control text-muted-foreground hover:bg-raised hover:text-foreground aria-expanded:bg-raised aria-expanded:text-foreground dark:hover:bg-raised [&_svg:not([class*='size-'])]:size-3.5 in-data-[slot=composer-under]:h-6 in-data-[slot=composer-under]:rounded-small"
 
-/** Where the Agent's column is under 14rem, its foot folds Mode, Account
+/** Where the Agent's column is under 15rem, its foot folds Mode, Account
  * and Model into one ⋯ (#4538, Roma's pick). Inside that ⋯ each control
  * draws its own trigger as a row ({@link FoldRow}), opens its own menu
  * beside it, and calls this once a pick in that menu is made, so the ⋯

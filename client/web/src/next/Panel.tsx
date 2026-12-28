@@ -39,7 +39,7 @@ function Tool({
   return (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size="icon-sm"
       aria-label={says}
       aria-pressed={pressed}
       title={says}

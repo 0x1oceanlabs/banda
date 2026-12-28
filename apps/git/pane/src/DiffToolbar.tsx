@@ -40,7 +40,11 @@ export function DiffToolbar({
   children?: ReactNode
 }) {
   return (
-    <div className="ml-auto flex shrink-0 items-center gap-0.5">
+    <div
+      // All the room left is its own, so it stands beside the frame's
+      // buttons, which end the header.
+      className="flex shrink-0 grow items-center justify-end gap-1"
+    >
       {children}
       <Tool label="Refresh" onClick={onAgain}>
         <RefreshCwIcon />
@@ -73,7 +77,7 @@ export function DiffToolbar({
           render={
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               aria-label="Diff options"
               title="Diff options"
             />
@@ -121,7 +125,7 @@ function Tool({
   return (
     <Button
       variant="ghost"
-      size="icon-xs"
+      size="icon-sm"
       aria-label={label}
       title={label}
       {...(pressed === undefined ? {} : { "aria-pressed": pressed })}

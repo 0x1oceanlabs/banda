@@ -355,7 +355,7 @@ export function ThreadDetails({
   const button = (
     <Button
       variant="ghost"
-      size={count || mine ? "xs" : "icon-xs"}
+      size={count || mine ? "sm" : "icon-sm"}
       aria-label={called}
       aria-pressed={shown}
       title={
@@ -365,7 +365,11 @@ export function ThreadDetails({
             ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
             : "Task details (Ctrl+Shift+B)"
       }
-      className={cn("shrink-0", HEAD_ON, (count || mine > 0) && "px-1.5")}
+      className={cn(
+        "shrink-0 [&_svg]:size-4",
+        HEAD_ON,
+        (count || mine > 0) && "px-1.5"
+      )}
       onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />

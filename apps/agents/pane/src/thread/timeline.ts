@@ -87,11 +87,11 @@ export type Line =
   /** No turn runs and sub-agents still work: the live line, with no
    * clock, at the Thread's end (ADR 0103, decision 19). `then` is muted
    * after `words`. */
-  | { kind: "at-work"; words: string; then: string; crew?: boolean }
+  | { kind: "at-work"; words: string; then: string }
   /** A Crew or a sub-agent that ended after its turn had: "↩ Crew
    * audit-routes finished · 14m", then, muted, "Claude went on by
    * itself", in the place of that turn's notice (ADR 0103, decision 19). */
-  | { kind: "back"; id: string; words: string; then?: string; crew: boolean }
+  | { kind: "back"; id: string; words: string; then?: string }
   /** The reply a turn in plan mode ended with: the plan it proposed. */
   | { kind: "plan"; turn: TurnView; item: Said }
   /** The files a turn that ended changed, after what it wrote. */
@@ -511,7 +511,7 @@ function fold(
       const until = to?.when ?? turn.ended
       starts.set(rows[0], {
         kind: "fold",
-        id: from ? `fold-${turn.id}-${from.id}` : `fold-${turn.id}`,
+        id: foldId(turn, from?.id),
         turn,
         lines: rows.flatMap((at) => opened(lines[at])),
         ...(started !== undefined &&
@@ -594,6 +594,11 @@ export function workDetails(
   return line.lines
 }
 
+/** The key of a turn's fold, or of the part of it after `from`, what its
+ * Person sent into it: its live line has the last part's. */
+const foldId = (turn: TurnView, from?: string) =>
+  from ? `fold-${turn.id}-${from}` : `fold-${turn.id}`
+
 /** The turn that runs says so at its live edge, after the last thing of
  * it in sight, or else the message that asked for it. All its work so
  * far, from the first step, is in that one line, in the order it
@@ -609,8 +614,11 @@ function working(
     turnOf(line) === turn.id &&
     (line.kind === "work" ||
       (line.kind === "item" && runOf(line.item) === "work"))
-  const steps = input.filter(works).flatMap(opened)
-  const lines = input.filter((line) => !works(line))
+  const steps: Line[] = []
+  const lines: Line[] = []
+  for (const line of input)
+    if (works(line)) steps.push(...opened(line))
+    else lines.push(line)
   const last = lines.findLastIndex((line) => turnOf(line) === turn.id)
   const message = lines.findIndex(
     (line) =>
@@ -634,7 +642,7 @@ function working(
     steps.length > 0
       ? {
           kind: "fold",
-          id: cut ? `fold-${turn.id}-${cut.item.id}` : `fold-${turn.id}`,
+          id: foldId(turn, cut?.item.id),
           turn,
           lines: steps,
           stopped: false,
@@ -648,7 +656,7 @@ function working(
  * Thread's end, with no clock (ADR 0103, decision 19): the Crew first. */
 function stillAtWork(lines: Line[], state: ThreadState, short: string): Line[] {
   const crew = afterCrew(state.crews, short)
-  if (crew) return [...lines, { kind: "at-work", ...crew, crew: true }]
+  if (crew) return [...lines, { kind: "at-work", ...crew }]
   const after = afterWords(state.subagents, short)
   return after ? [...lines, { kind: "at-work", ...after }] : lines
 }
@@ -699,7 +707,7 @@ function cameBack(lines: Line[], state: ThreadState, short: string): Line[] {
       crew.went_on === undefined ? undefined : turns.get(crew.went_on)
     backs.push({
       at: crew.ended!,
-      line: { kind: "back", id: `back-${crew.id}`, ...said, crew: true },
+      line: { kind: "back", id: `back-${crew.id}`, ...said },
       ...(went && { replaces: went.message }),
     })
   }
@@ -708,7 +716,7 @@ function cameBack(lines: Line[], state: ThreadState, short: string): Line[] {
     const words = `${labelOf(lane, siblingsOf(lane, state.subagents))} ${BACK[lane.state]}`
     backs.push({
       at: lane.ended!,
-      line: { kind: "back", id: `back-${lane.id}`, words, crew: false },
+      line: { kind: "back", id: `back-${lane.id}`, words },
     })
   }
   if (backs.length === 0) return lines

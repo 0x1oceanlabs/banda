@@ -71,7 +71,7 @@ export const Opens = memo(function Opens({
         render={
           <Button
             variant="ghost"
-            size="icon-xs"
+            size="icon-sm"
             aria-label="Open beside the Agent"
             title="Open beside the Agent"
             className="shrink-0 text-muted-foreground"

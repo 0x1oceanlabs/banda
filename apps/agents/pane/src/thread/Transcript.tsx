@@ -455,44 +455,12 @@ function isShort(line: Line, before: Line | undefined, self?: string) {
 const SHORT =
   "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none [:focus-within+&]:opacity-100 [:hover+&]:opacity-100"
 
-/** Adjust the scroller's gap-5 once per pair, on the earlier row.
- * The last row stays whole. An absent next line here is a row outside
- * the timeline, such as the Queue. */
-function roomAfter(line: Line, next: Line | undefined, live?: Item) {
-  const message =
-    next?.kind === "item" &&
-    next.item.body.kind === "message" &&
-    !pointsAt(next.item)
-      ? next.item
-      : undefined
-  const request = message?.author.kind === "person"
-  if (line.kind === "item" && line.item.body.kind === "message") {
-    // A new request leaves extra room. A Question has no actions,
-    // a streaming reply reserves theirs, a finished message includes them.
-    if (pointsAt(line.item)) return request ? "mb-2" : undefined
-    if (line.item === live && !isPersons(line.item))
-      return request ? "mb-3" : "mb-1"
-    return request ? "-mb-3" : "-mb-5"
-  }
-  if (request) return "mb-4"
-
-  const turn =
-    line.kind === "work"
-      ? line.turn
-      : line.kind === "item" && isWorkKind(line.item.body.kind)
-        ? line.item.turn
-        : undefined
-  if (next?.kind === "working" && next.turn.id === turn) return "-mb-4"
-  if (!message) return
-  if (line.kind === "fold") return "-mb-2"
-  if (turn && message.turn === turn) return "mb-1"
-}
-
 /** The room after a line of the talk, which keeps two gaps (#5698):
  * 6 px between the lines of one turn, so a grey line stands close to the
  * reply it belongs to, above it as what opened its turn and below it as
  * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
- * message of its Person's being a turn of their own. A message's row ends
+ * message of its Person's being a turn of their own; and 12 px under a
+ * card, whatever of its turn comes next. A message's row ends
  * with the room of its actions, 24 px, which counts in its gap. A `short`
  * fold shows only under the pointer and takes no room: it appears inside
  * the 28 px after its words. */
@@ -508,8 +476,11 @@ function talkRoom(
     // Under a reply still written, its turn's line stands where its fold
     // will, 6 px under the words: nothing moves as the turn ends.
     if (line.item === live && close && next && grey(next)) return "-mb-3.5"
-    if (pointsAt(line.item) || line.item === live)
-      return roomAfter(line, next, live)
+    // A Question's own words have no actions, and a reply still written
+    // keeps the room of its own.
+    const asked = said(next) && isPersons(next.item)
+    if (pointsAt(line.item)) return asked ? "mb-2" : undefined
+    if (line.item === live) return asked ? "mb-3" : "mb-1"
     // A grey line that closes on it stands in its actions' row, at the
     // row's start, the actions at its end ({@link besideActions}). What
     // else follows it in its turn, as more words or a card, keeps that
@@ -521,19 +492,32 @@ function talkRoom(
   // A Question's card is no line of its fold: it stands a turn's gap off.
   const card =
     line.kind === "fold" && next?.kind === "item" && isOpenAsk(next.item)
-  return (close && !card) || short ? "-mb-3.5" : "mb-2"
+  if (short) return "-mb-3.5"
+  if (!close || card) return "mb-2"
+  return isCard(line) ? "-mb-2" : "-mb-3.5"
 }
+
+/** Whether `line` is a card: a thing in the talk with a fill of its own. */
+const isCard = (line: Line) =>
+  line.kind === "plan" ||
+  line.kind === "changes" ||
+  (line.kind === "item" &&
+    !grey(line) &&
+    line.item.body.kind !== "message" &&
+    line.item.body.kind !== "notice")
+
+/** Whether `line` is words someone said. */
+const said = (
+  line: Line | undefined
+): line is Extract<Line, { kind: "item" }> =>
+  line?.kind === "item" &&
+  line.item.body.kind === "message" &&
+  !pointsAt(line.item)
 
 /** Whether `line` and `next` are lines of one turn, which
  * stand 6 px apart: what opened a turn and its first words, or two
  * lines of the turn; never across a message of its Person's. */
 function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
-  const said = (
-    one: Line | undefined
-  ): one is Extract<Line, { kind: "item" }> =>
-    one?.kind === "item" &&
-    one.item.body.kind === "message" &&
-    !pointsAt(one.item)
   const persons = (one: Line | undefined) => said(one) && isPersons(one.item)
   const turn = turnOf(line)
   const opened =

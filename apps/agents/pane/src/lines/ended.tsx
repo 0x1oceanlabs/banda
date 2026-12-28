@@ -97,28 +97,23 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   const advice = !signsIn && failure && adviceFor(failure)
   // What a failure said, to paste elsewhere: an issue, another Task.
   const said = failed ? turn.reason : undefined
+  const retry = (variant: "ghost" | "outline") =>
+    onRetry && (
+      <Button
+        variant={variant}
+        size="xs"
+        className={variant === "ghost" ? "-my-1" : undefined}
+        disabled={busy}
+        onClick={onRetry}
+      >
+        <RotateCcwIcon data-icon="inline-start" />
+        Try again
+      </Button>
+    )
   // One that was stopped broke nothing: the talk's grey line, with its way
   // to go again after its words (#5716).
   if (!failed && !advice && !signsIn)
-    return (
-      <Quiet
-        parts={[turn.reason ?? "Stopped."]}
-        act={
-          onRetry && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-my-1"
-              disabled={busy}
-              onClick={onRetry}
-            >
-              <RotateCcwIcon data-icon="inline-start" />
-              Try again
-            </Button>
-          )
-        }
-      />
-    )
+    return <Quiet parts={[turn.reason ?? "Stopped."]} act={retry("ghost")} />
   return (
     <Trace>
       {/* Its way on stands after its words, on their line (#5716). */}
@@ -143,17 +138,7 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
             {advice && (
               <span className="text-meta text-muted-foreground">{advice}</span>
             )}
-            {onRetry && (
-              <Button
-                variant="outline"
-                size="xs"
-                disabled={busy}
-                onClick={onRetry}
-              >
-                <RotateCcwIcon data-icon="inline-start" />
-                Try again
-              </Button>
-            )}
+            {retry("outline")}
             {said && (
               <CopyButton
                 text={said}

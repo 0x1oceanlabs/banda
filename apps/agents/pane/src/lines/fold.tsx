@@ -12,18 +12,12 @@ import type { LineProps } from "./types"
  * alone. */
 export function FoldLine({ line, facts }: LineProps<"fold">) {
   const { turn, lines, live } = line
-  const done = did(workOf(lines), turn.state)
-  const files = lines.reduce(
-    (sum, one) => sum + (one.kind === "changes" ? one.files.length : 0),
-    0
-  )
-  const title = foldTitle(line)
   const { arc } = useThreadAround()
-  const changed = files > 0 && (files === 1 ? "1 file" : `${files} files`)
   // While its turn runs it carries the clock and the step, and opens to
   // the steps so far.
   if (live) {
-    const last = workOf(lines).at(-1)?.body
+    const step = lines.at(-1)
+    const last = step?.kind === "item" ? step.item.body : undefined
     const failed =
       last?.kind === "tool" && outcome(last, turn.state) === "failed"
     return (
@@ -34,9 +28,15 @@ export function FoldLine({ line, facts }: LineProps<"fold">) {
       />
     )
   }
+  const done = did(workOf(lines), turn.state)
+  const files = lines.reduce(
+    (sum, one) => sum + (one.kind === "changes" ? one.files.length : 0),
+    0
+  )
+  const changed = files > 0 && (files === 1 ? "1 file" : `${files} files`)
   return (
     <Folded
-      quiet={[title, !arc && (didWords(done) || changed)]}
+      quiet={[foldTitle(line), !arc && (didWords(done) || changed)]}
       did={done}
       line={line}
       facts={facts}

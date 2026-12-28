@@ -502,20 +502,7 @@ export const Card = memo(function Card({
   const hidesDetails =
     detailsSwitch !== undefined && !detailsSwitch.shown && !reopens
   const bringDetails = useCallback(() => showDetails?.(true), [showDetails])
-  const plus = useMemo(
-    () =>
-      from && (
-        <Opens
-          modules={modules}
-          from={from}
-          closed={kept}
-          reopens={reopens ? "Task details" : undefined}
-          details={hidesDetails ? bringDetails : undefined}
-          frame={frame}
-        />
-      ),
-    [from, modules, kept, reopens, hidesDetails, bringDetails, frame]
-  )
+  const reopened = reopens ? "Task details" : undefined
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
   const plusBelow = useMemo(
@@ -615,9 +602,30 @@ export const Card = memo(function Card({
       left ? undefined : hides && agent !== undefined ? (
         <Side hidden marked={unseen} onClick={() => void fill(own, agentId)} />
       ) : (
-        plus
+        // The head has the details' own button beside it.
+        from && (
+          <Opens
+            modules={modules}
+            from={from}
+            closed={kept}
+            reopens={reopened}
+            frame={frame}
+          />
+        )
       ),
-    [left, hides, unseen, agent, agentId, own, plus]
+    [
+      left,
+      hides,
+      unseen,
+      agent,
+      agentId,
+      own,
+      modules,
+      from,
+      kept,
+      reopened,
+      frame,
+    ]
   )
   return (
     <>
@@ -675,9 +683,18 @@ export const Card = memo(function Card({
               carry={carry}
               onLift={sides ? lift : undefined}
             />
-            {plus}
+            {from && (
+              <Opens
+                modules={modules}
+                from={from}
+                closed={kept}
+                reopens={reopened}
+                frame={frame}
+                details={hidesDetails ? bringDetails : undefined}
+              />
+            )}
             {columns && (
-              <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+              <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
                 <Whole
                   on={whole === "panel"}
                   onClick={() => void fill(own, panes[front]?.id)}

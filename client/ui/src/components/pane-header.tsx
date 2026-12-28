@@ -256,7 +256,7 @@ function PaneHeader({
       {children}
       <div
         data-slot="pane-buttons"
-        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground in-data-[form=lead]:not-has-[button]:hidden tile-selected:text-muted-foreground"
+        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground in-data-form:gap-1 in-data-[form=lead]:not-has-[button]:hidden tile-selected:text-muted-foreground [[data-form]_&_svg:not([class*=size-])]:size-4"
       >
         {folded && own && <HeaderMore own={own} />}
         <span

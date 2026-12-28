@@ -1529,7 +1529,6 @@ test("a Crew names itself on the live line during its turn, and after it with wh
     kind: "at-work",
     words: "Crew audit-routes is at work · Fix 1/2",
     then: "Claude goes on when it ends",
-    crew: true,
   })
 })
 

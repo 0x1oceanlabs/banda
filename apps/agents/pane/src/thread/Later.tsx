@@ -17,7 +17,7 @@ import { AlarmClockIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { markWhenPresent } from "./session"
-import { talkClock as clock } from "./context"
+import { arcClock as clock } from "./arc-words"
 import { stopWords } from "./starts-on"
 
 /**

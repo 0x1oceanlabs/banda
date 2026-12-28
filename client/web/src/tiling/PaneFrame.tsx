@@ -294,10 +294,6 @@ export const PaneFrame = memo(function PaneFrame({
   // show (ADR 0095, decision 7); its header names it in the Slot.
   const machine =
     there === undefined ? undefined : (reach.shown?.named ?? seenNamed(there))
-  // Under the pointer on its sign in the card's head: its name, and why
-  // it is out of reach where it is.
-  const machineWords =
-    machine && (words ? `${machine.name} · ${words}` : machine.name)
   // The same function while the Window's hosts stay, so the handle does.
   const paneOn = usePaneOn()
   const handle = useMemo(
@@ -451,32 +447,30 @@ export const PaneFrame = memo(function PaneFrame({
               )}
             >
               {card === "lead" && back}
-              <>
-                {item && (
-                  <>
-                    {/* The card's head has its Project's sign at its
+              {item && (
+                <>
+                  {/* The card's head has its Project's sign at its
                         end (#5716). */}
-                    {summary && card !== "lead" && (
-                      <ProjectName
-                        project={summary}
-                        className="shrink-0 text-muted-foreground"
-                      />
-                    )}
-                    {card !== "lead" && <PaneSlot {...slot} at="project" />}
-                  </>
-                )}
-                {item && subject && reach.engine ? (
-                  <Title
-                    project={entry.project}
-                    thing={subject}
-                    title={title}
-                    focused={focused}
-                  />
-                ) : (
-                  // A tab's Pane is named by its tab.
-                  card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
-                )}
-              </>
+                  {summary && card !== "lead" && (
+                    <ProjectName
+                      project={summary}
+                      className="shrink-0 text-muted-foreground"
+                    />
+                  )}
+                  {card !== "lead" && <PaneSlot {...slot} at="project" />}
+                </>
+              )}
+              {item && subject && reach.engine ? (
+                <Title
+                  project={entry.project}
+                  thing={subject}
+                  title={title}
+                  focused={focused}
+                />
+              ) : (
+                // A tab's Pane is named by its tab.
+                card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
+              )}
               <Edits edits={edits} />
               {/* The detail takes what room the title leaves: a long
                   one, as a folder's path, gives way first. */}
@@ -491,29 +485,25 @@ export const PaneFrame = memo(function PaneFrame({
                   className={badgeVariants({ variant: "quiet" })}
                 />
               )}
-              {!item && <PaneSlot {...slot} at="project" />}
+              {/* The card's head has it as a sign at its end. */}
+              {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
               {/* How the Group's Thread stands, at its head's end in
                   the card: it takes the room the title leaves, so the
                   buttons stand right after it. */}
               {card === "lead" && (
                 // Its signs, as its row of the list has them: its Project's,
-                // then its machine's where that is another, their names
+                // then its machine's (`window/named.tsx`), their names
                 // under the pointer. 8 between them, 12 before the buttons.
                 // A narrow window, whose head is its row of tabs, has neither.
-                <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
-                  {!noRoom && item && summary && (
+                <span
+                  className={cn(
+                    "flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1",
+                    noRoom && "hidden"
+                  )}
+                >
+                  {item && summary && (
                     <span className="[display:var(--project-sign,flex)]">
                       <ProjectAlone project={summary} />
-                    </span>
-                  )}
-                  {!noRoom && machine && (
-                    <span
-                      role="img"
-                      aria-label={machineWords}
-                      title={machineWords}
-                      className="flex shrink-0"
-                    >
-                      <MachineIcon icon={machine.icon} size={16} />
                     </span>
                   )}
                   <PaneSlot {...slot} at="end" />

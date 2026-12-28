@@ -121,10 +121,8 @@ export function LimitCard({
     <div
       role="group"
       aria-label={title}
-      className={cn(
-        // A block: its colour is its sign's alone (#5714, rules 2 and 4).
-        "my-1 max-w-160 rounded-card bg-block p-3 text-ui"
-      )}
+      // A block: its colour is its sign's alone (#5714, rules 2 and 4).
+      className="my-1 max-w-160 rounded-card bg-block p-3 text-ui"
     >
       <div className="flex items-center gap-2 font-medium">
         <PauseMark quiet={quiet} />

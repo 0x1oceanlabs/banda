@@ -38,7 +38,19 @@ import { openWords } from "./screens"
 export type LedArgs = { thread: ThreadId }
 
 /** The action that opens an Arc's Tasks beside it. */
-export const OPEN_LED = "agents.led.open"
+const OPEN_LED = "agents.led.open"
+
+/** The act that opens the Tasks `arc` leads, with its args: `quiet`, as
+ * it opens by itself. */
+export const ledOpens = (
+  project: ProjectId,
+  { id: thread, agent }: Pick<Listed, "id" | "agent">,
+  quiet = false
+) =>
+  [
+    OPEN_LED,
+    { project, thread, ...(agent && { agent }), ...(quiet && { quiet: "1" }) },
+  ] as const
 
 export const ledPane = definePane<LedArgs>({
   // A literal, which the window's kind checker reads.
@@ -105,17 +117,18 @@ const NONE: readonly Started[] = []
  * closed: the Arc's desk brings it back, from "On it" (#5716). */
 export function LedOpens({
   project,
-  arc: { id: thread, agent },
+  arc,
 }: {
   project: ProjectId
   arc: Listed
 }) {
   const run = useRun()
+  const { id: thread, agent } = arc
   const leads = (useLed(thread)?.length ?? 0) > 0
   useEffect(() => {
     if (!leads || opened.read()[thread]) return
     opened.put(thread, true)
-    run(OPEN_LED, { project, thread, ...(agent && { agent }), quiet: "1" })
+    run(...ledOpens(project, { id: thread, agent }, true))
   }, [leads, thread, run, project, agent])
   return null
 }

@@ -1793,29 +1793,23 @@ export const topsOf = (rows: Locator): Promise<number[]> =>
  * What the header of `tile`, a Pane's section, shows, in order: a Mark,
  * a Project, another machine, Banda's buttons at its end, and the rest by
  * its words, as its title. A Thread's Mark and another machine's name
- * are the Apps' in the header's Slot (ADR 0062, decision 17). What stands
- * over a line of words of its own, as in the card's head, counts by parts.
+ * are the Apps' in the header's Slot (ADR 0062, decision 17). The
+ * card's head has its signs together, after the title (#5716).
  */
 export async function headerShows(tile: Locator): Promise<string[]> {
   return tile
     .locator("header")
     .first()
     .evaluate((header) =>
-      [
-        ...header.querySelectorAll(
-          ':scope > :not([data-slot="pane-titled"]), :scope > [data-slot="pane-titled"] > :first-child > *'
-        ),
-      ].map((part) =>
-        part.matches('[data-slot="banda-mark"]')
-          ? "mark"
-          : part.querySelector("[data-sign]")
-            ? "project"
-            : part.querySelector("[data-machine-icon]")
-              ? "machine"
-              : part.matches('[data-slot="pane-buttons"]')
-                ? "buttons"
-                : (part.textContent ?? "").trim()
-      )
+      [...header.children].flatMap((part) => {
+        if (part.querySelector('[data-slot="banda-mark"]')) return "mark"
+        if (part.matches('[data-slot="pane-buttons"]')) return "buttons"
+        const signs = [
+          ...(part.querySelector("[data-sign]") ? ["project"] : []),
+          ...(part.querySelector("[data-machine-icon]") ? ["machine"] : []),
+        ]
+        return signs.length > 0 ? signs : (part.textContent ?? "").trim()
+      })
     )
 }
 
