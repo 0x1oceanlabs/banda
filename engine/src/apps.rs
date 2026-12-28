@@ -2268,7 +2268,6 @@ mod tests {
         ("platform/network/engine/src/lib.rs", 2000),
         ("platform/tiling/src/model.rs", 1450),
         ("platform/updates/engine/src/lib.rs", 1550),
-        ("platform/workspaces/engine/src/lib.rs", 1950),
         ("tools/fake-agent/src/main.rs", 2250),
         ("tools/fake-agent/src/subagents.rs", 1100),
     ];
