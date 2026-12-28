@@ -25,9 +25,9 @@ pub trait Mover: Send + Sync + 'static {
     /// machine says it is trusted there; refused in words where it did not,
     /// or where that is not known, with whether it may be there: not where
     /// `projects.arrive` was never asked, nor where `asks` is answered false.
-    /// Once `left` ends ([`Mover::until_left`]), nothing more goes there and
-    /// it is not asked to land it: refused with what `left` says. Where it was
-    /// asked, `left` ends nothing.
+    /// Once `left` ends ([`Mover::until_left`]), nothing more is sent but what
+    /// is on its way, and it is not asked to land it: refused with what `left`
+    /// says. Where it was asked, `left` ends nothing.
     async fn carry(
         &self,
         door: &Value,

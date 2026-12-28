@@ -159,6 +159,7 @@ impl Kernel {
         // A move before to the same machine that was not heard of is
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;
+        let mut taken_back = false;
         if let Some(fence) = fence.filter(|fence| !fence.doubled && fence.to == to.to) {
             match self.landed_there(&*mover, &to, &fence).await {
                 Ok(true) => {
@@ -166,14 +167,24 @@ impl Kernel {
                     moved.left_out = self.would_leave(&project).await;
                     return Ok(moved);
                 }
-                Ok(false) => self.take_back(to.project, fence.epoch, by).await?,
+                Ok(false) => {
+                    self.take_back(to.project, fence.epoch, by).await?;
+                    taken_back = true;
+                }
                 Err(asked) => return Err(unheard(&to, None, &asked)),
             }
         }
+        let stays = |why: Refusal| {
+            Refusal::conflict(format!(
+                "The Project did not leave for {} ({}): it is here as it was.",
+                to.name, why.message
+            ))
+        };
         // Before the fence, so that failing here leaves none up. One may be up
-        // for another machine: nothing is said of the Project here.
+        // for another machine: the Project is said to be here only where this
+        // took it back.
         if let Some(left) = (&mut left).now_or_never() {
-            return Err(left);
+            return Err(if taken_back { stays(left) } else { left });
         }
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.outgoing()?.join(format!("{id}.banda"));
@@ -196,10 +207,7 @@ impl Kernel {
             // Not there: the fence is lifted.
             Err((cut, false)) => {
                 self.take_back(to.project, handed.epoch, by).await?;
-                return Err(Refusal::conflict(format!(
-                    "The Project did not leave for {} ({}): it is here as it was.",
-                    to.name, cut.message
-                )));
+                return Err(stays(cut));
             }
             Err((cut, true)) => cut,
         };

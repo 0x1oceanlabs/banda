@@ -1516,13 +1516,27 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
     let fenced = add(&here, person, &project, "late").await.unwrap_err();
     assert!(fenced.message.contains("moved to there"), "{fenced:?}");
 
+    // Asked again once that machine left: it answers that it has none, so the
+    // Project is taken back, and that is said.
+    *cut.lock().unwrap() = Cut::Left;
+    let refused = move_to(&here, person, project.id, b.path(), false).await;
+    let refused = refused.unwrap_err();
+    assert_eq!(
+        refused.message,
+        "The Project did not leave for there (there left): it is here as it was."
+    );
+    add(&here, person, &project, "third").await.unwrap();
+    *cut.lock().unwrap() = Cut::Silent;
+    let silent = move_to(&here, person, project.id, b.path(), false).await;
+    silent.unwrap_err();
+
     *cut.lock().unwrap() = Cut::AfterArrive;
     let moved = move_to(&here, person, project.id, b.path(), false)
         .await
         .unwrap();
-    assert_eq!(moved["epoch"], json!(7), "taken back at 6, unheard at 5");
+    assert_eq!(moved["epoch"], json!(9), "taken back at 8, unheard at 7");
     assert_eq!(moved["trusted"], json!(false), "its answer was lost");
-    let all = json!(["first", "not fenced", "second"]);
+    let all = json!(["first", "not fenced", "second", "third"]);
     assert_eq!(notes_of(&there, person, project.id).await, all);
     *cut.lock().unwrap() = Cut::Not;
     let again = move_to(&here, person, project.id, b.path(), false)
@@ -1530,7 +1544,7 @@ async fn a_move_cut_short_is_taken_back_or_stays_fenced_till_its_target_answers(
         .unwrap();
     assert_eq!(
         again["epoch"],
-        json!(7),
+        json!(9),
         "it landed there: asked, not carried"
     );
     assert_eq!(again["trusted"], json!(false), "nor heard now");
