@@ -9,23 +9,34 @@
  */
 import { useRun } from "@banda/core/react"
 import { Button } from "@banda/ui/components/button"
+import { useNamedByTab } from "@banda/ui/components/pane-header"
+import type { PaneState } from "@banda/ui/pane"
 import type { Filler, HeaderProps } from "@banda/ui/slots"
 import { ChevronLeftIcon } from "lucide-react"
 import { groupedOf } from "../registry"
 import { useCalls, useSingle } from "./Form"
 
 function Back({ at, pane }: HeaderProps) {
+  // Behind a row of tabs that has the way back, a tab's Pane has none.
+  const inRow = useNamedByTab()
+  return at === "start" && !inRow ? <WayBack pane={pane} /> : null
+}
+
+/** The button itself, for `pane`: in its header, or first in the row of
+ * tabs that is a narrow card's one head (#5716). None in a window that
+ * shows the list too. */
+export function WayBack({ pane }: { pane: PaneState }) {
   const run = useRun()
   const single = useSingle()
   const calls = useCalls()
-  if (!single || at !== "start") return null
+  if (!single) return null
   // A Pane that is a Group of its own, as a Thread: what opens from it
   // joins its Group, and goes back to it.
   const toList = groupedOf(pane)
   return (
     <Button
       variant="ghost"
-      size={toList && calls > 0 ? "sm" : "icon-sm"}
+      size="sm"
       data-phone-back=""
       aria-label={
         !toList
@@ -34,10 +45,12 @@ function Back({ at, pane }: HeaderProps) {
             ? `Back to the list: ${calls} call you`
             : "Back to the list"
       }
-      className="-ml-1.5 shrink-0 gap-0.5 tabular-nums"
+      // Its sign stands 32 from the window's edge in the card's head and 16
+      // in its row of tabs, where the mock has it.
+      className="-ml-1.5 shrink-0 px-1.5 tabular-nums in-data-tab-row:ml-0 in-data-[form=lead]:-ml-2"
       onClick={() => run(toList ? "sidebar.show" : "pane.close")}
     >
-      <ChevronLeftIcon />
+      <ChevronLeftIcon className="size-4" />
       {toList && calls > 0 && calls}
     </Button>
   )

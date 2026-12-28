@@ -63,11 +63,13 @@ import {
   type Width,
   type Workspaces,
 } from "../tiling/model"
-import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import { type Frame, PaneFrame, TabSign } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { cardClosedAside, cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
+import { WayBack } from "../phone/back"
+import { useSingle } from "../phone/Form"
 import { useCarry } from "../card/carry"
 import {
   closedKey,
@@ -396,6 +398,7 @@ export const Card = memo(function Card({
   }
   const agentId = thread?.id
   const pinned = one && tabs && lead !== undefined
+  const single = useSingle()
   // The Thread whose details the card has a place for, and whether that
   // place is on screen now.
   const host = thread ?? (pinned ? lead : undefined)
@@ -661,7 +664,14 @@ export const Card = memo(function Card({
           />
         )}
         {tabs && (
-          <div className={cn("flex min-w-0 items-center pr-2", side)}>
+          <div
+            data-tab-row={pinned || undefined}
+            className={cn("flex min-w-0 items-center pr-2", side)}
+          >
+            {/* With room for one side the row is the card's one head: the
+              ways back, then the Task's tab with its Mark (#5716). */}
+            {pinned && <WayBack pane={lead.pane} />}
+            {pinned && back}
             <CardTabs
               entries={upper?.panes ?? panes}
               active={details || !upper ? -1 : upper.front}
@@ -674,6 +684,10 @@ export const Card = memo(function Card({
               frame={own}
               carry={carry}
               onLift={sides ? lift : undefined}
+              signs={pinned && single}
+              leadSign={
+                pinned && item(lead) ? <TabSign entry={lead} /> : undefined
+              }
             />
             {opens && (
               <Opens
@@ -809,6 +823,7 @@ export const Card = memo(function Card({
                       : doors.get(entry.id)
                   }
                   noRoom={one}
+                  inRow={pinned && entry === lead}
                   back={entry === lead ? back : undefined}
                   card={
                     entry === lead ? "lead" : !place || tabs ? "tab" : "whole"

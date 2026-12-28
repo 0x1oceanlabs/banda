@@ -471,7 +471,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   const beside = card.getByRole("complementary", { name: "Task details" })
   await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
   const row = card.locator("[data-tabs='0']")
-  const names = () => row.getByRole("tab").allInnerTexts()
+  const names = () => row.locator("[data-tab-name]").allInnerTexts()
   const details = cardTab(page, "Task details")
   const panel = card.getByRole("tabpanel", { name: "Task details" })
   const close = card.getByRole("button", { name: "Close Task details" })
@@ -598,6 +598,27 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await shoot("tab-narrow")
   await cardTab(page, "hello").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
+
+  // The row is the card's one head there (#5716): the Task's tab has its
+  // Mark and names it, and its own head is not drawn. With no list beside
+  // it, the way back is first, and a tab not in front is its sign alone.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card.locator("[data-form=lead]")).toBeHidden()
+  await expect(cardTab(page, "hello").locator("svg").first()).toBeVisible()
+  const wide = () =>
+    row.getByRole("tab").evaluateAll((all) =>
+      all.map((tab) => {
+        const { width } = tab.getBoundingClientRect()
+        return width > 32 ? tab.textContent!.replace(/^z+/, "") : ""
+      })
+    )
+  await expect.poll(wide).toEqual(["hello", "", "", ""])
+  const way = card.getByRole("button", { name: /^Back to the list/ })
+  expect((await way.locator("svg").boundingBox())!.x).toBeCloseTo(16, 0)
+  await cardTab(page, "Work").click()
+  await expect.poll(wide).toEqual(["", "", "", "Work"])
+  await shoot("tab-alone")
+  await cardTab(page, "hello").click()
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 
@@ -615,7 +636,7 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await page.setViewportSize({ width: 1100, height: 800 })
   const beside = card.getByRole("complementary", { name: "Task details" })
   const row = card.locator("[data-tabs='0']")
-  const names = () => row.getByRole("tab").allInnerTexts()
+  const names = () => row.locator("[data-tab-name]").allInnerTexts()
   const details = cardTab(page, "Task details")
   const panel = card.getByRole("tabpanel", { name: "Task details" })
   const close = card.getByRole("button", { name: "Close Task details" })

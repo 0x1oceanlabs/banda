@@ -340,7 +340,7 @@ export function Transcript({
                     "data-marked:bg-transparent",
                   index > 0 &&
                     besideActions(lines[index - 1]!, line, known) &&
-                    BESIDE_ACTIONS,
+                    cn(BESIDE_ACTIONS, acts.reply ? LEAVES_ALL : LEAVES_TWO),
                   brief(index) && SHORT,
                   line !== lastRow &&
                     talkRoom(line, lines[index + 1], known, brief(index))
@@ -431,7 +431,13 @@ export function Transcript({
  * list and what it has to press, as a call's pictures, take the pointer.
  * Its words leave that row's end to the actions, however narrow the Task. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*52)] [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
+  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
+/** That end's width: copy, fork and the time; with several people, reply
+ * and react too. */
+const LEAVES_TWO =
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*40)]"
+const LEAVES_ALL =
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*52)]"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000

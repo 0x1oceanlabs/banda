@@ -70,6 +70,11 @@ export type HeaderProps = {
       at: "end"
     }
   | {
+      /** The sign of a Group's Thread on its tab, in a narrow card whose
+       * row of tabs is its one head (#5716). */
+      at: "tab"
+    }
+  | {
       /** On the Pane's tile in the Overview, at a size to read. */
       at: "overview"
       /** The Item calls the Person now, as the tile's ring says. */

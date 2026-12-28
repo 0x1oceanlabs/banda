@@ -397,8 +397,9 @@ test("Enter shows a clipped Question that fits before a separate press can answe
   await expect.poll(inView(chat, reports)).toBe(true)
   await expect(enter).toBeVisible()
   await box.press("Enter")
-  await expect(line).toContainText("Question")
   await expect(reports).toHaveCount(0)
+  // The other waits on: in sight as its card, else in the line (#5716).
+  await expect(question("When?").or(line).first()).toBeVisible()
 })
 
 test("a Question's about and its choice can each open their first table (#4915)", async () => {

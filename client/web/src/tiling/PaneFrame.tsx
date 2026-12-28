@@ -188,6 +188,15 @@ export function handleOf(
   }
 }
 
+/** The sign of the Item `entry` shows, on its tab where the row of tabs
+ * is the card's one head (#5716). */
+export const TabSign = ({ entry }: { entry: Entry }) => (
+  // The tab is called by its name alone, as every tab.
+  <span aria-hidden className="contents">
+    <PaneSlot project={entry.project} pane={entry.pane} at="tab" />
+  </span>
+)
+
 /** A tile's own layout, with no surface: what the new window's card
  * draws its Panes in, on its one surface (ADR 0188). */
 const FRAME =
@@ -225,6 +234,7 @@ export const PaneFrame = memo(function PaneFrame({
   away = false,
   alone = false,
   noRoom = false,
+  inRow = false,
   card,
   back,
 }: {
@@ -255,6 +265,9 @@ export const PaneFrame = memo(function PaneFrame({
   /** Nothing can be drawn beside it now, as in a narrow window or the
    * drawer: its Pane is told it is alone (`PaneProps.alone`). */
   noRoom?: boolean
+  /** The card's row of tabs is its head, as in a narrow card (#5716): its
+   * own is not drawn, and what fills it stays. */
+  inRow?: boolean
   /** It is a part of the new window's card (ADR 0188), which is the one
    * surface: the tile draws no border, shadow, ring nor veil of its own,
    * so neither the border of one an Agent opened nor a stand-in's. How
@@ -442,6 +455,7 @@ export const PaneFrame = memo(function PaneFrame({
               onClose={close}
               className={cn(
                 kind?.header === "bare" && "border-b-0",
+                inRow && "hidden",
                 // An Arc's head has no Project's sign (#5597, #5716).
                 "has-[[data-head-mark=arc]]:[--project-sign:none]"
               )}
@@ -490,13 +504,7 @@ export const PaneFrame = memo(function PaneFrame({
                 // right after it. Its signs are as its row's of the list: its Project's,
                 // then its machine's (`window/named.tsx`), their names
                 // under the pointer. 8 between them, 12 before the buttons.
-                // A narrow window, whose head is its row of tabs, has neither.
-                <span
-                  className={cn(
-                    "flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1",
-                    noRoom && "hidden"
-                  )}
-                >
+                <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
                   {item && summary && (
                     <span className="[display:var(--project-sign,flex)]">
                       <ProjectAlone project={summary} />

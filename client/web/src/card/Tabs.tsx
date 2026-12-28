@@ -58,6 +58,12 @@ const CLOSES =
 const GIVES_WAY =
   "group-hover/tab:opacity-0 group-focus-visible/name:opacity-0 pointer-coarse:group-data-[shown=true]/tab:opacity-0"
 
+/** A narrow card's row is its one head (#5716): the tab in front takes the
+ * room there is, its name cut only past it; any other is its sign alone,
+ * its name for a screen reader and under the pointer. */
+const IN_FRONT = "max-w-none min-w-0 shrink"
+const ALONE = "[&_[data-tab-name]]:sr-only [&>button]:px-2"
+
 /** The tab in front's ref: its row scrolls it into sight as it comes there. */
 const inSight = (tab: Element | null) =>
   tab?.scrollIntoView({ block: "nearest", inline: "nearest" })
@@ -92,6 +98,8 @@ export function CardTabs({
   tile = 0,
   carry,
   onLift,
+  signs = false,
+  leadSign,
 }: {
   entries: readonly Entry[]
   /** Which of `entries` is in front; none while the details are. */
@@ -116,14 +124,18 @@ export function CardTabs({
   carry?: Carry
   /** A tab pressed, which a move carries; none where none is. */
   onLift?: (event: PointerEvent<HTMLElement>, entry: string) => void
+  /** A tab that is not in front is its sign alone. */
+  signs?: boolean
+  /** The lead's own sign, how its Task stands; its icon where none. */
+  leadSign?: ReactNode
 }) {
   const said = useSaid()
   const names = useKeptNames()
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
   // A tab's shell while one is carried: the copy under the pointer stands
   // for the one lifted, and the others slide.
-  const shell = (id: string) => ({
-    className: cn(SLIDES, TAB, carry?.entry === id && "opacity-0"),
+  const shell = (id: string, narrow: string | false) => ({
+    className: cn(SLIDES, TAB, narrow, carry?.entry === id && "opacity-0"),
     style: by?.get(id) ? { translate: `${by.get(id)}px 0` } : undefined,
   })
   // A tab as the row draws it, a Pane's or the details': one shape, and
@@ -144,60 +156,64 @@ export function CardTabs({
     lift: ((event: PointerEvent<HTMLElement>) => void) | undefined
     close: (() => void) | undefined
     closes: [label: string, tip: string]
-  }) => (
-    <div
-      key={drawn.id}
-      ref={drawn.ref}
-      role="presentation"
-      data-shown={drawn.shown}
-      {...drawn.names}
-      {...shell(drawn.id)}
-    >
-      <button
-        type="button"
-        role="tab"
-        aria-selected={drawn.shown}
-        {...drawn.button}
-        title={drawn.tip}
-        className={TAB_BUTTON}
-        // The focus stays in the tile, as a Deck's names take none.
-        onMouseDown={(event) => event.preventDefault()}
-        // Linux pastes on mouseup. Closing the tab would paste
-        // the selection into the composer that takes focus.
-        onMouseUp={(event) => {
-          if (event.button === 1 && drawn.close) event.preventDefault()
-        }}
-        onPointerDown={drawn.lift}
-        onClick={drawn.onClick}
-        onAuxClick={(event) => {
-          if (event.button === 1) drawn.close?.()
-        }}
+  }) => {
+    // A sign alone has no ×: a finger's tap on it shows its Pane.
+    const crossed = drawn.close && (!signs || drawn.shown)
+    return (
+      <div
+        key={drawn.id}
+        ref={drawn.ref}
+        role="presentation"
+        data-shown={drawn.shown}
+        {...drawn.names}
+        {...shell(drawn.id, signs && (drawn.shown ? IN_FRONT : ALONE))}
       >
-        <span className={cn(SIGN, drawn.close && GIVES_WAY)}>{drawn.icon}</span>
-        <span data-tab-name="" className="min-w-0 truncate">
-          {drawn.title}
-        </span>
-        {drawn.mark}
-      </button>
-      {drawn.close && (
-        <Button
-          variant="ghost"
-          size="icon-row"
-          tabIndex={-1}
-          aria-label={drawn.closes[0]}
-          title={drawn.closes[1]}
-          className={cn(
-            "absolute left-1.5 text-muted-foreground transition-opacity duration-(--dur-fast) ease-(--ease)",
-            CLOSES
-          )}
+        <button
+          type="button"
+          role="tab"
+          aria-selected={drawn.shown}
+          {...drawn.button}
+          title={drawn.tip}
+          className={TAB_BUTTON}
+          // The focus stays in the tile, as a Deck's names take none.
           onMouseDown={(event) => event.preventDefault()}
-          onClick={drawn.close}
+          // Linux pastes on mouseup. Closing the tab would paste
+          // the selection into the composer that takes focus.
+          onMouseUp={(event) => {
+            if (event.button === 1 && drawn.close) event.preventDefault()
+          }}
+          onPointerDown={drawn.lift}
+          onClick={drawn.onClick}
+          onAuxClick={(event) => {
+            if (event.button === 1) drawn.close?.()
+          }}
         >
-          <XIcon />
-        </Button>
-      )}
-    </div>
-  )
+          <span className={cn(SIGN, crossed && GIVES_WAY)}>{drawn.icon}</span>
+          <span data-tab-name="" className="min-w-0 truncate">
+            {drawn.title}
+          </span>
+          {drawn.mark}
+        </button>
+        {crossed && (
+          <Button
+            variant="ghost"
+            size="icon-row"
+            tabIndex={-1}
+            aria-label={drawn.closes[0]}
+            title={drawn.closes[1]}
+            className={cn(
+              "absolute left-1.5 text-muted-foreground transition-opacity duration-(--dur-fast) ease-(--ease)",
+              CLOSES
+            )}
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={drawn.close}
+          >
+            <XIcon />
+          </Button>
+        )}
+      </div>
+    )
+  }
   const tabs = entries.map((entry, e) => {
     const { title, Icon } = nameOf(
       entry.pane,
@@ -219,16 +235,19 @@ export function CardTabs({
       button: { "data-pane": entry.id },
       title,
       tip: call ? `${title} · ${MARK_WORDS[call]}` : title,
-      icon: call ? (
-        <BandaMark
-          variant="agent"
-          state={call}
-          playful={0}
-          className="size-4"
-        />
-      ) : (
-        Icon && <Icon className="size-4" />
-      ),
+      icon:
+        entry.id === lead && leadSign ? (
+          leadSign
+        ) : call ? (
+          <BandaMark
+            variant="agent"
+            state={call}
+            playful={0}
+            className="size-4"
+          />
+        ) : (
+          Icon && <Icon className="size-4" />
+        ),
       // Its Pane in front: the focus gone there puts the details
       // back, as the card says; so does the tab of the Pane the
       // focus is in already, as the Thread's own in a narrow card.
@@ -286,6 +305,7 @@ export function CardTabs({
       data-carrying={carry && ""}
       className={cn(
         "group/tabs relative flex min-w-0 items-center gap-1 overflow-x-auto rounded-control px-2 text-ui transition-colors duration-(--dur-fast) ease-(--ease) [scrollbar-width:none] data-over:bg-foreground/5",
+        signs && "pr-1",
         CARD_HEAD
       )}
     >

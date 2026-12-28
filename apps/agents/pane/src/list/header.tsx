@@ -75,6 +75,8 @@ function ThreadHeader(props: HeaderProps) {
           />
         </HeadMark>
       )
+    case "tab":
+      return <ThreadMark listed={thread} {...look} className="size-4" />
     case "overview":
       if (!props.calling && rests) return null
       return (
