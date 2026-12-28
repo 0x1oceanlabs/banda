@@ -1172,6 +1172,14 @@ export async function drawerTask(
 export const cardTab = (page: Page, name: string): Locator =>
   nextCard(page).getByRole("tab", { name, exact: true })
 
+/** The Task details wherever they stand: a tab beside the Agent, beside its
+ * messages where there is room, or over them in a narrow card (#5717). */
+export const detailsOf = (page: Page): Locator =>
+  nextCard(page)
+    .getByRole("tabpanel", { name: "Task details" })
+    .or(nextCard(page).getByRole("complementary", { name: "Task details" }))
+    .or(page.getByRole("dialog", { name: "Task details" }))
+
 /** Opens a side tab with the card's +. */
 export async function openBeside(page: Page, name: string) {
   await nextCard(page)
