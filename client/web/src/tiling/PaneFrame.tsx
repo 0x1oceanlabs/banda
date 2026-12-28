@@ -447,17 +447,16 @@ export const PaneFrame = memo(function PaneFrame({
               )}
             >
               {card === "lead" && back}
-              {item && (
+              {/* The card's head has both as signs at its end (#5716). */}
+              {item && card !== "lead" && (
                 <>
-                  {/* The card's head has its Project's sign at its
-                        end (#5716). */}
-                  {summary && card !== "lead" && (
+                  {summary && (
                     <ProjectName
                       project={summary}
                       className="shrink-0 text-muted-foreground"
                     />
                   )}
-                  {card !== "lead" && <PaneSlot {...slot} at="project" />}
+                  <PaneSlot {...slot} at="project" />
                 </>
               )}
               {item && subject && reach.engine ? (
@@ -485,13 +484,10 @@ export const PaneFrame = memo(function PaneFrame({
                   className={badgeVariants({ variant: "quiet" })}
                 />
               )}
-              {/* The card's head has it as a sign at its end. */}
               {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
-              {/* How the Group's Thread stands, at its head's end in
-                  the card: it takes the room the title leaves, so the
-                  buttons stand right after it. */}
               {card === "lead" && (
-                // Its signs, as its row of the list has them: its Project's,
+                // It takes the room the title leaves, so the buttons stand
+                // right after it. Its signs are as its row's of the list: its Project's,
                 // then its machine's (`window/named.tsx`), their names
                 // under the pointer. 8 between them, 12 before the buttons.
                 // A narrow window, whose head is its row of tabs, has neither.

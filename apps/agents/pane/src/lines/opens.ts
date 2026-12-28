@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react"
 import { growIntoView } from "../entries/parts/into-view"
 
-/** Whether a line is open, for its row's `ref` and its `WorkFold`. Find
+/** Whether a line is open, for its row's `ref` and its `Quiet`. Find
  * reveals a match (`found`) without changing what the Person opened. What a
  * `quiet` line opens to would be out of sight at the chat's end: it comes
  * into view. */

@@ -112,9 +112,10 @@ export type Wake = { turn: TurnView; opener?: Item; lines: Line[] }
  * Harness's short name, "Claude", who goes on after its sub-agents.
  * Each Question that waits stands where it was asked, to be
  * answered there (#3805): none in a fold, and a sub-agent's too. They
- * are in the order of a talk ({@link asTalk}). `self` is an Arc's own
- * Agent, given for an Arc alone: what it does by itself, its letters and
- * the turns it looked in, is made quiet ({@link quiet}). */
+ * are in the order of a talk ({@link asTalk}). `self` is the
+ * Thread's own Agent, whose words alone are its own. In an `arc`'s, what
+ * it does by itself, its letters and the turns it looked in, is made quiet
+ * ({@link quiet}). */
 export function timeline(
   state: ThreadState,
   short: string,

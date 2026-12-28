@@ -479,7 +479,7 @@ function talkRoom(
     if (line.item === live && close && next && grey(next)) return "-mb-3.5"
     // A Question's own words have no actions, and a reply still written
     // keeps the room of its own.
-    const asked = said(next) && isPersons(next.item)
+    const asked = persons(next)
     if (pointsAt(line.item)) return asked ? "mb-2" : undefined
     if (line.item === live) return asked ? "mb-3" : "mb-1"
     // A grey line that closes on it stands in its actions' row, at the
@@ -491,21 +491,19 @@ function talkRoom(
       : "-mb-4"
   }
   // A Question's card is no line of its fold: it stands a turn's gap off.
-  const card =
+  const asksNext =
     line.kind === "fold" && next?.kind === "item" && isOpenAsk(next.item)
   if (short) return "-mb-3.5"
-  if (!close || card) return "mb-2"
+  if (!close || asksNext) return "mb-2"
   return isCard(line) ? "-mb-2" : "-mb-3.5"
 }
 
-/** Whether `line` is a card: a thing in the talk with a fill of its own. */
+/** Whether `line`, no message, is a card: a thing in the talk with a fill
+ * of its own. */
 const isCard = (line: Line) =>
   line.kind === "plan" ||
   line.kind === "changes" ||
-  (line.kind === "item" &&
-    !grey(line) &&
-    line.item.body.kind !== "message" &&
-    line.item.body.kind !== "notice")
+  (line.kind === "item" && !grey(line) && line.item.body.kind !== "notice")
 
 /** Whether `line` is words someone said. */
 const said = (
@@ -515,11 +513,13 @@ const said = (
   line.item.body.kind === "message" &&
   !pointsAt(line.item)
 
+/** Whether `line` is words of the Thread's Person. */
+const persons = (line: Line | undefined) => said(line) && isPersons(line.item)
+
 /** Whether `line` and `next` are lines of one turn, which
  * stand 6 px apart: what opened a turn and its first words, or two
  * lines of the turn; never across a message of its Person's. */
 function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
-  const persons = (one: Line | undefined) => said(one) && isPersons(one.item)
   const turn = turnOf(line)
   const opened =
     (line.kind === "letter" && line.came) ||
@@ -550,9 +550,7 @@ const grey = (line: Line) =>
 function besideActions(before: Line, line: Line, known: KnownFacts) {
   return (
     grey(line) &&
-    before.kind === "item" &&
-    before.item.body.kind === "message" &&
-    !pointsAt(before.item) &&
+    said(before) &&
     before.item !== known.live &&
     arcClose(before, line, known)
   )

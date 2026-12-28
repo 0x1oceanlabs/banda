@@ -37,10 +37,16 @@ const PILL = "max-w-full min-w-0 shrink gap-1.5"
 const PILL_BUTTON =
   "-mx-1 -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-1 py-0.5 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
 
-function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
+/** The machine a Pane's header names: `there`, another; else this one,
+ * where the Person asked for it (ADR 0095, decision 4). */
+function useHeaderNamed(project: ProjectId, pane: PaneState) {
   const there = useNamedOf(project, paneHost(pane))
   const here = useThisNamed(useLookSidebar().machines.thisToo)
-  const named = there ?? here
+  return { there, named: there ?? here }
+}
+
+function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
+  const { named } = useHeaderNamed(project, pane)
   return named ? <MachineMark named={named} form="full" /> : null
 }
 
@@ -48,10 +54,8 @@ function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
  * (#5716): its name under the pointer, and why it is out of reach where
  * it is. */
 function Sign({ project, pane }: { project: ProjectId; pane: PaneState }) {
-  const there = useNamedOf(project, paneHost(pane))
-  const here = useThisNamed(useLookSidebar().machines.thisToo)
+  const { there, named } = useHeaderNamed(project, pane)
   const shown = useMachineOf(project, paneHost(pane))?.shown
-  const named = there ?? here
   if (!named) return null
   const why = there && shown && reachWords(shown.name, shown, seenNamed)
   const says = why ? `${named.name} · ${why}` : named.name

@@ -502,7 +502,17 @@ export const Card = memo(function Card({
   const hidesDetails =
     detailsSwitch !== undefined && !detailsSwitch.shown && !reopens
   const bringDetails = useCallback(() => showDetails?.(true), [showDetails])
-  const reopened = reopens ? "Task details" : undefined
+  const opens = useMemo(
+    () =>
+      from && {
+        modules,
+        from,
+        closed: kept,
+        reopens: reopens ? "Task details" : undefined,
+        frame,
+      },
+    [modules, from, kept, reopens, frame]
+  )
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
   const plusBelow = useMemo(
@@ -549,24 +559,13 @@ export const Card = memo(function Card({
         ? {
             element: hung ? place : null,
             // Asked there, it is no panel till the Thread drew a row.
-            panel: placed || solo,
+            panel: placed,
             front: details,
             ask: askDetails,
             switches,
           }
         : null,
-    [
-      sides,
-      pinned,
-      alone,
-      hung,
-      place,
-      placed,
-      solo,
-      details,
-      askDetails,
-      switches,
-    ]
+    [sides, pinned, alone, hung, place, placed, details, askDetails, switches]
   )
   // The details' tab in the upper row, while the Thread drew its details
   // in the place: where the Person carried it, or after the Thread's own.
@@ -616,29 +615,9 @@ export const Card = memo(function Card({
         <Side hidden marked={unseen} onClick={() => void fill(own, agentId)} />
       ) : (
         // The head has the details' own button beside it.
-        from && (
-          <Opens
-            modules={modules}
-            from={from}
-            closed={kept}
-            reopens={reopened}
-            frame={frame}
-          />
-        )
+        opens && <Opens {...opens} />
       ),
-    [
-      left,
-      hides,
-      unseen,
-      agent,
-      agentId,
-      own,
-      modules,
-      from,
-      kept,
-      reopened,
-      frame,
-    ]
+    [left, hides, unseen, agent, agentId, own, opens]
   )
   return (
     <>
@@ -696,13 +675,9 @@ export const Card = memo(function Card({
               carry={carry}
               onLift={sides ? lift : undefined}
             />
-            {from && (
+            {opens && (
               <Opens
-                modules={modules}
-                from={from}
-                closed={kept}
-                reopens={reopened}
-                frame={frame}
+                {...opens}
                 details={hidesDetails ? bringDetails : undefined}
               />
             )}

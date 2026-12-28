@@ -49,8 +49,8 @@ export function staysOf(
  * `lines` with each fold after the words its work led to: its turn's last
  * reply, or the last before its Person wrote into the turn again. One that
  * led to no words stays where it is. The files a turn changed go into its
- * last fold in an Arc's talk, whose Agent is `self`, and are a card
- * before that fold in a Task's (#5716); a turn with no fold keeps their
+ * last fold in an `arc`'s talk, and are a card
+ * before that fold in a Task's (#5716). `self` is the Thread's own Agent; a turn with no fold keeps their
  * card. What it made before it said
  * a word of it stands right under the first (#5644).
  */

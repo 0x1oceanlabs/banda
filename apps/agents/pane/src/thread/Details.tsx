@@ -176,19 +176,17 @@ export function useDetailsSwitch(
         where: "aside" as const,
         shown: kept && aside.front,
         show,
-        panel: aside.panel,
       }
     : wide
-      ? { where: "beside" as const, shown: kept, show, panel: false }
+      ? { where: "beside" as const, shown: kept, show }
       : {
           where: "popover" as const,
           shown: popped,
           show: setPopped,
-          panel: false,
         }
   const sees = (id: string) =>
     drawn && at.shown && at.where !== "popover" && !hidden?.includes(id)
-  return { rows, drawn, desk, kept, ...at, sees }
+  return { rows, drawn, desk, kept, panel: aside?.panel ?? false, ...at, sees }
 }
 
 export type DetailsSwitch = {
