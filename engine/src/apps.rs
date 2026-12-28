@@ -2303,22 +2303,28 @@ mod tests {
         }
     }
 
-    /// Every `.rs` file under `folder`, but those of a `tests` or
-    /// `generated` folder.
-    fn rust_sources(folder: &Path, found: &mut Vec<PathBuf>) {
+    /// Every `.rs` file under `folder`, skipping `generated` and, when
+    /// `skip_tests` is true, any `tests` folder.
+    fn rust_files(folder: &Path, skip_tests: bool, found: &mut Vec<PathBuf>) {
         let Ok(entries) = std::fs::read_dir(folder) else {
             return;
         };
         for entry in entries {
             let path = entry.unwrap().path();
             if path.is_dir() {
-                if !(path.ends_with("tests") || path.ends_with("generated")) {
-                    rust_sources(&path, found);
+                if !path.ends_with("generated") && !(skip_tests && path.ends_with("tests")) {
+                    rust_files(&path, skip_tests, found);
                 }
             } else if path.extension().is_some_and(|e| e == "rs") {
                 found.push(path);
             }
         }
+    }
+
+    /// Every `.rs` file under `folder`, but those of a `tests` or
+    /// `generated` folder.
+    fn rust_sources(folder: &Path, found: &mut Vec<PathBuf>) {
+        rust_files(folder, true, found);
     }
 
     #[test]
@@ -2363,6 +2369,38 @@ mod tests {
             Vec::<&&str>::new(),
             "listed but not found: take it out"
         );
+    }
+
+    /// No Rust integration test file across the workspace grows past what
+    /// one reads (`LONG_TEST`), matching `apps/agents/engine/tests/architecture.rs`:
+    /// there is no list of longer ones.
+    #[test]
+    fn no_rust_test_file_grows_past_what_one_reads() {
+        const LONG_TEST: usize = 3000;
+        let workspace = cargo("Cargo.toml");
+        let mut files = Vec::new();
+        for member in workspace["workspace"]["members"].as_array().unwrap() {
+            rust_files(
+                &repository().join(member.as_str().unwrap()).join("tests"),
+                false,
+                &mut files,
+            );
+        }
+        let mut wrong = Vec::new();
+        for file in files {
+            let name = file
+                .strip_prefix(repository())
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            let lines = read(&name).lines().count();
+            if lines > LONG_TEST {
+                wrong.push(format!(
+                    "{name} has {lines} lines, over {LONG_TEST}: split its tests into subject submodules"
+                ));
+            }
+        }
+        assert_eq!(wrong, Vec::<String>::new());
     }
 
     /// The methods that act and are no command (R4-02), calls and streams:
