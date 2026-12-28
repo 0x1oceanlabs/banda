@@ -254,7 +254,7 @@ function StatNode({ stat }: { stat: TreeStat }) {
       className={cn(FRAME, "flex flex-col gap-1 bg-card p-3")}
     >
       <span className="text-meta text-muted-foreground">{stat.label}</span>
-      <span className="text-heading font-semibold tabular-nums">
+      <span className="text-ui font-medium tabular-nums">
         {typeof stat.value === "number"
           ? stat.value.toLocaleString()
           : stat.value}

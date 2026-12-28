@@ -426,7 +426,7 @@ export function AddMachine({
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <span
                 aria-label="Code"
-                className="font-mono text-title tracking-wide whitespace-nowrap"
+                className="font-mono text-ui tracking-wide whitespace-nowrap"
               >
                 {joining.code}
               </span>

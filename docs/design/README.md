@@ -92,7 +92,7 @@ the `banda` theme
 |---|---|---|---|
 | `--background` | `#19191c` | `#ffffff` | a tile, a Pane's ground |
 | `--foreground` | `#ededef` | `#18181b` | text; `--primary` is the same, so main buttons are the text's colour |
-| `--muted-foreground` | `#a1a1aa` | `#71717a` | meta, work lines, quiet marks |
+| `--muted-foreground` | `#a1a1aa` | `#5f5f67` | meta, work lines, quiet marks: 4.5 to 1 on every ground, as light's signs are ([0228] d2) |
 | `--muted`, `--accent`, `--secondary` | `#27272a` | `#f4f4f5` | hovers, chips |
 | `--card` | `#1f1f23` | `#ffffff` | a card |
 | `--popover` (`--floating`) | `#202024` | `#ffffff` | the Top layer: menus, dialogs, toasts |
@@ -138,39 +138,35 @@ block is the text at 4% and raised at 8%, over the clear tile.
 
 Inter (variable) for the UI and prose, JetBrains Mono for code, both in
 [`kit/fonts/`](kit/fonts/) under the OFL ([0075] d1, [0047]). The
-`macos` theme takes the system's font at 13 ([0075] d1). The sizes are
-[0058] d1's, on one scale ([0113] d3): each level is a token of the
-theme, its size and its line (`--meta-size`, `--meta-leading`), worked
-out from the theme's font size, so `macos`'s 13 and a Person's size
-scale every level together. Code writes the level's class.
+`macos` theme takes the system's font at 13 ([0075] d1). Words have two
+sizes, 14 and 12, and the figure ([0228] d1), on one scale ([0113] d3):
+each level is a token of the theme, its size and its line (`--meta-size`,
+`--meta-leading`), worked out from the theme's font size, so `macos`'s 13
+and a Person's size scale every level together. Code writes the level's
+class.
 
 | Level | Size / line | For | Weight |
 |---|---|---|---|
-| `text-heading` | 18/26 | a reply's first heading, a page's title, the message box's first heading | 600 |
-| `text-title` | 16/24 | a reply's second heading, a dialog's title | 600; a dialog's 500 |
-| `text-prose` | 14/22; 15/24 in a Thread 40rem wide or more | replies, the Person's message | 400 |
-| `text-ui` | 14/20 | rows, work lines, menus, controls, tabs, search; a card's title at 550 | 400; titles 500 |
-| `text-code` | 12.5/20 | code, diffs, commands, paths | 400 |
-| `text-meta` | 12/16 | times, counts, captions, footers, notes, small buttons | 400; words such as **Asks** 500 |
-| `text-small` | 11/14 | only inside a small thing: a key, a tag, a count on an icon, a menu's label | 400 to 600 |
+| `text-prose` | 14/22 | what one reads: replies, the Person's message, at any width | 400; a heading in a reply 600 |
+| `text-ui` | 14/20 | rows, work lines, menus, controls, tabs, search, a head | 400; a head, and a row that calls, 500 |
+| `text-code` | 12/20 | code, diffs, commands, paths | 400 |
+| `text-meta` | 12/16 | what is quiet: times, counts, captions, footers, notes, a key, a tag, a menu's label | 400 |
 | `text-figure` | 28/32 | the one number a Pane is about, as the Usage Pane's | 600 |
 
-Roma's answers ([0113], 2026-11-11):
-
-- **Nothing between the levels.** From 9 to 11.5 px is `text-small`
-  inside a key, a tag, a count on an icon or a menu's label, and
-  `text-meta` everywhere else: captions, footers, notes (Q1).
-- **13 is 14:** `text-ui`, the kit's search, tabs, buttons, menus and
-  toasts too (Q2). A denser look is a theme's font size, as `macos`'s 13.
-- **18 is the ceiling,** a page's title too; a figure is `text-figure`,
-  and only for the one number a Pane is about (Q3).
+- **A heading is not larger than its text.** In a reply it is prose at
+  600; the head of a dialog or a page is `text-ui` at 500.
+- **Nothing between the levels,** and none under 12: a key, a tag and a
+  count are `text-meta`.
+- **13 is 14:** `text-ui` (Roma, [0113] Q2). A denser look is a theme's
+  font size, as `macos`'s 13.
+- **A figure is `text-figure`,** and only for the one number a Pane is
+  about ([0113] Q3).
 
 **An Arc's screen has two sizes** (#5698, Roma 2026-12-28): what someone
 says, the message box and the desk's rows are 14 (words 14/22, rows
-14/20), and all else is `text-meta`, 12/16. Its talk is never the wide
-level, a heading of its reply is 14 at 600, and code keeps `text-code`.
-The mark `data-arc` on its Thread sets it once, on the levels' tokens,
-so no entry writes a size for an Arc. All that is no one's words there is
+14/20), and all else is `text-meta`, 12/16. Those are every Thread's
+levels since [0228], so an Arc sets no size of its own but one: the mark
+`data-arc` on its Thread puts a trace's line at meta. All that is no one's words there is
 one grey line, *what · when · detail*: 12/16, muted, at the talk's left
 edge, with no icon and no name in another colour, a 12 px chevron where
 it opens, never in the middle, in a card or on two lines while shut
@@ -185,17 +181,20 @@ levels as the table has them.
 A line height changes only by Tailwind's names (`leading-none` in a
 badge), never by a number. Tailwind's own size names land on the levels,
 for what comes as it is (streamdown, shadcn as published): `xs` meta, `sm`
-UI, `base` title, `lg` and up heading; the rest are cleared. Banda's code,
-shadcn's components copied into `@banda/ui` too, writes the level's name,
-and the look check refuses Tailwind's. Times and
-counts take tabular figures. Text follows the Pane's width, not the
-window's ([0058] d2).
+and up UI; the rest are cleared. The levels that went, `text-title`,
+`text-heading` and `text-small`, land the same. Banda's code, shadcn's
+components copied into `@banda/ui` too, writes a level's name, and the
+look check refuses the others. Times and counts take tabular figures. A
+Thread's room follows the Pane's width, not the window's ([0058] d2); its
+words are one size at any width.
 
 ### Icons
 
-[lucide](https://lucide.dev) (client/ui has v1.65), one stroke: 15 px in
-rows, 14 in small buttons ([0058] d1), 16 in a Pane header and a menu,
-as shadcn draws them (`size-4`).
+[lucide](https://lucide.dev) (client/ui has v1.65), one stroke: 16 px
+beside words of 14, 14 beside words of 12, an arrow 12 ([0228] d3). A
+sign stands 8 from words of 14 and 4 from words of 12. The elements of
+`@banda/ui` draw them so; a screen's own rows come to it with the plan
+(#5714).
 A call's icon is its kind's: read `file-text`, edit `file-pen`, delete
 `trash-2`, move `move-right`, search `search`, execute `terminal`,
 think `brain`, fetch `globe`, other `wrench`
@@ -224,18 +223,25 @@ Five levels ([0080] d6), each inside the one above it:
 - A Group's plate is the tile's radius plus its margin, half a gap
   ([0065] d6).
 - **Spacing**: 8 px between tiles and round the Strip (`[gaps]`), 8 inside
-  a panel, Tailwind's steps, 4 px, with halves (2 px) inside small things
-  ([0113] d7), 20 between a Thread's rows, 8 to 12 inside them ([0058] d1).
+  a panel. A gap is 4, 8, 12, 16 or 24, and 1 between rows; inside a
+  thing with an edge its words stand 12 from it, a sign 8 ([0228] d3).
+  Tailwind's halves (2 px) stay where a screen is not yet drawn on the
+  set (#5714).
 - **A tile's surface** is `SURFACE` of `@banda/ui`, written once: the
   card, a Task's own window and the old tile draw on it (#4425).
-- **Heights**: the bar 36 (macOS 38), a Pane header 40 in the kit and
-  in the card, its Agent's head and a Pane's line under its tab alike
-  (#4425), a control 28, an icon button 28 in the bar and the sidebar's
-  foot, 24 in a header, 20 inside a row or a tab (`icon-sm`, `icon-xs`,
-  `icon-row`), a menu's item 30, a sidebar row about 28, a card three
-  lines. An icon button pressed or on (`pressed:`: `aria-pressed`, or
-  `data-pressed` on a popup's trigger) stands on the text at 8%, its
-  icon bright, as the open row (Roma, 2026-12-18, #4341).
+- **Heights** ([0228] d3): a row, a button and a field 32; a small
+  button 28; a control of 12 is 24; a head, the message box and a line
+  over it 44; a row of two lines 48; a tag 20, a count 16. `@banda/ui`'s
+  button, field, badge and menu's row have them. Not yet on the set: the
+  bar 36 (macOS 38), a Pane header 40, an icon button 20 inside a row or
+  a tab (`icon-row`), a sidebar row about 28, a card three lines (#5714,
+  steps 2 and 4).
+- **Under the hand** ([0228] d5): what can be pressed stands on the text
+  at 5% under the pointer and at 8% where one is: the open row, a menu's
+  row under the hand or the keys, an icon button pressed or on
+  (`pressed:`: `aria-pressed`, or `data-pressed` on a popup's trigger;
+  Roma, 2026-12-18, #4341). A filled button goes to 90% of its fill. No
+  light.
 - **The window draws these levels** ([0100] step 3): tokens
   `--window-radius` … `--small-radius`, classes `rounded-window` …
   `rounded-small`, and a test refuses any other corner. A theme says
@@ -295,7 +301,7 @@ something ([0099] d4):
 | an event shows at least | 1.5 s, so fast tools do not flicker |
 | `>_` cursor | 530 ms |
 | a Group plate at work breathes; a change of state crossfades | 3.2 s; 0.6 s ([0065] d6) |
-| hovers, opening a line | 120 to 200 ms, eased (kit `--dur-fast`, `--dur`) |
+| a touch; what comes and goes; what moves | 120; 200; 320 ms, eased (`--dur-fast`, `--dur`, `--dur-slow`), and only where it says something ([0228] d3) |
 | the tiling | niri's springs, `[motion]` in `look.toml` |
 
 - **A first draw has no news.** A mark, a plate or a satellite drawn for
@@ -521,9 +527,10 @@ it the composer):
   popovers, dialogs), `z-carried` (50: a Pane being moved). Their order
   is written once, in `client/web/src/window/top/layers.ts`; where two
   have one value, the later lies over ([0110] step 3, [0113] d5).
-- **A menu**: the card radius, 4 px inside, items 30 px high at the
+- **A menu**: the card radius, 4 px inside, items 32 px high at the
   control's radius, a 16 px icon in muted, the key on the right in muted,
-  a label at `text-small`, separators as 1 px lines. The Pane menu shows each
+  a label at `text-meta`, separators as 1 px lines. Under the hand or the
+  keys a row stands on the text at 8% ([0228] d5). The Pane menu shows each
   row's key ([0066] d3).
 - **A popover** is one of two kinds (`PopoverContent`'s `variant`; Roma,
   2026-12-19, #4350): a `menu`, as a menu above, 288 wide; a `card`,
@@ -576,6 +583,10 @@ Banda's sign: three tiles, the top one an Agent with eyes (GLOSSARY,
 Mark). It is drawn by [`kit/mark.js`](kit/mark.js) in mocks; ADR 0099's
 looks are not in the window yet (`client/ui/src/lib/mark-state.ts` has the
 eight states before it).
+
+In a Thread's place and an Arc's the Mark turns about its own middle,
+which is its box's, so it stands in the middle of its place at any size;
+in the logo the hat keeps its place over the tiles ([0228] d4).
 
 | Look | Shape | Colour | Motion |
 |---|---|---|---|
@@ -859,6 +870,7 @@ kit's own demos. Each is a JPEG at quality 85.
 [0110]: ../adr/0110-where-a-pane-opens-is-one-rule-in-the-workspaces-module.md
 [0111]: ../adr/0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md
 [0113]: ../adr/0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md
+[0228]: ../adr/0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md
 [0117]: ../adr/0117-what-loops-forever-steps-twelve-times-a-second.md
 [0141]: ../adr/0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md
 [0143]: ../adr/0143-the-sidebar-is-one-list-of-tasks-and-panes-and-holds-search-and-plus.md

@@ -365,7 +365,7 @@ function Picking({
           </Suggestion>
         ))}
       </SuggestionList>
-      <div className="flex gap-2 px-2 pt-1.5 pb-1 text-small text-muted-foreground">
+      <div className="flex gap-2 px-2 pt-1.5 pb-1 text-meta text-muted-foreground">
         <span>↑↓ Enter</span>
         <span>Esc</span>
       </div>

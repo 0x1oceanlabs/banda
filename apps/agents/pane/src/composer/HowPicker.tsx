@@ -329,7 +329,7 @@ export function AllModels({
       >
         <div className="flex items-center gap-2 px-3 pt-3 pb-1 font-semibold">
           Models
-          <span className="rounded-small px-1.5 text-small font-normal text-muted-foreground ring-1 ring-border">
+          <span className="rounded-small px-1.5 text-meta font-normal text-muted-foreground ring-1 ring-border">
             {title}
           </span>
           <Button

@@ -31,7 +31,7 @@
 /// <reference types="node" />
 import { readdirSync, readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { BANDA, TOKENS } from "@banda/contract/look"
+import { BANDA, RENAMED, TOKENS } from "@banda/contract/look"
 
 /** What a case draws with. */
 export type Kind = "colour" | "corner" | "type" | "shadow" | "layer" | "length"
@@ -305,7 +305,8 @@ const TYPE = named("text").filter(
  * it is (decision 8), streamdown and shadcn as published: refused in
  * Banda's code, shadcn's components copied into `@banda/ui` too, as their
  * corners are (ADR 0080, decision 6). `scripts/look-names.mjs` renames
- * `text-xs` and `text-sm` (step 1b). */
+ * `text-xs` and `text-sm` (step 1b). The levels that went land there too
+ * (ADR 0228, decision 1), and are refused the same. */
 const REFUSED = named("text")
   .filter(([name, value]) => value !== `var(--${name}-size)`)
   .map(([name]) => name)
@@ -321,10 +322,9 @@ function pixelsOf(size: string): number | undefined {
   return number ? px(number, unit) : undefined
 }
 /** The levels for some things only, each with them: offered as `text-…`
- * with the nearest other level else (Roma's answers, Q1 and Q3); code's
- * and prose's are for code and replies alone, offered for no other size. */
+ * with the nearest other level else (Roma's answer, Q3); code's and
+ * prose's are for code and replies alone, offered for no other size. */
 const ONLY: Readonly<Record<string, string | null>> = {
-  small: "inside a key, a tag, a count on an icon or a menu's label",
   figure: "for the one number a Pane is about",
   code: null,
   prose: null,
@@ -411,7 +411,13 @@ function typeIn(code: string): Case[] {
       size(match, inner)
   }
   for (const [match, name] of code.matchAll(TEXT_NAMED))
-    size(match, THEME.get(`text-${name}`) ?? "", "is Tailwind's size name")
+    size(
+      match,
+      THEME.get(`text-${name}`) ?? "",
+      `${name}-size` in RENAMED
+        ? "is a level that went"
+        : "is Tailwind's size name"
+    )
   for (const [match, value] of code.matchAll(LEADING))
     if (LITERAL.test(value))
       cases.push(

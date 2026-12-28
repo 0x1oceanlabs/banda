@@ -82,7 +82,7 @@ export function BrokeCard({
             className="size-5"
           />
         )}
-        <h1 id={title} className="text-title font-semibold">
+        <h1 id={title} className="text-ui font-medium">
           {text.title}
         </h1>
         <p className="text-ui text-muted-foreground">{text.body}</p>

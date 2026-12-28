@@ -93,7 +93,7 @@ export const Opens = memo(function Opens({
             >
               <Icon />
               {kind.title(pane.args)}
-              {why && <span className="ml-auto pl-4 text-small">{why}</span>}
+              {why && <span className="ml-auto pl-4 text-meta">{why}</span>}
             </DropdownMenuItem>
           )
         })}

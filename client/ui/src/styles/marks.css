@@ -25,8 +25,13 @@
   animation-iteration-count: infinite;
   animation-timing-function: linear;
 }
-/* It leans about where the hat's tilt turns it, and grows about its foot. */
+/* It leans about where the hat's tilt turns it, its own middle, and in
+   the logo the point over the tiles (`drawnOf`, banda-mark.tsx; ADR 0228,
+   decision 4); it grows about its foot. */
 [data-slot="banda-mark"] .mark-turn {
+  transform-origin: 76px 22.5px;
+}
+[data-slot="banda-mark"][data-logo] .mark-turn {
   transform-origin: 54px 45px;
 }
 [data-slot="banda-mark"] .mark-size {

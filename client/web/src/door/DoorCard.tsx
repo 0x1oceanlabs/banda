@@ -23,7 +23,7 @@ export function DoorCard({
         className="flex w-full max-w-sm flex-col items-center gap-4 rounded-tile border bg-tile px-7 pt-8 pb-6 text-center text-ui shadow-tile"
       >
         <BandaMark variant="logo" playful={0} className="size-9" />
-        <h1 id={title} className="text-title font-semibold">
+        <h1 id={title} className="text-ui font-medium">
           {machine ?? "Banda"}
         </h1>
         {children}

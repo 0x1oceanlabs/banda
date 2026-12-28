@@ -99,18 +99,16 @@
   --radius-4xl: var(--card-radius);
   --color-block: var(--block);
   --color-raised: var(--raised);
-  /* The type scale (ADR 0113, decision 3): each level the theme's tokens,
-     sized from its font size (platform/theme/src/fonts.rs). Prose is
-     sized by its Pane (ADR 0058). Tailwind's own sizes are cleared; its
-     names land on a level, for what comes as it is, as streamdown and
-     shadcn's components as `shadcn add` brings them (decision 8): xs
-     meta, sm UI, base title, lg and up heading. Banda's code writes the
-     level's name: the look check refuses Tailwind's. */
+  /* The type scale (ADR 0228, decision 1): words have two sizes, 14 and
+     12, and the figure. Each level is the theme's tokens, sized from its
+     font size (platform/theme/src/fonts.rs). Tailwind's own sizes are
+     cleared; its names land on a level, for what comes as it is, as
+     streamdown and shadcn's components as `shadcn add` brings them (ADR
+     0113, decision 8): xs meta, sm and up UI. The three levels that went
+     land too, so a branch written before still draws, each where its
+     token is renamed: small on meta, title on UI, heading on prose.
+     Banda's code writes a level's name: the look check refuses the rest. */
   --text-*: initial;
-  --text-heading: var(--heading-size);
-  --text-heading--line-height: var(--heading-leading);
-  --text-title: var(--title-size);
-  --text-title--line-height: var(--title-leading);
   --text-prose: var(--prose-size);
   --text-prose--line-height: var(--prose-leading);
   --text-ui: var(--ui-size);
@@ -119,36 +117,40 @@
   --text-code--line-height: var(--code-leading);
   --text-meta: var(--meta-size);
   --text-meta--line-height: var(--meta-leading);
-  --text-small: var(--small-size);
-  --text-small--line-height: var(--small-leading);
   --text-figure: var(--figure-size);
   --text-figure--line-height: var(--figure-leading);
+  --text-small: var(--meta-size);
+  --text-small--line-height: var(--meta-leading);
   --text-xs: var(--meta-size);
   --text-xs--line-height: var(--meta-leading);
+  --text-title: var(--ui-size);
+  --text-title--line-height: var(--ui-leading);
+  --text-heading: var(--prose-size);
+  --text-heading--line-height: var(--prose-leading);
   --text-sm: var(--ui-size);
   --text-sm--line-height: var(--ui-leading);
-  --text-base: var(--title-size);
-  --text-base--line-height: var(--title-leading);
-  --text-lg: var(--heading-size);
-  --text-lg--line-height: var(--heading-leading);
-  --text-xl: var(--heading-size);
-  --text-xl--line-height: var(--heading-leading);
-  --text-2xl: var(--heading-size);
-  --text-2xl--line-height: var(--heading-leading);
-  --text-3xl: var(--heading-size);
-  --text-3xl--line-height: var(--heading-leading);
-  --text-4xl: var(--heading-size);
-  --text-4xl--line-height: var(--heading-leading);
-  --text-5xl: var(--heading-size);
-  --text-5xl--line-height: var(--heading-leading);
-  --text-6xl: var(--heading-size);
-  --text-6xl--line-height: var(--heading-leading);
-  --text-7xl: var(--heading-size);
-  --text-7xl--line-height: var(--heading-leading);
-  --text-8xl: var(--heading-size);
-  --text-8xl--line-height: var(--heading-leading);
-  --text-9xl: var(--heading-size);
-  --text-9xl--line-height: var(--heading-leading);
+  --text-base: var(--ui-size);
+  --text-base--line-height: var(--ui-leading);
+  --text-lg: var(--ui-size);
+  --text-lg--line-height: var(--ui-leading);
+  --text-xl: var(--ui-size);
+  --text-xl--line-height: var(--ui-leading);
+  --text-2xl: var(--ui-size);
+  --text-2xl--line-height: var(--ui-leading);
+  --text-3xl: var(--ui-size);
+  --text-3xl--line-height: var(--ui-leading);
+  --text-4xl: var(--ui-size);
+  --text-4xl--line-height: var(--ui-leading);
+  --text-5xl: var(--ui-size);
+  --text-5xl--line-height: var(--ui-leading);
+  --text-6xl: var(--ui-size);
+  --text-6xl--line-height: var(--ui-leading);
+  --text-7xl: var(--ui-size);
+  --text-7xl--line-height: var(--ui-leading);
+  --text-8xl: var(--ui-size);
+  --text-8xl--line-height: var(--ui-leading);
+  --text-9xl: var(--ui-size);
+  --text-9xl--line-height: var(--ui-leading);
   /* The elevations (decision 4), tokens with their strengths the theme's:
      what floats, the Top layer and a Pane's own floating bar; what the
      Person carries, a Pane being moved or a Peek; and the Window's own, a

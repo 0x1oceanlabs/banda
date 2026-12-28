@@ -212,7 +212,7 @@ The Thread's Pane and the Message box, as the Person sees them.
 | [0015](0015-the-composer-is-a-prompt-editor-as-in-t3-code.md) | The composer is a prompt editor, as in T3 Code | done | its look changed by 0031 |
 | [0031](0031-the-composer-is-a-quiet-card-as-in-t3-code.md) | The composer is a quiet card, as in T3 Code | done | decisions 3, 6 since changed by 0114; Ultracode label by 0103 |
 | [0051](0051-thread-web-links-open-in-banda.md) | A Thread's web links open in Banda | done |  |
-| [0058](0058-the-thread-reads-as-a-quiet-document.md) | The Thread reads as a quiet document | done | decisions 4 and 8 amended by 0103; 6, first point, replaced by 0199 in the new window |
+| [0058](0058-the-thread-reads-as-a-quiet-document.md) | The Thread reads as a quiet document | done | decisions 4 and 8 amended by 0103; 6, first point, replaced by 0199 in the new window; 1's sizes and 2's wide prose amended by 0228 |
 | [0063](0063-paths-notes-and-a-right-click-work-in-the-thread.md) | Paths, notes and a right click work in the Thread | done | decision 6 Run amended by 0106 |
 | [0091](0091-the-thread-is-built-from-entries-and-lines-each-in-a-file-of-its-own.md) | The Thread is built from entries and lines, each in a file of its own | done | code layout of the Thread Pane: entries, lines, context; a border test holds it |
 | [0094](0094-a-thread-opens-where-what-the-person-has-not-seen-begins.md) | A Thread opens where what the Person has not seen begins | done | three scroll rules, each held by a window test |
@@ -319,8 +319,9 @@ Themes, glass, tokens, Banda UI, and motion.
 | [0146](0146-a-device-with-no-machine-of-its-own-shows-the-look-of-the-machine-that-serves-it.md) | A device with no machine of its own shows the look of the machine that serves it | **standing** | amends 0100 decision 1 (where the web works a theme out) and 0101 decision 2 (E5); decision 2 built (`look.read`, `look.themes`, `look.changed`); decision 3 built (the device names Hyprland's socket and its desktop, the desktop window follows its machine's engine, and main's `banda look` child and `banda look --with-parent` are gone); decision 4 built (a browser tab and the phone follow `look.read`, solid) |
 | [0107](0107-a-working-mark-takes-the-group-plate-s-blue-muted.md) | A working Mark takes the Group plate's blue, muted | done |  |
 | [0111](0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md) | The desk's density is measured over the wallpaper Banda draws | done | Linux only; amends 0100 decision 8 and adds to 0030 decision 1 |
-| [0113](0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md) | Banda UI is one vocabulary the Window and every App draw with, and a check holds it | **standing** | check and names built; catalogue page and the SDK parts (decision 12) not built yet |
+| [0113](0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md) | Banda UI is one vocabulary the Window and every App draw with, and a check holds it | **standing** | check and names built; catalogue page and the SDK parts (decision 12) not built yet; 3 and 7 amended by 0228 |
 | [0117](0117-what-loops-forever-steps-twelve-times-a-second.md) | What loops forever steps twelve times a second | **standing** | supersedes 0088 decision 9; changes the gates of 0088 and 0099 |
+| [0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md) | Banda UI has two sizes of words and one set of measures | proposed | amends 0113 (3, 7) and 0058 (1, 2); the lock for lengths is #5714's step 3 |
 
 ### Release
 

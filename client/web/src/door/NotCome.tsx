@@ -232,7 +232,7 @@ function Says({
   return (
     <DoorCard machine={undefined} stands={stands}>
       <div role="status" className="flex flex-col gap-1">
-        <p className="text-title font-semibold">{title}</p>
+        <p className="text-ui font-medium">{title}</p>
         <p className="text-pretty break-words text-muted-foreground">
           {children}
         </p>

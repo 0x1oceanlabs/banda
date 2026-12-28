@@ -10,7 +10,8 @@
 
 use banda_look::settings::Material;
 use banda_look::{Look, Places, Windows, resolve};
-use banda_theme::readable::{Under, check};
+use banda_theme::color::Oklab;
+use banda_theme::readable::{TEXT, Under, check, contrast};
 use serde_json::Value;
 use std::fmt::Write as _;
 use std::fs;
@@ -238,6 +239,69 @@ fn each_theme_reads_in_all_four() {
         ] {
             for one in scheme.iter().flat_map(|scheme| check(scheme, under)) {
                 unread.push(format!("{name}, {under:?}: {one}"));
+            }
+        }
+    }
+    assert!(unread.is_empty(), "{}", unread.join("\n"));
+}
+
+/// Banda's own theme, solid, light and dark: its quiet words and each
+/// colour that is a sign read at 4.5 to 1 on every ground they stand on
+/// (ADR 0228, decision 2). The grounds are each surface as it is, and a
+/// tile, the panel and the desk with the text at 5% over them, under the
+/// hand, and at 8%, where one is.
+#[test]
+fn banda_s_quiet_words_and_signs_read_on_each_ground() {
+    const WORDS: &str = "muted-foreground";
+    const SIGNS: [&str; 8] = [
+        "destructive",
+        "added",
+        "removed",
+        "sign-violet",
+        "sign-magenta",
+        "sign-yellow",
+        "sign-teal",
+        "sign-sand",
+    ];
+    const SURFACES: [&str; 8] = [
+        "background",
+        "tile",
+        "card",
+        "popover",
+        "panel",
+        "desk",
+        "block",
+        "raised",
+    ];
+    let (look, _, _) = look_of(Machine::Linux, "", "light", false);
+    let mut unread = Vec::new();
+    for (mode, scheme) in [("light", &look.schemes.light), ("dark", &look.schemes.dark)] {
+        let scheme = scheme.as_ref().expect(mode);
+        let rgb = |name: &str| {
+            let colour = Oklab::parse(&scheme[&format!("--{name}")]).expect(name);
+            assert!(colour.alpha >= 1.0, "{mode}: {name} is not solid");
+            colour.rgb()
+        };
+        let ink = rgb("foreground");
+        // The text thinned over a ground, as the page blends it.
+        let under = |ground: [f64; 3], share: f64| -> [f64; 3] {
+            std::array::from_fn(|i| ink[i] * share + ground[i] * (1.0 - share))
+        };
+        let mut grounds: Vec<(String, [f64; 3])> = SURFACES
+            .iter()
+            .map(|name| ((*name).to_owned(), rgb(name)))
+            .collect();
+        for name in ["tile", "panel", "desk"] {
+            grounds.push((format!("{name} under the hand"), under(rgb(name), 0.05)));
+            grounds.push((format!("{name} where one is"), under(rgb(name), 0.08)));
+        }
+        for text in std::iter::once(WORDS).chain(SIGNS) {
+            let read = rgb(text);
+            for (ground, colour) in &grounds {
+                let ratio = contrast(read, *colour);
+                if ratio < TEXT {
+                    unread.push(format!("{mode}: {text} on {ground}: {ratio:.2}:1"));
+                }
             }
         }
     }
