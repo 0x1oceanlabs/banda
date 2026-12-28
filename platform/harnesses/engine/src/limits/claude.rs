@@ -69,17 +69,20 @@ struct Of {
 }
 
 impl Of {
-    /// The subscription it names: its account, in one organization.
+    /// The subscription it names: its account, in the organization beside
+    /// it. Those that name none are one of their own, apart from any that
+    /// does (ADR 0221, decision 1).
     fn subscription(&self) -> Option<SubscriptionId> {
-        let parts = [self.account.as_deref()?, self.organization.as_deref()?];
+        let organization = self.organization.as_deref().unwrap_or_default();
+        let parts = [self.account.as_deref()?, organization];
         Some(SubscriptionId::of(Kind::Claude, parts))
     }
 
-    /// Whether `now` is a sign-in of the same. One that names no account is
-    /// told by its renewing token alone.
+    /// Whether `now` is a sign-in of the same. One that does not name both
+    /// its account and its organization is told by its renewing token too.
     fn is(&self, now: &Of) -> bool {
         (&self.account, &self.organization) == (&now.account, &now.organization)
-            && (self.account.is_some() || self.renews == now.renews)
+            && (self.account.is_some() && self.organization.is_some() || self.renews == now.renews)
     }
 }
 
@@ -807,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_in_names_a_subscription_by_its_account_and_its_organization_together() {
+    fn a_sign_in_names_a_subscription_by_its_account_and_the_organization_beside_it() {
         let of = |account: Option<&str>, organization: Option<&str>, renews: u8| Of {
             account: account.map(Into::into),
             organization: organization.map(Into::into),
@@ -817,10 +820,15 @@ mod tests {
         assert!(one.subscription().is_some());
         let team = of(Some("acc-1"), Some("org-2"), 1);
         assert_ne!(one.subscription(), team.subscription());
-        assert_eq!(of(Some("acc-1"), None, 1).subscription(), None);
+        // One that names no organization is not taken for one that does.
+        let bare = of(Some("acc-1"), None, 1).subscription();
+        assert!(bare.is_some() && bare != one.subscription());
+        assert_ne!(bare, of(Some("acc-2"), None, 1).subscription());
         assert_eq!(of(None, Some("org-1"), 1).subscription(), None);
-        // Renewed it is the same sign-in, unless it names no account.
+        // Renewed it is the same sign-in, unless it may be of another
+        // organization, or names no account.
         assert!(one.is(&of(Some("acc-1"), Some("org-1"), 2)) && !one.is(&team));
+        assert!(!of(Some("acc-1"), None, 1).is(&of(Some("acc-1"), None, 2)));
         assert!(of(None, None, 1).is(&of(None, None, 1)));
         assert!(!of(None, None, 1).is(&of(None, None, 2)));
     }

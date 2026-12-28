@@ -327,7 +327,11 @@ impl Reader {
             limits.title = (limits.kind.as_deref())
                 .and_then(crate::list::program)
                 .map(str::to_owned);
-            limits.unlimited |= harness.kind == crate::model::AccountKind::Api;
+            // Billed by its key, whatever plan its folder is signed in to.
+            if harness.kind == crate::model::AccountKind::Api {
+                limits.unlimited = true;
+                limits.subscription = None;
+            }
             for window in &mut limits.windows {
                 if window.resets_at.is_some_and(|at| at <= now) {
                     window.used = 0.0;
