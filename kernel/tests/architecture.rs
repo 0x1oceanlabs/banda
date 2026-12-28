@@ -481,7 +481,7 @@ const PLATFORM_NAMES: &[(&str, usize)] = &[
     // its name: the writer names each file it writes (ADR 0186, decision 3).
     ("platform/settings/engine/src/accounts.rs", 1),
     // A Thread's Pane kind, for the words an Agent's Pane never keeps.
-    ("platform/workspaces/engine/src/lib.rs", 1),
+    ("platform/workspaces/engine/src/agent.rs", 1),
     // The old agents.diff made git.diff.
     ("platform/tiling/src/model.rs", 2),
 ];
@@ -652,7 +652,7 @@ const AGENT_ASKED: &[(&str, usize)] = &[
     // own.
     ("platform/network/engine/src/quiet.rs", 1),
     ("platform/screen/engine/src/lib.rs", 1),
-    ("platform/workspaces/engine/src/lib.rs", 1),
+    ("platform/workspaces/engine/src/agent.rs", 1),
 ];
 
 /// How often `code` asks by hand whether its caller is an Agent, read by

@@ -106,7 +106,10 @@ the Person took the Task out of its Group, those Panes stay in none.
 ## Where things are
 
 - **`engine/`**, its part in the engine. The head of `engine/src/lib.rs`
-  says what it does and why, and its `methods!` table there is its contract.
+  says what it does and why, and its `methods!` table there is its contract;
+  `arrange.rs` holds the Person's arrangement commands, `agent.rs` an
+  Agent's Pane operations and wall rules, and `store.rs` keeping each
+  device's arrangement in SQLite and emitting its change facts.
 - **The Tiling's model** is a crate of its own beside this part,
   [`platform/tiling`](../tiling/src/lib.rs) (`banda-tiling`): the
   arrangement and its rules (`model.rs`), where a Pane with no place goes
