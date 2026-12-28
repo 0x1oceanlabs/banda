@@ -979,3 +979,68 @@ async fn a_site_s_question_is_taken_back_once_its_driver_or_chromium_ended() {
         assert_eq!(said, (&json!(thread), &id), "{key}");
     }
 }
+
+/// Wherever an Agent's call in a machine's tab ends on a site the Person
+/// denied, it hears nothing of the page, as in a tab of their window: by a
+/// redirect as it opens or goes, by a page that goes on as it is read, or
+/// once they allowed the address it came from. The list and a tab a page
+/// opened name such a site alone; the Person's own list says all.
+#[tokio::test]
+async fn a_machine_s_tab_tells_nothing_of_a_denied_site() {
+    let machine = with_tasks().await;
+    machine.settings(
+        "[agents.sites]\n\"fine.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n\"popup.test\" = \"deny\"\n",
+    );
+    let who = (AgentId::new(), uuid::Uuid::now_v7());
+    let caller = Caller::agent(who.0, machine.project).in_thread(who.1);
+    let call = |method: &'static str, params: Value| {
+        (machine.kernel).call(caller.clone(), method, None, None, params)
+    };
+    let denied = "The Person lets no Agent use evil.com. Do not use it: carry on without it, or \
+                  tell them why you need it.";
+    let sent = "https://fine.com/?to=https://evil.com/secret";
+
+    let opened = call("browser.open", json!({ "url": sent })).await;
+    let said = format!("Opened tab 100001. {denied}");
+    refused(opened, Code::Forbidden, &said);
+    let goes = |to: &str| json!({ "tab": 100_001, "to": to });
+    let went = call("browser.navigate", goes(sent)).await;
+    let on = format!("The tab went on. {denied}");
+    refused(went, Code::Forbidden, &on);
+
+    let listed = call("browser.tabs", Value::Null).await.unwrap();
+    assert_eq!(listed[0]["id"], 100_001);
+    assert_eq!(listed[0]["url"], "https://evil.com/");
+    assert_eq!(listed[0]["title"], "");
+    let listed = machine.person("browser.tabs", Value::Null).await.unwrap();
+    assert_eq!(listed[0]["url"], "https://evil.com/secret");
+    assert_eq!(listed[0]["title"], "Page");
+
+    let then = "https://fine.com/?then=https://evil.com/secret";
+    call("browser.navigate", goes(then)).await.unwrap();
+    let read = call("browser.snapshot", json!({ "tab": 100_001 })).await;
+    refused(read, Code::Forbidden, denied);
+
+    call("browser.navigate", goes("https://fine.com/"))
+        .await
+        .unwrap();
+    let click = json!({ "tab": 100_001, "action": "click", "ref": "popup" });
+    let said = call("browser.act", click).await.unwrap();
+    assert_eq!(
+        said,
+        "Clicked popup. It opened tab 100002, at https://popup.test/."
+    );
+
+    let to = "https://gitlab.com/?to=https://evil.com/secret";
+    call("browser.navigate", goes(to)).await.unwrap();
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", who.1, &id, Some("once"))).await;
+    let heard = machine.heard_answers(1).await;
+    assert_eq!(
+        heard.payload["says"],
+        format!(
+            "gitlab.com: allowed once. Carry on. Tab 100001 did not load it: {}",
+            denied
+        )
+    );
+}

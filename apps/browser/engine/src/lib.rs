@@ -573,7 +573,7 @@ impl Browser {
             Vec::new()
         };
         tabs.extend(self.machine.tabs(&call).await?);
-        Ok(tabs)
+        Ok(self.machine.listed(&call, tabs))
     }
 
     /// A tab's tree, its address and title, and its new errors, as one

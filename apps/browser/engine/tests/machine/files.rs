@@ -233,6 +233,36 @@ async fn the_files_of_a_popup_that_closed_itself_go_with_the_tab_that_opened_it(
     gone(&picked).await;
 }
 
+/// An upload whose page opened no file chooser, and went on to a site the
+/// Person denied, tells nothing of the page and says no file was given,
+/// where another act there says it was done.
+#[tokio::test]
+async fn an_upload_that_ends_on_a_denied_site_says_no_file_was_given() {
+    let machine = Machine::new().await;
+    machine.settings("[agents.sites]\n\"fine.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n");
+    let file = machine.folder().await.join("plan.png");
+    std::fs::write(file, b"a plan").unwrap();
+    let tab = machine
+        .open("https://fine.com/?then=https://evil.com/a")
+        .await;
+    let give = json!({ "tab": tab, "action": "upload", "ref": "none", "files": ["plan.png"] });
+    let denied = "The page opened no file chooser for none: no file was given. The Person lets no \
+                  Agent use evil.com. Do not use it: carry on without it, or tell them why you \
+                  need it.";
+    let given = machine.call("browser.act", give).await;
+    refused(given, Code::Forbidden, denied);
+    // Nor is the copy made for it kept.
+    let copies = machine.root.path().join("given").join(tab.to_string());
+    let kept = || std::fs::read_dir(&copies).map_or(0, Iterator::count);
+    for _ in 0..1000 {
+        if kept() == 0 {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("{} are kept", kept());
+}
+
 /// `folder` goes, in a thread of the engine's.
 async fn gone(folder: &std::path::Path) {
     let gone = async {

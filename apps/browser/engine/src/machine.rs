@@ -384,11 +384,11 @@ impl Machine {
         }
         let answer = driver.ask("open", params, within, true).await?;
         let opened = self.own_named(call, &answer, true);
-        if let (Some(agent), Some(tab)) = (by.agent(), opened) {
+        let tab = opened.ok_or_else(Refusal::internal)?;
+        if let Some(agent) = by.agent() {
             self.tabs.change(tab, false, |kept| kept.called(agent));
         }
         if let Some((agent, site, url)) = unsaid {
-            let tab = opened.ok_or_else(Refusal::internal)?;
             let stays = "opened with nothing in it";
             let load = Load {
                 url: url.clone(),
@@ -399,7 +399,10 @@ impl Machine {
             answer["asked"] = json!(asked.await?);
             return decoded(answer);
         }
-        decoded(answer)
+        // A redirect may have taken it to a site the Person denied.
+        let done = format!("Opened tab {tab}.");
+        let work = (Work::Moves, Some(done.as_str()));
+        self.landed(call, (tab, false), work, answer).await
     }
 
     /// Answers the tab `answer` names, and says whose the tabs it opened
@@ -460,14 +463,16 @@ impl Machine {
         {
             return self.stays(call, (agent, &site), tab, load).await;
         }
-        self.let_in(driver, call, tab, what, params, within, work)
+        let answer = self.let_in(driver, call, tab, what, params, within, work);
+        self.landed(call, (tab, false), (work, None), answer.await?)
             .await
     }
 
     /// [`Machine::in_tab`], once `call` was let in there: from here the
-    /// driver may do it, whatever comes back.
+    /// driver may do it, whatever comes back. Where it ended is its
+    /// caller's to look at ([`Machine::landed`]).
     #[expect(clippy::too_many_arguments)]
-    pub(crate) async fn let_in<T: DeserializeOwned>(
+    pub(crate) async fn let_in(
         &self,
         driver: &Driver,
         call: &Call,
@@ -476,7 +481,7 @@ impl Machine {
         mut params: Value,
         within: Duration,
         work: Work,
-    ) -> Result<T, Refusal> {
+    ) -> Result<Value, Refusal> {
         let by = call.participant();
         // Looked at once at first, as one may have begun since the check.
         let mut waits = self.tabs.changes();
@@ -527,18 +532,12 @@ impl Machine {
             None if writes => self.touched(tab),
             None => {}
         }
-        if work == Work::Pictures {
-            // No picture leaves once the Person took their yes back, or
-            // of a site the page went to meanwhile.
-            self.access(by, true)?;
-            if let Some(agent) = by.agent() {
-                let at = answer.get("url").and_then(Value::as_str);
-                self.gate_at(call, (agent, tab), at.unwrap_or_default(), false)
-                    .await?;
-            }
-        }
         self.own_named(call, &answer, false);
-        decoded(answer)
+        if work == Work::Pictures {
+            // No picture leaves once the Person took their yes back.
+            self.access(by, true)?;
+        }
+        Ok(answer)
     }
 
     /// The machine's tabs of `call`'s Project, as the driver lists its

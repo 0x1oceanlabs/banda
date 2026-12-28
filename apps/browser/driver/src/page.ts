@@ -69,7 +69,11 @@ export class Unopened extends Refusal {
   constructor(error: unknown) {
     const said = messageOf(error)
     const name = errorIn(said)
-    const why = name ?? said.split("\n")[0]!.replace(/^page\.\w+: /, "")
+    // Playwright names where the page went instead, which may be a site
+    // the Agent may hear nothing of.
+    const why = /interrupted by another navigation/.test(said)
+      ? "the page went to another meanwhile"
+      : (name ?? said.split("\n")[0]!.replace(/^page\.\w+: /, ""))
     super({ message: `The address did not open: ${why}.` })
     this.shows = name !== undefined && name !== STOPPED
   }
@@ -122,7 +126,10 @@ async function loading(page: Page, dialogs: Dialogs): Promise<boolean> {
  * it: never another page's, as one that went on meanwhile, nor the
  * address of the next, which Playwright says of a page it leaves. A page
  * that keeps going on has none. */
-async function titled(page: Page, title: () => string | Promise<string>) {
+export async function titled(
+  page: Page,
+  title: () => string | Promise<string>
+) {
   for (let tries = 0; tries < 3; tries++) {
     const url = page.url()
     const said = await title()
@@ -158,9 +165,55 @@ export async function shown(
   }
 }
 
+/** The host of a web page's address, a `blob:`'s own site's too; none of
+ * any other. */
+export const webHost = (url: string) => {
+  const site = URL.parse(url)?.origin
+  return site?.startsWith("http") ? new URL(site).host : undefined
+}
+
+/** What `reading` read of `page`: refused where the page was at more than
+ * one host meanwhile, there and back too, as what was read may be of
+ * another site than the answer names, one the Person denied among them.
+ * Off the web, as on Chromium's page of a load that failed, is a place
+ * like a host, but for the blank page a tab starts on. */
+async function atOneHost<T>(page: Page, reading: () => Promise<T>) {
+  const hosts = new Set<string>()
+  const seen = (url: string) => {
+    if (url !== "about:blank" || hosts.size > 0)
+      hosts.add(webHost(url) ?? "off the web")
+  }
+  const navigated = (frame: Frame) => {
+    if (frame === page.mainFrame()) seen(frame.url())
+  }
+  seen(page.url())
+  page.on("framenavigated", navigated)
+  try {
+    const read = await reading()
+    seen(page.url())
+    if (hosts.size > 1)
+      throw new Refusal({
+        code: "conflict",
+        message:
+          "The page went to another site while it was read. Take a new snapshot.",
+      })
+    return read
+  } finally {
+    page.off("framenavigated", navigated)
+  }
+}
+
 /** `page` as a snapshot reads it: its tree with its refs and its secret
  * fields' values hidden, and its errors since the last one. */
 export async function read(page: Page): Promise<Omit<ReadTab, "dialog">> {
+  const said = await atOneHost(page, () => readNow(page))
+  // Playwright keeps the last 200 of each: cleared, the next snapshot
+  // says the new ones, and those of a read that was refused.
+  await Promise.all([page.clearConsoleMessages(), page.clearPageErrors()])
+  return said
+}
+
+async function readNow(page: Page): Promise<Omit<ReadTab, "dialog">> {
   const [{ title }, tree, values, messages, thrown] = await Promise.all([
     titled(page, () => page.title()),
     page.ariaSnapshot({ mode: "ai" }),
@@ -168,9 +221,6 @@ export async function read(page: Page): Promise<Omit<ReadTab, "dialog">> {
     page.consoleMessages(),
     page.pageErrors(),
   ])
-  // Playwright keeps the last 200 of each: cleared, the next snapshot
-  // says the new ones.
-  await Promise.all([page.clearConsoleMessages(), page.clearPageErrors()])
   const said = messages
     .filter((message) => message.type() === "error")
     .map((message) => message.text())

@@ -237,7 +237,12 @@ PR.
     address, and on Once or Always the engine takes the tab there itself
     before `browser.heard`, which says where it is then. A page that
     went to such a site by itself, by a redirect, a click or
-    `window.open`, asks at the first read or action, as before. A
+    `window.open`, asks at the first read or action, as before. Where a
+    call ended is looked at again in either kind of tab (`landed`): a
+    read is gated there, and one that ended on a site the Person denied
+    tells nothing of the page. `browser_tabs`, and the tabs a call
+    opened, name such a page by its site alone, and a snapshot of a page
+    that was at two hosts while it was read is refused (#5601). A
     Question is kept with the tabs it was asked on: once the last of them
     closes, by `browser_close`, the Person, a Task that left the
     machine or its own page, or goes with a driver or a Chromium that

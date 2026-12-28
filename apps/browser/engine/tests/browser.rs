@@ -624,6 +624,16 @@ async fn a_person_s_tab_is_read_only_at_the_host_the_engine_checked() {
     let said = asking.await.unwrap().unwrap();
     assert!(said.as_str().unwrap().contains("Title: Docs"));
 
+    // A page a site made of its own, which the window refuses: its site
+    // was not checked, so the tab going on there lets no Agent in.
+    let asking = read(&kernel);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("blob:https://new.com/1")).await;
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["params"], json!({ "tab": 7, "checked": "" }));
+    refuse(&kernel, owner, &asked, "forbidden", "None.").await;
+    assert_eq!(asking.await.unwrap().unwrap_err().code, Code::Forbidden);
+
     // The tab went from the host checked before the read: the Agent hears
     // so, and the engine checks where it went, which may use it too.
     let went = "Tab 7 went to another address while Banda checked its site.";
@@ -805,6 +815,34 @@ async fn a_person_s_tab_goes_to_no_site_they_denied() {
         assert_eq!(done, method == "browser.act");
         denied(said);
     }
+
+    // The list names such a site alone, and so does what a page opened.
+    let on = |url: &str, title: &str| json!({ "id": 9, "url": url, "title": title, "driven": false, "lent": true });
+    let secret = || {
+        json!([
+            on("https://evil.com/a?b=c", "Bad"),
+            on("https://x.com/a", "X")
+        ])
+    };
+    let asking = ask(&kernel, project, "browser.tabs", Value::Null);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, secret()).await;
+    let listed = asking.await.unwrap().unwrap();
+    let seen = |at: usize| (listed[at]["url"].clone(), listed[at]["title"].clone());
+    assert_eq!(seen(0), (json!("https://evil.com/"), json!("")));
+    assert_eq!(seen(1), (json!("https://x.com/a"), json!("X")));
+    let click = json!({ "tab": 9, "action": "click", "ref": "e1" });
+    let asking = ask(&kernel, project, "browser.act", click);
+    let asked = hear.recv().await.unwrap();
+    answer(&kernel, owner, &asked, at("https://fine.com/")).await;
+    let asked = hear.recv().await.unwrap();
+    let mut did = json!(shown("Ex", false));
+    did["url"] = json!("https://fine.com/");
+    did["opened"] = secret();
+    answer(&kernel, owner, &asked, did).await;
+    let said = asking.await.unwrap().unwrap();
+    let opened = "It opened tab 9, at https://evil.com/. It opened tab 9, at https://x.com/a.";
+    assert!(said.as_str().unwrap().ends_with(opened), "{said}");
 
     // A wait that ends on a site the Person has not said of tells nothing
     // of it, as a read there would not.

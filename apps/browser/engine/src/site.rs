@@ -20,7 +20,11 @@ pub(crate) struct Site {
 /// The site of the page at `url`. None for this computer's own pages,
 /// which never ask, nor for a page not of the web.
 pub(crate) fn at(url: &str) -> Option<Site> {
-    let address = url::Url::parse(url).ok()?;
+    let mut address = url::Url::parse(url).ok()?;
+    // A page a site made of its own is that site's.
+    if address.scheme() == "blob" {
+        address = url::Url::parse(address.path()).ok()?;
+    }
     if !matches!(address.scheme(), "http" | "https") {
         return None;
     }
@@ -44,6 +48,16 @@ pub(crate) fn at(url: &str) -> Option<Site> {
 /// site.
 pub(crate) fn host(url: &str) -> String {
     at(url).map(|at| at.host).unwrap_or_default()
+}
+
+/// The address of the site's host that the page at `url` is on, with
+/// nothing of the page itself.
+pub(crate) fn root(url: &str) -> String {
+    let address = url::Url::parse(url);
+    address.map_or_else(
+        |_| String::new(),
+        |url| format!("{}/", url.origin().ascii_serialization()),
+    )
 }
 
 /// The rule of `rules` for a page at `at`: its host's, or the nearest

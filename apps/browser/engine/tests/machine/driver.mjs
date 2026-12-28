@@ -36,9 +36,9 @@ const say = (line) => process.stdout.write(`${JSON.stringify(line)}\n`)
 
 /** Where a page at `url` ends: one with `?to=` sends its tab on to that
  * address, as a site's redirect does. */
-const redirected = (url) => {
+const redirected = (url, by = "to") => {
   if (!URL.canParse(url)) return url
-  return new URL(url).searchParams.get("to") ?? url
+  return new URL(url).searchParams.get(by) ?? url
 }
 
 /** Each watch that is open, by its id: the tab it watches. */
@@ -223,6 +223,8 @@ createInterface({ input: process.stdin }).on("line", (line) => {
     case "snapshot":
       // A page that takes the driver down with it.
       if (tab.url.includes("/die")) process.exit(1)
+      // One that goes on by itself as it is read, to where `?then=` says.
+      tab.url = redirected(tab.url, "then")
       return ok({
         url: tab.url,
         title: "Page",
@@ -260,8 +262,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       }
       // A button that opens no file chooser, and one whose Agent is
       // told so late that the page may hold its files.
-      if (params.ref === "none")
+      if (params.ref === "none") {
+        tab.url = redirected(tab.url, "then")
         return ok(shown(params.tab, { no_chooser: true }))
+      }
       if (params.ref === "late")
         return refuses("may_have_run", "The page's file field is gone.")
       // A page that closes itself, as a picker's popup does.
@@ -283,7 +287,7 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         const seen = { id: opened, url: "https://popup.test/", title: "" }
         return ok(
           shown(params.tab, {
-            opened: [{ ...seen, driven: false, lent: false }],
+            opened: [{ ...seen, driven: false, lent: false, place: "machine" }],
           })
         )
       }

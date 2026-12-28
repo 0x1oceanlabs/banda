@@ -72,7 +72,9 @@ import {
   read,
   SETTLING,
   shown,
+  titled,
   Unopened,
+  webHost,
 } from "./page"
 import { messageOf, noTab, Refusal } from "./refusal"
 import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
@@ -87,9 +89,13 @@ import {
 
 /** How long a profile's Chromium runs on once its last tab closed. */
 const IDLE = 60_000
-/** How long after a tab went to its first address its history is asked
- * for again, when the browser had no page to ask the first time. */
+/** How long after the browser had no page to ask a tab's history of it is
+ * asked again. */
 const RESETTING = 100
+/** What a tab's session answers `ask`: it is with no page for a moment as
+ * the browser changes its process, and is asked once more then. */
+const twice = <T>(ask: () => Promise<T>) =>
+  ask().catch(() => sleep(RESETTING).then(ask))
 
 /** How long a page whose load failed has to show so, once Playwright said
  * it: a few frames, and more on a machine at work. */
@@ -642,11 +648,21 @@ export function browsers(options: Options, log = console.error): Calls {
     return profile
   }
 
-  /** The tab's title as the browser has it, which asks its page
-   * nothing: a blank page has none. */
-  const titleOf = async (tab: Tab) => {
-    const { title } = await infoOf(tab)
-    return title === "about:blank" ? "" : title
+  /** The tab's title at `url` as the browser has it, which asks its page
+   * nothing: a blank page has none, and nor does one the browser has at
+   * another host by now, whose title it is. Its history says both of the
+   * page it shows, where the target names the one it still loads. */
+  const titleAt = async (tab: Tab, url: string) => {
+    const has = await historyOf(tab).catch(() => undefined)
+    const now = has?.entries[has.currentIndex]
+    return now && now.url !== "about:blank" && webHost(now.url) === webHost(url)
+      ? now.title
+      : ""
+  }
+  /** Where the tab was and is. */
+  const historyOf = async (tab: Tab) => {
+    const session = await tab.session()
+    return twice(() => session.send("Page.getNavigationHistory"))
   }
   const infoOf = async (tab: Tab) => {
     const session = await tab.session()
@@ -663,22 +679,17 @@ export function browsers(options: Options, log = console.error): Calls {
     return asked ? { url: asked, failed: profile.why(page, asked) } : { url }
   }
 
-  const history = (tab: Tab) => {
-    const entries = async () => {
-      const session = await tab.session()
-      return session.send("Page.getNavigationHistory")
-    }
-    return {
-      canGoBack: async () => goesFrom(await entries()).back,
-      canGoForward: async () => goesFrom(await entries()).forward,
-    }
-  }
-
-  const seen = async (tab: Tab) => ({
-    id: tab.id,
-    url: (await placeOf(tab)).url,
-    title: await titleOf(tab).catch(() => ""),
+  const history = (tab: Tab) => ({
+    canGoBack: async () => goesFrom(await historyOf(tab)).back,
+    canGoForward: async () => goesFrom(await historyOf(tab)).forward,
   })
+
+  const seen = async (tab: Tab) => {
+    const { title } = await titled(tab.page, async () =>
+      titleAt(tab, (await placeOf(tab)).url)
+    )
+    return { id: tab.id, url: (await placeOf(tab)).url, title }
+  }
 
   /** The tab as the list of its profile's has it: with the Agent whose
    * call came to it last, and its step, and whether that Agent is in it
@@ -695,7 +706,13 @@ export function browsers(options: Options, log = console.error): Calls {
    * engine's to say, which hears each of their acts. */
   const left = async (tab: Tab, changed: Partial<Shown> = {}) => {
     const { id, page, dialogs } = tab
-    const now = await shown(id, page, dialogs, () => titleOf(tab), changed)
+    const now = await shown(
+      id,
+      page,
+      dialogs,
+      () => titleAt(tab, page.url()),
+      changed
+    )
     return { ...now, ...(await placeOf(tab)) }
   }
 
@@ -735,16 +752,11 @@ export function browsers(options: Options, log = console.error): Calls {
         throw new Unopened(error)
       }
       // A tab opened at an address has been nowhere before it: not at
-      // the blank page Chromium made it with.
-      // The tab's session is open since before the page went there, and
-      // is with no page for a moment as the browser changes its process:
-      // asked once more then. A tab that keeps the blank page behind it
-      // is a tab all the same.
+      // the blank page Chromium made it with. One that keeps the blank
+      // page behind it is a tab all the same.
       const session = await tab.session()
       const reset = () => session.send("Page.resetNavigationHistory")
-      await reset()
-        .catch(() => sleep(RESETTING).then(reset))
-        .catch(() => {})
+      await twice(reset).catch(() => {})
       return await left(tab)
     } finally {
       profile.opening--
@@ -783,11 +795,15 @@ export function browsers(options: Options, log = console.error): Calls {
     const place = await placeOf(tab)
     if ("done" in reading) {
       tab.tree = reading.done.tree
-      return { ...reading.done, ...place, dialog: null }
+      // Where it was read, not where it is by now: but for a page that did
+      // not open, which says no address of its own.
+      const { url } = reading.done
+      const at = url === ERROR_PAGE ? place : { url }
+      return { ...reading.done, ...at, dialog: null }
     }
     return {
       ...place,
-      title: await titleOf(tab),
+      title: await titleAt(tab, place.url),
       tree: "",
       errors: [],
       dialog: reading.dialog,
@@ -796,7 +812,7 @@ export function browsers(options: Options, log = console.error): Calls {
 
   const screenshot = async (tab: Tab): Promise<Screenshot> => {
     const shot = await captured(tab.page, tab.dialogs, capture, "Try again.")
-    return { tab: tab.id, title: await titleOf(tab), ...shot }
+    return { tab: tab.id, title: await titleAt(tab, shot.url), ...shot }
   }
 
   /** Waits until what an act in `tab` before, a Person's or an Agent's,
@@ -839,10 +855,11 @@ export function browsers(options: Options, log = console.error): Calls {
       const state = await unlessDialog(tab.dialogs, () =>
         page.evaluate(() => document.readyState).catch(() => "loading")
       )
+      const place = await placeOf(tab)
       return {
         tab: tab.id,
-        ...(await placeOf(tab)),
-        title: await titleOf(tab),
+        ...place,
+        title: await titleAt(tab, place.url),
         loading: "done" in state && state.done !== "complete",
         moved: true,
         opened: [],
