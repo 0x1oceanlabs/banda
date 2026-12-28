@@ -220,7 +220,10 @@ pub(super) fn missing(list: &[Harness], candidate: &Harness) -> bool {
     })
 }
 
-pub(crate) fn include_installed(list: &mut Vec<Harness>, installed: &[Harness]) {
+pub(crate) fn include_installed<'a>(
+    list: &mut Vec<Harness>,
+    installed: impl IntoIterator<Item = &'a Harness>,
+) {
     if !list.iter().any(|entry| {
         entry.enabled
             && entry.retired.is_none()
@@ -336,9 +339,8 @@ impl Harnesses {
         if list.listed.iter().any(|h| h.id == id) {
             return None;
         }
-        // An older Banda sharing the file needs Grok's full launch, even
-        // when the first edit is just turning off an auto-discovered Grok.
-        if Kind::named(id) == Some(Kind::Grok) {
+        // Older engines sharing the file need the full launch on first edit.
+        if matches!(Kind::named(id), Some(Kind::Grok | Kind::OpenCode)) {
             return known().into_iter().find(|entry| entry.id == id);
         }
         list.harnesses.iter().find(|h| h.id == id).cloned()
@@ -536,6 +538,46 @@ mod tests {
         // An ID this machine has not: the Harness itself.
         assert_eq!(said("c9", None).as_deref(), Some("claude"));
         assert_eq!(list.matching("gemini", "g", None), None);
+    }
+
+    #[test]
+    fn opencode_is_native_without_omarchy_and_respects_an_explicit_entry() {
+        let all = known();
+        let mut list = vec![all[0].clone()];
+        include_installed(&mut list, &all);
+        let entry = list.iter().find(|h| h.id == "opencode").unwrap();
+        assert_eq!(entry.command, "opencode");
+        assert_eq!(entry.args, ["acp"]);
+        assert_eq!(entry.cli.as_ref().unwrap().program, "opencode");
+        assert!(entry.carried.is_none());
+        let text = "[[harness]]\nid='claude'\n[[harness]]\nid='opencode'\n\
+                    enabled=false\ncommand='custom'\nargs=['acp']";
+        let mut list = listed_in(Path::new("h"), text).unwrap();
+        include_installed(&mut list, &all);
+        let mut entries = list.iter().filter(|h| h.id == "opencode");
+        let entry = entries.next().unwrap();
+        assert!(!entry.enabled);
+        assert_eq!(entry.command, "custom");
+        assert!(entries.next().is_none());
+    }
+
+    #[test]
+    fn opencode_keeps_an_old_omarchy_opt_out() {
+        let root = tempfile::tempdir().unwrap();
+        let list = Harnesses::new(vec![known().remove(0)]);
+        let mut state = list.0.lock().unwrap();
+        state.omarchy = Some(Omarchy::fixture(
+            root.path().join("home"),
+            root.path().join("state"),
+        ));
+        state.installed = known();
+        state.excluded_omarchy.push("opencode".into());
+        drop(state);
+        assert!(list.find("opencode").is_none());
+        list.0.lock().unwrap().excluded_omarchy.clear();
+        assert!(list.find("opencode").is_some());
+        list.0.lock().unwrap().discover_omarchy = false;
+        assert!(list.find("opencode").is_none());
     }
 
     #[test]

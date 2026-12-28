@@ -214,6 +214,31 @@ fn program(path: &Path, script: &str) {
     std::fs::set_permissions(path, mode).unwrap();
 }
 
+#[tokio::test]
+async fn opencode_needs_no_single_provider_login() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let owner = PersonId::new();
+    let cli = root.join("opencode");
+    program(&cli, "#!/bin/sh\n[ \"$1\" = --version ] && echo 2.6.7\n");
+    let path = root.join("harnesses.toml");
+    std::fs::write(&path, format!(
+        "[[harness]]\nid = 'opencode'\ncommand = {cli:?}\nargs = ['acp']\ncli = {{ program = {cli:?}, variable = '' }}\n"
+    )).unwrap();
+    let kernel = Kernel::builder(root.join("projects"), root.join("data"), owner)
+        .machine(root.join("machine"))
+        .environment(Local)
+        .module(HarnessesModule::new(Harnesses::load(&path).unwrap()))
+        .open()
+        .await
+        .unwrap();
+    let setup = ask(&kernel, owner, "harnesses.setup", "opencode")
+        .await
+        .unwrap();
+    assert_eq!(setup["ready"], true);
+    assert_eq!(setup["steps"].as_array().unwrap().len(), 2);
+}
+
 /// Grok only reports authentication at startup. The same running
 /// process cannot see a sign-in or sign-out in another terminal.
 #[tokio::test]

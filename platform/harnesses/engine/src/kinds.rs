@@ -29,6 +29,7 @@ pub(crate) enum Kind {
     Codex,
     Antigravity,
     Grok,
+    OpenCode,
 }
 
 /// A journal folder always names the decoder that can read it.
@@ -238,9 +239,39 @@ pub(crate) const GROK: Row = Row {
     },
 };
 
+pub(crate) const OPENCODE: Row = Row {
+    id: "opencode",
+    program: "opencode",
+    home: None,
+    default_home: ".local/share/opencode",
+    cli: None,
+    journals: None,
+    own_way: "opencode-login",
+    email: None,
+    api_way: None,
+    gateways: false,
+    key_helper: false,
+    device_code: false,
+    sessions: None,
+    shells: None,
+    shadows: false,
+    vendor: "OpenCode",
+    account: "OpenCode",
+    install: Install {
+        unix: "curl -fsSL https://opencode.ai/v2/install | bash",
+        windows: "npm.cmd install -g @opencode/cli",
+    },
+};
+
 impl Kind {
     /// Every Harness Banda knows.
-    pub(crate) const ALL: [Kind; 4] = [Kind::Claude, Kind::Codex, Kind::Antigravity, Kind::Grok];
+    pub(crate) const ALL: [Kind; 5] = [
+        Kind::Claude,
+        Kind::Codex,
+        Kind::Antigravity,
+        Kind::Grok,
+        Kind::OpenCode,
+    ];
 
     /// Its row.
     pub(crate) const fn row(self) -> &'static Row {
@@ -249,6 +280,7 @@ impl Kind {
             Kind::Codex => &CODEX,
             Kind::Antigravity => &ANTIGRAVITY,
             Kind::Grok => &GROK,
+            Kind::OpenCode => &OPENCODE,
         }
     }
 
@@ -330,7 +362,7 @@ impl Kind {
                 // What Codex's adapter starts its sessions with.
                 (harness.env).insert("MODEL_PROVIDER".to_owned(), CODEX_PROVIDER.to_owned());
             }
-            Kind::Antigravity | Kind::Grok => {
+            Kind::Antigravity | Kind::Grok | Kind::OpenCode => {
                 return Err("a gateway is an account of Claude Code or Codex".to_owned());
             }
         }

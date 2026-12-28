@@ -170,8 +170,11 @@ impl Setup {
     /// Says [`Setup::ready`] once its steps make it so: a step is done
     /// only where this is called after, and none is undone in a run.
     fn tell(&mut self) {
-        let done = |at: usize| self.steps.get(at).map(|step| step.state) == Some(StepState::Done);
-        self.ready = self.steps.is_empty() || (done(INSTALL) && done(SIGN_IN));
+        self.ready = self
+            .steps
+            .iter()
+            .skip(INSTALL)
+            .all(|step| step.state == StepState::Done);
     }
 
     /// Without a prompt to answer, a sign-in goes on by itself for
@@ -449,7 +452,10 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
         note: None,
     };
     let installed = installed(project, harness).await;
-    let signed_in = if installed {
+    // OpenCode can run local models. Provider credentials are optional,
+    // and ACP has no single signed-in state for all its providers.
+    let needs_login = row.id != crate::kinds::OPENCODE.id;
+    let signed_in = if needs_login && installed {
         signed_in(accounts, project, harness).await
     } else {
         Some(false)
@@ -468,13 +474,15 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
             format!("The Agent itself, from {}", row.vendor),
             installed,
         ),
-        step(
+    ];
+    if needs_login {
+        setup.steps.push(step(
             "sign_in",
             "Sign in",
             format!("With your {} account, in the browser", row.account),
             signed_in == Some(true),
-        ),
-    ];
+        ));
+    }
     if let Some(git) = setup.steps.get_mut(GIT)
         && git.state != StepState::Done
     {
@@ -570,7 +578,7 @@ impl Going {
             }
             self.set(INSTALL, StepState::Done);
         }
-        if done(SIGN_IN) {
+        if self.state.borrow().ready {
             return Ok(());
         }
         let project = self.project()?;

@@ -32,6 +32,12 @@ const setup = (
   ...more,
 })
 
+test("installation alone does not promise a provider sign-in", () => {
+  const plan = setup(["done", "waiting", "waiting"])
+  plan.steps.pop()
+  expect(headOf(plan).says).toBe("One step, a few minutes.")
+})
+
 test("a row says where its Harness is, and has one button or none", () => {
   expect(rowOf(setup(["waiting", "waiting", "waiting"]))).toEqual({
     line: "Not on this computer",

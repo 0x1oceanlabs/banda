@@ -10,13 +10,7 @@ use std::path::{Path, PathBuf};
 /// The ACP programs Omarchy installs, each a Harness where it is there: its
 /// ID, its name, where mise puts it, and its command. No Account takes
 /// their IDs, installed or not (`entries::may_take`).
-pub(super) const PROGRAMS: [(&str, &str, &str, &str); 3] = [
-    (
-        "opencode",
-        "OpenCode",
-        "opencode/latest/node_modules/.bin/opencode",
-        "opencode",
-    ),
+pub(super) const PROGRAMS: [(&str, &str, &str, &str); 2] = [
     ("oh-my-pi", "Oh My Pi", "oh-my-pi/latest/omp", "omp"),
     (
         "pi",
@@ -346,13 +340,14 @@ mod tests {
                 "codex",
                 "antigravity",
                 "grok",
+                "opencode",
                 "omarchy-claude-c2"
             ]
         );
         assert_eq!(list[0].name, "C1");
-        assert_eq!(list[4].name, "C2");
-        assert_eq!(list[4].carried, list[0].carried);
-        assert_eq!(list[4].harness(), "claude");
+        assert_eq!(list[5].name, "C2");
+        assert_eq!(list[5].carried, list[0].carried);
+        assert_eq!(list[5].harness(), "claude");
         assert!(!d.state.join("claude/c2/.credentials.json").exists());
         registry(&d, r#"{"accounts":[]}"#);
         assert_eq!(d.merge(known()).len(), known().len());
@@ -400,15 +395,15 @@ mod tests {
     fn installed_acp_programs_do_not_override_explicit_entries() {
         let (_dir, mut d) = setup();
         d.programs.push((
-            "opencode".into(),
-            "OpenCode".into(),
-            PathBuf::from("/installed/opencode"),
+            "oh-my-pi".into(),
+            "Oh My Pi".into(),
+            PathBuf::from("/installed/omp"),
         ));
         let mut list = d.merge(known());
-        let opencode = list.iter().position(|h| h.id == "opencode").unwrap();
-        assert_eq!(list[opencode].args, ["acp"]);
-        assert!(list[opencode].carried.is_none());
-        list[opencode].enabled = false;
-        assert!(!d.merge(list)[opencode].enabled);
+        let omp = list.iter().position(|h| h.id == "oh-my-pi").unwrap();
+        assert_eq!(list[omp].args, ["acp"]);
+        assert!(list[omp].carried.is_none());
+        list[omp].enabled = false;
+        assert!(!d.merge(list)[omp].enabled);
     }
 }

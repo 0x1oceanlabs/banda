@@ -251,7 +251,19 @@ fn candidates(program: &str) -> impl Iterator<Item = PathBuf> + use<> {
         true => (vendors(program), Vec::new()),
         false => (Vec::new(), vendors(program)),
     };
-    first.into_iter().chain(on_path).chain(last)
+    let home = dirs::home_dir().filter(|_| program == "opencode");
+    let mise = home.as_ref().map(|home| home.join(".local/share/mise"));
+    let installed = mise
+        .as_ref()
+        .map(|root| root.join("installs/opencode/latest/node_modules/.bin/opencode"))
+        .filter(|path| host::runnable(path));
+    let shims = mise.map(|root| root.join("shims"));
+    // A lazy mise shim alone does not mean OpenCode is installed.
+    installed
+        .into_iter()
+        .chain(first)
+        .chain(on_path.filter(move |path| !shims.as_ref().is_some_and(|dir| path.starts_with(dir))))
+        .chain(last)
 }
 
 /// `found` in its order, but each `.cmd` and `.bat`, which runs through
@@ -316,6 +328,7 @@ fn vendors(program: &str) -> Vec<PathBuf> {
     let data_local = dirs::data_local_dir;
     let folder = match program {
         "claude" | "grok" => local(),
+        "opencode" => dirs::home_dir().map(|home| home.join(".opencode/bin")),
         "codex" if !cfg!(windows) => local(),
         "codex" => data_local().map(|local| {
             local
