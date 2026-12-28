@@ -230,7 +230,8 @@ export class Drive extends Context.Service<
       checked?: string
     ): Effect.Effect<Screenshot, Refused>
     /** The tab, where `to` says, once it loaded; only while it is at
-     * `from`, where that is said. */
+     * `from`, where that is said: a load on the Person's yes, in no turn
+     * of the Thread's, so it ends its own drive. */
     navigate(
       to: Navigate,
       by: Participant,
@@ -415,7 +416,9 @@ export class Drive extends Context.Service<
                 }
                 // The tab closed, or the Person stopped the Agent there:
                 // the connection goes, and the next call connects again.
-                const drop = () => run(RcMap.invalidate(held, tab))
+                const drop = (): void => {
+                  run(RcMap.invalidate(held, tab))
+                }
                 page.on("close", drop)
                 connection.on("disconnected", drop)
                 const kept: Held = {
@@ -436,12 +439,15 @@ export class Drive extends Context.Service<
                     kept.touched.set(agent, true)
                 }
                 contents?.on("input-event", noted)
-                return { kept, contents, noted }
+                return { kept, contents, noted, drop }
               },
               catch: refused,
             }),
-            ({ kept, contents, noted }) =>
+            ({ kept, contents, noted, drop }) =>
               Effect.promise(() => {
+                // Its own end is no news to a hold a call took since.
+                kept.page.off("close", drop)
+                kept.connection.off("disconnected", drop)
                 if (contents && !contents.isDestroyed())
                   contents.off("input-event", noted)
                 if (driving.has(tab)) tell(tab, null)
@@ -482,13 +488,15 @@ export class Drive extends Context.Service<
       /**
        * Does `work` in the tab for `by`, connected to it. An Agent's
        * Thread drives the tab from then on, and its Pane shows the `step`
-       * it takes. Refused where `gate` refuses, as the tab is at the time.
+       * it takes; with none, who drives it stays, and `work` hears of no
+       * drive of `its` own. Refused where `gate` refuses, as the tab is at
+       * the time.
        */
       const inTab = <A>(
         tab: number,
         by: Participant,
-        step: string | ((tree: string) => string),
-        work: (held: Held) => Promise<A>,
+        step: string | ((tree: string) => string | undefined),
+        work: (held: Held, its?: Driver) => Promise<A>,
         gate: Effect.Effect<void, Refused>
       ) => {
         const may = Effect.andThen(waiting(tab, by), gate)
@@ -507,15 +515,16 @@ export class Drive extends Context.Service<
                     kept.dialogRevision = revision
                   }
                   if (!kept.touched.has(by.id)) kept.touched.set(by.id, false)
-                  if (by.kind === "agent") {
-                    const said =
-                      typeof step === "string" ? step : step(kept.tree)
+                  const said = typeof step === "string" ? step : step(kept.tree)
+                  let its: Driver | undefined
+                  if (by.kind === "agent" && said !== undefined) {
                     // The cursor stays where the Thread's hands went last.
                     const was = driving.get(tab)
                     const at = was?.agent === by.id ? was.at : undefined
-                    tell(tab, { agent: by.id, step: said, at })
+                    its = { agent: by.id, step: said, at }
+                    tell(tab, its)
                   }
-                  return await work(kept)
+                  return await work(kept, its)
                 },
                 catch: refused,
               })
@@ -596,12 +605,27 @@ export class Drive extends Context.Service<
               // What was read may be of the page the tab went on to.
             ).pipe(Effect.tap(() => gated(tab, by, checked)))
           }),
-        navigate: (to, by, checked, from) =>
-          inTab(
+        navigate: (to, by, checked, from) => {
+          let own: Driver | undefined
+          /** Ends the drive of a load on the Person's yes: one a call of
+           * the Thread's turn began, before it or since, goes on. */
+          const over = Effect.suspend(() => {
+            if (!own || driving.get(to.tab) !== own) return Effect.void
+            tell(to.tab, null)
+            // A dialog waits for its answer on Banda's hold.
+            return dialogs.current(to.tab)
+              ? Effect.void
+              : RcMap.invalidate(held, to.tab)
+          })
+          return inTab(
             to.tab,
             by,
-            goingTo(to.to),
-            async (kept) => {
+            () =>
+              from !== undefined && driving.has(to.tab)
+                ? undefined
+                : goingTo(to.to),
+            async (kept, its) => {
+              if (from !== undefined) own = its
               const pending = dialogs.current(to.tab)
               if (pending) throw waitsFor(pending)
               await go(kept.page, to, historyOf(to.tab))
@@ -619,7 +643,11 @@ export class Drive extends Context.Service<
                   ? Effect.void
                   : Effect.fail(wentOn)
             )
-          ).pipe(Effect.tap(() => webOnly(to.tab, by))),
+          ).pipe(
+            Effect.tap(() => webOnly(to.tab, by)),
+            Effect.ensuring(over)
+          )
+        },
         act: (what, by, checked) =>
           Effect.suspend(() => {
             if (
