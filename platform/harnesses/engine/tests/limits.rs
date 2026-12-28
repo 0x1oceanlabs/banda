@@ -919,6 +919,48 @@ async fn two_organizations_of_one_account_stand_apart_and_so_does_a_sign_in_that
     }
 }
 
+/// An API key's account may run in a folder where a plan is signed in: it is
+/// billed by its key, so it shares no limits of the plan's.
+#[tokio::test]
+async fn an_api_keys_account_is_not_the_subscription_its_folder_is_signed_in_to() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", Some(100.0));
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("home");
+    folder("plan", "token-one", "acc-1").write(&home);
+    let entries = claude_in("plan", &home) + &claude_in("api", &home) + "kind = \"api\"\n";
+    let (said, _) = read_of(root.path(), &entries, ["plan", "api"], &anthropic).await;
+    let apart = [listed("plan", &[], &[100.0]), listed("api", &[], &[100.0])];
+    assert_eq!(said, apart);
+}
+
+/// A sign-in may name no organization: two of one account are then one
+/// subscription, and one that names its own stands apart (ADR 0221,
+/// decision 1).
+#[tokio::test]
+async fn sign_ins_of_one_account_that_name_no_organization_are_one_subscription() {
+    let anthropic = Anthropic::start().await;
+    anthropic.week("token-one", Some(100.0));
+    anthropic.week("token-again", Some(100.0));
+    anthropic.week("token-team", Some(10.0));
+    let bare = |one: Folder| Folder {
+        organization: None,
+        ..one
+    };
+    let folders = [
+        bare(folder("first", "token-one", "acc-1")),
+        bare(folder("again", "token-again", "acc-1")),
+        folder("team", "token-team", "acc-1"),
+    ];
+    let (said, starts) = claudes(&folders, ["first", "team"], &anthropic).await;
+    let joined = [
+        listed("first", &["again"], &[100.0]),
+        listed("team", &[], &[10.0]),
+    ];
+    assert_eq!(said, joined);
+    assert_eq!(starts["id"], "team", "{starts}");
+}
+
 #[tokio::test]
 async fn a_subscriptions_limits_are_its_reading_that_worked_under_the_first_entry() {
     let anthropic = Anthropic::start().await;

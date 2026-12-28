@@ -59,7 +59,8 @@ PR.
   in to one subscription. It is said by the reads there are.
 - **Limits are joined by the subscription a sign-in names, never by an
   address** (ADR 0221): `Limits.subscription`, made from Claude Code's
-  account and organization beside the token that asks, or from Codex's
+  account and organization beside the token that asks (the account alone
+  where no organization is there), or from Codex's
   workspace and address where its app-server says that same address.
   Antigravity says an address alone, so it has none. `shared` lists one
   subscription once, under its first entry, with the reading that worked

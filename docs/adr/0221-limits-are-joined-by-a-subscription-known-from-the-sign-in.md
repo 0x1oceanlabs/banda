@@ -21,6 +21,14 @@ limits of subscriptions?). Offered: «Принять ADR 0221», «Вернут�
 доработку» (accept; send back for more work). Answered: **«Принять ADR
 0221»**.
 
+Amended on 2026-12-28, in decision 1's row of Claude Code. On Roma's
+machines no sign-in of Claude Code named an organization, so none had a
+key: his four subscriptions took seven rows. Asked «Считать ли входы в один
+счёт Claude одной подпиской, если организация неизвестна?» (count sign-ins
+to one Claude account as one subscription, where the organization is not
+known?), he answered **«Да, склеивать по счёту»** (yes, join by the
+account).
+
 ## Context
 
 Two entries signed in to one subscription have one set of Limits, so they
@@ -48,17 +56,18 @@ reading, though it failed and another's of the same subscription did not
 
    | Harness | Made from, beside the Harness |
    |---|---|
-   | Claude Code | the account's ID and the organization's, both beside the token that asks for the limits, in one read of one file |
+   | Claude Code | the account's ID and the organization's, both beside the token that asks for the limits, in one read of one file. Where no organization is there, the account's ID alone, which is a key of its own: it joins only others that name none |
    | Codex | the workspace's ID and the address, both from one read of its sign-in, and only where its app-server says that same address for the reading |
    | Antigravity | nothing, so it has no key: its CLI says an address alone |
 
-   A part that is missing or not confirmed, or parts that disagree, make
-   it **not known**: an app-server that says no address confirms none.
+   Any other part that is missing or not confirmed, or parts that disagree,
+   make it **not known**: an app-server that says no address confirms none.
    So does a sign-in that changed while its limits were read: that reading
    is dropped.
 
 2. **Readings are joined by this key and by nothing else**, on one machine
-   and across machines. One with no key stands alone, with the windows
+   and across machines. An account of an API key has none, whatever its
+   folder is signed in to. One with no key stands alone, with the windows
    its own entry read, and a new Task's start counts it by them as any
    other. A subscription listed twice costs a row; two listed as one hide
    room.
@@ -86,6 +95,13 @@ reading, though it failed and another's of the same subscription did not
 - Organizations of one account are kept apart **as a precaution**. This
   page does not say how Anthropic counts its limits. If they were one, the
   cost is a second row.
+- Two sign-ins of Claude Code to one account in two organizations, neither
+  of which is named, are listed as one, and the one with room may be
+  hidden, also where their plans differ: a plan is not in the key, as a
+  sign-in may name none or the one it had before. For the same reason a
+  failed read just after a sign-in to the other one keeps the windows till
+  the next that works. One that names its organization and one that does not stand
+  apart, though they may be one: that costs a row.
 - An engine from before this says no key, so its readings are not joined
   with other machines' until it is updated.
 - After the update, entries of one subscription stand apart until each was
@@ -103,8 +119,11 @@ reading, though it failed and another's of the same subscription did not
 
 - **Joining by address where there is no key.** It is the mistake this page
   ends, and would stay longest where it is hardest to see.
-- **The account's ID alone.** `sign_ins` says it, and it tells apart the
-  accounts, but not the organizations of one.
+- **The account's ID alone, always.** `sign_ins` says it, and it tells apart
+  the accounts, but not the organizations of one that are named.
+- **The organization `.claude.json` names, where the sign-in names none.** It
+  may be left from a sign-in before, and is missing or another's on some
+  machines, so one subscription would get two keys.
 - **Comparing the readings.** Two subscriptions can stand at one share, and
   two readings of one differ by the minute.
 
@@ -118,6 +137,10 @@ Tests of the engine, with made-up sign-ins and a stand-in for the vendor:
   is the default;
 - two organizations of one account, and a sign-in with no account, stand
   apart;
+- an account of an API key in the folder of a subscription is joined with
+  none;
+- two sign-ins of one account that name no organization are one, and apart
+  from one that names its own;
 - two entries of Antigravity with one address stand apart, and each is
   still a default or a fallback by its own reading;
 - a Codex whose app-server says another address, or none, gets no key;
