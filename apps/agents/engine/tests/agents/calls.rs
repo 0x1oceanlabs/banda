@@ -259,10 +259,7 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     prices.answers(Ok(json!({ "at": "shop", "price": 9 })));
     looked(&world, &sql, other, (&prices, 6)).await;
     let view = world.until(&task, settled(2)).await;
-    assert_eq!(
-        notices(&view),
-        ["The App prices answers something new: prices.now."]
-    );
+    assert_eq!(notices(&view), ["Changed: tell Roma."]);
     assert_eq!(
         agent_reads(&view),
         [
@@ -282,6 +279,10 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     looked(&world, &sql, other, (&prices, 10)).await;
     // The fake agent waits at these words, and goes on as it is told to.
     let view = go_on(&world, &task, 3).await;
+    assert_eq!(
+        notices(&view).last().map(String::as_str),
+        Some("No answer 3 times: tell Roma.")
+    );
     assert_eq!(
         agent_reads(&view)[1],
         "prices.now gave no answer 3 times in a row, the last time: \"The shop is shut.\". \
