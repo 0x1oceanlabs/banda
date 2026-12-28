@@ -11,7 +11,7 @@ use crate::accounts::refused::{AtWork, Refusals};
 use crate::accounts::{entries, secrets::Secrets};
 use crate::carried::Carried;
 use crate::hosts::Activity;
-use crate::kinds::{CLAUDE, CODEX, GROK, Kind};
+use crate::kinds::{CLAUDE, CODEX, Kind};
 use crate::model::{AccountKind, Icon};
 use crate::shadow;
 use crate::usage::Ran;
@@ -539,7 +539,13 @@ impl List {
             &self.excluded_omarchy,
             !self.omarchy_offered,
         );
-        entries::include_installed(&mut resolved, &self.installed);
+        // Keep opt-outs from when Omarchy alone discovered OpenCode.
+        let installed = self.installed.iter().filter(|h| {
+            h.id != crate::kinds::OPENCODE.id
+                || self.omarchy.is_none()
+                || (self.discover_omarchy && !self.excluded_omarchy.contains(&h.id))
+        });
+        entries::include_installed(&mut resolved, installed);
         self.harnesses = resolved
             .into_iter()
             .map(|harness| {
@@ -1300,7 +1306,7 @@ fn template() -> String {
         .map(|harness| {
             let mut entry = format!("\n[[harness]]\nid = {:?}\n", harness.id);
             // Stable and Dev share this file. Older engines need a complete ACP entry.
-            if harness.id == GROK.id {
+            if matches!(Kind::named(&harness.id), Some(Kind::Grok | Kind::OpenCode)) {
                 entry.push_str(&format!(
                     "name = {:?}\nshort = {:?}\ncommand = {:?}\nargs = {:?}\n",
                     harness.name,

@@ -132,7 +132,7 @@ pub(super) async fn held(harness: &Harness) -> Option<Option<Held>> {
         _ if harness.kind != AccountKind::Subscription => None,
         Kind::Claude => crate::limits::claude::signed(harness).await,
         Kind::Codex => codex(harness),
-        Kind::Antigravity | Kind::Grok => return None,
+        Kind::Antigravity | Kind::Grok | Kind::OpenCode => return None,
     })
 }
 
@@ -213,7 +213,7 @@ pub(super) fn named(harness: &Harness) -> Option<Login> {
     match Kind::of(harness)? {
         Kind::Claude => crate::limits::claude::profile(harness),
         Kind::Codex => codex_login(harness),
-        Kind::Antigravity | Kind::Grok => None,
+        Kind::Antigravity | Kind::Grok | Kind::OpenCode => None,
     }
 }
 
@@ -253,7 +253,7 @@ pub(super) fn whose(harness: &Harness) -> Option<Whose> {
             let login = codex_login(harness)?;
             (login.id, login.email.map(|email| email.to_lowercase()))
         }
-        Kind::Antigravity | Kind::Grok => return None,
+        Kind::Antigravity | Kind::Grok | Kind::OpenCode => return None,
     };
     Some(Whose { account, of })
 }
@@ -402,7 +402,7 @@ mod tests {
             ("c3", None, None)
         );
         let other = Harness {
-            id: "opencode".into(),
+            id: "unknown".into(),
             of: None,
             cli: None,
             ..harness

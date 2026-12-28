@@ -284,6 +284,8 @@ impl Accounts {
                 "Antigravity CLI (agy) uses one Google sign-in on this machine. Gemini CLI is a separate program."
             };
             list.setup_notes.insert(google.id.into(), note.into());
+            list.setup_notes.insert(crate::kinds::OPENCODE.id.into(),
+                "OpenCode uses the providers on this machine. Connect one with `opencode auth login`.".into());
             list.omarchy = omarchy::offers(&harnesses);
             list
         }

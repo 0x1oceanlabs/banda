@@ -99,6 +99,8 @@ export function headOf(setup: Setup): { title: string; says: string } {
     }
   const left = setup.steps.filter((step) => step.state !== "done")
   const steps = left.length === 1 ? "One step" : `${left.length} steps`
+  if (!setup.steps.some((step) => step.id === "sign_in"))
+    return { title: `Set up ${name}`, says: `${steps}, a few minutes.` }
   // Git's install asks the system, in its own window (#3359).
   const asks = left.some((step) => step.id === HISTORY)
     ? "Banda runs them: you answer your system once, and sign in."

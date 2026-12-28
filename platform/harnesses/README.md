@@ -25,12 +25,12 @@ PR.
   sheet when the machine reports the entry. Only the next press starts
   installation. Check again reads the enabled entries, as focus does.
   Detecting the old `gemini` command alone never registers `agy`.
-  The two native CLIs keep their own sign-ins on each machine. Only the
+  Native CLIs keep their own sign-ins on each machine. Only the
   Claude Code and Codex integrations identify logins across machines.
 - **What differs between Harnesses is one table** (ADR 0108, decision
   6): `platform/harnesses/engine/src/kinds.rs` has a row for Claude Code,
   Codex, Antigravity CLI (`agy acp`, with `agy usage --json` limits and
-  `agy login --status` sign-in status) and Grok Build (`grok agent stdio`,
+  `agy login --status` sign-in status), OpenCode (`opencode acp`) and Grok Build (`grok agent stdio`,
   device login, no limits reader). Grok reports its sign-in at startup.
   A status check replaces its idle account process so it sees a sign-in
   or sign-out in another terminal. An active login and Task processes
@@ -43,6 +43,11 @@ PR.
   per Harness (Codex's shell variables, Claude Code's sessions folder) moves
   into one launch next.
   `tests/launch.txt` pins what each kind of entry starts as.
+- **OpenCode** is a built-in on Linux, macOS and Windows. Setup installs
+  its CLI (on Windows via npm) and leaves provider choice to OpenCode.
+  Local models need no provider login. For a hosted model, run
+  `opencode auth login` on that machine. Banda reads no provider keys
+  or limits. Existing `opencode` entries keep their commands and enabled state.
 - **An account near its end is said once** (#3449, `limits.rs`): a read
   of the limits (ADR 0043) that finds a window at `[limits] warn` or over
   it says `limits.warned` on the machine's log, and keeps that it did.
