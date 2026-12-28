@@ -336,7 +336,10 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  arc && line.kind === "fold" && BESIDE_ACTIONS,
+                  arc &&
+                    index > 0 &&
+                    besideActions(lines[index - 1]!, line, known) &&
+                    BESIDE_ACTIONS,
                   brief(index) && SHORT,
                   line !== lastRow &&
                     (arc
@@ -423,8 +426,10 @@ export function Transcript({
   )
 }
 
-/** An Arc's fold stands in the row its reply's actions take, which are at
- * that row's end (#5597): only its words and its list take the pointer. */
+/** A line of an Arc's turn that closes on its reply (its fold, and any
+ * other line of the turn after a reply) stands in the row the reply's
+ * actions take, which are at that row's end (#5597): only its words and
+ * its list take the pointer. */
 const BESIDE_ACTIONS =
   "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto"
 
@@ -499,6 +504,25 @@ function arcRoom(
   short: boolean
 ) {
   const { live } = known
+  const close = arcClose(line, next, known)
+  if (line.kind === "item" && line.item.body.kind === "message") {
+    if (pointsAt(line.item) || line.item === live)
+      return roomAfter(line, next, live)
+    // A grey line that closes on it stands in its actions' row, at the
+    // row's start, the actions at its end ({@link besideActions}). What
+    // else follows it in its turn, as more words or a card, keeps that
+    // row clear.
+    return close && next && grey(next)
+      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
+      : "-mb-4"
+  }
+  return close || short ? "-mb-3.5" : "mb-2"
+}
+
+/** Whether `line` and `next` are lines of one turn of an Arc's, which
+ * stand 6 px apart: what opened a turn and its first words, or two
+ * lines of the turn; never across a message of its Person's. */
+function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
   const said = (
     one: Line | undefined
   ): one is Extract<Line, { kind: "item" }> =>
@@ -510,21 +534,38 @@ function arcRoom(
   const opened =
     (line.kind === "letter" && line.came) ||
     (line.kind === "item" && cameOf(known, line.item))
-  const close =
+  return (
     !persons(line) &&
     !persons(next) &&
     (opened
       ? said(next)
       : turn !== undefined && next !== undefined && turn === turnOf(next))
-  if (line.kind === "item" && line.item.body.kind === "message") {
-    if (pointsAt(line.item) || line.item === live)
-      return roomAfter(line, next, live)
-    if (!close) return "-mb-4"
-    return next?.kind === "fold"
-      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
-      : "-mb-9.5"
-  }
-  return close || short ? "-mb-3.5" : "mb-2"
+  )
+}
+
+/** Whether `line` is one of an Arc's grey lines of a turn's work: words
+ * at the talk's left edge, which take the pointer only on themselves. */
+const grey = (line: Line) =>
+  line.kind === "fold" ||
+  line.kind === "work" ||
+  line.kind === "working" ||
+  line.kind === "at-work" ||
+  line.kind === "back" ||
+  (line.kind === "item" &&
+    (isWorkKind(line.item.body.kind) || line.item.body.kind === "sent"))
+
+/** Whether `line` stands in the row of the actions of `before`, a
+ * finished reply of its turn ({@link arcRoom} draws it 6 px under the
+ * reply's words). */
+function besideActions(before: Line, line: Line, known: KnownFacts) {
+  return (
+    grey(line) &&
+    before.kind === "item" &&
+    before.item.body.kind === "message" &&
+    !pointsAt(before.item) &&
+    before.item !== known.live &&
+    arcClose(before, line, known)
+  )
 }
 
 const MINUTE = 60_000
