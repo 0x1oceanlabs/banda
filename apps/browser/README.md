@@ -135,7 +135,9 @@ PR.
     it. A move is refused to a site the Person denied, and an address on
     a site with no rule loads nothing before their yes, as in a machine's
     tab (below, #5601): the engine then takes the tab there itself, if it
-    is still where it was as the Agent asked. A read or an
+    is still where it was as the Agent asked. That load is in no turn of
+    the Agent's, whose end would end its drive, so the drive ends as the
+    tab loaded (`drive.ts`). A read or an
     action is checked as in a machine's tab (below), and a read again
     where it ended; no call of these tells of a denied site it ended on.
     A site with no rule asks in the Agent's Task, of the Person's own

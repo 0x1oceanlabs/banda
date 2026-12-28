@@ -1,6 +1,31 @@
 import { vi } from "vitest"
 /** Where the Person's tab is, and whether it goes elsewhere now. */
 const tab = vi.hoisted(() => ({ url: "https://example.com/a", goes: false }))
+const told = vi.hoisted(() => ({
+  /** Each step said of the tab's driver; none as its drive ended. */
+  steps: [] as (string | undefined)[],
+  /** How often Banda let go of the tab. */
+  closed: 0,
+  /** What each next look for a dialog finds. */
+  dialogs: [] as unknown[],
+  /** The tab's socket, once a test has a page to connect to. */
+  socket: undefined as string | undefined,
+}))
+vi.mock("playwright-core", () => {
+  const page = {
+    on: () => {},
+    off: () => {},
+    isClosed: () => false,
+    goto: () => Promise.reject(new Error("No site answers.")),
+  }
+  const connection = {
+    on: () => {},
+    off: () => {},
+    contexts: () => [{ pages: () => [page] }],
+    close: () => Promise.resolve(void told.closed++),
+  }
+  return { chromium: { connectOverCDP: () => Promise.resolve(connection) } }
+})
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events")
   const page = Object.assign(new EventEmitter(), {
@@ -17,6 +42,7 @@ vi.mock("electron", async () => {
 })
 import { expect, it } from "@effect/vitest"
 import type { Participant } from "@banda/contract"
+import type { Dialog } from "@banda/contract/browser"
 import { Look, type Refused } from "@banda/desktop-kit"
 import { Effect, Layer, Stream } from "effect"
 import { Cdp } from "./cdp"
@@ -39,13 +65,13 @@ const layer = Drive.layer.pipe(
       Layer.succeed(Cdp)({
         stop: () => Effect.void,
         drives: () => false,
-        tab: () => undefined,
+        tab: () => told.socket,
       }),
       Layer.succeed(Dialogs)({
         changes: Stream.never,
         watch: () => ({ opened: new Promise(() => {}), stop: () => {} }),
         attached: () => {},
-        current: () => null,
+        current: () => (told.dialogs.shift() ?? null) as Dialog | null,
         revision: () => 0,
         answer: () => Effect.void,
         replay: () => {},
@@ -63,7 +89,9 @@ const layer = Drive.layer.pipe(
         lends: Stream.never,
         create: () => Effect.never,
         created: () => Effect.void,
-        tell: () => {},
+        tell: (news) => {
+          if (news.kind === "driver") told.steps.push(news.driver?.step)
+        },
       })
     )
   )
@@ -132,4 +160,47 @@ it.effect(
       expect((yield* Effect.flip(off.snapshot)).message).toContain("shows none")
       expect((yield* Effect.flip(off.reload)).message).toContain("shows none")
     }).pipe(Effect.provide(layer))
+)
+
+it.effect(
+  "an address the Person allowed since ends its drive as it loaded, as no turn's end does",
+  () =>
+    Effect.gen(function* () {
+      tab.url = "https://example.com/a"
+      told.socket = "ws://tab"
+      const drive = yield* Drive
+      const goes = (from?: string) =>
+        Effect.map(
+          Effect.flip(
+            drive.navigate(
+              { tab: 7, to: "https://a.com" },
+              agent,
+              "a.com",
+              from
+            )
+          ),
+          (refused) => expect(refused.message).toContain("No site answers")
+        )
+      yield* goes(tab.url)
+      expect(told.steps).toEqual(["Going to a.com", undefined])
+      expect(told.closed).toBe(1)
+      // One the Agent goes to itself is its turn's to end.
+      told.steps = []
+      yield* goes()
+      yield* goes(tab.url)
+      expect(told.steps).toEqual(["Going to a.com"])
+      expect(told.closed).toBe(1)
+      yield* drive.settled(agent.id)
+      expect(told.steps.at(-1)).toBeUndefined()
+      expect(told.closed).toBe(2)
+      // A page's dialog as it loads waits on Banda's hold.
+      told.steps = []
+      told.dialogs = [null, {}]
+      yield* goes(tab.url)
+      expect(told.steps).toEqual(["Going to a.com", undefined])
+      expect(told.closed).toBe(2)
+    }).pipe(
+      Effect.provide(layer),
+      Effect.ensuring(Effect.sync(() => (told.socket = undefined)))
+    )
 )
