@@ -26,6 +26,7 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 | Track | Now | Its plan |
 | --- | --- | --- |
 | **`ground`** | full strength | [#2563](https://github.com/0x1oceanlabs/banda/issues/2563) |
+| **`quality`** | across all six goals, check that everyday work survives an update on Linux, macOS and Windows | [#5720](https://github.com/0x1oceanlabs/banda/issues/5720) |
 | **`cloud`** | full strength | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
 | **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
