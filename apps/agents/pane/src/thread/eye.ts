@@ -7,7 +7,7 @@
  * is not here: the Arc says in its message what was and what is.
  */
 import type { ListedThread } from "@banda/contract/agents"
-import { clock } from "@banda/core/react"
+import { arcClock } from "./arc-words"
 import { agoOf, DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 
 /** What Banda watches for a Task, as its list says each. */
@@ -33,8 +33,7 @@ function each(every: number): string {
 
 /** A moment that was or will be, by the Arc's one clock (#5698): its
  * hour today, and its day too on another, "10:13", "Mar 3, 12:40". */
-const at = (when: number, now: number): string =>
-  clock(when, now, { hours: 24 })
+const at = arcClock
 
 /** How long ago, as a line says it: "now", "2m ago", and past a week
  * its day. */

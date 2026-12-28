@@ -13,7 +13,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
 /** In colour only what is its Person's to settle, or came to nothing. */
-const TONES = {
+export const TONES = {
   attention: "text-attention",
   destructive: "text-destructive",
 }

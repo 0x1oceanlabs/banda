@@ -28,6 +28,11 @@ import { awaiting, thoughtTimes } from "./timeline"
  * again when only the list of Threads changes. */
 export type Known = ReturnType<typeof knownOf>
 
+/** Whether the notice `item` opened a turn no Person did: an Arc came by
+ * itself for it. */
+export const cameOf = ({ firsts }: Pick<Known, "firsts">, item: Item) =>
+  item.body.kind === "notice" && firsts.get(item.id)?.by_person === false
+
 /** `arc` as the Thread is an Arc's, whose Agent is `self`. */
 export function knownOf(state: ThreadState, arc?: boolean, self?: string) {
   const turns = new Map(state.turns.map((one) => [one.id, one]))
@@ -93,10 +98,7 @@ export function factsOf(
       item.body.kind === "sent" && item.body.to.project === undefined
         ? threadOf(writers, item.body.to.thread)
         : undefined,
-    came:
-      item.body.kind === "notice" && firsts.get(item.id)?.by_person === false
-        ? true
-        : undefined,
+    came: cameOf(known, item) || undefined,
     moved: moved?.[item.id],
     unread: known.unread?.has(item.id) || undefined,
   })

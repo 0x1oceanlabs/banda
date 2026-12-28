@@ -70,14 +70,14 @@ function WakeRow({ wake, facts }: { wake: Wake; facts: LineFacts }) {
   ]
   return (
     <li className="flex min-w-0 flex-col">
-      {letter || lines.length > 0 ? (
-        <Quiet ref={row} parts={parts} {...opens}>
-          {letter && entry && <Entry item={letter} {...entry} found />}
-          <List lines={lines} facts={facts} />
-        </Quiet>
-      ) : (
-        <Quiet parts={parts} />
-      )}
+      <Quiet ref={row} parts={parts} {...opens}>
+        {(letter || lines.length > 0) && (
+          <>
+            {letter && entry && <Entry item={letter} {...entry} found />}
+            <List lines={lines} facts={facts} />
+          </>
+        )}
+      </Quiet>
       {notice?.task && (
         <span className="flex text-meta">
           <NoticeTask thread={notice.task} />

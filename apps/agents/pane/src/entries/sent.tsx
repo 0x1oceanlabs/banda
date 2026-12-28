@@ -19,7 +19,7 @@ import type { FromTask, SentBody, SentState } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { useOpens } from "../lines/opens"
-import { Quiet } from "../lines/quiet"
+import { Quiet, TONES } from "../lines/quiet"
 import { useThreadAround } from "../thread/context"
 import { Time } from "./notice"
 import { TaskMessage, THREAD_ZOOM, useOpenFrom } from "./parts/Messages"
@@ -28,8 +28,6 @@ import type { EntryProps } from "./types"
 
 export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
   const { acts, arc } = useThreadAround()
-  // Shut, an Arc's is one line: it opens to the letter and to its Task.
-  const [row, shows] = useOpens(found ?? false, true)
   const { to, text, tells = false, state } = item.body
   const listed = goesTo && goesTo !== "gone" ? goesTo : undefined
   const name = to.title || listed?.title || "a Task"
@@ -63,33 +61,26 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
       {text}
     </div>
   )
-  const stands = look.quiet ?? look.compact ?? look.words
   if (arc)
     return (
-      <div role="group" aria-label={title}>
-        <Quiet
-          ref={row}
-          parts={[
-            [title, ...where].join(" "),
-            <Time at={item.at} />,
-            stands[0]!.toLowerCase() + stands.slice(1),
-          ]}
-          tone={look.tone}
-          {...shows}
-        >
-          {letter}
-          {opens && (
-            <Button
-              variant="ghost"
-              size="xs"
-              className="-ml-2 text-muted-foreground"
-              onClick={opens}
-            >
-              Open {name}
-            </Button>
-          )}
-        </Quiet>
-      </div>
+      <ArcSent
+        title={[title, ...where].join(" ")}
+        at={item.at}
+        look={look}
+        found={found}
+      >
+        {letter}
+        {opens && (
+          <Button
+            variant="ghost"
+            size="xs"
+            className="-ml-2 text-muted-foreground"
+            onClick={opens}
+          >
+            Open {name}
+          </Button>
+        )}
+      </ArcSent>
     )
   return (
     <div
@@ -141,6 +132,41 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
   )
 }
 
+/** An Arc's: the grey line, "Asked Compare providers · 10:14 ·
+ * delivered", which opens to the letter and to its Task (#5698). */
+function ArcSent({
+  title,
+  at,
+  look,
+  found = false,
+  children,
+}: {
+  title: string
+  at: number
+  look: Look
+  found?: boolean
+  children: React.ReactNode
+}) {
+  const [row, shows] = useOpens(found, true)
+  const stands = look.quiet ?? look.compact ?? look.words
+  return (
+    <div role="group" aria-label={title}>
+      <Quiet
+        ref={row}
+        parts={[
+          title,
+          <Time at={at} />,
+          stands[0]!.toLowerCase() + stands.slice(1),
+        ]}
+        tone={look.tone}
+        {...shows}
+      >
+        {children}
+      </Quiet>
+    </div>
+  )
+}
+
 /** How a message stands: in colour only where its
  * Person is asked, or it came to nothing. */
 function Stands({
@@ -163,15 +189,13 @@ function Stands({
   )
 }
 
-const TONES = { attention: "text-attention", destructive: "text-destructive" }
-
 type Look = {
   icon: typeof CheckIcon
   words: string
   compact?: string
   /** What an Arc's grey line says of it, after whom and when. */
   quiet?: string
-  tone?: "attention" | "destructive"
+  tone?: keyof typeof TONES
 }
 
 /** Each state's look; `why` is Banda's word of why it came to nothing. */

@@ -26,6 +26,7 @@ import type {
 } from "@banda/contract/agents"
 import type { ImageReader } from "../entries/parts/MessageImages"
 import type { Opens } from "./screens"
+import { arcClock } from "./arc-words"
 import type { OtherModel } from "./moves"
 import { useShownBeside } from "./shown-beside"
 import type { NoHistoryOf } from "@banda/ui/components/no-history"
@@ -166,9 +167,7 @@ function openedRows(): OpenedRows {
 export type Clock = (at: number, now?: number) => string
 
 /** The clock of a chat: an Arc's by 24 hours. */
-export const clockFor = (arc: boolean): Clock =>
-  arc ? (at, now) => clock(at, now, { hours: 24 }) : clock
-const ARC_CLOCK = clockFor(true)
+export const clockFor = (arc: boolean): Clock => (arc ? arcClock : clock)
 
 const Around = createContext<ThreadAround | null>(null)
 
@@ -297,7 +296,7 @@ export function ThreadAroundProvider({
   const around = useMemo(
     () => ({
       arc,
-      clock: arc ? ARC_CLOCK : clock,
+      clock: clockFor(arc),
       engine,
       project,
       thread,

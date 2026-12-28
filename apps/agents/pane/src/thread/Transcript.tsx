@@ -45,7 +45,12 @@ import type { Lanes } from "./findIn"
 import type { Followed } from "./live-thread"
 import { askerOf, byId, byLabel, rowOf } from "./subagents"
 import { laneTimeline, type Line, timeline } from "./timeline"
-import { factsOf, knownOf } from "./entry-facts"
+import {
+  cameOf,
+  factsOf,
+  type Known as KnownFacts,
+  knownOf,
+} from "./entry-facts"
 import { key, LineOf } from "../lines"
 import type { LineFacts } from "../lines/types"
 import { Queue } from "./Queue"
@@ -332,7 +337,7 @@ export function Transcript({
                   arc && isShort(line, lines[index - 1], self) && SHORT,
                   line !== lastRow &&
                     (arc
-                      ? arcRoom(line, lines[index + 1], self, known.live, facts)
+                      ? arcRoom(line, lines[index + 1], self, known)
                       : roomAfter(line, lines[index + 1], known.live))
                 )}
               >
@@ -486,9 +491,9 @@ function arcRoom(
   line: Line,
   next: Line | undefined,
   self: string | undefined,
-  live: Item | undefined,
-  facts: LineFacts
+  known: KnownFacts
 ) {
+  const { live } = known
   const own = (one: Line | undefined): one is Extract<Line, { kind: "item" }> =>
     one?.kind === "item" &&
     one.item.body.kind === "message" &&
@@ -511,7 +516,7 @@ function arcRoom(
     return own(next) ? "-mb-3.5" : undefined
   const opened =
     (line.kind === "letter" && line.came) ||
-    (line.kind === "item" && facts.of(line.item).came)
+    (line.kind === "item" && cameOf(known, line.item))
   return opened && own(next) ? "-mb-3.5" : "mb-2"
 }
 
