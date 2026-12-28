@@ -213,7 +213,9 @@ test("what a wait on a call saw wakes its Arc by a line that says what was watch
   const line = page
     .locator("[data-next-card]")
     .getByText(
-      /^Came by itself · \d.* · Changed: Price of the server in Helsinki\.$/
+      // With or without its full stop, which an Arc's grey line drops
+      // (#5698).
+      /^Came by itself · \d.* · Changed: Price of the server in Helsinki\.?$/
     )
   await expect(line).toBeVisible({ timeout: 150_000 })
   await pictures(window, "next-arc-eye-came", [1440, 728])
