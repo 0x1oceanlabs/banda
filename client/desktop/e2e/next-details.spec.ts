@@ -646,6 +646,9 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await page.setViewportSize({ width: 1440, height: 900 })
   await expect(card.locator("[data-form=lead]").getByText("kept")).toBeVisible()
   await expect(card.getByRole("textbox", { name: "Title" })).toHaveCount(0)
+  await expect(
+    card.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toBeFocused()
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 

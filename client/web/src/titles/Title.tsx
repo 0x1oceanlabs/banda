@@ -286,8 +286,12 @@ export function TitleField({
   const goes = useEffectEvent(() => {
     if (done.current) return
     done.current = true
-    if (namingNow(project, listed.id)?.where === naming.where) stopNaming()
-    if (typed !== undefined && rename)
+    if (namingNow(project, listed.id)?.where === naming.where) {
+      stopNaming()
+      focusBack()
+    }
+    // An emptied field gives the name back only as its Person says so.
+    if (typed?.trim() && rename)
       run(rename.id, { project, item: listed.id, title: typed })
   })
   useEffect(
