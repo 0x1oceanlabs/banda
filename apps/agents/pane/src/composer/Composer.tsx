@@ -46,6 +46,7 @@ import {
   FOOTER_CONTROL,
   FOOTER_ICON,
   Folded,
+  InUnder,
   UNDER,
   useUnderBox,
 } from "./footer"
@@ -674,7 +675,7 @@ export function Composer({
           {planOn}
           {folds && folded}
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
-            {!folds && children}
+            <InUnder.Provider value>{!folds && children}</InUnder.Provider>
           </div>
           {usage && <ContextUsed usage={usage} />}
           {!folds && folded}

@@ -1,6 +1,7 @@
 import {
   type ComponentPropsWithRef,
   createContext,
+  useContext,
   type ReactNode,
 } from "react"
 import { AGENTS_FILE } from "@banda/contract/agents"
@@ -57,11 +58,16 @@ export const Folded = createContext<(() => void) | null>(null)
 export const foldSide = (fold: (() => void) | null) =>
   fold ? ("right" as const) : ("top" as const)
 
+/** Whether a control is drawn in the line under the box ({@link UNDER}),
+ * which the composer says around that line: the same control stands
+ * elsewhere too, as in Settings, whatever the look. */
+export const InUnder = createContext(false)
+
 /** Where a control's own menu stands along its trigger: from the
  * trigger's left edge in the line under the box, where from its right
  * it ran over the sidebar; else from its right, as it was. */
 export const useFoldAlign = (fold: (() => void) | null) =>
-  useUnderBox() && !fold ? ("start" as const) : ("end" as const)
+  useContext(InUnder) && !fold ? ("start" as const) : ("end" as const)
 
 /** A control's trigger as a row of the ⋯, for its `render`: its icon,
  * its name, and what is set now, muted at its right. */
