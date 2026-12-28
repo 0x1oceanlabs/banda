@@ -1755,7 +1755,6 @@ const FILE_WRITES: &[(&str, usize)] = &[
     // or not at all, and to the Trash and back, what is carried from
     // another machine, and its small pictures.
     ("apps/files/engine/src/carried.rs", 3),
-    ("apps/files/engine/src/lib.rs", 1),
     ("apps/files/engine/src/ops.rs", 11),
     ("apps/files/engine/src/thumb.rs", 4),
     ("apps/files/engine/src/trashcan.rs", 3),
