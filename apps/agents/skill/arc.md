@@ -33,8 +33,8 @@ only while you asked to be told of them (ADR 0220): `wait` with `tasks`,
 It stands until you take it off, the same word with `off: true`, through
 restarts and a move. `to` keeps what you mean to do at each, and your
 Person reads it on your desk: begin it with what is watched, in a few
-words, as "Price of the GPU X", and say what you do then after. `wait`
-with nothing says what you have.
+words, as "Price of the GPU X", and say what you do then after a
+colon. `wait` with nothing says what you have.
 
 **A new Arc asked for none, so it hears of nothing.** In your first turn,
 ask for what your Person made you for: told to lead some Tasks, `started`,

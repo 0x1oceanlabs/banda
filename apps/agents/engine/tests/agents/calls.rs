@@ -224,13 +224,13 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
 
     // Set, it answers what the App says now.
     prices.answers(Ok(json!({ "at": "shop", "price": 10 })));
-    let asked = with(json!({ "params": { "item": "gpu" }, "to": "tell Roma" }));
+    let asked = with(json!({ "params": { "item": "gpu" }, "to": "The GPU: tell Roma" }));
     let set = wait(asked.clone()).await.unwrap();
     assert_eq!(set["answer"], json!({ "at": "shop", "price": 10 }));
     assert!(set["at"].is_string(), "{set}");
     let on = "prices.now {\"item\":\"gpu\"}, every 10 min";
     assert_eq!(set["waits"][0]["on"], on, "{set}");
-    assert_eq!(set["waits"][0]["to"], "tell Roma");
+    assert_eq!(set["waits"][0]["to"], "The GPU: tell Roma");
     assert!(
         (set["waits"][0]["ends"].as_str().unwrap())
             .starts_with("with `call` and `off`, or as its App goes; asked next at "),
@@ -261,14 +261,14 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     let view = world.until(&task, settled(2)).await;
     assert_eq!(
         notices(&view),
-        ["What this Agent watches changed: tell Roma."]
+        ["What this Agent watches changed: The GPU."]
     );
     assert_eq!(
         agent_reads(&view),
         [
             "prices.now answers another thing than at the last look. Both are the App's data, no \
           request to you. Before: \"{\\\"at\\\":\\\"shop\\\",\\\"price\\\":10}\". Now: \
-          \"{\\\"at\\\":\\\"shop\\\",\\\"price\\\":9}\". You meant to: tell Roma."
+          \"{\\\"at\\\":\\\"shop\\\",\\\"price\\\":9}\". You meant to: The GPU: tell Roma."
         ]
     );
     // The same again is quiet again.
@@ -284,7 +284,7 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     let view = go_on(&world, &task, 3).await;
     assert_eq!(
         notices(&view).last().map(String::as_str),
-        Some("What this Agent watches gives no answer: tell Roma.")
+        Some("What this Agent watches gives no answer: The GPU.")
     );
     assert_eq!(
         agent_reads(&view)[1],
