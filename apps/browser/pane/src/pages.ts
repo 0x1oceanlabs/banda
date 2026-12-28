@@ -112,6 +112,8 @@ type Place = {
 } | null
 
 export class Page {
+  /** The Question that showed over it last, and where it was then. */
+  private asked: { ask: string; at: string } | undefined
   private readonly box: HTMLDivElement
   private readonly view: View
   /** Darkens the page as the tile's own veil darkens the tile. */
@@ -419,6 +421,14 @@ export class Page {
   /** Its lend now, or none. */
   lend(lent: Lend | null): void {
     this.set({ lent })
+  }
+
+  /** Whether the page is where it was as the Question `ask` first showed
+   * over it. */
+  askedOn(ask: string): boolean {
+    const at = this.state.url
+    if (this.asked?.ask !== ask) this.asked = { ask, at }
+    return this.asked.at === at
   }
 
   /** Google refuses to sign in here, on the way `to`; or no more. */

@@ -1917,6 +1917,67 @@ test("an Agent asks the Person before it uses a new site: once, always or never"
   expect(textOf(file)).not.toContain("always.localhost")
 })
 
+test("an Agent's address on a site with no rule loads in a lent tab once the Person allows it", async () => {
+  const address = await serve({
+    "/": "<title>Inbox</title><p>Mail",
+    "/sent": "<title>Sent</title><p>Mail",
+    "/order": "<title>Order</title><p>Order 1042",
+  })
+  const on = (name: string) => address.replace("127.0.0.1", `${name}.localhost`)
+  window = await startWindow()
+  const { page } = window
+  const { card: task } = await cardTask(window, "hello")
+  const tab = await lentTab(window, `${address}/`)
+  const goes = async (name: string) => {
+    expect(
+      await agentSays(window, "browser_navigate", {
+        tab,
+        to: `${on(name)}/order`,
+      })
+    ).toContain(`Tab ${tab} stays where it is: `)
+    const question = task.getByRole("group", {
+      name: `Let this Task open ${name}.localhost in your tab?`,
+    })
+    await expect(question).toContainText(
+      `Once you allow it, the tab goes to ${on(name)}/order, signed in as you. Nothing loads before.`
+    )
+    const pill = page.getByRole("status", {
+      name: new RegExp(`asks to open ${name}\\.localhost$`),
+    })
+    await expect(pill).toContainText(`open ${name}.localhost here?`)
+    return { question, pill }
+  }
+
+  // The page stays the Person's until their yes, and then goes there.
+  const shop = await goes("shop")
+  await expect(page.getByRole("region", { name: "Inbox" })).toBeVisible()
+  await page.screenshot({ path: "test-results/browser-asks-ahead.png" })
+  await shop.pill.getByRole("button", { name: "Once" }).click()
+  await expect(page.getByRole("region", { name: "Order" })).toBeVisible()
+  await expect(shop.pill).toHaveCount(0)
+  await expect(
+    task.locator("[data-slot=markdown] p", {
+      hasText: `shop.localhost: allowed once. Carry on. Tab ${tab} is on ${on("shop")}/order now.`,
+    })
+  ).toBeVisible()
+
+  // Where they went on in the tab, the pill goes, and their yes in the
+  // Task takes the page from them no more.
+  const bank = await goes("bank")
+  const bar = addressBar(page)
+  await bar.fill(`${address}/sent`)
+  await bar.press("Enter")
+  await expect(page.getByRole("region", { name: "Sent" })).toBeVisible()
+  await expect(bank.pill).toHaveCount(0)
+  await bank.question.getByRole("button", { name: "Once" }).click()
+  await expect(
+    task.locator("[data-slot=markdown] p", {
+      hasText: `Tab ${tab} did not load it: The tab went to another address while your Person was asked.`,
+    })
+  ).toBeVisible()
+  await expect(page.getByRole("region", { name: "Sent" })).toBeVisible()
+})
+
 test("a page Google refuses to sign in to opens in the external browser, never its sign-in", async () => {
   window = await startWindow()
   const { app, page } = window

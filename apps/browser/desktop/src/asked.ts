@@ -49,12 +49,19 @@ const tabOf = (request: WindowRequest): number | undefined => {
   return typeof tab === "number" ? tab : undefined
 }
 
+/** What a request says as `key`, if it says text. */
+const textOf = (request: WindowRequest, key: string): string | undefined => {
+  const text = paramOf(request, key)
+  return typeof text === "string" ? text : undefined
+}
+
 /** The host the engine checked the site of (#2573, B2), where the tab was
  * or is to go: an Agent's call is done only there. */
-const checkedOf = (request: WindowRequest): string | undefined => {
-  const checked = paramOf(request, "checked")
-  return typeof checked === "string" ? checked : undefined
-}
+const checkedOf = (request: WindowRequest) => textOf(request, "checked")
+
+/** Where the tab was as the Agent asked to go to an address the Person
+ * allowed since (`machine/gate.rs`, `go_in_window`). */
+const fromOf = (request: WindowRequest) => textOf(request, "from")
 
 const handlers: Asked<Tabs | Cdp | Drive> = {
   /** The tabs in the call's reach, each lent or not; a tab's ID is its
@@ -97,7 +104,8 @@ const handlers: Asked<Tabs | Cdp | Drive> = {
       drive.navigate(
         request.params as Navigate,
         byOf(request),
-        checkedOf(request)
+        checkedOf(request),
+        fromOf(request)
       )
     ),
   /** One action on a ref, for `browser_act`; the engine checked that it

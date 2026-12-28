@@ -91,6 +91,10 @@ export function usePersonPage({
   // A lent tab's site its Agent's Task asks for: the engine's Question,
   // answered here or in the Task (#3027).
   const lent = useLentAsk(project, contents)
+  // One that waits to go to an address asks on the page it goes from: once
+  // the Person went on, their yes takes the tab nowhere (`drive.ts`), and
+  // the Question stays in the Task.
+  const here = !lent?.url || !lent.question || page?.askedOn(lent.question.ask)
   useEffect(() => {
     if (focused && contents !== null) browserHost()?.shown(contents)
   }, [focused, contents])
@@ -197,11 +201,12 @@ export function usePersonPage({
           )}
           {/* One thing over the page: a wait of the tab's own, as a stop,
               comes first, and the Question stays in the Task meanwhile. */}
-          {!shown && !state.driver && lent?.question && lent.asks && (
+          {!shown && !state.driver && lent?.question && lent.asks && here && (
             <DrawnIn element={page.over}>
               <AskSite
                 agent={lent.driving?.agent ?? ""}
                 site={lent.asks}
+                opens={lent.url || undefined}
                 onThread={onThread}
                 onAnswer={(answer) =>
                   void said(answerSite(engine, project, lent.question!, answer))

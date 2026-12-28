@@ -132,7 +132,10 @@ PR.
     The engine alone checks the site (`machine/gate.rs`, `in_window`;
     #2573, B2). Before each of an Agent's calls there it asks main
     `where` the tab is, refused where the Agent waits for the Person on
-    it. A move is refused to a site the Person denied. A read or an
+    it. A move is refused to a site the Person denied, and an address on
+    a site with no rule loads nothing before their yes, as in a machine's
+    tab (below, #5601): the engine then takes the tab there itself, if it
+    is still where it was as the Agent asked. A read or an
     action is checked as in a machine's tab (below), and a read again
     where it ended; no call of these tells of a denied site it ended on.
     A site with no rule asks in the Agent's Task, of the Person's own

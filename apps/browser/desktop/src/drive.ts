@@ -118,6 +118,18 @@ const wentElsewhere = (tab: number) =>
     message: `Tab ${tab} went to another address while Banda checked its site. Take a snapshot and try again.`,
   })
 
+/** Whether the tab shows the page at `from`, and goes to no other: by its
+ * whole address, as a site's pages may differ by its fragment alone. */
+const stillAt = (tab: number, from: string) =>
+  addressOf(tab) === from && !contentsOf(tab)?.isWaitingForResponse()
+
+/** What an Agent hears of a tab the Person took elsewhere before they
+ * allowed the address it asked for. */
+const wentOn = new Refused({
+  code: "conflict",
+  message: "The tab went to another address while your Person was asked.",
+})
+
 /** What an Agent hears of a tab the Person lent it while it shows no web
  * page. */
 const offWeb = (tab: number) =>
@@ -217,11 +229,13 @@ export class Drive extends Context.Service<
       by: Participant,
       checked?: string
     ): Effect.Effect<Screenshot, Refused>
-    /** The tab, where `to` says, once it loaded. */
+    /** The tab, where `to` says, once it loaded; only while it is at
+     * `from`, where that is said. */
     navigate(
       to: Navigate,
       by: Participant,
-      checked?: string
+      checked?: string,
+      from?: string
     ): Effect.Effect<Shown, Refused>
     /** The tab, once `act` is done in it, and what it changed. */
     act(
@@ -582,7 +596,7 @@ export class Drive extends Context.Service<
               // What was read may be of the page the tab went on to.
             ).pipe(Effect.tap(() => gated(tab, by, checked)))
           }),
-        navigate: (to, by, checked) =>
+        navigate: (to, by, checked, from) =>
           inTab(
             to.tab,
             by,
@@ -593,7 +607,18 @@ export class Drive extends Context.Service<
               await go(kept.page, to, historyOf(to.tab))
               return shown(to.tab, kept, by.id)
             },
-            gated(to.tab, by, checked, HISTORY.has(to.to) ? undefined : to.to)
+            Effect.andThen(
+              gated(
+                to.tab,
+                by,
+                checked,
+                HISTORY.has(to.to) ? undefined : to.to
+              ),
+              () =>
+                from === undefined || stillAt(to.tab, from)
+                  ? Effect.void
+                  : Effect.fail(wentOn)
+            )
           ).pipe(Effect.tap(() => webOnly(to.tab, by))),
         act: (what, by, checked) =>
           Effect.suspend(() => {

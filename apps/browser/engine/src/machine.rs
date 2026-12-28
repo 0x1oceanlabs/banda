@@ -17,7 +17,7 @@
 //! is refused in the window's words for it.
 
 use crate::acting::{Acts, Handed, Input};
-use crate::asks::{Asks, Write};
+use crate::asks::{Asks, Load, Write};
 use crate::chromium::Chromium;
 use crate::driver::{Driver, PROGRAM};
 use crate::given::{TakeFiles, unheld};
@@ -172,6 +172,9 @@ struct Listed {
 #[derive(Deserialize)]
 pub(super) struct Where {
     pub url: String,
+    /// Why its page shows nothing, where a move's load failed.
+    #[serde(default)]
+    pub failed: Option<String>,
 }
 
 impl Machine {
@@ -387,7 +390,11 @@ impl Machine {
         if let Some((agent, site, url)) = unsaid {
             let tab = opened.ok_or_else(Refusal::internal)?;
             let stays = "opened with nothing in it";
-            let asked = self.ask_ahead(call, (agent, &site), (tab, url), stays);
+            let load = Load {
+                url: url.clone(),
+                from: None,
+            };
+            let asked = self.ask_ahead(call, (agent, &site), (tab, load), stays);
             let mut answer = answer;
             answer["asked"] = json!(asked.await?);
             return decoded(answer);
@@ -448,17 +455,10 @@ impl Machine {
         // An Agent's address on a site it may not use yet loads nothing
         // until the Person allows it; back, forward and reload ask as a
         // read does, once the page is there.
-        if let (Work::Moves, Some(agent), Some(url)) = (work, by.agent(), going(&params))
-            && let Some(site) = self.unsaid(agent, url, false)?
+        if let (Work::Moves, Some(agent)) = (work, by.agent())
+            && let Some((site, load)) = self.ahead(agent, &params, None)?
         {
-            let stays = "stays where it is";
-            let asked = self.ask_ahead(call, (agent, &site), (tab, url), stays);
-            let shown = crate::Shown {
-                tab,
-                asked: Some(asked.await?),
-                ..crate::Shown::default()
-            };
-            return decoded(serde_json::to_value(shown).map_err(|_| Refusal::internal())?);
+            return self.stays(call, (agent, &site), tab, load).await;
         }
         self.let_in(driver, call, tab, what, params, within, work)
             .await

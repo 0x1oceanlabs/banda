@@ -1,6 +1,6 @@
 import { vi } from "vitest"
-/** Where the Person's tab is. */
-const tab = vi.hoisted(() => ({ url: "https://example.com/a" }))
+/** Where the Person's tab is, and whether it goes elsewhere now. */
+const tab = vi.hoisted(() => ({ url: "https://example.com/a", goes: false }))
 vi.mock("electron", async () => {
   const { EventEmitter } = await import("node:events")
   const page = Object.assign(new EventEmitter(), {
@@ -8,6 +8,7 @@ vi.mock("electron", async () => {
     isDestroyed: () => false,
     getType: () => "webview",
     getURL: () => tab.url,
+    isWaitingForResponse: () => tab.goes,
   })
   return {
     ipcMain: new EventEmitter(),
@@ -106,6 +107,18 @@ it.effect(
       expect((yield* goes("a.com")).message).toContain(letIn)
       expect((yield* goes("example.com")).message).toContain("went to another")
       expect((yield* goes()).message).toContain("did not check its site")
+      // To one the Person allowed since, only from where it was.
+      const allowed = (from: string) =>
+        Effect.flip(
+          drive.navigate({ tab: 7, to: "https://a.com" }, agent, "a.com", from)
+        )
+      expect((yield* allowed(tab.url)).message).toContain(letIn)
+      expect((yield* allowed(`${tab.url}#two`)).message).toContain(
+        "went to another address while your Person was asked"
+      )
+      tab.goes = true
+      expect((yield* allowed(tab.url)).message).toContain("while your Person")
+      tab.goes = false
 
       // This computer's own page has no host to name, yet is checked too.
       tab.url = "http://localhost:5173/"

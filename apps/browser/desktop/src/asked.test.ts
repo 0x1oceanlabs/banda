@@ -74,9 +74,11 @@ const hands = (refused = false) => {
         done.push(checked ? `snapshot ${tab} at ${checked}` : `snapshot ${tab}`)
         return { url: "", title: "", tree: "", errors: [], dialog: null }
       }),
-    navigate: (to, _, checked) =>
+    navigate: (to, _, checked, from) =>
       Effect.sync(() => {
-        done.push(`navigate ${to.tab} at ${checked}`)
+        done.push(
+          `navigate ${to.tab} at ${checked}${from ? ` from ${from}` : ""}`
+        )
         return shown(to.tab)
       }),
     act: (act, _, checked) =>
@@ -244,10 +246,13 @@ it.effect(
       yield* asked("snapshot", { tab: ours.id, checked })
       yield* asked("act", { tab: ours.id, action: "click", checked })
       yield* asked("navigate", { tab: ours.id, to: "reload", checked })
+      const from = "https://a.com/"
+      yield* asked("navigate", { tab: ours.id, to: from, checked, from })
       expect(done).toEqual([
         "snapshot 1 at example.com",
         "act 1 at example.com",
         "navigate 1 at example.com",
+        "navigate 1 at example.com from https://a.com/",
       ])
     }).pipe(Effect.provide(layer()))
 )

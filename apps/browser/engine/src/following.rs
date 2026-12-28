@@ -94,13 +94,14 @@ fn icon_key(icon: &str) -> String {
 
 /// The tabs the Person lent from their window in `project` on which an
 /// Agent's Task asks them for a site (#3027): each with that Agent, the
-/// site and the Question, for its pill to show as a machine's tab's.
+/// site and the Question, for its pill to show as a machine's tab's, and
+/// the address a tab waits to load there.
 fn lent_asking(asks: &Asks, project: ProjectId) -> Vec<SeenTab> {
     let asking = asks.lent_asking(project).into_iter();
     asking
-        .map(|(id, agent, site, question)| SeenTab {
+        .map(|(id, agent, site, question, to)| SeenTab {
             id,
-            url: String::new(),
+            url: to.unwrap_or_default(),
             title: String::new(),
             driven: false,
             lent: true,
