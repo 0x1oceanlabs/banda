@@ -1213,10 +1213,10 @@ impl Module for Browser {
         // it acked.
         // Unread, none is. Only the listener knows its cursor, and says no
         // more of it than `late`.
-        let before = project.position_at(i64::MAX).await.unwrap_or_else(|error| {
-            tracing::warn!(%error, "the browser did not read its log's head");
-            0
-        });
+        let head = project.at().await;
+        let before = head
+            .inspect_err(|error| tracing::warn!(%error, "the browser did not read its log's head"))
+            .ok();
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
         let go = self.machine.go(project.downgrade());
