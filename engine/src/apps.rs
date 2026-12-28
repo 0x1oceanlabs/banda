@@ -2254,7 +2254,6 @@ mod tests {
         ("apps/agents/engine/src/lib.rs", 2950),
         ("apps/agents/engine/src/to_machine.rs", 1100),
         ("apps/agents/engine/src/transcript.rs", 1100),
-        ("apps/browser/engine/src/lib.rs", 1250),
         ("engine/src/main.rs", 1550),
         ("kernel/src/project.rs", 1800),
         ("kernel/src/projects.rs", 1500),
