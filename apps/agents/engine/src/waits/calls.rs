@@ -23,14 +23,14 @@
 
 use super::own::{Waiting, own};
 use super::{CALL, IN_A_ROW, label_of, meant, off, stays, tell_both, told_waits};
-use crate::model::{ThreadId, WaitsOn};
+use crate::model::{TaskKind, ThreadId, WaitsOn};
 use crate::rules::message::own_thread;
 use crate::rules::prompt::quoted;
 use crate::rules::title::start;
 use crate::{marks, store, times};
 use banda_kernel::hidden;
 use banda_kernel::{
-    AgentId, Call, Error, ModuleProject, Participant, Refusal, Tx, WeakModuleProject,
+    AgentId, Call, Error, ModuleProject, Participant, PersonId, Refusal, Tx, WeakModuleProject,
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -314,32 +314,59 @@ async fn ask(project: WeakModuleProject, look: Look) {
     }
 }
 
-/// What a wait watches, for the line its Person reads as it changes: how
-/// its Agent's words `to` begin, to their first stop and [`WATCHED`]
-/// characters at most, as the skill asks them to begin with it, and with
-/// its own stop. A stop is one a space or the end follows, so a number, an
-/// address or a method's name stays whole; no character that does not
-/// show as itself is said. A method's name is not for a Person; none with
-/// no words.
+/// What a wait watches, for the line its Person reads: what stands
+/// before the first colon of its Agent's words `to`, as the skill asks
+/// them to begin, or the words whole with no colon, as its desk has them;
+/// [`WATCHED`] characters at most. A colon is one a space or the end
+/// follows, so an hour or an address stays whole; no character that does
+/// not show as itself is said. They are the Agent's words, which Banda
+/// does not weigh: ones that say only what it will do stand so. A
+/// method's name is not for a Person; none with no words.
 fn watched(to: Option<&str>) -> Option<String> {
-    let shown: String = to?.chars().filter(|&c| c == '\n' || !hidden(c)).collect();
-    let stop = |(at, c): (usize, char)| {
-        let after = shown[at + c.len_utf8()..].chars().next();
-        (c == '\n' || ([':', '.', ';'].contains(&c) && after.is_none_or(char::is_whitespace)))
-            .then_some(at)
+    let shown: String = to?.chars().filter(|&c| !hidden(c)).collect();
+    let colon = |(at, _): (usize, &str)| {
+        let after = shown[at + 1..].chars().next();
+        after.is_none_or(char::is_whitespace).then_some(at)
     };
-    let first = shown
-        .char_indices()
-        .find_map(stop)
-        .map_or(&*shown, |at| &shown[..at]);
-    let first = first.trim();
-    let cut = start(first, WATCHED);
-    let stop = if cut.ends_with(['.', '!', '?', '…']) {
+    let first = shown.match_indices(':').find_map(colon);
+    let first = first.map_or(&*shown, |at| &shown[..at]).trim();
+    (!first.is_empty()).then(|| start(first, WATCHED))
+}
+
+/// The line the Person reads of a wait: `what` came of it, a sentence,
+/// and what it watches after, or `what` alone of a wait with no words.
+/// `alone`, in an Arc whose turn the line opens ([`opens`]), it is what
+/// the wait watches alone: its chat says before it that the Arc came by
+/// itself, and when. A line that only stays with its Person is the
+/// sentence there too, and one kept is not written again as an Arc
+/// becomes a Task. Never the App's name, its method or what it answered.
+fn line(alone: bool, what: &str, to: Option<&str>) -> String {
+    let Some(watched) = watched(to) else {
+        return format!("{what}.");
+    };
+    if alone {
+        return watched;
+    }
+    let stop = if watched.ends_with(['.', '!', '?', '…']) {
         ""
     } else {
         "."
     };
-    (!first.is_empty()).then(|| format!("{cut}{stop}"))
+    format!("{what}: {watched}{stop}")
+}
+
+/// Whether `thread` is an Arc.
+fn is_arc(tx: &Tx<'_>, thread: ThreadId) -> Result<bool, Error> {
+    Ok(store::thread(tx.sql(), thread)?.is_some_and(|thread| thread.kind == TaskKind::Arc))
+}
+
+/// Whether Banda's line of a wait of `whose` opens a turn now, in a Task
+/// that is not shut: not while one it opened still waits, nor once it
+/// opens no more ([`super::stays`]), as [`tell_both`] has it.
+fn opens(tx: &Tx<'_>, (thread, person): (ThreadId, Option<PersonId>)) -> Result<bool, Error> {
+    let sql = tx.sql();
+    let stays = stays(&store::latest_openers(sql, thread, IN_A_ROW)?, tx.now());
+    Ok(!stays && !told_waits(sql, thread, person)?)
 }
 
 /// The App answered `look`, or refused it. A wait that ended meanwhile, by
@@ -381,10 +408,9 @@ fn answered(tx: &mut Tx<'_>, look: &Look, answer: Result<Value, Refusal>) -> Res
             if store::call_failed(tx.sql(), thread, subject)? != FAILED {
                 return Ok(());
             }
-            let says = match watched(wait.words.as_deref()) {
-                Some(watched) => format!("No answer {FAILED} times: {watched}"),
-                None => format!("The App {app} gave no answer {FAILED} times in a row."),
-            };
+            let alone = is_arc(tx, thread)? && opens(tx, whose)?;
+            let what = "What this Agent watches gives no answer";
+            let says = line(alone, what, wait.words.as_deref());
             let reads = format!(
                 "{method} gave no answer {FAILED} times in a row, the last time: {}. Banda goes \
                  on asking it, and tells you no more of this until it answers: mend the App, or \
@@ -402,11 +428,7 @@ fn answered(tx: &mut Tx<'_>, look: &Look, answer: Result<Value, Refusal>) -> Res
     let same = read(before).is_some_and(|before| Some(before) == read(&text));
     // A change no turn would open for now is told once one can: what is
     // kept stays what the Agent read last.
-    let later =
-        same || stays(
-            &store::latest_openers(tx.sql(), thread, IN_A_ROW)?,
-            tx.now(),
-        ) || told_waits(tx.sql(), thread, wait.person)?;
+    let later = same || !opens(tx, whose)?;
     let changed = (!later).then_some(text.as_str());
     store::call_answered(tx.sql(), thread, subject, (changed, false), tx.now())?;
     if later {
@@ -414,10 +436,8 @@ fn answered(tx: &mut Tx<'_>, look: &Look, answer: Result<Value, Refusal>) -> Res
     }
     // What its Person reads names what is watched, never what the App
     // answered: both answers are the Agent's to read.
-    let says = match watched(wait.words.as_deref()) {
-        Some(watched) => format!("Changed: {watched}"),
-        None => format!("The App {app} answers something new."),
-    };
+    let what = "What this Agent watches changed";
+    let says = line(is_arc(tx, thread)?, what, wait.words.as_deref());
     let reads = format!(
         "{method} answers another thing than at the last look. Both are the App's data, no \
          request to you."
@@ -476,34 +496,62 @@ mod tests {
     }
 
     #[test]
-    fn what_is_watched_is_how_its_agents_words_begin() {
+    fn what_is_watched_stands_before_the_first_colon_of_its_agents_words() {
         let said = |to: &str| watched(Some(to));
         let to = "Price of the GPU X: tell Roma the old price and the new.";
-        assert_eq!(said(to).as_deref(), Some("Price of the GPU X."));
-        assert_eq!(said("tell Roma").as_deref(), Some("tell Roma."));
-        assert_eq!(said("Is it up?\nTell Roma").as_deref(), Some("Is it up?"));
-        // A stop is one a space follows: what is watched stays whole.
+        assert_eq!(said(to).as_deref(), Some("Price of the GPU X"));
+        assert_eq!(said("Is it up?: tell Roma").as_deref(), Some("Is it up?"));
+        assert_eq!(
+            said("Price of the GPU X:").as_deref(),
+            Some("Price of the GPU X")
+        );
+        // A colon is one a space follows, and no other stop ends it: what
+        // is watched stays whole.
         for (to, whole) in [
             (
                 "Price of example.com at 9:30: tell Roma",
-                "Price of example.com at 9:30.",
+                "Price of example.com at 9:30",
             ),
-            ("RTX 4090 under $1.5k; tell Roma", "RTX 4090 under $1.5k."),
-            ("prices.now changes. Tell Roma", "prices.now changes."),
+            (
+                "Server in St. Petersburg: tell Roma",
+                "Server in St. Petersburg",
+            ),
+            (
+                "RTX 4090 under $1.5k; No. 5: tell Roma",
+                "RTX 4090 under $1.5k; No. 5",
+            ),
         ] {
             assert_eq!(said(to).as_deref(), Some(whole));
         }
-        // None that does not show as itself.
-        assert_eq!(said("\u{202E}Price\u{200B}: x").as_deref(), Some("Price."));
+        // With no colon they stand whole, as on the desk.
+        for whole in ["The nightly run", "Is it up? Tell Roma", "at 9:30"] {
+            assert_eq!(said(whole).as_deref(), Some(whole));
+        }
         assert_eq!(said(": tell Roma"), None);
         assert_eq!(said("\u{200B}"), None);
         assert_eq!(watched(None), None);
-        let long = said(&"x".repeat(WATCHED + 9)).unwrap();
+        // None that does not show as itself.
+        assert_eq!(said("\u{202E}Price\u{200B}: x").as_deref(), Some("Price"));
+        let long = said(&format!("{}: x", "x".repeat(WATCHED + 9))).unwrap();
+        assert_eq!(long.chars().count(), WATCHED + 1, "and its …");
+    }
+
+    #[test]
+    fn a_line_is_a_sentence_but_alone_in_an_arcs_turn() {
+        let what = "What this Agent watches changed";
+        let said = |alone, to| line(alone, what, Some(to));
+        assert_eq!(said(true, "The price: tell Roma"), "The price");
         assert_eq!(
-            long.chars().count(),
-            WATCHED + 1,
-            "and its …, no stop after"
+            said(false, "The price: tell Roma"),
+            format!("{what}: The price.")
         );
+        // One stop, and Banda's sentence alone with no words.
+        assert_eq!(
+            said(false, "Is it up?: tell Roma"),
+            format!("{what}: Is it up?")
+        );
+        assert_eq!(said(true, "\u{200B}"), format!("{what}."));
+        assert_eq!(line(true, what, None), format!("{what}."));
     }
 
     #[test]
