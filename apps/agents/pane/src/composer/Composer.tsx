@@ -451,7 +451,8 @@ export function Composer({
   // so what one opened outlives it.
   // An Arc's facts are known while its machine is away, before its controls.
   // Under the box an Arc's ⋯ holds its facts alone, at the line's end.
-  const folded = ((folds && children) || arc) && (
+  // Before an Arc is listed it has none, and no ⋯ for them.
+  const folded = ((folds && children) || (arc && (!below || facts))) && (
     <Popover open={more} onOpenChange={setMore}>
       <PopoverTrigger
         render={

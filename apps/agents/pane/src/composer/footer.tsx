@@ -17,6 +17,11 @@ export const FOOTER_CONTROL =
  * width, clipping what it holds, while the icons beside it stay whole. */
 export const FOOTER_GIVES = "min-w-7 shrink overflow-hidden"
 
+/** How far the box's bottom stands over where it would, while what it
+ * runs with is in the line under it (#5707): the line's 4 and 24, less
+ * the 10 it takes of the dock's own room. */
+export const UNDER_TAKES = 18
+
 /** {@link FOOTER_CONTROL} with only an icon, for a ghost `Button` of size
  * `icon-sm`. */
 export const FOOTER_ICON =

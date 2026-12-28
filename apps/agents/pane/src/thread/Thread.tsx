@@ -870,12 +870,14 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             arc={ofArc ? called : args.first ? FIRST_ARC : undefined}
             about={labels}
             facts={
-              <ArcFacts
-                arc={writers.own}
-                project={project}
-                usage={state?.usage}
-                folder={folder}
-              />
+              writers.own?.kind === "arc" && (
+                <ArcFacts
+                  arc={writers.own}
+                  project={project}
+                  usage={state?.usage}
+                  folder={folder}
+                />
+              )
             }
             plan={plan}
             focused={focused && !covered}
