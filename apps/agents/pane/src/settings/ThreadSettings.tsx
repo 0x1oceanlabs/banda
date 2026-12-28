@@ -367,6 +367,7 @@ export function ModeMenu({
       <DropdownMenuTrigger
         disabled={disabled}
         aria-label={label}
+        data-pick="mode"
         render={
           fold ? (
             <FoldRow icon={<mode.icon />} name="Mode" />

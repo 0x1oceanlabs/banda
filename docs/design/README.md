@@ -244,7 +244,10 @@ sidebar's panel (`sidebar-shadow` 0.45), the focused tile's soft lift
 ([0075] d5), the Top layer and a Pane's own floating bar, a Pane being
 moved and a Peek. The message box stands apart by its line, light or
 dark, as the window draws it: the haze [0031] d1 copied from Codex is
-gone. There is no shadow under the current card ([0098] d8), under a
+gone. What it runs with (the Agent, the model, access, the context)
+stands in a quiet `text-meta` line under it, 24 high with the small
+corner, or in the box itself, as the Person set it (#5707). There is no
+shadow under the current card ([0098] d8), under a
 picked segment, a label or a pill, no glow and no coloured ring.
 
 The elevations by name ([0113] d4): `shadow-float` for what floats (the

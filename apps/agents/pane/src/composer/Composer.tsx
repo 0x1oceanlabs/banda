@@ -6,7 +6,13 @@ import {
   useRef,
   useState,
 } from "react"
-import type { Image, Skill, TurnView, Usage } from "@banda/contract/agents"
+import {
+  AGENTS_FILE,
+  type Image,
+  type Skill,
+  type TurnView,
+  type Usage,
+} from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   Popover,
@@ -24,6 +30,7 @@ import {
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
+import { useFile } from "@banda/ui/lib/look"
 import { quoted } from "@banda/ui/lib/prompt"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -224,9 +231,12 @@ export function Composer({
   // and the foot folds what the Task runs with into one ⋯ (#4538).
   const under = useRef<HTMLSpanElement>(null)
   const narrow = useWiderThan(under, 1)
-  // An Arc's is one row at every width, and always folds.
-  const row = arc !== undefined
-  const folds = narrow || row
+  // Where what it runs with stands, as the Person set it (#5707): in the
+  // box, or in a line under it, the box one row.
+  const below = useFile(AGENTS_FILE).message_box === "under"
+  // An Arc's is one row at every width, and in the box it always folds.
+  const row = arc !== undefined || below
+  const folds = narrow || (row && !below)
   useEffect(() => {
     if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
@@ -412,6 +422,18 @@ export function Composer({
     }
   )
 
+  const planOn = plan && (
+    <Button
+      variant="ghost"
+      size="sm"
+      className={FOOTER_CONTROL}
+      aria-label="Plan"
+      title="Plan mode is on. Click, Shift+Tab or /default turns it off."
+      onClick={() => onPlanMode(false)}
+    >
+      Plan
+    </Button>
+  )
   const add = (
     <Button
       variant="ghost"
@@ -428,7 +450,8 @@ export function Composer({
   // rows are the same controls, each drawn as a row, kept while it is shut,
   // so what one opened outlives it.
   // An Arc's facts are known while its machine is away, before its controls.
-  const folded = folds && (children || arc) && (
+  // Under the box an Arc's ⋯ holds its facts alone, at the line's end.
+  const folded = ((folds && children) || arc) && (
     <Popover open={more} onOpenChange={setMore}>
       <PopoverTrigger
         render={
@@ -446,10 +469,10 @@ export function Composer({
       <PopoverContent
         variant="menu"
         side="top"
-        align={row ? "end" : "start"}
+        align={row && !(below && folds) ? "end" : "start"}
         keepMounted
       >
-        <Folded.Provider value={shut}>{children}</Folded.Provider>
+        {folds && <Folded.Provider value={shut}>{children}</Folded.Provider>}
         {facts}
       </PopoverContent>
     </Popover>
@@ -458,6 +481,7 @@ export function Composer({
   return (
     <form
       ref={form}
+      data-box={below ? "under" : "in"}
       className="relative flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
@@ -518,6 +542,7 @@ export function Composer({
           over tint it (ADR 0031). The pictures and the text start at one
           inset. */}
       <div
+        data-slot="composer-box"
         data-dropping={dropping || undefined}
         className="flex flex-col rounded-card border bg-block transition-colors focus-within:border-foreground/15 in-data-[dock=tile]:rounded-tile data-dropping:border-primary data-dropping:bg-accent/45"
       >
@@ -602,19 +627,8 @@ export function Composer({
             )}
           >
             {!row && add}
-            {plan && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className={FOOTER_CONTROL}
-                aria-label="Plan"
-                title="Plan mode is on. Click, Shift+Tab or /default turns it off."
-                onClick={() => onPlanMode(false)}
-              >
-                Plan
-              </Button>
-            )}
-            {folded}
+            {!below && planOn}
+            {!below && folded}
             {!row && (
               <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
                 {!folds && children}
@@ -644,6 +658,20 @@ export function Composer({
           </div>
         </div>
       </div>
+      {/* Under the box (#5707): what it runs with in a quiet line, the
+          same controls and menus, and at its end how full the context
+          is. In a narrow column they fold into the one ⋯, as in the box. */}
+      {below && (
+        <div data-slot="composer-under" className={UNDER}>
+          {planOn}
+          {folds && folded}
+          <div className="flex min-w-0 flex-1 items-center gap-0.5">
+            {!folds && children}
+          </div>
+          {usage && <ContextUsed usage={usage} />}
+          {!folds && folded}
+        </div>
+      )}
       {over > 0 && (
         <p role="alert" className="px-1 text-meta text-destructive">
           The message is {over.toLocaleString("en-US")}{" "}
@@ -655,6 +683,15 @@ export function Composer({
     </form>
   )
 }
+
+/** The line under the box (#5707): 4 px under it and 24 high, its
+ * controls 24 with the small corner, and 6 px over the dock's edge, of
+ * the dock's 16. Access stands after the model. The Agent's sign stands
+ * under the box's + and the model's name under the box's words, so the
+ * sign is given the room of the + up to the words: a pixel after the
+ * Agent's own control, or after the sign a draft's model carries. */
+const UNDER =
+  "-mt-0.5 -mb-2.5 flex h-6 min-w-0 items-center gap-0.5 pr-2 pl-2.25 [&_[data-pick=mode]]:order-1 [&_button]:h-6 [&_button]:rounded-small [&>span]:h-6 [&_[aria-label^=Account]]:mr-px [&_[aria-label^=Model]>:first-child:not(span,[data-model-icon])]:mr-3.75"
 
 /** What the window may do to a composer: give it files dropped on the
  * Pane. */

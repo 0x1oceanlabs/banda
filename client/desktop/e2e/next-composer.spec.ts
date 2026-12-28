@@ -50,7 +50,10 @@ function composerOf(card: Locator) {
 }
 
 test("one round button sends, steers, queues and stops; the field and the chat's last line say the rest (#3808)", async () => {
-  window = await startWindow()
+  window = await startWindow({
+    // In the box, whose look this holds (#5707).
+    files: { "config/agents.toml": 'message-box = "in"\n' },
+  })
   const { page } = window
   const { card } = await cardTask(window)
   const { box, button, says } = composerOf(card)
@@ -62,7 +65,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   // Its corner is the card's, and the button stands 6 px from it.
   const radius = (at: Locator) =>
     at.evaluate((element) => getComputedStyle(element).borderTopLeftRadius)
-  const tile = card.locator("[data-dock=tile] form > div").last()
+  const tile = card.locator("[data-dock=tile] [data-slot=composer-box]")
   expect(await radius(tile)).toBe(await radius(card))
   const [outer, inner] = await Promise.all([
     tile.boundingBox(),

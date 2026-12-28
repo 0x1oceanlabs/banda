@@ -134,7 +134,7 @@ test("the Task's details are sections that fold to their sum, for every Task, be
     const { backgroundColor, boxShadow } = getComputedStyle(element)
     return { backgroundColor, boxShadow }
   }
-  const dock = card.locator("[data-chat] form > div").last()
+  const dock = card.locator("[data-chat] [data-slot=composer-box]")
   expect(await beside.evaluate(look)).toEqual(await dock.evaluate(look))
   await page.setViewportSize({ width: 1440, height: 330 })
   const bottom = async (at: typeof dock) => {

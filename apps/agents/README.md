@@ -1477,11 +1477,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its first words after a message its Person wrote into a running turn
   stay out of that line. A turn no Person opened (`TurnView.by_person`)
   says "Came by itself" and when, on the notice that opened it. Its
-  message box is one row at every width (`Composer.tsx`): all it runs with
-  is under ⋯, with its context, its session's cost, its folder, the
-  Projects it hears (`ListedThread.hears`, #3912) and its last changes
-  (`thread/ArcFacts.tsx`). The rest, its entries, menus and lines, is a
+  message box is one row at every width (`Composer.tsx`). In the box
+  (below), all it runs with is under ⋯, with its context, its session's
+  cost, its folder, the Projects it hears (`ListedThread.hears`, #3912)
+  and its last changes (`thread/ArcFacts.tsx`); under the box, its
+  controls stand in the line and the ⋯ at its end holds those facts. The rest, its entries, menus and lines, is a
   Task's. `ThreadAround.arc` says it, from the row's `kind`.
+- **The message box has two looks, and `agents.toml`'s `message-box`
+  picks one** (#5707; Settings, Agents, "Message box"; `MessageBox` in
+  `engine/src/sending.rs`). Under the box, the default: the box is one
+  row (+, the words, Send) that grows down with the words, and a quiet
+  line under it holds Plan when on, the Agent, the model with its
+  effort, access, and at its end the context: 4 px under the box, 24
+  high, 6 over the dock's edge, the Agent's sign under the + and the
+  model's name under the words (`UNDER` in `Composer.tsx`). In the box:
+  the same controls in the box's second row, beside Send. They are the
+  same controls and menus either way, and under 14rem they fold into
+  the one ⋯ (#4538). `Composer` alone reads the key, with the look, so
+  every open box follows it at once.
 - **While an Arc's machine is away or stopped** its head says since when,
   and one line under its chat how many messages wait for it (#3889;
   `thread/ArcAway.tsx`).
