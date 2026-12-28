@@ -61,7 +61,7 @@ const GIVES_WAY =
 /** A narrow card's row is its one head (#5716): the tab in front takes the
  * room there is, its name cut only past it, and the row scrolls before no
  * name is left; any other is its sign alone, its name for a screen reader and under the pointer. */
-const IN_FRONT = "max-w-none min-w-24 shrink"
+const IN_FRONT = "max-w-none min-w-24 shrink has-[input]:min-w-40"
 const ALONE = "[&_[data-tab-name]]:sr-only [&>button]:px-2"
 
 /** The tab in front's ref: its row scrolls it into sight as it comes there. */

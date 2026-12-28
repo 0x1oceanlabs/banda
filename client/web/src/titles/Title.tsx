@@ -2,6 +2,7 @@ import {
   type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -17,6 +18,7 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useRun } from "@banda/core/react"
 import {
   type Naming,
+  namingNow,
   stopNaming,
   THINKING,
   useNaming,
@@ -278,6 +280,21 @@ export function TitleField({
     if (rename) run(rename.id, { project, item: listed.id, title })
     if (back) focusBack()
   }
+  // It may go with no blur: its card's head turns into its row of tabs, or
+  // another Task takes the card. What was typed is kept then too, and the
+  // naming ends, so it opens nowhere later by itself.
+  const goes = useEffectEvent(() => {
+    if (done.current) return
+    done.current = true
+    if (namingNow(project, listed.id)?.where === naming.where) stopNaming()
+    if (typed !== undefined && rename)
+      run(rename.id, { project, item: listed.id, title: typed })
+  })
+  useEffect(
+    // StrictMode runs this once with the field still there.
+    () => () => queueMicrotask(() => input.current ?? goes()),
+    []
+  )
   const cancel = () => {
     done.current = true
     stopNaming()

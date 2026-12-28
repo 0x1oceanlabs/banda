@@ -639,6 +639,13 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(field).toHaveCount(0)
   await cardTab(page, "renamed").click()
   await expect.poll(wide).toEqual(["renamed", "", "", ""])
+  // Its place moves to the head as the window gets room: what was typed is
+  // kept, and no field is left.
+  await page.keyboard.press("F2")
+  await field.fill("kept")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(card.locator("[data-form=lead]").getByText("kept")).toBeVisible()
+  await expect(card.getByRole("textbox", { name: "Title" })).toHaveCount(0)
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 
