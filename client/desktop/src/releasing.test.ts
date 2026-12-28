@@ -81,6 +81,20 @@ test("no workflow starts on a tag", () => {
   }
 })
 
+test("no checkout keeps the run's token where a later step reads it (#5699)", () => {
+  const checkouts = workflows.flatMap((name) =>
+    text(`.github/workflows/${name}`)
+      .split(/^ +- (?=\w+:)/m)
+      .filter((step) => step.includes("uses: actions/checkout@"))
+      .map((step) => ({ name, step }))
+  )
+  expect(checkouts.map(({ name }) => name)).toContain("release.yml")
+  const keeping = checkouts.filter(
+    ({ step }) => !/^ +persist-credentials: false$/m.test(step)
+  )
+  expect(keeping).toEqual([])
+})
+
 test("a workflow that checks out scripts by name names all they import (#5480)", () => {
   const list = /^( +)sparse-checkout: \|\n((?:\1 +.+\n)+)/gm
   const from = /^(?:import|export|\})(?:.* from)? "(\.[^"]+)"/gm

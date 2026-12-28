@@ -196,7 +196,7 @@ test("each app's update file has a name of its own, which the release workflow p
     vi.resetModules()
     expect((await config()).directories.output).toBe(`dist/${channel}`)
   }
-  expect(release).toContain("dist=client/desktop/dist/${{ matrix.app }}")
+  expect(release).toContain("DIST: client/desktop/dist/${{ matrix.app }}")
   expect(text("scripts/package.sh")).toContain(
     "dist=client/desktop/dist/$BANDA_CHANNEL"
   )

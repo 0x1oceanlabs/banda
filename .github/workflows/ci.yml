@@ -58,6 +58,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 2
+          persist-credentials: false
       # A PR's checkout is its merge with main, whose first parent is main;
       # a merge group's is its PRs on main, at the group's base. A push
       # runs every part.
@@ -543,6 +544,8 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: 0
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - run: rustup toolchain install
       # The dependencies main's last run built, a failed one's too: a PR's
       # run reads them and saves none, so no PR leaves anything for the
