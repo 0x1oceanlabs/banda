@@ -367,7 +367,6 @@ export function ModeMenu({
       <DropdownMenuTrigger
         disabled={disabled}
         aria-label={label}
-        data-pick="mode"
         render={
           fold ? (
             <FoldRow icon={<mode.icon />} name="Mode" />
@@ -377,7 +376,8 @@ export function ModeMenu({
               size="sm"
               className={cn(
                 FOOTER_CONTROL,
-                "relative px-[7px] @min-[40rem]/thread:px-2"
+                // Under the box, access stands after the model.
+                "relative px-[7px] in-data-[slot=composer-under]:order-1 @min-[40rem]/thread:px-2"
               )}
               title={mode.name}
               // The trust card stands by the mode; in the ⋯, by the line.

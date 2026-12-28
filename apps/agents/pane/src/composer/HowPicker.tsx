@@ -125,7 +125,13 @@ export function HowPicker({
           said.join(" · ")
         ) : (
           <>
-            {emblem && <Emblem of={emblem} className="size-3.5" />}
+            {emblem && (
+              <Emblem
+                of={emblem}
+                // Under the box, as the Agent's own control stands there.
+                className="size-3.5 in-data-[slot=composer-under]:mr-3.75"
+              />
+            )}
             {/* Over the control, whole however narrow it is. */}
             {gone && !emblem && (
               <SparklesIcon

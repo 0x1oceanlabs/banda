@@ -6,13 +6,7 @@ import {
   useRef,
   useState,
 } from "react"
-import {
-  AGENTS_FILE,
-  type Image,
-  type Skill,
-  type TurnView,
-  type Usage,
-} from "@banda/contract/agents"
+import type { Image, Skill, TurnView, Usage } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   Popover,
@@ -30,7 +24,6 @@ import {
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
-import { useFile } from "@banda/ui/lib/look"
 import { quoted } from "@banda/ui/lib/prompt"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -49,7 +42,13 @@ import { ContextUsed } from "./ContextUsed"
 import { useDraft, useDraftComments } from "./drafts"
 import { steers, useEnterKey } from "./enter-key"
 import type { FindFiles } from "./FileMenu"
-import { FOOTER_CONTROL, FOOTER_ICON, Folded } from "./footer"
+import {
+  FOOTER_CONTROL,
+  FOOTER_ICON,
+  Folded,
+  UNDER,
+  useUnderBox,
+} from "./footer"
 import { recall } from "./history"
 import { useIntake } from "./intake"
 import { LONGEST, measure, sendable } from "./message"
@@ -233,10 +232,10 @@ export function Composer({
   const narrow = useWiderThan(under, 1)
   // Where what it runs with stands, as the Person set it (#5707): in the
   // box, or in a line under it, the box one row.
-  const below = useFile(AGENTS_FILE).message_box === "under"
+  const below = useUnderBox()
   // An Arc's is one row at every width, and in the box it always folds.
   const row = arc !== undefined || below
-  const folds = narrow || (row && !below)
+  const folds = narrow || (arc !== undefined && !below)
   useEffect(() => {
     if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
@@ -452,7 +451,7 @@ export function Composer({
   // An Arc's facts are known while its machine is away, before its controls.
   // Under the box an Arc's ⋯ holds its facts alone, at the line's end.
   // Before an Arc is listed it has none, and no ⋯ for them.
-  const folded = ((folds && children) || (arc && (!below || facts))) && (
+  const folded = ((folds && children) || (below ? arc && facts : arc)) && (
     <Popover open={more} onOpenChange={setMore}>
       <PopoverTrigger
         render={
@@ -470,7 +469,7 @@ export function Composer({
       <PopoverContent
         variant="menu"
         side="top"
-        align={row && !(below && folds) ? "end" : "start"}
+        align={(below ? !folds : row) ? "end" : "start"}
         keepMounted
       >
         {folds && <Folded.Provider value={shut}>{children}</Folded.Provider>}
@@ -659,6 +658,14 @@ export function Composer({
           </div>
         </div>
       </div>
+      {over > 0 && (
+        <p role="alert" className="px-1 text-meta text-destructive">
+          The message is {over.toLocaleString("en-US")}{" "}
+          {over === 1 ? "character" : "characters"} over the{" "}
+          {LONGEST.toLocaleString("en-US")}-character limit. Shorten or split it
+          before sending.
+        </p>
+      )}
       {/* Under the box (#5707): what it runs with in a quiet line, the
           same controls and menus, and at its end how full the context
           is. In a narrow column they fold into the one ⋯, as in the box. */}
@@ -673,26 +680,9 @@ export function Composer({
           {!folds && folded}
         </div>
       )}
-      {over > 0 && (
-        <p role="alert" className="px-1 text-meta text-destructive">
-          The message is {over.toLocaleString("en-US")}{" "}
-          {over === 1 ? "character" : "characters"} over the{" "}
-          {LONGEST.toLocaleString("en-US")}-character limit. Shorten or split it
-          before sending.
-        </p>
-      )}
     </form>
   )
 }
-
-/** The line under the box (#5707): 4 px under it and 24 high, its
- * controls 24 with the small corner, and 6 px over the dock's edge, of
- * the dock's 16. Access stands after the model. The Agent's sign stands
- * under the box's + and the model's name under the box's words, so the
- * sign is given the room of the + up to the words: a pixel after the
- * Agent's own control, or after the sign a draft's model carries. */
-const UNDER =
-  "-mt-0.5 -mb-2.5 flex h-6 min-w-0 items-center gap-0.5 pr-2 pl-2.25 [&_[data-pick=mode]]:order-1 [&_button]:h-6 [&_button]:rounded-small [&>span]:h-6 [&_[aria-label^=Account]]:mr-px [&_[aria-label^=Model]>:first-child:not(span,[data-model-icon])]:mr-3.75"
 
 /** What the window may do to a composer: give it files dropped on the
  * Pane. */

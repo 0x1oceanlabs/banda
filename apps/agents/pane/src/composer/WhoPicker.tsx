@@ -80,7 +80,12 @@ export function WhoPicker({
               <Button
                 variant="ghost"
                 size="sm"
-                className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
+                // Under the box, its sign under the +, the model's name under
+                // the words ({@link UNDER}).
+                className={cn(
+                  "min-w-0 px-1.5 in-data-[slot=composer-under]:mr-px",
+                  FOOTER_CONTROL
+                )}
                 title={[name, now.about].filter(Boolean).join(" · ")}
               />
             )

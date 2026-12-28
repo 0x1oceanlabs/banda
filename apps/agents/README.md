@@ -1490,11 +1490,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   line under it holds Plan when on, the Agent, the model with its
   effort, access, and at its end the context: 4 px under the box, 24
   high, 6 over the dock's edge, the Agent's sign under the + and the
-  model's name under the words (`UNDER` in `Composer.tsx`). In the box:
+  model's name under the words (`UNDER` in `composer/footer.tsx`). In the box:
   the same controls in the box's second row, beside Send. They are the
   same controls and menus either way, and under 14rem they fold into
-  the one ⋯ (#4538). `Composer` alone reads the key, with the look, so
-  every open box follows it at once.
+  the one ⋯ (#4538). The key is read with the look (`useUnderBox`), so every open box
+  follows it at once, and the details card beside the chat ends at the
+  box's bottom in either look.
 - **While an Arc's machine is away or stopped** its head says since when,
   and one line under its chat how many messages wait for it (#3889;
   `thread/ArcAway.tsx`).
