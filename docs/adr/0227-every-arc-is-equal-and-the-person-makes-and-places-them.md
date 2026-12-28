@@ -1,5 +1,5 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-28
 ---
 
@@ -34,6 +34,12 @@ its making to its deletion. Asked who writes to the Person where two Arcs
 know of one Task, the one that leads it, every one that subscribed, or one
 the Person picked, Roma chose **«Все, кто подписан»** (every one that
 subscribed), which is ADR 0220, decision 2, as it stands.
+
+Roma accepted this page the same day, asked «Арки целиком, от создания до
+удаления: берём это решение?» (Arcs as a whole, from making to deletion: do
+we take this decision?). Offered: «Берём», «Берём, строить позже», «Ещё
+думаем». Answered: **«Берём, строить позже»** (we take it, build it later):
+the code comes after Banda UI is approved.
 
 ## Context
 
