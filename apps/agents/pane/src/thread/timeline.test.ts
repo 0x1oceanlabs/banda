@@ -231,6 +231,21 @@ test("what a Person sent into a turn by Steer parts its fold, each part with its
     { ...event("turn.ended", { turn: "u", state: "stopped" }), at: 71_000 }
   )
   const lines = timeline(state, "Claude")
+  // While it ran, its one line had the key of the part that takes its
+  // place, so one opened stays open (#5716).
+  const live = timeline(
+    {
+      ...state,
+      turns: state.turns.map((turn) => ({
+        ...turn,
+        state: "running" as const,
+      })),
+    },
+    "Claude"
+  ).find((line) => line.kind === "fold" && line.live)
+  expect(live).toMatchObject({
+    id: lines.findLast((line) => line.kind === "fold")!.id,
+  })
   expect(shape(lines)).toEqual([
     "m",
     { fold: ["a"] },

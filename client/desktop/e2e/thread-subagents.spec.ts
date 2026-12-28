@@ -135,7 +135,9 @@ test("a sub-agent's question docks, names who asks, and its answer reaches it; i
   // once, in mono.
   const who = question.getByText(/^Reviewer asks · (now|\d+s)$/)
   await expect(who).toBeVisible()
-  await expect(who.locator("..")).toHaveClass(/text-attention/)
+  // One sign says "asks you", the triangle: its words have no colour
+  // (#5716).
+  await expect(who.locator("..")).not.toHaveClass(/text-attention/)
   await expect(question.getByText("Needs you")).toBeHidden()
   await expect(question.locator("pre")).toHaveText("pnpm vitest")
   await expect(question.locator("p")).toHaveCount(0)
@@ -302,13 +304,13 @@ test("sub-agents that outlive their turn keep the live line, and the composer st
   await composer.press("Enter")
   await expect(thread.getByText(/^The sub-agents said:/)).toBeVisible()
   await expect(thread.getByText(/^Working for/)).toBeHidden()
-  // The line goes on at the Thread's end: a working satellite in the
-  // spinner's place, and no clock.
-  const line = thread.locator("[data-slot=trace-line]", {
+  // The line goes on at the Thread's end: the grey line every Thread
+  // has, with no sign (#5716) and no clock.
+  const line = thread.locator("[data-quiet]", {
     hasText: "1 sub-agent at work",
   })
   await expect(line).toContainText("· Fake AI goes on when it ends")
-  await expect(line.locator('[data-sat="working"]')).toBeAttached()
+  await expect(line.locator("[data-sat]")).toHaveCount(0)
   await expect(
     thread.locator("[data-slot=message-scroller-item]").last()
   ).toContainText("1 sub-agent at work")
@@ -316,7 +318,7 @@ test("sub-agents that outlive their turn keep the live line, and the composer st
   await shots(window, "outlive")
   // A narrow Thread cuts the muted tail first, and keeps who is at work.
   await sized(window, 480)
-  const title = line.locator("[data-slot=trace-title]")
+  const title = line.locator("[data-quiet-words]")
   await expect
     .poll(() => title.evaluate((one) => one.scrollWidth <= one.clientWidth))
     .toBe(true)

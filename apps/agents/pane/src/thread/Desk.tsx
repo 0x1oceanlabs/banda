@@ -132,7 +132,12 @@ export function useDesk({
             started,
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
-            openLed: () => run?.(OPEN_LED, { project, thread: arc.id }),
+            openLed: () =>
+              run?.(OPEN_LED, {
+                project,
+                thread: arc.id,
+                ...(arc.agent && { agent: arc.agent }),
+              }),
             open: ({ project, listed }) =>
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>

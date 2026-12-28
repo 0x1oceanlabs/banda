@@ -506,17 +506,21 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
   await shoot("tab-front")
 
-  // The head's button closes it while it is in front, and opens it; behind
-  // another tab, it brings it to the front.
-  await button.click()
+  // Beside the panel the head has no button for them (#5716): their
+  // tab's × closes them and + brings them back; behind another tab, their
+  // tab brings them to the front.
+  await expect(button).toHaveCount(0)
+  await details.hover()
+  await close.click()
   await expect.poll(names).toEqual(["Work"])
-  await button.click()
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: /Reopen Task details/ }).click()
   await expect(details).toHaveAttribute("aria-selected", "true")
   await cardTab(page, "Work").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
-  await button.click()
+  await details.click()
   await expect(details).toHaveAttribute("aria-selected", "true")
-  // So does its key.
+  // Its key closes them, and brings them back.
   await page.keyboard.press("Control+Shift+KeyB")
   await expect.poll(names).toEqual(["Work"])
   await page.keyboard.press("Control+Shift+KeyB")
@@ -650,8 +654,10 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   expect(await columns()).toBe(1)
   await page.keyboard.press("Control+Shift+KeyT")
   await expect.poll(names).toEqual(["Task details"])
-  // The button and its key close it too, and open it.
-  await button.click()
+  // Beside the panel the head has no button for them (#5716): their key
+  // closes it too, and opens it.
+  await expect(button).toHaveCount(0)
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
   await page.keyboard.press("Control+Shift+KeyB")
   await expect.poll(names).toEqual(["Task details"])
@@ -670,7 +676,7 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await expect(details).toHaveAttribute("aria-selected", "true")
 
   // With room beside the messages, hidden and shown again they stand there.
-  await button.click()
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
   await page.setViewportSize({ width: 1500, height: 800 })
   await button.click()

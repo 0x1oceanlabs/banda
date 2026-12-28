@@ -719,7 +719,7 @@ export function Preview({
         className
       )}
     >
-      <span className="text-small font-medium text-muted-foreground">
+      <span className="text-meta font-medium text-muted-foreground">
         {choice.name}
       </span>
       <Words

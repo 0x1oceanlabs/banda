@@ -52,7 +52,8 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
   const tab = card.getByRole("tab", { name: "Tasks", exact: true })
-  const opens = card.getByRole("button", { name: "The Tasks it leads" })
+  // The way to them is on its desk, at the end of "On it" (#5716).
+  const opens = card.getByRole("button", { name: /^All \d+$/ })
   // Its line comes before the pointer is on the list, which then takes
   // no new line.
   await expect(sidebar.locator("[data-arc]")).toBeVisible()
@@ -63,9 +64,10 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(opens).toHaveCount(0)
   await expect(tab).toHaveCount(0)
 
-  // An Arc that leads none has the way to it, and opens nothing itself.
+  // An Arc that leads none has no way to them, and opens nothing itself.
   await sidebar.locator("[data-arc]").click()
-  await expect(opens).toBeVisible()
+  await expect(card.getByText("You said: banda arc")).toBeVisible()
+  await expect(opens).toHaveCount(0)
   await expect(tab).toHaveCount(0)
 
   // Once it leads one, its tab opens, and leaves the focus in the chat.
@@ -75,20 +77,20 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
     card.locator("[data-focused=true]").getByRole("log")
   ).toBeVisible()
 
-  // Closed, it stays closed as the Arc goes on, and its button brings it
-  // back.
+  // Closed, it stays closed as the Arc goes on, and its desk's "All 2"
+  // brings it back.
   await card.getByRole("button", { name: "Close Tasks" }).click()
   await expect(tab).toHaveCount(0)
   await start(arc, "Read the logs, await them", "running")
-  await expect(opens).toHaveText("2")
   await expect(tab).toHaveCount(0)
+  await card.getByRole("button", { name: "Desk", exact: true }).click()
+  await expect(opens).toHaveText("All 2")
   await opens.click()
   await expect(tab).toHaveAttribute("aria-selected", "true")
 
   // Each stands in its group, by how its engine says it stands.
   await start(arc, "Write the release notes", "done")
   await start(arc, "Move the list, ask first", "running")
-  await expect(opens).toHaveText("4")
   const group = (name: string) =>
     card.getByRole("region", { name, exact: true })
   await expect(group("Waiting on you")).toContainText("Move the list")

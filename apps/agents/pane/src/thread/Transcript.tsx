@@ -427,10 +427,10 @@ export function Transcript({
 
 /** A line of a turn that closes on its reply (its fold, and any
  * other line of the turn after a reply) stands in the row the reply's
- * actions take, which are at that row's end (#5597): only its words and
- * its list take the pointer. */
+ * actions take, which are at that row's end (#5597): only its words, its
+ * list and what it has to press, as a call's pictures, take the pointer. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto"
+  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000

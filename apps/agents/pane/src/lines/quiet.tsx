@@ -12,6 +12,11 @@ import { Trace, TraceCollapsibleContent } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
+/** The full stop a sentence ends with, after a letter, a digit or what
+ * closes a quote: not the dot a path or a command ends with, as in
+ * "git add ." or "cd ..". */
+const STOP = /(?<=[\p{L}\p{N}"')\]”’»])\.$/u
+
 /** In colour only what is its Person's to settle, or came to nothing. */
 export const TONES = {
   attention: "text-attention",
@@ -31,7 +36,8 @@ export function Quiet({
 }: {
   ref?: Ref<HTMLDivElement>
   /** What, when and the rest, in that order: one that says nothing is
-   * left out, and words lose the full stop they end with. */
+   * left out, and words lose the full stop they end with ({@link STOP}),
+   * but a `cut` line's, which are a call's own. */
   parts: readonly ReactNode[]
   tone?: keyof typeof TONES
   /** Its first words are cut to what one line holds, the rest whole
@@ -60,7 +66,7 @@ export function Quiet({
         const one = (
           <>
             {at > 0 && " · "}
-            {typeof part === "string" ? part.replace(/\.$/, "") : part}
+            {typeof part === "string" && !cut ? part.replace(STOP, "") : part}
           </>
         )
         if (!cut) return <Fragment key={at}>{one}</Fragment>

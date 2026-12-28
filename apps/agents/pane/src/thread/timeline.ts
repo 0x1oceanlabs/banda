@@ -620,11 +620,21 @@ function working(
   const after = Math.max(last, message)
   const at = after >= 0 ? after + 1 : lines.length
   const live: Live = { turn, ...(now && { doing: now }) }
+  // What its Person sent into it before its last words parts its fold at
+  // the end (`fold`): the live line has the key of the last part, which
+  // takes its place.
+  const mine = (line: Line): line is Extract<Line, { kind: "item" }> =>
+    line.kind === "item" && line.item.turn === turn.id
+  const reply = lines.findLastIndex((line) => mine(line) && isReply(line.item))
+  const cut = lines.findLast(
+    (line, index): line is Extract<Line, { kind: "item" }> =>
+      mine(line) && isPersons(line.item) && (reply < 0 || index < reply)
+  )
   const row: Line =
     steps.length > 0
       ? {
           kind: "fold",
-          id: `fold-${turn.id}`,
+          id: cut ? `fold-${turn.id}-${cut.item.id}` : `fold-${turn.id}`,
           turn,
           lines: steps,
           stopped: false,
