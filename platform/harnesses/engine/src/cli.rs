@@ -246,13 +246,16 @@ pub(crate) fn located(program: &str) -> Option<PathBuf> {
 /// elsewhere its vendor's folder after the PATH.
 fn candidates(program: &str) -> impl Iterator<Item = PathBuf> + use<> {
     let on_path = scripts_last(host::programs(Path::new(program), &host::path()));
+    let home = dirs::home_dir();
+    let vendor = vendors(program, home.as_deref());
     // Elsewhere the PATH comes first: a Person's own choice of it stands.
     let (first, last) = match cfg!(windows) {
-        true => (vendors(program), Vec::new()),
-        false => (Vec::new(), vendors(program)),
+        true => (vendor, Vec::new()),
+        false => (Vec::new(), vendor),
     };
-    let home = dirs::home_dir().filter(|_| program == "opencode");
-    let mise = home.as_ref().map(|home| home.join(".local/share/mise"));
+    let mise = home
+        .filter(|_| program == "opencode")
+        .map(|home| home.join(".local/share/mise"));
     let installed = mise
         .as_ref()
         .map(|root| root.join("installs/opencode/latest/node_modules/.bin/opencode"))
@@ -323,12 +326,12 @@ fn npm_runs(shim: &Path) -> Option<PathBuf> {
 /// `%LOCALAPPDATA%\Programs\OpenAI\Codex\bin`, and Antigravity's there too
 /// but on Windows in `%LOCALAPPDATA%\agy\bin`. So a CLI a setup just
 /// installed is found with no new login (ADR 0140, decision 3).
-fn vendors(program: &str) -> Vec<PathBuf> {
-    let local = || dirs::home_dir().map(|home| home.join(".local").join("bin"));
+fn vendors(program: &str, home: Option<&Path>) -> Vec<PathBuf> {
+    let local = || home.map(|home| home.join(".local").join("bin"));
     let data_local = dirs::data_local_dir;
     let folder = match program {
         "claude" | "grok" => local(),
-        "opencode" => dirs::home_dir().map(|home| home.join(".opencode/bin")),
+        "opencode" => home.map(|home| home.join(".opencode/bin")),
         "codex" if !cfg!(windows) => local(),
         "codex" => data_local().map(|local| {
             local
