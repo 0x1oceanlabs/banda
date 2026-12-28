@@ -4,10 +4,13 @@ import {
   type ReactNode,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react"
 import { createPortal } from "react-dom"
+import type { JsonValue } from "@banda/contract"
 import { XIcon, type LucideIcon } from "lucide-react"
 import { cn } from "../lib/utils"
 import { Button } from "./button"
@@ -81,11 +84,12 @@ function InHeader({ children }: { children: ReactNode }) {
 /**
  * A place beside a Pane, which the frame gives the Pane drawn inside it
  * as the header gives its buttons one ({@link InHeader}): the new
- * window's card gives its Agent's Thread the side panel's first tab for
- * its Task details (#2742, row 44). The Pane draws what is its own there,
- * and asks the frame to show it or to put it back; which is in front is
- * the frame's to say. None where a frame gives no place: the Pane then
- * draws as it does alone.
+ * window's card gives its Agent's Thread a tab of the side panel for its
+ * Task details (#2742, row 44; #5717). The Pane draws what is its own
+ * there, and keeps whether it does; it asks the frame to bring it in
+ * front or to put it back, and which is in front is the frame's to say.
+ * None where a frame gives no place: the Pane then draws as it does
+ * alone.
  */
 type AsidePlace = {
   /** Where to draw; none while the place is not on screen, as a side
@@ -93,14 +97,60 @@ type AsidePlace = {
   element: HTMLElement | null
   /** It is in front: what is drawn there shows. */
   front: boolean
-  /** Asks the frame to bring the place in front, or to put it back. */
-  ask: (front: boolean) => void
+  /** Asks the frame to bring the place in front, or to put it back.
+   * Whether it does: a place with nothing drawn in it comes in front of
+   * nothing. */
+  ask: (front: boolean) => boolean
+  /** The Pane's own switch for what it draws there, told to the frame
+   * while the Pane has one ({@link useAsideSwitch}): the frame's close
+   * of the place, and what brings it back, run it. */
+  switches: (own: AsideSwitch | undefined) => void
+}
+/** Whether a Pane shows what it draws beside it, wherever that stands,
+ * and the way to show or hide it; and what the frame gave it to keep of
+ * the place, as where its tab stands, which the Pane keeps with what it
+ * keeps of itself and reads no more than it reads a stranger's note. */
+type AsideSwitch = {
+  shown: boolean
+  show: (shown: boolean) => void
+  kept: JsonValue | undefined
+  keep: (kept: JsonValue) => void
 }
 const Aside = createContext<AsidePlace | null>(null)
 
 /** The place beside it its frame gives the Pane drawn here; none where
  * it gives none. */
 const useAside = () => useContext(Aside)
+
+/** Tells the frame the Pane's own switch for its place beside it, as
+ * `shown` or what it keeps for the frame changes: the frame closes the
+ * place, and brings it back, by the last `show` given, called from a
+ * click or a key long after this drew. Nothing where no frame gives a
+ * place. */
+function useAsideSwitch(
+  shown: boolean,
+  show: AsideSwitch["show"],
+  kept: AsideSwitch["kept"],
+  keep: AsideSwitch["keep"]
+) {
+  const switches = useContext(Aside)?.switches
+  const now = useRef({ show, keep, kept })
+  useEffect(() => {
+    now.current = { show, keep, kept }
+  })
+  // The same two functions for the frame while the Pane stands, and what
+  // it keeps told anew only as it says something else: its args come
+  // back as a new value that says the same.
+  const [ways] = useState(() => ({
+    show: (to: boolean) => now.current.show(to),
+    keep: (to: JsonValue) => now.current.keep(to),
+  }))
+  const says = JSON.stringify(kept)
+  useEffect(() => {
+    switches?.({ shown, kept: now.current.kept, ...ways })
+  }, [switches, shown, says, ways])
+  useEffect(() => () => switches?.(undefined), [switches])
+}
 
 /** What a Pane draws in the place beside it; nowhere while the place is
  * not on screen or none is given. */
@@ -251,6 +301,7 @@ function PaneHeader({
 export {
   Aside,
   type AsidePlace,
+  type AsideSwitch,
   CARD_HEAD,
   HeaderSlot,
   InAside,
@@ -258,5 +309,6 @@ export {
   PaneHeader,
   TileHeader,
   useAside,
+  useAsideSwitch,
   useNamedByTab,
 }

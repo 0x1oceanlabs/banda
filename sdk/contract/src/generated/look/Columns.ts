@@ -4,4 +4,4 @@ import type { Center } from "./Center";
 /**
  * `look.toml`'s `[columns]` resolved.
  */
-export type Columns = { center: Center, min: number, snap: number, };
+export type Columns = { center: Center, min: number, };

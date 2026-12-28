@@ -532,8 +532,10 @@ fn columns_and_fonts_come_through_the_layers() {
     assert_eq!(look.vars["--text-root"], "14px");
 
     // A width is the Tiling's (ADR 0127, decision 4): here it is a key
-    // look.toml does not have, and the rest of the table still reads.
-    machine.look_toml("[columns]\ndefault = \"3/4\"\nmin = \"wide\"\nsnap = 4\n");
+    // look.toml does not have, and the rest of the table still reads. So
+    // does a file that still says `snap`, which is read no more (ADR
+    // 0229): it is told so by name.
+    machine.look_toml("[columns]\nsnap = 4\ndefault = \"3/4\"\nmin = \"wide\"\n");
     let look = machine.look();
     let said: Vec<_> = (look.problems.iter())
         .map(|problem| (problem.key.as_deref(), problem.line, problem.column))
@@ -541,12 +543,14 @@ fn columns_and_fonts_come_through_the_layers() {
     assert_eq!(
         said,
         [
-            (Some("columns.default"), Some(2), Some(1)),
-            (Some("columns.min"), Some(3), Some(7)),
+            (Some("columns.snap"), Some(2), Some(1)),
+            (Some("columns.default"), Some(3), Some(1)),
+            (Some("columns.min"), Some(4), Some(7)),
         ]
     );
-    assert!(look.problems[0].message.contains("unknown field"));
-    assert_eq!((look.columns.min, look.columns.snap), (30.0, 4.0));
+    assert!(look.problems[0].message.contains("no longer used"));
+    assert!(look.problems[1].message.contains("unknown field"));
+    assert_eq!(look.columns.min, 30.0);
 }
 
 #[test]

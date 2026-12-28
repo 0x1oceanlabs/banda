@@ -164,7 +164,8 @@ pub fn read<T: serde::de::DeserializeOwned>(
 /// not: sizes are not negative, colours are colours, as [`read`] reads a
 /// file.
 pub fn read_settings(path: &Path, text: &str, problems: &mut Vec<Problem>) -> Option<Settings> {
-    let settings: Settings = read(path, text, problems)?;
+    let kept = say_retired(path, text, crate::columns::RETIRED, problems);
+    let settings: Settings = read(path, &kept, problems)?;
     check_settings(path, text, &settings, problems);
     Some(settings)
 }

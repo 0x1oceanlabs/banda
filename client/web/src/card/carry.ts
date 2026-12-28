@@ -94,10 +94,14 @@ const rowsIn = (card: HTMLElement) => [
   ...card.querySelectorAll<HTMLElement>("[data-tabs]"),
 ]
 
-/** The tabs of `row` that make room, all but the details'. */
+/** The tabs of `row` that make room: each Pane's, by its entry, and the
+ * details', by its own name (`details.ts`). */
+const TABS = "[data-carries], [data-details]"
 const tabsIn = (row: HTMLElement) => [
-  ...row.querySelectorAll<HTMLElement>("[data-carries], [data-last]"),
+  ...row.querySelectorAll<HTMLElement>(`${TABS}, [data-last]`),
 ]
+const tabOf = (id: string) =>
+  `[data-carries="${CSS.escape(id)}"], [data-details="${CSS.escape(id)}"]`
 
 export function useCarry(
   card: RefObject<HTMLElement | null>,
@@ -122,10 +126,8 @@ export function useCarry(
     (event: ReactPointerEvent<HTMLElement>, entry: string): boolean => {
       const root = card.current
       const tab =
-        event.currentTarget.closest<HTMLElement>("[data-carries]") ??
-        root?.querySelector<HTMLElement>(
-          `[data-carries="${CSS.escape(entry)}"]`
-        )
+        event.currentTarget.closest<HTMLElement>(TABS) ??
+        root?.querySelector<HTMLElement>(tabOf(entry))
       if (event.button !== 0 || event.pointerType === "touch") return false
       // A tab not drawn has no place to be lifted from.
       if (!tab || !root || tab.offsetWidth === 0) return false
@@ -210,7 +212,7 @@ const sameSpot = (a: TabSpot | undefined, b: TabSpot | undefined) =>
 
 const boxesOf = (row: HTMLElement): TabBox[] =>
   tabsIn(row).map((tab) => ({
-    id: tab.dataset.carries ?? tab.dataset.last!,
+    id: tab.dataset.carries ?? tab.dataset.details ?? tab.dataset.last!,
     left: tab.offsetLeft,
     width: tab.offsetWidth,
     ...(tab.dataset.last !== undefined && { last: true }),
