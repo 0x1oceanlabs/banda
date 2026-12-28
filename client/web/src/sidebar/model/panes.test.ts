@@ -249,7 +249,7 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
     "[t1] 0",
     "[diff] 0",
     "[shell] 0",
-    "kid 2",
+    "kid 1",
     "t2 1",
   ])
   const opened = (items: readonly Item[]) =>
@@ -263,12 +263,12 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
     "new-arc 0",
     "section 4",
     "[t1] 0",
-    "kid 2",
+    "kid 1",
     "t2 1",
   ])
   expect(opened(shut)).toEqual([{ folded: true }])
   // With no Pane beside its Agent there is nothing to fold.
-  expect(lines(drawn("p:t2"))[4]).toBe("[t2] 2")
+  expect(lines(drawn("p:t2"))[4]).toBe("[t2] 1")
   expect(opened(drawn("p:t2"))).toEqual([{}])
   expect(drawn().some(inBlock)).toBe(false)
   // Under the pointer the block is whole wherever its card is drawn, and
