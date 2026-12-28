@@ -210,6 +210,7 @@ export function ToolCall({
             note,
             tag && <span className={tag[1]}>{tag[0].toLowerCase()}</span>,
           ]}
+          cut
           open={shows}
           onOpenChange={setOpen}
         >

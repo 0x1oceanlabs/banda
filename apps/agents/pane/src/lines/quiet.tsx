@@ -22,6 +22,7 @@ export function Quiet({
   ref,
   parts,
   tone,
+  cut,
   act,
   opens,
   children,
@@ -33,6 +34,9 @@ export function Quiet({
    * left out, and words lose the full stop they end with. */
   parts: readonly ReactNode[]
   tone?: keyof typeof TONES
+  /** Its first words are cut to what one line holds, the rest whole
+   * after them: a call's, whose command may be many lines long. */
+  cut?: boolean
   /** What its Person may do from the line, after its words: the chevron
    * alone opens it then. */
   act?: ReactNode
@@ -48,13 +52,27 @@ export function Quiet({
       part !== undefined && part !== null && part !== false && part !== ""
   )
   const words = (
-    <span data-quiet-words="" className="min-w-0 text-pretty wrap-anywhere">
-      {said.map((part, at) => (
-        <Fragment key={at}>
-          {at > 0 && " · "}
-          {typeof part === "string" ? part.replace(/\.$/, "") : part}
-        </Fragment>
-      ))}
+    <span
+      data-quiet-words=""
+      className={cn("min-w-0", cut ? "flex" : "text-pretty wrap-anywhere")}
+    >
+      {said.map((part, at) => {
+        const one = (
+          <>
+            {at > 0 && " · "}
+            {typeof part === "string" ? part.replace(/\.$/, "") : part}
+          </>
+        )
+        if (!cut) return <Fragment key={at}>{one}</Fragment>
+        return (
+          <span
+            key={at}
+            className={at === 0 ? "truncate" : "shrink-0 whitespace-pre"}
+          >
+            {one}
+          </span>
+        )
+      })}
     </span>
   )
   const line = cn(

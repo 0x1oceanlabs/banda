@@ -218,7 +218,9 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   ).toBeVisible()
   call(window, "agents.send", {
     thread: id,
-    text: "doing execute ls",
+    // A command longer than a line: its grey line is cut to one, which
+    // `holds` sees by every shut line's one height.
+    text: `doing execute ls ${"a-long-folder/".repeat(30)}`,
     steer: true,
   })
   await expect(card.getByText(/^Running ls/)).toBeVisible()
