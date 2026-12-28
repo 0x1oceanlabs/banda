@@ -16,6 +16,8 @@ export function hostAt(url: string): string {
   let address: URL
   try {
     address = new URL(url)
+    // A page a site made of its own is that site's.
+    if (address.protocol === "blob:") address = new URL(address.pathname)
   } catch {
     return ""
   }

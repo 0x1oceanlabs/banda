@@ -1082,6 +1082,34 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await until(() => said.some((at) => at >= retitled))
   }, 30_000)
 
+  test("a tab keeps its page's title in the list while it goes to a slow page of another site (#5601)", async () => {
+    fresh()
+    const calls = driver()
+    const where = profile()
+    const { tab } = await open(calls, "/", where)
+    const listed = async () => {
+      const [first] = (await calls.call("tabs", {
+        profile: where.profile,
+      })) as { url: string; title: string }[]
+      return first
+    }
+    const home = { url: `${origin}/`, title: "Home" }
+    const goes = calls.call("navigate", { tab, to: `${other}/slow`, by })
+    let there = false
+    const gone = goes.then(() => (there = true))
+    let looks = 0
+    for (; !there; looks++) {
+      const now = await listed()
+      if (now?.url === home.url) expect(now).toMatchObject(home)
+    }
+    await gone
+    expect(looks).toBeGreaterThan(5)
+    expect(await listed()).toMatchObject({
+      url: `${other}/slow`,
+      title: "Slow",
+    })
+  })
+
   test("a page's icon is listed as a data: image, once its page loaded: the first it names that is not too large; none where it has none (#4343)", async () => {
     fresh()
     const calls = driver()

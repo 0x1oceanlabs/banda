@@ -414,17 +414,19 @@ impl crate::machine::Machine {
         self.may(&driver, call, tab, Work::Acts).await?;
         // From here a page may hold them, also where the call is let go of.
         copies.held = true;
-        let shown: Result<Shown, Refusal> = self
+        let answer = self
             .let_in(&driver, call, tab, "act", params, UPLOADING, Work::Acts)
             .await;
-        copies.held = match &shown {
-            Ok(shown) => !shown.no_chooser,
+        let no_chooser = answer.as_ref().is_ok_and(|did| did["no_chooser"] == true);
+        copies.held = match &answer {
+            Ok(_) => !no_chooser,
             Err(refused) => !unheld(refused),
         };
-        let shown = shown?;
         let pressed = act.target.as_deref().unwrap_or_default();
         let none = format!("The page opened no file chooser for {pressed}: no file was given.");
-        let done = if shown.no_chooser { &none } else { done };
+        let done = if no_chooser { &none } else { done };
+        let work = (Work::Acts, Some(done));
+        let shown: Shown = self.landed(call, (tab, false), work, answer?).await?;
         Ok(told(done, &shown, false))
     }
 

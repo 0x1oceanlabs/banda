@@ -13,6 +13,12 @@
     },
     { "url": "https://a.b.co.uk", "host": "a.b.co.uk", "site": "b.co.uk" },
     {
+      "url": "blob:https://gist.github.com/0b1c-4d",
+      "host": "gist.github.com",
+      "site": "github.com"
+    },
+    { "url": "blob:null/0b1c-4d", "host": null, "site": null },
+    {
       "url": "https://banda.github.io/docs",
       "host": "banda.github.io",
       "site": "banda.github.io"
