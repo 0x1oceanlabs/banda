@@ -58,22 +58,40 @@ pub fn make(path: &Path, folder: bool) -> io::Result<()> {
     }
 }
 
+/// Renames `from` to `to`, allowing a case-only rename on a
+/// case-insensitive disk and never overwriting another entry.
+pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    if !there(from) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
+    if from == to {
+        return Ok(());
+    }
+    rename_replacing(from, to, same_but_case(from, to))
+}
+
 /// Renames `from` to `to`, never over what is there, where the system
 /// can say so in one step; else it looks first.
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
-    {
-        use rustix::fs::{CWD, RenameFlags, renameat_with};
-        use rustix::io::Errno;
-        match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
-            Ok(()) => return Ok(()),
-            // A disk that cannot say it, as some network ones.
-            Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {}
-            Err(error) => return Err(error.into()),
+    rename_replacing(from, to, false)
+}
+
+fn rename_replacing(from: &Path, to: &Path, allow_case_only: bool) -> io::Result<()> {
+    if !allow_case_only {
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        {
+            use rustix::fs::{CWD, RenameFlags, renameat_with};
+            use rustix::io::Errno;
+            match renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE) {
+                Ok(()) => return Ok(()),
+                // A disk that cannot say it, as some network ones.
+                Err(Errno::INVAL | Errno::NOSYS | Errno::NOTSUP) => {}
+                Err(error) => return Err(error.into()),
+            }
         }
-    }
-    if there(to) {
-        return Err(io::ErrorKind::AlreadyExists.into());
+        if there(to) {
+            return Err(io::ErrorKind::AlreadyExists.into());
+        }
     }
     std::fs::rename(from, to)
 }
