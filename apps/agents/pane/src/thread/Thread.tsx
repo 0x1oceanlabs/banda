@@ -833,7 +833,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {asks.line || <TrustLine project={project} fence={fence} />}
+        {/* Not while a Question waits: it would take the place the line
+            over the composer leaves, and hide the answers again. */}
+        {asks.line ||
+          (!asks.open && <TrustLine project={project} fence={fence} />)}
         {handoff && (
           <Handoff
             move={handoff.move}

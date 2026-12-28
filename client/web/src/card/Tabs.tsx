@@ -60,8 +60,7 @@ const GIVES_WAY =
 
 /** A narrow card's row is its one head (#5716): the tab in front takes the
  * room there is, its name cut only past it, and the row scrolls before no
- * name is left; any other is its sign alone,
- * its name for a screen reader and under the pointer. */
+ * name is left; any other is its sign alone, its name for a screen reader and under the pointer. */
 const IN_FRONT = "max-w-none min-w-24 shrink"
 const ALONE = "[&_[data-tab-name]]:sr-only [&>button]:px-2"
 
@@ -100,7 +99,7 @@ export function CardTabs({
   carry,
   onLift,
   signs = false,
-  leadSign,
+  leadTab,
 }: {
   entries: readonly Entry[]
   /** Which of `entries` is in front; none while the details are. */
@@ -127,8 +126,9 @@ export function CardTabs({
   onLift?: (event: PointerEvent<HTMLElement>, entry: string) => void
   /** A tab that is not in front is its sign alone. */
   signs?: boolean
-  /** The lead's own sign, how its Task stands; its icon where none. */
-  leadSign?: ReactNode
+  /** The lead's tab as the card's head: its own sign, how its Task stands,
+   * and what draws its button, or the title's field in its place. */
+  leadTab?: { sign: ReactNode; draw: (button: ReactNode) => ReactNode }
 }) {
   const said = useSaid()
   const names = useKeptNames()
@@ -153,6 +153,8 @@ export function CardTabs({
     icon: ReactNode
     /** After its name, as an Agent's mark. */
     mark?: ReactNode
+    /** Draws its button, where the row is the card's head. */
+    draw?: (button: ReactNode) => ReactNode
     onClick: () => void
     lift: ((event: PointerEvent<HTMLElement>) => void) | undefined
     close: (() => void) | undefined
@@ -160,6 +162,34 @@ export function CardTabs({
   }) => {
     // A sign alone has no ×: a finger's tap on it shows its Pane.
     const crossed = drawn.close && (!signs || drawn.shown)
+    const button = (
+      <button
+        type="button"
+        role="tab"
+        aria-selected={drawn.shown}
+        {...drawn.button}
+        title={drawn.tip}
+        className={TAB_BUTTON}
+        // The focus stays in the tile, as a Deck's names take none.
+        onMouseDown={(event) => event.preventDefault()}
+        // Linux pastes on mouseup. Closing the tab would paste
+        // the selection into the composer that takes focus.
+        onMouseUp={(event) => {
+          if (event.button === 1 && drawn.close) event.preventDefault()
+        }}
+        onPointerDown={drawn.lift}
+        onClick={drawn.onClick}
+        onAuxClick={(event) => {
+          if (event.button === 1) drawn.close?.()
+        }}
+      >
+        <span className={cn(SIGN, crossed && GIVES_WAY)}>{drawn.icon}</span>
+        <span data-tab-name="" className="min-w-0 truncate">
+          {drawn.title}
+        </span>
+        {drawn.mark}
+      </button>
+    )
     return (
       <div
         key={drawn.id}
@@ -169,32 +199,7 @@ export function CardTabs({
         {...drawn.names}
         {...shell(drawn.id, signs && (drawn.shown ? IN_FRONT : ALONE))}
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={drawn.shown}
-          {...drawn.button}
-          title={drawn.tip}
-          className={TAB_BUTTON}
-          // The focus stays in the tile, as a Deck's names take none.
-          onMouseDown={(event) => event.preventDefault()}
-          // Linux pastes on mouseup. Closing the tab would paste
-          // the selection into the composer that takes focus.
-          onMouseUp={(event) => {
-            if (event.button === 1 && drawn.close) event.preventDefault()
-          }}
-          onPointerDown={drawn.lift}
-          onClick={drawn.onClick}
-          onAuxClick={(event) => {
-            if (event.button === 1) drawn.close?.()
-          }}
-        >
-          <span className={cn(SIGN, crossed && GIVES_WAY)}>{drawn.icon}</span>
-          <span data-tab-name="" className="min-w-0 truncate">
-            {drawn.title}
-          </span>
-          {drawn.mark}
-        </button>
+        {drawn.draw ? drawn.draw(button) : button}
         {crossed && (
           <Button
             variant="ghost"
@@ -237,8 +242,8 @@ export function CardTabs({
       title,
       tip: call ? `${title} · ${MARK_WORDS[call]}` : title,
       icon:
-        entry.id === lead && leadSign ? (
-          leadSign
+        entry.id === lead && leadTab ? (
+          leadTab.sign
         ) : call ? (
           <BandaMark
             variant="agent"
@@ -275,6 +280,7 @@ export function CardTabs({
           ? [`Take ${title} out of the card`, "Take out of the card"]
           : [`Close ${title}`, "Close"],
       mark: marked(entry) && <AgentMark />,
+      draw: entry.id === lead ? leadTab?.draw : undefined,
     })
   })
   // The details' tab among the Panes' own.

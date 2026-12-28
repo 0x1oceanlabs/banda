@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -28,6 +29,32 @@ import { ChevronDownIcon, SparklesIcon } from "lucide-react"
 import { itemIn, useItems } from "../calls/stores"
 import { itemActionOf } from "../window/items"
 import { ThreadRows } from "./ThreadMenu"
+
+/** The tab of the Item `thing`, `children`, where the row of tabs is the
+ * card's one head (#5716): while its title is written, the field stands in
+ * its place. */
+export function TabTitle({
+  project,
+  thing,
+  children,
+}: {
+  project: ProjectId
+  thing: string
+  children: ReactNode
+}) {
+  const listed = useItems(
+    useCallback(
+      (lists: Lists) => itemIn(lists, project, thing),
+      [project, thing]
+    )
+  )
+  const naming = useNaming(project, thing, "head")
+  return listed && naming ? (
+    <TitleField project={project} listed={listed} naming={naming} />
+  ) : (
+    children
+  )
+}
 
 /** Why a menu closed, as Base UI says it. */
 type Reason = string | undefined

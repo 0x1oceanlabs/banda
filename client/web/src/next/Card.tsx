@@ -86,6 +86,7 @@ import { Border, rowsOf, widthOf } from "./Border"
 import { Opens } from "../card/Opens"
 import { Doors, Side, Whole } from "./Panel"
 import { CardTabs } from "../card/Tabs"
+import { TabTitle } from "../titles/Title"
 
 /** The least room two sides need: the two leasts, and the card's own
  * padding and borders, 1.5 rem at the most. */
@@ -687,8 +688,20 @@ export const Card = memo(function Card({
               carry={carry}
               onLift={sides ? lift : undefined}
               signs={pinned && single}
-              leadSign={
-                pinned && item(lead) ? <TabSign entry={lead} /> : undefined
+              leadTab={
+                pinned && item(lead)
+                  ? {
+                      sign: <TabSign entry={lead} />,
+                      draw: (button) => (
+                        <TabTitle
+                          project={lead.project}
+                          thing={showsOf(lead.pane) ?? ""}
+                        >
+                          {button}
+                        </TabTitle>
+                      ),
+                    }
+                  : undefined
               }
             />
             {opens && (
