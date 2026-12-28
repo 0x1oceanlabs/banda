@@ -41,7 +41,13 @@ import { notNow, PROJECT_CARD, useNotNow } from "@banda/ui/lib/not-now"
 import { useContext, useRef } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
-import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "../composer/footer"
+import {
+  FOOTER_CONTROL,
+  FoldRow,
+  Folded,
+  foldSide,
+  useFoldAlign,
+} from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
 
@@ -355,6 +361,7 @@ export function ModeMenu({
   // In the ⋯ of a narrow foot, a mode picked closes the ⋯ too, and a
   // box ticked keeps it, as it keeps the menu (#4538).
   const fold = useContext(Folded)
+  const align = useFoldAlign(fold)
   const label = `Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`
   return (
     <DropdownMenu
@@ -406,7 +413,7 @@ export function ModeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={foldSide(fold)}
-        align="end"
+        align={align}
         className="w-auto min-w-64"
       >
         {untrusted && (

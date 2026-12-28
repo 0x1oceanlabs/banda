@@ -34,7 +34,13 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
+import {
+  FOOTER_CONTROL,
+  FoldRow,
+  Folded,
+  foldSide,
+  useFoldAlign,
+} from "./footer"
 import type { How, HowModel } from "./how"
 
 /** A word of the foot's model, whole down to the room of three
@@ -91,6 +97,7 @@ export function HowPicker({
 } & HowActs) {
   const [open, setOpen] = useState(false)
   const fold = useContext(Folded)
+  const align = useFoldAlign(fold)
   const { model, level, fast, name } = how
   const what = model ?? name
   const said = [what, level?.name, fast?.on && fast.name].filter(Boolean)
@@ -169,7 +176,7 @@ export function HowPicker({
       {/* It floats as the chat's popups do (ADR 0058): a block's corner. */}
       <PopoverContent
         side={foldSide(fold)}
-        align="end"
+        align={align}
         className="w-72 gap-0 p-1"
       >
         <Heading>Model</Heading>

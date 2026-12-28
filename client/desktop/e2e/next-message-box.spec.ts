@@ -124,11 +124,14 @@ test("the message box's model and access stand in the box or under it, as Settin
     (await box.boundingBox())!.width
   )
 
-  // The same menu, from its new place.
+  // The same menu, from its new place: it opens from the control's left
+  // edge, clear of the sidebar.
   await model.click()
-  await expect(
-    page.getByRole("menu").or(page.getByRole("dialog"))
-  ).toBeVisible()
+  const menu = page.getByRole("menu").or(page.getByRole("dialog"))
+  await expect(menu).toBeVisible()
+  expect(
+    Math.abs((await menu.boundingBox())!.x - (await model.boundingBox())!.x)
+  ).toBeLessThan(2)
   await page.keyboard.press("Escape")
 
   // Long words grow the box down; + and Send stay at its last line, and
