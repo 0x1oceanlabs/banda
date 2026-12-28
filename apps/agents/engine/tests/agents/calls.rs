@@ -259,7 +259,10 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     prices.answers(Ok(json!({ "at": "shop", "price": 9 })));
     looked(&world, &sql, other, (&prices, 6)).await;
     let view = world.until(&task, settled(2)).await;
-    assert_eq!(notices(&view), ["Changed: tell Roma."]);
+    assert_eq!(
+        notices(&view),
+        ["What this Agent watches changed: tell Roma."]
+    );
     assert_eq!(
         agent_reads(&view),
         [
@@ -281,7 +284,7 @@ async fn a_task_is_told_only_as_what_an_app_answers_changes() {
     let view = go_on(&world, &task, 3).await;
     assert_eq!(
         notices(&view).last().map(String::as_str),
-        Some("No answer 3 times: tell Roma.")
+        Some("What this Agent watches gives no answer: tell Roma.")
     );
     assert_eq!(
         agent_reads(&view)[1],
@@ -592,4 +595,45 @@ fn a_restart_asks_once_and_a_wait_ends_as_its_apps_call_goes() {
         );
         assert!(world.listed(&task).await.waits.is_empty());
     });
+}
+
+/// In an Arc the line of a wait on a call is what it watches alone, as
+/// its chat says before it that the Arc came by itself, and when (#5626);
+/// of a wait with no words, Banda's sentence.
+#[tokio::test]
+async fn an_arcs_line_of_a_wait_on_a_call_is_what_it_watches() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, registry) = (PersonId::new(), banda_kernel::Registry::new());
+    let prices = Prices::new();
+    let kernel = prices.open((root.path(), owner), &registry).await;
+    let world = World::in_a_project(kernel, owner, "fake").await;
+    let (arc, view) = world.finish(None, "hello").await;
+    let agent = agent_of(&view);
+    let (_, another) = world.finish(None, "another").await;
+    let other = agent_of(&another);
+    let sql = store_in(root.path(), world.project).0;
+    let person = Participant::Person(owner);
+    arc_by(&world, person, world.project, &arc, true)
+        .await
+        .unwrap();
+
+    prices.answers(Ok(json!({ "price": 10 })));
+    let now = json!({ "every": "10m", "call": "prices.now" });
+    let mut with = now.clone();
+    with["to"] = json!("Price of the GPU: tell Roma the old price and the new");
+    world.call(agent, "agents.wait", with).await.unwrap();
+    prices.answers(Ok(json!({ "price": 9 })));
+    looked(&world, &sql, other, (&prices, 2)).await;
+    let view = world.until(&arc, settled(2)).await;
+    let last = |view: &ThreadView| notices(view).pop();
+    assert_eq!(last(&view).as_deref(), Some("Price of the GPU"));
+
+    world.call(agent, "agents.wait", now).await.unwrap();
+    prices.answers(Ok(json!({ "price": 8 })));
+    looked(&world, &sql, other, (&prices, 4)).await;
+    let view = world.until(&arc, settled(3)).await;
+    assert_eq!(
+        last(&view).as_deref(),
+        Some("What this Agent watches changed.")
+    );
 }
