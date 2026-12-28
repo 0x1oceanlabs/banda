@@ -316,23 +316,25 @@ async fn ask(project: WeakModuleProject, look: Look) {
 
 /// What a wait watches, for the line its Person reads: what stands
 /// before the first colon of its Agent's words `to`, as the skill asks
-/// them to begin, [`WATCHED`] characters at most. A colon is one a space
-/// or the end follows, so an hour or an address stays whole; no character
-/// that does not show as itself is said. None of words with no colon:
-/// what they begin with may be what the Agent will do, not what it
-/// watches. A method's name is not for a Person.
+/// them to begin, or the words whole with no colon, as its desk has them;
+/// [`WATCHED`] characters at most. A colon is one a space or the end
+/// follows, so an hour or an address stays whole; no character that does
+/// not show as itself is said. They are the Agent's words, which Banda
+/// does not weigh: ones that say only what it will do stand so. A
+/// method's name is not for a Person; none with no words.
 fn watched(to: Option<&str>) -> Option<String> {
     let shown: String = to?.chars().filter(|&c| !hidden(c)).collect();
     let colon = |(at, _): (usize, &str)| {
         let after = shown[at + 1..].chars().next();
         after.is_none_or(char::is_whitespace).then_some(at)
     };
-    let first = shown[..shown.match_indices(':').find_map(colon)?].trim();
+    let first = shown.match_indices(':').find_map(colon);
+    let first = first.map_or(&*shown, |at| &shown[..at]).trim();
     (!first.is_empty()).then(|| start(first, WATCHED))
 }
 
 /// The line the Person reads of a wait: `what` came of it, a sentence,
-/// and what it watches after, or `what` alone of words that name none.
+/// and what it watches after, or `what` alone of a wait with no words.
 /// `alone`, in an Arc whose turn the line opens ([`opens`]), it is what
 /// the wait watches alone: its chat says before it that the Arc came by
 /// itself, and when. A line that only stays with its Person is the
@@ -521,16 +523,12 @@ mod tests {
         ] {
             assert_eq!(said(to).as_deref(), Some(whole));
         }
-        // Words with no colon may say what the Agent will do: none.
-        for none in [
-            "tell Roma",
-            "Is it up? Tell Roma",
-            "at 9:30",
-            ": tell Roma",
-            "\u{200B}",
-        ] {
-            assert_eq!(said(none), None, "{none}");
+        // With no colon they stand whole, as on the desk.
+        for whole in ["The nightly run", "Is it up? Tell Roma", "at 9:30"] {
+            assert_eq!(said(whole).as_deref(), Some(whole));
         }
+        assert_eq!(said(": tell Roma"), None);
+        assert_eq!(said("\u{200B}"), None);
         assert_eq!(watched(None), None);
         // None that does not show as itself.
         assert_eq!(said("\u{202E}Price\u{200B}: x").as_deref(), Some("Price"));
@@ -547,12 +545,12 @@ mod tests {
             said(false, "The price: tell Roma"),
             format!("{what}: The price.")
         );
-        // One stop, and Banda's sentence alone of words that name nothing.
+        // One stop, and Banda's sentence alone with no words.
         assert_eq!(
             said(false, "Is it up?: tell Roma"),
             format!("{what}: Is it up?")
         );
-        assert_eq!(said(true, "tell Roma"), format!("{what}."));
+        assert_eq!(said(true, "\u{200B}"), format!("{what}."));
         assert_eq!(line(true, what, None), format!("{what}."));
     }
 
