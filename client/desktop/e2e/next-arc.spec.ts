@@ -86,7 +86,8 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
 
   // At work its head says what it does; done, one line after its words
   // says how long it worked, and its files are inside.
-  await box.fill("toil")
+  // Paced: with no pause its whole turn can pass between two looks.
+  await box.fill("toil paced")
   await box.press("Enter")
   await expect(says).not.toHaveAttribute("title", "Here")
   const worked = card.getByRole("button", { name: /^Worked/ }).last()
