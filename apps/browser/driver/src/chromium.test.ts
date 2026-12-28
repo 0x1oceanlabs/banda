@@ -107,6 +107,7 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
 <div id="drop" style="top: 400px; height: 60px">Drop here</div>
 <textarea id="pasting" style="top: 470px" aria-label="Paste"></textarea>
 <p id="composed" style="top: 510px"></p>
+<textarea id="lines" style="top: 590px" aria-label="Lines">one line</textarea>
 <script>
   const file = document.querySelector("#file")
   file.addEventListener("cancel", () => out.textContent = "No file chosen")
@@ -122,6 +123,16 @@ const ACT = `<meta name="viewport" content="width=device-width, initial-scale=1"
     if (!files.length) return
     out.textContent = "Pasted " + files.map((one) => one.name + " " + one.size).join(", ")
   })
+  // An editor's: with only a caret it copies or cuts the whole line.
+  for (const kind of ["copy", "cut"])
+    lines.addEventListener(kind, (event) => {
+      event.preventDefault()
+      event.clipboardData.setData("text/plain", kind + " " + lines.value)
+      if (kind === "copy") return
+      lines.value = ""
+      // A heavy one is long about it.
+      for (const from = Date.now(); Date.now() < from + 1100; );
+    })
   addEventListener("scroll", () => moved.textContent = "Scrolled " + (scrollY > 0 ? "down" : "back"))
   addEventListener("touchend", () => moved.textContent = "Touched")
   for (const kind of ["compositionupdate", "compositionend"])
@@ -1903,6 +1914,13 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     // only with its command (#2023).
     await put(calls, tab, 2, ...key("z", "KeyZ", 2))
     expect(await tree(calls, tab)).toContain("Roma copies")
+    // On a Cyrillic layout, by the keys' places; on QWERTZ, by the letter,
+    // whose Z is at Y's place (#5734).
+    await put(calls, tab, 2, ...key("ф", "KeyA", 2), ...key("ч", "KeyX", 2))
+    expect(heard(seen, 2, "copied")).toHaveLength(2)
+    expect(await tree(calls, tab)).not.toContain("Roma copies")
+    await put(calls, tab, 2, ...key("z", "KeyY", 2))
+    expect(await tree(calls, tab)).toContain("Roma copies")
     // A key that edits by itself, a step left and a letter taken back.
     await put(
       calls,
@@ -1948,6 +1966,29 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await put(calls, tab, 1, ...click(100, 335))
     await until(() => copied(1).length === 2)
     expect(copied(1)).toEqual(["git clone arc", "banda up"])
+    // By the page's own answer to the copy and cut of the Person's keys,
+    // with nothing selected, as an editor does (#5734).
+    await put(calls, tab, 2, ...click(100, 605), ...key("c", "KeyC", 2))
+    await until(() => copied(2).length === 2)
+    await put(calls, tab, 2, ...key("x", "KeyX", 2))
+    await until(() => copied(2).length === 3)
+    expect(copied(2)).toEqual(["npm i banda", "copy one line", "cut one line"])
+    // With text selected it is said once, as the page has it; a copy the
+    // page leaves alone, right after, is the selection's.
+    await put(
+      calls,
+      tab,
+      2,
+      { kind: "text", text: "two" },
+      ...key("a", "KeyA", 2),
+      ...key("c", "KeyC", 2),
+      ...click(100, 55),
+      { kind: "text", text: "Name" },
+      ...key("a", "KeyA", 2),
+      ...key("c", "KeyC", 2)
+    )
+    await until(() => copied(2).length === 5)
+    expect(copied(2).slice(3)).toEqual(["copy two", "Name"])
     // An Agent's click copies for no one.
     const { tree } = await snapshot(calls, tab)
     await act(calls, tab, {
@@ -1969,7 +2010,7 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     await put(calls, tab, 1, ...click(100, 375))
     await sleep(2_000)
     expect(copied(1)).toEqual(["git clone arc", "banda up"])
-    expect(copied(2)).toEqual(["npm i banda"])
+    expect(copied(2)).toHaveLength(5)
   }, 30_000)
 
   test("the page is laid out for the watcher who acted last, and for the last of the rest once that one goes", async () => {

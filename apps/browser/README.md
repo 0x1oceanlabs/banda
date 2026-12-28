@@ -327,8 +327,8 @@ PR.
     `typing`, not an event of its own, as a Banda of the last Stable
     reads no new one; and `copied`, the text
     the Person copied or cut, to the watch that did, and what the page
-    copied itself (`navigator.clipboard`, `execCommand("copy")`, text
-    only, up to 1 MiB) within a second of that watch's act; on an
+    copied itself (`navigator.clipboard`, `execCommand("copy")`, its own
+    answer to the copy or cut event, text only, up to 1 MiB) within a second of that watch's act; on an
     Agent's act, or from another site's frame, it goes to no one (#3544). Each Agent that
     called on the tab hears once, in its next answer, that the Person
     acted. `browser.stop` stops the Agent whose call came to the tab
@@ -520,6 +520,9 @@ PR.
     machine the driver sends A, C, X or Z with its editing command
     (`editing`, `input.ts`), as such a chord over CDP edits nothing
     there, and a page that takes the key for its own runs none (#2023).
+    A chord's letter is the one the key types, or its place's on a
+    layout with no Latin letters, by one rule for the device and the
+    driver (`letterOf`, `@banda/contract/browser`; #5734).
     Back, Forward, Reload and the address go through
     `browser.navigate`. Over
     the picture are the window's own pills: the Agent's with Stop,
