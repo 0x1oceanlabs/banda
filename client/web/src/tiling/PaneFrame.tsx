@@ -15,6 +15,7 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
+import { useNaming } from "@banda/ui/lib/naming"
 import { cn } from "@banda/ui/lib/utils"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { Button } from "@banda/ui/components/button"
@@ -320,6 +321,7 @@ export const PaneFrame = memo(function PaneFrame({
     [closeByHand, handle, entry.id]
   )
   const subject = showsOf(entry.pane)
+  const naming = useNaming(entry.project, subject ?? "", "head")
   const { owner, onHost, runs } = useRunsFrom(entry, reach, frame.run)
   // What its own content runs, it asks by a click in it.
   const clicked = useCallback(
@@ -455,7 +457,9 @@ export const PaneFrame = memo(function PaneFrame({
               onClose={close}
               className={cn(
                 kind?.header === "bare" && "border-b-0",
-                inRow && "hidden",
+                // But while its name is written, as F2 asks: the field is
+                // the title's.
+                inRow && !naming && "hidden",
                 // An Arc's head has no Project's sign (#5597, #5716).
                 "has-[[data-head-mark=arc]]:[--project-sign:none]"
               )}

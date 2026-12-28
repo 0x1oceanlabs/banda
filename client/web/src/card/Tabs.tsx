@@ -26,7 +26,7 @@ import { CARD_HEAD } from "@banda/ui/components/pane-header"
 import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
-import { SquareMenuIcon, XIcon } from "lucide-react"
+import { AppWindowIcon, SquareMenuIcon, XIcon } from "lucide-react"
 import type { PointerEvent, ReactNode, Ref } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
@@ -59,9 +59,10 @@ const GIVES_WAY =
   "group-hover/tab:opacity-0 group-focus-visible/name:opacity-0 pointer-coarse:group-data-[shown=true]/tab:opacity-0"
 
 /** A narrow card's row is its one head (#5716): the tab in front takes the
- * room there is, its name cut only past it; any other is its sign alone,
+ * room there is, its name cut only past it, and the row scrolls before no
+ * name is left; any other is its sign alone,
  * its name for a screen reader and under the pointer. */
-const IN_FRONT = "max-w-none min-w-0 shrink"
+const IN_FRONT = "max-w-none min-w-24 shrink"
 const ALONE = "[&_[data-tab-name]]:sr-only [&>button]:px-2"
 
 /** The tab in front's ref: its row scrolls it into sight as it comes there. */
@@ -245,8 +246,12 @@ export function CardTabs({
             playful={0}
             className="size-4"
           />
+        ) : // A sign alone is never nothing: a Pane this window has no kind
+        // for has a Pane's.
+        Icon ? (
+          <Icon className="size-4" />
         ) : (
-          Icon && <Icon className="size-4" />
+          signs && <AppWindowIcon className="size-4" />
         ),
       // Its Pane in front: the focus gone there puts the details
       // back, as the card says; so does the tab of the Pane the

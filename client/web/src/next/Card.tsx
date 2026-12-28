@@ -632,6 +632,8 @@ export const Card = memo(function Card({
         data-card-sides={columns !== undefined || undefined}
         // The Task it showed before, for its key (`cardBefore`).
         data-before={to?.id}
+        // The row of tabs is its one head (`pinned`).
+        data-one-head={pinned || undefined}
         inert={covered !== false}
         className={cn(
           covered === "across" && "invisible",

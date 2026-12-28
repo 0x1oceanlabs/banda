@@ -1,7 +1,13 @@
 /** A Thread's transcript: its entries and lines, in the scroller that
  * follows the live edge (ADR 0058, ADR 0091). A sub-agent's Pane draws its
  * lane with it (ADR 0103, decision 21). */
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react"
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
 import {
   MessageScroller,
@@ -140,7 +146,7 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { arc, project, host, thread, reader, acts } = useThreadAround()
+  const { arc, project, host, thread, reader, acts, clock } = useThreadAround()
   const gone = useAway(project, host)
   const away = arc ? gone : undefined
   // What is looked for is looked for in the whole Thread: what comes
@@ -330,6 +336,7 @@ export function Transcript({
                   line.item.body.kind !== "question" &&
                   !(line.item.body.kind === "message" && line.item.body.draft)
                 }
+                style={besideTime(lines[index - 1], line, known, clock)}
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
@@ -338,8 +345,7 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  index > 0 &&
-                    besideActions(lines[index - 1]!, line, known) &&
+                  besideTime(lines[index - 1], line, known, clock) &&
                     cn(BESIDE_ACTIONS, acts.reply ? LEAVES_ALL : LEAVES_TWO),
                   brief(index) && SHORT,
                   line !== lastRow &&
@@ -432,12 +438,12 @@ export function Transcript({
  * Its words leave that row's end to the actions, however narrow the Task. */
 const BESIDE_ACTIONS =
   "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
-/** That end's width: copy, fork and the time; with several people, reply
- * and react too. */
+/** That end's width beside the gutters: the time (`--time`), copy and
+ * fork; with several people, reply and react too. */
 const LEAVES_TWO =
-  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*40)]"
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*32-var(--time))]"
 const LEAVES_ALL =
-  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*52)]"
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*46-var(--time))]"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000
@@ -511,10 +517,10 @@ const isCard = (line: Line) =>
   line.kind === "changes" ||
   (line.kind === "item" && !grey(line) && line.item.body.kind !== "notice")
 
+type Said = Extract<Line, { kind: "item" }>
+
 /** Whether `line` is words someone said. */
-const said = (
-  line: Line | undefined
-): line is Extract<Line, { kind: "item" }> =>
+const said = (line: Line | undefined): line is Said =>
   line?.kind === "item" &&
   line.item.body.kind === "message" &&
   !pointsAt(line.item)
@@ -553,14 +559,23 @@ const grey = (line: Line) =>
 /** Whether `line` stands in the row of the actions of `before`, a
  * finished reply of its turn ({@link talkRoom} draws it 6 px under the
  * reply's words). */
-function besideActions(before: Line, line: Line, known: KnownFacts) {
+function besideActions(before: Said, line: Line, known: KnownFacts) {
   return (
-    grey(line) &&
-    said(before) &&
-    before.item !== known.live &&
-    arcClose(before, line, known)
+    grey(line) && before.item !== known.live && arcClose(before, line, known)
   )
 }
+
+/** How wide the time is that ends the actions of the reply `before`, where
+ * `line` stands in their row ({@link BESIDE_ACTIONS}); else none. */
+const besideTime = (
+  before: Line | undefined,
+  line: Line,
+  known: KnownFacts,
+  clock: (at: number) => string
+): CSSProperties | undefined =>
+  said(before) && besideActions(before, line, known)
+    ? ({ "--time": `${clock(before.item.at).length}ch` } as CSSProperties)
+    : undefined
 
 const MINUTE = 60_000
 

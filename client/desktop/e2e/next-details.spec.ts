@@ -618,7 +618,14 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await cardTab(page, "Work").click()
   await expect.poll(wide).toEqual(["", "", "", "Work"])
   await shoot("tab-alone")
+  // Renamed by its key, the Task has the title's field, and the row alone
+  // after.
   await cardTab(page, "hello").click()
+  await card.getByRole("textbox", { name: "Message to Fake AI" }).click()
+  await page.keyboard.press("F2")
+  await expect(card.getByRole("textbox", { name: "Title" })).toBeFocused()
+  await page.keyboard.press("Escape")
+  await expect(card.locator("[data-form=lead]")).toBeHidden()
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 
