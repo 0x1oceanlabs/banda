@@ -341,13 +341,15 @@ mod tests {
                 "antigravity",
                 "grok",
                 "opencode",
+                "goose",
                 "omarchy-claude-c2"
             ]
         );
         assert_eq!(list[0].name, "C1");
-        assert_eq!(list[5].name, "C2");
-        assert_eq!(list[5].carried, list[0].carried);
-        assert_eq!(list[5].harness(), "claude");
+        let added = list.last().unwrap();
+        assert_eq!(added.name, "C2");
+        assert_eq!(added.carried, list[0].carried);
+        assert_eq!(added.harness(), "claude");
         assert!(!d.state.join("claude/c2/.credentials.json").exists());
         registry(&d, r#"{"accounts":[]}"#);
         assert_eq!(d.merge(known()).len(), known().len());

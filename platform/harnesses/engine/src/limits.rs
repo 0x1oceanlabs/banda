@@ -389,7 +389,7 @@ impl Reader {
             let read = match kind {
                 Kind::Claude => claude::read(&harness, &reader.anthropic).await,
                 Kind::Codex => codex::read(&*project.environment(), &harness).await,
-                Kind::Grok | Kind::OpenCode => unreachable!("no limits reader"),
+                Kind::Grok | Kind::OpenCode | Kind::Goose => unreachable!("no limits reader"),
                 Kind::Antigravity => {
                     antigravity::read(&*project.environment(), &harness, &reader.answered).await
                 }

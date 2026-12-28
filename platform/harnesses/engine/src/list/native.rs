@@ -2,7 +2,7 @@
 //! display name, shared by setup and the list of Accounts.
 
 use super::{Cli, Harness};
-use crate::kinds::{ANTIGRAVITY, GROK, OPENCODE, Row};
+use crate::kinds::{ANTIGRAVITY, GOOSE, GROK, OPENCODE, Row};
 
 pub(super) struct Native {
     pub row: &'static Row,
@@ -12,7 +12,7 @@ pub(super) struct Native {
     args: &'static [&'static str],
 }
 
-pub(super) const NATIVE: [Native; 3] = [
+pub(super) const NATIVE: [Native; 4] = [
     Native {
         row: &ANTIGRAVITY,
         name: "Antigravity CLI (Gemini)",
@@ -31,6 +31,13 @@ pub(super) const NATIVE: [Native; 3] = [
         row: &OPENCODE,
         name: "OpenCode",
         short: "OpenCode",
+        minimum: None,
+        args: &["acp"],
+    },
+    Native {
+        row: &GOOSE,
+        name: "Goose",
+        short: "Goose",
         minimum: None,
         args: &["acp"],
     },

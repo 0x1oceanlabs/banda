@@ -5,6 +5,7 @@
 //! the engine finds it so, never because its program ended well.
 
 use crate::accounts::{Accounts, LoginAccount, LoginStatus};
+use crate::kinds::Kind;
 use crate::{Harness, Harnesses};
 use banda_kernel::{Call, ModuleProject, Participant, Refusal, Stream, WeakModuleProject};
 use serde::Serialize;
@@ -452,9 +453,8 @@ async fn look(accounts: &Accounts, project: &ModuleProject, harness: &Harness, g
         note: None,
     };
     let installed = installed(project, harness).await;
-    // OpenCode can run local models. Provider credentials are optional,
-    // and ACP has no single signed-in state for all its providers.
-    let needs_login = row.id != crate::kinds::OPENCODE.id;
+    // These CLIs manage their own providers and have no single login.
+    let needs_login = !matches!(Kind::of(harness), Some(Kind::OpenCode | Kind::Goose));
     let signed_in = if needs_login && installed {
         signed_in(accounts, project, harness).await
     } else {

@@ -48,6 +48,10 @@ PR.
   Local models need no provider login. For a hosted model, run
   `opencode auth login` on that machine. Banda reads no provider keys
   or limits. Existing `opencode` entries keep their commands and enabled state.
+- **Goose** runs `goose acp` from PATH or `~/.local/bin`. Setup installs
+  the stable CLI without launching its interactive wizard. Before the
+  first Task, run `goose configure` on that machine to select a provider
+  and model. Setup checks the CLI installation only. Goose keeps the keys.
 - **An account near its end is said once** (#3449, `limits.rs`): a read
   of the limits (ADR 0043) that finds a window at `[limits] warn` or over
   it says `limits.warned` on the machine's log, and keeps that it did.

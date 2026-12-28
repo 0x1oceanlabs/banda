@@ -286,6 +286,8 @@ impl Accounts {
             list.setup_notes.insert(google.id.into(), note.into());
             list.setup_notes.insert(crate::kinds::OPENCODE.id.into(),
                 "OpenCode uses the providers on this machine. Connect one with `opencode auth login`.".into());
+            list.setup_notes.insert(crate::kinds::GOOSE.id.into(),
+                "After installing Goose, run `goose configure` on this machine to choose a provider and model.".into());
             list.omarchy = omarchy::offers(&harnesses);
             list
         }
