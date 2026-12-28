@@ -330,7 +330,7 @@ fn vendors(program: &str, home: Option<&Path>) -> Vec<PathBuf> {
     let local = || home.map(|home| home.join(".local").join("bin"));
     let data_local = dirs::data_local_dir;
     let folder = match program {
-        "claude" | "grok" => local(),
+        "claude" | "grok" | "goose" => local(),
         "opencode" => home.map(|home| home.join(".opencode/bin")),
         "codex" if !cfg!(windows) => local(),
         "codex" => data_local().map(|local| {

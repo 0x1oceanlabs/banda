@@ -340,7 +340,10 @@ impl Harnesses {
             return None;
         }
         // Older engines sharing the file need the full launch on first edit.
-        if matches!(Kind::named(id), Some(Kind::Grok | Kind::OpenCode)) {
+        if matches!(
+            Kind::named(id),
+            Some(Kind::Grok | Kind::OpenCode | Kind::Goose)
+        ) {
             return known().into_iter().find(|entry| entry.id == id);
         }
         list.harnesses.iter().find(|h| h.id == id).cloned()
@@ -541,24 +544,28 @@ mod tests {
     }
 
     #[test]
-    fn opencode_is_native_without_omarchy_and_respects_an_explicit_entry() {
+    fn native_acp_programs_work_without_omarchy_and_respect_explicit_entries() {
         let all = known();
-        let mut list = vec![all[0].clone()];
-        include_installed(&mut list, &all);
-        let entry = list.iter().find(|h| h.id == "opencode").unwrap();
-        assert_eq!(entry.command, "opencode");
-        assert_eq!(entry.args, ["acp"]);
-        assert_eq!(entry.cli.as_ref().unwrap().program, "opencode");
-        assert!(entry.carried.is_none());
-        let text = "[[harness]]\nid='claude'\n[[harness]]\nid='opencode'\n\
-                    enabled=false\ncommand='custom'\nargs=['acp']";
-        let mut list = listed_in(Path::new("h"), text).unwrap();
-        include_installed(&mut list, &all);
-        let mut entries = list.iter().filter(|h| h.id == "opencode");
-        let entry = entries.next().unwrap();
-        assert!(!entry.enabled);
-        assert_eq!(entry.command, "custom");
-        assert!(entries.next().is_none());
+        for id in ["opencode", "goose"] {
+            let mut list = vec![all[0].clone()];
+            include_installed(&mut list, &all);
+            let entry = list.iter().find(|h| h.id == id).unwrap();
+            assert_eq!(entry.command, id);
+            assert_eq!(entry.args, ["acp"]);
+            assert_eq!(entry.cli.as_ref().unwrap().program, id);
+            assert!(entry.carried.is_none());
+            let text = format!(
+                "[[harness]]\nid='claude'\n[[harness]]\nid='{id}'\n\
+                    enabled=false\ncommand='custom'\nargs=['acp']"
+            );
+            let mut list = listed_in(Path::new("h"), &text).unwrap();
+            include_installed(&mut list, &all);
+            let mut entries = list.iter().filter(|h| h.id == id);
+            let entry = entries.next().unwrap();
+            assert!(!entry.enabled);
+            assert_eq!(entry.command, "custom");
+            assert!(entries.next().is_none());
+        }
     }
 
     #[test]

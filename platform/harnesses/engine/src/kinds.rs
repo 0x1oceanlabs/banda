@@ -30,6 +30,7 @@ pub(crate) enum Kind {
     Antigravity,
     Grok,
     OpenCode,
+    Goose,
 }
 
 /// A journal folder always names the decoder that can read it.
@@ -263,14 +264,55 @@ pub(crate) const OPENCODE: Row = Row {
     },
 };
 
+pub(crate) const GOOSE: Row = Row {
+    id: "goose",
+    program: "goose",
+    home: None,
+    default_home: ".config/goose",
+    cli: None,
+    journals: None,
+    own_way: "goose-provider",
+    email: None,
+    api_way: None,
+    gateways: false,
+    key_helper: false,
+    device_code: false,
+    sessions: None,
+    shells: None,
+    shadows: false,
+    vendor: "Goose",
+    account: "Goose",
+    install: Install {
+        // Both vendor scripts write an archive into the working directory.
+        unix: r#"set -e
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+curl -fsSL https://github.com/aaif-goose/goose/releases/download/stable/download_cli.sh -o install.sh
+CONFIGURE=false bash install.sh"#,
+        windows: r#"$ErrorActionPreference='Stop'
+$work = Join-Path $env:TEMP ([guid]::NewGuid())
+New-Item -ItemType Directory -Path $work | Out-Null
+Push-Location $work
+try {
+    $env:CONFIGURE='false'
+    irm https://raw.githubusercontent.com/aaif-goose/goose/v1.64.0/download_cli.ps1 | iex
+} finally {
+    Pop-Location
+    Remove-Item -LiteralPath $work -Recurse -Force
+}"#,
+    },
+};
+
 impl Kind {
     /// Every Harness Banda knows.
-    pub(crate) const ALL: [Kind; 5] = [
+    pub(crate) const ALL: [Kind; 6] = [
         Kind::Claude,
         Kind::Codex,
         Kind::Antigravity,
         Kind::Grok,
         Kind::OpenCode,
+        Kind::Goose,
     ];
 
     /// Its row.
@@ -281,6 +323,7 @@ impl Kind {
             Kind::Antigravity => &ANTIGRAVITY,
             Kind::Grok => &GROK,
             Kind::OpenCode => &OPENCODE,
+            Kind::Goose => &GOOSE,
         }
     }
 
@@ -362,7 +405,7 @@ impl Kind {
                 // What Codex's adapter starts its sessions with.
                 (harness.env).insert("MODEL_PROVIDER".to_owned(), CODEX_PROVIDER.to_owned());
             }
-            Kind::Antigravity | Kind::Grok | Kind::OpenCode => {
+            Kind::Antigravity | Kind::Grok | Kind::OpenCode | Kind::Goose => {
                 return Err("a gateway is an account of Claude Code or Codex".to_owned());
             }
         }

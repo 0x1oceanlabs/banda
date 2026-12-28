@@ -1306,7 +1306,10 @@ fn template() -> String {
         .map(|harness| {
             let mut entry = format!("\n[[harness]]\nid = {:?}\n", harness.id);
             // Stable and Dev share this file. Older engines need a complete ACP entry.
-            if matches!(Kind::named(&harness.id), Some(Kind::Grok | Kind::OpenCode)) {
+            if matches!(
+                Kind::named(&harness.id),
+                Some(Kind::Grok | Kind::OpenCode | Kind::Goose)
+            ) {
                 entry.push_str(&format!(
                     "name = {:?}\nshort = {:?}\ncommand = {:?}\nargs = {:?}\n",
                     harness.name,
