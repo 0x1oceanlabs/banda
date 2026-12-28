@@ -23,7 +23,7 @@ test("a call says how often, through which App, its last look and its last chang
   expect(eyeFacts(on, NOW)).toEqual([
     ["Looks", "every hour, through prices"],
     ["Last look", "2m ago"],
-    ["Last change", "Dec 24, 12:40"],
+    ["Last change", "Thu 12:40"],
   ])
   expect(silentWords(on, NOW)).toBeUndefined()
 })
@@ -38,7 +38,7 @@ test("a call that gives no answer says since when in its line, and no last look"
   expect(eyeFacts(on, NOW)).toEqual([
     ["Looks", "every 10 minutes, through prices"],
   ])
-  expect(silentWords(on, NOW)).toBe("no answer since 7:10")
+  expect(silentWords(on, NOW)).toBe("no answer since 07:10")
 })
 
 test("a time says when it comes next, and how often after", () => {
@@ -48,7 +48,7 @@ test("a time says when it comes next, and how often after", () => {
   ])
   const daily = wait({ ...time, next: at(9, 0, 28), every: 86_400_000 })
   expect(eyeFacts(daily, NOW)).toEqual([
-    ["Next", "Dec 28, 9:00"],
+    ["Next", "Mon 09:00"],
     ["Then", "every day"],
   ])
 })
@@ -58,20 +58,34 @@ test("another wait has no facts, so its line opens nothing", () => {
   expect(eyeFacts(wait({ source: "agents.tasks" }), NOW)).toEqual([])
 })
 
-test("a call's line is what its Agent meant, or its App; another's its label", () => {
-  const call = wait({ app: "prices" })
-  expect(lineOf({ ...call, words: "Tell you of the price" })).toEqual([
-    "Tell you of the price",
+test("a call's and a time's line is what is watched, with how often and when under it; another's its label", () => {
+  const call = wait({ app: "prices", every: 3_600_000, looked: at(10, 13) })
+  expect(lineOf({ ...call, words: "Price of the server" }, NOW)).toEqual([
+    "Price of the server",
+    "every hour · last look 10:13",
   ])
-  expect(lineOf(call)).toEqual(["prices"])
+  expect(lineOf(wait({ app: "prices" }), NOW)).toEqual(["prices", undefined])
+  const time = wait({
+    source: "agents.time",
+    label: "Dec 28, 04:00",
+    next: at(4, 0, 28),
+    every: 86_400_000,
+  })
+  expect(lineOf({ ...time, words: "Tidy the notes" }, NOW)).toEqual([
+    "Tidy the notes",
+    "every day · next Mon 04:00",
+  ])
+  expect(lineOf(time, NOW)).toEqual(["Dec 28, 04:00"])
+  const silent = wait({ app: "prices", silent_since: at(7, 10) })
+  expect(lineOf(silent, NOW)).toEqual(["prices", "no answer since 07:10"])
   const pull = wait({ source: "pulls", label: "#7", words: "Merge it" })
-  expect(lineOf(pull)).toEqual(["#7", "Merge it"])
+  expect(lineOf(pull, NOW)).toEqual(["#7", "Merge it"])
 })
 
 test("a period is said by the largest unit it is whole in, and an old look by its day", () => {
   const on = wait({ app: "prices", every: 90_000, looked: at(9, 30, 12) })
   expect(eyeFacts(on, NOW)).toEqual([
     ["Looks", "every 90 seconds, through prices"],
-    ["Last look", "Dec 12, 9:30"],
+    ["Last look", "Dec 12, 09:30"],
   ])
 })

@@ -66,7 +66,7 @@ test("an Arc stopped by its limit says when it goes on in one line, and a messag
   await leaveSidebar(page)
   // No other account has room: nothing to go on with now, and its chevron
   // alone opens the rest, by keys too, in grey.
-  const row = card.getByText(/^Paused until .*, then goes on by itself$/)
+  const row = card.getByText(/^Paused until \d\d:\d\d · goes on by itself$/)
   await expect(row).toBeVisible()
   await expect(card.getByText("Go on now")).toHaveCount(0)
   const limit = card.getByRole("group", { name: /^Waiting for .* reset/ })

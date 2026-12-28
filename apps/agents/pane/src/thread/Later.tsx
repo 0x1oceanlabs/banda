@@ -12,12 +12,12 @@ import { Button } from "@banda/ui/components/button"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { left } from "@banda/ui/lib/words"
-import { clock } from "@banda/core/react"
 import { sleeps, wokeOf } from "@banda/ui/lib/later"
 import { AlarmClockIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { markWhenPresent } from "./session"
+import { clockFor } from "./context"
 import { stopWords } from "./starts-on"
 
 /**
@@ -109,6 +109,7 @@ export function LaterLine({
   const now = useNow(30_000, later?.until !== undefined && !later.woke)
   const seen = useWokeSeen(engine, thread, later)
   if (!later) return null
+  const clock = clockFor(arc)
   // One that goes on by itself is Banda's or its Person's.
   const byAgent =
     later.by.kind === "agent" && !later.resume ? " by its Agent" : ""

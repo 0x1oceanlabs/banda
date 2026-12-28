@@ -264,7 +264,7 @@ export function Transcript({
           aria-label={ofLane ? `Sub-agent ${short}` : `Task with ${name}`}
         >
           <MessageScrollerContent
-            data-chat
+            data-chat="talk"
             className={cn(
               CHAT.log,
               // The composer has the Thread's whole width. Here the
@@ -331,7 +331,9 @@ export function Transcript({
                   arc && line.kind === "fold" && BESIDE_ACTIONS,
                   arc && isShort(line, lines[index - 1], self) && SHORT,
                   line !== lastRow &&
-                    roomAfter(line, lines[index + 1], arc, self, known.live)
+                    (arc
+                      ? arcRoom(line, lines[index + 1], self, known.live, facts)
+                      : roomAfter(line, lines[index + 1], known.live))
                 )}
               >
                 <LineOf line={line} facts={facts} />
@@ -416,7 +418,7 @@ export function Transcript({
 /** An Arc's fold stands in the row its reply's actions take, which are at
  * that row's end (#5597): only its words and its list take the pointer. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-slot^=trace-collapsible-]]:pointer-events-auto"
+  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000
@@ -444,13 +446,7 @@ const SHORT =
 /** Adjust the scroller's gap-5 once per pair, on the earlier row.
  * The last row stays whole. An absent next line here is a row outside
  * the timeline, such as the Queue. */
-function roomAfter(
-  line: Line,
-  next: Line | undefined,
-  arc?: boolean,
-  self?: string,
-  live?: Item
-) {
+function roomAfter(line: Line, next: Line | undefined, live?: Item) {
   const message =
     next?.kind === "item" &&
     next.item.body.kind === "message" &&
@@ -464,9 +460,6 @@ function roomAfter(
     if (pointsAt(line.item)) return request ? "mb-2" : undefined
     if (line.item === live && !isPersons(line.item))
       return request ? "mb-3" : "mb-1"
-    // An Arc's fold comes after its words ({@link asTalk}).
-    if (arc && next?.kind === "fold" && isOwn(line.item, self))
-      return "-mb-11 [&_[data-slot=message-meta]]:self-end"
     return request ? "-mb-3" : "-mb-5"
   }
   if (request) return "mb-4"
@@ -481,6 +474,45 @@ function roomAfter(
   if (!message) return
   if (line.kind === "fold") return "-mb-2"
   if (turn && message.turn === turn) return "mb-1"
+}
+
+/** The room after a line of an Arc's talk, which keeps two gaps (#5698):
+ * a grey line stands 6 px from the reply it belongs to, above it as what
+ * opened its turn and below it as its fold, which comes after its words
+ * ({@link asTalk}); turns stand 28 px apart, whoever speaks. A message's
+ * row ends with the room of its actions, which counts in its gap. What a
+ * turn that runs shows is spaced as any Task's. */
+function arcRoom(
+  line: Line,
+  next: Line | undefined,
+  self: string | undefined,
+  live: Item | undefined,
+  facts: LineFacts
+) {
+  const own = (one: Line | undefined): one is Extract<Line, { kind: "item" }> =>
+    one?.kind === "item" &&
+    one.item.body.kind === "message" &&
+    isOwn(one.item, self) &&
+    !pointsAt(one.item)
+  if (line.kind === "item" && line.item.body.kind === "message") {
+    if (pointsAt(line.item) || line.item === live)
+      return roomAfter(line, next, live)
+    return next?.kind === "fold" && own(line)
+      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
+      : "-mb-4"
+  }
+  if (next?.kind === "working" || line.kind === "work")
+    return roomAfter(line, next, live)
+  if (line.kind === "item" && isWorkKind(line.item.body.kind))
+    return roomAfter(line, next, live)
+  // What it sent is of its turn: close to its words, as near its work
+  // as a call is.
+  if (line.kind === "item" && line.item.body.kind === "sent")
+    return own(next) ? "-mb-3.5" : undefined
+  const opened =
+    (line.kind === "letter" && line.came) ||
+    (line.kind === "item" && facts.of(line.item).came)
+  return opened && own(next) ? "-mb-3.5" : "mb-2"
 }
 
 const MINUTE = 60_000

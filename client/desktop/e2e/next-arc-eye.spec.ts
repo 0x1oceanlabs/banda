@@ -128,7 +128,7 @@ test("a line of Keeping an eye on opens what the wait does, and its Stop ends th
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.waitForTimeout(300)
   if (!(await eye.isVisible())) await desk.click()
-  await expect(price.locator(".truncate")).toBeVisible()
+  await expect(price.locator(".truncate").first()).toBeVisible()
   await pictures(window, "next-arc-eye-shut", [1440])
 
   // The call's line is what its Agent meant, not its method's name. It

@@ -18,13 +18,18 @@ import {
 import type { FromTask, SentBody, SentState } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
+import { useOpens } from "../lines/opens"
+import { Quiet } from "../lines/quiet"
 import { useThreadAround } from "../thread/context"
+import { Time } from "./notice"
 import { TaskMessage, THREAD_ZOOM, useOpenFrom } from "./parts/Messages"
 import { FADES } from "./parts/RowTrigger"
 import type { EntryProps } from "./types"
 
 export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
-  const { acts } = useThreadAround()
+  const { acts, arc } = useThreadAround()
+  // Shut, an Arc's is one line: it opens to the letter and to its Task.
+  const [row, shows] = useOpens(found ?? false, true)
   const { to, text, tells = false, state } = item.body
   const listed = goesTo && goesTo !== "gone" ? goesTo : undefined
   const name = to.title || listed?.title || "a Task"
@@ -48,6 +53,44 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
   const verb = tells ? "Told" : "Asked"
   const title = `${verb} ${name}`
   const look = STANDS[state](item.body)
+  const letter = (
+    <div
+      className={cn(
+        "text-prose wrap-anywhere whitespace-pre-wrap",
+        THREAD_ZOOM
+      )}
+    >
+      {text}
+    </div>
+  )
+  const stands = look.quiet ?? look.compact ?? look.words
+  if (arc)
+    return (
+      <div role="group" aria-label={title}>
+        <Quiet
+          ref={row}
+          parts={[
+            [title, ...where].join(" "),
+            <Time at={item.at} />,
+            stands[0]!.toLowerCase() + stands.slice(1),
+          ]}
+          tone={look.tone}
+          {...shows}
+        >
+          {letter}
+          {opens && (
+            <Button
+              variant="ghost"
+              size="xs"
+              className="-ml-2 text-muted-foreground"
+              onClick={opens}
+            >
+              Open {name}
+            </Button>
+          )}
+        </Quiet>
+      </div>
+    )
   return (
     <div
       role="group"
@@ -92,14 +135,7 @@ export function SentEntry({ item, goesTo, found }: EntryProps<"sent">) {
         </div>
       )}
       <TaskMessage text={text} found={found}>
-        <div
-          className={cn(
-            "text-prose wrap-anywhere whitespace-pre-wrap",
-            THREAD_ZOOM
-          )}
-        >
-          {text}
-        </div>
+        {letter}
       </TaskMessage>
     </div>
   )
@@ -118,7 +154,7 @@ function Stands({
       className={cn(
         "flex items-center gap-1.5 text-meta text-muted-foreground [&_svg]:size-3.5 [&_svg]:shrink-0",
         "ml-auto max-w-full shrink-0 wrap-anywhere",
-        tone
+        tone && TONES[tone]
       )}
     >
       <Icon />
@@ -127,11 +163,15 @@ function Stands({
   )
 }
 
+const TONES = { attention: "text-attention", destructive: "text-destructive" }
+
 type Look = {
   icon: typeof CheckIcon
   words: string
   compact?: string
-  tone?: string
+  /** What an Arc's grey line says of it, after whom and when. */
+  quiet?: string
+  tone?: "attention" | "destructive"
 }
 
 /** Each state's look; `why` is Banda's word of why it came to nothing. */
@@ -143,11 +183,12 @@ const STANDS: Record<SentState, (sent: SentBody) => Look> = {
   held: () => ({
     icon: ShieldIcon,
     words: "Held: that Task's Person lets it in or not",
-    tone: "text-attention",
+    tone: "attention",
   }),
   delivered: ({ tells }) => ({
     icon: CheckIcon,
     words: tells ? "Delivered · no reply asked" : "Delivered",
+    quiet: "delivered",
   }),
   answered: () => ({
     icon: CornerDownRightIcon,
@@ -157,11 +198,11 @@ const STANDS: Record<SentState, (sent: SentBody) => Look> = {
   refused: ({ why }) => ({
     icon: CircleXIcon,
     words: why ? `Refused: ${why}` : "Refused",
-    tone: "text-destructive",
+    tone: "destructive",
   }),
   undelivered: ({ why }) => ({
     icon: CircleXIcon,
     words: why ? `Not delivered: ${why}` : "Not delivered",
-    tone: "text-destructive",
+    tone: "destructive",
   }),
 }
