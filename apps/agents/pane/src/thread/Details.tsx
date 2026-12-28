@@ -171,10 +171,14 @@ export function ThreadDetails({
   at: { rows: details, drawn, desk, where, shown, show: onShown, sees },
   scope,
   state,
+  boxed,
   onGo,
   run,
   ...props
 }: Omit<DetailsProps, "copy"> & {
+  /** Its Thread draws its message box here: a closed Task has none, and
+   * one that writes in its frame's place has it there. */
+  boxed: boolean
   /** The Task as its engine says it, once it does: its Plan, the Copy it
    * works in, and what its session read of Banda as it last opened (ADR
    * 0165). */
@@ -192,7 +196,7 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
-  const under = useUnderBox()
+  const under = useUnderBox() && boxed
   if (!drawn) return null
   const { plan = [], copy } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
@@ -326,7 +330,7 @@ export function ThreadDetails({
               top: GAP / 2,
               right: GAP,
               // The dock's own room under the composer, `pb-4`, and the
-              // line under the box where it is (#5707).
+              // line under the box where one is drawn (#5707).
               maxHeight: `calc(100% - ${GAP / 2 + 16 + (under ? UNDER_TAKES : 0)}px)`,
             }}
             className={cn(
