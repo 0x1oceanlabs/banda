@@ -43,7 +43,7 @@ export function DiffToolbar({
     <div
       // All the room left is its own, so it stands beside the frame's
       // buttons, which end the header.
-      className="flex shrink-0 grow items-center justify-end gap-1"
+      className="flex shrink-0 grow items-center justify-end gap-1 text-muted-foreground"
     >
       {children}
       <Tool label="Refresh" onClick={onAgain}>
