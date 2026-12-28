@@ -27,6 +27,14 @@ Asked the same day where Arcs stand with no main one, among what the Person
 pinned or in a section of their own, Roma chose **«Свой раздел»** (a section
 of their own).
 
+The first draft of this page Roma did not accept: «Пока не принимаем, потому
+что надо продумать до конца, как это должно работать» (not yet: how it is to
+work has to be thought through to the end). So it now follows an Arc from
+its making to its deletion. Asked who writes to the Person where two Arcs
+know of one Task, the one that leads it, every one that subscribed, or one
+the Person picked, Roma chose **«Все, кто подписан»** (every one that
+subscribed), which is ADR 0220, decision 2, as it stands.
+
 ## Context
 
 ADR 0187 set one Arc above the others for two reasons: someone had to take
@@ -48,9 +56,13 @@ because it subscribed, and no rule picks one among them. What is left of
    What one Arc tells another it tells by message, as any Task does (ADR
    0166).
 
-2. **An Arc is deleted, archived and turned back into a Task as any Arc.**
-   Nothing is refused because it is the first, or the last. A Person with no
-   Arc has none: Banda makes none in its place.
+2. **Any Arc is archived, deleted or turned back into a Task.** Nothing is
+   refused because it is the first, or the last. A Person with no Arc has
+   none: Banda makes none in its place. Before it is deleted, the Person is
+   told what goes with it: the Tasks it leads, what it waits on, its goals.
+   They hand its Tasks to another Arc (decision 8) or leave them led by
+   none. No Task is deleted with it, and its goals and its Memory stay as
+   files.
 
 3. **The Person alone makes an Arc**, by "New Arc" or "Make this Arc…". No
    Agent does, an Arc's neither: it may offer it, by a Question or in words.
@@ -61,7 +73,9 @@ because it subscribed, and no rule picks one among them. What is left of
    as its first message. From then on it is a subscription as any: its Agent
    takes it off, "Stop waiting" ends it, and Banda never gives it again.
    Two first Arcs, made on two machines that could not see each other, are
-   both told, until one is quieted or deleted.
+   both told. Where several Arcs know of one Task, every one that
+   subscribed is told and may write to the Person; who speaks is theirs to
+   agree on by message (ADR 0220, decision 2).
 
 5. **What an Arc hears is what its Person chose for it**, every Project or
    those it names (ADR 0207, decision 1), the first one's too. No Arc hears
@@ -81,12 +95,26 @@ because it subscribed, and no rule picks one among them. What is left of
    It loses only the mark. Nothing is told to anyone: nothing they do
    changes.
 
+8. **A Task's lead is handed from one Arc to another.** The Arc that leads a
+   Task may hand it on, and so may the Person, of any Arc's. From then the
+   other leads it: it stands among that one's Tasks, and that one's
+   `started` covers it. The Task goes on as it was, and a line in it says
+   who leads it now. An Agent hands on only what its own Arc leads, and
+   takes none.
+
+9. **An Arc runs where its Person puts it.** "New Arc" asks its Project and
+   its machine, and says where the machine sleeps that the Arc sleeps with
+   it. The Arc's menu has Move to Project and Later, as a Task's has: moved,
+   it takes its Memory, its goals and its subscriptions along (ADR 0116,
+   ADR 0184); put off, it is stopped as any Task is (ADR 0185, decision 8).
+
 ## What it amends
 
 - **ADR 0187**: decisions 1, 2, 4 and 5 go, with the election. Of decision 3
-  goes what ADR 0220 had left: that the main Arc hears every Project. Decisions 6 and 7 give
-  way to decision 6 here. Of decision 8 the folder's sum is the section's;
-  the rest stands, and so does decision 9.
+  goes what ADR 0220 had left: that the main Arc hears every Project.
+  Decisions 6 and 7 give way to decision 6 here. Of decision 8 the folder's
+  sum is the section's; the rest stands, but that who leads a Task may
+  change (decision 8 here). Decision 9 stands.
 - **ADR 0220**: decision 3 gives way to decision 4 here. What decision 4 did
   at its update stays done. The rest stands: `person` alone brings an
   account's limit, whichever Arc has it.
@@ -113,6 +141,9 @@ because it subscribed, and no rule picks one among them. What is left of
   list: Roma was shown both in the mock and chose the section.
 - **A main Arc the Person names.** It keeps the mark and all it costs, for a
   choice a subscription makes already.
+- **The Arc that leads a Task alone is told of it**, and **one Arc the
+  Person picked writes for all**: Roma was offered both, and kept that every
+  one that subscribed is told.
 - **Any Arc may make an Arc.** With none above another there is no bound on
   how many they make, and an Arc is woken unasked and spends its Person's
   account. An Agent that needs hands starts a Task.
@@ -121,7 +152,8 @@ because it subscribed, and no rule picks one among them. What is left of
 
 - **Where the order is kept**, and how it crosses machines: the slice's
   note.
-- **What "New Arc" asks** besides its Project and its first message.
+- **How a Task is handed on in words**: the method, and what of it the
+  window offers beside the delete's question, are its slice's note.
 
 ## Slices
 
@@ -130,6 +162,10 @@ because it subscribed, and no rule picks one among them. What is left of
    agents README say it.
 2. **The window**: the section, its order, "+" and its fold, in place of
    the folder.
+3. **Where it runs**: the machine in "New Arc", and Move and Later in an
+   Arc's menu.
+4. **Handing on**: a Task's lead, then the question before an Arc is
+   deleted.
 
 ## Checks that hold it
 
@@ -142,5 +178,9 @@ because it subscribed, and no rule picks one among them. What is left of
   start.
 - A test of the update: the Arc that was main keeps its subscriptions, and
   another machine that still calls one main changes nothing here.
+- An agents test that a Task handed on wakes the Arc it went to by its
+  `started`, and the one it left no more; and that an Agent hands on no
+  Task another Arc leads.
+- An agents test that an Arc deleted takes no Task with it.
 - A window test that every Arc stands in the section once, in the order its
   Person put them.
