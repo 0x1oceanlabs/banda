@@ -608,7 +608,7 @@ export type Widget = {
   about: string
   /** Its own settings: the keys of a settings file its card in Edit bar
    * shows (#3926), in this order, each drawn from the file's schema. The
-   * card it opens elsewhere ends with the way there (`WidgetFoot`). */
+   * card it opens elsewhere ends with the way there (`WidgetFoot`, `WidgetGear`). */
   settings?: { file: string; keys: readonly string[] }
   Widget: ComponentType<WidgetProps>
   /** It has a form that stays in a narrow Bar and in a phone's header

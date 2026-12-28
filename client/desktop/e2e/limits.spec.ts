@@ -37,9 +37,11 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   await expect(
     popup.getByRole("meter", { name: "Weekly used" })
   ).toHaveAttribute("aria-valuenow", "85")
-  // The only account of its Harness is one line, which says that it runs
-  // out early and opens the rest.
-  await expect(popup.getByText(/^At this pace, out .* early$/)).toBeVisible()
+  // It runs out early: said once, over the lines. The only account of its
+  // Harness is one line, which opens the rest.
+  await expect(
+    popup.getByText(/^Codex runs out .+, .+ before reset$/)
+  ).toBeVisible()
   await expect(popup.getByRole("heading", { name: "Codex" })).toHaveCount(0)
   await popup.locator("summary").click()
   await expect(popup.getByText("Pro 200", { exact: true })).toBeVisible()
@@ -63,13 +65,12 @@ test("the limits widget follows the machine, lists its accounts, changes its loo
   writeFileSync(join(dir, "config/harnesses.toml"), config)
   window.banda("call", "harnesses.limits", "--params", '{"read":true}')
   // One account out while the other has room: the bar shows the room, and
-  // the popover when the other is back, with no meter.
+  // the popover the day the other is back.
   await widget.click()
   await expect(popup.getByRole("heading", { name: "Codex" })).toBeVisible()
   await expect(widget).toHaveAttribute("title", /^Codex 85% · resets in/)
-  await expect(popup.getByRole("meter")).toHaveCount(1)
   await expect(popup.getByText("Work account", { exact: true })).toBeVisible()
-  await expect(popup.getByText(/^back in 3d/)).toBeAttached()
+  await expect(popup.getByText(/^back [A-Z][a-z]{2}$/)).toBeVisible()
   await expect(popup).toHaveCSS("opacity", "1")
   await page.screenshot({ path: test.info().outputPath("limits.png") })
   await page.keyboard.press("Escape")

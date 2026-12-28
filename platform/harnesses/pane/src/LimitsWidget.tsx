@@ -27,11 +27,12 @@
  *         `warn` where it runs out before its reset, `--destructive`
  *         while a Harness has no account with room; faint while the last
  *         read failed and the last good one is over half an hour old. The
- *         popover: each Harness once, with a line for each account of
- *         any machine (`AccountLine`; ADR 0216, decision 5), dim while
- *         its machine is away, one line for those with no limits, and the
- *         Slot's fill under a spent one of this machine; usage over the
- *         last 24 hours on all machines, and Usage →
+ *         popover (ADR 0223, decision 4): what is out or about to be, in
+ *         words; each Harness with a line for each of its accounts with
+ *         limits on any machine (`LimitRow`), dim while its machine is away,
+ *         and the Slot's fill under a spent one of this machine; usage over
+ *         the last 24 hours on all machines, Usage → and the widget's
+ *         settings
  *   runs  `harnesses.usage` from Usage →, which opens the Usage Pane
  */
 import type { LimitsLook, LimitsNow } from "@banda/contract/harnesses"
@@ -41,8 +42,9 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import { outOf, useLimitsLive } from "@banda/ui/hooks/use-starts-on"
-import { AccountLine, Fact } from "./AccountLine"
+import { useLimitsLive } from "@banda/ui/hooks/use-starts-on"
+import { Fact } from "./AccountLine"
+import { LimitRow } from "./LimitRow"
 import { lastOf, localOf, machinesOf, ofId } from "./across"
 import { limitsAcross, type LimitsReading, type Seen } from "./readings"
 import {
@@ -56,7 +58,8 @@ import {
 } from "./usage"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { clock, useMachines, useRun } from "@banda/core/react"
-import { WidgetFoot } from "@banda/ui/components/widget-foot"
+import { ScrollArea } from "@banda/ui/components/scroll-area"
+import { WidgetGear } from "@banda/ui/components/widget-foot"
 import { cn } from "@banda/ui/lib/utils"
 import { useLook } from "@banda/ui/lib/look"
 import { MINUTE, problem } from "@banda/ui/lib/words"
@@ -66,12 +69,21 @@ import type { Engine } from "@banda/contract"
 import { Emblem, emblemOf } from "@banda/ui/components/emblem"
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { GaugeIcon } from "lucide-react"
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react"
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import {
   type Entry,
   type Room,
+  type Row,
   limitGroups,
-  limitless,
+  linesOf,
+  noticesOf,
   roomsOf,
   shareOf,
   shortName,
@@ -131,6 +143,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
     []
   )
   const [open, setOpen] = useState(false)
+  const popup = useRef<HTMLDivElement>(null)
   const [error, setError] = useState<string>()
   // The look written in harnesses.toml, from wherever: the engine reads the
   // file as it answers, so read again.
@@ -215,7 +228,9 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
           rooms={rooms}
         />
       </PopoverTrigger>
-      <PopoverContent className="max-h-[min(36rem,80vh)] w-[min(340px,calc(100vw-2rem))] gap-0 p-0">
+      {/* The focus is the card's, not its first line's: that would be drawn
+          as picked. */}
+      <PopoverContent ref={popup} initialFocus={popup}>
         <PopoverTitle className="sr-only">Usage limits</PopoverTitle>
         <Card
           engine={engine}
@@ -229,13 +244,8 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
             setOpen(false)
             run("harnesses.usage")
           }}
+          onLeave={() => setOpen(false)}
         />
-        <div className="flex flex-col border-t border-border p-1.5 pt-0.5">
-          <WidgetFoot
-            widget="harnesses.limits"
-            onLeave={() => setOpen(false)}
-          />
-        </div>
       </PopoverContent>
     </Popover>
   )
@@ -258,6 +268,7 @@ function Card({
   now,
   error,
   onUsage,
+  onLeave,
 }: {
   engine: Engine
   machines: readonly WidgetMachine[]
@@ -268,47 +279,89 @@ function Card({
   now: number
   error: string | undefined
   onUsage: () => void
+  onLeave: () => void
 }) {
   const day = useLast("24h", engine, machines, hereAway, now)
   // Told in an opened line alone: once each time the popover opens.
   const week = useLast("7d", engine, machines, hereAway)
   const limits = all.live.state === "ready" ? all.live.view.limits : []
-  const groups = limitGroups(undefined, limits, now, localOf)
+  /** Where an account is: another machine or this one, and its ID there. */
+  const placeOf = ({ id }: Entry) => {
+    const [name, local] = ofId(id)
+    const other = machines.find((m) => m.name === name)
+    // Its machines' names, said where the Window shows several.
+    const on = machines.length > 0 ? (all.origins.get(id) ?? []) : []
+    const away = other ? other.away : hereAway
+    return { machine: on[0], on, other, local, away }
+  }
+  const groups = linesOf(
+    limitGroups(undefined, limits, now, localOf),
+    now,
+    placeOf
+  )
+  const notices = noticesOf(groups, now)
+  // The column's word, over the first lines that have a heading; with none
+  // it has a line of its own.
+  const captioned = groups.find(({ rows }) => rows.length > 1)
   const spentOf = useMemo(() => week && spentBy(distinct(week.rows)), [week])
   // With one machine its rows keep the IDs of the machine.
-  const spent = (id: string) =>
+  const spent = (entries: readonly Entry[]) =>
     spentOf?.(
-      (all.same.get(id) ?? [id]).map((one) =>
-        machines.length ? one : localOf(one)
-      )
+      entries
+        .flatMap(({ id }) => all.same.get(id) ?? [id])
+        .map((one) => (machines.length ? one : localOf(one)))
     )
   return (
     <>
-      {/* The sums and the way to the page stay in sight. */}
-      <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
-        {groups.map((group) => (
-          <Group
-            key={group.id}
-            engine={engine}
-            machines={machines}
-            hereAway={hereAway}
-            own={own}
-            origins={all.origins}
-            group={group}
-            spent={spent}
-            now={now}
-          />
-        ))}
-      </div>
+      {notices.length > 0 && (
+        <div className="flex flex-col gap-1 border-b border-border pb-2">
+          {notices.map(({ call, words }) => (
+            <p key={words} className="flex gap-2">
+              <span
+                aria-hidden
+                className={cn(
+                  "mt-1.5 size-1.5 shrink-0 rounded-full bg-current",
+                  TONES[call]
+                )}
+              />
+              {words}
+            </p>
+          ))}
+        </div>
+      )}
+      {/* The words over it and the foot stay in sight. Wider by the lines'
+          own inset, so a line's hover is not cut. */}
+      <ScrollArea
+        stop={false}
+        className="-mx-2 flex max-h-[min(24rem,max(6rem,calc(var(--available-height)-9rem)))] min-h-0 flex-col *:data-[slot=scroll-area-viewport]:min-h-0"
+      >
+        <div className="flex flex-col gap-2 px-2">
+          {!captioned && (
+            <p className="flex justify-between text-meta text-muted-foreground">
+              <span>Limits</span>
+              <span>resets</span>
+            </p>
+          )}
+          {groups.map((group) => (
+            <Group
+              key={group.id}
+              engine={engine}
+              placeOf={placeOf}
+              own={own}
+              group={group}
+              caption={captioned === group}
+              spent={spent}
+              now={now}
+            />
+          ))}
+        </div>
+      </ScrollArea>
       {error && (
-        <p
-          role="alert"
-          className="border-t border-border px-4 py-2 text-meta text-muted-foreground"
-        >
+        <p role="alert" className="text-meta text-muted-foreground">
           {error}
         </p>
       )}
-      <Foot day={day} onUsage={onUsage} />
+      <Foot day={day} onUsage={onUsage} onLeave={onLeave} />
     </>
   )
 }
@@ -346,128 +399,103 @@ function useLast(
     : undefined
 }
 
-/** One Harness in the popover: a line for each account with limits, and one
- * for each reason others have none. */
+/** One Harness in the popover: a line for each account with limits, under
+ * its name where there are several. */
 function Group({
   engine,
-  machines,
-  hereAway,
+  placeOf,
   own,
-  origins,
-  group,
+  group: { id, title, rows },
+  caption,
   spent,
   now,
 }: {
   engine: Engine
-  machines: readonly WidgetMachine[]
-  hereAway: boolean
+  placeOf: (entry: Entry) => {
+    on: readonly string[]
+    other?: WidgetMachine
+    local: string
+    away: boolean
+  }
   own: LimitsNow
-  /** The names of the machines each account is on. */
-  origins: ReadonlyMap<string, string[]>
-  group: ReturnType<typeof limitGroups>[number]
+  group: { id: string; title: string; rows: readonly Row[] }
+  /** Whether its heading says what the lines' last column is. */
+  caption: boolean
   /** What an account spent in the last seven days, once read. */
-  spent: (id: string) => Sum | undefined
+  spent: (entries: readonly Entry[]) => Sum | undefined
   now: number
 }) {
   // Beside a spent account, what the modules say waits on it: Threads'
   // "Move all" (ADR 0078, decision 7).
   const fills = useSlot("limits.account")
-  /** Where an account is: another machine or this one, and its ID there. */
-  const placeOf = ({ id }: Entry) => {
-    const [name, local] = ofId(id)
-    const other = machines.find((m) => m.name === name)
-    return { other, local, away: other ? other.away : hereAway }
-  }
-  const twice = ({ name }: Entry) =>
-    group.accounts.filter((a) => a.name === name).length > 1
-  const known = group.accounts.filter((a) => a.limits?.windows.length)
-  const rest = limitless(group.accounts, (entry) => {
-    const [machine] = origins.get(entry.id) ?? []
-    if (placeOf(entry).away) return `${machine ?? "machine"} away`
-    return twice(entry) ? machine : undefined
-  })
-  const alone = known.length === 1 && rest.length === 0
+  const alone = rows.length === 1
   const emblem = (
-    <span aria-hidden="true" className="flex shrink-0">
-      {/* Graphite: a colour here would only be one more. */}
-      <Emblem of={{ ...emblemOf([], group.id, group.title), colour: 4 }} />
-    </span>
+    // Graphite: a colour here would only be one more.
+    <Emblem of={{ ...emblemOf([], id, title), colour: 4 }} />
   )
   return (
-    <section aria-label={group.title} className="px-4 py-1.5">
+    <section aria-label={title}>
       {!alone && (
-        <h3 className="flex min-h-7 items-center gap-2.5">
-          {emblem}
-          <span className="truncate font-medium">{group.title}</span>
-          <span className="truncate text-meta text-muted-foreground">
-            {group.plan}
+        <h3 className="flex h-6 items-center gap-2">
+          <span aria-hidden className="flex size-4 shrink-0">
+            {emblem}
           </span>
-          {group.out && (
-            <span className="ml-auto shrink-0 text-meta text-destructive first-letter:uppercase">
-              {group.out}
-            </span>
+          <span className="min-w-0 flex-1 truncate font-medium">{title}</span>
+          {caption && (
+            <span className="text-meta text-muted-foreground">resets</span>
           )}
         </h3>
       )}
-      <div className={cn(!alone && "pl-6")}>
-        {known.map((entry) => {
-          const { other, local, away } = placeOf(entry)
-          const total = spent(entry.id)
-          return (
-            <Fragment key={entry.id}>
-              <AccountLine
-                entry={entry}
-                brief
-                alone={alone ? { title: group.title, emblem } : undefined}
-                group={alone ? { out: group.out } : group}
-                machines={machines.length ? origins.get(entry.id) : []}
-                twice={twice(entry)}
-                away={away}
-                now={now}
-                more={
-                  <>
-                    {!!total?.requests && (
-                      <Fact name="Last 7 days">
-                        {costWords(total)}
-                        {total.unpriced > 0 && !unpriced(total) && " · Partial"}
-                      </Fact>
-                    )}
-                    {away && (
-                      <Fact name="Machine away">
-                        {other?.asOf === undefined
-                          ? "last known limits"
-                          : `as of ${clock(other.asOf, now)}`}
-                      </Fact>
-                    )}
-                  </>
-                }
-              />
-              {/* What waits on it is this machine's to move. */}
-              {outOf(entry.limits, now) &&
-                !other &&
-                !hereAway &&
-                fills.map(({ id, Fill }) => (
-                  <Fill
-                    key={id}
-                    engine={engine}
-                    account={local}
-                    limits={own.limits}
-                    now={now}
-                  />
-                ))}
-            </Fragment>
-          )
-        })}
-        {rest.map(({ says, names }) => (
-          <p
-            key={says}
-            className="pb-1 text-meta wrap-anywhere text-muted-foreground"
+      {rows.map((row) => {
+        const places = row.entries.map(placeOf)
+        const away = places.every((place) => place.away)
+        const here = places.find(({ other, away }) => !other && !away)
+        const { other } = places[0]!
+        const total = spent(row.entries)
+        return (
+          // Whichever of them was read last: an opened line stays open.
+          <Fragment
+            key={JSON.stringify(row.entries.map((entry) => entry.id).sort())}
           >
-            {names}
-            {says && ` · ${says}`}
-          </p>
-        ))}
-      </div>
+            <LimitRow
+              row={row}
+              emblem={alone && emblem}
+              machines={[...new Set(places.flatMap(({ on }) => on))]}
+              away={away}
+              now={now}
+              more={
+                <>
+                  {!!total?.requests && (
+                    <Fact name="Last 7 days">
+                      {costWords(total)}
+                      {total.unpriced > 0 && !unpriced(total) && "+"}
+                    </Fact>
+                  )}
+                  {away && (
+                    <Fact name="Machine away">
+                      {other?.asOf === undefined
+                        ? "last known limits"
+                        : `as of ${clock(other.asOf, now)}`}
+                    </Fact>
+                  )}
+                </>
+              }
+            />
+            {/* What waits on it is this machine's to move. */}
+            {row.call === 2 &&
+              here &&
+              fills.map(({ id, Fill }) => (
+                <Fill
+                  key={id}
+                  engine={engine}
+                  account={here.local}
+                  limits={own.limits}
+                  now={now}
+                />
+              ))}
+          </Fragment>
+        )
+      })}
     </section>
   )
 }
@@ -538,17 +566,22 @@ export function Look({
   }
 }
 
-/** Usage over the last 24 hours, and the way to the Pane. */
+/** Usage over the last 24 hours, the way to the Pane, and to the widget's
+ * settings. */
 function Foot({
   day,
   onUsage,
+  onLeave,
 }: {
   day: Counted | undefined
   onUsage: () => void
+  onLeave: () => void
 }) {
   return (
-    <div className="flex items-center justify-between gap-3 border-t border-border px-4 py-2.5 text-meta text-muted-foreground">
-      <span className="min-w-0 tabular-nums">{lastDayWords(day)}</span>
+    <div className="flex items-center gap-2 border-t border-border pt-2 text-meta text-muted-foreground">
+      <span className="min-w-0 flex-1 truncate tabular-nums">
+        {lastDayWords(day)}
+      </span>
       <button
         type="button"
         className="shrink-0 rounded-small font-medium text-foreground outline-none hover:underline hover:underline-offset-3 focus-visible:ring-3 focus-visible:ring-ring/50"
@@ -556,6 +589,7 @@ function Foot({
       >
         Usage →
       </button>
+      <WidgetGear widget="harnesses.limits" onLeave={onLeave} />
     </div>
   )
 }

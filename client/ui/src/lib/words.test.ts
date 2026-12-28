@@ -10,6 +10,7 @@ import {
   MINUTE,
   problem,
   short,
+  dayWords,
   wakes,
 } from "./words"
 
@@ -98,6 +99,16 @@ test("a wake time is on 24 hours and in English, whatever the system's: 18:30, F
   expect(wakes(new Date(2026, 10, 10, 9, 5).getTime(), now)).toBe("9:05")
   expect(wakes(new Date(2026, 10, 13, 9, 0).getTime(), now)).toBe("Fri 9:00")
   expect(wakes(new Date(2026, 11, 3, 9, 0).getTime(), now)).toBe("Dec 3")
+})
+
+test("a day in a column is its hour today, its weekday within the week, else its date", () => {
+  const now = new Date(2026, 10, 10, 15, 0).getTime()
+  const on = (day: number) => new Date(2026, 10, day, 18, 30).getTime()
+  expect([10, 13, 28].map((day) => dayWords(on(day), now))).toEqual([
+    "18:30",
+    "Fri",
+    "Nov 28",
+  ])
 })
 
 test("a file's size reads in the unit it fills", () => {

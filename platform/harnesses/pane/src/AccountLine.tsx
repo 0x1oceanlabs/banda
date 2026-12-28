@@ -1,11 +1,10 @@
 /**
- * An account on the Usage page and in the bar's popover (ADR 0216,
- * decisions 4 and 5): one line, with its fullest limit and when that has
- * room again. One that is out says only when it is back, and one that
- * runs out before its reset says so under it (ADR 0223). A press opens
- * the rest: its other limits, its pace, the machines it is used on and
- * when it was read. A `brief` one leaves which limit it is, and even pace,
- * to that press.
+ * An account on the Usage page (ADR 0216, decision 4): one line, with its
+ * fullest limit and when that has room again. One that is out says only
+ * when it is back, and one that runs out before its reset says so under it
+ * (ADR 0223). A press opens the rest, as in the bar's popover
+ * (`AccountFacts`): its other limits, its pace, the machines it is used on
+ * and when it was read.
  */
 import type { LimitWindow } from "@banda/contract/harnesses"
 import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
@@ -34,39 +33,30 @@ const when = (at: number) => `${monthDay(at)}, ${hourOf(at)}`
 
 export function AccountLine({
   entry,
-  /** Where it stands for its whole Harness, the only account of it. */
-  alone,
-  brief = false,
   /** Its Harness's lines have these above them, where they are the same. */
   group,
   machines = [],
   /** Another account beside it has its name: its machine tells them apart. */
   twice = false,
-  away = false,
   now,
   spent,
   more,
 }: {
   entry: Entry
-  alone?: { title: string; emblem: ReactNode }
-  brief?: boolean
-  group: { window?: string; plan?: string; out?: string }
+  group: { window?: string; plan?: string }
   machines?: readonly string[]
   twice?: boolean
-  away?: boolean
   now: number
-  /** What it spent, in a column of its own on the page: a value, or a
-   * word in place of one. */
-  spent?: { amount: string; valued: boolean }
-  /** More of its lines, after the limits. */
+  /** What it spent, in a column of its own: a value, or a word in place of
+   * one. */
+  spent: { amount: string; valued: boolean }
+  /** More of its facts, after the limits. */
   more?: ReactNode
 }) {
-  const { limits, aliases, missing } = entry
-  const name = alone?.title ?? entry.name
+  const { limits, name } = entry
   const window = limits && fullestWindow(limits, now)
   const out = outOf(limits, now)
-  const label =
-    !brief && window && window.label !== group.window && window.label
+  const label = window && window.label !== group.window && window.label
   const machine = twice && machines[0]
   const says = limits?.failed ? "Check failed" : saysOf(entry)
   // Said in sight only while the line warns.
@@ -75,22 +65,15 @@ export function AccountLine({
       ? paceWords(window, now)
       : undefined
   return (
-    <details
-      className={cn(
-        "group/account -mx-2 rounded-control open:bg-foreground/4",
-        away && "opacity-60"
-      )}
-    >
+    <details className="-mx-2 rounded-control open:bg-foreground/4">
       <summary
         aria-label={name}
         className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-x-2.5 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
-        {alone?.emblem}
         <span
           className={cn(
-            "shrink-0 @md/usage:w-28",
-            alone ? "w-26 font-medium" : "w-20",
-            out && !alone && "text-muted-foreground"
+            "w-20 shrink-0 @md/usage:w-28",
+            out && "text-muted-foreground"
           )}
         >
           <span className="block truncate" title={name}>
@@ -111,27 +94,15 @@ export function AccountLine({
         </span>
         {out ? (
           <span
-            className={cn(
-              "min-w-0 flex-1 text-right text-meta text-muted-foreground",
-              alone && "text-destructive"
-            )}
+            className="min-w-0 flex-1 text-right text-meta text-muted-foreground"
             title={out.until === undefined ? undefined : fullDate(out.until)}
           >
-            <span
-              className={cn(alone && "inline-block first-letter:uppercase")}
-            >
-              {(alone && group.out) ?? backWords(out.until, now)}
-            </span>
+            {backWords(out.until, now)}
           </span>
         ) : window ? (
           <>
             <span className="grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-2">
-              <LimitMeter
-                window={window}
-                now={now}
-                warn={limits.warn}
-                brief={brief}
-              />
+              <LimitMeter window={window} now={now} warn={limits.warn} />
             </span>
             <Reset at={window.resets_at} now={now} />
           </>
@@ -140,67 +111,96 @@ export function AccountLine({
             {says}
           </span>
         )}
-        {spent !== undefined && (
-          <span
-            className={cn(
-              "w-16 shrink-0 text-right @md/usage:w-20",
-              !spent.valued && "text-meta text-muted-foreground"
-            )}
-          >
-            {spent.amount}
-          </span>
-        )}
+        <span
+          className={cn(
+            "w-16 shrink-0 text-right @md/usage:w-20",
+            !spent.valued && "text-meta text-muted-foreground"
+          )}
+        >
+          {spent.amount}
+        </span>
         {early && (
           <span className="basis-full pb-0.5 text-meta text-muted-foreground">
             {early}
           </span>
         )}
       </summary>
-      <div className="flex flex-col gap-1 px-2 pt-0.5 pb-2.5 text-meta wrap-anywhere text-muted-foreground">
-        {limits?.windows.map((w) => (
-          <Fact key={w.id} name={w.label} title={resetWords(w, now)}>
-            <Window window={w} now={now} warn={limits.warn} />
-          </Fact>
-        ))}
-        {limits?.windows.map((w) => {
-          const words = paceWords(w, now)
-          return (
-            words &&
-            words !== early && (
-              <p
-                key={w.id}
-                className={cn(warns(w, now, limits.warn) && "text-warning")}
-              >
-                {words}
-              </p>
-            )
-          )
-        })}
-        {more}
-        {machines.length > 0 && (
-          <Fact name="Used on">{machines.join(", ")}</Fact>
-        )}
-        {aliases.length > 0 && (
-          <Fact name="Shared with">{aliases.join(", ")}</Fact>
-        )}
-        {name !== entry.name && <Fact name="Account">{entry.name}</Fact>}
-        {limits?.plan && !group.plan && <Fact name="Plan">{limits.plan}</Fact>}
-        {limits?.email && <Fact name="Signed in as">{limits.email}</Fact>}
-        {limits?.read_at !== undefined && (
-          <Fact name="Checked" title={fullDate(limits.read_at)}>
-            {readAge(limits.read_at, now)}
-          </Fact>
-        )}
-        {limits?.note && window && <p>{limits.note}</p>}
-        {limits?.failed && (
-          <p className="text-warning">
-            {limits.failed.why} · {when(limits.failed.at)}
-          </p>
-        )}
-        {/* Whole, where the line above cuts it. */}
-        {!limits && missing && <p>{missing}</p>}
-      </div>
+      <AccountFacts
+        entry={entry}
+        name={name}
+        plan={group.plan}
+        machines={machines}
+        said={early}
+        now={now}
+        more={more}
+      />
     </details>
+  )
+}
+
+/** What a press on an account's line opens, on the page and in the bar's
+ * popover. */
+export function AccountFacts({
+  entry: { name, limits, aliases, missing },
+  name: called,
+  plan,
+  machines,
+  said,
+  now,
+  more,
+}: {
+  entry: Entry
+  /** What its line calls it, and the plan and the pace said there. */
+  name: string
+  plan?: string
+  said?: string
+  machines: readonly string[]
+  now: number
+  more?: ReactNode
+}) {
+  return (
+    <div className="flex flex-col gap-1 px-2 pt-0.5 pb-2.5 text-meta wrap-anywhere text-muted-foreground">
+      {limits?.windows.map((w) => (
+        <Fact key={w.id} name={w.label} title={resetWords(w, now)}>
+          <Window window={w} now={now} warn={limits.warn} />
+        </Fact>
+      ))}
+      {limits?.windows.map((w) => {
+        const words = paceWords(w, now)
+        return (
+          words &&
+          words !== said && (
+            <p
+              key={w.id}
+              className={cn(warns(w, now, limits.warn) && "text-warning")}
+            >
+              {words}
+            </p>
+          )
+        )
+      })}
+      {more}
+      {machines.length > 0 && <Fact name="Used on">{machines.join(", ")}</Fact>}
+      {aliases.length > 0 && (
+        <Fact name="Shared with">{aliases.join(", ")}</Fact>
+      )}
+      {called !== name && <Fact name="Account">{name}</Fact>}
+      {limits?.plan && !plan && <Fact name="Plan">{limits.plan}</Fact>}
+      {limits?.email && <Fact name="Signed in as">{limits.email}</Fact>}
+      {limits?.read_at !== undefined && (
+        <Fact name="Checked" title={fullDate(limits.read_at)}>
+          {readAge(limits.read_at, now)}
+        </Fact>
+      )}
+      {limits?.note && limits.windows.length > 0 && <p>{limits.note}</p>}
+      {limits?.failed && (
+        <p className="text-warning">
+          {limits.failed.why} · {when(limits.failed.at)}
+        </p>
+      )}
+      {/* Whole, where the line above cuts it. */}
+      {!limits && missing && <p>{missing}</p>}
+    </div>
   )
 }
 

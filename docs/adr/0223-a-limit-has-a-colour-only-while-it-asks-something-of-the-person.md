@@ -49,12 +49,22 @@ went with the same ADR: the share is the best account's.
    such a limit of one account by another of it. The dot
    is gone. On hover, a line for each Harness: its share, and when it
    resets or is back.
-4. **The popover says each thing once.** A Harness with one account is one
-   line. Accounts with no limit to show share a line for each reason.
-   Which limit a line shows, and its pace, are a press away; a line that
-   is yellow says when it runs out. The seven days' chart and the time of
-   the last read are the page's and the opened line's. The Harness's
-   Emblem is grey.
+4. **The popover says each thing once** (rewritten on 2026-12-28, after
+   Roma saw it with three machines and chose "Lines" of three mocks: it
+   had 13 rows for five subscriptions). On top, in words, what is out or
+   runs out before its reset, and nothing while all is well. Then a line
+   for each account with limits, never two: its name, its fullest limit,
+   and the day that resets, or the day it runs out where that comes
+   first. A Harness with one account is that line. An account with no
+   limit to show is Settings' and the Usage page's, and not here. Which
+   limit it is, its pace, its machines and the last read are a press
+   away. The Harness's Emblem is grey.
+5. **Readings that are to the eye one account's are one line there**:
+   of one address or, where a sign-in says none, of one name, with the
+   limits they share starting again at the same moment. It is the
+   popover's drawing alone. What the bar, a new Task and Usage count by
+   stays the subscription a sign-in names
+   ([ADR 0221](0221-limits-are-joined-by-a-subscription-known-from-the-sign-in.md)).
 
 `[limits] warn` still says when an Arc is woken (#3449): that is by the
 share alone, as an Agent may act before a Person needs to.

@@ -4,7 +4,16 @@ import type {
   LimitWindow,
 } from "@banda/contract/harnesses"
 import { clock } from "@banda/core/react"
-import { ago, agoOf, HOUR, MINUTE } from "@banda/ui/lib/words"
+import {
+  ago,
+  agoOf,
+  dayWords,
+  HOUR,
+  left,
+  MINUTE,
+  named,
+  wakes,
+} from "@banda/ui/lib/words"
 import { groupedByHarness } from "@banda/ui/hooks/use-harnesses"
 import { outOf, usedOf } from "@banda/ui/hooks/use-starts-on"
 
@@ -174,17 +183,22 @@ export function resetWords(window: LimitWindow, now: number): string {
   return `${usedOf(window, now) >= 100 ? "back in" : "resets in"} ${remaining(window.resets_at, now)}`
 }
 
-/** An estimate from the current window's average, never a rate forecast
- * without a start, or after the window ended. */
+/** When a limit runs out where it does before its reset: an estimate from
+ * the current window's average, never a rate forecast without a start, or
+ * after the window ended. */
+function runsOut(window: LimitWindow, now: number): number | undefined {
+  const elapsed = elapsedOf(window, now)
+  const used = usedOf(window, now)
+  if (!elapsed || used >= 100 || used - elapsed <= PACE) return undefined
+  return window.resets_at! - window.lasts! + (window.lasts! * elapsed) / used
+}
+
 export function paceWords(
   window: LimitWindow,
   now: number
 ): string | undefined {
-  const elapsed = elapsedOf(window, now)
-  const used = usedOf(window, now)
-  if (!elapsed || used >= 100 || used - elapsed <= PACE) return undefined
-  const out =
-    window.resets_at! - window.lasts! + (window.lasts! * elapsed) / used
+  const out = runsOut(window, now)
+  if (out === undefined) return undefined
   return `At this pace, out ${clock(out, now, { hours: 24 })}, ${remaining(window.resets_at!, out)} early`
 }
 
@@ -404,30 +418,139 @@ export function readAge(at: number, now: number): string {
   return agoOf(at, now).kind === "count" ? `${age} ago` : age
 }
 
-/** The accounts that show no limit, by why: those of one reason take one
- * line, a name once, with the machines `on` gives its accounts. */
-export function limitless(
-  accounts: readonly Entry[],
-  on: (entry: Entry) => string | undefined = () => undefined
-): { says: string; names: string }[] {
-  const lines = new Map<string, Map<string, string[]>>()
+/** An account as a line of the bar's popover. */
+export type Row = {
+  name: string
+  /** Its machine, where another line has its name. */
+  machine?: string
+  /** The accounts it stands for, the one whose limits it shows first. */
+  entries: [Entry, ...Entry[]]
+  window: LimitWindow
+  call: 0 | 1 | 2
+  /** "Fri", when it has room again; "out Tue", "back Wed". */
+  when: string
+  /** That moment. */
+  at?: number
+}
+
+/**
+ * The lines of a Harness's accounts in the bar's popover, those with limits.
+ * One subscription on several machines that says no key (ADR 0221) is a
+ * reading of each: they are one line (`sameLimits`), by the last read of a
+ * machine that is not away. That joins nothing the bar or a new Task counts
+ * by.
+ */
+export function rowsOf(
+  { title, accounts }: { title: string; accounts: readonly Entry[] },
+  now: number,
+  placeOf: (entry: Entry) => { machine?: string; away?: boolean } = () => ({})
+): Row[] {
+  const before = (a: Entry, b: Entry) =>
+    Number(!!placeOf(b).away) - Number(!!placeOf(a).away) ||
+    (a.limits!.read_at ?? 0) - (b.limits!.read_at ?? 0)
+
+  const same: Row["entries"][] = []
   for (const entry of accounts) {
-    if (entry.limits?.windows.length) continue
-    const says = saysOf(entry) ?? ""
-    const names = lines.get(says) ?? new Map<string, string[]>()
-    const machine = on(entry)
-    names.set(entry.name, [
-      ...(names.get(entry.name) ?? []),
-      ...(machine ? [machine] : []),
-    ])
-    lines.set(says, names)
+    if (!entry.limits?.windows.length) continue
+    const of = same.find(([first]) => sameLimits(first, entry, now))
+    if (!of) same.push([entry])
+    else if (before(entry, of[0]) > 0) of.unshift(entry)
+    else of.push(entry)
   }
-  return [...lines].map(([says, names]) => ({
-    says,
-    names: [...names]
-      .map(([name, machines]) =>
-        machines.length > 0 ? `${name} (${machines.join(", ")})` : name
-      )
-      .join(", "),
-  }))
+  const rows = same.map((entries) => rowOf(entries, title, now))
+  return rows.map((row) => {
+    const twice = rows.filter(({ name }) => name === row.name).length > 1
+    return twice ? { ...row, machine: placeOf(row.entries[0]).machine } : row
+  })
+}
+
+/** The Harnesses of the bar's popover, each with its lines. An account with
+ * no limits is Settings' and the Usage page's to say. */
+export function linesOf(
+  groups: readonly { id: string; title: string; accounts: readonly Entry[] }[],
+  now: number,
+  placeOf?: Parameters<typeof rowsOf>[2]
+) {
+  return groups.flatMap((group) => {
+    const rows = rowsOf(group, now, placeOf)
+    if (rows.length === 0) return []
+    const none = group.accounts.filter((a) => !a.limits?.windows.length)
+    // "Antigravity CLI (Gemini)" has no room for whose it is.
+    const title = group.title.replace(/ \(.+\)$/, "")
+    return {
+      id: group.id,
+      title,
+      // The only account goes by its Harness.
+      rows: rows.length === 1 ? [{ ...rows[0]!, name: title }] : rows,
+      // By what the lines show, not by a reading they left behind.
+      out: outWords([...rows.map((row) => row.entries[0]), ...none], now),
+    }
+  })
+}
+
+/** Whether two readings are to the eye one account's: of one address, or of
+ * one name where a sign-in says none, with every limit they share starting
+ * again at the same moment. */
+function sameLimits(a: Entry, b: Entry, now: number): boolean {
+  const [one, other] = [a.limits!, b.limits!]
+  const named =
+    one.email && other.email ? one.email === other.email : a.name === b.name
+  const apart = one.windows.flatMap(({ id, resets_at }) => {
+    const again = other.windows.find((w) => w.id === id)?.resets_at
+    // One that passed says only that its machine read it earlier.
+    return resets_at && again && Math.min(resets_at, again) > now
+      ? Math.abs(resets_at - again)
+      : []
+  })
+  return named && apart.length > 0 && apart.every((ms) => ms < 5 * MINUTE)
+}
+
+function rowOf(entries: Row["entries"], title: string, now: number): Row {
+  const limits = entries[0].limits!
+  const window = fullestWindow(limits, now)!
+  const call = callOf(window, now, limits.warn)
+  const early = call === 1 ? runsOut(window, now) : undefined
+  const at =
+    call === 2 ? outOf(limits, now)?.until : (early ?? window.resets_at)
+  const day = at === undefined || at <= now ? undefined : dayWords(at, now)
+  const lead = call === 2 ? "back " : early ? "out " : ""
+  const when = day ? lead + day : call === 2 ? "out" : "—"
+  return { name: nameOf(entries, title), entries, window, call, when, at }
+}
+
+/** What tells an account from the others of its Harness: each name it has.
+ * The first entry of a Harness has the Harness's own, so an account with no
+ * other goes by its address. */
+function nameOf(entries: Row["entries"], title: string): string {
+  const names = new Set(entries.flatMap((e) => [e.name, ...e.aliases]))
+  names.delete(title)
+  const address = entries.find((e) => e.limits?.email)?.limits!.email
+  return [...names].join(", ") || address?.split("@")[0] || title
+}
+
+/** What the popover says over its lines, only while something is asked of
+ * the Person: each Harness that is out, then what is about to be. */
+export function noticesOf(
+  groups: readonly { title: string; out?: string; rows: readonly Row[] }[],
+  now: number
+): { call: 1 | 2; words: string }[] {
+  const outs = groups.flatMap(({ title, out }) =>
+    out ? [{ call: 2 as const, words: `${title} is ${out}` }] : []
+  )
+  const near = groups.flatMap(({ rows }) =>
+    rows.filter((row) => row.call === 1)
+  )
+  const [one] = near
+  if (!one) return outs
+  const names = near.map(({ name, machine }) =>
+    machine ? `${name} on ${machine}` : name
+  )
+  const early = runsOut(one.window, now)
+  const words =
+    near.length > 1
+      ? `${named(names)} are close to running out`
+      : early === undefined
+        ? `${names[0]} is at ${percent(usedOf(one.window, now))}`
+        : `${names[0]} runs out ${wakes(early, now)}, ${left(one.window.resets_at!, early)} before reset`
+  return [...outs, { call: 1, words }]
 }
