@@ -5,17 +5,16 @@
 // machine with no window, as a server is; and Linux's app, whose Electron
 // goes with its AppImage.
 //
-//   node scripts/node.mjs [win-x64|win-arm64|linux-x64|darwin-arm64]
+//   node scripts/node.mjs <win-x64|win-arm64|linux-x64|darwin-arm64>
 //
-// It downloads a pinned Node release from nodejs.org into
-// target/node/<platform>/, with Node's LICENSE, each checked against the
-// SHA-256 pinned below; one already there as pinned is kept.
-// - Windows: node.exe, which electron-builder.config.mjs packs as
-//   resources/node/node.exe, and the LICENSE from the release's tag.
-// - Linux and macOS: the release's tarball, whose bin/node is taken out as
-//   node/node, which scripts/engine.mjs puts in the engine bundle as it is
-//   (platform/harnesses' carried::NODE_FOLDER), and
-//   electron-builder.config.mjs in Linux's app; its LICENSE beside it.
+// It downloads a pinned Node release's archive from nodejs.org into
+// target/node/<platform>/, checked against the SHA-256 pinned below; one
+// already there as pinned is kept. Out of it come Node's LICENSE and
+// - on Windows node.exe, which electron-builder.config.mjs packs as
+//   resources/node/node.exe;
+// - on Linux and macOS bin/node, as node/node, which scripts/engine.mjs
+//   puts in the engine bundle as it is (platform/harnesses'
+//   carried::NODE_FOLDER), and electron-builder.config.mjs in Linux's app.
 //
 // It is the newest Node LTS that starts on a bare Linux: from 26 on, Node's
 // Linux build needs libatomic.so.1, which a fresh Ubuntu server lacks, so
@@ -50,15 +49,14 @@ import { bytesAt } from "./again.mjs"
 export const NODE_RELEASE = {
   version: "24.24.0",
   sha256: {
-    "win-x64/node.exe":
-      "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e",
-    "win-arm64/node.exe":
-      "d195496fd982b3eb399836039a4e94a110c887aa500d33ac3e4c0a4f347de096",
+    "node-v24.24.0-win-x64.zip":
+      "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
+    "node-v24.24.0-win-arm64.zip":
+      "e182bd1026a6811c5ef22d8380dcc0bbb78006f752ee911f830f9b418e0da22f",
     "node-v24.24.0-linux-x64.tar.gz":
       "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
     "node-v24.24.0-darwin-arm64.tar.gz":
       "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
-    LICENSE: "0d3371e921ea91519c5fb046f169eb2fb3ac3a9cee53d06a7e87604425dc491b",
   },
 }
 
@@ -80,46 +78,43 @@ async function fetched(url, file, pinned) {
 
 // Run, not imported, as scripts/licenses.mjs imports it.
 if (import.meta.main) {
-  const platform = process.argv[2] ?? "win-x64"
+  const platform = process.argv[2] ?? ""
   const { version, sha256: pins } = NODE_RELEASE
   const root = resolve(dirname(fileURLToPath(import.meta.url)), "..")
   const folder = join(root, "target", "node", platform)
-  const exe = `${platform}/node.exe`
-  const tarball = `node-v${version}-${platform}.tar.gz`
-  if (pins[exe]) {
-    await fetched(
-      `https://nodejs.org/dist/v${version}/${exe}`,
-      join(folder, "node.exe"),
-      pins[exe]
-    )
-    await fetched(
-      `https://raw.githubusercontent.com/nodejs/node/v${version}/LICENSE`,
-      join(folder, "LICENSE"),
-      pins.LICENSE
-    )
-  } else if (pins[tarball]) {
-    await fetched(
-      `https://nodejs.org/dist/v${version}/${tarball}`,
-      join(folder, tarball),
-      pins[tarball]
-    )
-    // Its bin/node alone, as node/node: tar takes it out as it is, its
-    // mode too, on GNU's tar and macOS's. And its LICENSE.
+  const windows = platform.startsWith("win-")
+  const archive = `node-v${version}-${platform}.${windows ? "zip" : "tar.gz"}`
+  if (!pins[archive])
+    throw new Error(`node.mjs: no Node is pinned for ${platform}`)
+  if (windows && process.platform === "linux")
+    throw new Error("node.mjs: Linux's tar reads no zip, as Windows' Node is")
+  await fetched(
+    `https://nodejs.org/dist/v${version}/${archive}`,
+    join(folder, archive),
+    pins[archive]
+  )
+  // Windows' own, as the `tar` of the Git Bash a pack runs in is GNU's.
+  const tar =
+    process.platform === "win32"
+      ? join(process.env.SystemRoot, "System32", "tar.exe")
+      : "tar"
+  // One file alone, as it is, its mode too.
+  const taken = (file, into) =>
+    execFileSync(tar, [
+      "-xf",
+      join(folder, archive),
+      "-C",
+      into,
+      `--strip-components=${file.split("/").length}`,
+      `node-v${version}-${platform}/${file}`,
+    ])
+  taken("LICENSE", folder)
+  if (windows) {
+    taken("node.exe", folder)
+  } else {
     rmSync(join(folder, "node"), { recursive: true, force: true })
     mkdirSync(join(folder, "node"))
-    const taken = (file, into) =>
-      execFileSync("tar", [
-        "-xzf",
-        join(folder, tarball),
-        "-C",
-        into,
-        `--strip-components=${file.split("/").length}`,
-        `node-v${version}-${platform}/${file}`,
-      ])
     taken("bin/node", join(folder, "node"))
-    taken("LICENSE", folder)
-  } else {
-    throw new Error(`node.mjs: no Node is pinned for ${platform}`)
   }
   console.log(`node.mjs: Node ${version} for ${platform} in ${folder}`)
 }

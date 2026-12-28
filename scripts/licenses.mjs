@@ -246,7 +246,10 @@ if (notices) {
   const byText = new Map()
   for (const p of shipped) {
     const texts = p.files.length
-      ? p.files.map((file) => readFileSync(file, "utf8").trim())
+      ? p.files.map((file) =>
+          // Some, as Node's for Windows, have Windows' line ends.
+          readFileSync(file, "utf8").replaceAll("\r\n", "\n").trim()
+        )
       : [`${p.license}: the package carries no text of its license.`]
     for (const text of texts) {
       const key = text.replace(/\s+/g, " ")
