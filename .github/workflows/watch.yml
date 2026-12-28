@@ -5,7 +5,8 @@ name: watch
 
 # GitHub drops a schedule's runs when it is busy: on 2026-12-10 none ran
 # from 01:24 to past noon while main was red for 100 minutes. So it also
-# runs as each of main's `ci` runs ends.
+# runs as each of main's `ci` runs ends. It runs main's own ci/watch.sh and
+# takes nothing from the run that woke it, so no PR's code gets its rights.
 on:
   schedule:
     - cron: "7,37 * * * *"

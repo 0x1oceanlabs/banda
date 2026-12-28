@@ -32,6 +32,8 @@
 name: release
 
 on:
+  # It has main's rights, and may: `which` goes on only for a `ci` that passed
+  # on a push to main, so what it builds is main's own commit, never a PR's.
   workflow_run:
     workflows: [ci]
     types: [completed]
@@ -103,6 +105,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -166,6 +169,9 @@ jobs:
       fail-fast: false
       matrix:
         app: [dev, stable]
+    env:
+      # Each app is packed into a folder of its own (scripts/package.sh).
+      DIST: client/desktop/dist/${{ matrix.app }}
     # It runs the packed commit's own scripts, a PR's too, so it may not
     # write: `publish (Linux)` publishes what it keeps (#348).
     permissions:
@@ -205,14 +211,6 @@ jobs:
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
         run: scripts/package.sh ${{ matrix.app }}
-      # Each app is packed into a folder of its own (scripts/package.sh). A
-      # Dev runs main's copy of this file on the commit whose `ci` passed,
-      # which may be from before that: its pack is in dist/ itself.
-      - name: where it was packed
-        run: |
-          dist=client/desktop/dist/${{ matrix.app }}
-          [[ -d $dist ]] || dist=client/desktop/dist
-          echo "DIST=$dist" >> "$GITHUB_ENV"
       # Each app's update file has its own name (ADR 0092, decision 12): a
       # release without it updates no one, so a PR's run fails here too.
       - name: the update file is there
@@ -254,10 +252,14 @@ jobs:
       fail-fast: false
       matrix:
         app: [dev, stable]
+    env:
+      # Each app is packed into a folder of its own (scripts/package.sh).
+      DIST: client/desktop/dist/${{ matrix.app }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
+          persist-credentials: false
       # The Node ci/Dockerfile pins, and package.json's pnpm.
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
@@ -299,14 +301,6 @@ jobs:
           BANDA_NOTARY_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-      # Each app is packed into a folder of its own (scripts/package.sh). A
-      # Dev runs main's copy of this file on the commit whose `ci` passed,
-      # which may be from before that: its pack is in dist/ itself.
-      - name: where it was packed
-        run: |
-          dist=client/desktop/dist/${{ matrix.app }}
-          [[ -d $dist ]] || dist=client/desktop/dist
-          echo "DIST=$dist" >> "$GITHUB_ENV"
       # With the Developer ID, by its team with the hardened runtime, and
       # notarized, with the ticket stapled and let through by Gatekeeper, as
       # a Mac that downloaded it lets it: one signed and not notarized, which
@@ -360,6 +354,9 @@ jobs:
       fail-fast: false
       matrix:
         app: [dev, stable]
+    env:
+      # Each app is packed into a folder of its own (scripts/package.sh).
+      DIST: client/desktop/dist/${{ matrix.app }}
     defaults:
       run:
         shell: bash
@@ -396,14 +393,6 @@ jobs:
         env:
           BANDA_VERSION: ${{ needs.which.outputs.version }}
         run: scripts/package.sh ${{ matrix.app }}
-      # Each app is packed into a folder of its own (scripts/package.sh). A
-      # Dev runs main's copy of this file on the commit whose `ci` passed,
-      # which may be from before that: its pack is in dist/ itself.
-      - name: where it was packed
-        run: |
-          dist=client/desktop/dist/${{ matrix.app }}
-          [[ -d $dist ]] || dist=client/desktop/dist
-          echo "DIST=$dist" >> "$GITHUB_ENV"
       # Banda Dev's is dev.yml, Banda's latest.yml (ADR 0092, decision 12),
       # named, as the folder holds electron-builder's builder-debug.yml too.
       - name: the update file is there
@@ -487,6 +476,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
+          persist-credentials: false
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -524,6 +514,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
+          persist-credentials: false
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
@@ -562,6 +553,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           ref: ${{ needs.which.outputs.commit }}
+          persist-credentials: false
       - id: node
         run: echo "version=$(sed -n 's/^ARG NODE_VERSION=//p' ci/Dockerfile)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
