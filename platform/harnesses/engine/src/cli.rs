@@ -440,12 +440,15 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn an_unchanged_launcher_can_start_a_new_cli() {
-        use std::os::unix::fs::PermissionsExt;
         let folder = tempfile::tempdir().unwrap();
-        let launcher = folder.path().join("launcher");
-        let release = folder.path().join("release");
-        std::fs::write(&launcher, "#!/bin/sh\n. \"${0%/*}/release\"\n").unwrap();
-        std::fs::set_permissions(&launcher, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let [written, launcher, release] =
+            ["written", "launcher", "release"].map(|name| folder.path().join(name));
+        std::fs::write(&written, "#!/bin/sh\n. \"${0%/*}/release\"\n").unwrap();
+        // Another process writes it: written here, a program a test beside
+        // this one starts may hold it open, and it is "Text file busy".
+        let mut install = std::process::Command::new("install");
+        install.args(["-m", "755"]).arg(&written).arg(&launcher);
+        assert!(install.status().unwrap().success(), "it is put in place");
         let mut harness = crate::Harnesses::known().find("codex").unwrap();
         harness.cli.as_mut().unwrap().program = launcher.display().to_string();
         let env = &banda_environments::Local;
