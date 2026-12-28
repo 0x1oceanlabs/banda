@@ -71,7 +71,7 @@ const MATCHERS = new Set([
 const LEFT: { readonly [place: string]: string } = {
   "apps/agents/pane/src/composer/intake.ts KeyV":
     "Ctrl+Shift+V pastes as plain text, as the platform's own paste does",
-  "apps/browser/pane/src/acting.ts KeyV":
+  "apps/browser/pane/src/acting.ts v":
     "a machine's page takes every key of its Person: Ctrl+V there pastes the device's text into the page (ADR 0132, decision 6)",
   "apps/browser/pane/src/acting.ts Insert":
     "Shift+Insert pastes into a machine's page, as Ctrl+V does (ADR 0132, decision 6)",
@@ -85,8 +85,13 @@ const LEFT: { readonly [place: string]: string } = {
     "the JSON's copy of the value picked waits for a scope of a file's Pane, files.file (ADR 0073)",
 }
 
-/** Whether `node` reads a press's key or code: `event.key`. */
+/** Whether `node` reads a press's key or code: `event.key`, or its letter
+ * by either, `letterOf(event)`. */
 function readsKey(node: ts.Node): boolean {
+  if (ts.isCallExpression(node))
+    return (
+      ts.isIdentifier(node.expression) && node.expression.text === "letterOf"
+    )
   return (
     ts.isPropertyAccessExpression(node) &&
     (node.name.text === "key" || node.name.text === "code")
