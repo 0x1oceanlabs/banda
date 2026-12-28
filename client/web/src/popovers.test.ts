@@ -39,7 +39,6 @@ const ALLOWED = [
   "apps/browser/pane/src/Lend.tsx",
   "apps/clock/pane/src/Clock.tsx",
   "apps/git/pane/src/BranchPicker.tsx",
-  "platform/harnesses/pane/src/LimitsWidget.tsx",
 ]
 
 test("a popover is a card or a menu, with no width, padding or gap of its own (#4350)", () => {

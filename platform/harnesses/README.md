@@ -399,8 +399,9 @@ PR.
   A line shows the account's fullest limit and opens to show each, its
   pace, the exact reset, its machines and the last read. After a reset,
   the engine's zero says "Awaiting read" until confirmed. The bar's
-  popover has the same lines (`AccountLine`), by Harness over all
-  machines. A limit has a colour only while it asks something of the
+  popover has shorter lines (`LimitRow`), by Harness over all machines,
+  for the accounts with limits alone (`rowsOf`), under what is out or
+  about to be (`noticesOf`); a press opens the same facts. A limit has a colour only while it asks something of the
   Person (ADR 0223, `callOf`): yellow from `warn` where it runs out
   before its reset, red where a Harness has no account with room.
   The first read asks for a scan before querying the preceding interval.

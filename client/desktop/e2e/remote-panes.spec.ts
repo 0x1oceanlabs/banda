@@ -798,7 +798,8 @@ test("the bar's Limits count arc's accounts too: a line each under its Harness, 
   await widget.click()
   await expect(meters).toHaveCount(2)
   await expect(meters.first()).toHaveAttribute("aria-valuenow", "40")
-  // Two of one name: each says its machine.
+  // Each has its Harness's own name, so goes by its address.
+  await expect(popup.getByText("mac", { exact: true })).toBeVisible()
   const arcs = popup.locator("details", {
     has: page.locator("summary", { hasText: "arc" }),
   })

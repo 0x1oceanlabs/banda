@@ -582,5 +582,6 @@ export function lastDayWords(usage: Counted | undefined): string | undefined {
     !!usage.missing?.length ||
     usage.reads.some(incomplete) ||
     (usage.total.unpriced > 0 && !none)
-  return `${spent} in the last 24h${none ? ", unpriced" : ""}${partial ? " · Partial" : ""}`
+  // At least that much, while some is not counted yet.
+  return `${spent}${partial ? "+" : ""} in the last 24h${none ? ", unpriced" : ""}`
 }

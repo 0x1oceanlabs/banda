@@ -125,6 +125,14 @@ export function monthDay(at: number): string {
   return THIS_YEAR.format(at)
 }
 
+/** The day `at` is on, as a column of them says it: its hour today,
+ * "18:30"; its weekday within the week, "Tue"; further, "Mar 3". */
+export function dayWords(at: number, now = Date.now()): string {
+  const on = dayOf(at, now)
+  if (on === "date") return monthDay(at)
+  return on === "today" ? hourOf(at) : WEEKDAY.format(at)
+}
+
 /**
  * When something put off wakes, as a card says it (ADR 0098, decision 8):
  * its hour today, "18:30"; its weekday too within the week, "Tue 9:00";
@@ -132,9 +140,8 @@ export function monthDay(at: number): string {
  * system's, so it stays as short as a card's right has room for.
  */
 export function wakes(at: number, now = Date.now()): string {
-  const on = dayOf(at, now)
-  if (on === "date") return monthDay(at)
-  return on === "today" ? hourOf(at) : `${WEEKDAY.format(at)} ${hourOf(at)}`
+  const day = dayWords(at, now)
+  return dayOf(at, now) === "week" ? `${day} ${hourOf(at)}` : day
 }
 
 /** `at` in full, for a tooltip. */

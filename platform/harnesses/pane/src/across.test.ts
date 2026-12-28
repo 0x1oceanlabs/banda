@@ -128,7 +128,7 @@ test("disjoint sessions use no extra read and different price tables suppress on
   expect(pageOf(usage, [], [], new Map(), "tokens").delta).toBe(1)
   const partial = await combine(sources, ["away"])
   expect(partial.usage?.before).toBeUndefined()
-  expect(lastDayWords(partial.usage)).toContain("Partial")
+  expect(lastDayWords(partial.usage)).toContain("+ ")
 })
 
 test("a changed journal, an old engine and disabled reading leave a named gap, never a double charge", async () => {
@@ -154,7 +154,7 @@ test("a changed journal, an old engine and disabled reading leave a named gap, n
   ])
   expect(result.usage?.total.requests).toBe(1)
   expect(result.usage?.reads).toHaveLength(1)
-  expect(lastDayWords(result.usage)).toBe("$1.00 in the last 24h · Partial")
+  expect(lastDayWords(result.usage)).toBe("$1.00+ in the last 24h")
 })
 
 test.each([
@@ -211,7 +211,7 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
     split_sessions: [],
   })
   expect(other).not.toHaveBeenCalled()
-  expect(lastDayWords(day)).toContain("Partial")
+  expect(lastDayWords(day)).toContain("+ ")
   other.mockResolvedValue(report(request("arc", 200)))
   const remote = await lastOf(
     "24h",
@@ -221,7 +221,7 @@ test("the bar uses a common rolling interval, skips the offline engine and marks
     true
   )
   expect(local).toHaveBeenCalledTimes(1)
-  expect(lastDayWords(remote)).toBe("$2.00 in the last 24h · Partial")
+  expect(lastDayWords(remote)).toBe("$2.00+ in the last 24h")
 })
 
 test("both intervals ask for sessions; missing history leaves the current interval available", async () => {

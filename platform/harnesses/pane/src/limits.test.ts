@@ -1,7 +1,7 @@
 import type { LimitWindow } from "@banda/contract/harnesses"
 import { usedOf } from "@banda/ui/hooks/use-starts-on"
 import { lastDayWords } from "./usage"
-import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
+import { DAY, dayWords, HOUR, MINUTE } from "@banda/ui/lib/words"
 import { expect, test } from "vitest"
 import {
   awaiting,
@@ -13,11 +13,14 @@ import {
   onceOf,
   readAge,
   roomsOf,
+  rowsOf,
   shareOf,
   shortName,
-  limitless,
+  linesOf,
+  noticesOf,
   outWords,
   tooltipOf,
+  type Entry,
   type Reading,
   paceWords,
   remaining,
@@ -203,30 +206,139 @@ test("a Harness is out while none of its accounts has room, until the first is b
   expect(shareOf(roomsOf([work, none], now))?.call).toBe(2)
 })
 
-test("the accounts with no limit take a line for each reason, a name once with its machines", () => {
-  const entry = (id: string, name: string, limits: Partial<Reading>) => ({
-    id,
-    name,
-    harness: "claude",
-    aliases: [],
-    limits: { ...personal, name, windows: [], ...limits },
-  })
-  const note = "No one is signed in to Claude Code."
-  const accounts = [
-    entry("1", "C1", { note }),
-    entry("2", "C2", { windows: [weekly] }),
-    entry("3", "C3", { note }),
-    entry("arc", "C1", { note }),
-    entry("4", "C4", { failed: { at: now, why: "Offline" } }),
-  ]
-  expect(limitless(accounts)).toEqual([
-    { says: note, names: "C1, C3" },
-    { says: "Offline", names: "C4" },
+const entry = (limits: Reading, other: Partial<Entry> = {}): Entry => ({
+  id: limits.harness,
+  name: limits.name,
+  harness: limits.kind!,
+  aliases: [],
+  limits,
+  ...other,
+})
+const spent = (of: Reading, used: number): Reading => ({
+  ...of,
+  windows: [{ ...weekly, used }],
+})
+
+test("the popover has a line for each account with limits, by a name that tells it apart", () => {
+  const lines = (...accounts: Entry[]) =>
+    rowsOf({ title: "Claude Code", accounts }, now).map((r) => [r.name, r.when])
+  const own = { ...personal, name: "Claude Code", email: "p@example.com" }
+  const out = { ...work, windows: [{ ...weekly, used: 100 }] }
+  const day = dayWords(weekly.resets_at!, now)
+  expect(
+    lines(
+      entry(spent(own, 20)),
+      entry(spent(personal, 85), { aliases: ["C4"] }),
+      entry(out),
+      entry({ ...codex, name: "Signed out", windows: [] }),
+      { id: "gateway", name: "Gateway", harness: "claude", aliases: [] }
+    )
+  ).toEqual([
+    ["p", day],
+    ["Personal, C4", expect.stringMatching(/^out /)],
+    ["Work", `back ${day}`],
   ])
-  const on = { 1: "mac", arc: "arc away" } as Record<string, string>
-  expect(limitless(accounts, ({ id }) => on[id])[0]?.names).toBe(
-    "C1 (mac, arc away), C3"
-  )
+  const unknown = { ...weekly, resets_at: undefined }
+  expect(lines(entry({ ...personal, windows: [unknown] }))).toEqual([
+    ["Personal", "—"],
+  ])
+})
+
+test("one account read on two machines is one line, by the last read, and two of one name say their machines", () => {
+  const here = entry(spent(personal, 84))
+  const there = entry({ ...spent(personal, 85), read_at: now }, { id: "there" })
+  let away = false
+  const place = ({ id }: Entry) =>
+    id === "there" ? { machine: "arc", away } : { machine: "This computer" }
+  const rows = (...accounts: Entry[]) =>
+    rowsOf({ title: "Claude Code", accounts }, now, place)
+  const [one, ...none] = rows(here, there)
+  expect(none).toEqual([])
+  expect(one).toMatchObject({ name: "Personal", window: { used: 85 } })
+  expect(one!.entries.map((e) => e.id)).toEqual(["there", "claude"])
+  expect(rows(there, here)[0]!.entries.map((e) => e.id)).toEqual([
+    "there",
+    "claude",
+  ])
+  // A machine may know it by another name, and one its address.
+  const known = (of: Entry, name: string, email?: string) => ({
+    ...of,
+    name,
+    limits: { ...of.limits!, email },
+  })
+  const names = (...accounts: Entry[]) => rows(...accounts).map((r) => r.name)
+  const [p, q] = ["p@example.com", "q@example.com"]
+  expect(names(known(here, "C1", p), known(there, "C4", p))).toEqual(["C4, C1"])
+  expect(names(known(here, "Claude Code", p), known(there, "C4", p))).toEqual([
+    "C4",
+  ])
+  expect(names(known(here, "C1", p), known(there, "C1"))).toEqual(["C1"])
+  expect(names(known(here, "C1", p), known(there, "C1", q))).toHaveLength(2)
+  // Another week is another account.
+  const other = { ...weekly, resets_at: now + DAY }
+  const two = rows(here, {
+    ...there,
+    limits: { ...personal, windows: [other] },
+  })
+  expect(two.map((r) => [r.name, r.machine])).toEqual([
+    ["Personal", "This computer"],
+    ["Personal", "arc"],
+  ])
+  // What a machine that is away said last gives way to a live reading.
+  away = true
+  for (const order of [
+    [here, there],
+    [there, here],
+  ])
+    expect(rows(...order)).toMatchObject([{ window: { used: 84 } }])
+})
+
+test("a Harness is out by what its lines show, and its only account goes by its name", () => {
+  const read = (used: number, read_at: number) =>
+    entry({ ...spent(personal, used), read_at })
+  const said = (...accounts: Entry[]) =>
+    linesOf([{ id: "claude", title: "Claude Code (Max)", accounts }], now)
+  // The older reading, with room, is not what the line shows.
+  expect(said(read(90, now - DAY), read(100, now))).toMatchObject([
+    {
+      title: "Claude Code",
+      out: "out, back in 3d 12h",
+      rows: [{ name: "Claude Code", window: { used: 100 } }],
+    },
+  ])
+  // One with no limits may have room.
+  const key = entry({ ...personal, windows: [], unlimited: true })
+  expect(said(read(100, now), key)[0]!.out).toBeUndefined()
+  expect(said(key)).toEqual([])
+})
+
+test("over the lines stands what is out or about to be, and else nothing", () => {
+  const group = (title: string, ...limits: Reading[]) => {
+    const accounts = limits.map((l) => entry(l))
+    return linesOf([{ id: title, title, accounts }], now)[0]!
+  }
+  const say = (...groups: ReturnType<typeof group>[]) =>
+    noticesOf(groups, now).map(({ call, words }) => [call, words])
+  const near = spent(personal, 85)
+  const also = { ...spent(work, 90), name: "Work" }
+  expect(say(group("Claude Code", spent(personal, 40), work))).toEqual([])
+  const [[call, words]] = say(group("Claude Code", near, work)) as [
+    [number, string],
+  ]
+  expect(call).toBe(1)
+  expect(words).toMatch(/^Personal runs out .+, \dd before reset$/)
+  expect(say(group("Codex", spent(codex, 85)))[0]![1]).toMatch(/^Codex runs/)
+  expect(say(group("Claude Code", near, also), group("Codex", codex))).toEqual([
+    [1, "Personal and Work are close to running out"],
+  ])
+  const noPace = { ...near, windows: [{ ...weekly, lasts: undefined }] }
+  expect(say(group("Claude Code", noPace, work))).toEqual([
+    [1, "Personal is at 80%"],
+  ])
+  expect(say(group("Codex", near, also), group("Claude Code", work))).toEqual([
+    [2, "Claude Code is out, back in 1h 12m"],
+    [1, "Personal and Work are close to running out"],
+  ])
 })
 
 test("an account's line shows its fullest limit, of equals the longest", () => {
@@ -371,7 +483,9 @@ test("the foot says usage over the last 24 hours only while it is read and holds
   }
   expect(lastDayWords(usage)).toBe("$9.20 in the last 24h")
   expect(lastDayWords({ ...usage, reading: false })).toBeUndefined()
-  expect(lastDayWords({ ...usage, counting: true })).toContain("Partial")
+  expect(lastDayWords({ ...usage, counting: true })).toBe(
+    "$9.20+ in the last 24h"
+  )
   expect(lastDayWords(undefined)).toBeUndefined()
   expect(
     lastDayWords({
@@ -381,13 +495,13 @@ test("the foot says usage over the last 24 hours only while it is read and holds
   ).toBe("3.0M tokens in the last 24h, unpriced")
   expect(
     lastDayWords({ ...usage, total: { ...usage.total, unpriced: 3 } })
-  ).toBe("$9.20 in the last 24h · Partial")
+  ).toBe("$9.20+ in the last 24h")
   expect(
     lastDayWords({
       ...usage,
       reads: [{ harness: "work", name: "Work", read_at: null, problems: [] }],
     })
-  ).toContain("Partial")
+  ).toContain("+")
 })
 
 test("rounding cannot turn a small use into a fresh or spent window", () => {
