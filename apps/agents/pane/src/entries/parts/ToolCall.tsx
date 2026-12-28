@@ -41,6 +41,7 @@ import { looks, type Outcome, outcome, said } from "./calls"
 import { type FileChange, fileChange, total } from "./changes"
 import { FileDiff } from "./FileDiff"
 import { ThreadImage, type ImageReader } from "./MessageImages"
+import { Quiet } from "../../lines/quiet"
 import type { Tool } from "../../thread/state"
 
 /** A command in full, also when the live row already supplies its title. */
@@ -77,6 +78,7 @@ export function ToolCall({
   turn,
   asks = false,
   found = false,
+  quiet = false,
 }: {
   tool: Tool
   reader: ImageReader
@@ -91,6 +93,8 @@ export function ToolCall({
   asks?: boolean
   /** What it folds holds what the Person looks for: it opens. */
   found?: boolean
+  /** An Arc's: the grey line of its talk. */
+  quiet?: boolean
 }) {
   const [open, setOpen] = useState(false)
   // Shown while a page cut it, its rest is read, and again if a read
@@ -104,7 +108,7 @@ export function ToolCall({
   const screen = looks(tool)
   const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const quiet = now === "done"
+  const settled = now === "done"
   const { verb, subject, note, command } = said(tool, now, true)
   const pictures = tool.content.flatMap((part) =>
     part.kind === "image" ? [part.image] : []
@@ -141,7 +145,7 @@ export function ToolCall({
         {verb}
         {verb && subject && " "}
         {subject && (
-          <span className={verb && !quiet ? "text-foreground" : undefined}>
+          <span className={verb && !settled ? "text-foreground" : undefined}>
             {subject}
           </span>
         )}
@@ -161,7 +165,60 @@ export function ToolCall({
     </ul>
   )
   const ran = command !== undefined && <Command command={command} />
-  if (shown.length === 0 && !tool.output && !ran)
+  const tag = tagOf(now)
+  const holds = shown.length > 0 || tool.output !== undefined || ran !== false
+  const opened = holds && (
+    <>
+      {ran}
+      {shown.map((part, at) => {
+        switch (part.kind) {
+          case "diff":
+            return (
+              <FileDiff
+                key={at}
+                {...part}
+                onOpen={onOpenDiff && (() => onOpenDiff(part.path))}
+              />
+            )
+          case "terminal":
+            return at === terminal && <Fragment key={at}>{printed}</Fragment>
+          case "text":
+            return (
+              <Console key={at}>
+                <ConsoleText
+                  data-slot="tool-text"
+                  className="break-normal wrap-break-word"
+                >
+                  {part.text}
+                </ConsoleText>
+                <ConsoleCopy text={part.text} label="Copy text" />
+              </Console>
+            )
+        }
+      })}
+      {terminal < 0 && tool.output && printed}
+    </>
+  )
+  // In an Arc's talk it is the grey line (#5698): no sign, its subject
+  // muted as its verb is, and what became of it in its words' colour.
+  if (quiet)
+    return (
+      <>
+        <Quiet
+          parts={[
+            [verb, subject].filter(Boolean).join(" "),
+            note,
+            tag && <span className={tag[1]}>{tag[0].toLowerCase()}</span>,
+          ]}
+          open={shows}
+          onOpenChange={setOpen}
+        >
+          {opened && <div className="flex flex-col gap-2">{opened}</div>}
+        </Quiet>
+        {seen}
+      </>
+    )
+  if (!opened)
     return (
       <Trace>
         {line}
@@ -173,36 +230,7 @@ export function ToolCall({
       <TraceCollapsible open={shows} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
         <TraceCollapsibleContent inset className="flex flex-col gap-2">
-          {ran}
-          {shown.map((part, at) => {
-            switch (part.kind) {
-              case "diff":
-                return (
-                  <FileDiff
-                    key={at}
-                    {...part}
-                    onOpen={onOpenDiff && (() => onOpenDiff(part.path))}
-                  />
-                )
-              case "terminal":
-                return (
-                  at === terminal && <Fragment key={at}>{printed}</Fragment>
-                )
-              case "text":
-                return (
-                  <Console key={at}>
-                    <ConsoleText
-                      data-slot="tool-text"
-                      className="break-normal wrap-break-word"
-                    >
-                      {part.text}
-                    </ConsoleText>
-                    <ConsoleCopy text={part.text} label="Copy text" />
-                  </Console>
-                )
-            }
-          })}
-          {terminal < 0 && tool.output && printed}
+          {opened}
         </TraceCollapsibleContent>
       </TraceCollapsible>
       {seen}
@@ -280,15 +308,20 @@ const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
 /** A small word after a call's line: it failed, was stopped, or waits
  * for its Person. Failure is a tag, not a red line. */
 function Tag({ outcome }: { outcome: Outcome }) {
-  const [words, colour] =
-    outcome === "failed"
-      ? ["Failed", "text-destructive"]
-      : outcome === "stopped"
-        ? ["Stopped", "text-muted-foreground"]
-        : outcome === "waiting"
-          ? ["Waiting for you", "text-attention"]
-          : []
-  return words ? (
-    <span className={`shrink-0 text-meta ${colour}`}>{words}</span>
+  const tag = tagOf(outcome)
+  return tag ? (
+    <span className={`shrink-0 text-meta ${tag[1]}`}>{tag[0]}</span>
   ) : null
 }
+
+/** The tag's words and their colour; none for a call that goes well. */
+const tagOf = (
+  outcome: Outcome
+): [words: string, colour: string] | undefined =>
+  outcome === "failed"
+    ? ["Failed", "text-destructive"]
+    : outcome === "stopped"
+      ? ["Stopped", "text-muted-foreground"]
+      : outcome === "waiting"
+        ? ["Waiting for you", "text-attention"]
+        : undefined

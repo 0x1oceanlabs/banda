@@ -44,7 +44,7 @@ import { modelNow } from "../composer/picker"
 import type { Lanes } from "./findIn"
 import type { Followed } from "./live-thread"
 import { askerOf, byId, byLabel, rowOf } from "./subagents"
-import { laneTimeline, type Line, timeline } from "./timeline"
+import { laneTimeline, type Line, timeline, turnOf } from "./timeline"
 import {
   cameOf,
   factsOf,
@@ -226,6 +226,9 @@ export function Transcript({
     () => factsOf(known, writers, rows, subagentFacts, crews),
     [known, writers, rows, subagentFacts, crews]
   )
+  // An Arc's fold with little in it, by its place among the lines.
+  const brief = (index: number) =>
+    arc && isShort(lines[index]!, lines[index - 1], self)
   const facts: LineFacts = {
     of,
     turnState: known.turnState,
@@ -334,10 +337,10 @@ export function Transcript({
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
                   arc && line.kind === "fold" && BESIDE_ACTIONS,
-                  arc && isShort(line, lines[index - 1], self) && SHORT,
+                  brief(index) && SHORT,
                   line !== lastRow &&
                     (arc
-                      ? arcRoom(line, lines[index + 1], self, known)
+                      ? arcRoom(line, lines[index + 1], known, brief(index))
                       : roomAfter(line, lines[index + 1], known.live))
                 )}
               >
@@ -482,42 +485,46 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
 }
 
 /** The room after a line of an Arc's talk, which keeps two gaps (#5698):
- * a grey line stands 6 px from the reply it belongs to, above it as what
- * opened its turn and below it as its fold, which comes after its words
- * ({@link asTalk}); turns stand 28 px apart, whoever speaks. A message's
- * row ends with the room of its actions, which counts in its gap. What a
- * turn that runs shows is spaced as any Task's. */
+ * 6 px between the lines of one turn, so a grey line stands close to the
+ * reply it belongs to, above it as what opened its turn and below it as
+ * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
+ * message of its Person's being a turn of their own. A message's row ends
+ * with the room of its actions, 24 px, which counts in its gap. A `short`
+ * fold shows only under the pointer and takes no room: it appears inside
+ * the 28 px after its words. */
 function arcRoom(
   line: Line,
   next: Line | undefined,
-  self: string | undefined,
-  known: KnownFacts
+  known: KnownFacts,
+  short: boolean
 ) {
   const { live } = known
-  const own = (one: Line | undefined): one is Extract<Line, { kind: "item" }> =>
+  const said = (
+    one: Line | undefined
+  ): one is Extract<Line, { kind: "item" }> =>
     one?.kind === "item" &&
     one.item.body.kind === "message" &&
-    isOwn(one.item, self) &&
     !pointsAt(one.item)
-  if (line.kind === "item" && line.item.body.kind === "message") {
-    if (pointsAt(line.item) || line.item === live)
-      return roomAfter(line, next, live)
-    return next?.kind === "fold" && own(line)
-      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
-      : "-mb-4"
-  }
-  if (next?.kind === "working" || line.kind === "work")
-    return roomAfter(line, next, live)
-  if (line.kind === "item" && isWorkKind(line.item.body.kind))
-    return roomAfter(line, next, live)
-  // What it sent is of its turn: close to its words, as near its work
-  // as a call is.
-  if (line.kind === "item" && line.item.body.kind === "sent")
-    return own(next) ? "-mb-3.5" : undefined
+  const persons = (one: Line | undefined) => said(one) && isPersons(one.item)
+  const turn = turnOf(line)
   const opened =
     (line.kind === "letter" && line.came) ||
     (line.kind === "item" && cameOf(known, line.item))
-  return opened && own(next) ? "-mb-3.5" : "mb-2"
+  const close =
+    !persons(line) &&
+    !persons(next) &&
+    (opened
+      ? said(next)
+      : turn !== undefined && next !== undefined && turn === turnOf(next))
+  if (line.kind === "item" && line.item.body.kind === "message") {
+    if (pointsAt(line.item) || line.item === live)
+      return roomAfter(line, next, live)
+    if (!close) return "-mb-4"
+    return next?.kind === "fold"
+      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
+      : "-mb-9.5"
+  }
+  return close || short ? "-mb-3.5" : "mb-2"
 }
 
 const MINUTE = 60_000

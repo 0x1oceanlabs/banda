@@ -202,9 +202,10 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   })
 
   // It asks and tells another Task, and that one writes back.
-  // Only a turn that runs shows what its Agent sent.
-  await say("wait a moment")
-  await expect(card.getByText("Waiting.")).toBeVisible()
+  // A turn that runs: a thought, what it sent and a call are the same
+  // grey line, with no sign, at the talk's edge.
+  await say("doing think weighing the offers")
+  await expect(card.getByText(/^(Thinking|Thought)/)).toBeVisible()
   await does("send", { task: other, text: "what is the price now" })
   await does("tell", { task: other, text: "The price is 16 now." })
   await expect(
@@ -215,7 +216,21 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   await expect(
     card.getByText(/^Told compare providers · (\S+ )?\d\d:\d\d · delivered$/)
   ).toBeVisible()
-  await holds(window)
+  call(window, "agents.send", {
+    thread: id,
+    text: "doing execute ls",
+    steer: true,
+  })
+  await expect(card.getByText(/^Running ls/)).toBeVisible()
+  const running = await holds(window)
+  for (const words of [/^Thought/, /^Asked /, /^Told /, /^Running ls/])
+    expect(
+      running.some((line) => words.test(line ?? "")),
+      String(words)
+    ).toBe(true)
+  await expect(
+    card.locator("[data-chat=talk] [data-slot=trace-icon]:visible")
+  ).toHaveCount(0)
   call(window, "agents.send", { thread: id, text: "go", steer: true })
   await done()
   call(window, "agents.send", {
@@ -255,6 +270,27 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   await sidebar.locator("[data-arc]").click()
   await leaveSidebar(page)
   await expect(card.getByText(/^Paused until /)).toBeVisible()
+
+  // A short turn's "Worked for" shows only under the pointer and takes
+  // no room: the next turn stands 28 px under its words, as any does.
+  const gaps = await page.evaluate(() => {
+    const rows = [
+      ...document.querySelector("[data-chat=talk]")!.children,
+    ] as HTMLElement[]
+    // A row off the screen is a placeholder until it is laid out.
+    for (const row of rows) row.style.contentVisibility = "visible"
+    const top = (row: Element) => row.getBoundingClientRect().top
+    return rows.flatMap((row, at) => {
+      const words = rows[at - 1]?.querySelectorAll("[data-quotable]")
+      const next = rows[at + 1]
+      if (getComputedStyle(row).opacity !== "0" || !words?.length || !next)
+        return []
+      const bottom = [...words].at(-1)!.getBoundingClientRect().bottom
+      return [Math.round(top(next) - bottom)]
+    })
+  })
+  expect(gaps.length).toBeGreaterThan(0)
+  expect(new Set(gaps), JSON.stringify(gaps)).toEqual(new Set([28]))
 
   const lines = await holds(window)
   for (const words of [
