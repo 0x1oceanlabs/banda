@@ -881,5 +881,8 @@ mod tests {
         );
         assert_eq!(set_by("crad"), Err("there is no token \"crad\"".to_owned()));
         assert!(set_by("gap-inner").unwrap_err().contains("is a length"));
+        // A size of before says so at its line and sets nothing, not the
+        // size it is now: `heading-size = 24` never makes prose 24 (#5715).
+        assert!(set_by("heading-size").unwrap_err().contains("is a length"));
     }
 }
