@@ -143,7 +143,7 @@ test("each system's app carries its own engine and updater, Linux' and Windows' 
     { from: "../../target/release/banda.exe", to: "banda.exe" },
     { from: "../../target/release/banda-update.exe", to: "banda-update.exe" },
     { from: "../../target/release/banda.pdb", to: "banda.pdb" },
-    // Where scripts/node.mjs downloads it to, for each arch.
+    // Where scripts/node.mjs takes it out to, for each arch.
     {
       from: "../../target/node/win-${arch}/node.exe",
       to: `${NODE_FOLDER}/node.exe`,
@@ -164,13 +164,13 @@ test("Windows' installer is per user, never elevates, and has Banda's own part",
 test("the Node Windows' app carries is pinned for each arch it is built for", async () => {
   const file = pathToFileURL(resolve(root, "scripts/node.mjs")).href
   const { NODE_RELEASE } = (await import(/* @vite-ignore */ file)) as {
-    NODE_RELEASE: { sha256: Record<string, string> }
+    NODE_RELEASE: { version: string; sha256: Record<string, string> }
   }
   const { win } = await config()
   for (const arch of win.target.flatMap((target) => target.arch))
-    expect(NODE_RELEASE.sha256[`win-${arch}/node.exe`]).toMatch(
-      /^[0-9a-f]{64}$/
-    )
+    expect(
+      NODE_RELEASE.sha256[`node-v${NODE_RELEASE.version}-win-${arch}.zip`]
+    ).toMatch(/^[0-9a-f]{64}$/)
 })
 
 test("each app's update file has a name of its own, which the release workflow publishes (ADR 0092)", async () => {
