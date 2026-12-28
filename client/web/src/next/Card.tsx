@@ -548,12 +548,25 @@ export const Card = memo(function Card({
       sides || pinned || alone
         ? {
             element: hung ? place : null,
+            // Asked there, it is no panel till the Thread drew a row.
+            panel: placed || solo,
             front: details,
             ask: askDetails,
             switches,
           }
         : null,
-    [sides, pinned, alone, hung, place, details, askDetails, switches]
+    [
+      sides,
+      pinned,
+      alone,
+      hung,
+      place,
+      placed,
+      solo,
+      details,
+      askDetails,
+      switches,
+    ]
   )
   // The details' tab in the upper row, while the Thread drew its details
   // in the place: where the Person carried it, or after the Thread's own.

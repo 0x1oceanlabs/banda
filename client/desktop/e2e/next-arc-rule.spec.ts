@@ -308,7 +308,7 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
     /^Looked in 2 times · (\S+ )?\d\d:\d\d.* · nothing for you$/,
     /^Came by itself · (\S+ )?\d\d:\d\d · compare providers answered$/,
     /^Came by itself · (\S+ )?\d\d:\d\d · compare providers wrote$/,
-    /^Came by itself · (\S+ )?\d\d:\d\d · A Task of yours asks you$/,
+    /^Came by itself · (\S+ )?\d\d:\d\d · A Task of yours asks you · .+$/,
     /^Worked for /,
     /^Paused until (\S+ )?\d\d:\d\d · goes on by itself$/,
   ])

@@ -28,6 +28,7 @@ export function Quiet({
   parts,
   tone,
   cut,
+  short,
   of,
   act,
   opens,
@@ -44,6 +45,9 @@ export function Quiet({
   /** Its first words are cut to what one line holds, the rest whole
    * after them: a call's, whose command may be many lines long. */
   cut?: boolean
+  /** Shut, its words are cut at three lines: a Person's own, which may be
+   * a page of them. */
+  short?: boolean
   /** What its words are of, as a Task's title: it goes on in the same
    * text after them, with a dot of its own, or says nothing. */
   of?: ReactNode
@@ -64,7 +68,11 @@ export function Quiet({
   const words = (
     <span
       data-quiet-words=""
-      className={cn("min-w-0", cut ? "flex" : "text-pretty wrap-anywhere")}
+      className={cn(
+        "min-w-0",
+        cut ? "flex" : "text-pretty wrap-anywhere",
+        short && !open && "line-clamp-3"
+      )}
     >
       {said.map((part, at) => {
         const one = (

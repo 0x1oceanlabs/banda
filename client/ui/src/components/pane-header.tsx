@@ -100,6 +100,8 @@ type AsidePlace = {
   /** Where to draw; none while the place is not on screen, as a side
    * panel hidden. */
   element: HTMLElement | null
+  /** The panel it is a part of is on screen, whatever is in front there. */
+  panel: boolean
   /** It is in front: what is drawn there shows. */
   front: boolean
   /** Asks the frame to bring the place in front, or to put it back.
@@ -131,9 +133,9 @@ const useAside = () => useContext(Aside)
  * `shown` or what it keeps for the frame changes: the frame closes the
  * place, and brings it back, by the last `show` given, called from a
  * click or a key long after this drew. Nothing where no frame gives a
- * place. */
+ * place, and none told while `shown` says nothing. */
 function useAsideSwitch(
-  shown: boolean,
+  shown: boolean | undefined,
   show: AsideSwitch["show"],
   kept: AsideSwitch["kept"],
   keep: AsideSwitch["keep"]
@@ -152,7 +154,11 @@ function useAsideSwitch(
   }))
   const says = JSON.stringify(kept)
   useEffect(() => {
-    switches?.({ shown, kept: now.current.kept, ...ways })
+    switches?.(
+      shown === undefined
+        ? undefined
+        : { shown, kept: now.current.kept, ...ways }
+    )
   }, [switches, shown, says, ways])
   useEffect(() => () => switches?.(undefined), [switches])
 }

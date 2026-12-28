@@ -46,6 +46,12 @@ on overlays) and two live mocks; the plan is #3467.
    A code block keeps its language label and its Wrap and Copy. Space on
    a block, or a click on an image, is Quick Look.
 
+   _Amended with the main screen (#5716), proposed until Roma accepts
+   its mock's build: with a mouse a table's buttons stand in its top
+   right corner, over its head, and show while the table is under the
+   pointer or holds the focus. On a touch screen they stay above it,
+   always shown._
+
 3. **Quick Look steps through the Thread** (_decided_). ← and → go to
    the Thread's previous and next image, table, diagram or Visual, as
    the arrows go to the next file in Files. Esc closes it, ↵ keeps it as

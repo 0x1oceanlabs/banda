@@ -118,7 +118,7 @@ export type Wake = { turn: TurnView; opener?: Item; lines: Line[] }
 export function timeline(
   state: ThreadState,
   short: string,
-  self?: string
+  { self, arc = false }: { self?: string | undefined; arc?: boolean } = {}
 ): Line[] {
   const turn = running(state)
   const grouped = group(sentApart(answeredOnce(rows(state))))
@@ -130,8 +130,8 @@ export function timeline(
     }),
     state
   )
-  const ordered = asTalk(folded, self)
-  const talk = self === undefined ? ordered : quiet(ordered, state, self)
+  const ordered = asTalk(folded, self, arc)
+  const talk = arc && self ? quiet(ordered, state, self) : ordered
   const came = cameBack(talk, state, short)
   const lines = withLanesAsks(came, state)
   return turn
@@ -636,7 +636,10 @@ function working(
   const reply = lines.findLastIndex((line) => mine(line) && isReply(line.item))
   const cut = lines.findLast(
     (line, index): line is Extract<Line, { kind: "item" }> =>
-      mine(line) && isPersons(line.item) && (reply < 0 || index < reply)
+      mine(line) &&
+      isPersons(line.item) &&
+      line.item.id !== turn.message &&
+      (reply < 0 || index < reply)
   )
   const row: Line =
     steps.length > 0

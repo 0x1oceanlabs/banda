@@ -71,6 +71,7 @@ export function AnsweredLine({
             <time dateTime={new Date(when).toISOString()}>{clock(when)}</time>
           ),
         ]}
+        short
         open={open}
         onOpenChange={setOpen}
       >

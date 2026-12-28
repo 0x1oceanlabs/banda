@@ -163,7 +163,8 @@ export function useDetailsSwitch(
     }
     inFront.current = (aside?.ask(shown) ?? false) && shown
   }
-  useAsideSwitch(kept, put, place.kept, place.keep)
+  // None while there is no card to draw: nothing would come of it.
+  useAsideSwitch(drawn ? kept : undefined, put, place.kept, place.keep)
   // Its button and its key: in the place, what is not in front is not
   // theirs to hide, as a card that draws no row and so came to no front.
   const show = (shown: boolean) => {
@@ -175,7 +176,7 @@ export function useDetailsSwitch(
         where: "aside" as const,
         shown: kept && aside.front,
         show,
-        panel: aside.element !== null,
+        panel: aside.panel,
       }
     : wide
       ? { where: "beside" as const, shown: kept, show, panel: false }

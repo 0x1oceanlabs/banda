@@ -41,6 +41,14 @@ const edit = (item: string) =>
     content: [{ kind: "diff", path: "/a.ts", old: "a\n", new: "b\n" }],
   })
 
+/** Another Task's message, sent into the turn. */
+const theirs = (item: string) =>
+  event(
+    "message.steered",
+    { item, turn: "u", text: "It is done.", images: [] },
+    { author: { kind: "agent", id: "other" } }
+  )
+
 /** Each line as a short word, a fold with what it holds. */
 const shape = (lines: Line[]): unknown[] =>
   lines.map((line) =>
@@ -64,7 +72,12 @@ const shape = (lines: Line[]): unknown[] =>
   )
 
 const talk = (...events: Event[]) =>
-  shape(timeline(play(asked, started, ...events), "Claude", SELF))
+  shape(
+    timeline(play(asked, started, ...events), "Claude", {
+      self: SELF,
+      arc: true,
+    })
+  )
 
 test("an Arc's words come first and what it did is one line after them, with the files it changed inside (#5597)", () => {
   const turn = [call("a"), reply("r1"), edit("b"), reply("r2"), ended()]
@@ -162,12 +175,6 @@ test("an Arc's turn that runs has its work in one line under its words; one that
 })
 
 test("another Task's message sent into the turn is none of the Arc's words (#5597)", () => {
-  const theirs = (item: string) =>
-    event(
-      "message.steered",
-      { item, turn: "u", text: "It is done.", images: [] },
-      { author: { kind: "agent", id: "other" } }
-    )
   const state = play(
     asked,
     started,
@@ -181,10 +188,32 @@ test("another Task's message sent into the turn is none of the Arc's words (#559
     ended()
   )
   const { id } = agent as { id: string }
-  const lines = shape(timeline(state, "Claude", id))
+  const lines = shape(timeline(state, "Claude", { self: id, arc: true }))
   // What it answered its Person stays, and its work is after its own words.
   expect(lines.indexOf("r1")).toBeGreaterThan(-1)
   expect(lines[lines.indexOf("r2") + 1]).toHaveProperty("fold")
+})
+
+test("a Task's work stands under its own words, though another Task wrote into the turn after them (#5716)", () => {
+  const state = play(
+    asked,
+    started,
+    call("a"),
+    reply("r1"),
+    theirs("t1"),
+    ended()
+  )
+  const { id } = agent as { id: string }
+  const lines = shape(timeline(state, "Claude", { self: id }))
+  expect(lines[lines.indexOf("r1") + 1]).toEqual({ fold: ["a"] })
+})
+
+test("the line of a turn that runs keeps its key as the turn ends, the message that asked for it no part of it (#5716)", () => {
+  const runs = play(asked, started, call("a"), reply("r1"))
+  const fold = (state: typeof runs) =>
+    timeline(state, "Claude").find((line) => line.kind === "fold")
+  expect(fold(runs)).toMatchObject({ live: {}, id: "fold-u" })
+  expect(fold(apply(runs, ended()))).toMatchObject({ id: "fold-u" })
 })
 
 const { id: SELF } = agent as { id: string }
@@ -207,7 +236,7 @@ const says = (item: string, turn: string) =>
   event("reply.grew", { item, turn, text: `Said ${item}.` })
 const does = (item: string, turn: string) => call(item, { turn })
 const quietly = (...events: Event[]) =>
-  shape(timeline(play(...events), "Claude", SELF))
+  shape(timeline(play(...events), "Claude", { self: SELF, arc: true }))
 const day = [asked, started, reply("r"), ended()]
 
 test("turns in a row that left the Person nothing are one line, which holds what each did (#5644)", () => {
@@ -315,7 +344,7 @@ test("a row at the chat's start says that it may go on above, and Find opens it 
     ...play(...wake("n1", () => [says("w", "un1")]), ...wake("n2")),
     earlier: "0",
   } as unknown as ReturnType<typeof play>
-  const lines = timeline(state, "Claude", SELF)
+  const lines = timeline(state, "Claude", { self: SELF, arc: true })
   expect(shape(lines)).toEqual([{ looked: [["n1", "w"], ["n2"]], more: true }])
   expect(holds(lines[0]!, "news n2")).toBe(true)
   expect(holds(lines[0]!, "said w")).toBe(true)

@@ -154,15 +154,15 @@ export function Transcript({
   }, [unread, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
-  // What an Arc does by itself is an Arc's: its letters, the turns it
-  // looked in.
-  const self = arc ? writers.self : undefined
+  // Its own words are its Agent's: another Task's message is none of them.
+  const { self } = writers
   const turn = working(state)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short, self)),
-    [state, short, ofLane, self]
+    () =>
+      ofLane ? laneTimeline(state) : timeline(state, short, { self, arc }),
+    [state, short, ofLane, self, arc]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -428,9 +428,10 @@ export function Transcript({
 /** A line of a turn that closes on its reply (its fold, and any
  * other line of the turn after a reply) stands in the row the reply's
  * actions take, which are at that row's end (#5597): only its words, its
- * list and what it has to press, as a call's pictures, take the pointer. */
+ * list and what it has to press, as a call's pictures, take the pointer.
+ * Its words leave that row's end to the actions, however narrow the Task. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
+  "pointer-events-none [&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*52)] [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000

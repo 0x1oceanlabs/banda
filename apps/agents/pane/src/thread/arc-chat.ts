@@ -13,7 +13,7 @@ import {
 } from "./state"
 import { isToSee, type Line, turnOf, type Wake } from "./timeline"
 
-/** Whether the Arc whose Agent is `self` said `item` itself: another Task's
+/** Whether the Thread whose Agent is `self` said `item` itself: another Task's
  * message is one of its chat too, and none of its words. */
 export function isOwn(item: Item, self?: string): boolean {
   return isReply(item) && (self === undefined || item.author.id === self)
@@ -54,7 +54,11 @@ export function staysOf(
  * card. What it made before it said
  * a word of it stands right under the first (#5644).
  */
-export function asTalk(lines: readonly Line[], self?: string): Line[] {
+export function asTalk(
+  lines: readonly Line[],
+  self?: string,
+  arc = false
+): Line[] {
   const placed = lines.map((line, at) => ({ line, at }))
   // Each turn's last fold so far, and whether its words may still come.
   const folds = new Map<string, { its: (typeof placed)[0]; open: boolean }>()
@@ -80,7 +84,7 @@ export function asTalk(lines: readonly Line[], self?: string): Line[] {
     if (!fold) continue
     const { its } = fold
     if (line.kind === "changes" && its.line.kind === "fold") {
-      if (self === undefined) cards.push({ card: placed[at]!, fold: its })
+      if (!arc) cards.push({ card: placed[at]!, fold: its })
       else {
         its.line = { ...its.line, lines: [...its.line.lines, line] }
         inside.add(at)
