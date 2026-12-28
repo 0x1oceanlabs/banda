@@ -175,6 +175,8 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   // A reply with headings, a list, a table and code.
   await say("cat day.md")
   await expect(card.getByRole("table")).toBeVisible()
+  // A table is words: its cells are 14, as the reply is.
+  await expect(card.getByRole("cell").first()).toHaveCSS("font-size", "14px")
   await done()
 
   // Its desk: what it watches, its Plan, and a Task it leads that asks.
@@ -207,11 +209,11 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   await does("tell", { task: other, text: "The price is 16 now." })
   await expect(
     card.getByText(
-      /^Asked compare providers · \d\d:\d\d · (delivered|answered)$/
+      /^Asked compare providers · (\S+ )?\d\d:\d\d · (delivered|answered)$/
     )
   ).toBeVisible()
   await expect(
-    card.getByText(/^Told compare providers · \d\d:\d\d · delivered$/)
+    card.getByText(/^Told compare providers · (\S+ )?\d\d:\d\d · delivered$/)
   ).toBeVisible()
   await holds(window)
   call(window, "agents.send", { thread: id, text: "go", steer: true })
@@ -256,13 +258,13 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
 
   const lines = await holds(window)
   for (const words of [
-    /^Now an Arc · \d\d:\d\d · with a Memory of its own$/,
-    /^Looked in 2 times · \d\d:\d\d.* · nothing for you$/,
-    /^Came by itself · \d\d:\d\d · compare providers answered$/,
-    /^Came by itself · \d\d:\d\d · compare providers wrote$/,
-    /^Came by itself · \d\d:\d\d · A Task of yours asks you$/,
+    /^Now an Arc · (\S+ )?\d\d:\d\d · with a Memory of its own$/,
+    /^Looked in 2 times · (\S+ )?\d\d:\d\d.* · nothing for you$/,
+    /^Came by itself · (\S+ )?\d\d:\d\d · compare providers answered$/,
+    /^Came by itself · (\S+ )?\d\d:\d\d · compare providers wrote$/,
+    /^Came by itself · (\S+ )?\d\d:\d\d · A Task of yours asks you$/,
     /^Worked for /,
-    /^Paused until \d\d:\d\d · goes on by itself$/,
+    /^Paused until (\S+ )?\d\d:\d\d · goes on by itself$/,
   ])
     expect(
       lines.some((line) => words.test(line ?? "")),

@@ -16,15 +16,24 @@ import { useThreadAround } from "../thread/context"
 import { NoticeTask } from "./parts/NoticeTask"
 import type { EntryProps } from "./types"
 
+/** How the engine's notice of a Task made an Arc begins (`memory.rs`). */
+const NOW_AN_ARC = "Now an Arc, "
+
 export function NoticeEntry({ item, came }: EntryProps<"notice">) {
   const { arc } = useThreadAround()
   const { text, task } = item.body
   if (arc) {
-    // Banda's own words are "what, the rest.": the time stands between.
-    const [what, ...rest] = came ? ["Came by itself", text] : text.split(", ")
+    // What it is, when, and the rest: that it came by itself, or the two
+    // parts of Banda's word that it is an Arc now. Another's words are
+    // whole, before their time.
+    const [what, rest] = came
+      ? ["Came by itself", text]
+      : text.startsWith(NOW_AN_ARC)
+        ? ["Now an Arc", text.slice(NOW_AN_ARC.length)]
+        : [text]
     return (
       <Quiet
-        parts={[what, <Time at={item.at} />, rest.join(", ")]}
+        parts={[what, <Time at={item.at} />, rest]}
         act={task && <NoticeTask thread={task} />}
       />
     )

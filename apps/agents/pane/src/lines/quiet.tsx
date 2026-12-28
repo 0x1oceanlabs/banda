@@ -44,7 +44,8 @@ export function Quiet({
   onOpenChange?: (open: boolean) => void
 }) {
   const said = parts.filter(
-    (part) => part !== undefined && part !== null && part !== false
+    (part) =>
+      part !== undefined && part !== null && part !== false && part !== ""
   )
   const words = (
     <span data-quiet-words="" className="min-w-0 text-pretty wrap-anywhere">
@@ -94,7 +95,8 @@ export function Quiet({
             {act}
             <CollapsibleTrigger
               aria-label={opens}
-              className={cn(trigger, "flex")}
+              // As wide a target as a button, drawn no larger.
+              className={cn(trigger, "-m-1.5 flex p-1.5")}
               onClick={stops}
             >
               {chevron}

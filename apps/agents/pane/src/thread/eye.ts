@@ -75,7 +75,9 @@ export function lineOf(
     ? on.next !== undefined && `next ${at(on.next, now)}`
     : on.looked !== undefined && `last look ${at(on.looked, now)}`
   const under = [on.every !== undefined && `every ${each(on.every)}`, when]
-  return [says, under.filter(Boolean).join(" · ") || undefined]
+  // An engine that says neither still says when in a time's label.
+  const label = timed ? on.label : undefined
+  return [says, under.filter(Boolean).join(" · ") || label]
 }
 
 /** Which wait of its Task `on` is: a Task has one of a source and a

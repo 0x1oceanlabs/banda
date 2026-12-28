@@ -76,6 +76,9 @@ test("a call's and a time's line is what is watched, with how often and when und
     "every day · next Mon 04:00",
   ])
   expect(lineOf(time, NOW)).toEqual(["Dec 28, 04:00"])
+  expect(
+    lineOf({ ...time, words: "Tidy", next: undefined, every: undefined }, NOW)
+  ).toEqual(["Tidy", "Dec 28, 04:00"])
   const silent = wait({ app: "prices", silent_since: at(7, 10) })
   expect(lineOf(silent, NOW)).toEqual(["prices", "no answer since 07:10"])
   const pull = wait({ source: "pulls", label: "#7", words: "Merge it" })
