@@ -44,8 +44,13 @@ import { modelNow } from "../composer/picker"
 import type { Lanes } from "./findIn"
 import type { Followed } from "./live-thread"
 import { askerOf, byId, byLabel, rowOf } from "./subagents"
-import { laneTimeline, type Line, timeline } from "./timeline"
-import { factsOf, knownOf } from "./entry-facts"
+import { laneTimeline, type Line, timeline, turnOf } from "./timeline"
+import {
+  cameOf,
+  factsOf,
+  type Known as KnownFacts,
+  knownOf,
+} from "./entry-facts"
 import { key, LineOf } from "../lines"
 import type { LineFacts } from "../lines/types"
 import { Queue } from "./Queue"
@@ -221,6 +226,9 @@ export function Transcript({
     () => factsOf(known, writers, rows, subagentFacts, crews),
     [known, writers, rows, subagentFacts, crews]
   )
+  // An Arc's fold with little in it, by its place among the lines.
+  const brief = (index: number) =>
+    arc && isShort(lines[index]!, lines[index - 1], self)
   const facts: LineFacts = {
     of,
     turnState: known.turnState,
@@ -264,7 +272,7 @@ export function Transcript({
           aria-label={ofLane ? `Sub-agent ${short}` : `Task with ${name}`}
         >
           <MessageScrollerContent
-            data-chat
+            data-chat="talk"
             className={cn(
               CHAT.log,
               // The composer has the Thread's whole width. Here the
@@ -329,9 +337,11 @@ export function Transcript({
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
                   arc && line.kind === "fold" && BESIDE_ACTIONS,
-                  arc && isShort(line, lines[index - 1], self) && SHORT,
+                  brief(index) && SHORT,
                   line !== lastRow &&
-                    roomAfter(line, lines[index + 1], arc, self, known.live)
+                    (arc
+                      ? arcRoom(line, lines[index + 1], known, brief(index))
+                      : roomAfter(line, lines[index + 1], known.live))
                 )}
               >
                 <LineOf line={line} facts={facts} />
@@ -416,7 +426,7 @@ export function Transcript({
 /** An Arc's fold stands in the row its reply's actions take, which are at
  * that row's end (#5597): only its words and its list take the pointer. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-slot^=trace-collapsible-]]:pointer-events-auto"
+  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000
@@ -444,13 +454,7 @@ const SHORT =
 /** Adjust the scroller's gap-5 once per pair, on the earlier row.
  * The last row stays whole. An absent next line here is a row outside
  * the timeline, such as the Queue. */
-function roomAfter(
-  line: Line,
-  next: Line | undefined,
-  arc?: boolean,
-  self?: string,
-  live?: Item
-) {
+function roomAfter(line: Line, next: Line | undefined, live?: Item) {
   const message =
     next?.kind === "item" &&
     next.item.body.kind === "message" &&
@@ -464,9 +468,6 @@ function roomAfter(
     if (pointsAt(line.item)) return request ? "mb-2" : undefined
     if (line.item === live && !isPersons(line.item))
       return request ? "mb-3" : "mb-1"
-    // An Arc's fold comes after its words ({@link asTalk}).
-    if (arc && next?.kind === "fold" && isOwn(line.item, self))
-      return "-mb-11 [&_[data-slot=message-meta]]:self-end"
     return request ? "-mb-3" : "-mb-5"
   }
   if (request) return "mb-4"
@@ -481,6 +482,49 @@ function roomAfter(
   if (!message) return
   if (line.kind === "fold") return "-mb-2"
   if (turn && message.turn === turn) return "mb-1"
+}
+
+/** The room after a line of an Arc's talk, which keeps two gaps (#5698):
+ * 6 px between the lines of one turn, so a grey line stands close to the
+ * reply it belongs to, above it as what opened its turn and below it as
+ * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
+ * message of its Person's being a turn of their own. A message's row ends
+ * with the room of its actions, 24 px, which counts in its gap. A `short`
+ * fold shows only under the pointer and takes no room: it appears inside
+ * the 28 px after its words. */
+function arcRoom(
+  line: Line,
+  next: Line | undefined,
+  known: KnownFacts,
+  short: boolean
+) {
+  const { live } = known
+  const said = (
+    one: Line | undefined
+  ): one is Extract<Line, { kind: "item" }> =>
+    one?.kind === "item" &&
+    one.item.body.kind === "message" &&
+    !pointsAt(one.item)
+  const persons = (one: Line | undefined) => said(one) && isPersons(one.item)
+  const turn = turnOf(line)
+  const opened =
+    (line.kind === "letter" && line.came) ||
+    (line.kind === "item" && cameOf(known, line.item))
+  const close =
+    !persons(line) &&
+    !persons(next) &&
+    (opened
+      ? said(next)
+      : turn !== undefined && next !== undefined && turn === turnOf(next))
+  if (line.kind === "item" && line.item.body.kind === "message") {
+    if (pointsAt(line.item) || line.item === live)
+      return roomAfter(line, next, live)
+    if (!close) return "-mb-4"
+    return next?.kind === "fold"
+      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
+      : "-mb-9.5"
+  }
+  return close || short ? "-mb-3.5" : "mb-2"
 }
 
 const MINUTE = 60_000

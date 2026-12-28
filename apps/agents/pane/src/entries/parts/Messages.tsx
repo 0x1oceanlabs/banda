@@ -47,7 +47,7 @@ import type { Known } from "@banda/ui/lib/prompt"
 import { Satellite } from "@banda/ui/components/satellite"
 import { cn } from "@banda/ui/lib/utils"
 import { fullDate, problem } from "@banda/ui/lib/words"
-import { clock, useMachineOf } from "@banda/core/react"
+import { useMachineOf } from "@banda/core/react"
 import { useThreadAround } from "../../thread/context"
 import { EntryTables } from "../../table/look"
 import { type ImageReader, MessageImages } from "./MessageImages"
@@ -593,6 +593,7 @@ function Meta(
     | (ReplyInfo & { align: "start" })
 ) {
   const { at, text, align, reactions, onReact, onReply } = props
+  const { clock } = useThreadAround()
   const chips = reactions && (
     <Reactions reactions={reactions} align={align} onReact={onReact} />
   )

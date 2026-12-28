@@ -4,7 +4,6 @@
 import { Fragment } from "react"
 import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { DiffCounts } from "@banda/ui/components/diff"
-import { cn } from "@banda/ui/lib/utils"
 import {
   TraceCollapsible,
   TraceCollapsibleContent,
@@ -20,9 +19,6 @@ export type WorkSummary = {
   title: React.ReactNode
   /** While the clock runs, opening the list pauses following the Agent. */
   did?: Did | "live"
-  /** A small line of its title alone, as an Arc's under its words: what
-   * it opens to is all below, so opening it pauses that too. */
-  quiet?: boolean
 }
 
 /** One line, `title` after `icon`, with the lines `did` changed, that
@@ -32,7 +28,6 @@ export function WorkFold({
   icon,
   title,
   did,
-  quiet = false,
   children,
   ...open
 }: WorkSummary & {
@@ -45,16 +40,15 @@ export function WorkFold({
     <TraceCollapsible {...open}>
       <TraceCollapsibleTrigger
         onClick={(event) => {
-          if ((quiet || did === "live") && !open.open)
-            stopFollowing(event.currentTarget)
+          if (did === "live" && !open.open) stopFollowing(event.currentTarget)
         }}
       >
-        <TraceLine className={cn("min-h-6", quiet && "text-meta")}>
+        <TraceLine className="min-h-6">
           {icon && <TraceIcon>{icon}</TraceIcon>}
           <TraceTitle className={"text-pretty wrap-anywhere whitespace-normal"}>
             {title}
           </TraceTitle>
-          {!quiet && did && did !== "live" && <Counts did={did} />}
+          {did && did !== "live" && <Counts did={did} />}
         </TraceLine>
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>{children}</TraceCollapsibleContent>

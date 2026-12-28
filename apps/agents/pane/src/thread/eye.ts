@@ -7,7 +7,8 @@
  * is not here: the Arc says in its message what was and what is.
  */
 import type { ListedThread } from "@banda/contract/agents"
-import { agoOf, DAY, HOUR, hourOf, MINUTE, monthDay } from "@banda/ui/lib/words"
+import { arcClock } from "./arc-words"
+import { agoOf, DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
 
 /** What Banda watches for a Task, as its list says each. */
 export type Watched = NonNullable<ListedThread["waits"]>[number]
@@ -30,12 +31,9 @@ function each(every: number): string {
   return count === 1 ? word : `${count} ${word}s`
 }
 
-/** A moment that was or will be: its hour today, and its day too on
- * another, "10:13", "Mar 3, 12:40". */
-function at(when: number, now: number): string {
-  const same = new Date(when).toDateString() === new Date(now).toDateString()
-  return same ? hourOf(when) : `${monthDay(when)}, ${hourOf(when)}`
-}
+/** A moment that was or will be, by the Arc's one clock (#5698): its
+ * hour today, and its day too on another, "10:13", "Mar 3, 12:40". */
+const at = arcClock
 
 /** How long ago, as a line says it: "now", "2m ago", and past a week
  * its day. */
@@ -54,12 +52,32 @@ export function silentWords(on: Watched, now: number): string | undefined {
     : `no answer since ${at(on.silent_since, now)}`
 }
 
-/** What `on`'s line says, and what stands under it while it is shut. A
- * call's line is what its Agent meant, as a method's name is not for a
- * Person, or its App with no words; another's is its label, with those
- * words under it. */
-export const lineOf = (on: Watched): [says: string, under?: string] =>
-  on.app === undefined ? [on.label, on.words] : [on.words ?? on.app]
+/** What `on`'s line says, and what stands under it while it is shut
+ * (#5698). A call's and a time's line is what is watched, in its Agent's
+ * words: a method's name is not for a Person, so a call with no words
+ * says its App, and a time with none its label. Under it, how often and
+ * when: "every hour · last look 10:13", "every day · next 04:00".
+ * Another's is its label, with those words under it. One that gives no
+ * answer says since when under it instead. */
+export function lineOf(
+  on: Watched,
+  now: number
+): [says: string, under?: string] {
+  const timed = on.source === "agents.time"
+  if (on.app === undefined && !timed) return [on.label, on.words]
+  const says = on.words ?? on.app ?? on.label
+  const silent = silentWords(on, now)
+  if (silent) return [says, silent]
+  // A time with no words says itself in its line.
+  if (timed && on.words === undefined) return [says]
+  const when = timed
+    ? on.next !== undefined && `next ${at(on.next, now)}`
+    : on.looked !== undefined && `last look ${at(on.looked, now)}`
+  const under = [on.every !== undefined && `every ${each(on.every)}`, when]
+  // An engine that says neither still says when in a time's label.
+  const label = timed ? on.label : undefined
+  return [says, under.filter(Boolean).join(" · ") || label]
+}
 
 /** Which wait of its Task `on` is: a Task has one of a source and a
  * subject. */

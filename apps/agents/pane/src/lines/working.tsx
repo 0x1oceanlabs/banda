@@ -5,6 +5,8 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { duration } from "@banda/ui/lib/words"
 import { FADES } from "../entries/parts/RowTrigger"
 import type { Doing, Live } from "../thread/timeline"
+import { useThreadAround } from "../thread/context"
+import { Quiet } from "./quiet"
 import type { LineFacts, LineProps } from "./types"
 
 export function WorkingIcon() {
@@ -65,6 +67,9 @@ export function LiveTitle({
 
 /** A turn without a group to carry its clock. */
 export function WorkingLine({ line, facts }: LineProps<"working">) {
+  const { arc } = useThreadAround()
+  // An Arc's head and its Stop say that it works: its line has no ring.
+  if (arc) return <Quiet parts={[<LiveTitle live={line} facts={facts} />]} />
   return (
     <Trace>
       <TraceLine className="min-h-6">

@@ -27,7 +27,7 @@ test.afterEach(async () => {
 
 /** No Person opened that turn: the line says so and when, then its words
  * (#5597). */
-const LINE = /^Came by itself · \d.* · A Task of yours asks you\.$/
+const LINE = /^Came by itself · \d.* · A Task of yours asks you$/
 
 /** The cards the Person's `tasks` finds of `task`, across their Projects:
  * none of one gone, which it may refuse to read too. */

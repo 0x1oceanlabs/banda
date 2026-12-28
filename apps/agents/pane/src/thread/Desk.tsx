@@ -29,7 +29,7 @@ import { CircleDotIcon, EyeIcon, EyeOffIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { toast } from "@banda/ui/components/sonner"
 import { isNews, needsOf } from "../list/rows"
-import { eyeFacts, keyOf, lineOf, silentWords, type Watched } from "./eye"
+import { eyeFacts, keyOf, lineOf, type Watched } from "./eye"
 import { grouped } from "./led"
 import { useAllLed, useLed } from "./LedPane"
 
@@ -180,7 +180,7 @@ function Line({
   "aria-expanded"?: boolean
 }) {
   const look =
-    "flex w-full items-start gap-2 rounded-control px-2 py-1 text-left text-ui"
+    "flex w-full items-start gap-2 rounded-control px-2 py-1.25 text-left text-ui"
   const inner = (
     <>
       <span className="flex h-5 w-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
@@ -189,9 +189,7 @@ function Line({
       <span className="min-w-0 flex-1 wrap-break-word">
         {children}
         {under && (
-          <span className="block pt-px pb-0.5 text-meta text-muted-foreground">
-            {under}
-          </span>
+          <span className="block text-meta text-muted-foreground">{under}</span>
         )}
       </span>
     </>
@@ -220,7 +218,9 @@ function Line({
   )
 }
 
-const LIST = "flex flex-col pb-0.5"
+/** The desk's gaps (#5698): 8 px from a section's name to its first row,
+ * 10 between rows and 24 to the next section's name. */
+const LIST = "-mt-1.25 flex flex-col pb-2.25"
 
 /** "For you": each thing that waits, and how many they are. */
 export function ForYouSection({
@@ -378,8 +378,8 @@ export function EyeSection({
         {waits.map((listed) => {
           const key = keyOf(listed)
           const on = fresh?.find((one) => keyOf(one) === key) ?? listed
-          const silent = silentWords(on, now)
-          const [says, under] = lineOf(on)
+          const silent = on.silent_since !== undefined
+          const [says, under] = lineOf(on, now)
           const facts = eyeFacts(on, now)
           // A line opens where it has facts: only an engine that knows a
           // Stop of one wait says them, so its Stop is never an older
@@ -400,7 +400,7 @@ export function EyeSection({
               data-eye={on.label}
               aria-expanded={open === key}
               sign={<Sign className="text-muted-foreground" />}
-              under={silent ?? (under && cut(under))}
+              under={under && (silent ? under : cut(under))}
               title={opens ? "What it does" : undefined}
               onClick={opens ? () => toggle(key) : undefined}
               below={

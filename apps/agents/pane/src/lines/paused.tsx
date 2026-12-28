@@ -3,17 +3,11 @@
  * chevron opens to every way there is (#5644). */
 import type { ReactNode } from "react"
 import type { TurnView } from "@banda/contract/agents"
-import { stopFollowing } from "@banda/ui/components/message-scroller"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-} from "@banda/ui/components/trace"
-import { clock } from "@banda/core/react"
+import { useThreadAround } from "../thread/context"
 import type { Moves } from "../thread/moves"
 import { GoOnNow } from "./limit"
 import { useOpens } from "./opens"
+import { Quiet } from "./quiet"
 
 export function PausedLine({
   until,
@@ -30,27 +24,21 @@ export function PausedLine({
   busy: boolean
   children: ReactNode
 }) {
+  const { clock } = useThreadAround()
   const [row, opens] = useOpens(false, true)
   return (
-    <Trace ref={row} className="scroll-my-16">
-      <TraceCollapsible {...opens}>
-        <div className="flex min-h-6 max-w-full items-center gap-1 text-meta text-muted-foreground">
-          <span className="min-w-0 text-pretty">
-            Paused until {clock(until, now)}, then goes on by itself
-          </span>
-          <GoOnNow turn={turn} moves={moves} busy={busy}>
-            <span aria-hidden>·</span>
-          </GoOnNow>
-          <TraceCollapsibleTrigger
-            aria-label="Ways to go on"
-            className="size-6 shrink-0 justify-center"
-            onClick={(event) => {
-              if (!opens.open) stopFollowing(event.currentTarget)
-            }}
-          />
-        </div>
-        <TraceCollapsibleContent>{children}</TraceCollapsibleContent>
-      </TraceCollapsible>
-    </Trace>
+    <Quiet
+      ref={row}
+      parts={[`Paused until ${clock(until, now)}`, "goes on by itself"]}
+      act={
+        <GoOnNow turn={turn} moves={moves} busy={busy}>
+          <span aria-hidden>·</span>
+        </GoOnNow>
+      }
+      opens="Ways to go on"
+      {...opens}
+    >
+      {children}
+    </Quiet>
   )
 }

@@ -18,17 +18,27 @@ export function FoldLine({ line, facts }: LineProps<"fold">) {
     (sum, one) => sum + (one.kind === "changes" ? one.files.length : 0),
     0
   )
+  const title = foldTitle(line)
+  if (arc)
+    return (
+      <Folded
+        quiet={[
+          title,
+          files > 0 && (files === 1 ? "1 file" : `${files} files`),
+        ]}
+        title={title}
+        did={done}
+        line={line}
+        facts={facts}
+      />
+    )
   return (
     <Folded
-      icon={!arc && <Icon />}
-      quiet={arc}
+      icon={<Icon />}
       title={
         <>
-          {foldTitle(line)}
-          {arc &&
-            files > 0 &&
-            ` · ${files === 1 ? "1 file" : `${files} files`}`}
-          {!arc && done.kinds.length > 0 && (
+          {title}
+          {done.kinds.length > 0 && (
             <>
               {" · "}
               <Kinds did={done} />
