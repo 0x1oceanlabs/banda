@@ -36,7 +36,10 @@ wanted, which was two pixels from a set one.
    through them, as before.
 3. **`[columns] snap` is read no more.** It leaves `look.toml`, its schema
    and Settings. A file that still says it is told so by name, as the look
-   tells every key it has retired, and the rest of the file holds.
+   tells every key it has retired, and the rest of the file holds. The
+   engine goes on answering `snap: 0`, which meant never, for a window of
+   a build before that reads it (ADR 0119, decision 6); no window from
+   here on does.
 4. **A size the Person gave is kept as a share, and with none given the
    card is half and half.** The share is the engine's to keep, as it was
    (`workspaces.size`, `workspaces.tile_height`); a double-click on a

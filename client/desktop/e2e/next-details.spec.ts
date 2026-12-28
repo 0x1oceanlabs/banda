@@ -586,6 +586,8 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(beside).toHaveCount(0)
   await expect.poll(tabs).toEqual(["hello", "Task details", term, "Work"])
   await expect(close).toHaveCount(0)
+  // No tab is carried there: none can be dropped among them.
+  await expect(row.locator("[data-carries], [data-details]")).toHaveCount(0)
   await details.click()
   await expect(details).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()

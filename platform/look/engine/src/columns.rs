@@ -118,6 +118,10 @@ impl Default for Widths {
 pub struct Columns {
     pub center: Center,
     pub min: f64,
+    /// Always 0, a hold at no step (ADR 0229): kept for a window of a
+    /// build before, which reads it still (ADR 0119, decision 6). Nothing
+    /// here does.
+    pub snap: f64,
 }
 
 const PRESETS: [&str; 4] = ["1/3", "1/2", "2/3", "1"];
@@ -268,6 +272,7 @@ impl ColumnsSettings {
         Columns {
             center: self.center.unwrap_or(Center::Never),
             min: within(&self.min, &MINS, MIN),
+            snap: 0.0,
         }
     }
 }
@@ -330,5 +335,7 @@ mod tests {
         let wrong = read("[columns]\nmin = -1\n");
         assert_eq!(wrong.problems().len(), 1);
         assert_eq!(wrong.resolve().min, 30.0);
+        // A window of a build before is told no dragged size holds.
+        assert_eq!(wrong.resolve().snap, 0.0);
     }
 }

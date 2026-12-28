@@ -550,7 +550,7 @@ fn columns_and_fonts_come_through_the_layers() {
     );
     assert!(look.problems[0].message.contains("no longer used"));
     assert!(look.problems[1].message.contains("unknown field"));
-    assert_eq!(look.columns.min, 30.0);
+    assert_eq!((look.columns.min, look.columns.snap), (30.0, 0.0));
 }
 
 #[test]
