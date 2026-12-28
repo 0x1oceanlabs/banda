@@ -211,9 +211,9 @@ export function gapAbove(above: Item | undefined, item: Item): number {
   if (!above) return 0
   if (above.region !== item.region) return REGION_GAP
   if (inArcs(item)) return ROW_GAP
-  if (item.kind !== "card") return 0
-  // The block's last row may be a Pane's: the next is of its part.
-  return inBlock(above) || (above.kind === "card" && above.block === item.block)
+  // One gap between any two rows, whichever is open: the block's last row
+  // may be a Pane's, and a group's parts have no head between them.
+  return item.kind === "card" && (above.kind === "card" || inBlock(above))
     ? ROW_GAP
     : 0
 }
