@@ -542,7 +542,12 @@ impl Asks {
     /// before `before`, the log's head before `heard` began, and not
     /// `late`, was acked: `heard` gives the others, to be run. One this
     /// run took it says itself, or, unwritten, says here in its own words.
-    async fn take_back_before(&self, heard: &Listener, before: i64, setups: Option<&Setups>) {
+    async fn take_back_before(
+        &self,
+        heard: &Listener,
+        before: Option<i64>,
+        setups: Option<&Setups>,
+    ) {
         let Some(project) = heard.project() else {
             return;
         };
@@ -583,7 +588,7 @@ impl Asks {
             let Some((_, thread, _, site)) = open.remove(item) else {
                 continue;
             };
-            let acked = event.seq <= before && !heard.late(&event);
+            let acked = before.is_some_and(|head| event.seq <= head) && !heard.late(&event);
             let recent = now - event.at < TOLD_WITHIN;
             if event.kind != "question.answered" || !acked || !recent {
                 continue;
@@ -625,7 +630,7 @@ impl Asks {
         {
             let state = self.state();
             open.retain(|ask, (seq, ..)| {
-                (before == 0 || *seq <= before) && !state.open.contains_key(ask)
+                before.is_none_or(|head| *seq <= head) && !state.open.contains_key(ask)
             });
         }
         if !said.is_empty() {
@@ -650,7 +655,7 @@ impl Asks {
     pub(crate) async fn follow(
         self: Arc<Self>,
         mut heard: Listener,
-        before: i64,
+        before: Option<i64>,
         write: Option<Write>,
         setups: Option<Arc<Setups>>,
         go: Go,
