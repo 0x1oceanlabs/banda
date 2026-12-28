@@ -5,10 +5,13 @@
 //! Person (ADR 0132, decision 5).
 
 use super::{LISTING, MOVING, Machine, Where, Work, decoded, going, named, no_tab};
+use crate::asks::{Load, shown};
 use crate::driver::Driver;
 use crate::settings::{self, BrowserSettings, SiteRule};
 use crate::site;
-use banda_kernel::{AgentId, Call, Can, Code, Participant, Refusal};
+use banda_kernel::{
+    AgentId, Call, Can, Code, ModuleProject, Participant, Refusal, WeakModuleProject,
+};
 use banda_look::OneFile as _;
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -77,7 +80,9 @@ impl Machine {
     /// the window does the call only while the tab is still at the host
     /// the engine checked. A tab that went elsewhere meanwhile is refused,
     /// and checked again where it is, so that a site it may not use asks
-    /// then; the call is never sent twice.
+    /// then; the call is never sent twice. A move to an address on a site
+    /// it may not use yet asks as one of a machine's tab does, and the
+    /// window hears of it once the Person allows it ([`Machine::go`]).
     pub(crate) async fn in_window<T: DeserializeOwned>(
         &self,
         call: &Call,
@@ -91,7 +96,12 @@ impl Machine {
             return call.ask_window(Can::Browser, what, params, within).await;
         };
         let mut params = serde_json::to_value(params).map_err(|_| Refusal::internal())?;
-        let checked = self.window_gated(call, agent, tab, work, &params).await?;
+        let checked = match self.window_gated(call, agent, tab, work, &params).await? {
+            Gated::At(host) => host,
+            Gated::Asks(site, load) => {
+                return self.stays(call, (agent, &site), tab, load).await;
+            }
+        };
         params["checked"] = checked.into();
         let asked = call.ask_window::<Value>(Can::Browser, what, &params, within);
         let answer = match asked.await {
@@ -128,9 +138,9 @@ impl Machine {
     /// as [`Machine::gated`] does in a machine's (#2573, B2): the window
     /// says where it is, refused where the Agent waits for the Person
     /// there. A move, to the address its `params` name, if any, is refused
-    /// only where the Person denied the site: one with no rule loads, and
-    /// the next read there asks. It answers the host it checked, which the
-    /// window's call names.
+    /// only where the Person denied the site: an address on one with no
+    /// rule is theirs to allow first, and back, forward and reload ask as
+    /// the page is read.
     async fn window_gated(
         &self,
         call: &Call,
@@ -138,7 +148,7 @@ impl Machine {
         tab: u32,
         work: Work,
         params: &Value,
-    ) -> Result<String, Refusal> {
+    ) -> Result<Gated, Refusal> {
         let one = json!({ "tab": tab });
         let at: Where = call
             .ask_window(Can::Browser, "where", &one, LISTING)
@@ -146,11 +156,51 @@ impl Machine {
         // What the Person turned off is refused before any site is asked.
         self.access(Participant::Agent(agent), work == Work::Pictures)?;
         if work != Work::Moves {
-            return self.gate_at(call, (agent, tab), &at.url, true).await;
+            let host = self.gate_at(call, (agent, tab), &at.url, true).await?;
+            return Ok(Gated::At(host));
+        }
+        if let Some((site, load)) = self.ahead(agent, params, Some(at.url.clone()))? {
+            return Ok(Gated::Asks(site, load));
         }
         let to = going(params).unwrap_or(&at.url);
         self.unsaid(agent, to, true)?;
-        Ok(site::host(to))
+        Ok(Gated::At(site::host(to)))
+    }
+
+    /// The site and the load of the address a move's `params` name, where
+    /// `agent` may not use it until the Person says so; `from` is where a
+    /// tab of the Person's own window is.
+    pub(super) fn ahead(
+        &self,
+        agent: AgentId,
+        params: &Value,
+        from: Option<String>,
+    ) -> Result<Option<(String, Load)>, Refusal> {
+        let Some(url) = going(params) else {
+            return Ok(None);
+        };
+        let site = self.unsaid(agent, url, from.is_some())?;
+        let url = url.to_owned();
+        Ok(site.map(|site| (site, Load { url, from })))
+    }
+
+    /// Takes `agent`'s tab `tab` of the Person's window from `from` to
+    /// `url`, whose site they allowed since, as its call would have: not
+    /// where they stopped it or have the tab, nor where the tab went on
+    /// `from` there, which the window looks at as it begins: their yes
+    /// does not take the page they went to from them.
+    async fn go_in_window(
+        &self,
+        project: &ModuleProject,
+        (agent, tab): (AgentId, u32),
+        (url, from): (&str, &str),
+    ) -> Result<String, Refusal> {
+        let by = Participant::Agent(agent);
+        let to = json!({ "tab": tab, "to": url, "checked": site::host(url), "from": from });
+        let at = project.ask_window(by, Can::Browser, "navigate", to, MOVING);
+        let at: Where = decoded(at.await?)?;
+        self.unsaid(agent, &at.url, true)?;
+        Ok(now_on(tab, &at))
     }
 
     /// Refuses `agent`'s read or action in the tab `tab`, whose page is at
@@ -207,28 +257,45 @@ impl Machine {
     /// Where an Agent's call of `call` goes to an address on `site`, which
     /// it may not use yet, before anything loads there (ADR 0029, decision
     /// 7, B, as amended on 2026-12-09): the tab `tab` asks the Person in
-    /// the call's Task, and loads `url` once they allow it. `stays` says
+    /// the call's Task, and does `load` once they allow it. `stays` says
     /// what the tab shows meanwhile. What it answers says so: the call
     /// did not fail, and its Task waits for the Person by the Question.
     pub(super) async fn ask_ahead(
         &self,
         call: &Call,
         (agent, site): (AgentId, &str),
-        (tab, url): (u32, &str),
+        (tab, load): (u32, Load),
         stays: &str,
     ) -> Result<String, Refusal> {
+        let (url, yours) = (load.url.clone(), load.from.is_some());
         let thread = asking_in(call, site, || format!("Tab {tab} {stays}: {url}"))?;
         let named = self.named.as_ref();
-        let load = Some(url.to_owned());
-        let asked = self
-            .asks
-            .ask(call, (agent, thread), (site, tab, load), (named, false));
+        let on = (site, tab, Some(load));
+        let asked = self.asks.ask(call, (agent, thread), on, (named, yours));
         asked.await?;
         Ok(format!(
             "Tab {tab} {stays}: {url} is on {site}, which you may not use yet, and nothing \
              was loaded there. Banda asked your Person in your Task; the tab goes there once \
              they allow it. End your turn, and their message says what they chose."
         ))
+    }
+
+    /// [`Machine::ask_ahead`] of a tab that shows a page already, as the
+    /// answer of the move that waits.
+    pub(super) async fn stays<T: DeserializeOwned>(
+        &self,
+        call: &Call,
+        (agent, site): (AgentId, &str),
+        tab: u32,
+        load: Load,
+    ) -> Result<T, Refusal> {
+        let asked = self.ask_ahead(call, (agent, site), (tab, load), "stays where it is");
+        let shown = crate::Shown {
+            tab,
+            asked: Some(asked.await?),
+            ..crate::Shown::default()
+        };
+        decoded(serde_json::to_value(shown).map_err(|_| Refusal::internal())?)
     }
 
     /// Refuses a call of `call`'s Agent on the machine's tab `tab` where
@@ -266,15 +333,25 @@ impl Machine {
         }
     }
 
-    /// What takes a machine's tab to the address that waited for the
+    /// What takes a tab of `project` to the address that waited for the
     /// Person's yes on its site, as its Agent's call would have: the tab
     /// shows that Agent driving it. A tab gone meanwhile is said so.
-    pub(crate) fn go(self: &Arc<Self>) -> crate::asks::Go {
+    pub(crate) fn go(self: &Arc<Self>, project: WeakModuleProject) -> crate::asks::Go {
         let machine = Arc::downgrade(self);
-        Arc::new(move |tab, url, agent| {
-            let machine = machine.clone();
+        Arc::new(move |tab, load, agent| {
+            let (machine, project) = (machine.clone(), project.clone());
             Box::pin(async move {
                 let machine = machine.upgrade().ok_or_else(|| no_tab(tab))?;
+                let Load { url, from } = load;
+                // As the Agent's own call: not where the Person turned the
+                // tools off, or denied the site meanwhile.
+                machine.access(Participant::Agent(agent), false)?;
+                machine.unsaid(agent, &url, from.is_some())?;
+                if let Some(from) = from {
+                    let project = project.upgrade().ok_or_else(|| no_tab(tab))?;
+                    let goes = machine.go_in_window(&project, (agent, tab), (&url, &from));
+                    return goes.await;
+                }
                 let driver = {
                     let state = machine.state();
                     let driver = state
@@ -283,18 +360,34 @@ impl Machine {
                         .filter(|_| state.tabs.contains_key(&tab));
                     driver.ok_or_else(|| no_tab(tab))?
                 };
-                // As the Agent's own call: not where the Person turned
-                // the tools off, stopped it or has the tab.
-                machine.access(Participant::Agent(agent), false)?;
+                // Nor where they stopped it or have the tab.
                 machine.waiting_for(agent, tab)?;
                 let mut params = json!({ "tab": tab, "to": url });
                 named(&mut params, Participant::Agent(agent));
                 machine.tabs.change(tab, false, |kept| kept.called(agent));
                 let at: Where =
                     (machine.asked(None, &driver, tab, "navigate", params, MOVING, true)).await?;
-                Ok(format!("Tab {tab} is on {} now.", at.url))
+                Ok(now_on(tab, &at))
             })
         })
+    }
+}
+
+/// What [`Machine::window_gated`] says of a call it does not refuse.
+enum Gated {
+    /// It goes to the window, at the host checked, which it names.
+    At(String),
+    /// It is a move to an address on this site, the Person's to allow
+    /// before anything loads.
+    Asks(String, Load),
+}
+
+/// What an Agent hears of a tab that went where it asked.
+fn now_on(tab: u32, at: &Where) -> String {
+    let on = format!("Tab {tab} is on {} now.", shown(&at.url));
+    match &at.failed {
+        Some(why) => format!("{on} {}", crate::unopened(why)),
+        None => on,
     }
 }
 

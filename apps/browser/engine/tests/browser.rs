@@ -720,12 +720,13 @@ async fn a_person_s_tab_is_read_only_at_the_host_the_engine_checked() {
 /// An Agent takes a tab the Person lent its Task to no site they denied
 /// (ADR 0083, decision 4): not by its address, nor back, forward or again
 /// on one, and where it lands on one all the same, it hears nothing of the
-/// page. A site with no rule loads, and asks as it is read.
+/// page. One with no rule asks before it loads (`machine/rules.rs`).
 #[tokio::test]
 async fn a_person_s_tab_goes_to_no_site_they_denied() {
     let root = tempfile::tempdir().unwrap();
     let owner = PersonId::new();
-    let browser = with_sites(root.path(), "\"evil.com\" = \"deny\"\n");
+    let sites = "\"fine.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n";
+    let browser = with_sites(root.path(), sites);
     let (kernel, project) = open_with(root.path(), owner, browser).await;
     let mut hear = window(&kernel, owner).await;
     let goes = |to: &str| {
@@ -752,17 +753,17 @@ async fn a_person_s_tab_goes_to_no_site_they_denied() {
         denied(asking.await.unwrap());
     }
 
-    // From a denied site to one with no rule, which loads; there it was
-    // sent on to a denied one.
-    for (landed, title) in [("https://example.com/", "Ex"), ("https://evil.com/", "Bad")] {
-        let asking = goes("https://example.com/");
+    // From a denied site to one it may use; there it was sent on to a
+    // denied one.
+    for (landed, title) in [("https://fine.com/", "Ex"), ("https://evil.com/", "Bad")] {
+        let asking = goes("https://fine.com/");
         let asked = hear.recv().await.unwrap();
         answer(&kernel, owner, &asked, at("https://evil.com/a")).await;
         let asked = hear.recv().await.unwrap();
         assert_eq!(asked["method"], "browser.navigate");
         assert_eq!(
             asked["params"],
-            json!({ "tab": 9, "to": "https://example.com/", "checked": "example.com" })
+            json!({ "tab": 9, "to": "https://fine.com/", "checked": "fine.com" })
         );
         let shows = Shown {
             url: landed.into(),

@@ -26,7 +26,9 @@ pub struct SeenTab {
     /// to it last, and its step, as a watch's `state` says them, without
     /// where its hands went. It stays after that Agent's turn ended. Of a
     /// tab lent from their window that `asks`, the Agent whose Task asks,
-    /// with no step (#3027).
+    /// with no step (#3027); its `url` then says the address it waits to
+    /// load on that site, as the Question does, and nothing where it waits
+    /// for none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub driving: Option<Driving>,

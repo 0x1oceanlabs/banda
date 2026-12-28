@@ -33,7 +33,7 @@
 //!   (#1949).
 
 use crate::acting::Question;
-use crate::fact::{Asked, AskedSetup, Asking, Choice, Fact, Heard, Unasked};
+use crate::fact::{Asked, Asking, Choice, Fact, Heard, Unasked};
 use crate::settings::{SiteRule, site_key};
 use crate::setup::Setups;
 use banda_kernel::{
@@ -47,6 +47,13 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 use uuid::Uuid;
+
+mod setup;
+mod words;
+
+use setup::{READY, SetupAsk, not_set_up, set_up};
+pub(crate) use words::shown;
+use words::{SAYS, goes_to, short};
 
 /// Its listener, of the answers to the Questions it asked.
 pub(crate) const HEARD: &str = "site-answers";
@@ -74,11 +81,21 @@ const fn choice(id: &'static str, name: &'static str, allows: bool) -> Choice {
     }
 }
 
-/// Takes a machine's tab to an address once the Person allowed its site:
-/// the tab, the address and the Agent whose call waits for it; it answers
-/// the line that says where the tab is then.
+/// An address an Agent named, which waits on its tab for the Person's yes
+/// on the site.
+#[derive(Clone, PartialEq, Eq)]
+pub(crate) struct Load {
+    pub url: String,
+    /// Of a tab the Person lent from their window, where it was as the
+    /// Agent asked: one that went on from there since is left to them.
+    pub from: Option<String>,
+}
+
+/// Takes a tab to an address once the Person allowed its site: the tab,
+/// the address and the Agent whose call waits for it; it answers the line
+/// that says where the tab is then.
 pub(crate) type Go = Arc<
-    dyn Fn(u32, String, AgentId) -> Pin<Box<dyn Future<Output = Result<String, Refusal>> + Send>>
+    dyn Fn(u32, Load, AgentId) -> Pin<Box<dyn Future<Output = Result<String, Refusal>> + Send>>
         + Send
         + Sync,
 >;
@@ -88,12 +105,6 @@ pub(crate) type Go = Arc<
 /// that is from a run long gone, whose Task went on without it: told now,
 /// it would only wake an Agent with nothing to do.
 const TOLD_WITHIN: i64 = 24 * 60 * 60 * 1000;
-
-/// The answers to the setup's Question.
-const SETUP_CHOICES: [Choice; 2] = [
-    choice("set_up", "Set up", true),
-    choice("not_now", "Not now", false),
-];
 
 /// A Question that waits: whose call asked it, in which Thread, and of
 /// which site, with the tabs it was asked on and the address each waits
@@ -108,22 +119,28 @@ enum Open {
         thread: String,
         site: String,
         yours: bool,
-        tabs: BTreeMap<u32, Option<String>>,
+        tabs: BTreeMap<u32, Option<Load>>,
     },
     Setup {
         thread: Uuid,
     },
 }
 
-/// Where a Thread's Question on the setup is.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum SetupAsk {
-    /// It waits for the Person.
-    Waits,
-    /// They said "Set up", and the setup runs.
-    SetsUp,
-    /// The Agent heard how it ended, or "Not now".
-    Told,
+impl Open {
+    /// The address that waits for its answer on the Person's own tab
+    /// `tab`, which `agent` named in `project`, if one does.
+    fn address(&self, project: ProjectId, agent: AgentId, tab: u32) -> Option<&Load> {
+        match self {
+            Open::Site {
+                project: of,
+                agent: by,
+                yours: true,
+                tabs,
+                ..
+            } if *of == project && *by == agent => tabs.get(&tab)?.as_ref(),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Default)]
@@ -236,9 +253,13 @@ impl Asks {
 
     /// Each tab the Person lent from their window in `project` on which a
     /// site's Question is open (#3027): the tab, the Agent that asked, the
-    /// site and the Question, for the tab's pill to show; of two on one
-    /// tab, the newer, as the page has most likely gone on to its site.
-    pub(crate) fn lent_asking(&self, project: ProjectId) -> Vec<(u32, AgentId, String, Question)> {
+    /// site and the Question, for the tab's pill to show, and the address
+    /// it waits to load there, as the Question says it; of two on one tab,
+    /// the newer, as the page has most likely gone on to its site.
+    pub(crate) fn lent_asking(
+        &self,
+        project: ProjectId,
+    ) -> Vec<(u32, AgentId, String, Question, Option<String>)> {
         let state = self.state();
         let mut asking: Vec<_> = (state.open.iter())
             .filter_map(|(ask, open)| match open {
@@ -249,12 +270,13 @@ impl Asks {
                     site,
                     yours: true,
                     tabs,
-                } if *of == project => Some(tabs.keys().map(move |tab| {
+                } if *of == project => Some(tabs.iter().map(move |(tab, load)| {
                     let question = Question {
                         thread: thread.clone(),
                         ask: ask.clone(),
                     };
-                    (*tab, *agent, site.clone(), question)
+                    let to = load.as_ref().map(|load| shown(&load.url));
+                    (*tab, *agent, site.clone(), question, to)
                 })),
                 _ => None,
             })
@@ -281,19 +303,53 @@ impl Asks {
     /// the tab `tab` the address `load` waits to load until they allow
     /// it (ADR 0029, decision 7, B, as amended on 2026-12-09). `yours`
     /// is a tab of the Person's window, signed in as them, which the
-    /// Question names so: it is asked apart from the machine's tabs.
+    /// Question names so: it is asked apart from the machine's tabs. An
+    /// address there is a Question of its own, which names it, and another
+    /// in its place asks anew and takes that back: their yes is to no
+    /// address they were not shown.
     pub(crate) async fn ask(
         &self,
         call: &Call,
         (agent, thread): (AgentId, Uuid),
-        (site, tab, load): (&str, u32, Option<String>),
+        (site, tab, load): (&str, u32, Option<Load>),
         (named, yours): (Option<&watch::Receiver<Named>>, bool),
     ) -> Result<(), Refusal> {
+        let project = call.project().id();
         let ask = Uuid::now_v7().to_string();
+        let on = match named {
+            Some(named) => format!("on {}", named.borrow().name),
+            None => "on this machine".to_owned(),
+        };
+        let choices = format!(
+            "Once is for this Task, until Banda restarts. Always and Deny are for every Agent {on}."
+        );
+        let (title, note) = match &load {
+            Some(load) if yours => (
+                format!("Let this Task open {site} in your tab?"),
+                goes_to(&load.url, &choices),
+            ),
+            _ if yours => (
+                format!("Let this Task use {site} in your tab?"),
+                format!("Your tab is signed in as you. {choices}"),
+            ),
+            _ => (
+                format!("Let this Task use {site} in its browser {on}?"),
+                choices,
+            ),
+        };
+        let mut gone = Vec::new();
         {
             let mut state = self.state();
-            if load.is_some() {
-                // One address waits on a tab: the last the Agent named.
+            // One address waits on a tab: the last the Agent named.
+            if yours && load.is_some() {
+                let waits = |open: &Open| open.address(project, agent, tab) == load.as_ref();
+                if state.open.values().any(waits) {
+                    return Ok(());
+                }
+                gone = taken(&mut state, |open| {
+                    open.address(project, agent, tab).is_some()
+                });
+            } else if load.is_some() {
                 unload(&mut state, tab);
             }
             let asked = state.open.values_mut().find_map(|open| match open {
@@ -303,7 +359,14 @@ impl Asks {
                     yours: of_yours,
                     tabs,
                     ..
-                } if *by == agent && of == site && *of_yours == yours => Some(tabs),
+                } if *by == agent
+                    && of == site
+                    && *of_yours == yours
+                    // An address in the Person's tab is asked by itself.
+                    && !(yours && (load.is_some() || tabs.values().any(Option::is_some))) =>
+                {
+                    Some(tabs)
+                }
                 _ => None,
             });
             if let Some(tabs) = asked {
@@ -321,7 +384,7 @@ impl Asks {
             }
             let (thread, site) = (thread.to_string(), site.to_owned());
             let open = Open::Site {
-                project: call.project().id(),
+                project,
                 agent,
                 thread,
                 site,
@@ -331,39 +394,31 @@ impl Asks {
             state.open.insert(ask.clone(), open);
         }
         self.changed();
-        let on = match named {
-            Some(named) => format!("on {}", named.borrow().name),
-            None => "on this machine".to_owned(),
-        };
         let asked = Asked {
             thread: thread.to_string(),
             ask: ask.clone(),
             site: site.to_owned(),
             yours,
-            title: if yours {
-                format!("Let this Task use {site} in your tab?")
-            } else {
-                format!("Let this Task use {site} in its browser {on}?")
-            },
-            note: format!(
-                "{}Once is for this Task, until Banda restarts. Always and Deny are for every \
-                 Agent {on}.",
-                if yours {
-                    "Your tab is signed in as you. "
-                } else {
-                    ""
-                }
-            ),
+            title,
+            note,
             choices: CHOICES,
         };
         let by = call.participant();
+        let back = unasked(&gone);
         let emitted = call.project().write(move |tx| {
+            for (by, fact) in &back {
+                tx.say(fact, Some(&asked.thread), *by)?;
+            }
             let thread = asked.thread.clone();
             tx.say(&Fact::Asked(Asking::Site(asked)), Some(&thread), by)?;
             Ok(())
         });
         emitted.await.map_err(|error| {
-            self.state().open.remove(&ask);
+            // The Task still shows what this one was to replace.
+            let mut state = self.state();
+            state.open.remove(&ask);
+            state.open.extend(gone);
+            drop(state);
             self.changed();
             Refusal::from(error)
         })
@@ -381,8 +436,11 @@ impl Asks {
     /// taken back, and closes in its Task unanswered, so the Task waits for
     /// the Person no more (#1949). One asked on other tabs too waits on.
     pub(crate) async fn closed(&self, project: &ModuleProject, tab: u32) {
-        let gone = |_: &str, yours: bool, tabs: &mut BTreeMap<u32, Option<String>>| {
-            !yours && tabs.remove(&tab).is_some() && tabs.is_empty()
+        let gone = |open: &mut Open| match open {
+            Open::Site {
+                yours: false, tabs, ..
+            } => tabs.remove(&tab).is_some() && tabs.is_empty(),
+            _ => false,
         };
         self.unask(project, gone).await;
     }
@@ -391,127 +449,42 @@ impl Asks {
     /// closed: what it asked of their tabs is taken back, as of a
     /// machine's tab that closed.
     pub(crate) async fn lend_ended(&self, project: &ModuleProject, thread: &str) {
-        let gone =
-            |of: &str, yours: bool, _: &mut BTreeMap<u32, Option<String>>| yours && of == thread;
+        let gone = |open: &mut Open| matches!(open, Open::Site { thread: of, yours: true, .. } if of == thread);
         self.unask(project, gone).await;
     }
 
-    /// Takes back each site's Question `takes` says of, by its Thread,
-    /// whether it is of the Person's own tabs, and its tabs, which it may
-    /// change: each closes in its Task unanswered.
-    async fn unask(
+    /// The Person answered `agent` of `site` in their own tabs, `allowed`
+    /// or not: what else asks of it is taken back, but for an address
+    /// that still waits for their yes.
+    async fn settled(
         &self,
         project: &ModuleProject,
-        mut takes: impl FnMut(&str, bool, &mut BTreeMap<u32, Option<String>>) -> bool,
+        (agent, site): (AgentId, &str),
+        allowed: bool,
     ) {
-        let gone: Vec<(AgentId, Unasked)> = {
-            let mut state = self.state();
-            let mut gone = Vec::new();
-            state.open.retain(|ask, open| {
-                let Open::Site {
-                    agent,
-                    thread,
-                    yours,
-                    tabs,
-                    ..
-                } = open
-                else {
-                    return true;
-                };
-                if !takes(thread, *yours, tabs) {
-                    return true;
-                }
-                let (thread, ask) = (thread.clone(), ask.clone());
-                gone.push((*agent, Unasked { thread, ask }));
-                false
-            });
-            gone
+        let moot = |open: &mut Open| match open {
+            Open::Site {
+                agent: by,
+                site: of,
+                yours: true,
+                tabs,
+                ..
+            } if *by == agent && of == site => !allowed || tabs.values().all(Option::is_none),
+            _ => false,
         };
+        self.unask(project, moot).await;
+    }
+
+    /// Takes back each Question `takes` says of, which it may change: each
+    /// closes in its Task unanswered.
+    async fn unask(&self, project: &ModuleProject, takes: impl FnMut(&mut Open) -> bool) {
+        let gone = taken(&mut self.state(), takes);
         if gone.is_empty() {
             return;
         }
         self.changed();
-        let gone = gone
-            .into_iter()
-            .map(|(agent, unasked)| (Participant::Agent(agent), Fact::Unasked(unasked)));
-        let why = "a Question on a site whose tabs went stays open";
-        say_all(project, gone.collect(), why).await;
-    }
-
-    /// Asks the Person, in the Thread `thread` of `call`'s pass, to set
-    /// the browser up on this machine, which `setups` does: once, until
-    /// the engine restarts. It answers the refusal of the call that came
-    /// to it.
-    pub(crate) async fn ask_setup(
-        &self,
-        call: &Call,
-        thread: Uuid,
-        setups: &Setups,
-    ) -> Result<Refusal, Refusal> {
-        let project = self
-            .state()
-            .projects
-            .get(&call.project().id())
-            .and_then(WeakModuleProject::upgrade)
-            .ok_or_else(|| Refusal::app_unavailable("The browser is not open in this Project."))?;
-        let ask = Uuid::now_v7().to_string();
-        let before = {
-            let mut state = self.state();
-            let before = state.setups.get(&thread).copied();
-            if before.is_none() {
-                state.setups.insert(thread, SetupAsk::Waits);
-                state.open.insert(ask.clone(), Open::Setup { thread });
-            }
-            before
-        };
-        let refusal = |asked| {
-            Refusal::app_unavailable(match asked {
-                SetupAsk::Waits => {
-                    "Banda's browser for Agents is not set up on this machine yet: Banda asked \
-                     your Person in your Task. End your turn, and their message says when it is \
-                     ready."
-                }
-                SetupAsk::SetsUp => {
-                    "Banda is setting up its browser for Agents, as your Person said. End your \
-                     turn: their message says when it is ready."
-                }
-                SetupAsk::Told => {
-                    "Banda's browser for Agents is not set up on this machine. Carry on without \
-                     it: your Person sets it up in Settings → Browser."
-                }
-            })
-        };
-        if let Some(asked) = before {
-            return Ok(refusal(asked));
-        }
-        let on = setups.on();
-        let fetches = match setups.to_fetch() {
-            Some(size) => format!("Banda downloads a Chromium for Agents ({size} MB). "),
-            None => String::new(),
-        };
-        let asked = AskedSetup {
-            thread: thread.to_string(),
-            ask: ask.clone(),
-            setup: true,
-            title: format!("Set up the browser for this Task's Agent {on}?"),
-            note: format!("{fetches}Ubuntu asks for your password once, to let it run safely."),
-            choices: SETUP_CHOICES,
-        };
-        let by = call.participant();
-        let emitted = project.write(move |tx| {
-            let thread = asked.thread.clone();
-            tx.say(&Fact::Asked(Asking::Setup(asked)), Some(&thread), by)?;
-            Ok(())
-        });
-        match emitted.await {
-            Ok(()) => Ok(refusal(SetupAsk::Waits)),
-            Err(error) => {
-                let mut state = self.state();
-                state.open.remove(&ask);
-                state.setups.remove(&thread);
-                Err(Refusal::from(error))
-            }
-        }
+        let why = "a Question on a site that was taken back stays open";
+        say_all(project, unasked(&gone), why).await;
     }
 
     /// Says `told` to its Agent in `project` once `says` is known, which no
@@ -528,7 +501,7 @@ impl Asks {
         self.state().took.insert(ask.clone(), Took::Running);
         let (this, project) = (self.clone(), project.id());
         tokio::spawn(async move {
-            let says = says.await;
+            let says = short(&says.await, SAYS);
             let open = this
                 .state()
                 .projects
@@ -646,10 +619,14 @@ impl Asks {
             let ask = item.to_owned();
             said.push((event.author, Fact::Heard(Heard { thread, ask, says })));
         }
-        // Read last: a Question asked meanwhile is kept before its fact.
+        // Read last: a Question asked meanwhile is kept before its fact. One
+        // after `before`, where that was read, is this run's, which takes it
+        // back itself.
         {
             let state = self.state();
-            open.retain(|ask, _| !state.open.contains_key(ask));
+            open.retain(|ask, (seq, ..)| {
+                (before == 0 || *seq <= before) && !state.open.contains_key(ask)
+            });
         }
         if !said.is_empty() {
             let why = "an Agent was not told that the engine restarted before its answer was done";
@@ -741,17 +718,27 @@ impl Asks {
                             yours,
                             tabs,
                             ..
-                        }) => match self.take((agent, site, yours), choice, write.as_ref()) {
-                            Some((says, SiteRule::Allow)) if tabs.values().any(Option::is_some) => {
-                                // The tabs load first, which no other
-                                // answer waits for; then it is said.
-                                let says = loaded(says, tabs, agent, go.clone());
-                                self.said_later(&project, event.author, heard(String::new()), says);
-                                None
+                        }) => {
+                            match self.take((agent, site.clone(), yours), choice, write.as_ref()) {
+                                None => None,
+                                Some((says, rule)) => {
+                                    let allowed = rule == SiteRule::Allow;
+                                    if yours {
+                                        self.settled(&project, (agent, &site), allowed).await;
+                                    }
+                                    if allowed && tabs.values().any(Option::is_some) {
+                                        // The tabs load first, which no other
+                                        // answer waits for; then it is said.
+                                        let says = loaded(says, tabs, agent, go.clone());
+                                        let told = heard(String::new());
+                                        self.said_later(&project, event.author, told, says);
+                                        None
+                                    } else {
+                                        Some(heard(says))
+                                    }
+                                }
                             }
-                            Some((says, _)) => Some(heard(says)),
-                            None => None,
-                        },
+                        }
                         None => None,
                     }
                 }
@@ -813,6 +800,25 @@ impl Asks {
     }
 }
 
+/// Takes each Question `takes` says of out of `state`.
+fn taken(state: &mut State, mut takes: impl FnMut(&mut Open) -> bool) -> Vec<(String, Open)> {
+    (state.open).extract_if(|_, open| takes(open)).collect()
+}
+
+/// The facts that say each of `gone` was taken back, by the Agent that
+/// asked it.
+fn unasked(gone: &[(String, Open)]) -> Vec<(Participant, Fact)> {
+    let of = |(ask, open): &(String, Open)| match open {
+        Open::Site { agent, thread, .. } => {
+            let (thread, ask) = (thread.clone(), ask.clone());
+            let unasked = Fact::Unasked(Unasked { thread, ask });
+            Some((Participant::Agent(*agent), unasked))
+        }
+        Open::Setup { .. } => None,
+    };
+    gone.iter().filter_map(of).collect()
+}
+
 /// Lets go of the address that waits to load on `tab`, in every
 /// Question; whether one did.
 fn unload(state: &mut State, tab: u32) -> bool {
@@ -830,18 +836,13 @@ fn unload(state: &mut State, tab: u32) -> bool {
 /// What the Agent is told once the Person allowed a site: `says`, and
 /// where each of `tabs` that waited to load an address went, which `go`
 /// takes there first.
-async fn loaded(
-    says: String,
-    tabs: BTreeMap<u32, Option<String>>,
-    agent: AgentId,
-    go: Go,
-) -> String {
+async fn loaded(says: String, tabs: BTreeMap<u32, Option<Load>>, agent: AgentId, go: Go) -> String {
     let mut says = says;
-    for (tab, url) in tabs {
-        let Some(url) = url else {
+    for (tab, load) in tabs {
+        let Some(load) = load else {
             continue;
         };
-        match go(tab, url, agent).await {
+        match go(tab, load, agent).await {
             Ok(line) => {
                 says.push(' ');
                 says.push_str(&line);
@@ -853,44 +854,6 @@ async fn loaded(
         }
     }
     says
-}
-
-/// What the Agent is told of a setup that ended ready.
-const READY: &str = "Banda's browser is ready. Carry on.";
-
-/// What the Agent is told of a setup that did not end ready, and `why`.
-fn not_set_up(why: &str) -> String {
-    let why = why.trim_end_matches('.');
-    format!("Banda's browser was not set up: {why}. Carry on without it, or ask your Person.")
-}
-
-/// Runs the setup with `setups`, or waits for the one that runs, and says
-/// what the Agent is told once it ended.
-async fn set_up(setups: Option<&Arc<Setups>>) -> String {
-    let Some(setups) = setups else {
-        return not_set_up("this Banda does not carry it yet");
-    };
-    match setups.start() {
-        Ok(_) => {}
-        // One that runs already, as from Settings, is the one waited for.
-        Err(refused) if refused.code == banda_kernel::Code::Conflict => {}
-        Err(refused) => return not_set_up(&refused.message),
-    }
-    let ended = setups.ended().await;
-    if ended.ready {
-        return READY.to_owned();
-    }
-    let stopped = ended.steps.iter().find_map(|step| step.note.as_deref());
-    match (stopped, ended.output.lines().last()) {
-        // The command that does it in a terminal, for the Agent to pass on.
-        (Some(why), Some(command)) => not_set_up(&format!(
-            "{} (in a terminal {}, `{command}` does it)",
-            why.trim_end_matches('.'),
-            setups.on()
-        )),
-        (Some(why), None) => not_set_up(why),
-        (None, _) => not_set_up("it was stopped"),
-    }
 }
 
 /// The Question `item` of the Thread `thread`, as the browser's own fact

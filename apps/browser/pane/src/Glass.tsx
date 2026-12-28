@@ -211,24 +211,30 @@ const ANSWERS: [SiteAnswer, string][] = [
 export function AskSite({
   agent,
   site,
+  opens,
   onThread,
   onAnswer,
 }: {
   agent: string
   site: string
+  /** The address there the tab goes to once they allow it: the page is
+   * another's yet. */
+  opens?: string
   onThread: (agent: string) => void
   onAnswer: (answer: SiteAnswer) => void
 }) {
   const title = useTitleOf(agent)
+  const does = opens ? "open" : "use"
   return (
     <Pill
-      label={`${title} asks to use ${site}`}
+      label={`${title} asks to ${does} ${site}`}
       className="pl-3 ring-attention/60"
     >
       <span className="size-1.5 shrink-0 rounded-full bg-attention" />
       <span className="min-w-0 truncate">
-        Let <ThreadLink title={title} onClick={() => onThread(agent)} /> use{" "}
-        <b>{site}</b>?
+        Let <ThreadLink title={title} onClick={() => onThread(agent)} /> {does}{" "}
+        <b title={opens}>{site}</b>
+        {opens && " here"}?
       </span>
       {ANSWERS.map(([answer, words]) => (
         <Button

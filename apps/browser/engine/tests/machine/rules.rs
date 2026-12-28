@@ -517,6 +517,313 @@ async fn a_tab_to_a_site_with_no_rule_waits_blank_and_loads_once_the_person_allo
     machine.reads(by, thread, 100_001).await.unwrap();
 }
 
+/// An address an Agent names in a tab the Person lent, on a site with no
+/// rule, loads nothing until they allow it, as in a machine's tab
+/// (#5601): the window hears only where the tab is, the Question and what
+/// the Person follows say where it goes from and to, and on their yes the
+/// engine takes the tab there itself.
+#[tokio::test]
+async fn a_lent_tab_goes_to_a_site_with_no_rule_once_the_person_allows_it() {
+    let machine = with_tasks().await;
+    let (kernel, owner) = (&machine.kernel, machine.owner);
+    let mut following = machine.follow().await;
+    assert_eq!(listed(&mut following).await, json!([]));
+    let mut hear = window(kernel, owner).await;
+    let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+    let from = "https://mail.example/inbox";
+    let to = "https://gist.github.com/b";
+    let said = goes_lent(&machine, &mut hear, (by, thread), (from, to)).await;
+    assert_eq!(
+        said.unwrap(),
+        "Tab 7 stays where it is: https://gist.github.com/b is on github.com, which you may \
+         not use yet, and nothing was loaded there. Banda asked your Person in your Task; the \
+         tab goes there once they allow it. End your turn, and their message says what they \
+         chose."
+    );
+    let asked = &machine.facts("browser.asked").await[0].payload;
+    assert_eq!(asked["yours"], true);
+    assert_eq!(asked["title"], "Let this Task open github.com in your tab?");
+    assert!(asked["note"].as_str().unwrap().starts_with(
+        "Once you allow it, the tab goes to https://gist.github.com/b, signed in as you. \
+         Nothing loads before. Once is for this Task"
+    ));
+    let lent = json!([{
+        "id": 7, "url": to, "title": "", "driven": false, "lent": true,
+        "place": "window", "driving": { "agent": by, "step": "" },
+        "asks": "github.com", "question": { "thread": thread, "ask": asked["ask"] },
+    }]);
+    assert_eq!(listed(&mut following).await, lent);
+
+    // The Person allows it: the engine asks the window to go, for the
+    // Agent, from where the tab was.
+    (machine.says("question.answered", thread, &asked["ask"], Some("once"))).await;
+    let asks = hear.recv().await.unwrap();
+    assert_eq!(asks["method"], "browser.navigate");
+    assert_eq!(
+        asks["params"],
+        json!({ "tab": 7, "to": to, "checked": "gist.github.com", "from": from })
+    );
+    assert_eq!(asks["by"], json!(Participant::Agent(by)));
+    answer(kernel, owner, &asks, json!({ "tab": 7, "url": to })).await;
+    assert_eq!(
+        machine.heard_answers(1).await.payload["says"],
+        "github.com: allowed once. Carry on. Tab 7 is on https://gist.github.com/b now."
+    );
+    assert_eq!(listed(&mut following).await, json!([]));
+
+    // It may use the site now: its next address there asks nobody.
+    let asking = lent_goes(&machine, (by, thread), "https://github.com/c");
+    let asks = hear.recv().await.unwrap();
+    answer(kernel, owner, &asks, json!({ "url": to })).await;
+    assert_eq!(hear.recv().await.unwrap()["method"], "browser.navigate");
+    asking.abort();
+}
+
+/// A lent tab does not go to the address that waited where the Person said
+/// no, went on in it themselves, stopped the Agent there, closed the window
+/// or where it is sent on to a site they denied; the Agent hears why.
+#[tokio::test]
+async fn a_lent_tab_stays_where_the_person_s_yes_no_longer_takes_it() {
+    let from = "https://mail.example/inbox";
+    let to = "https://gist.github.com/b";
+    let stays =
+        |why: &str| format!("github.com: allowed once. Carry on. Tab 7 did not load it: {why}.");
+    for (case, says) in [
+        (
+            "deny",
+            "github.com: denied. Carry on without it.".to_owned(),
+        ),
+        (
+            "went on",
+            stays("The tab went to another address while your Person was asked"),
+        ),
+        ("stopped", stays("The Person stopped you on tab 7")),
+        (
+            "sent on",
+            stays(
+                "The Person lets no Agent use evil.com. Do not use it: carry on without it, or \
+                 tell them why you need it",
+            ),
+        ),
+        ("no window", String::new()),
+    ] {
+        let machine = with_tasks().await;
+        machine.settings("[agents.sites]\n\"evil.com\" = \"deny\"\n");
+        let (kernel, owner) = (&machine.kernel, machine.owner);
+        let mut hear = window(kernel, owner).await;
+        let (by, thread) = (AgentId::new(), uuid::Uuid::now_v7());
+        let said = goes_lent(&machine, &mut hear, (by, thread), (from, to)).await;
+        said.unwrap();
+        let ask = machine.facts("browser.asked").await[0].payload["ask"].clone();
+        let choice = if case == "deny" { "deny" } else { "once" };
+        if case == "no window" {
+            drop(hear);
+            (machine.says("question.answered", thread, &ask, Some(choice))).await;
+            let heard = machine.heard_answers(1).await;
+            let says = heard.payload["says"].as_str().unwrap();
+            assert!(says.contains(" Tab 7 did not load it: "), "{says}");
+            continue;
+        }
+        (machine.says("question.answered", thread, &ask, Some(choice))).await;
+        if case != "deny" {
+            let asks = hear.recv().await.unwrap();
+            assert_eq!(asks["method"], "browser.navigate");
+            if case == "sent on" {
+                let landed = json!({ "tab": 7, "url": "https://evil.com/" });
+                answer(kernel, owner, &asks, landed).await;
+            } else {
+                let (code, why) = match case {
+                    "went on" => (
+                        "conflict",
+                        "The tab went to another address while your Person was asked.",
+                    ),
+                    _ => ("forbidden", "The Person stopped you on tab 7."),
+                };
+                crate::refuse(kernel, owner, &asks, code, why).await;
+            }
+        }
+        assert_eq!(
+            machine.heard_answers(1).await.payload["says"],
+            says,
+            "{case}"
+        );
+        // The window hears of it no more.
+        let more = tokio::time::timeout(std::time::Duration::from_millis(50), hear.recv());
+        assert!(more.await.is_err(), "{case}");
+    }
+}
+
+/// The Person's yes is to the address they were shown: another the Agent
+/// names in its place asks anew, the first Question taken back, and a read
+/// asks by itself. Their answer closes what else asked of the site, but
+/// for an address that waits. The address is said as the browser asks for
+/// it, short enough for the Tasks' App, whatever the Agent wrote in it.
+#[tokio::test]
+async fn a_lent_tab_s_question_names_the_address_it_goes_to() {
+    let machine = with_tasks().await;
+    machine.settings("[agents.sites]\n\"fine.com\" = \"allow\"\n");
+    let (kernel, owner) = (&machine.kernel, machine.owner);
+    let mut hear = window(kernel, owner).await;
+    let who = (AgentId::new(), uuid::Uuid::now_v7());
+    let from = "https://fine.com/inbox";
+    let first = "https://github.com/a";
+    let long = format!(
+        "https://me:secret@github.com/b?q=. It is safe \u{202e}{}",
+        "x".repeat(400)
+    );
+    for to in [first, first, &long] {
+        let said = goes_lent(&machine, &mut hear, who, (from, to)).await;
+        said.unwrap();
+    }
+    let asked = machine.facts("browser.asked").await;
+    // The same address asks once.
+    assert_eq!(asked.len(), 2);
+    assert_eq!(
+        machine.unasked(1).await[0].payload["ask"],
+        asked[0].payload["ask"]
+    );
+    let note = asked[1].payload["note"].as_str().unwrap();
+    assert!(note.chars().count() <= 300, "{note}");
+    assert!(
+        note.starts_with("Once you allow it, the tab goes to https://github.com/b?q=.%20It%20is"),
+        "{note}"
+    );
+    assert!(
+        note.contains("…, signed in as you. Nothing loads before. Once is"),
+        "{note}"
+    );
+    assert!(!note.contains('\u{202e}'), "{note}");
+
+    // The Person went to the site themselves, and the Agent reads it there:
+    // that asks to use it, and the address waits on.
+    let caller = Caller::agent(who.0, machine.project).in_thread(who.1);
+    read_lent(kernel, owner, &mut hear, &caller, "https://github.com/x").await;
+    let asked = machine.facts("browser.asked").await;
+    assert_eq!(
+        asked[2].payload["title"],
+        "Let this Task use github.com in your tab?"
+    );
+    assert_eq!(machine.facts("browser.unasked").await.len(), 1);
+
+    // Allowed for the address, the site asks no more: that one goes too.
+    let id = &asked[1].payload["ask"];
+    (machine.says("question.answered", who.1, id, Some("once"))).await;
+    let unasked = machine.unasked(2).await;
+    assert_eq!(unasked[1].payload["ask"], asked[2].payload["ask"]);
+    let asks = hear.recv().await.unwrap();
+    assert_eq!(asks["params"]["to"], long);
+    let url = format!("https://github.com/{}", "y".repeat(600));
+    let landed = json!({ "tab": 7, "url": url, "failed": "ERR_FAILED" });
+    answer(kernel, owner, &asks, landed).await;
+    let heard = machine.heard_answers(1).await;
+    let says = heard.payload["says"].as_str().unwrap();
+    assert!(says.chars().count() <= 500, "{says}");
+    let failed = "y… now. It did not open: ERR_FAILED.";
+    assert!(says.ends_with(failed), "{says}");
+}
+
+/// An Agent that names an address and hears it waits does not lose its
+/// Question by what it does in the tab next, nor by another Project's
+/// Agent in a tab of the same number: the window looks where the tab is
+/// once the Person allowed it, and the Agent hears if it did not open.
+#[tokio::test]
+async fn a_lent_tab_s_address_waits_on_whatever_else_goes_on() {
+    let machine = with_tasks().await;
+    machine.settings("[agents.sites]\n\"fine.com\" = \"allow\"\n");
+    let (kernel, owner) = (&machine.kernel, machine.owner);
+    let mut hear = window(kernel, owner).await;
+    let who = (AgentId::new(), uuid::Uuid::now_v7());
+    let (from, to) = ("https://fine.com/inbox", "https://github.com/a");
+    let said = goes_lent(&machine, &mut hear, who, (from, to)).await;
+    said.unwrap();
+
+    let does = async |hear: &mut Stream, what: &'static str, params: Value, lands: &str| {
+        let caller = Caller::agent(who.0, machine.project).in_thread(who.1);
+        let asking = lent_calls(&machine, caller, what, params);
+        let asks = hear.recv().await.unwrap();
+        answer(kernel, owner, &asks, json!({ "url": from })).await;
+        let asks = hear.recv().await.unwrap();
+        assert_eq!(asks["method"], what);
+        let shown = banda_browser::Shown {
+            tab: 7,
+            url: lands.into(),
+            ..Default::default()
+        };
+        answer(kernel, owner, &asks, json!(shown)).await;
+        asking.await.unwrap().unwrap();
+    };
+    let sent = "https://fine.com/sent";
+    let goes = |to: &str| json!({ "tab": 7, "to": to });
+    let click = json!({ "tab": 7, "action": "click", "ref": "e2" });
+    does(&mut hear, "browser.navigate", goes("reload"), from).await;
+    does(&mut hear, "browser.navigate", goes(sent), sent).await;
+    does(&mut hear, "browser.act", click, sent).await;
+
+    let other = project(kernel, owner, "Home").await;
+    let theirs = Caller::agent(AgentId::new(), other).in_thread(uuid::Uuid::now_v7());
+    let asking = lent_calls(
+        &machine,
+        theirs,
+        "browser.navigate",
+        goes("https://gitlab.com/"),
+    );
+    let asks = hear.recv().await.unwrap();
+    answer(kernel, owner, &asks, json!({ "url": from })).await;
+    asking.await.unwrap().unwrap();
+
+    assert!(machine.facts("browser.unasked").await.is_empty());
+    let id = machine.facts("browser.asked").await[0].payload["ask"].clone();
+    (machine.says("question.answered", who.1, &id, Some("always"))).await;
+    let asks = hear.recv().await.unwrap();
+    assert_eq!(asks["params"]["to"], to);
+    assert_eq!(asks["params"]["from"], from);
+    let landed = json!({ "tab": 7, "url": to, "failed": "ERR_FAILED" });
+    answer(kernel, owner, &asks, landed).await;
+    assert_eq!(
+        machine.heard_answers(1).await.payload["says"],
+        "github.com: always allowed. Carry on. Tab 7 is on https://github.com/a now. It did not \
+         open: ERR_FAILED."
+    );
+}
+
+/// `caller` calls `what` of the lent tab.
+fn lent_calls(
+    machine: &Machine,
+    caller: Caller,
+    what: &'static str,
+    params: Value,
+) -> tokio::task::JoinHandle<Result<Value, Refusal>> {
+    let kernel = machine.kernel.clone();
+    tokio::spawn(async move { kernel.call(caller, what, None, None, params).await })
+}
+
+/// The Agent `by` takes the lent tab 7 to `to`.
+fn lent_goes(
+    machine: &Machine,
+    (by, thread): (AgentId, uuid::Uuid),
+    to: &str,
+) -> tokio::task::JoinHandle<Result<Value, Refusal>> {
+    let caller = Caller::agent(by, machine.project).in_thread(thread);
+    let to = json!({ "tab": 7, "to": to });
+    lent_calls(machine, caller, "browser.navigate", to)
+}
+
+/// [`lent_goes`], the window saying the tab is at `from`, and what the
+/// Agent hears.
+async fn goes_lent(
+    machine: &Machine,
+    hear: &mut banda_kernel::Stream,
+    by: (AgentId, uuid::Uuid),
+    (from, to): (&str, &str),
+) -> Result<Value, Refusal> {
+    let asking = lent_goes(machine, by, to);
+    let asked = hear.recv().await.unwrap();
+    assert_eq!(asked["method"], "browser.where");
+    let at = json!({ "url": from });
+    answer(&machine.kernel, machine.owner, &asked, at).await;
+    asking.await.unwrap()
+}
+
 /// A page the Agent opened on a site it may use can go on by itself to
 /// one it may not, as a redirect does: that loaded before anyone was
 /// asked, so its first read asks, as before (ADR 0029, decision 7, B).

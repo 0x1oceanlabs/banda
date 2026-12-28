@@ -1219,7 +1219,7 @@ impl Module for Browser {
         });
         let heard = project.listen(asks::HEARD, project.hears(asks::HEARD)?);
         let (asks, write) = (self.machine.asks.clone(), self.machine.write.clone());
-        let go = self.machine.go();
+        let go = self.machine.go(project.downgrade());
         let heard = heard.await?;
         asks.opened(&project);
         tokio::spawn(asks.follow(heard, before, write, self.machine.setups(), go));
