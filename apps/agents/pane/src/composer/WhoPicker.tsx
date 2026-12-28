@@ -26,7 +26,13 @@ import { elsewhereEmblem, elsewhereKey } from "@banda/ui/hooks/use-harnesses"
 import { CheckIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import type { Move } from "../thread/moves"
-import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
+import {
+  FOOTER_CONTROL,
+  FoldRow,
+  Folded,
+  foldSide,
+  useFoldAlign,
+} from "./footer"
 import { useAccounts } from "../harnesses"
 import type { Who, WhoGroup, WhoRow } from "./who"
 
@@ -58,6 +64,7 @@ export function WhoPicker({
   const { now } = who
   const name = now.move.harness.name
   const fold = useContext(Folded)
+  const align = useFoldAlign(fold)
   const pick = (row: WhoRow) => {
     setOpen(false)
     onPick(row.move)
@@ -80,7 +87,12 @@ export function WhoPicker({
               <Button
                 variant="ghost"
                 size="sm"
-                className={cn("min-w-0 px-1.5", FOOTER_CONTROL)}
+                // Under the box, its sign under the +, the model's name under
+                // the words ({@link UNDER}).
+                className={cn(
+                  "min-w-0 px-1.5 in-data-[slot=composer-under]:mr-px",
+                  FOOTER_CONTROL
+                )}
                 title={[name, now.about].filter(Boolean).join(" · ")}
               />
             )
@@ -99,7 +111,7 @@ export function WhoPicker({
         </PopoverTrigger>
         <PopoverContent
           side={foldSide(fold)}
-          align="end"
+          align={align}
           className="w-80 gap-0 p-1"
         >
           <WhoMenu groups={who.groups} onPick={pick} />

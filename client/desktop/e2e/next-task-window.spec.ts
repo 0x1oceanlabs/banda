@@ -429,7 +429,10 @@ test("in a narrow window of its own Files' own buttons fold into one ⋯, whose 
 })
 
 test("the composer's foot keeps each part whole at 490 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
-  window = await startWindow()
+  window = await startWindow({
+    // In the box, whose look this holds (#5707).
+    files: { "config/agents.toml": 'message-box = "in"\n' },
+  })
   const { app, page } = window
   const { card, composer } = await cardTask(window)
   // Its context three quarters full, so the ring shows (ADR 0031) and is

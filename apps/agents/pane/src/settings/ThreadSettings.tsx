@@ -41,7 +41,13 @@ import { notNow, PROJECT_CARD, useNotNow } from "@banda/ui/lib/not-now"
 import { useContext, useRef } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
-import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "../composer/footer"
+import {
+  FOOTER_CONTROL,
+  FoldRow,
+  Folded,
+  foldSide,
+  useFoldAlign,
+} from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
 
@@ -355,6 +361,7 @@ export function ModeMenu({
   // In the ⋯ of a narrow foot, a mode picked closes the ⋯ too, and a
   // box ticked keeps it, as it keeps the menu (#4538).
   const fold = useContext(Folded)
+  const align = useFoldAlign(fold)
   const label = `Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`
   return (
     <DropdownMenu
@@ -376,7 +383,8 @@ export function ModeMenu({
               size="sm"
               className={cn(
                 FOOTER_CONTROL,
-                "relative px-[7px] @min-[40rem]/thread:px-2"
+                // Under the box, access stands after the model.
+                "relative px-[7px] in-data-[slot=composer-under]:order-1 @min-[40rem]/thread:px-2"
               )}
               title={mode.name}
               // The trust card stands by the mode; in the ⋯, by the line.
@@ -405,7 +413,7 @@ export function ModeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={foldSide(fold)}
-        align="end"
+        align={align}
         className="w-auto min-w-64"
       >
         {untrusted && (
