@@ -37,10 +37,12 @@ type Props = {
   /** An Arc's: all that waits for its Person (`forYou`), led Tasks'
    * Questions and its Plan's steps among them, so it says "For you". */
   forYou?: boolean
+  /** Its box, by which the chat knows the room it takes. */
+  ref?: React.Ref<HTMLDivElement>
 }
 
 export function AskBar(props: Props) {
-  const { waits, onGo, forYou = false } = props
+  const { waits, onGo, forYou = false, ref } = props
   const [first] = waits
   const many = waits.length > 1
   const line = (
@@ -79,6 +81,7 @@ export function AskBar(props: Props) {
   )
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={forYou ? "Waiting for you" : "Questions that wait"}
       className="@container shrink-0"

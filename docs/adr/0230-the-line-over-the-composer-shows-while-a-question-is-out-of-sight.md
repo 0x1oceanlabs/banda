@@ -17,7 +17,9 @@ card, and in the line right under it.
 The line shows while a Question that waits is out of sight: its card
 scrolled away, or it waits beside the chat, as a Task's an Arc leads.
 While every card that waits is in sight there is no line, and it comes
-as one is scrolled away.
+as one is scrolled away. What is in sight is judged by the chat as it is
+with the line gone: the line takes its height from the chat, and by the
+chat as it is with the line there it would send itself away.
 
 Nothing else of 0199 or of
 [0210](0210-the-line-goes-straight-to-a-question-that-waits-alone.md)
