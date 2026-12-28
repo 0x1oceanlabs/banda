@@ -104,7 +104,6 @@ export function topicOf(body: QuestionBody, words: string, detail?: string) {
     about: body.about && leadOf(body.about),
     detail: detail !== words ? detail : undefined,
     permission: !body.form && body.plan === undefined && !body.start,
-    other: byOther(body),
     choices,
   }
 }

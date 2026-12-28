@@ -15,6 +15,7 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
+import { cn } from "@banda/ui/lib/utils"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { Button } from "@banda/ui/components/button"
 import { SURFACE } from "@banda/ui/components/surface"
@@ -198,28 +199,6 @@ export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolut
 
 const notHeld = () => false
 
-/** A Pane's name in its header, with what an App says `under` it in the
- * head of the card's lead. */
-function Titled({
-  under,
-  children,
-}: {
-  under: ReactNode
-  children: ReactNode
-}) {
-  if (!under) return children
-  return (
-    // It takes the free room while the name is written anew (`TitleField`).
-    <div
-      data-slot="pane-titled"
-      className="flex min-w-0 flex-col has-[[data-under]]:[--project-sign:none] has-[input]:flex-1"
-    >
-      <div className="flex min-w-0 items-center gap-2">{children}</div>
-      {under}
-    </div>
-  )
-}
-
 /**
  * One tile: a header with the Pane's icon and title, and its Project when the
  * workspace mixes Projects, unless the Pane draws its own; under it, the Pane
@@ -315,6 +294,10 @@ export const PaneFrame = memo(function PaneFrame({
   // show (ADR 0095, decision 7); its header names it in the Slot.
   const machine =
     there === undefined ? undefined : (reach.shown?.named ?? seenNamed(there))
+  // Under the pointer on its sign in the card's head: its name, and why
+  // it is out of reach where it is.
+  const machineWords =
+    machine && (words ? `${machine.name} · ${words}` : machine.name)
   // The same function while the Window's hosts stay, so the handle does.
   const paneOn = usePaneOn()
   const handle = useMemo(
@@ -461,29 +444,25 @@ export const PaneFrame = memo(function PaneFrame({
               // draws it at the Slot's start.
               icon={item || mark ? undefined : Icon}
               onClose={close}
-              className={kind?.header === "bare" ? "border-b-0" : undefined}
+              className={cn(
+                kind?.header === "bare" && "border-b-0",
+                // An Arc's head has no Project's sign (#5597, #5716).
+                "has-[[data-head-mark=arc]]:[--project-sign:none]"
+              )}
             >
               {card === "lead" && back}
-              <Titled
-                under={card === "lead" && <PaneSlot {...slot} at="under" />}
-              >
+              <>
                 {item && (
                   <>
-                    {summary &&
-                      (card === "lead" ? (
-                        // The card's head names the Task: its Project is
-                        // its sign alone (#2742, row 43), and none beside
-                        // an App's own words (`Titled`).
-                        <span className="[display:var(--project-sign,flex)]">
-                          <ProjectAlone project={summary} />
-                        </span>
-                      ) : (
-                        <ProjectName
-                          project={summary}
-                          className="shrink-0 text-muted-foreground"
-                        />
-                      ))}
-                    <PaneSlot {...slot} at="project" />
+                    {/* The card's head has its Project's sign at its
+                        end (#5716). */}
+                    {summary && card !== "lead" && (
+                      <ProjectName
+                        project={summary}
+                        className="shrink-0 text-muted-foreground"
+                      />
+                    )}
+                    {card !== "lead" && <PaneSlot {...slot} at="project" />}
                   </>
                 )}
                 {item && subject && reach.engine ? (
@@ -497,7 +476,7 @@ export const PaneFrame = memo(function PaneFrame({
                   // A tab's Pane is named by its tab.
                   card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
                 )}
-              </Titled>
+              </>
               <Edits edits={edits} />
               {/* The detail takes what room the title leaves: a long
                   one, as a folder's path, gives way first. */}
@@ -517,7 +496,26 @@ export const PaneFrame = memo(function PaneFrame({
                   the card: it takes the room the title leaves, so the
                   buttons stand right after it. */}
               {card === "lead" && (
-                <span className="flex shrink-0 grow items-center justify-end gap-2 empty:hidden">
+                // Its signs, as its row of the list has them: its Project's,
+                // then its machine's where that is another, their names
+                // under the pointer. 8 between them, 12 before the buttons.
+                // A narrow window, whose head is its row of tabs, has neither.
+                <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
+                  {!noRoom && item && summary && (
+                    <span className="[display:var(--project-sign,flex)]">
+                      <ProjectAlone project={summary} />
+                    </span>
+                  )}
+                  {!noRoom && machine && (
+                    <span
+                      role="img"
+                      aria-label={machineWords}
+                      title={machineWords}
+                      className="flex shrink-0"
+                    >
+                      <MachineIcon icon={machine.icon} size={16} />
+                    </span>
+                  )}
                   <PaneSlot {...slot} at="end" />
                 </span>
               )}

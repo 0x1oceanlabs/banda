@@ -154,13 +154,15 @@ export function Transcript({
   }, [unread, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
-  const { self } = writers
+  // What an Arc does by itself is an Arc's: its letters, the turns it
+  // looked in.
+  const self = arc ? writers.self : undefined
   const turn = working(state)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short, arc, self)),
-    [state, short, ofLane, arc, self]
+    () => (ofLane ? laneTimeline(state) : timeline(state, short, self)),
+    [state, short, ofLane, self]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -217,7 +219,7 @@ export function Transcript({
     [about, told, lane, state.subagents, short]
   )
   // What the Thread knows that its lines show (ADR 0091, decision 3).
-  const known = useMemo(() => knownOf(state, arc, self), [state, arc, self])
+  const known = useMemo(() => knownOf(state, self), [state, self])
   const crews = useMemo(
     () => new Map(state.crews.map((crew) => [crew.id, crew])),
     [state.crews]
@@ -278,7 +280,7 @@ export function Transcript({
               // The composer has the Thread's whole width. Here the
               // scrollbar already takes part of the right gutter, zero
               // for an overlay scrollbar. Keep both text edges aligned.
-              "max-w-[calc(var(--container-3xl)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
+              "max-w-[calc(var(--chat-column)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
             )}
           >
             {state.earlier !== undefined && (
@@ -336,15 +338,12 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  arc &&
-                    index > 0 &&
+                  index > 0 &&
                     besideActions(lines[index - 1]!, line, known) &&
                     BESIDE_ACTIONS,
                   brief(index) && SHORT,
                   line !== lastRow &&
-                    (arc
-                      ? arcRoom(line, lines[index + 1], known, brief(index))
-                      : roomAfter(line, lines[index + 1], known.live))
+                    talkRoom(line, lines[index + 1], known, brief(index))
                 )}
               >
                 <LineOf line={line} facts={facts} />
@@ -426,7 +425,7 @@ export function Transcript({
   )
 }
 
-/** A line of an Arc's turn that closes on its reply (its fold, and any
+/** A line of a turn that closes on its reply (its fold, and any
  * other line of the turn after a reply) stands in the row the reply's
  * actions take, which are at that row's end (#5597): only its words and
  * its list take the pointer. */
@@ -489,7 +488,7 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
   if (turn && message.turn === turn) return "mb-1"
 }
 
-/** The room after a line of an Arc's talk, which keeps two gaps (#5698):
+/** The room after a line of the talk, which keeps two gaps (#5698):
  * 6 px between the lines of one turn, so a grey line stands close to the
  * reply it belongs to, above it as what opened its turn and below it as
  * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
@@ -497,7 +496,7 @@ function roomAfter(line: Line, next: Line | undefined, live?: Item) {
  * with the room of its actions, 24 px, which counts in its gap. A `short`
  * fold shows only under the pointer and takes no room: it appears inside
  * the 28 px after its words. */
-function arcRoom(
+function talkRoom(
   line: Line,
   next: Line | undefined,
   known: KnownFacts,
@@ -506,6 +505,9 @@ function arcRoom(
   const { live } = known
   const close = arcClose(line, next, known)
   if (line.kind === "item" && line.item.body.kind === "message") {
+    // Under a reply still written, its turn's line stands where its fold
+    // will, 6 px under the words: nothing moves as the turn ends.
+    if (line.item === live && close && next && grey(next)) return "-mb-3.5"
     if (pointsAt(line.item) || line.item === live)
       return roomAfter(line, next, live)
     // A grey line that closes on it stands in its actions' row, at the
@@ -516,10 +518,13 @@ function arcRoom(
       ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
       : "-mb-4"
   }
-  return close || short ? "-mb-3.5" : "mb-2"
+  // A Question's card is no line of its fold: it stands a turn's gap off.
+  const card =
+    line.kind === "fold" && next?.kind === "item" && isOpenAsk(next.item)
+  return (close && !card) || short ? "-mb-3.5" : "mb-2"
 }
 
-/** Whether `line` and `next` are lines of one turn of an Arc's, which
+/** Whether `line` and `next` are lines of one turn, which
  * stand 6 px apart: what opened a turn and its first words, or two
  * lines of the turn; never across a message of its Person's. */
 function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
@@ -543,7 +548,7 @@ function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
   )
 }
 
-/** Whether `line` is one of an Arc's grey lines of a turn's work: words
+/** Whether `line` is one of the grey lines of a turn's work: words
  * at the talk's left edge, which take the pointer only on themselves. */
 const grey = (line: Line) =>
   line.kind === "fold" ||
@@ -555,7 +560,7 @@ const grey = (line: Line) =>
     (isWorkKind(line.item.body.kind) || line.item.body.kind === "sent"))
 
 /** Whether `line` stands in the row of the actions of `before`, a
- * finished reply of its turn ({@link arcRoom} draws it 6 px under the
+ * finished reply of its turn ({@link talkRoom} draws it 6 px under the
  * reply's words). */
 function besideActions(before: Line, line: Line, known: KnownFacts) {
   return (

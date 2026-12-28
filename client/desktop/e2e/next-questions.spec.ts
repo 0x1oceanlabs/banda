@@ -51,6 +51,23 @@ const ask = (
     ],
   })
 
+/** Scrolls the chat so the Question `card` is out of sight, its title
+ * above the view: the line over the composer shows only then (ADR 0230). */
+const away = (card: Locator) =>
+  card.evaluate((card) => {
+    const view = card.closest("[data-slot=message-scroller-viewport]")!
+    view.scrollTop +=
+      card.getBoundingClientRect().top - view.getBoundingClientRect().top + 72
+  })
+
+/** Sends a message after the Questions asked so far: it stands at the
+ * view's top and they are above it, out of sight. */
+async function past(card: Locator, box: Locator) {
+  await box.fill("and on")
+  await box.press("Enter")
+  await expect(card.getByText("You said: and on")).toBeVisible()
+}
+
 /** Whether `part` is wholly in the chat's view. */
 const inView = (chat: Locator, part: Locator) => async () => {
   const [view, box] = await Promise.all([
@@ -129,13 +146,10 @@ test("a question stands in the chat, is answered there by its keys, and the line
   // It is the card, not a line beside it, and nothing docks.
   await expect(run).toHaveCount(1)
   await expect(card.getByText("Waiting for you: Run a check")).toHaveCount(0)
-  await expect(line).toContainText("Question")
-  await expect(line.getByRole("button")).toHaveAttribute(
-    "title",
-    "Fake AI: Run a check"
-  )
-  // In sight, Enter in the empty composer answers it.
-  await expect(run.getByText("⏎")).toBeVisible()
+  // In sight, it has no line over the composer (ADR 0230), and Enter in
+  // the empty composer answers it.
+  await expect(line).toHaveCount(0)
+  await expect(run.locator("[data-enter]")).toBeVisible()
   await box.press("Enter")
   await expect(card.getByText("The check passed.")).toBeVisible()
   await expect(run).toHaveCount(0)
@@ -218,7 +232,7 @@ test("Esc closes a block in the Question's own words before it can stop a turn (
   await expect(peek).toBeHidden()
   expect(threadNamed(window, "wait")?.latest?.state).toBe("running")
   await box.press("Escape")
-  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(card.getByText("Stopped", { exact: true })).toBeVisible()
 })
 
 test("no key answers a question out of sight: Enter brings it, and a row of the line goes to its own (#3805)", async () => {
@@ -262,13 +276,16 @@ test("no key answers a question out of sight: Enter brings it, and a row of the 
   await expect(keys(first)).toBeHidden()
   await second.getByRole("button", { name: /^Submit/ }).click()
   await expect(second).toHaveCount(0)
-  await expect(line).toContainText("Question")
   await expect(first).toHaveCount(1)
 })
 
 test("the line navigates without sending a draft or answering on Enter or Escape", async () => {
-  const { task, line, box, chat, question } = await nextWindow("hello")
+  const { task, card, line, box, chat, question } = await nextWindow("hello")
+  // A view too low for two Questions: one is always out of sight.
+  await window.page.setViewportSize({ width: 1024, height: 520 })
   ask(task, "Which layout stays?")
+  await expect(question("Which layout stays?")).toBeVisible()
+  await past(card, box)
   const trigger = line.getByRole("button")
   const menu = window.page.getByRole("menu", { name: "Open questions" })
   await box.fill("Remember the narrow layout")
@@ -280,6 +297,7 @@ test("the line navigates without sending a draft or answering on Enter or Escape
   await expect(box).toHaveText("Remember the narrow layout")
 
   ask(task, "Push it today?")
+  await away(question("Push it today?"))
   await expect(trigger).toContainText("2 questions")
   const before = await box.boundingBox()
   await trigger.press("Enter")
@@ -300,6 +318,7 @@ test("the line navigates without sending a draft or answering on Enter or Escape
   await question("Push it today?")
     .getByRole("button", { name: /^Submit/ })
     .click()
+  await away(question("Which layout stays?"))
   await expect(trigger).toContainText("Which layout stays?")
   await expect(trigger).not.toHaveAttribute("aria-haspopup", "menu")
   await trigger.click()
@@ -363,7 +382,7 @@ test("Enter shows a clipped Question that fits before a separate press can answe
     }, press)
   await clip(false)
   await expect.poll(inView(chat, reports)).toBe(false)
-  const enter = reports.getByText("⏎")
+  const enter = reports.locator("[data-enter]")
   await expect(enter).toBeHidden()
   const { keyboard } = window.page
   await keyboard.down("Enter")
@@ -417,11 +436,11 @@ test("a Question beside a running turn leaves Esc to Stop until the turn ends (#
   ask(task, "Which reports?")
   const reports = question("Which reports?")
   const skip = reports.getByRole("button", { name: "Skip" })
-  await expect(reports.getByText("⏎")).toBeVisible()
+  await expect(reports.locator("[data-enter]")).toBeVisible()
   await expect(skip.getByText("Esc")).toBeHidden()
   await expect(skip).not.toHaveAttribute("aria-keyshortcuts")
   await box.press("Escape")
-  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(card.getByText("Stopped", { exact: true })).toBeVisible()
   await expect(skip.getByText("Esc")).toBeVisible()
   await expect(skip).toHaveAttribute("aria-keyshortcuts", "Escape")
 })
@@ -519,6 +538,8 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   const { task, card, line, question } = await nextWindow(
     "sub-agents three asks"
   )
+  // A view too low for two Questions: one is always out of sight.
+  await window.page.setViewportSize({ width: 1024, height: 520 })
   const reviewer = question("pnpm vitest")
   await expect(reviewer).toContainText(/Reviewer asks · now/)
   // It parts no group: the three stay one.
@@ -528,8 +549,10 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   ask(task, "Which layout stays?")
   const own = question("Which layout stays?")
   await expect(own).toContainText(/Fake AI asks · now/)
+  await away(own)
   await expect(line).toContainText("2 questions")
   await pictures(window, "next-questions-two")
+  await window.page.setViewportSize({ width: 1024, height: 520 })
   await line.getByRole("button", { name: /^2 questions/ }).click()
   const menu = window.page.getByRole("menu", { name: "Open questions" })
   await expect(menu.getByRole("menuitem", { name: /Reviewer/ })).toBeVisible()
@@ -539,7 +562,6 @@ test("a sub-agent's question stands in the chat beside the Agent's own, each say
   await reviewer.getByRole("button", { name: /^Yes/ }).click()
   await expect(reviewer).toHaveCount(0)
   await expect(card.getByText(/^The sub-agents said:/)).toBeVisible()
-  await expect(line).toContainText("Question")
   // Past its turn, it stands on, in no fold.
   await expect(own).toBeVisible()
 })
@@ -615,7 +637,10 @@ test("a question on an issue links it on GitHub, and offers to post nothing ther
 test("an Arc's chat draws its answered questions as a Task's does (#3439)", async () => {
   const { task, card, chat, question } = await nextWindow("hello")
   call(window, "agents.make_arc", { task, arc: true })
-  await expect(card.locator("header [data-under]")).toHaveText("Here")
+  await expect(card.locator("header [data-head-mark=arc]")).toHaveAttribute(
+    "title",
+    "Here"
+  )
   const lines = chat.locator("[data-answered]")
   ask(task, "Which layout stays?")
   const nightly = question("Which layout stays?")
@@ -648,7 +673,7 @@ for (const elsewhere of [false, true]) {
     const { task, card, chat, question, line } = await nextWindow("wait")
     await expect(card.getByText("Waiting.")).toBeVisible()
     call(window, "agents.make_arc", { task, arc: true })
-    await expect(card.locator("header [data-under]")).toBeVisible()
+    await expect(card.locator("header [data-head-mark=arc]")).toBeVisible()
     const arc = { dir: await passOf(window) }
     call(window, "agents.send", {
       harness: "fake",

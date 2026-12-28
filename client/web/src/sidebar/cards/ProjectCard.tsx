@@ -106,7 +106,7 @@ export function ProjectCard({
                       state={look}
                       playful={0}
                       label={MARK_WORDS[look]}
-                      className="size-4 shrink-0"
+                      className="size-3.5 shrink-0"
                     />
                   </MarkCell>
                   <CardTitle title={title} tip={title} strong />

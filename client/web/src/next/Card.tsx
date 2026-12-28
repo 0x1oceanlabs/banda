@@ -497,6 +497,11 @@ export const Card = memo(function Card({
     setShut((shut) => new Map(shut).set(hostId, keptKey))
     showDetails?.(false)
   }
+  // Their tab closed, + has the Task details as long as they stay so,
+  // but where its last line already brings them back (#5716).
+  const hidesDetails =
+    detailsSwitch !== undefined && !detailsSwitch.shown && !reopens
+  const bringDetails = useCallback(() => showDetails?.(true), [showDetails])
   const plus = useMemo(
     () =>
       from && (
@@ -505,10 +510,11 @@ export const Card = memo(function Card({
           from={from}
           closed={kept}
           reopens={reopens ? "Task details" : undefined}
+          details={hidesDetails ? bringDetails : undefined}
           frame={frame}
         />
       ),
-    [from, modules, kept, reopens, frame]
+    [from, modules, kept, reopens, hidesDetails, bringDetails, frame]
   )
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)

@@ -78,16 +78,19 @@ export function MarkdownTable({ children }: { children?: ReactNode }) {
     if (at >= 0) shows?.(at, keep)
   }
   return (
-    <div className="my-2 flex min-w-0 flex-col gap-0.5">
-      <div className="flex justify-end gap-0.5">
+    // 12 px to the words round it; its acts stand in its top right corner,
+    // over its head's cells, which stay as it scrolls, quiet until the
+    // table is under the pointer, as a code block's (#5716).
+    <div className="group/table relative my-3 flex min-w-0 flex-col gap-0.5">
+      <div data-table-box="" data-all={(long && all) || undefined}>
+        <table ref={table}>{children}</table>
+      </div>
+      <div className="absolute top-1 right-1.5 z-float flex gap-0.5 rounded-control bg-block opacity-0 transition-opacity duration-(--dur-fast) group-hover/table:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100">
         {shows && <LookButtons open={open} />}
         <CopyButton
           label="Copy table"
           text={() => (table.current && tableCopied(table.current)) || ""}
         />
-      </div>
-      <div data-table-box="" data-all={(long && all) || undefined}>
-        <table ref={table}>{children}</table>
       </div>
       {long && (
         // What a selection copies leaves it out (`markdown-copy.ts`).

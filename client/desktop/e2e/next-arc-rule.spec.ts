@@ -2,8 +2,9 @@
  * One rule for an Arc's screen (#5698): two sizes, one grey line, one
  * clock. An Arc with every kind of line its talk and its desk show has
  * 14 and 12 alone, code aside; every shut grey line stands at one left
- * edge at one height; and no line says AM or PM. Its pictures are
- * `next-arc-rule-*.png`.
+ * edge at one height; and no line says AM or PM. A Task's talk holds the
+ * same sizes, line and gaps (#5716). Its pictures are
+ * `next-arc-rule-*.png` and `next-task-rule-*.png`.
  */
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -13,6 +14,7 @@ import {
   agentCalls,
   call,
   leaveSidebar,
+  lineOf,
   passOf,
   pictures,
   send,
@@ -79,12 +81,14 @@ const REPLY = [
   "",
 ].join("\n")
 
-/** What is drawn in an Arc's talk, its message box and its desk: each
+/** What is drawn in the card's talk, its message box and its desk: each
  * font size its words have, code aside, with a sample of whose; the left
  * edge and the height of each shut grey line; and all the words. */
 const drawn = () => {
   const sizes = new Map<string, string>()
-  const parts = document.querySelectorAll("[data-arc] [data-chat], [data-desk]")
+  const parts = document.querySelectorAll(
+    "[data-next-card] [data-chat], [data-desk]"
+  )
   for (const part of parts) {
     const walk = document.createTreeWalker(part, NodeFilter.SHOW_TEXT)
     for (let node = walk.nextNode(); node; node = walk.nextNode()) {
@@ -99,7 +103,10 @@ const drawn = () => {
     }
   }
   const quiet = [...document.querySelectorAll("[data-quiet]")]
-    .filter((line) => !line.querySelector("[aria-expanded=true]"))
+    .filter(
+      (line) =>
+        line.checkVisibility() && !line.querySelector("[aria-expanded=true]")
+    )
     .map((line) => {
       const box = line.querySelector("[data-quiet-words]")!
       const { left, height } = box.getBoundingClientRect()
@@ -225,7 +232,8 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   })
   await expect(card.getByText(/^Running ls/)).toBeVisible()
   const running = await holds(window)
-  for (const words of [/^Thought/, /^Asked /, /^Told /, /^Running ls/])
+  // The thought is in the turn's own line, with its call (#5716).
+  for (const words of [/^Asked /, /^Told /, /^Running ls/])
     expect(
       running.some((line) => words.test(line ?? "")),
       String(words)
@@ -309,4 +317,104 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
       String(words)
     ).toBe(true)
   await pictures(window, "next-arc-rule", [1440, 728, 390])
+})
+
+test("a Task's talk has the same two sizes, the one grey line with no sign, and the same gaps (#5716)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  writeFileSync(join(window.dir, "root", "Work", "day.md"), REPLY)
+  await send(window, "cat day.md")
+  const id = threadNamed(window, "cat day.md")!.id
+  await lineOf(page, "cat day.md").click()
+  await leaveSidebar(page)
+  const card = page.locator("[data-next-card]")
+  const field = card.getByRole("textbox", { name: "Message to Fake AI" })
+  const say = async (words: string) => {
+    await field.fill(words)
+    await field.press("Enter")
+  }
+  const done = () =>
+    expect
+      .poll(() => threadNamed(window!, "cat day.md")?.latest?.state, {
+        timeout: 40_000,
+      })
+      .toBe("done")
+  await expect(card.getByRole("table")).toBeVisible()
+  await expect(card.getByRole("cell").first()).toHaveCSS("font-size", "14px")
+
+  // A turn that changed a file folds into one grey line after its words,
+  // which says what it did.
+  await say("edit")
+  await done()
+  await expect(card.getByText(/^Worked for .* · edited a file$/)).toBeVisible()
+
+  // A turn that runs: a thought and a call are that same line, no sign.
+  await say("doing think weighing the offers")
+  await expect(card.getByText(/^(Thinking|Thought)/)).toBeVisible()
+  call(window, "agents.send", {
+    thread: id,
+    text: "doing execute ls",
+    steer: true,
+  })
+  await expect(card.getByText(/^Running ls/)).toBeVisible()
+  const running = await holds(window)
+  // The thought is in the turn's own line, with its call.
+  expect(running.some((line) => /^Running ls/.test(line ?? ""))).toBe(true)
+  await expect(
+    card.locator("[data-chat=talk] [data-slot=trace-icon]:visible")
+  ).toHaveCount(0)
+  call(window, "agents.send", { thread: id, text: "go", steer: true })
+  await done()
+  await say("edit")
+  await done()
+
+  // A fold stands 6 px under its turn's words, and the next turn 28 px
+  // under the fold, as in an Arc's talk.
+  const gaps = await page.evaluate(() => {
+    const rows = [
+      ...document.querySelector("[data-next-card] [data-chat=talk]")!.children,
+    ] as HTMLElement[]
+    for (const row of rows) row.style.contentVisibility = "visible"
+    const box = (one: Element) => one.getBoundingClientRect()
+    return rows.flatMap((row, at) => {
+      const fold = row.querySelector(":scope > [data-quiet] [data-quiet-words]")
+      const words = rows[at - 1]?.querySelectorAll("[data-quotable]")
+      const next = rows[at + 1]
+      if (!fold?.textContent?.startsWith("Worked for") || !words?.length)
+        return []
+      const over = box(fold).top - box([...words].at(-1)!).bottom
+      return [
+        [
+          Math.round(over),
+          next ? Math.round(box(next).top - box(fold).bottom) : 28,
+        ],
+      ]
+    })
+  })
+  // A turn that changed files has their card between the two.
+  expect(gaps.length).toBeGreaterThan(0)
+  expect(new Set(gaps.map(String)), JSON.stringify(gaps)).toEqual(
+    new Set(["6,28"])
+  )
+
+  // It asks: its card's words are the talk's two sizes too.
+  call(window, "agents.ask", {
+    task: id,
+    title: "Do we move to the new server?",
+    about: "Helsinki is cheaper by three a month.",
+    choices: [
+      { name: "Move", note: "An hour of work.", pick: true },
+      { name: "Stay" },
+    ],
+  })
+  const question = card.locator("[data-ask]")
+  await expect(question.getByRole("radio", { name: /^Move/ })).toBeVisible()
+  await expect(question.getByText("Fake AI asks")).toHaveCSS(
+    "font-size",
+    "12px"
+  )
+  const lines = await holds(window)
+  expect(lines.some((line) => /^Worked for /.test(line ?? ""))).toBe(true)
+  await pictures(window, "next-task-rule", [1440, 390])
 })

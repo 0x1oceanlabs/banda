@@ -111,7 +111,7 @@ export function GroupHeader({
       data-clicked={clicked ? "" : undefined}
       onPointerLeave={() => setClicked(false)}
       className={cn(
-        "relative isolate flex min-h-7 items-center rounded-control px-2 text-ui",
+        "relative isolate flex min-h-8 items-center rounded-control px-2 text-ui",
         crowded ? "gap-x-1" : "gap-x-1.5",
         // If the counts would squeeze out the name, keep them together
         // under it. The shared menu stays beside the name on either line.

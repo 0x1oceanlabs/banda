@@ -7,7 +7,7 @@ import { useLayoutEffect, useMemo, useRef } from "react"
 import type { ForYou } from "@banda/ui/lib/for-you"
 import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
-import { type Asked, byApp, byHarness, byOther } from "../thread/asks"
+import { type Asked, byApp, byHarness } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
 import { type DetailsSwitch, FOR_YOU } from "../thread/Details"
 import { kept } from "../thread/kept"
@@ -160,18 +160,17 @@ export function useThreadAsks({
       ? list.map(({ id, words, at, task, who }) => ({
           id,
           who: task?.listed.title ?? who,
-          other: task !== undefined,
           words,
           at,
         }))
       : open.map((ask) => ({
           id: ask.id,
           who: askerIn(ask) ?? (byHarness(ask.body) ? short : undefined),
-          other: byOther(ask.body),
           words: waitsFor(ask.body),
           at: ask.at,
         }))
-  const waits = [...onLine, ...beside.map((one) => ({ ...one, other: true }))]
+  const waits = [...onLine, ...beside]
+  const inView = (id: string) => asks.inView(onDesk(id)?.item ?? id)
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -189,12 +188,13 @@ export function useThreadAsks({
       },
       points,
     },
-    /** The line over the composer that counts those in the chat. */
-    line: waits.length > 0 && (
+    /** The line over the composer that counts those in the chat, while
+     * one of them is out of sight (ADR 0230). */
+    line: waits.some(({ id }) => !inView(id)) && (
       <AskBar
         forYou={desk !== null && !inSight}
         waits={waits}
-        inView={(id) => asks.inView(onDesk(id)?.item ?? id)}
+        inView={inView}
         onGo={(id) => go(onDesk(id) ?? id)}
       />
     ),

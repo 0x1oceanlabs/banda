@@ -122,12 +122,13 @@ export function Card({ card }: { card: Drawn }) {
       // no border. Its fill stays while the pointer is on an act.
       {...rowLook(
         { current: card.current && !block, one },
-        "flex w-full min-w-0 flex-col gap-0.5 px-2 text-left",
+        "flex w-full min-w-0 flex-col justify-center px-2 py-1.5 text-left",
+        // A card of two lines is 48 px, at the card's corner.
+        !one && "rounded-card",
         // Its machine out of reach, it dims where it stands, over
         // --dur-slow, and comes back alike (decision 18; spec §2.1).
         "transition-opacity duration-(--dur-slow) ease-(--ease)",
-        card.away && "opacity-55",
-        one ? "py-1" : "py-1.5"
+        card.away && "opacity-55"
       )}
       onClick={(event) => {
         if (block?.fold?.(event.detail)) return
@@ -146,7 +147,7 @@ export function Card({ card }: { card: Drawn }) {
       {card.buttons && (
         // Hidden from a screen reader, which hears the card and has its
         // keys; a click takes no focus.
-        <span aria-hidden className="flex items-center gap-1.5 pt-1 pl-5.5">
+        <span aria-hidden className="flex items-center gap-2 pt-1 pl-6">
           {card.buttons}
         </span>
       )}
@@ -162,7 +163,7 @@ export function Card({ card }: { card: Drawn }) {
       {drawn}
       {/* Over line 1's right, whose cell keeps their room: an option holds
           no buttons. */}
-      <RowActs one={one}>
+      <RowActs>
         {acts.map(({ id, icon: Icon, name, title, run }) => (
           <Button
             key={id}
@@ -211,8 +212,8 @@ function Line({
   return (
     <span
       className={cn(
-        "flex min-w-0 items-center gap-1.5",
-        first ? "min-h-5" : under ? "min-h-4 pl-9.5" : "min-h-4 pl-5.5"
+        "flex min-w-0 items-center gap-2",
+        first ? "min-h-5" : under ? "min-h-4 pl-10.5" : "min-h-4 pl-6"
       )}
     >
       {first && under && <ChildArrow className="w-2.5" />}

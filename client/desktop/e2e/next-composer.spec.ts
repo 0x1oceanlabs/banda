@@ -127,7 +127,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await says("Write what comes next…")
 
   await box.press("Escape")
-  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(card.getByText("Stopped", { exact: true })).toBeVisible()
   await expect(esc).toHaveCount(0)
 
   // A Question's Esc says no, so the last line does not say it stops.

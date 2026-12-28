@@ -230,9 +230,95 @@ test("with no word of the Person's, the model stands under the box (#5707)", asy
   await composer.fill(
     "Compare the three offers:\n- Helsinki\n- Falkenstein\n- Nuremberg"
   )
-  await expect(form.getByRole("button", { name: /shot\.png/ })).toBeVisible()
+  await expect(
+    form.getByRole("button", { name: "Quick Look shot.png" })
+  ).toBeVisible()
   expect((await edges(model)).top).toBeGreaterThanOrEqual(
     (await edges(box)).bottom
   )
   await pictures(window, "next-message-box-long", [1440, 390])
+})
+
+/** Where the two columns of each line of the dock stand, from the box's
+ * left edge: the middle of its sign and the left of its words. */
+const columns = (card: Locator) =>
+  card.locator("form[data-box]:visible").evaluate((form) => {
+    const dock = form.closest("[data-dock=tile]") ?? form
+    const edge = form
+      .querySelector("[data-slot=composer-box]")!
+      .getBoundingClientRect().left
+    const middle = (one: Element | null | undefined) => {
+      if (!one) return undefined
+      const { left, width } = one.getBoundingClientRect()
+      return Math.round(left + width / 2 - edge)
+    }
+    const left = (one: Element | null | undefined) =>
+      one ? Math.round(one.getBoundingClientRect().left - edge) : undefined
+    const says = dock.querySelector("[data-ask-says]")
+    return {
+      box: [
+        middle(form.querySelector("button[aria-label='Add files']")),
+        left(form.querySelector("[role=textbox] p, [role=textbox]")),
+      ],
+      under: [
+        middle(
+          form.querySelector(
+            "[data-slot=composer-under] button[aria-label^='Account'] svg"
+          )
+        ),
+        left(form.querySelector("[data-model-name]")),
+      ],
+      over: says && [
+        middle(says.parentElement!.querySelector("svg")),
+        left(says),
+      ],
+    }
+  })
+
+test("the message box's lines share two columns, the sign's middle at 22 and the words at 46, in a Task and an Arc, with a line over the box and none (#5716)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  const AT = [22, 46]
+  // A Task, with no line over its box.
+  expect(await columns(card)).toEqual({ box: AT, under: AT, over: null })
+  expect((await boxOf(card).box.boundingBox())!.height).toBe(44)
+
+  // It asks, and the Question's card is in sight: still no line (ADR
+  // 0230). More than the view holds, and the line stands over the box, on
+  // the same two.
+  const ask = (task: string, title = "Count seats, or machines?") =>
+    call(window!, "agents.ask", {
+      task,
+      title,
+      about: "The cards change their first line.",
+      choices: [{ name: "Per seat", pick: true }, { name: "Per machine" }],
+    })
+  const many = (task: string) => {
+    for (let i = 2; i <= 6; i++) ask(task, `Question number ${i}?`)
+  }
+  const hello = threadNamed(window, "hello")!.id
+  ask(hello)
+  await expect(card.locator("[data-ask]")).toBeVisible()
+  expect(await columns(card)).toEqual({ box: AT, under: AT, over: null })
+  many(hello)
+  await expect(card.locator("[data-ask-says]")).toHaveText("6 questions")
+  expect(await columns(card)).toEqual({ box: AT, under: AT, over: AT })
+  await pictures(window, "next-message-box-columns", [1440, 390])
+
+  // An Arc, the same.
+  await send(window, "banda arc")
+  const id = threadNamed(window, "banda arc")!.id
+  call(window, "agents.make_arc", { task: id, arc: true })
+  await sidebarOf(page).locator("[data-arc]").click()
+  await leaveSidebar(page)
+  const arc = page.locator("[data-next-card]")
+  await expect(boxOf(arc).form).toHaveAttribute("data-box", "under")
+  expect(await columns(arc)).toEqual({ box: AT, under: AT, over: null })
+  // What it asks is on its desk, "For you", in sight beside the talk: no
+  // line over its box.
+  ask(id)
+  await expect(arc.locator("[data-ask]:visible").first()).toBeVisible()
+  expect(await columns(arc)).toEqual({ box: AT, under: AT, over: null })
+  await pictures(window, "next-message-box-columns-arc", [1440, 390])
 })

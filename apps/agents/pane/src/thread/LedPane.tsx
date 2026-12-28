@@ -9,14 +9,13 @@
  * that does not answer is named under them.
  *
  * It opens by itself in the new window once an Arc leads a Task, as a Crew
- * does, and closed, it stays closed: the button at the Arc's head
- * (`LedButton`) brings it back.
+ * does, and closed, it stays closed: the Arc's desk brings it back, from
+ * "On it" (`LedOpens` opens it that once).
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { ThreadId } from "@banda/contract/agents"
 import { useMachines, useRun } from "@banda/core/react"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
-import { Button } from "@banda/ui/components/button"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Started, useStarted } from "@banda/ui/hooks/use-item"
@@ -28,7 +27,7 @@ import type { Action } from "@banda/ui/module"
 import { definePane, type Listed, paneOf, type PaneProps } from "@banda/ui/pane"
 import { lookOf } from "@banda/ui/status"
 import { ListTodoIcon } from "lucide-react"
-import { useCallback, useEffect, useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { FADES } from "../entries/parts/RowTrigger"
 import { textOf } from "../list/answering"
 import { Centered } from "./Centered"
@@ -53,7 +52,7 @@ export const ledPane = definePane<LedArgs>({
 
 /** Opens the Tasks Arc `thread` leads beside it, in the Group of the
  * Thread whose Agent is `agent`; `quiet`, as it opens by itself, leaves
- * the focus where it is. Unlisted: the button at an Arc's head runs it. */
+ * the focus where it is. Unlisted: an Arc's head and its desk run it. */
 export const openLed: Action = {
   id: OPEN_LED,
   title: "Open the Tasks an Arc leads beside it",
@@ -101,10 +100,10 @@ export function useAllLed(arc: string | null): readonly Started[] {
 }
 const NONE: readonly Started[] = []
 
-/** The button at an Arc's head in the new window's card: how many Tasks it
- * leads, and the way to their tab. Drawn only for the Arc on screen, it
- * is what opens the tab by itself, once. */
-export function LedButton({
+/** Opens the tab of the Tasks an Arc leads by itself, once, as the Arc
+ * on screen comes to lead one; it draws nothing. Closed, the tab stays
+ * closed: the Arc's desk brings it back, from "On it" (#5716). */
+export function LedOpens({
   project,
   arc: { id: thread, agent },
 }: {
@@ -112,36 +111,13 @@ export function LedButton({
   arc: Listed
 }) {
   const run = useRun()
-  const count = useLed(thread)?.length ?? 0
-  const open = useCallback(
-    (quiet: boolean) =>
-      run(OPEN_LED, {
-        project,
-        thread,
-        ...(agent && { agent }),
-        ...(quiet && { quiet: "1" }),
-      }),
-    [run, project, thread, agent]
-  )
-  const leads = count > 0
+  const leads = (useLed(thread)?.length ?? 0) > 0
   useEffect(() => {
     if (!leads || opened.read()[thread]) return
     opened.put(thread, true)
-    open(true)
-  }, [leads, thread, open])
-  return (
-    <Button
-      variant="ghost"
-      size={leads ? "xs" : "icon-xs"}
-      aria-label="The Tasks it leads"
-      title="The Tasks it leads"
-      className={cn("shrink-0 text-muted-foreground", leads && "px-1.5")}
-      onClick={() => open(false)}
-    >
-      <ListTodoIcon />
-      {leads && <span className="font-normal tabular-nums">{count}</span>}
-    </Button>
-  )
+    run(OPEN_LED, { project, thread, ...(agent && { agent }), quiet: "1" })
+  }, [leads, thread, run, project, agent])
+  return null
 }
 
 function LedPane({ args, run }: PaneProps<LedArgs>) {

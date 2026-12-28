@@ -78,10 +78,10 @@ export function PaneRow({
           // In the open Task's block, the fill is the block's.
           {...rowLook(
             { current: current && under !== "block" },
-            "flex w-full min-w-0 items-center gap-2 px-2 py-1 text-left text-ui text-muted-foreground outline-none hover:text-foreground",
-            under && "pl-7",
+            "flex w-full min-w-0 items-center gap-2 px-2 text-left text-ui text-muted-foreground outline-none hover:text-foreground",
+            under && "pl-8",
             (current || calls) && "text-foreground",
-            under === "block" && "py-0 pl-7.5 text-meta"
+            under === "block" && "text-ui"
           )}
           onMouseDown={(event) => event.preventDefault()}
           onClick={() => open("pane.pick", { entry: pane.id })}

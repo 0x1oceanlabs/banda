@@ -1,16 +1,10 @@
-/** What a line of work and a fold share: one line that says what they did
- * and how much they changed, opening to their list (ADR 0058, decision
- * 4). */
-import { Trace } from "@banda/ui/components/trace"
+/** What a line of work and a fold share: one grey line that says what
+ * they did, opening to how much they changed and to their list (ADR
+ * 0058, decision 4; #5698). */
 import { Command } from "../entries/parts/ToolCall"
-import {
-  Counts,
-  Kinds,
-  WorkFold,
-  type WorkSummary,
-} from "../entries/parts/WorkFold"
+import { Counts, Kinds } from "../entries/parts/WorkFold"
 import { holds } from "../thread/findIn"
-import { type Line, workDetails } from "../thread/timeline"
+import { type Did, type Line, workDetails } from "../thread/timeline"
 import type { LineFacts, LineProps } from "./types"
 import { key, LineOf } from "./index"
 import { useOpens } from "./opens"
@@ -22,39 +16,28 @@ export function Folded({
   line,
   facts,
   quiet,
-  ...summary
-}: FoldProps &
-  WorkSummary & {
-    /** An Arc's, under its words: the grey line's parts, and what it
-     * leaves out first in its list. */
-    quiet?: readonly React.ReactNode[]
-  }) {
-  const [row, opens] = useOpens(
-    holds(line, facts.finding, facts.lanes),
-    quiet !== undefined
-  )
-  if (quiet)
-    return (
-      <Quiet ref={row} parts={quiet} {...opens}>
-        {summary.did && summary.did !== "live" && (
-          <p className="flex flex-wrap items-center gap-2 pt-0.5 pb-2 text-meta empty:hidden">
-            {summary.did.kinds.length > 0 && (
-              <span>
-                <Kinds did={summary.did} capital />
-              </span>
-            )}
-            <Counts did={summary.did} />
-          </p>
-        )}
-        <Details line={line} facts={facts} />
-      </Quiet>
-    )
+  did,
+}: FoldProps & {
+  /** The grey line's parts. */
+  quiet: readonly React.ReactNode[]
+  /** What it did, said first in its list: its line says less. */
+  did?: Did
+}) {
+  const [row, opens] = useOpens(holds(line, facts.finding, facts.lanes), true)
   return (
-    <Trace ref={row} className="scroll-my-16">
-      <WorkFold {...summary} {...opens}>
-        <Details line={line} facts={facts} />
-      </WorkFold>
-    </Trace>
+    <Quiet ref={row} parts={quiet} {...opens}>
+      {did && (
+        <p className="flex flex-wrap items-center gap-2 pt-0.5 pb-2 text-meta empty:hidden">
+          {did.kinds.length > 0 && (
+            <span>
+              <Kinds did={did} capital />
+            </span>
+          )}
+          <Counts did={did} />
+        </p>
+      )}
+      <Details line={line} facts={facts} />
+    </Quiet>
   )
 }
 

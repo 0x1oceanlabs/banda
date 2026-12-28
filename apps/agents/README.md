@@ -1476,10 +1476,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   no `pointed`, and a Question refused to this Person or Project is out of
   reach: the line, which says where to answer. Nothing shows while it
   reads.
-- **In the new window an Arc's chat is a talk with an assistant** (#5597;
-  ADR 0187, decision 6). Its head in the card is its face: its Mark, and
-  under its name one line of words for how it stands (`headWords`, at work
-  the words of its card, `worksWords`). It speaks in plain text, as any
+- **In the new window a Thread's chat is a talk, a Task's as an Arc's**
+  (#5597; ADR 0187, decision 6; #5716 for every Task). An Arc's head in
+  the card is 44 px as a Task's: its Mark, its name, and at its end one
+  line of words for how it stands (`headWords`, at work the words of its
+  card, `worksWords`). It speaks in plain text, as any
   Agent. `asTalk` (`thread/arc-chat.ts`) puts what a turn that ended did
   in one line after the words it led to, the files it changed inside; and
   its first words after a message its Person wrote into a running turn
@@ -1491,8 +1492,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and its last changes (`thread/ArcFacts.tsx`); under the box, its
   controls stand in the line and the ⋯ at its end holds those facts. The rest, its entries, menus and lines, is a
   Task's. `ThreadAround.arc` says it, from the row's `kind`.
-- **An Arc's screen has one rule** (#5698): two sizes, one grey line, one
-  clock. The sizes are set once, by the mark `data-arc` on its Thread
+- **A Thread's screen has one rule** (#5698 for an Arc, #5716 for every
+  Task): two sizes, one grey line, one set of gaps, one clock by 24
+  hours (`talkClock`). The sizes are the type scale's
   (`client/ui`'s `globals.css`): what someone says, its message box and
   its desk's rows are 14, all else 12, a reply's heading its size in
   bold, code its own. All that is no one's words is `Quiet`
@@ -1500,14 +1502,32 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   with no sign, a small chevron where it opens, and colour only for a
   message held, refused or not delivered: a notice, a wake, the turns it
   looked in, a letter, what it asked or told another Task, its pause and
-  what a turn did are drawn with it, and none has classes of its own. A
+  what a turn did, a call, a thought and a turn that was stopped are
+  drawn with it, and none has classes of its own; a turn that failed
+  keeps its sign and its Try again. A
   line of Banda's loses its full stop there. `ThreadAround.clock` is the
-  chat's clock, by 24 hours in an Arc's, as its desk's is. `arcRoom`
-  (`thread/Transcript.tsx`) keeps its two gaps: 6 px between a grey line
-  and the reply it belongs to, 28 between turns. On the desk a row of
+  chat's clock, by 24 hours in every Thread's, as the desk's is. A Task's
+  fold says how long and what it did ("Worked for 2m · read 6 files,
+  edited 3 files"), an Arc's the time and its files; what an Arc does by
+  itself (the turns it looked in, its letters) is an Arc's alone. While a
+  turn runs all its work is that one line under its last words, with the
+  clock and the step ("Working for 45s · Running pnpm test"), opening to
+  the steps so far (`working`, `thread/timeline.ts`): its fold takes the
+  line's place and key as it ends, so nothing over the last words moves
+  and one opened stays open. `talkRoom`
+  (`thread/Transcript.tsx`) keeps the two gaps: 6 px between a grey line
+  and the reply it belongs to, 28 between turns, a Question's card a
+  turn's gap off its fold. A block (code, a table, steps, a console, a
+  Question's card) stands on the plain fill with no edge, its head 44 px;
+  one sign says "asks you", the orange triangle (`asking/AskMark.tsx`),
+  and a Question's card has no orange edge and no coloured words. The
+  message box is 44 px, and its line, the line under it and the
+  Question's line over it share two columns: a sign's middle at 22 px,
+  the words at 46. The Question's line shows only while an open Question
+  is out of sight (ADR 0230). On the desk a row of
   "Keeping an eye on" begins with what is watched, a time's too, and says
-  under it how often and when (`lineOf`, `thread/eye.ts`). Any other Task
-  keeps its sizes, its signs and its cards.
+  under it how often and when (`lineOf`, `thread/eye.ts`). A short turn's
+  fold shows only under the pointer in an Arc's talk alone (#5644).
 - **The message box has two looks, and `agents.toml`'s `message-box`
   picks one** (#5707; Settings, Agents, "Message box"; `MessageBox` in
   `engine/src/sending.rs`). Under the box, the default: the box is one

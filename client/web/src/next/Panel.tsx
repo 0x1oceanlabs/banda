@@ -4,8 +4,10 @@
  * and shows it; + is the card's parts' (`card/Opens.tsx`). They keep
  * nothing: a side whole is what this device looks at (`View.whole`, read
  * by `cardOf`). A click leaves the focus in the tile, as a tab's does.
+ * On, one is a brighter sign with no chip (#5716).
  */
 import { Button } from "@banda/ui/components/button"
+import { HEAD_ON } from "@banda/ui/components/pane-header"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -41,7 +43,7 @@ function Tool({
       aria-label={says}
       aria-pressed={pressed}
       title={says}
-      className={cn("shrink-0 text-muted-foreground", className)}
+      className={cn("shrink-0 text-muted-foreground", HEAD_ON, className)}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onClick}
     >

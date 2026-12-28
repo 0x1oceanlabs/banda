@@ -33,7 +33,7 @@ import {
 import {
   ChevronDownIcon,
   ChevronUpIcon,
-  MessagesSquareIcon,
+  MessageSquareIcon,
   ShieldQuestionIcon,
   TableIcon,
 } from "lucide-react"
@@ -63,6 +63,7 @@ import {
 } from "./asking"
 import type { Values } from "./form"
 import {
+  EnterHint,
   KeyHint,
   KeysReach,
   QuestionForm,
@@ -264,39 +265,38 @@ export function QuestionCard({
     <Docked
       label={headline(title)}
       className={cn(
-        "flex flex-col [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] px-4 pt-2.5 pb-3 *:shrink-0",
+        // A block: a plain fill, no edge, 12 px to its words (#5716).
+        "flex flex-col border-0 p-3 *:shrink-0",
         // A row of the line over the composer led to it: lit a moment.
-        "rounded-tile outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
+        "outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
       )}
       onKeyDown={pick}
     >
       <div className="flex h-6 items-center gap-2">
         {start ? (
-          <span className="shrink-0 text-meta font-semibold text-attention">
+          <span className="shrink-0 text-meta text-muted-foreground">
             {startHead(shortName)}
           </span>
-        ) : who ? (
-          <span className="flex min-w-0 items-center gap-1.5 text-meta font-semibold text-attention">
-            <AskMark other={asker !== undefined} />
-            <span className="truncate">{`${who} asks · ${short(item.at, now)}`}</span>
-          </span>
         ) : (
-          <span className="flex shrink-0 items-center gap-1.5 text-meta text-attention">
+          // The colour is the sign's alone (#5714, rule 4).
+          <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
             <AskMark />
-            Needs you
+            <span className="truncate">
+              {who ? `${who} asks · ${short(item.at, now)}` : "Needs you"}
+            </span>
           </span>
         )}
         {discussion && (
           <Button
             type="button"
-            className="ml-auto"
+            className="-mr-1 ml-auto text-muted-foreground"
             size="xs"
-            variant="outline"
+            variant="ghost"
             disabled={answering}
             title="Discuss this question in Side chat"
             onClick={discussion.open}
           >
-            <MessagesSquareIcon />
+            <MessageSquareIcon className="size-3.5" />
             Side chat
           </Button>
         )}
@@ -316,22 +316,20 @@ export function QuestionCard({
               part="title"
               className={cn(
                 "max-h-64 shrink-0 overflow-y-auto",
-                agentAsk
-                  ? "mt-1 text-prose! font-semibold"
-                  : "mt-0.5 font-[550]"
+                "mt-1 font-medium"
               )}
             >
               {title}
             </Words>
           ) : (
             !(asker && detail === words) && (
-              <p className="mt-0.5 text-ui font-[550] wrap-break-word">
+              <p className="mt-1 text-ui font-medium wrap-break-word">
                 {words}
               </p>
             )
           )}
           {note && (
-            <p className="mt-1 text-meta wrap-break-word text-muted-foreground">
+            <p className="text-ui wrap-break-word text-muted-foreground">
               {note}
             </p>
           )}
@@ -552,7 +550,7 @@ function Answers({
           onClick={() => onAnswer(main.id)}
         >
           {plain(main.name)}
-          <KeyHint>⏎</KeyHint>
+          <EnterHint />
         </Button>
       )}
     </div>

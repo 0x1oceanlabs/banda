@@ -1214,7 +1214,7 @@ test("Close covers an open side chat and holds Try again and Continue until Reop
   const stop = closed(side).getByRole("button", { name: "Stop", exact: true })
   await expect(stop).toBeVisible()
   await stop.click()
-  await expect(side.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(side.getByText("Stopped", { exact: true })).toBeVisible()
   await expect(stop).toHaveCount(0)
   await expect(closed(main)).toContainText("Closed by Anna")
   await expect(closed(side)).toContainText("Closed by Anna")

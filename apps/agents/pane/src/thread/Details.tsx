@@ -32,6 +32,7 @@ import { AGENTS_FILE, type TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   type AsidePlace,
+  HEAD_ON,
   InAside,
   InHeader,
   useAside,
@@ -54,7 +55,7 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
 import { UNDER_TAKES, useUnderBox } from "../composer/footer"
 import { cn } from "@banda/ui/lib/utils"
-import { SquareMenuIcon } from "lucide-react"
+import { ChevronRightIcon, SquareMenuIcon } from "lucide-react"
 import type { ForYou } from "@banda/ui/lib/for-you"
 import {
   type Desk,
@@ -253,6 +254,17 @@ export function ThreadDetails({
   )
   // An Arc's card is its desk, and is called so.
   const called = desk ? "Desk" : "Task details"
+  // An Arc's led Tasks open from its desk (#5716).
+  const allLed = desk && desk.leads > 0 && (
+    <button
+      type="button"
+      className="flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      onClick={desk.openLed}
+    >
+      All {desk.leads}
+      <ChevronRightIcon aria-hidden className="size-3" />
+    </button>
+  )
   const sections = (
     <DetailsSections
       sections={[
@@ -267,7 +279,11 @@ export function ThreadDetails({
                 id: ON_IT,
                 label: "On it",
                 holds: desk.onIt.length > 0 && (
-                  <OnItSection tasks={desk.onIt} onOpen={desk.open} />
+                  <OnItSection
+                    tasks={desk.onIt}
+                    all={allLed}
+                    onOpen={desk.open}
+                  />
                 ),
               },
             ]
@@ -325,7 +341,7 @@ export function ThreadDetails({
             ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
             : "Task details (Ctrl+Shift+B)"
       }
-      className={cn("shrink-0", (count || mine > 0) && "px-1.5")}
+      className={cn("shrink-0", HEAD_ON, (count || mine > 0) && "px-1.5")}
       onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
@@ -351,10 +367,11 @@ export function ThreadDetails({
   )
   // The one card, in the frame's place alone, while it is kept shown:
   // the frame says whether it is in front.
+  // Beside the side panel the head has no button for it: the details
+  // are a tab there, and + brings a closed one back (#5716).
   if (where === "aside")
     return (
       <>
-        <InHeader>{button}</InHeader>
         {kept && (
           <InAside>
             <div ref={scope}>{card}</div>

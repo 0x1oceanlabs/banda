@@ -81,7 +81,7 @@ function shape(lines: Line[]): unknown[] {
   })
 }
 
-test("tool calls and thoughts in a row are one line of work", () => {
+test("a running turn's calls and thoughts are one line under its last words, in the order they happened (#5716)", () => {
   const state = play(
     asked(),
     event("turn.started", { turn: "u" }),
@@ -93,16 +93,15 @@ test("tool calls and thoughts in a row are one line of work", () => {
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { work: ["t", "a", "b"] },
     "r",
-    { work: ["c"] },
+    { fold: ["t", "a", "b", "c"] },
   ])
   expect(timeline(state, "Claude").at(-1)).toMatchObject({
     live: { doing: { kind: "calling" } },
   })
 })
 
-test("the Task card keeps one live row as calls arrive and releases it on a reply", () => {
+test("the Task card keeps one live row as calls arrive, and it stays under a reply, with the key its fold takes (#5716)", () => {
   const single = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
   const pair = apply(single, tool("b"))
   for (const [state, items, subject] of [
@@ -110,10 +109,10 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
     [pair, ["a", "b"], "Tool b"],
   ] as const) {
     const lines = timeline(state, "Claude")
-    expect(shape(lines)).toEqual(["m", { work: items }])
+    expect(shape(lines)).toEqual(["m", { fold: items }])
     expect(lines.at(-1)).toMatchObject({
-      kind: "work",
-      id: "work-a",
+      kind: "fold",
+      id: "fold-u",
       live: {
         turn: { id: "u" },
         doing: { kind: "calling", said: { subject } },
@@ -121,15 +120,26 @@ test("the Task card keeps one live row as calls arrive and releases it on a repl
     })
   }
   const after = timeline(apply(pair, reply("r")), "Claude")
-  expect(shape(after)).toEqual(["m", { work: ["a", "b"] }, "r", "working"])
-  expect(after[1]).not.toHaveProperty("live")
+  expect(shape(after)).toEqual(["m", "r", { fold: ["a", "b"] }])
+  expect(after[2]).toMatchObject({ id: "fold-u", live: { turn: { id: "u" } } })
+  // As the turn ends, its fold stands there under the same key.
+  const ended = timeline(
+    [reply("r"), event("turn.ended", { turn: "u", state: "done" })].reduce(
+      apply,
+      pair
+    ),
+    "Claude"
+  )
+  expect(shape(ended)).toEqual(["m", "r", { fold: ["a", "b"] }])
+  expect(ended[2]).toMatchObject({ id: "fold-u" })
+  expect(ended[2]).not.toHaveProperty("live")
 })
 
 test("the Task opens a lone command directly until there is more to show", () => {
   const command = play(asked(), event("turn.started", { turn: "u" }), tool("a"))
   function details(state = command) {
     const line = timeline(state, "Claude")[1]
-    if (line.kind !== "work") throw Error("expected a line of work")
+    if (line.kind !== "fold") throw Error("expected the turn's line of work")
     const opened = workDetails(line)
     return typeof opened === "string" ? opened : shape(opened)
   }
@@ -167,7 +177,7 @@ test("between calls the Task clock keeps the history without naming an idle call
     event("tool.changed", { item: "a", status: "done" })
   )
   const lines = timeline(state, "Claude")
-  expect(shape(lines)).toEqual(["m", { work: ["a"] }])
+  expect(shape(lines)).toEqual(["m", { fold: ["a"] }])
   expect(lines.at(-1)).toMatchObject({ live: { turn: { id: "u" } } })
   expect(lines.at(-1)).not.toHaveProperty("live.doing")
 })
@@ -177,7 +187,7 @@ test("the turn that runs says so at its live edge, after what it did", () => {
   expect(shape(timeline(started, "Claude"))).toEqual(["m", "working"])
   const state = [tool("a"), tool("b")].reduce(apply, started)
   const lines = timeline(state, "Claude")
-  expect(shape(lines)).toEqual(["m", { work: ["a", "b"] }])
+  expect(shape(lines)).toEqual(["m", { fold: ["a", "b"] }])
   expect(lines.at(-1)).toMatchObject({
     live: { doing: { kind: "calling" } },
   })
@@ -197,8 +207,8 @@ test("a turn that ended folds its work, and its last reply stays", () => {
   // Opened, it is one list: its lines of work open into their calls.
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "r1", "b", "c"] },
     "r2",
+    { fold: ["a", "r1", "b", "c"] },
   ])
 })
 
@@ -229,8 +239,8 @@ test("what a Person sent into a turn by Steer parts its fold, each part with its
     "s2",
     "r1",
     "s3",
-    { fold: ["d"] },
     "r2",
+    { fold: ["d"] },
     "s4",
   ])
   const folds = lines.filter((line) => line.kind === "fold")
@@ -305,9 +315,9 @@ test("a Visual stays out of its turn's fold, where the Agent showed it", () => {
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "b"] },
-    "v",
     "r",
+    "v",
+    { fold: ["a", "b"] },
   ])
 })
 
@@ -330,9 +340,9 @@ test("another Task's Question pointed at stays out of its turn's fold, and is no
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "b"] },
     "q",
     "r",
+    { fold: ["a", "b"] },
   ])
 })
 
@@ -354,9 +364,9 @@ test("a reply that shows a picture stays out of its turn's fold, and the work af
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "b"] },
     "p",
     "r",
+    { fold: ["a", "b"] },
   ])
   // The turn's last reply: the work before it folds as before any other.
   const last = play(
@@ -370,8 +380,8 @@ test("a reply that shows a picture stays out of its turn's fold, and the work af
   )
   expect(shape(timeline(last, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "r", "b"] },
     "p",
+    { fold: ["a", "r", "b"] },
   ])
   // A picture named in code is words, and folds.
   const named = play(
@@ -388,8 +398,8 @@ test("a reply that shows a picture stays out of its turn's fold, and the work af
   )
   expect(shape(timeline(named, "Claude"))).toEqual([
     "m",
-    { fold: ["p", "a"] },
     "r",
+    { fold: ["p", "a"] },
   ])
 })
 
@@ -433,10 +443,10 @@ test("what the Agent asked its Person to choose stays out of its turn's fold, af
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["r0", "a", "p", "b", "c"] },
     "r1",
     "q",
     "r2",
+    { fold: ["r0", "a", "p", "b", "c"] },
   ])
 })
 
@@ -464,21 +474,20 @@ test("a picture the Agent took of the screen stays out of its turn's fold and of
     picture("t", "mcp__banda__browser_screenshot"),
     reply("r")
   )
-  // While the turn runs, it stands between the lines of work.
+  // While the turn runs, it stands in its place, and the work is one
+  // line under the words.
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    "a",
     "s",
-    { work: ["b", "t"] },
     "r",
-    "working",
+    { fold: ["a", "b", "t"] },
   ])
   const ended = apply(state, event("turn.ended", { turn: "u", state: "done" }))
   expect(shape(timeline(ended, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "b", "t"] },
     "s",
     "r",
+    { fold: ["a", "b", "t"] },
   ])
   // A look that answered no picture, as one refused, is work.
   const refused = play(
@@ -498,8 +507,8 @@ test("a picture the Agent took of the screen stays out of its turn's fold and of
   )
   expect(shape(timeline(refused, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "s"] },
     "r",
+    { fold: ["a", "s"] },
   ])
 })
 
@@ -520,9 +529,9 @@ test("an Issue the Agent drafted stays out of its turn's fold, for its Person to
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a"] },
-    "i",
     "r",
+    "i",
+    { fold: ["a"] },
   ])
 })
 
@@ -556,9 +565,9 @@ test("what the Agent sent another Task stays out of its fold, in place of the ca
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "t"] },
     "e",
     "r",
+    { fold: ["a", "t"] },
   ])
   // Given again, the same entry says how it stands now.
   const answered = apply(state, sent("answered"))
@@ -575,8 +584,8 @@ test("what the Agent sent another Task stays out of its fold, in place of the ca
   )
   expect(shape(timeline(before, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "s"] },
     "r",
+    { fold: ["a", "s"] },
   ])
 })
 
@@ -596,8 +605,8 @@ test("the reply a turn in plan mode ended with is its plan", () => {
   // Every plan stays a card, not only the latest.
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a"] },
     { plan: "r" },
+    { fold: ["a"] },
     "m2",
     { plan: "r2" },
   ])
@@ -615,7 +624,11 @@ test("what a turn that ended silent said on its way folds with its work, and is 
   const planning = { ...EMPTY, settings: { ...EMPTY.settings, plan: true } }
   const silent = { turn: "u", state: "done", silent: true }
   const lines = [
-    asked(),
+    event(
+      "message.posted",
+      { item: "m", turn: "u", text: "hi", images: [], by_person: true },
+      { author: person }
+    ),
     event("turn.started", { turn: "u" }),
     reply("r"),
     tool("a"),
@@ -646,8 +659,8 @@ test("a plan the Agent asked to carry out is in its Question, not its reply", ()
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
     "q",
-    { fold: ["a"] },
     "r",
+    { fold: ["a"] },
   ])
 })
 
@@ -845,7 +858,7 @@ test("a folded turn says how long it took, or that a Person stopped it", () => {
   )
 })
 
-test("a turn that ended and changed files says which, after its reply", () => {
+test("a turn that ended and changed files says which, in a card after its reply, before its fold", () => {
   const state = play(
     asked(),
     event("turn.started", { turn: "u" }),
@@ -862,9 +875,9 @@ test("a turn that ended and changed files says which, after its reply", () => {
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["e"] },
     "r",
     { changes: ["/a.md"] },
+    { fold: ["e"] },
   ])
 })
 
@@ -922,9 +935,9 @@ test("a turn's changes count its sub-agents' edits; its work says the Agent's ow
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
     "s",
-    { fold: ["e"] },
     "r",
     { changes: ["/b.md", "/a.md"] },
+    { fold: ["e"] },
     "at-work",
   ])
   expect(didWords(did(state.items, "done"))).toBe("edited a file")
@@ -1095,9 +1108,8 @@ test("consecutive sub-agents of one turn are one group, and a lone one is its ro
     "q",
     "r",
     "s4",
-    "t",
     "s5",
-    "working, subagents",
+    { fold: ["t"] },
   ])
   const group = timeline(state, "Claude")[1]
   expect(group).toMatchObject({
@@ -1123,9 +1135,9 @@ test("sub-agents of two turns are two lines, and stay out of a finished turn's f
   )
   expect(shape(timeline(state, "Claude"))).toEqual([
     "m",
-    { fold: ["a", "b"] },
     { subagents: ["s1", "s2"] },
     "r",
+    { fold: ["a", "b"] },
     "n",
     "s3",
     "working, subagents",
@@ -1141,7 +1153,8 @@ test("a sub-agent's Question appears in the chat while its Agent waits on the la
     subAsks("q", "a")
   )
   const lines = timeline(state, "Claude")
-  expect(shape(lines)).toEqual(["m", "s", "c", "q", "working, subagents"])
+  expect(shape(lines)).toEqual(["m", "s", "q", { fold: ["c"] }])
+  expect(lines.at(-1)).toMatchObject({ live: { doing: { kind: "subagents" } } })
   const turn = state.turns[0]
   expect(doing(state, turn)).toEqual({
     kind: "subagents",
@@ -1188,12 +1201,12 @@ test("the work line counts the Agent's own work, not its sub-agents'", () => {
   const lines = timeline(state, "Claude")
   expect(shape(lines)).toEqual([
     "m",
-    { fold: ["t", "a", "b"] },
     "s",
     "r",
+    { fold: ["t", "a", "b"] },
     "at-work",
   ])
-  const fold = lines[1] as Extract<Line, { kind: "fold" }>
+  const fold = lines[3] as Extract<Line, { kind: "fold" }>
   expect(didWords(did(workOf(fold.lines), "done"))).toBe("ran 2 commands")
 })
 
@@ -1247,7 +1260,7 @@ test("sub-agents at work after the turn keep a live line with no clock at the Th
     event("turn.ended", { turn: "u", state: "done" })
   )
   const lines = timeline(state, "Claude")
-  expect(shape(lines)).toEqual(["m", "s", { fold: ["c"] }, "r", "at-work"])
+  expect(shape(lines)).toEqual(["m", "s", "r", { fold: ["c"] }, "at-work"])
   // No turn in it, so nothing for a clock to count from.
   expect(lines.at(-1)).toEqual({
     kind: "at-work",
@@ -1267,8 +1280,8 @@ test("sub-agents at work after the turn keep a live line with no clock at the Th
   expect(shape(timeline(over, "Claude"))).toEqual([
     "m",
     "s",
-    { fold: ["c"] },
     "r",
+    { fold: ["c"] },
   ])
 })
 
@@ -1333,7 +1346,7 @@ test("a sub-agent's lane has no clock, and its call that runs comes last", () =>
   ])
   // The Thread's own has its clock at its end.
   expect(timeline(state, "Claude").at(-1)).toMatchObject({
-    kind: "work",
+    kind: "fold",
     live: { turn: { id: "u", state: "running" } },
   })
 })

@@ -20,7 +20,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { paneHost } from "@banda/ui/pane"
-import { PlusIcon, RotateCcwIcon } from "lucide-react"
+import { PlusIcon, RotateCcwIcon, SquareMenuIcon } from "lucide-react"
 import { memo, useContext } from "react"
 import { othersOf } from "../launcher"
 import { KINDS, nameOf } from "../registry"
@@ -41,12 +41,16 @@ export const Opens = memo(function Opens({
   from,
   closed,
   reopens,
+  details,
   frame,
 }: {
   modules: readonly string[]
   from: Entry
   closed?: Closed
   reopens?: string
+  /** Shows the Task details again, where their tab was closed and the
+   * head has no button for them (#5716): the menu's first line. */
+  details?: (() => void) | undefined
   frame: Frame
 }) {
   const reach = useReach(from.project, paneHost(from.pane))
@@ -60,7 +64,7 @@ export const Opens = memo(function Opens({
   const away = unreached(reach)
   const was =
     reopens ?? (closed && nameOf(paneOf(closed), undefined, closed.named).title)
-  if (choices.length === 0 && !was) return null
+  if (choices.length === 0 && !was && !details) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -77,6 +81,12 @@ export const Opens = memo(function Opens({
         <PlusIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
+        {details && (
+          <DropdownMenuItem onClick={details}>
+            <SquareMenuIcon />
+            Task details
+          </DropdownMenuItem>
+        )}
         <Beside from={from} away={away} frame={frame} />
         {choices.map(({ pane, kind, why }) => {
           const Icon = kind.icon

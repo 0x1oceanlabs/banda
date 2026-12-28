@@ -13,6 +13,11 @@ import {
 } from "lucide-react"
 import { keyFor, steers } from "./enter-key"
 
+/** The primary button's place: in the box's one row it is a button's 32,
+ * with the row's own gap before it (#5716). */
+const PLACE =
+  "ml-1 rounded-full in-data-[slot=composer-row]:ml-0 in-data-[slot=composer-row]:h-8 in-data-[slot=composer-row]:min-w-8"
+
 /** Stop is also available on its own while a closed Task's side chat
  * still runs. Only the composer has the key (ADR 0071). */
 export function StopButton({
@@ -25,7 +30,7 @@ export function StopButton({
   return (
     <Button
       size="icon-sm"
-      className="ml-1 rounded-full"
+      className={PLACE}
       aria-label="Stop"
       title={title}
       onClick={onStop}
@@ -117,7 +122,8 @@ export function SendButton({
       // With nothing to send it is not faded but quiet (ADR 0031).
       // Held, it still takes the pointer, so its tooltip says why.
       className={cn(
-        "ml-1 rounded-full hover:bg-primary/90 disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
+        PLACE,
+        "hover:bg-primary/90 disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
         held !== undefined && "disabled:pointer-events-auto"
       )}
       aria-label={look.label}
@@ -176,7 +182,8 @@ function SendWhenBack({
       type="submit"
       size={plain ? "icon-sm" : "sm"}
       className={cn(
-        "ml-1 rounded-full hover:bg-primary/90 disabled:pointer-events-auto disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
+        PLACE,
+        "hover:bg-primary/90 disabled:pointer-events-auto disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
         !plain && "gap-1.5 pr-3 pl-2.5 text-meta font-medium"
       )}
       aria-label={plain ? "Send when back" : undefined}

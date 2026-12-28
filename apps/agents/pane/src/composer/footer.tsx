@@ -28,13 +28,14 @@ export const useUnderBox = () => useFile(AGENTS_FILE).message_box === "under"
 /** The line under the box (#5707): 4 px under it and 24 high, and 6 px
  * over the dock's edge, of the dock's 16. A control in it is 24 with the
  * small corner ({@link FOOTER_CONTROL}); access stands after the model
- * (`ModeMenu`). The Agent's sign stands under the box's + and the
- * model's name under the box's words, so the sign is given the room of
- * the + up to the words: a pixel after the Agent's own control
- * (`WhoPicker`), or after the sign a draft's model carries (`HowPicker`).
- * Each control says its own part, by the line's `data-slot`. */
+ * (`ModeMenu`). The box and its lines share two columns (#5716): a
+ * sign's middle at 22 px from the box's edge and the words at 46. So the
+ * Agent's sign, 16 px, stands under the box's + in its own control
+ * (`WhoPicker`), or in the model's where a draft's model carries it
+ * (`HowPicker`), and the model's name under the box's words. Each
+ * control says its own part, by the line's `data-slot`. */
 export const UNDER =
-  "-mt-0.5 -mb-2.5 flex h-6 min-w-0 items-center gap-0.5 pr-2 pl-2.25"
+  "-mt-0.5 -mb-2.5 flex h-6 min-w-0 items-center gap-0.5 px-2"
 
 /** How far the box's bottom stands over where it would, while that line
  * is there: {@link UNDER}'s 4 and 24, less the 10 it takes of the

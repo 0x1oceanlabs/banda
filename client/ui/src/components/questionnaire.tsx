@@ -82,7 +82,8 @@ function QuestionnaireChoices({
     <QuestionnairePrimitive.Choices
       data-slot="questionnaire-choices"
       className={cn(
-        "group/questionnaire-choices grid min-w-0 gap-1",
+        // Rows, 1 px apart, their fill 8 px past the card's words.
+        "group/questionnaire-choices -mx-2 grid min-w-0 gap-px",
         className
       )}
       {...props}
@@ -90,8 +91,9 @@ function QuestionnaireChoices({
   )
 }
 
-/** A choice: a row with its mark, its name and its key. The one picked
- * takes the selection's blue, as a list's does. */
+/** A choice: a row with its mark, its name and its key, 32 px, or 48
+ * with a line under its name. No edge: 5% under the hand, and the one
+ * picked the 8% of where you are (#5714). */
 function QuestionnaireChoice({
   children,
   className,
@@ -101,8 +103,8 @@ function QuestionnaireChoice({
     <QuestionnairePrimitive.Choice
       data-slot="questionnaire-choice"
       className={cn(
-        "group/questionnaire-choice relative flex min-h-9 cursor-pointer items-start gap-2.5 rounded-control border border-border px-2.5 py-1.5 text-start text-ui transition-colors outline-none select-none hover:bg-muted/60",
-        "has-[>input:focus-visible]:border-ring has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring/25 data-invalid:border-destructive data-checked:border-ring/45 data-checked:bg-ring/12",
+        "group/questionnaire-choice relative flex min-h-8 cursor-pointer items-start gap-2 rounded-control px-2 py-1.5 text-start text-ui transition-colors outline-none select-none hover:bg-foreground/5",
+        "has-[>input:focus-visible]:ring-2 has-[>input:focus-visible]:ring-ring/50 has-[>input:focus-visible]:ring-inset data-invalid:ring-1 data-invalid:ring-destructive data-invalid:ring-inset data-checked:bg-foreground/8",
         "data-disabled:pointer-events-none data-disabled:cursor-not-allowed data-disabled:opacity-50",
         className
       )}
@@ -115,11 +117,11 @@ function QuestionnaireChoice({
       <span
         aria-hidden="true"
         data-slot="questionnaire-choice-indicator"
-        className="pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-small border border-input group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-ring group-data-checked/questionnaire-choice:bg-ring group-data-checked/questionnaire-choice:text-background"
+        className="pointer-events-none relative flex size-4 shrink-0 translate-y-0.5 items-center justify-center rounded-small border border-input group-data-[type=radio]/questionnaire-choice:rounded-full group-data-checked/questionnaire-choice:border-primary group-data-checked/questionnaire-choice:bg-primary group-data-checked/questionnaire-choice:text-primary-foreground"
       >
         <span
           data-slot="questionnaire-choice-indicator-dot"
-          className="hidden size-1.5 rounded-full bg-background group-data-[type=checkbox]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
+          className="hidden size-1.5 rounded-full bg-primary-foreground group-data-[type=checkbox]/questionnaire-choice:hidden group-data-checked/questionnaire-choice:block"
         />
         <CheckIcon
           data-slot="questionnaire-choice-indicator-check"
@@ -135,7 +137,11 @@ function QuestionnaireChoice({
       <QuestionnairePrimitive.ChoiceShortcut
         data-slot="questionnaire-choice-shortcut"
         render={
-          <Kbd className="ms-auto hidden group-data-[shortcut]/questionnaire-choice:inline-flex pointer-coarse:hidden" />
+          <Kbd
+            plain
+            // In the words' font, on the row's first line (#5716).
+            className="ms-auto hidden font-sans text-meta leading-5 text-muted-foreground group-data-[shortcut]/questionnaire-choice:inline pointer-coarse:hidden"
+          />
         }
       />
     </QuestionnairePrimitive.Choice>
@@ -177,8 +183,10 @@ function QuestionnaireInput({
       <QuestionnairePrimitive.Input
         data-slot="questionnaire-input"
         className={cn(
-          "h-9 w-full min-w-0 rounded-control border border-border bg-transparent px-2.5 text-ui transition-[color,box-shadow,background-color] outline-none placeholder:text-muted-foreground hover:bg-muted/60 focus-visible:border-ring focus-visible:bg-transparent focus-visible:ring-2 focus-visible:ring-ring/25 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-filled:border-ring/45 data-filled:bg-ring/12",
-          shortcut && "pr-9 pointer-coarse:pr-2.5",
+          // A row as a choice is, its words under theirs: 8, the mark's
+          // 16, 8.
+          "h-8 w-full min-w-0 rounded-control bg-transparent pr-2 pl-8 text-ui transition-colors outline-none placeholder:text-muted-foreground hover:bg-foreground/5 focus-visible:bg-foreground/5 disabled:pointer-events-none disabled:opacity-50 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:ring-inset data-filled:bg-foreground/8",
+          shortcut && "pr-8 pointer-coarse:pr-2",
           className
         )}
         {...props}
@@ -186,7 +194,8 @@ function QuestionnaireInput({
       {shortcut && (
         <Kbd
           aria-hidden="true"
-          className="absolute top-2 right-2.5 group-focus-within/questionnaire-input:hidden pointer-coarse:hidden"
+          plain
+          className="absolute top-1.5 right-2 font-sans text-meta leading-5 text-muted-foreground group-focus-within/questionnaire-input:hidden pointer-coarse:hidden"
         >
           {shortcut}
         </Kbd>

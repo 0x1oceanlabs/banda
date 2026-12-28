@@ -29,7 +29,7 @@ test("what the Agent does by itself shows in a turn of its own", async () => {
   // The turn ends; the task it started ends later, and the Agent goes on.
   await composer.fill("background long")
   await composer.press("Enter")
-  await expect(thread.getByText("Fake AI went on by itself.")).toBeVisible()
+  await expect(thread.getByText("Fake AI went on by itself")).toBeVisible()
   await expect(thread.getByText("The task finished.")).toBeVisible()
   await expect(thread.getByText(/^Working for \d+s$/)).toBeVisible()
   await composer.fill("and this")

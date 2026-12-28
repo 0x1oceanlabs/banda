@@ -55,13 +55,13 @@ import {
   type Tool,
 } from "./state"
 
-/** At the live edge of a Task card the work itself carries the clock. */
+/** At the live edge of a Task card the turn's work carries the clock. */
 export type Live = { turn: TurnView; doing?: Doing }
 
 export type Line =
   | Row
-  /** Calls and thoughts in a row. At the live edge even one opens. */
-  | { kind: "work"; id: string; turn?: string; items: Item[]; live?: Live }
+  /** Calls and thoughts in a row. */
+  | { kind: "work"; id: string; turn?: string; items: Item[] }
   /** Two or more sub-agents in a row, started in one turn, with nothing
    * between them: their anchors (ADR 0103, decision 14). */
   | { kind: "subagents"; id: string; turn?: string; items: Item[] }
@@ -77,6 +77,10 @@ export type Line =
       took?: number
       /** Its Person stopped the turn here. */
       stopped: boolean
+      /** Its turn still runs: all it did so far, under its last words,
+       * with the clock; the fold takes this line's place and key as the
+       * turn ends, so one opened stays open (#5716). */
+      live?: Live
     }
   /** The turn that runs, after what it has done: what it does now. */
   | ({ kind: "working" } & Live)
@@ -107,13 +111,13 @@ export type Wake = { turn: TurnView; opener?: Item; lines: Line[] }
 /** The Thread's lines, from the rows {@link rows} gives. `short` is its
  * Harness's short name, "Claude", who goes on after its sub-agents.
  * Each Question that waits stands where it was asked, to be
- * answered there (#3805): none in a fold, and a sub-agent's too. An
- * `arc`'s, whose Agent is `self`, are in the order of a talk
- * ({@link asTalk}). */
+ * answered there (#3805): none in a fold, and a sub-agent's too. They
+ * are in the order of a talk ({@link asTalk}). `self` is an Arc's own
+ * Agent, given for an Arc alone: what it does by itself, its letters and
+ * the turns it looked in, is made quiet ({@link quiet}). */
 export function timeline(
   state: ThreadState,
   short: string,
-  arc = false,
   self?: string
 ): Line[] {
   const turn = running(state)
@@ -121,14 +125,13 @@ export function timeline(
   const folded = changed(
     fold(grouped, state.turns, {
       inChat: true,
-      ...(arc && {
-        stay: staysOf(grouped, state.turns, self),
-        sentFolds: true,
-      }),
+      stay: staysOf(grouped, state.turns, self),
+      sentFolds: true,
     }),
     state
   )
-  const talk = arc ? quiet(asTalk(folded, self), state, self) : folded
+  const ordered = asTalk(folded, self)
+  const talk = self === undefined ? ordered : quiet(ordered, state, self)
   const came = cameBack(talk, state, short)
   const lines = withLanesAsks(came, state)
   return turn
@@ -419,7 +422,7 @@ function fold(
     inChat?: boolean
     /** The entries that stay out of it besides, by their IDs. */
     stay?: readonly string[]
-    /** What it sent another Task is work of its own, as an Arc's (#5644). */
+    /** What it sent another Task is work of its own (#5644). */
     sentFolds?: boolean
   } = {}
 ): Line[] {
@@ -567,17 +570,17 @@ function opened(line: Line): Line[] {
     : [line]
 }
 
-/** What a line of work opens to. A lone running command with nothing
- * else to show opens directly. Keep the list for output, even when
- * a page left that output for the call to read as it opens. */
+/** What a line of work opens to. A running turn's lone running command
+ * with nothing else to show opens directly. Keep the list for output,
+ * even when a page left that output for the call to read as it opens. */
 export function workDetails(
   line: Extract<Line, { kind: "work" | "fold" }>
 ): Line[] | string {
-  if (line.kind === "fold") return line.lines
+  if (line.kind === "work") return opened(line)
   const call = line.live?.doing
-  const tool = line.items[0]?.body
+  const only = line.lines.length === 1 ? line.lines[0] : undefined
+  const tool = only?.kind === "item" ? only.item.body : undefined
   if (
-    line.items.length === 1 &&
     call?.kind === "calling" &&
     tool?.kind === "tool" &&
     tool.tool === "execute" &&
@@ -588,16 +591,26 @@ export function workDetails(
     const command = call.said.command ?? call.said.subject
     if (command) return command
   }
-  return opened(line)
+  return line.lines
 }
 
-/** The turn that runs says so at its live edge: after the last thing it
- * did, or else the message that asked for it. */
+/** The turn that runs says so at its live edge, after the last thing of
+ * it in sight, or else the message that asked for it. All its work so
+ * far, from the first step, is in that one line, in the order it
+ * happened: no row of work stands over or between its words, so nothing
+ * over the last words moves as it ends (#5716). A picture, a Question or
+ * a card keeps its own place. */
 function working(
-  lines: Line[],
+  input: Line[],
   turn: TurnView,
   now: Doing | undefined
 ): Line[] {
+  const works = (line: Line) =>
+    turnOf(line) === turn.id &&
+    (line.kind === "work" ||
+      (line.kind === "item" && runOf(line.item) === "work"))
+  const steps = input.filter(works).flatMap(opened)
+  const lines = input.filter((line) => !works(line))
   const last = lines.findLastIndex((line) => turnOf(line) === turn.id)
   const message = lines.findIndex(
     (line) =>
@@ -607,18 +620,17 @@ function working(
   const after = Math.max(last, message)
   const at = after >= 0 ? after + 1 : lines.length
   const live: Live = { turn, ...(now && { doing: now }) }
-  const above = lines[at - 1]
-  // Never take a picture, Question, message or another turn into the clock.
-  if (above && turnOf(above) === turn.id) {
-    if (above.kind === "work")
-      return lines.toSpliced(at - 1, 1, { ...above, live })
-    if (above.kind === "item" && runOf(above.item) === "work")
-      return lines.toSpliced(at - 1, 1, {
-        ...groupOf("work", [above.item]),
-        live,
-      })
-  }
-  const row: Line = { kind: "working", ...live }
+  const row: Line =
+    steps.length > 0
+      ? {
+          kind: "fold",
+          id: `fold-${turn.id}`,
+          turn,
+          lines: steps,
+          stopped: false,
+          live,
+        }
+      : { kind: "working", ...live }
   return lines.toSpliced(at, 0, row)
 }
 

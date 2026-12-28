@@ -31,7 +31,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { isNews, needsOf } from "../list/rows"
 import { eyeFacts, keyOf, lineOf, type Watched } from "./eye"
 import { grouped } from "./led"
-import { useAllLed, useLed } from "./LedPane"
+import { OPEN_LED, useAllLed, useLed } from "./LedPane"
 
 /** What is on an Arc's desk now. */
 export type Desk = {
@@ -44,6 +44,8 @@ export type Desk = {
   started: readonly Started[]
   goals: readonly Goal[]
   eye: readonly Watched[]
+  /** Opens the tab of all the Tasks it leads. */
+  openLed: () => void
   /** Opens a Task it leads, as its Tasks tab does. */
   open: (task: Started) => void
   /** Opens a goal's document. */
@@ -130,6 +132,7 @@ export function useDesk({
             started,
             goals,
             eye: (arc.waits ?? []).filter((on) => !isNews(on)),
+            openLed: () => run?.(OPEN_LED, { project, thread: arc.id }),
             open: ({ project, listed }) =>
               run?.("pane.beside", { project, pane: listed.pane }),
             openGoal: (file) =>
@@ -264,14 +267,17 @@ export function ForYouSection({
 /** "On it": the Tasks it leads that work now, each with what it does. */
 export function OnItSection({
   tasks,
+  all,
   onOpen,
 }: {
   tasks: readonly Started[]
+  /** The way to all it leads, at the head's end: "All 5 ›". */
+  all?: ReactNode
   onOpen: (task: Started) => void
 }) {
   const now = useMinute()
   return (
-    <DetailsSection name="On it">
+    <DetailsSection name="On it" act={all}>
       <ul className={LIST}>
         {tasks.map((task) => {
           const { listed } = task
