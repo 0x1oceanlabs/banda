@@ -494,7 +494,7 @@ it the composer):
   the tile's white with Codex's soft shadow ([0031] d1). The kit draws the
   block fill and a 1 px line that goes to the text at 15% on focus.
 - **Its words** name the Harness that is there: "Write to Claude Code. @
-  files, / commands, $ skills"; while a turn runs, "Steer this thread…"
+  files, / commands, $ skills"; while a turn runs, "Steer this Task…"
   (`apps/agents/pane/src/composer/placeholder.ts`).
 - **Its row**: `+` on the left; on the right the shield (the mode) and the
   model picker (the account's Emblem, the model, then the effort: lighter

@@ -79,7 +79,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await box.fill("wait here")
   await box.press("Enter")
   await expect(card.getByText("Waiting.")).toBeVisible()
-  await says("Steer this thread…")
+  await says("Steer this Task…")
   await expect(button("Stop")).toHaveAttribute("data-tip", "Stop · Esc")
   const esc = card.getByText("Esc to stop")
   const working = card.getByText(/^Working for/)

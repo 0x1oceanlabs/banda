@@ -114,10 +114,19 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
   await expand.click()
   await card.getByRole("button", { name: "Show less" }).click()
   await expect(expand).toBeVisible()
+  // One line beside the reply's actions, cut at its end, its arrow kept
+  // (#5716): what it opens to says it whole.
   const title = work.locator("[data-quiet-words]")
   await expect
-    .poll(() => title.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    .poll(() =>
+      title.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth &&
+          el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1
+      )
+    )
     .toBe(true)
+  await expect(work.locator("svg")).toBeInViewport({ ratio: 1 })
   await expect
     .poll(() =>
       card.getByRole("log").evaluate((el) => el.scrollWidth <= el.clientWidth)

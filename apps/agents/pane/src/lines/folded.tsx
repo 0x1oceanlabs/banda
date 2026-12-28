@@ -25,7 +25,7 @@ export function Folded({
 }) {
   const [row, opens] = useOpens(holds(line, facts.finding, facts.lanes), true)
   return (
-    <Quiet ref={row} parts={quiet} {...opens}>
+    <Quiet ref={row} parts={quiet} one {...opens}>
       {did && (
         <p className="flex flex-wrap items-center gap-2 pt-0.5 pb-2 text-meta empty:hidden">
           {did.kinds.length > 0 && (

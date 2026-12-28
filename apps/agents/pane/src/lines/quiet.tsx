@@ -29,6 +29,7 @@ export function Quiet({
   tone,
   cut,
   short,
+  one,
   of,
   act,
   opens,
@@ -48,6 +49,9 @@ export function Quiet({
   /** Shut, its words are cut at three lines: a Person's own, which may be
    * a page of them. */
   short?: boolean
+  /** Its words are one line, cut at its end: what it opens to says them
+   * whole. */
+  one?: boolean
   /** What its words are of, as a Task's title: it goes on in the same
    * text after them, with a dot of its own, or says nothing. */
   of?: ReactNode
@@ -70,24 +74,24 @@ export function Quiet({
       data-quiet-words=""
       className={cn(
         "min-w-0",
-        cut ? "flex" : "text-pretty wrap-anywhere",
+        cut ? "flex" : one ? "truncate" : "text-pretty wrap-anywhere",
         short && !open && "line-clamp-3"
       )}
     >
       {said.map((part, at) => {
-        const one = (
+        const words = (
           <>
             {at > 0 && " · "}
             {typeof part === "string" && !cut ? part.replace(STOP, "") : part}
           </>
         )
-        if (!cut) return <Fragment key={at}>{one}</Fragment>
+        if (!cut) return <Fragment key={at}>{words}</Fragment>
         return (
           <span
             key={at}
             className={at === 0 ? "truncate" : "shrink-0 whitespace-pre"}
           >
-            {one}
+            {words}
           </span>
         )
       })}
