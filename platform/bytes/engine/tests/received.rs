@@ -320,6 +320,18 @@ async fn bytes_past_the_ticket_s_size_or_cut_short_leave_nothing_and_spend_it() 
     assert!(said.starts_with("HTTP/1.1 413"), "{said}");
     assert_eq!(world.received(), Vec::<String>::new());
 
+    // A clean end to a shorter request must not publish a partial file.
+    let ticket = world.ticket("keep", 8).await;
+    assert_eq!(
+        world.put(&ticket.token, "short").await,
+        StatusCode::BAD_REQUEST
+    );
+    assert_eq!(
+        world.put(&ticket.token, "12345678").await,
+        StatusCode::NOT_FOUND
+    );
+    assert!(world.received().is_empty());
+
     // Cut halfway: the connection ends before the length it said.
     let ticket = world.ticket("keep", 100).await;
     let head = format!(
@@ -404,10 +416,10 @@ async fn a_file_a_restart_left_goes_after_the_hour_and_a_removed_project_takes_n
 }
 
 #[tokio::test]
-async fn large_drops_are_refused_before_the_first_byte() {
+async fn large_drops_reach_the_projects_files_byte_for_byte() {
     let world = World::new().await;
     for size in [60_775_296usize, 94_433_671] {
-        let refusal = world
+        let issued = world
             .kernel
             .call(
                 world.person(),
@@ -417,7 +429,71 @@ async fn large_drops_are_refused_before_the_first_byte() {
                 json!({"size": size}),
             )
             .await
-            .unwrap_err();
-        assert_eq!(refusal.message, "A file can be at most 20 MB.");
+            .unwrap();
+        let token = issued["token"].as_str().unwrap();
+        let mut stream = tokio::net::TcpStream::connect(world.address).await.unwrap();
+        let head = format!(
+            "PUT /u/{token} HTTP/1.1\r\nhost: x\r\nconnection: close\r\ncontent-length: {size}\r\n\r\n"
+        );
+        stream.write_all(head.as_bytes()).await.unwrap();
+        let block = |i: usize| {
+            let mut chunk = vec![i as u8; (size - i * 65536).min(65536)];
+            chunk[..8].copy_from_slice(&(i as u64).to_le_bytes());
+            chunk
+        };
+        let blocks = size.div_ceil(65536);
+        for i in 0..blocks {
+            stream.write_all(&block(i)).await.unwrap();
+        }
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        assert!(answer.starts_with("HTTP/1.1 204"), "{answer}");
+        let kept = world
+            .kernel
+            .call(
+                world.person(),
+                "bytes.keep",
+                Some(world.project),
+                Some(CommandId::new()),
+                json!({"name":"clip.mp4","bytes":token}),
+            )
+            .await
+            .unwrap();
+        let path = PathBuf::from(kept["path"].as_str().unwrap());
+        assert!(path.starts_with(world.data.join("files")));
+        assert!(world.received().is_empty());
+        let mut file = tokio::fs::File::open(path).await.unwrap();
+        assert_eq!(file.metadata().await.unwrap().len(), size as u64);
+        let mut read = vec![0; 65536];
+        for i in 0..blocks {
+            let expected = block(i);
+            let got = &mut read[..expected.len()];
+            file.read_exact(got).await.unwrap();
+            assert!(got == expected.as_slice(), "block {i} of {size}");
+        }
     }
+}
+
+#[tokio::test]
+async fn a_failed_keep_spends_the_ticket_and_removes_the_upload() {
+    let world = World::new().await;
+    let ticket = world.ticket("keep", 4).await;
+    assert_eq!(
+        world.put(&ticket.token, "data").await,
+        StatusCode::NO_CONTENT
+    );
+    std::fs::write(world.data.join("files"), "blocked").unwrap();
+    let result = world
+        .kernel
+        .call(
+            world.person(),
+            "bytes.keep",
+            Some(world.project),
+            Some(CommandId::new()),
+            json!({"name":"clip.mp4","bytes":ticket.token}),
+        )
+        .await;
+    assert!(result.is_err());
+    assert!(world.received().is_empty());
+    assert!(world.take(&ticket.token, "keep").await.is_err());
 }

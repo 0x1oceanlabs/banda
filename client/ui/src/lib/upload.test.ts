@@ -4,10 +4,9 @@ import { afterEach, expect, test, vi } from "vitest"
 import { bytesOf, keepFile } from "./upload"
 
 // This device names a URL as a browser does at a door.
-bytesBy((token, use, machine) =>
-  machine === null
-    ? `https://here/${use === "upload" ? "u" : "b"}/${token}`
-    : null
+bytesBy(
+  (token, use, machine) =>
+    `https://${machine ?? "here"}/${use === "upload" ? "u" : "b"}/${token}`
 )
 
 // A data URL as the page makes one, with no FileReader in Node.
@@ -162,5 +161,23 @@ test("a session this device sends no bytes to, of an engine before bytes.keep, k
     "agents.keep",
     { name: "c.txt", data: "Yw==" },
     "p"
+  )
+})
+
+test("a remote drop sends the original File to its machine and stops on a full disk", async () => {
+  const sent = host(507)
+  const { engine, call } = session(() => ({ token: "remote", until: 1 }))
+  relayBytesFrom(engine, "away")
+  const file = new File(["video"], "clip.mp4")
+  Object.defineProperty(file, "size", { value: 94_433_671 })
+  await expect(keepFile(engine, "p", file)).rejects.toThrow("not enough space")
+  expect(call).toHaveBeenCalledWith(
+    "bytes.upload",
+    { size: 94_433_671 },
+    { project: "p", once: true }
+  )
+  expect(sent).toHaveBeenCalledWith(
+    "https://away/u/remote",
+    expect.objectContaining({ method: "PUT", body: file })
   )
 })

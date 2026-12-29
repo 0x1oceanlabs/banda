@@ -181,7 +181,7 @@ async fn a_token_is_no_larger_than_its_command_takes_and_is_spent_only_by_it() {
         refused.message
     };
 
-    // Past what `attach` and `keep` take, in their own words.
+    // Only an image has a model limit.
     let said = refused(
         "agents.upload",
         json!({ "use": "attach", "size": 10 * 1024 * 1024 + 1 }),
@@ -189,13 +189,7 @@ async fn a_token_is_no_larger_than_its_command_takes_and_is_spent_only_by_it() {
     )
     .await;
     assert_eq!(said, "An image can be at most 10 MB.");
-    let said = refused(
-        "agents.upload",
-        json!({ "use": "keep", "size": 20 * 1024 * 1024 + 1 }),
-        Code::Invalid,
-    )
-    .await;
-    assert_eq!(said, "A file can be at most 20 MB.");
+    world.upload("keep", 94_433_671).await;
     // Past its ticket's size, the bytes do not land.
     let token = world.upload("attach", 4).await;
     assert_eq!(world.put(&token, PNG).await, "413");

@@ -13,6 +13,7 @@
 
 use crate::{Bytes, Issued};
 use banda_kernel::{Call, Refusal};
+use banda_system::host;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use serde::{Deserialize, Serialize};
@@ -21,27 +22,11 @@ use std::path::{Path, PathBuf};
 use ts_rs::TS;
 
 /// The use a ticket for a kept file's bytes is for.
-const KEEP: &str = "keep";
-
-const MB: usize = 1024 * 1024;
-
-/// The largest file Banda keeps.
-const LARGEST: usize = 20 * MB;
+pub(crate) const KEEP: &str = "keep";
 
 /// The folder of the kept files of the Project whose data is in `data`.
 pub fn folder(data: &Path) -> PathBuf {
     data.join("files")
-}
-
-/// Whether a file of `size` bytes may be kept.
-fn may_keep(size: u64) -> Result<(), Refusal> {
-    if size > LARGEST as u64 {
-        return Err(Refusal::invalid(format!(
-            "A file can be at most {} MB.",
-            LARGEST / MB
-        )));
-    }
-    Ok(())
 }
 
 /// The name a kept file is given, from the name it came with: its last
@@ -64,18 +49,29 @@ pub fn kept_name(name: &str) -> Result<String, Refusal> {
     Ok(kept)
 }
 
+enum Contents {
+    Inline(Vec<u8>),
+    Uploaded(crate::received::Landed),
+}
+
 /// Keeps `bytes` as a file named `name` for the Project whose data is in
 /// `data`, whole or not at all; answers its absolute path.
-pub async fn keep(data: &Path, name: String, bytes: Vec<u8>) -> io::Result<String> {
+async fn keep(data: &Path, name: String, bytes: Contents) -> io::Result<String> {
     let path = folder(data)
         .join(uuid::Uuid::now_v7().to_string())
         .join(name);
     let written = path.clone();
     tokio::task::spawn_blocking(move || {
-        // Its folder is made as it opens.
-        let new = banda_system::host::NewFile::at(&written)?;
-        new.writer()?.write_all(&bytes)?;
-        new.keep().map(drop)
+        // NewFile prepares the private destination and its parents. The
+        // upload is already synced, so publish it directly, without a copy.
+        let new = host::NewFile::at(&written)?;
+        match bytes {
+            Contents::Inline(bytes) => {
+                new.writer()?.write_all(&bytes)?;
+                new.keep().map(drop)
+            }
+            Contents::Uploaded(file) => host::move_folder(&file.0, &written),
+        }
     })
     .await
     .map_err(io::Error::other)??;
@@ -114,9 +110,8 @@ pub struct Kept {
 
 impl Bytes {
     /// A ticket for `call`'s window to send up a file of `size` bytes for
-    /// `bytes.keep`, at most what it keeps.
+    /// `bytes.keep`.
     pub async fn keep_ticket(&self, call: &Call, size: u64) -> Result<Issued, Refusal> {
-        may_keep(size)?;
         self.ticket(call, KEEP, size).await
     }
 
@@ -138,17 +133,18 @@ impl Bytes {
         // Refused before bytes sent up are taken, so they are not lost.
         let name = kept_name(&name)?;
         let bytes = match (data, bytes) {
-            (Some(data), None) => BASE64
-                .decode(data.as_bytes())
-                .map_err(|_| Refusal::invalid("The file's bytes are not base64."))?,
-            (None, Some(token)) => self.take(&call, &token, KEEP).await?,
+            (Some(data), None) => Contents::Inline(
+                BASE64
+                    .decode(data.as_bytes())
+                    .map_err(|_| Refusal::invalid("The file's bytes are not base64."))?,
+            ),
+            (None, Some(token)) => Contents::Uploaded(self.claim(&call, &token, KEEP)?),
             _ => {
                 return Err(Refusal::invalid(
                     "The bytes come in base64 as `data`, or sent up as `bytes`: one of them.",
                 ));
             }
         };
-        may_keep(bytes.len() as u64)?;
         let path = keep(call.project().data(), name, bytes)
             .await
             .map_err(banda_kernel::Error::from)?;
@@ -163,9 +159,13 @@ mod tests {
     #[tokio::test]
     async fn a_kept_file_is_in_the_projects_data_by_its_name() {
         let data = tempfile::tempdir().unwrap();
-        let path = keep(data.path(), "notes.md".into(), b"# hi".to_vec())
-            .await
-            .unwrap();
+        let path = keep(
+            data.path(),
+            "notes.md".into(),
+            Contents::Inline(b"# hi".to_vec()),
+        )
+        .await
+        .unwrap();
         assert!(Path::new(&path).starts_with(folder(data.path())));
         assert!(Path::new(&path).ends_with("notes.md"));
         let folder = PathBuf::from(&path);
@@ -185,7 +185,5 @@ mod tests {
         assert!(name(":").is_err());
         assert!(name("..").is_err());
         assert!(name("dir/").is_err());
-        assert!(may_keep(LARGEST as u64).is_ok());
-        assert!(may_keep(LARGEST as u64 + 1).is_err());
     }
 }

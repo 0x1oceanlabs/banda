@@ -20,6 +20,7 @@ use banda_kernel::{Call, Participant, ProjectId, Refusal};
 use banda_system::host;
 use futures::StreamExt;
 use std::collections::{HashMap, HashSet};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{Duration, UNIX_EPOCH};
@@ -123,6 +124,18 @@ fn not_there() -> Refusal {
     Refusal::not_found("Those bytes are not there: send them again.")
 }
 
+/// Until handed to a ticket or moved into place, a completed upload
+/// belongs to the operation, including when its future is cancelled.
+pub(crate) struct Landed(pub(crate) PathBuf);
+
+impl Drop for Landed {
+    fn drop(&mut self) {
+        if !self.0.as_os_str().is_empty() {
+            let _ = host::remove_left(&self.0);
+        }
+    }
+}
+
 impl Bytes {
     /// A ticket for `call`'s Person to send up to `most` bytes to
     /// `PUT /u/<token>` for the module's `used`, in `call`'s Project, for
@@ -140,7 +153,7 @@ impl Bytes {
         )?;
         let now = (self.clock)();
         let folder = received(call);
-        self.let_go(now, &folder, None).await;
+        self.let_go(now, &folder).await;
         let token = banda_kernel::secret().map_err(|_| Refusal::internal())?;
         let until = now + HOUR;
         let ticket = Ticket {
@@ -169,6 +182,21 @@ impl Bytes {
         token: &str,
         used: &'static str,
     ) -> Result<Vec<u8>, Refusal> {
+        let file = self.claim(call, token, used)?;
+        // Both the read and removal can block, especially on Windows.
+        let read = tokio::task::spawn_blocking(move || std::fs::read(&file.0))
+            .await
+            .map_err(|_| not_there())?;
+        self.let_go((self.clock)(), &received(call)).await;
+        read.map_err(|_| not_there())
+    }
+
+    pub(crate) fn claim(
+        &self,
+        call: &Call,
+        token: &str,
+        used: &'static str,
+    ) -> Result<Landed, Refusal> {
         let now = (self.clock)();
         let path = {
             let mut tickets = self.tickets.lock().unwrap();
@@ -192,21 +220,18 @@ impl Bytes {
             tickets.given.remove(token);
             path
         };
-        let read = tokio::fs::read(&path).await;
-        self.let_go(now, &received(call), Some(path)).await;
-        read.map_err(|_| not_there())
+        Ok(Landed(path))
     }
 
-    /// Lets go of `taken`, of the tickets that ended and the bytes they
+    /// Lets go of the tickets that ended and the bytes they
     /// landed, and of files in `folder` older than an hour that no ticket
     /// names, as a restart or a cut `PUT` of an engine that stopped leaves
     /// them: in one trip to the blocking pool.
-    async fn let_go(&self, now: i64, folder: &Path, taken: Option<PathBuf>) {
+    async fn let_go(&self, now: i64, folder: &Path) {
         let (gone, kept) = {
             let mut tickets = self.tickets.lock().unwrap();
             (tickets.sweep(now), tickets.landed())
         };
-        let gone = gone.into_iter().chain(taken);
         let folder = folder.to_owned();
         let old = UNIX_EPOCH + Duration::from_millis((now - HOUR).max(0) as u64);
         let _ = tokio::task::spawn_blocking(move || {
@@ -260,12 +285,17 @@ impl Bytes {
         }
         let now = (self.clock)();
         // One `PUT` a ticket: it lands from here, or it is spent.
-        let (folder, most, until) = {
+        let (folder, most, until, exact) = {
             let mut tickets = self.tickets.lock().unwrap();
             match tickets.given.get_mut(token) {
                 Some(ticket) if ticket.stands == Stands::Waiting && now < ticket.until => {
                     ticket.stands = Stands::Landing;
-                    (ticket.folder.clone(), ticket.most, ticket.until)
+                    (
+                        ticket.folder.clone(),
+                        ticket.most,
+                        ticket.until,
+                        ticket.used == crate::kept::KEEP,
+                    )
                 }
                 _ => return answer(StatusCode::NOT_FOUND, headers),
             }
@@ -280,9 +310,9 @@ impl Bytes {
             return answer(StatusCode::PAYLOAD_TOO_LARGE, headers);
         }
         let left = Duration::from_millis((until - now).max(0) as u64);
-        match tokio::time::timeout(left, land(folder, most, body)).await {
-            Ok(Ok(path)) => {
-                landing.landed(path, (self.clock)());
+        match tokio::time::timeout(left, land(folder, most, exact, body)).await {
+            Ok(Ok(mut path)) => {
+                landing.landed(std::mem::take(&mut path.0), (self.clock)());
                 answer(StatusCode::NO_CONTENT, headers)
             }
             Ok(Err(status)) => answer(status, headers),
@@ -295,7 +325,7 @@ impl Bytes {
 /// not at all ([`host::NewFile`]): nothing is left when it stops short or
 /// passes the ticket's size. A Project removed since the ticket was given
 /// takes nothing: its data is not made again.
-async fn land(folder: PathBuf, most: u64, body: Body) -> Result<PathBuf, StatusCode> {
+async fn land(folder: PathBuf, most: u64, exact: bool, body: Body) -> Result<Landed, StatusCode> {
     fn broke<E>(_: E) -> StatusCode {
         StatusCode::INTERNAL_SERVER_ERROR
     }
@@ -307,12 +337,12 @@ async fn land(folder: PathBuf, most: u64, body: Body) -> Result<PathBuf, StatusC
         if !data.is_some_and(|data| data.is_dir()) {
             return Err(StatusCode::NOT_FOUND);
         }
-        host::NewFile::at(&opened).map_err(broke)
+        host::NewFile::at(&opened).map_err(storage)
     })
     .await
     .map_err(broke)??;
     // Written in large pieces: each write is a trip to the blocking pool.
-    let file = tokio::fs::File::from_std(new.writer().map_err(broke)?);
+    let file = tokio::fs::File::from_std(new.writer().map_err(storage)?);
     let mut file = tokio::io::BufWriter::with_capacity(256 * 1024, file);
     let mut stream = body.into_data_stream();
     let mut size = 0u64;
@@ -322,11 +352,35 @@ async fn land(folder: PathBuf, most: u64, body: Body) -> Result<PathBuf, StatusC
         if size > most {
             return Err(StatusCode::PAYLOAD_TOO_LARGE);
         }
-        file.write_all(&piece).await.map_err(broke)?;
+        file.write_all(&piece).await.map_err(storage)?;
     }
-    file.flush().await.map_err(broke)?;
-    file.into_inner().flush().await.map_err(broke)?;
-    let kept = tokio::task::spawn_blocking(move || new.keep()).await;
-    kept.map_err(broke)?.map_err(broke)?;
-    Ok(path)
+    if exact && size != most {
+        return Err(StatusCode::BAD_REQUEST);
+    }
+    file.flush().await.map_err(storage)?;
+    file.into_inner().flush().await.map_err(storage)?;
+    tokio::task::spawn_blocking(move || new.keep().map(|_| Landed(path)))
+        .await
+        .map_err(broke)?
+        .map_err(storage)
+}
+
+fn storage(error: io::Error) -> StatusCode {
+    match error.kind() {
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => {
+            StatusCode::INSUFFICIENT_STORAGE
+        }
+        _ => StatusCode::INTERNAL_SERVER_ERROR,
+    }
+}
+
+#[test]
+fn full_disks_and_quotas_are_reported_as_insufficient_storage() {
+    for kind in [io::ErrorKind::StorageFull, io::ErrorKind::QuotaExceeded] {
+        assert_eq!(storage(kind.into()), StatusCode::INSUFFICIENT_STORAGE);
+    }
+    assert_eq!(
+        storage(io::ErrorKind::PermissionDenied.into()),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
 }

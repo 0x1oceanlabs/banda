@@ -1905,10 +1905,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   WebP, at most 10 MB each, 100 per message and 80 MB together. The window
   makes a PNG or JPEG with a side longer than 2000 pixels smaller first.
   Each image goes to the engine as the Person adds it (`agents.attach`),
-  in a call of its own, since one WebSocket message holds at most 16 MiB;
+  in a call of its own, since one WebSocket message holds at most 32 MiB;
   the message then names them. A window may send the bytes beside the API
-  instead: `agents.upload {use, size}` gives it a token for at most what
-  `attach` or `keep` takes, the bytes go up by `PUT /u/<token>`
+  instead: `agents.upload {use, size}` gives it a token for a picture
+  within the image limit or a dropped file of its declared size
+  ([Bytes](../../platform/bytes/README.md)). The bytes go up by `PUT /u/<token>`
   (`platform/bytes`), and `attach` or `keep` takes them by `bytes` in
   place of base64 `data` (P4-2). An Agent sends base64, as the route is
   outside the fence. The engine keeps the bytes as a file in
