@@ -16,9 +16,13 @@
  * button, its key and the tab's × all change that one, and the tab is
  * there while it is shown.
  *
- * Its first section is the Task's Plan (ADR 0163), Threads' own. Where
- * the card is not beside the messages, its button says how far the Plan
- * is, "2/5", in the attention's colour while a step waits for the Person.
+ * A Task and an Arc have the same card, called Details, in one order
+ * (#5769): For you, the Plan (ADR 0163), the work, which is On it and the
+ * modules' rows, Goals, Keeping an eye on and, last, what it hears. For
+ * you, On it, Goals, Keeping an eye on and Hears are an Arc's alone
+ * (`Desk.tsx`). Where the card is not beside the messages, its button
+ * says how far a Task's Plan is, "2/5", in the attention's colour while a
+ * step waits for the Person, and how much waits for them of an Arc.
  *
  * In the new window each section has a head that folds it
  * (`DetailsSection`; #2742, rows 45, 47 and 48), in the order the Person
@@ -52,20 +56,22 @@ import {
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
+import { useMinute } from "@banda/ui/hooks/use-now"
 import { useFile } from "@banda/ui/lib/look"
 import { cn } from "@banda/ui/lib/utils"
-import { ChevronRightIcon, SquareMenuIcon } from "lucide-react"
+import { SquareMenuIcon } from "lucide-react"
 import type { ForYou } from "@banda/ui/lib/for-you"
 import {
   type Desk,
   type DeskOf,
-  deskHolds,
   EyeSection,
   ForYouSection,
   GoalsSection,
   OnItSection,
   useDesk,
 } from "./Desk"
+import { asItWas } from "./arc-words"
+import { HearsLine } from "./HearsLine"
 import { DetailsSections } from "./sections"
 import type { ThreadState } from "./state"
 import { TaskPlan } from "./TaskPlan"
@@ -73,6 +79,8 @@ import { progress } from "./plan"
 
 /** The Plan's section, by its id, and those of an Arc's desk. */
 const PLAN = "agents.plan"
+/** What an Arc's Plan is kept folded or open by. */
+const ARC_PLAN = "agents.desk.plan"
 export const FOR_YOU = "agents.desk.for-you"
 const ON_IT = "agents.desk.on-it"
 const GOALS = "agents.desk.goals"
@@ -122,19 +130,17 @@ export function useDetailsSwitch(
    * the Thread draws no card, as one in no Project. A Thread with no card
    * takes no place, so no key shows an empty one. */
   plan: TaskStep[] | null,
-  /** What an Arc's desk is made of (`useDesk`). An Arc nobody gave
-   * anything has no desk, and so no card. */
+  /** What an Arc's desk is made of (`useDesk`). */
   arc: DeskOf
 ): DetailsSwitch {
   const desk = useDesk(arc)
+  const gone = desk ? arc.away : undefined
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
-  // An Arc's card is its desk: with nothing on it there is none, whatever
-  // a module would say under it, as an offer to initialize Git.
-  const drawn =
-    plan !== null &&
-    (desk ? deskHolds(desk) || progress(plan) !== null : hasCard(rows, plan))
+  // An Arc has its card from its start: whether it needs its Person and
+  // what it hears are said there.
+  const drawn = plan !== null && (desk !== null || hasCard(rows, plan))
   const aside = placeOf(drawn ? given : null, wide)
   // Popped open, then drawn elsewhere: it does not open by itself once
   // the popover is the card's place again.
@@ -185,17 +191,21 @@ export function useDetailsSwitch(
         }
   const sees = (id: string) =>
     drawn && at.shown && at.where !== "popover" && !hidden?.includes(id)
-  return { rows, drawn, desk, kept, panel: aside?.panel ?? false, ...at, sees }
+  const panel = aside?.panel ?? false
+  return { rows, drawn, desk, gone, kept, panel, ...at, sees }
 }
 
 export type DetailsSwitch = {
   /** The modules' rows, the Slot `thread.details`, read here alone. */
   rows: readonly Filler<"thread.details">[]
   /** Whether there is a card to draw, in a Project: a Task's by
-   * `hasCard`; an Arc's, with something on its desk or a Plan. */
+   * `hasCard`; an Arc's always. */
   drawn: boolean
   /** An Arc's desk, which its card begins with; none for a Task. */
   desk: Desk | null
+  /** An Arc's machine is away, `since` when, where the window knows: its
+   * details are what was last heard. */
+  gone: DeskOf["away"]
   /** Where the card is: in the place the Thread took of its frame
    * (`placeOf`), beside the messages, or in a popover. */
   where: "aside" | "beside" | "popover"
@@ -226,6 +236,7 @@ export function ThreadDetails({
     rows: details,
     drawn,
     desk,
+    gone,
     where,
     panel,
     kept,
@@ -268,78 +279,84 @@ export function ThreadDetails({
       brief={desk !== null}
     />
   )
-  // An Arc's card is its desk, and is called so.
-  const called = desk ? "Desk" : "Task details"
-  // An Arc's led Tasks open from its desk (#5716).
-  const allLed = desk && desk.leads > 0 && (
-    <button
-      type="button"
-      className="flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-      onClick={desk.openLed}
-    >
-      All {desk.leads}
-      <ChevronRightIcon aria-hidden className="size-3" />
-    </button>
-  )
+  const called = "Details"
   const sections = (
     <DetailsSections
       sections={[
-        ...(desk
-          ? [
-              {
-                id: FOR_YOU,
-                label: "For you",
-                holds: <ForYouSection list={desk.forYou} onGo={onGo} />,
-              },
-              {
-                id: ON_IT,
-                label: "On it",
-                // With none at work it still leads to all it leads.
-                holds: (desk.onIt.length > 0 || allLed) && (
-                  <OnItSection
-                    tasks={desk.onIt}
-                    all={allLed}
-                    onOpen={desk.open}
-                  />
-                ),
-              },
-            ]
-          : []),
-        { id: PLAN, label: "Plan", holds: steps },
-        ...(desk
-          ? [
-              {
-                id: GOALS,
-                label: "Goals",
-                holds: desk.goals.length > 0 && (
-                  <GoalsSection goals={desk.goals} onOpen={desk.openGoal} />
-                ),
-              },
-              {
-                id: EYE,
-                label: "Keeping an eye on",
-                holds: desk.eye.length > 0 && (
-                  <EyeSection
-                    waits={desk.eye}
-                    onStop={desk.stop}
-                    now={desk.eyeNow}
-                  />
-                ),
-              },
-            ]
-          : []),
+        // An Arc's own stand only in an Arc's, so the order a Person makes
+        // in a Task names none of them.
+        desk && {
+          id: FOR_YOU,
+          label: "For you",
+          holds: <ForYouSection list={desk.forYou} onGo={onGo} />,
+        },
+        {
+          id: PLAN,
+          label: "Plan",
+          holds: steps,
+          ...(desk && { folded: true, fold: ARC_PLAN }),
+        },
+        desk && {
+          id: ON_IT,
+          label: "On it",
+          // With none at work it still leads to all it leads.
+          holds: desk.leads > 0 && (
+            <OnItSection
+              tasks={desk.onIt}
+              leads={desk.leads}
+              onAll={desk.openLed}
+              onOpen={desk.open}
+            />
+          ),
+        },
         // Its own head names each.
         ...details.map(({ id, Fill }) => ({
           id,
           holds: <Fill {...props} copy={copy} arc={desk !== null} />,
         })),
-      ]}
+        desk && {
+          id: GOALS,
+          label: "Goals",
+          holds: desk.goals.length > 0 && (
+            <GoalsSection goals={desk.goals} onOpen={desk.openGoal} />
+          ),
+        },
+        desk && {
+          id: EYE,
+          label: "Keeping an eye on",
+          folded: true,
+          holds: desk.eye.length > 0 && (
+            <EyeSection
+              waits={desk.eye}
+              away={gone !== undefined}
+              onStop={desk.stop}
+              now={desk.eyeNow}
+            />
+          ),
+        },
+      ].filter((one) => one !== null)}
       opening={props.opening}
       run={run}
     />
   )
-  // The desk says so to the look: its count ends at the card's edge.
-  const card = desk ? <div data-desk="">{sections}</div> : sections
+  const card = desk ? (
+    <div data-desk="" className="flex flex-col gap-3">
+      {gone && <AsItWas since={gone.since} />}
+      <div className={gone && "text-muted-foreground [&_li_svg]:opacity-60"}>
+        {sections}
+      </div>
+      <HearsLine
+        // What was asked for one Arc is not another's.
+        key={desk.arc.id}
+        arc={desk.arc}
+        project={props.project}
+        away={gone !== undefined}
+        hear={desk.hear}
+      />
+    </div>
+  ) : (
+    sections
+  )
   // The count, where the card does not show to say it, or not its
   // section: how far a Task's Plan is; of an Arc, how much waits for its
   // Person, the desk's one count.
@@ -353,10 +370,10 @@ export function ThreadDetails({
       aria-pressed={shown}
       title={
         desk
-          ? `Desk (Ctrl+Shift+B) · ${desk.forYou.length || "Nothing"} for you`
+          ? `Details (Ctrl+Shift+B) · ${desk.forYou.length || "Nothing"} for you`
           : far
-            ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
-            : "Task details (Ctrl+Shift+B)"
+            ? `Details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
+            : "Details (Ctrl+Shift+B)"
       }
       className={cn(
         "shrink-0 [&_svg]:size-4",
@@ -421,7 +438,7 @@ export function ThreadDetails({
               // The dock's own room under the composer, `pb-4`.
               maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
             }}
-            // Plain on the card, a Task's as an Arc's desk: no edge and
+            // Plain on the card, a Task's as an Arc's: no edge and
             // no ground of its own (the reference; #5717).
             className="absolute z-float flex flex-col not-has-[section:not(:empty),[data-none]]:hidden"
           >
@@ -448,5 +465,15 @@ export function ThreadDetails({
         </PopoverContent>
       </Popover>
     </InHeader>
+  )
+}
+
+/** Over an Arc's details while its machine is away: as of when they are. */
+function AsItWas({ since }: { since: number | undefined }) {
+  const now = useMinute()
+  return (
+    <p className="px-2 pt-2 text-meta text-muted-foreground">
+      {asItWas(since, now)}
+    </p>
   )
 }

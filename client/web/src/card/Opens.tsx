@@ -48,7 +48,7 @@ export const Opens = memo(function Opens({
   from: Entry
   closed?: Closed
   reopens?: string
-  /** Shows the Task details again, where their tab was closed and the
+  /** Shows the Details again, where their tab was closed and the
    * head has no button for them (#5716): the menu's first line. */
   details?: (() => void) | undefined
   frame: Frame
@@ -84,7 +84,7 @@ export const Opens = memo(function Opens({
         {details && (
           <DropdownMenuItem onClick={details}>
             <SquareMenuIcon />
-            Task details
+            Details
           </DropdownMenuItem>
         )}
         <Beside from={from} away={away} frame={frame} />

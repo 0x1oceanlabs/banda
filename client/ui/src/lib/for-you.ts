@@ -2,7 +2,7 @@
  * What waits for an Arc's Person, in one list (#5598): its own open
  * Questions, those of the Tasks it leads, and the steps of its Plan that
  * wait. The list's length is the one count of it: over "For you" on the
- * Arc's desk, on the desk's button at its head and in the line over its
+ * Arc's desk, on its details' button at its head and in the line over its
  * message box. Nothing else counts an Arc's Questions or its waiting
  * steps. Pure, so plain tests cover it.
  */

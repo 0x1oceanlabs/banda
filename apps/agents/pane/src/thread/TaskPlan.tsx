@@ -7,12 +7,11 @@
  * a step that has a place in the Task's messages is a button that goes
  * there. In the new window its count is its section's sum (#3822).
  *
- * On an Arc's desk it is `brief` (#5598): a bar of its steps and one
- * line, how far it is and the step done now, which opens all the steps
- * in place and is shut at first. A step that waits is plain there, as
- * "For you" on the desk has said it.
+ * An Arc's is `brief` (#5769): folded, it still shows the step done now,
+ * or the one that waits, which is plain there, as "For you" over it has
+ * said it.
  */
-import { useContext, useState } from "react"
+import { useContext } from "react"
 import type { TaskStep } from "@banda/contract/agents"
 import {
   DetailsSection,
@@ -20,7 +19,6 @@ import {
   SectionFold,
 } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
-import { ChevronRightIcon } from "lucide-react"
 import { StepMark } from "../entries/parts/Plan"
 import { progress } from "./plan"
 
@@ -30,7 +28,7 @@ export function TaskPlan({
   onGo,
   brief = false,
 }: {
-  /** An Arc's desk draws it short (above). */
+  /** An Arc's (above). */
   brief?: boolean
   steps: TaskStep[]
   /** The Task works: the step done now turns. */
@@ -39,127 +37,94 @@ export function TaskPlan({
   onGo: (at: string) => void
 }) {
   const bare = useContext(SectionFold) === null
-  const [all, setAll] = useState(false)
   const far = progress(steps)
   if (!far) return null
   const count = (
     <span
       className={cn(
         "font-normal tabular-nums",
-        far.waits && "font-medium text-attention"
+        far.waits && !brief && "font-medium text-attention"
       )}
     >
       {far.done} of {far.of}
     </span>
   )
-  return (
-    <DetailsSection name="Plan" sum={brief ? undefined : count}>
-      {brief && (
-        <button
-          type="button"
-          aria-expanded={all}
-          title={all ? "Hide the steps" : "Show the steps"}
-          className={cn(
-            // A section of the desk ends 24 px over the next one's name (#5698).
-            "mb-2.5 flex w-full flex-col gap-2 rounded-control px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            ROW_HOVER
-          )}
-          onClick={() => setAll(!all)}
+  const row = ({ text, state, needs, at }: TaskStep, index: number) => {
+    const look =
+      "flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left"
+    const inner = (
+      <>
+        <span
+          role="img"
+          aria-label={WORDS[state]}
+          className="flex h-5 w-4 shrink-0 items-center justify-center"
         >
-          <span aria-hidden className="flex gap-1">
-            {steps.map(({ state }, index) => (
-              <span
-                key={index}
-                className={cn(
-                  "h-0.5 flex-1 rounded-full",
-                  state === "done" ? "bg-muted-foreground" : "bg-input"
-                )}
-              />
-            ))}
-          </span>
-          <span className="flex min-w-0 items-center gap-1 text-meta text-muted-foreground">
-            <span className="min-w-0 truncate">
-              {far.done} of {far.of} done
-              {far.doing && ` · ${far.doing}`}
-            </span>
-            <ChevronRightIcon
-              aria-hidden
-              className={cn(
-                "size-3 shrink-0 transition-[rotate] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-                all && "rotate-90"
+          <Mark state={state} working={working} plain={brief} />
+        </span>
+        <span className="min-w-0 wrap-break-word">
+          {text}
+          {needs && (
+            <span className="block pt-px pb-0.5 text-meta font-normal text-muted-foreground">
+              {!brief && (
+                <span className="mr-1 font-medium text-attention">
+                  Waits for you
+                </span>
               )}
-            />
-          </span>
-        </button>
-      )}
+              {needs}
+            </span>
+          )}
+        </span>
+      </>
+    )
+    return (
+      <li
+        key={index}
+        data-state={state}
+        // The step done now and one that waits stand out; a state's
+        // underscore is a space in a class, so they share a mark.
+        data-now={state === "in_progress" || state === "waits" ? "" : undefined}
+        className="text-ui text-muted-foreground data-now:text-foreground"
+      >
+        {at ? (
+          <button
+            type="button"
+            title="Show in the Task"
+            className={cn(
+              look,
+              ROW_HOVER,
+              "outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            )}
+            onClick={() => onGo(at)}
+          >
+            {inner}
+          </button>
+        ) : (
+          <div className={look}>{inner}</div>
+        )}
+      </li>
+    )
+  }
+  const now = steps.find(
+    ({ state }) => state === "in_progress" || state === "waits"
+  )
+  return (
+    <DetailsSection
+      name="Plan"
+      sum={count}
+      still={brief && now && <ol className={STEPS}>{row(now, 0)}</ol>}
+    >
       {bare && (
         <div className="flex h-7 items-center px-2 text-meta font-medium text-muted-foreground">
           <span className="flex-1">Plan</span>
           {count}
         </div>
       )}
-      <ol className={cn("flex flex-col pb-0.5", brief && !all && "hidden")}>
-        {steps.map(({ text, state, needs, at }, index) => {
-          const look =
-            "flex w-full items-start gap-2 rounded-control px-2 py-1 text-left"
-          const inner = (
-            <>
-              <span
-                role="img"
-                aria-label={WORDS[state]}
-                className="flex h-5 w-4 shrink-0 items-center justify-center"
-              >
-                <Mark state={state} working={working} plain={brief} />
-              </span>
-              <span className="min-w-0 wrap-break-word">
-                {text}
-                {needs && (
-                  <span className="block pt-px pb-0.5 text-meta font-normal text-muted-foreground">
-                    {!brief && (
-                      <span className="mr-1 font-medium text-attention">
-                        Waits for you
-                      </span>
-                    )}
-                    {needs}
-                  </span>
-                )}
-              </span>
-            </>
-          )
-          return (
-            <li
-              key={index}
-              data-state={state}
-              // The step done now and one that waits stand out; a state's
-              // underscore is a space in a class, so they share a mark.
-              data-now={
-                state === "in_progress" || state === "waits" ? "" : undefined
-              }
-              className="text-ui text-muted-foreground data-now:font-medium data-now:text-foreground"
-            >
-              {at ? (
-                <button
-                  type="button"
-                  title="Show in the Task"
-                  className={cn(
-                    look,
-                    ROW_HOVER,
-                    "outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  )}
-                  onClick={() => onGo(at)}
-                >
-                  {inner}
-                </button>
-              ) : (
-                <div className={look}>{inner}</div>
-              )}
-            </li>
-          )
-        })}
-      </ol>
+      <ol className={STEPS}>{steps.map(row)}</ol>
     </DetailsSection>
   )
 }
+
+const STEPS = "flex flex-col gap-px"
 
 function Mark({
   state,

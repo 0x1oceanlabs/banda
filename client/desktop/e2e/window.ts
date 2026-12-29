@@ -1138,9 +1138,7 @@ export async function footWhole(scope: Page | Locator) {
   const add = scope.getByRole("button", { name: "Add files" })
   const cut = await add.evaluate((add) => {
     const box = add.closest("[data-slot=composer-box]")!.getBoundingClientRect()
-    const parts = [
-      ...add.parentElement!.querySelectorAll("button, [role=meter]"),
-    ]
+    const parts = [...add.parentElement!.querySelectorAll("button")]
       .map((one) => ({
         name: one.getAttribute("aria-label"),
         at: one.getBoundingClientRect(),
@@ -1232,13 +1230,13 @@ export async function drawerTask(
 export const cardTab = (page: Page, name: string): Locator =>
   nextCard(page).getByRole("tab", { name, exact: true })
 
-/** The Task details wherever they stand: a tab beside the Agent, beside its
+/** The Details wherever they stand: a tab beside the Agent, beside its
  * messages where there is room, or over them in a narrow card (#5717). */
 export const detailsOf = (page: Page): Locator =>
   nextCard(page)
-    .getByRole("tabpanel", { name: "Task details" })
-    .or(nextCard(page).getByRole("complementary", { name: "Task details" }))
-    .or(page.getByRole("dialog", { name: "Task details" }))
+    .getByRole("tabpanel", { name: "Details" })
+    .or(nextCard(page).getByRole("complementary", { name: "Details" }))
+    .or(page.getByRole("dialog", { name: "Details" }))
 
 /** Opens a side tab with the card's +. */
 export async function openBeside(page: Page, name: string) {

@@ -282,7 +282,7 @@ test("a terminal closed on arc, in no network of this machine's, says its shell 
     timeout: 60_000,
   })
   await nextCard(page)
-    .getByRole("button", { name: /^Close (?!Task details)/ })
+    .getByRole("button", { name: /^Close (?!Details)/ })
     .click()
   await expect(screen).toHaveCount(0)
   await expect(runsOn(page)).toHaveText(

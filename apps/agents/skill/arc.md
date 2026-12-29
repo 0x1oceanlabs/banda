@@ -34,7 +34,7 @@ only while you asked to be told of them (ADR 0220): `wait` with `tasks`,
 
 It stands until you take it off, the same word with `off: true`, through
 restarts and a move. `to` keeps what you mean to do at each, and your
-Person reads it on your desk: begin it with what is watched, in a few
+Person reads it in your details: begin it with what is watched, in a few
 words, as "Price of the GPU X", and say what you do then after a
 colon. `wait` with nothing says what you have.
 
@@ -137,7 +137,7 @@ is told as it opens, with how to keep it.
 
 A goal is a document in that folder, `goals/<name>.md`: where its Person
 wants to come. Its first heading is the short goal, which each session is
-told with the file's path, and its Person sees on the Arc's desk. The
+told with the file's path, and its Person sees in the Arc's details. The
 rest is free, and nothing is obligatory.
 
 - When its Person says where they want to come, it asks one or two

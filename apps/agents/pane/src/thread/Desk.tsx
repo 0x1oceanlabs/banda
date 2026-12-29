@@ -1,22 +1,32 @@
 /**
- * An Arc's desk (#5598): what its details card holds before the modules'
- * rows, in five sections. "For you" is all that waits for its Person
+ * An Arc's own sections of its details (#5598, #5769), what this code
+ * calls its desk. "For you" is all that waits for its Person
  * (`forYou`, the one list and the one count of it); "On it", the Tasks
- * it leads that work now; its Plan, as any Task's; "Goals", the short
+ * it leads that work now, three at most; "Goals", the short
  * goal of each document in `goals/` of its Memory (ADR 0224), which its
  * engine reads (`agents.goals`); and "Keeping an eye on", what Banda
  * watches for it, each by its label with what its Agent meant in grey;
  * a line opens what the wait does (`eye.ts`) and the Stop of it alone.
- * A section with nothing in it is not drawn, but "For you", which then
- * says so. A row leads to where the thing is: in its chat, the Task that
+ * It stands folded until opened, its sum how many, or how many give no
+ * answer. A section with nothing in it is not drawn, but "For you", whose
+ * sum then says so. A row leads to where the thing is: in its chat, the Task that
  * has it, or the goal's document.
  */
-import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { useContext, useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Goal, ListedThread, ThreadId } from "@banda/contract/agents"
+import type {
+  Goal,
+  Hears,
+  ListedThread,
+  ThreadId,
+} from "@banda/contract/agents"
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
-import { DetailsSection, ROW_HOVER } from "@banda/ui/components/thread-details"
+import {
+  DetailsSection,
+  ROW_HOVER,
+  SectionFold,
+} from "@banda/ui/components/thread-details"
 import type { Started } from "@banda/ui/hooks/use-item"
 import { useMinute, useNow } from "@banda/ui/hooks/use-now"
 import { type ForYou, forYou } from "@banda/ui/lib/for-you"
@@ -25,7 +35,13 @@ import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
 import type { WindowApi } from "@banda/ui/module"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
-import { CircleDotIcon, EyeIcon, EyeOffIcon, FlagIcon } from "lucide-react"
+import {
+  ChevronRightIcon,
+  CircleDotIcon,
+  EyeIcon,
+  EyeOffIcon,
+  FlagIcon,
+} from "lucide-react"
 import type { ReactNode } from "react"
 import { toast } from "@banda/ui/components/sonner"
 import { isNews, needsOf } from "../list/rows"
@@ -35,6 +51,8 @@ import { ledOpens, useAllLed, useLed } from "./LedPane"
 
 /** What is on an Arc's desk now. */
 export type Desk = {
+  /** The Arc, as its list has it. */
+  arc: ListedThread
   forYou: ForYou[]
   onIt: Started[]
   /** How many Tasks it leads, at work or not. */
@@ -52,6 +70,9 @@ export type Desk = {
   openGoal: (path: string) => void
   /** Stops it waiting on this one alone. */
   stop: (on: Watched) => void
+  /** Has it hear these Projects from now, or every one; resolves whether
+   * its engine took it, and a toast says why not. */
+  hear: (hears: Hears) => Promise<boolean>
   /** What it waits on, read anew: a look that changed nothing wrote no
    * fact, so the list's last read may be older than its last look. */
   eyeNow: () => Promise<readonly Watched[]>
@@ -66,24 +87,29 @@ export type DeskOf = {
   run: WindowApi["run"] | undefined
   own: ListedThread | undefined
   turn: { id: string; state: string } | undefined
+  /** Its machine is away, and since when, where the window knows
+   * (`awayOf`). */
+  away: { since: number | undefined } | undefined
 }
 
 const NO_GOALS: readonly Goal[] = []
 
 /** The goals of Arc `arc`, as its engine reads them from their documents:
  * asked as the desk opens and each time `turn` changes, as a turn of its
- * ends, since its Agent writes them. None for no Arc, until they are
+ * ends, since its Agent writes them, and as its machine is back:
+ * while it is `away`, those read last stay. None for no Arc, until they are
  * read, and from an engine that knows no goals. Banda keeps none: the
  * documents are the goals. */
 function useGoals(
   engine: Engine,
   project: ProjectId,
   arc: string | null,
-  turn: string | undefined
+  turn: string | undefined,
+  away: boolean
 ): readonly Goal[] {
   const [read, setRead] = useState<{ arc: string; goals: readonly Goal[] }>()
   useEffect(() => {
-    if (!arc) return
+    if (!arc || away) return
     let gone = false
     engine.call("agents.goals", { thread: arc }, { project }).then(
       (goals) => !gone && setRead({ arc, goals }),
@@ -92,7 +118,7 @@ function useGoals(
     return () => {
       gone = true
     }
-  }, [engine, project, arc, turn])
+  }, [engine, project, arc, turn, away])
   return read && read.arc === arc ? read.goals : NO_GOALS
 }
 
@@ -104,6 +130,7 @@ export function useDesk({
   run,
   own,
   turn,
+  away,
 }: DeskOf): Desk | null {
   // Another member's Arc waits for them, not for its reader: it has the
   // card of any Task (#5370).
@@ -113,7 +140,8 @@ export function useDesk({
     engine,
     project,
     arc?.id ?? null,
-    turn && `${turn.id}:${turn.state}`
+    turn && `${turn.id}:${turn.state}`,
+    away !== undefined
   )
   // Only an Arc's Thread looks again each minute.
   const now = useNow(60_000, arc !== undefined)
@@ -124,6 +152,7 @@ export function useDesk({
       // Task: no desk there says that nothing waits.
       arc && led
         ? {
+            arc,
             forYou: forYou(needsOf(arc), led, now),
             onIt:
               grouped(led, now).find(({ group }) => group === "Working")
@@ -145,6 +174,22 @@ export function useDesk({
                   toast.error(problem(error, "Stop waiting"))
                 )
             },
+            hear: (hears) => {
+              const task = arc.id as ThreadId
+              const ask = {
+                task,
+                arc: true,
+                // None named is every Project.
+                ...(hears !== "every" && { hears: hears.projects }),
+              }
+              return engine.command("agents.make_arc", ask, project).then(
+                () => true,
+                (error: unknown) => {
+                  toast.error(problem(error, "Change what it hears"))
+                  return false
+                }
+              )
+            },
             eyeNow: () =>
               engine
                 .call("agents.tasks", { task: arc.id }, { project })
@@ -154,12 +199,6 @@ export function useDesk({
     [arc, led, started, goals, now, run, project, engine]
   )
 }
-
-/** Whether `desk` is one to draw, its Plan aside: something is on it, or
- * its Arc leads a Task, so a desk that emptied as its Tasks ended stays
- * and says that nothing is needed. An Arc nobody gave anything has none. */
-export const deskHolds = ({ forYou, leads, goals, eye }: Desk): boolean =>
-  forYou.length + leads + goals.length + eye.length > 0
 
 /** A line of the desk: a sign, its words, and what is said under them in
  * grey. A button where it leads somewhere. */
@@ -183,7 +222,7 @@ function Line({
   "aria-expanded"?: boolean
 }) {
   const look =
-    "flex w-full items-start gap-2 rounded-control px-2 py-1.25 text-left text-ui"
+    "flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left text-ui"
   const inner = (
     <>
       <span className="flex h-5 w-4 shrink-0 items-center justify-center [&_svg]:size-3.5">
@@ -221,9 +260,10 @@ function Line({
   )
 }
 
-/** The desk's gaps (#5698): 8 px from a section's name to its first row,
- * 10 between rows and 24 to the next section's name. */
-const LIST = "-mt-1.25 flex flex-col pb-2.25"
+const LIST = "flex flex-col gap-px"
+
+/** How many Tasks "On it" shows: all it leads are one press away. */
+const ON_IT_MOST = 3
 
 /** "For you": each thing that waits, and how many they are. */
 export function ForYouSection({
@@ -236,12 +276,8 @@ export function ForYouSection({
 }) {
   // Its count is quiet: the colour is on the signs of what waits.
   return (
-    <DetailsSection name="For you" sum={list.length > 0 && list.length}>
-      {list.length === 0 ? (
-        <p className="px-2 py-1 text-ui text-muted-foreground">
-          Nothing needed.
-        </p>
-      ) : (
+    <DetailsSection name="For you" sum={list.length || "Nothing needed"}>
+      {list.length > 0 && (
         <ol className={LIST}>
           {list.map((one) => (
             <Line
@@ -264,51 +300,69 @@ export function ForYouSection({
   )
 }
 
-/** "On it": the Tasks it leads that work now, each with what it does. */
+/** "On it": the Tasks it leads that work now, each with what it does; the
+ * first few, as its head leads to all of them, "All 5 ›" (#5716). */
 export function OnItSection({
   tasks,
-  all,
+  leads,
+  onAll,
   onOpen,
 }: {
   tasks: readonly Started[]
-  /** The way to all it leads, at the head's end: "All 5 ›". */
-  all?: ReactNode
+  /** How many it leads, at work or not. */
+  leads: number
+  /** Opens the tab of them all. */
+  onAll: () => void
   onOpen: (task: Started) => void
 }) {
   const now = useMinute()
   return (
-    <DetailsSection name="On it" act={all}>
-      <ul className={LIST}>
-        {tasks.map((task) => {
-          const { listed } = task
-          const on = listed.waitsOn?.find(({ news }) => !news)
-          const does = doesOf(listed)
-          return (
-            <Line
-              key={listed.id}
-              sign={<ThreadMark listed={listed} {...lookOf(listed, now)} />}
-              under={
-                standOf(listed, now) === "waits_on" && on
-                  ? `Waits on ${on.label}`
-                  : // Its Plan's step, where it keeps one; else what it
-                    // does in plain words, and never a command itself.
-                    (listed.plan?.doing ??
-                    subagentsSaid(does, listed.subagents?.said) ??
-                    worksWords(
-                      does.kind === "execute" && does.on !== undefined
-                        ? { ...does, on: "Runs a command" }
-                        : does,
-                      now
-                    ))
-              }
-              title="Open the Task"
-              onClick={() => onOpen(task)}
-            >
-              {listed.title}
-            </Line>
-          )
-        })}
-      </ul>
+    <DetailsSection
+      name="On it"
+      act={
+        <button
+          type="button"
+          className="flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+          onClick={onAll}
+        >
+          All {leads}
+          <ChevronRightIcon aria-hidden className="size-3" />
+        </button>
+      }
+    >
+      {tasks.length > 0 && (
+        <ul className={LIST}>
+          {tasks.slice(0, ON_IT_MOST).map((task) => {
+            const { listed } = task
+            const on = listed.waitsOn?.find(({ news }) => !news)
+            const does = doesOf(listed)
+            return (
+              <Line
+                key={listed.id}
+                sign={<ThreadMark listed={listed} {...lookOf(listed, now)} />}
+                under={
+                  standOf(listed, now) === "waits_on" && on
+                    ? `Waits on ${on.label}`
+                    : // Its Plan's step, where it keeps one; else what it
+                      // does in plain words, and never a command itself.
+                      (listed.plan?.doing ??
+                      subagentsSaid(does, listed.subagents?.said) ??
+                      worksWords(
+                        does.kind === "execute" && does.on !== undefined
+                          ? { ...does, on: "Runs a command" }
+                          : does,
+                        now
+                      ))
+                }
+                title="Open the Task"
+                onClick={() => onOpen(task)}
+              >
+                {listed.title}
+              </Line>
+            )
+          })}
+        </ul>
+      )}
     </DetailsSection>
   )
 }
@@ -324,8 +378,10 @@ export function GoalsSection({
   goals: readonly Goal[]
   onOpen: (path: string) => void
 }) {
+  // Open, they are counted by the look.
+  const folded = useContext(SectionFold)?.open === false
   return (
-    <DetailsSection name="Goals">
+    <DetailsSection name="Goals" sum={folded && goals.length}>
       <ul className={LIST}>
         {goals.map(({ goal, path }, index) => (
           <Line
@@ -347,10 +403,13 @@ export function GoalsSection({
  * gives no answer. A line opens what the wait does, and its Stop. */
 export function EyeSection({
   waits,
+  away,
   onStop,
   now: readNow,
 }: {
   waits: readonly Watched[]
+  /** Its machine is away, so nothing can be stopped. */
+  away: boolean
   onStop: (on: Watched) => void
   /** Reads them anew. */
   now: () => Promise<readonly Watched[]>
@@ -367,6 +426,7 @@ export function EyeSection({
   }>()
   const reads = useEffectEvent(() => readNow())
   useEffect(() => {
+    if (away) return
     let gone = false
     reads().then(
       (waits) => gone || setRead({ said, waits }),
@@ -375,15 +435,21 @@ export function EyeSection({
     return () => {
       gone = true
     }
-  }, [said, now])
+  }, [said, now, away])
   const fresh = read?.said === said ? read.waits : undefined
+  const shown = waits.map(
+    (listed) => fresh?.find((one) => keyOf(one) === keyOf(listed)) ?? listed
+  )
+  const mute = shown.filter((on) => on.silent_since !== undefined).length
   const toggle = (key: string) => setOpen(open === key ? undefined : key)
   return (
-    <DetailsSection name="Keeping an eye on">
+    <DetailsSection
+      name="Keeping an eye on"
+      sum={mute > 0 ? `${mute} of ${shown.length} no answer` : shown.length}
+    >
       <ul className={LIST}>
-        {waits.map((listed) => {
-          const key = keyOf(listed)
-          const on = fresh?.find((one) => keyOf(one) === key) ?? listed
+        {shown.map((on) => {
+          const key = keyOf(on)
           const silent = on.silent_since !== undefined
           const [says, under] = lineOf(on, now)
           const facts = eyeFacts(on, now)
@@ -422,14 +488,16 @@ export function EyeSection({
                         </dd>
                       </div>
                     ))}
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      className="-ml-2 self-start text-muted-foreground"
-                      onClick={() => onStop(on)}
-                    >
-                      Stop
-                    </Button>
+                    {!away && (
+                      <Button
+                        variant="ghost"
+                        size="xs"
+                        className="-ml-2 self-start text-muted-foreground"
+                        onClick={() => onStop(on)}
+                      >
+                        Stop
+                      </Button>
+                    )}
                   </dl>
                 )
               }

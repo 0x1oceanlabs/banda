@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { contextWords, costWords, shareOf } from "./usage"
+import { contextWords, costWords, shareOf, usedWords } from "./usage"
 
 test("how full the context is, and 0 where the Harness says no size", () => {
   const usage = { used: 128_000, size: 200_000 }
@@ -7,6 +7,7 @@ test("how full the context is, and 0 where the Harness says no size", () => {
   expect(contextWords(usage)).toBe(
     "64% of the context used: 128K of 200K tokens"
   )
+  expect(usedWords(usage)).toBe("64% · 128K of 200K")
   expect(shareOf({ used: 5, size: 0 })).toBe(0)
 })
 

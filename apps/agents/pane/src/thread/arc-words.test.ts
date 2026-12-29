@@ -1,6 +1,7 @@
 import { expect, test } from "vitest"
 import type { Listed } from "@banda/ui/pane"
-import { awayWords, headWords } from "./arc-words"
+import type { ProjectId } from "@banda/contract"
+import { asItWas, awayWords, headWords, hearsNext, heardBy } from "./arc-words"
 
 const now = new Date(2026, 11, 17, 18, 0).getTime()
 
@@ -64,4 +65,27 @@ test("an Arc's head says in one line how it stands: what it does, that it waits 
     "Away since 14:02"
   )
   expect(says({ mark: "asking", away: true })).toBe("Away")
+})
+
+test("an Arc hears the Projects it names, every one, or none while its own is not trusted; where the window does not know that, no one knows (#3912)", () => {
+  const projects = ["p", "q"] as ProjectId[]
+  expect(heardBy({ projects }, true)).toEqual(projects)
+  expect(heardBy("every", true)).toBeNull()
+  expect(heardBy("every", false)).toEqual([])
+  expect(heardBy({ projects }, false)).toEqual([])
+  expect(heardBy("every", undefined)).toBeUndefined()
+})
+
+test("a Project pressed in what an Arc hears is heard too, or no more, and the last one stays, as none named would be every Project (#5769)", () => {
+  const [p, q] = ["p", "q"] as ProjectId[]
+  expect(hearsNext(null, p)).toEqual([p])
+  expect(hearsNext([p], q)).toEqual([p, q])
+  expect(hearsNext([p, q], p)).toEqual([q])
+  expect(hearsNext([q], q)).toBeUndefined()
+})
+
+test("an Arc's details say as of when they are while its machine is away (#5769)", () => {
+  const since = new Date(2026, 11, 17, 14, 2).getTime()
+  expect(asItWas(since, now)).toBe("As it was at 14:02")
+  expect(asItWas(undefined, now)).toBe("As last heard")
 })

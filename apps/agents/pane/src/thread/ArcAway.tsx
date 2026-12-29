@@ -11,21 +11,25 @@ import { awayWords } from "./arc-words"
 
 const RULE = "h-px flex-1 bg-border"
 
-/** Since when `host`, the machine of `project`, is away: when this window
- * last heard it, none where it never did. Stopped, it is as far, and the
- * pill says which. None while it is neither, nor for one that does not let
- * this window in, which the pill says. */
-export function useAway(
-  project: ProjectId,
-  host: string | undefined
+/** Since when a machine `shown` so is away: when this window last heard
+ * it, none where it never did. Stopped, it is as far, and the pill says
+ * which. None while it is neither, nor for one that does not let this
+ * window in, which the pill says. */
+export function awayOf(
+  shown: MachineShown
 ): { since: number | undefined } | undefined {
-  const shown = useMachineOf(project, host)?.shown
   const state = shown?.state
   return state?.state === "stopped" ||
     (state?.state === "away" && state.notLetIn === undefined)
     ? { since: shown?.asOf }
     : undefined
 }
+/** How the window shows a machine, as `useMachineOf` says it. */
+type MachineShown = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
+
+/** {@link awayOf} `host`, the machine of `project`. */
+export const useAway = (project: ProjectId, host: string | undefined) =>
+  awayOf(useMachineOf(project, host)?.shown)
 
 export function ArcAway({
   name,

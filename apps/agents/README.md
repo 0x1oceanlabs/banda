@@ -285,26 +285,36 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   that is no Arc: nothing is told, and the list is empty. Nothing is
   kept of them in the database, and no event says one changed.
 
-- **An Arc's desk is its details card** (#5598; `thread/Desk.tsx`): five
-  sections before the modules' rows. "For you" is all that waits for its
+- **An Arc's details are a Task's card with sections of its own** (#5598,
+  #5769; `thread/Details.tsx`, `thread/Desk.tsx`): one card, called
+  Details, in one order: For you, Plan, On it, the modules' rows, Goals,
+  Keeping an eye on, and last what it hears. Plan and the modules' rows
+  are any Task's, the rest an Arc's; what is an Arc's alone this code
+  calls its desk. "For you" is all that waits for its
   Person, one list from one function (`forYou`, `client/ui/src/lib/for-you.ts`):
   its own open Questions, those of the Tasks it leads, each once, and the
   steps of its Plan that wait. A row is `Listed.needs`, which `needsOf`
   (`list/rows.ts`) makes of a row's `asking` and `plan`. The list's
-  length is the one count of it: over "For you", on the desk's button at
-  the Arc's head where the desk is not in sight, and in the line over its
+  length is the one count of it: over "For you", on the card's button at
+  the Arc's head where the card is not in sight, and in the line over its
   message box (`AskBar`, which for an Arc takes this list in place of the
   chat's own). The Arc's line in the sidebar has no number (ADR 0227,
   decision 6). `web-for-you-readers` in
   `client/web/src/architecture.test.ts` holds who reads it. "On it" is
-  the Tasks it leads that work now (`led.ts`'s group, read with `useLed`);
-  "Plan", any Task's; "Goals", what `agents.goals` answers, asked as the
-  desk opens and as a turn of the Arc's starts or ends, a row opening its
+  the Tasks it leads that work now (`led.ts`'s group, read with `useLed`),
+  three at most, with the way to all of them; "Plan", folded until opened,
+  with the step now under its head; "Goals", what `agents.goals` answers, asked as the
+  Arc opens, as a turn of its starts or ends and as its machine is back, a row opening its
   document with `show.file@1`; "Keeping an eye on", its row's `waits`,
-  each by what is watched, with how often and when under it (#5698). A section with nothing is
-  not drawn, but "For you", which says "Nothing needed."; an Arc with
-  nothing on its desk, no Plan and no Task it leads has no card at all,
-  whatever a module would say under it. What a Task put off asks is not counted until it
+  each by what is watched, with how often and when under it (#5698), folded until opened, its
+  head saying how many, or "1 of 3 no answer". "Hears" (`HearsLine.tsx`)
+  is its row's `hears`: pressed, a menu changes it by `agents.make_arc`, to
+  every Project or to those ticked, of its own machine; the last one
+  ticked stays, as the engine takes none named for every one. A section
+  with nothing is not drawn, but "For you", whose head says "Nothing
+  needed", so a new Arc has a card from its start; git's Changes shows in
+  it only where there are some. While its machine is away the card says as
+  of when it is, and neither stops a wait nor changes what it hears. What a Task put off asks is not counted until it
   wakes; another member's Arc, and an Arc in a window that lists nothing,
   have the card of any Task. A row of
   "For you" leads to where the thing is: in the chat, or, for a led
@@ -976,7 +986,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   in `agents.task` and the fact `thread.told`), and the whole text, with
   Banda's facts first (`agents.told`, which a viewer is refused: it holds
   the Person's words, #3418), in `agents_told`, apart from the Thread's
-  busy row. Task details omit this text (#3822).
+  busy row. Details omit this text (#3822).
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one
@@ -1521,7 +1531,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   drawn with it, and none has classes of its own; a turn that failed
   keeps its sign and its Try again. A
   line of Banda's loses its full stop there. `ThreadAround.clock` is the
-  chat's clock, by 24 hours in every Thread's, as the desk's is. A Task's
+  chat's clock, by 24 hours in every Thread's, as its details' is. A Task's
   fold says how long and what it did ("Worked for 2m · read 6 files,
   edited 3 files"), an Arc's the time and its files; what an Arc does by
   itself (the turns it looked in, its letters) is an Arc's alone. While a
@@ -1538,7 +1548,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   and a Question's card has no orange edge and no coloured words. The
   message box's + and the Question's line over it share a column: a
   sign's middle at 22 px. The Question's line shows only while an open Question
-  is out of sight (ADR 0230). On the desk a row of
+  is out of sight (ADR 0230). In an Arc's details a row of
   "Keeping an eye on" begins with what is watched, a time's too, and says
   under it how often and when (`lineOf`, `thread/eye.ts`). A short turn's
   fold shows only under the pointer in an Arc's talk alone (#5644).
@@ -1549,6 +1559,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   effort, the context and Send. What gives way in a narrow box asks its
   own width (`@container/box`), never whom it writes to; under 17.5rem
   the controls fold into the one ⋯ (#4538).
+  The context's ring, from half full on, opens a menu that says it whole
+  and has Compact now and Clear (`composer/ContextUsed.tsx`, #5769): the
+  one place of the context, an Arc's too.
 - **While an Arc's machine is away or stopped** its head says since when,
   and one line under its chat how many messages wait for it (#3889;
   `thread/ArcAway.tsx`).

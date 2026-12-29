@@ -15,6 +15,10 @@ export const shareOf = ({ used, size }: Usage): number =>
 export const contextWords = (usage: Usage): string =>
   `${shareOf(usage)}% of the context used: ${compact.format(usage.used)} of ${compact.format(usage.size)} tokens`
 
+/** "64% · 128K of 200K", as the ring's menu says it. */
+export const usedWords = (usage: Usage): string =>
+  `${shareOf(usage)}% · ${compact.format(usage.used)} of ${compact.format(usage.size)}`
+
 /** "$1.24"; "1.24 credits" where the Harness names no currency `Intl`
  * takes, which are those of three letters. */
 export const costWords = ({ amount, currency }: Cost): string => {

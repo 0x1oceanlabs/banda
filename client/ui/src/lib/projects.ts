@@ -9,6 +9,7 @@ import type {
 /** Which Projects a list shows: the core's (ADR 0089), named here too
  * for the Panes that take them from here, until L3 splits this package. */
 export { openProjects, shownProjects } from "@banda/core"
+import { openProjects, shownProjects } from "@banda/core"
 
 /** What the Threads without a Project are in (ADR 0069). */
 export const NO_PROJECT = "No Project"
@@ -29,6 +30,18 @@ export function folderGone(
 /** What a Project is called where it shows. */
 export function projectLabel(project: ProjectSummary | undefined): string {
   return isNoProject(project) || !project?.name ? NO_PROJECT : project.name
+}
+
+/** The Projects an Arc of `project` may hear, in the order lists show
+ * them: its own machine's, as an engine hears no other's. */
+export function hearable(
+  machines: readonly { projects: readonly ProjectSummary[] }[] | undefined,
+  project: ProjectId
+): ProjectSummary[] {
+  const machine = machines?.find(({ projects }) =>
+    projects.some(({ id }) => id === project)
+  )
+  return openProjects(shownProjects(machine?.projects ?? []))
 }
 
 /** Whether two lists say the same Projects, as a picker shows them. */

@@ -83,7 +83,7 @@ test("an Arc's Tasks tab has the Tasks it leads by how they stand, and a click o
   await expect(tab).toHaveCount(0)
   await start(arc, "Read the logs, await them", "running")
   await expect(tab).toHaveCount(0)
-  await card.getByRole("button", { name: "Desk", exact: true }).click()
+  await card.getByRole("button", { name: "Details", exact: true }).click()
   await expect(opens).toHaveText("All 2")
   await opens.click()
   await expect(tab).toHaveAttribute("aria-selected", "true")

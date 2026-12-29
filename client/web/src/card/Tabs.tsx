@@ -10,7 +10,7 @@
  * letters of their names; more than the row holds so scroll in it, the
  * one in front always in sight.
  *
- * Among them the Task details' tab (row 44; #5717): the Thread's own
+ * Among them the Details' tab (row 44; #5717): the Thread's own
  * card, which it draws in the panel (the kit's `Aside`). It is a tab as
  * any other: it has its ×, is carried along its row, and comes back by
  * the key that brings a Pane back; it is there while the Thread shows
@@ -104,7 +104,7 @@ export function CardTabs({
   entries: readonly Entry[]
   /** Which of `entries` is in front; none while the details are. */
   active: number
-  /** The Task details' tab among these; none where the row has none. */
+  /** The Details' tab among these; none where the row has none. */
   details: DetailsTab | null
   /** The Pane in front has the focus: the card's one sign of where it
    * is, as it draws no ring. */
@@ -296,13 +296,13 @@ export function CardTabs({
         // Carried as a Pane's tab is, by a name of its own.
         names: { "data-details": lifts ? DETAILS_TAB : undefined },
         button: { "data-details-tab": "" },
-        title: "Task details",
-        tip: "Task details",
+        title: "Details",
+        tip: "Details",
         icon: <SquareMenuIcon className="size-4" />,
         onClick: () => details.ask(true),
         lift: lifts ? (event) => lifts(event, DETAILS_TAB) : undefined,
         close: details.close,
-        closes: ["Close Task details", "Close"],
+        closes: ["Close Details", "Close"],
       })
     )
   }

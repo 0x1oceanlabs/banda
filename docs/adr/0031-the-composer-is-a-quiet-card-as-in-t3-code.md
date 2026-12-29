@@ -69,6 +69,10 @@ round too; the card is as wide as the messages, centred.
    switch it, and Shift+Tab, as before. While it is on, a quiet "Plan"
    sits beside `+`, and a click turns it off. The context ring shows from
    half full; from 80 % it warns, as before.
+   _Amended 2026-12-29 (Roma, #5769): the ring is the one place of the
+   context, a Task's and an Arc's. Pressed, a menu says how much is used
+   and what the session cost, and has Compact now and Clear, which send
+   `/compact` and `/clear` where a message may start with them._
 5. **The composer does not say the Agent works.** The timeline and the
    Thread's mark do; the button turning into Stop is enough.
 6. **A new Thread's Space and Harness sit under the card**, in a bare row

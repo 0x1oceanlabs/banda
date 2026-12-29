@@ -132,7 +132,6 @@ export const MEASURES: Outside[] = [
       "client/ui/src/components/tabs.tsx: gap-1.5",
       "client/ui/src/components/thread-details.tsx: gap-1.5",
       "client/ui/src/components/thread-details.tsx: gap-1.5",
-      "client/ui/src/components/thread-details.tsx: gap-1.5",
       "client/ui/src/styles/globals.css: font-weight: 550",
       "client/ui/src/styles/globals.css: transition: opacity 150ms",
       "client/web/src/bar/update/Update.tsx: gap-1.5",

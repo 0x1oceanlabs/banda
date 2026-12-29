@@ -223,7 +223,7 @@ PR.
   `tiling/card.ts` reads them; a field finds by name, the arrows pick,
   ↵ goes there by `pane.pick`, the sidebar row's action. A Thread and a Pane stacked
   in one column have no ⤢ and no ◨: one column cannot say which side
-  has the card. One of the panel's tabs is the Task details (row 44;
+  has the card. One of the panel's tabs is Details (row 44;
   #5717): the Agent's Thread owns that card, and the card of the window
   only gives it a place, the kit's `Aside`, as a header gives a Pane's
   buttons one (`InHeader`). The Thread keeps whether its details show,

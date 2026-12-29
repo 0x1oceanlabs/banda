@@ -1,4 +1,4 @@
-/** The words in Task details. The engine orders the pull requests and
+/** The words in Details. The engine orders the pull requests and
  * decides whose turn it is. The sidebar shares the same states. */
 import type { Pull } from "@banda/contract/pulls"
 import { PULL_SAID, pullStateOf } from "@banda/ui/lib/pulls"

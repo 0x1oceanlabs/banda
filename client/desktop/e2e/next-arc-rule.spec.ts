@@ -271,7 +271,7 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
     ],
   })
   await say("sub-agents")
-  await page.getByRole("tab", { name: "Task details" }).click()
+  await page.getByRole("tab", { name: "Details" }).click()
   await expect(card.getByText("The sub-agents said: alpha.")).toBeVisible()
   await holds(window)
   await done()

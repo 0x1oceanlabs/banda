@@ -23,6 +23,7 @@ import type { PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
+import { awayOf } from "./ArcAway"
 import { QuoteSelection, selectedReply } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
@@ -252,7 +253,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     unplaced || thread === null || state?.sideOf !== undefined
       ? null
       : (state?.plan ?? []),
-    { engine, project, run, own: writers.own, turn }
+    { engine, project, run, own: writers.own, turn, away: awayOf(at?.shown) }
   )
   const asks = useThreadAsks({
     details,
@@ -906,6 +907,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             findFiles={findFiles}
             keep={starting.keep}
             onSend={replies.send}
+            onCommand={(command) => void send(command, [], false)}
             onStop={stop}
             escStops={asks.escStops}
             // Where the router runs it: a tab at a door pastes by its keys

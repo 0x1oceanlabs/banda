@@ -1,5 +1,5 @@
 /**
- * The Task details' tab among the side panel's (#5717): a tab as any
+ * The Details' tab among the side panel's (#5717): a tab as any
  * other, which closes, is carried and comes back, though no Pane stands
  * behind it: the Agent's Thread draws its details in the card's place
  * (the kit's `Aside`). Where it stands among the Panes' tabs is

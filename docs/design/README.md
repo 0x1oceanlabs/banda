@@ -163,7 +163,7 @@ class.
   about ([0113] Q3).
 
 **An Arc's screen has two sizes** (#5698, Roma 2026-12-28): what someone
-says, the message box and the desk's rows are 14 (words 14/22, rows
+says, the message box and the rows of its details are 14 (words 14/22, rows
 14/20), and all else is `text-meta`, 12/16. Those are every Thread's
 levels since [0228], so an Arc sets no size of its own. All that is no one's words there is
 one grey line, *what · when · detail*: 12/16, muted, at the talk's left
@@ -173,8 +173,10 @@ it opens, never in the middle, in a card or on two lines while shut
 `Asked Compare providers · 10:14 · delivered ›`). Colour only for a
 message held, refused or not delivered. It stands 6 px from the reply it
 belongs to, and turns 28 px apart. Its clock is by 24 hours, in the talk
-and on the desk. On the desk: 8 px from a section's name to its first
-row, 10 between rows, 24 between sections. Any other Task keeps the
+and in its details. An Arc's details and a Task's are one card (#5769): a
+section's head is 32 high, its name, its chevron and at the end its sum,
+all `text-meta`; its rows are 32, or 48 with a line under, in weight 400;
+12 px between sections. Any other Task keeps the
 levels as the table has them.
 
 A line height changes only by Tailwind's names (`leading-none` in a
