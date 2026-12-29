@@ -89,6 +89,9 @@
   --radius-card: var(--card-radius);
   --radius-control: var(--control-radius);
   --radius-small: var(--small-radius);
+  /* A mark's, a box to tick or a key's cap: half the small one, and never
+     so round that the box reads as a radio (ADR 0228, decision 3). */
+  --radius-mark: min(var(--small-radius) / 2, 0.25rem);
   --radius-xs: var(--small-radius);
   --radius-sm: var(--small-radius);
   --radius-md: var(--control-radius);

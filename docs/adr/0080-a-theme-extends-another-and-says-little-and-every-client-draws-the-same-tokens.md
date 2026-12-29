@@ -133,6 +133,10 @@ each display its own; a phone is not a Mac.
      `rounded-full`. shadcn's ladder maps onto them: `sm` is `small`,
      `md` and `lg` are `control`, `xl` and up are `card`. A check refuses
      px, `calc()` and `min()` in a rounding class.
+   - _Amended by [ADR 0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md),
+     decision 3 (#5716): a box to tick and a key's cap take
+     `rounded-mark`, half of `small` and never above 4, no level of its
+     own and no key of a theme._
    - `[shape] roundness` scales both numbers, so a Person turns the whole
      look rounder or sharper with one slider.
 

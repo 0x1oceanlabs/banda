@@ -9,6 +9,7 @@ import {
   answeredOf,
   headline,
   holdsOf,
+  isPicture,
   keyAnswer,
   leadOf,
   named,
@@ -661,4 +662,11 @@ test("a page is named by its repository and number", () => {
   expect(pageName(pull)).toBe("o/r#8")
   expect(pageName("https://github.com/o/r/issues/12")).toBe("o/r#12")
   expect(pageName("https://example.com/x")).toBe("https://example.com/x")
+})
+
+test("one picture alone is a picture, and what plays is none", () => {
+  expect(isPicture(" ![the bar](/shots/bar.png)\n")).toBe(true)
+  expect(isPicture("![](https://example.com/a?b=1)")).toBe(true)
+  expect(isPicture("![demo](demo.mp4)")).toBe(false)
+  expect(isPicture("See ![the bar](/shots/bar.png)")).toBe(false)
 })

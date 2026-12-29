@@ -7,15 +7,15 @@
 import { useImperativeHandle, useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Choice, Field } from "@banda/contract/agents"
-import { Button } from "@banda/ui/components/button"
 import { Checkbox } from "@banda/ui/components/checkbox"
+import { PLATE } from "@banda/ui/components/questionnaire"
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import { useHold } from "@banda/ui/hooks/use-hold"
 import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { cn } from "@banda/ui/lib/utils"
 import { useLimitsNow } from "../thread/starts-on"
-import { answersOf, plain } from "./asking"
-import { EnterHint, KeyHint, useKeyOf } from "./QuestionForm"
+import { answersOf } from "./asking"
+import { Foot } from "./Foot"
 import type { Answer } from "./Questions"
 import {
   accountLine,
@@ -48,7 +48,6 @@ export function SwitchAskBody({
   const { limits, now, warn } = useLimitsNow(engine)
   const field = tasksField(form)?.id
   const rows = useMemo(() => rowsOf(tasksField(form)), [form])
-  const keyOf = useKeyOf()
   const [ticked, setTicked] = useState(() => rows.map((row) => row.task))
   useHold(ticked.length !== rows.length)
   const { decline, main } = answersOf(choices)
@@ -70,7 +69,7 @@ export function SwitchAskBody({
         .filter((one) => (one === task ? on : was.includes(one)))
     )
   return (
-    <div data-slot="switch-ask" className="flex min-w-0 flex-col gap-2 pt-1">
+    <div data-slot="switch-ask" className="mt-2 flex min-w-0 flex-col gap-3">
       <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2.5 gap-y-1 text-meta text-muted-foreground tabular-nums">
         {lines.map((account) => (
           <div key={account.id} className="contents">
@@ -86,71 +85,50 @@ export function SwitchAskBody({
           </div>
         ))}
       </div>
-      <ul className="flex flex-col rounded-control border border-border">
+      <ul className="flex flex-col gap-2">
         {rows.map((row) => {
           const on = ticked.includes(row.task)
           const id = `switch-${row.task}`
           return (
-            <li
-              key={row.task}
-              className="flex min-h-8 items-center gap-2.5 px-2.5 py-1 not-first:border-t not-first:border-border"
-            >
-              <Checkbox
-                id={id}
-                checked={on}
-                disabled={answering}
-                onCheckedChange={(next) => tick(row.task, next)}
-              />
+            <li key={row.task}>
               <label
                 htmlFor={id}
-                className={cn(
-                  "min-w-0 flex-1 truncate text-ui",
-                  !on && "text-muted-foreground"
-                )}
+                data-checked={on || undefined}
+                className={cn(PLATE, "items-center")}
               >
-                {row.title}
+                <Checkbox
+                  id={id}
+                  checked={on}
+                  disabled={answering}
+                  onCheckedChange={(next) => tick(row.task, next)}
+                />
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {row.title}
+                </span>
+                <span className="shrink-0 text-meta text-muted-foreground">
+                  {on
+                    ? "moves from its next turn"
+                    : `stays on ${nameOf(row.from)}`}
+                </span>
               </label>
-              <span className="shrink-0 text-meta text-muted-foreground">
-                {on
-                  ? "moves from its next turn"
-                  : `stays on ${nameOf(row.from)}`}
-              </span>
             </li>
           )
         })}
       </ul>
-      <div className="mt-1 flex flex-col gap-1.5">
-        {main && (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-keyshortcuts={keyOf("1 Enter")}
-            disabled={answering || ticked.length === 0}
-            onClick={move}
-            className="w-full justify-start gap-2 pr-1.5 pl-1.5"
-          >
-            <KeyHint>1</KeyHint>
-            <span className="min-w-0 flex-1 truncate text-left">
-              {moveWords(ticked.length, nameOf(to))}
-            </span>
-            <EnterHint />
-          </Button>
-        )}
-        {decline && (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-keyshortcuts={keyOf("Escape")}
-            disabled={answering}
-            onClick={() => onAnswer(decline.id)}
-            className="w-full justify-start gap-2 pl-1.5 text-muted-foreground"
-          >
-            <KeyHint>Esc</KeyHint>
-            <span className="min-w-0 flex-1 truncate text-left">
-              {plain(decline.name)}
-            </span>
-          </Button>
-        )}
+      <div className="mt-1">
+        <Foot
+          decline={decline}
+          main={
+            main && {
+              name: moveWords(ticked.length, nameOf(to)),
+              key: "1",
+              off: ticked.length === 0,
+              onClick: move,
+            }
+          }
+          answering={answering}
+          onAnswer={(choice) => onAnswer(choice.id)}
+        />
       </div>
     </div>
   )

@@ -766,14 +766,17 @@ async function sendFirst(side: Locator, words: string) {
 /** Open the live Harness form in the first turn and discuss its Question. */
 async function discussColour(window: Window, words = "choose") {
   const { card } = await cardTask(window, words)
-  return openColour(card)
+  // Several are asked under one title, each its question in its own field.
+  return openColour(
+    card,
+    words.includes("drinks")
+      ? "Please answer the following questions."
+      : "Which colour?"
+  )
 }
 
-async function openColour(card: Locator) {
-  const question = card.getByRole("group", {
-    name: "Which colour?",
-    exact: true,
-  })
+async function openColour(card: Locator, name = "Which colour?") {
+  const question = card.getByRole("group", { name, exact: true })
   await question.getByRole("button", { name: "Side chat" }).click()
   const side = card.getByRole("region", { name: "Side chat", exact: true })
   const box = side.getByRole("textbox", { name: "Message to Fake AI" })

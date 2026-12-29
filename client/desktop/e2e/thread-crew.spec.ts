@@ -70,10 +70,12 @@ test("Claude asks to start a Crew; once started its card works on after the turn
   )
   const start = ask.getByRole("button", { name: /Start/ })
   await expect(start).toHaveAttribute("aria-keyshortcuts", "1 Enter")
-  // Claude's "don't ask again" stays as it offers it, as 2.
+  // Claude's "don't ask again" stays as it offers it, as 2, under More.
+  await ask.getByRole("button", { name: "More" }).click()
   await expect(
-    ask.getByRole("button", { name: /don't ask again for Workflow/ })
-  ).toHaveAttribute("aria-keyshortcuts", "2")
+    window.page.getByRole("menuitem", { name: /don't ask again for Workflow/ })
+  ).toContainText("2")
+  await window.page.keyboard.press("Escape")
   await expect(
     ask.getByRole("button", { name: "No", exact: true })
   ).toHaveAttribute("aria-keyshortcuts", "Escape")

@@ -2,6 +2,7 @@ import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import {
   asked,
+  asksOf,
   draftOf,
   filled,
   problem,
@@ -204,4 +205,51 @@ test("a draft goes only to plain words, including a choice's paired field", () =
   expect(
     takesDraft(FORM, { ...note, input: { kind: "text", format: "email" } })
   ).toBe(false)
+})
+
+const ask = (over: Partial<Field>): Field => ({
+  ...(FORM[0] as Field),
+  ...over,
+})
+
+test("a card finds the question where each Harness puts it, and hides no field's name", () => {
+  // Claude Code: one asks in the form's title, several in descriptions.
+  expect(asksOf("Pick a colour.", ask({}))).toEqual({ name: "Colour" })
+  expect(
+    asksOf(
+      "Please answer the following questions.",
+      ask({ description: "Pick a colour." })
+    )
+  ).toEqual({ question: "Pick a colour.", name: "Colour" })
+  // Codex: in the field's title, its short one after it.
+  expect(
+    asksOf(
+      "Codex needs your input to continue.",
+      ask({ title: "Which database?", description: "Database" })
+    )
+  ).toEqual({ question: "Which database?", name: "Database" })
+  // One with no title of its own asks in what it has.
+  expect(
+    asksOf(
+      "Codex needs your input to continue.",
+      ask({ title: "colour", description: "Which database?" })
+    )
+  ).toEqual({ question: "Which database?" })
+  // Claude Code's one question: the title asks, and the name says no more.
+  const one = ask({ id: "question_0" })
+  expect(asksOf("Which colour?", one)).toEqual({ name: "Colour", said: true })
+  expect(asksOf("Pick a colour.", one)).toEqual({ name: "Colour" })
+  // Another form's name may say what its title does not.
+  expect(asksOf("Paint now?", ask({}))).toEqual({ name: "Colour" })
+  // Another form: a name and its help, which may ask and is help still.
+  expect(asksOf("Paint", ask({ description: "Not sure? Pick red." }))).toEqual({
+    name: "Colour",
+    help: "Not sure? Pick red.",
+  })
+  // One its Harness gave no title is named by its id, and Banda's own
+  // `ask` gives its one none.
+  expect(asksOf("Set up", ask({ title: "colour" }))).toEqual({
+    name: "colour",
+  })
+  expect(asksOf("Pick one", ask({ title: "" }))).toEqual({})
 })

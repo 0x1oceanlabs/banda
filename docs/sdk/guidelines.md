@@ -320,7 +320,8 @@ neither (borders.5, device.5).
   goes to the maintainers as a before and after mockup first.** An App
   from elsewhere shows its Person instead. *Check:* practice.
 - **design.9 Corners take the five levels** (ADR 0080 d6): `rounded-small`,
-  `-control`, `-card`, `-tile`, `-window`, round or none. *Check:* today
+  `-control`, `-card`, `-tile`, `-window`, round or none, and
+  `rounded-mark` for a box to tick or a key's cap (ADR 0228 d3). *Check:* today
   (the look check, which the corner check joined).
 - **design.10 Type takes the scale,** by the level's name (`text-meta`,
   `text-ui`, `text-prose`, …; ADR 0113 d3); no size as a number, nor by

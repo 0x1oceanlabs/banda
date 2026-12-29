@@ -4,6 +4,7 @@ import { useHeldUrl } from "../hooks/use-held-url"
 import { localPath } from "../lib/file-links"
 import { createContext, useContext, useMemo, useState } from "react"
 import { LookButtons, lookedFrom } from "./look-buttons"
+import { kindOf } from "../lib/media-kind"
 
 /** How a local picture, by its path as written, is looked at whole (ADR
  * 0193): in Quick Look, or kept as a Pane beside; none where the host
@@ -42,20 +43,6 @@ export function MarkdownMedia({
 }: Host & { children: React.ReactNode }) {
   const host = useMemo(() => ({ from, resolve, show }), [from, resolve, show])
   return <Host value={host}>{children}</Host>
-}
-
-function kindOf(src: string) {
-  const ext = src.split(".").at(-1)?.toLowerCase()
-  if (
-    ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"].includes(
-      ext ?? ""
-    )
-  )
-    return "image"
-  if (["mp4", "webm", "mov", "m4v", "ogv"].includes(ext ?? "")) return "video"
-  if (["mp3", "wav", "ogg", "m4a", "aac", "flac"].includes(ext ?? ""))
-    return "audio"
-  return null
 }
 
 /** An image a reply shows: a web one as it is, a local file embedded.
@@ -147,10 +134,14 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
   if (!shown) return <span className="my-2 block w-fit">{picture}</span>
   const { look, keep } = shown
   // Its buttons above it, always shown (ADR 0193, decision 2); a click on
-  // it is Quick Look too.
+  // it is Quick Look too. In a Question's words they stand over it
+  // (`globals.css`, `data-asks`).
   return (
-    <span className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5">
-      <span className="flex gap-0.5">
+    <span
+      data-picture=""
+      className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5"
+    >
+      <span data-picture-acts="" className="flex gap-0.5">
         <LookButtons
           open={(kept) => (kept && keep ? keep() : look())}
           keeps={!!keep}
