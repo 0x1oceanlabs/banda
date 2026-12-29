@@ -1041,6 +1041,8 @@ a[data-file][data-kind="text"] {
   inset: 0;
 }
 [data-one-picture] [data-asks] img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   max-height: none;
