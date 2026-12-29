@@ -208,7 +208,7 @@ const List = memo(function List({
             <PlusIcon className="size-3.5 shrink-0" />
             New
             {key && (
-              <span className="ml-auto shrink-0 text-small opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/new:opacity-60">
+              <span className="ml-auto shrink-0 text-meta opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/new:opacity-60">
                 {key}
               </span>
             )}

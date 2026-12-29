@@ -258,7 +258,7 @@
       d += (i ? 'L' : 'M') + f(x) + ' ' + f(y)
     }
     d += 'Z'
-    var transform = 'translate(' + f(p.tx) + ' ' + f(p.ty) + ') rotate(' + f(TILT + p.rot) + ' 54 45) translate(76 45) scale(' + f(p.sx) + ' ' + f(p.sy) + ') translate(-76 -45) rotate(' + f(p.spin) + ' ' + CX + ' ' + CY + ')'
+    var transform = 'translate(' + f(p.tx - (p.logo ? 0 : 3 * w[2])) + ' ' + f(p.ty) + ') rotate(' + f(TILT + p.rot) + (p.logo ? ' 54 45' : ' 76 ' + CY) + ') translate(76 45) scale(' + f(p.sx) + ' ' + f(p.sy) + ') translate(-76 -45) rotate(' + f(p.spin) + ' ' + CX + ' ' + CY + ')'
     var e0 = 0, e1 = 0; for (var j = 0; j < 4; j++) { e0 += w[j] * SHAPES[j].eyes[0]; e1 += w[j] * SHAPES[j].eyes[1] }
     var ex = CX + p.ex, ey = CY + e0 + p.ey, gap = e1 * Math.min(p.big, 1.06), xs = [ex - gap, ex + gap]
     var shown = clamp(p.eyes), round = p.eye === 'open' || p.eye === 'closed' || p.eye === 'half', closed = p.eye === 'closed'
@@ -306,7 +306,7 @@
 
   function build(svg, logo) {
     while (svg.firstChild) svg.removeChild(svg.firstChild)
-    svg.setAttribute('viewBox', logo ? '-4 -18 120 120' : '44 -10 64 64')
+    svg.setAttribute('viewBox', logo ? '-4 -18 120 120' : '44 -9.5 64 64')
     svg.setAttribute('data-banda-mark', '')
     svg.setAttribute('aria-hidden', 'true')
     svg.style.overflow = 'visible'
@@ -332,7 +332,7 @@
   }
 
   function paint(m, p, time) {
-    var parts = m.parts, r = drawn(p)
+    var parts = m.parts, r = drawn(Object.assign({}, p, { logo: m.opts.logo }))
     parts.body.setAttribute('d', r.d); parts.hat.setAttribute('transform', r.transform)
     for (var i = 0; i < 2; i++) { var e = parts.eyes[i], q = r.eyes[i]; e.setAttribute('cx', f(q.cx)); e.setAttribute('cy', f(q.cy)); e.setAttribute('rx', f(q.rx)); e.setAttribute('ry', f(q.ry)) }
     parts.glyph.setAttribute('d', r.glyph)

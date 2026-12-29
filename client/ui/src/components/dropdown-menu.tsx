@@ -119,7 +119,7 @@ function DropdownMenuSubTrigger({
       data-inset={inset}
       className={cn(
         MENU_ROW,
-        "data-popup-open:bg-accent data-popup-open:text-accent-foreground data-open:bg-accent data-open:text-accent-foreground",
+        "data-popup-open:bg-foreground/8 data-open:bg-foreground/8",
         className
       )}
       {...props}

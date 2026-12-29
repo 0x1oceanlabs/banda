@@ -200,8 +200,9 @@ export function BandaMark({
   return (
     <svg
       ref={measured}
-      viewBox={logo ? "0 0 100 100" : "48 -6 56 56"}
+      viewBox={logo ? "0 0 100 100" : AGENT_BOX}
       data-slot="banda-mark"
+      data-logo={logo ? "" : undefined}
       data-look={state}
       role={label ? "img" : undefined}
       aria-label={label}
@@ -442,6 +443,11 @@ const FLIP = 1.2
 const ARRIVE = 1.6
 const CX = 76
 const CY = 22.5
+/** The Agent's tile's box, a Thread's mark's and an Arc's: 56 across, its
+ * middle the hat's, about which the hat turns there (ADR 0228, decision
+ * 4), so the Mark stands in the middle of its place at any size. In the
+ * logo the hat keeps its place over the tiles. */
+const AGENT_BOX = `${CX - 28} ${CY - 28} 56 56`
 const POINTS = 160
 
 /**
@@ -1193,9 +1199,9 @@ const RISING: Snore = { x: 100, y: 4, size: 8, opacity: 0 }
 /** The snore still: three z's, each larger, stepping up from the hat's
  * corner, inside a still mark's box (`STILL_BOX`). */
 const STILL_ZZ: readonly (readonly [x: number, y: number, size: number])[] = [
-  [95.5, 3, 6],
-  [98.5, -2.5, 8],
-  [102, -8, 9.5],
+  [97.5, 5.5, 6],
+  [100.5, 0, 8],
+  [104, -5.5, 9.5],
 ]
 
 /** Its three z's still, `amount` of each shown. */
@@ -1224,7 +1230,7 @@ function outline(w: Weights): string {
   return d + "Z"
 }
 
-function drawnOf(p: Pose, arc = false): Drawn {
+function drawnOf(p: Pose, arc = false, logo = false): Drawn {
   const w = arc ? STILL.idle.w : p.w
   const d = arc ? ARCH : outline(w)
   let eyeY = 0
@@ -1234,8 +1240,10 @@ function drawnOf(p: Pose, arc = false): Drawn {
     eyeGap += w[k]! * SHAPES[k]!.eyes[1]
   }
   const turns: Drawn["turns"] = [
-    `translate(${f(p.tx)} ${f(p.ty)})`,
-    `rotate(${f(TILT + p.rot)} 54 45)`,
+    // A triangle's drawn middle lies right of its hat's: it steps back.
+    `translate(${f(p.tx - (logo ? 0 : 3 * w[TRIANGLE]!))} ${f(p.ty)})`,
+    // marks.css turns its loops about the same point (`.mark-turn`).
+    `rotate(${f(TILT + p.rot)} ${logo ? "54 45" : `${CX} ${CY}`})`,
     `translate(76 45) scale(${f(p.sx)} ${f(p.sy)}) translate(-76 -45)`,
     `rotate(${f(p.spin)} ${CX} ${CY})`,
   ]
@@ -1319,7 +1327,7 @@ const archFace =
 export function ArcOrb({ className }: { className?: string }) {
   return (
     <svg
-      viewBox="48 -6 56 56"
+      viewBox={AGENT_BOX}
       aria-hidden
       data-slot="arc-orb"
       className={cn(
@@ -1346,7 +1354,7 @@ export function EmptyMark({ className }: { className?: string }) {
   const drawn = drawnOf(STILL.idle)
   return (
     <svg
-      viewBox="48 -6 56 56"
+      viewBox={AGENT_BOX}
       data-slot="empty-mark"
       aria-hidden
       className={cn("size-4 shrink-0 overflow-visible", className)}
@@ -1429,7 +1437,7 @@ export type MarkColors = { body: string } & Record<MarkColor, string>
  * tip and offline's zz, as a live mark draws them over its own, with the
  * hat about its middle.
  */
-const STILL_BOX = { x: 40, y: -14, size: 68 }
+const STILL_BOX = { x: CX - 34, y: CY - 34, size: 68 }
 
 /** A still mark's size in pixels: two to each unit of its box, as a live
  * mark's 56 drew in 112. */
@@ -2085,7 +2093,7 @@ export class Animator {
 
   private paint(p: Pose) {
     this.last = p
-    const drawn = drawnOf(p, this.arc)
+    const drawn = drawnOf(p, this.arc, this.logo)
     const { parts } = this
     parts.body.setAttribute("d", drawn.d)
     parts.turns.forEach((group, i) =>

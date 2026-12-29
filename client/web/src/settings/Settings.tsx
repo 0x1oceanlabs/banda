@@ -319,7 +319,7 @@ export function Settings({
                 )}
               >
                 {group.label && (
-                  <div className="hidden px-2 pt-3 pb-0.5 text-small font-medium text-muted-foreground @3xl:block">
+                  <div className="hidden px-2 pt-3 pb-0.5 text-meta font-medium text-muted-foreground @3xl:block">
                     {group.label}
                   </div>
                 )}
@@ -432,9 +432,7 @@ export function Settings({
                   <>
                     <div className="flex items-start gap-4">
                       <div className="flex-1">
-                        <h1 className="text-heading font-semibold">
-                          {section.title}
-                        </h1>
+                        <h1 className="text-ui font-medium">{section.title}</h1>
                         <p className="text-ui text-muted-foreground">
                           {section.about}
                         </p>

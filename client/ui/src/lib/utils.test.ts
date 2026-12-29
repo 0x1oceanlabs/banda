@@ -21,7 +21,12 @@ test("each level of the type scale merges as a size, keeping a colour beside it"
     const level = /^text-([a-z]+)$/.exec(name)?.[1]
     return level && value === `var(--${level}-size)` ? [level] : []
   })
-  expect(levels).toContain("small")
+  expect(levels).toContain("meta")
+  // A level that went still lands on a size, and merges as one.
+  for (const went of ["small", "title", "heading"]) {
+    expect(theme.has(`text-${went}`), went).toBe(true)
+    levels.push(went)
+  }
   for (const level of levels) {
     expect(cn(`text-${level}`, "text-muted-foreground")).toBe(
       `text-${level} text-muted-foreground`

@@ -125,7 +125,7 @@ function SentRow({ sent }: { sent: Sent }) {
         <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
           {sent.about}
         </span>
-        <span className="rounded-control border px-1.5 py-px text-small text-muted-foreground">
+        <span className="rounded-control border px-1.5 py-px text-meta text-muted-foreground">
           {sent.sent === null ? "waiting" : `sent ${clock(sent.sent)}`}
         </span>
         <span className="w-12 text-right text-meta text-muted-foreground tabular-nums">

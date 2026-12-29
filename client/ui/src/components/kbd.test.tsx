@@ -4,7 +4,7 @@ import { Kbd } from "./kbd"
 
 test("the plain search hint keeps its markup and a regular key keeps its cap (#5062)", () => {
   expect(renderToStaticMarkup(<Kbd plain>/</Kbd>)).toBe(
-    '<kbd class="text-small">/</kbd>'
+    '<kbd class="text-meta">/</kbd>'
   )
   const cap = renderToStaticMarkup(<Kbd>Esc</Kbd>)
   expect(cap).toContain('data-slot="kbd"')

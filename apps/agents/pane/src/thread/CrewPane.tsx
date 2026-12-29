@@ -1000,12 +1000,12 @@ function AgentRow({
         <Satellite state={row.look} size={8} />
         <Label label={row.label} bare={bare} />
         {row.attempt && !bare && (
-          <span className="shrink-0 rounded-small bg-foreground/8 px-1 text-small text-muted-foreground">
+          <span className="shrink-0 rounded-small bg-foreground/8 px-1 text-meta text-muted-foreground">
             attempt {row.attempt}
           </span>
         )}
         {row.look === "failed" && !bare && (
-          <span className="shrink-0 rounded-small bg-destructive/12 px-1 text-small text-destructive">
+          <span className="shrink-0 rounded-small bg-destructive/12 px-1 text-meta text-destructive">
             Failed
           </span>
         )}
@@ -1134,7 +1134,7 @@ function TimelineView({
               <span className="flex w-[40%] max-w-56 shrink-0 items-center gap-1.5 pr-3 whitespace-nowrap">
                 <Label label={lane.label} />
                 {lane.attempt && (
-                  <span className="shrink-0 rounded-small bg-foreground/8 px-1 text-small text-muted-foreground">
+                  <span className="shrink-0 rounded-small bg-foreground/8 px-1 text-meta text-muted-foreground">
                     attempt {lane.attempt}
                   </span>
                 )}

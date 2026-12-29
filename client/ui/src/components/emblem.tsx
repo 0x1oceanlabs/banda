@@ -55,10 +55,13 @@ const NEUTRAL: Readonly<Record<string, LucideIcon>> = {
 /** The Harnesses' own icons, filled. Claude Code's character is wider than
  * it is tall: its square box is narrower than the drawing, which reaches
  * past it on both sides, so it weighs as much as the spark at the same
- * height and the row keeps its line. */
+ * height and the row keeps its line. Its box is 14 units, a unit a pixel
+ * at an emblem's usual 14: the drawing is 16 wide on whole pixels, a
+ * pixel past its box each side, in a sign's place of 16 (ADR 0228,
+ * decision 4). */
 const OWN: Readonly<Record<string, { viewBox: string; body: ReactNode }>> = {
   "claude-code": {
-    viewBox: "2.143 -1.857 13.714 13.714",
+    viewBox: "2 -2 14 14",
     body: (
       <g shapeRendering="crispEdges">
         <rect x="3" y="0" width="12" height="2" />

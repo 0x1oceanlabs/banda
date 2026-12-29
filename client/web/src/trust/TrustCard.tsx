@@ -280,7 +280,7 @@ function Card({
                   <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <span className="flex min-w-0 flex-col">
                     <span className="text-meta font-medium">{title}</span>
-                    <span className="text-small text-muted-foreground">
+                    <span className="text-meta text-muted-foreground">
                       {about}
                     </span>
                   </span>
@@ -338,7 +338,7 @@ function CameLine({ came }: { came: Read<string> }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-meta font-medium">{READS_WORDS}</span>
         {came.state === "refused" ? (
-          <span className="text-small text-destructive">
+          <span className="text-meta text-destructive">
             {came.refusal.message}
           </span>
         ) : (

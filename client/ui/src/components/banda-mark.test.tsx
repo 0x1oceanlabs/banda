@@ -210,6 +210,23 @@ function extent(points: readonly (readonly [number, number])[]) {
 // ADR 0099, decision 8: a still mark is a picture outside the window,
 // where nothing past its box shows: woke's bells, the triangle's tip
 // and offline's zz must not be cut.
+test("marks.css turns a mark's loops about the point its drawing turns about", () => {
+  const css = readFileSync(
+    new URL("../styles/marks.css", import.meta.url),
+    "utf8"
+  )
+  const origin = (selector: string) =>
+    css
+      .split(`${selector} .mark-turn {\n  transform-origin: `)[1]
+      ?.split(";")[0]
+  const turn = (variant: "agent" | "logo") =>
+    renderToStaticMarkup(<BandaMark variant={variant} state="idle" />)
+  expect(origin('[data-slot="banda-mark"]')).toBe("76px 22.5px")
+  expect(origin('[data-slot="banda-mark"][data-logo]')).toBe("54px 45px")
+  expect(turn("agent")).not.toContain("data-logo")
+  expect(turn("logo")).toContain("data-logo")
+})
+
 test("each look's still drawing fits its box, the hat about its middle", () => {
   for (const state of STATES) {
     const still = stillMark(state, colors)
@@ -224,18 +241,21 @@ test("each look's still drawing fits its box, the hat about its middle", () => {
     expect(drawn.bottom, state).toBeLessThanOrEqual(y + size)
     // Two pixels to a unit, as a live mark's box of 56 drew in 112.
     expect(still, state).toContain(`width="${size * 2}" height="${size * 2}"`)
-    // The hat stands about the box's middle, whatever its look adds.
+    // The hat's drawn middle is the box's, whatever its look adds, within
+    // half a pixel of a mark 16 px across, whose box is 56 units (ADR
+    // 0228, decision 4).
+    const half = (0.5 * 56) / 16
     const hat = extent(
       drawnPoints(still.replace(/<path d="M-7[^>]*>|<text[^>]*>z<\/text>/g, ""))
     )
     expect(
       Math.abs((hat.left + hat.right) / 2 - (x + size / 2)),
       state
-    ).toBeLessThan(4)
+    ).toBeLessThanOrEqual(half)
     expect(
       Math.abs((hat.top + hat.bottom) / 2 - (y + size / 2)),
       state
-    ).toBeLessThan(4)
+    ).toBeLessThanOrEqual(half)
   }
 })
 
@@ -657,7 +677,11 @@ test("the Arc keeps its arch through every look and doing on the Agent's beat", 
   const same = () => {
     expect(arc.attributes("[data-body]").d).toBe(arch)
     expect(arc.attributes()).toEqual(agent.attributes())
-    expect(turnsOf(arc)).toBe(turnsOf(agent))
+    // All but the step back a triangle takes to stand in the middle,
+    // which the arch, no triangle, does not take.
+    const beat = (turns: string) =>
+      turns.replace(/^translate\(\S+ /, "translate(")
+    expect(beat(turnsOf(arc))).toBe(beat(turnsOf(agent)))
   }
   const change = (state: MarkState, doing?: MarkDoing) => {
     a.set(state, doing)
@@ -739,7 +763,7 @@ test("news hands back to the keyframes: it plays on the clock for its length, th
   // Its last drawing is its look between moves, what marks.css moves.
   expect(drawn.attributes("[data-body]").d).toBe(outlineOf("working"))
   expect(turnsOf(drawn)).toBe(
-    "translate(0.00 0.00) rotate(-8.00 54 45) translate(76 45) scale(1.00 1.00) translate(-76 -45) rotate(0.00 76 22.5)"
+    "translate(0.00 0.00) rotate(-8.00 76 22.5) translate(76 45) scale(1.00 1.00) translate(-76 -45) rotate(0.00 76 22.5)"
   )
   // The same shape blends, once a doing has held its 1.5 s; done flips.
   vi.advanceTimersByTime(1000)
@@ -1029,7 +1053,7 @@ test("the open Thread's mark plays none of its calls, and its other loops on", a
   // Drawn on the clock, as while it glances, over a whole call and more:
   // the open one stands where it stands, and the other hops.
   expect(glancedStands(time, open, 4600)).toEqual(
-    new Set(["translate(0.00 0.00)"])
+    new Set(["translate(-3.00 0.00)"])
   )
   expect(glancedStands(time, other, 4600).size).toBeGreaterThan(1)
 })

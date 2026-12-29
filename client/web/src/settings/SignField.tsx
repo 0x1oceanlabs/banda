@@ -231,7 +231,7 @@ export function SignField({
                 on={isPicked("emoji", emoji)}
                 onClick={() => onPick({ emoji })}
               >
-                <span className="text-title">{emoji}</span>
+                <span className="text-ui">{emoji}</span>
               </Cell>
             ))}
           </Grid>
