@@ -19,7 +19,6 @@ import { loudest, type MarkState, works } from "@banda/ui/lib/mark-state"
 import type { Lists } from "@banda/ui/pane"
 import { isAway, lookOf, takes } from "@banda/ui/status"
 import { type Item, itemsOf, panesSection } from "./flat"
-import type { ArcsHeard } from "./arcs"
 import {
   inboxOf,
   PROJECT_LOOK,
@@ -62,9 +61,6 @@ export type SidebarInput = {
   /** The Task in focus, by its `project:thing` key: its Group's Panes
    * are rows under its card. */
   focus?: string
-  /** The Arcs' unread messages together, as the stores added the lists'
-   * sums (ADR 0187, decision 8): what the folded section says. */
-  arcs?: ArcsHeard["sum"]
   /** How the Person has the list in view. */
   view: {
     tab: Tab
@@ -133,7 +129,6 @@ export function sidebarOf({
   settings,
   open = [],
   focus,
-  arcs,
   view,
 }: SidebarInput): Drawn {
   const rows = [
@@ -161,7 +156,7 @@ export function sidebarOf({
       catalog: { projects, elsewhere },
       none: projects.every((project) => project.scratch),
     },
-    { sum: arcs, draft }
+    draft
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
   // A Project's card in Your turn it counts as a Task's there (#3287).

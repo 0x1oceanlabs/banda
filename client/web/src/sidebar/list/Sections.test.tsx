@@ -702,3 +702,34 @@ test("on the folded head of the Arcs, a click on the mark of another member's Ar
   act(() => head("arcs").click())
   expect(head("arcs").getAttribute("aria-expanded")).toBe("true")
 })
+
+test("an Arc's line speaks as a Task's row: by its face and its name's weight, in words to a screen reader, with no number and no dot; folded, the head has the loudest's face (ADR 0227, decision 6)", async () => {
+  await draw("Seen", undefined, {
+    [WORK]: [
+      one("Asks", { mark: "asking", arc: { place: "18" } }),
+      one("Wrote", { mark: "working", arc: { place: "28", unread: 2 } }),
+      one("Busy", { mark: "working", arc: { place: "38" } }),
+    ],
+  })
+  const lines = [...document.querySelectorAll<HTMLElement>("[data-arc]")]
+  const face = (of: Element) =>
+    of.querySelector('[role="img"]')?.getAttribute("aria-label")
+  expect(
+    lines.map((line) => [
+      line.querySelector('[data-slot="fade-text"]')?.textContent,
+      face(line),
+      line.querySelector(".font-medium") !== null,
+      line.getAttribute("aria-description"),
+    ])
+  ).toEqual([
+    ["Asks", "Asks you", true, "Asks you"],
+    ["Wrote", "Working", true, "Unread"],
+    ["Busy", "Working", false, null],
+  ])
+  expect(head("arcs").querySelector("[data-arc-calls]")).toBeNull()
+  act(() => head("arcs").click())
+  expect(face(head("arcs"))).toBe("Asks you")
+  expect(head("arcs").getAttribute("aria-description")).toBe(
+    "Asks: Asks you, Wrote: Unread"
+  )
+})

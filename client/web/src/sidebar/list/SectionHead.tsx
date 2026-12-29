@@ -3,7 +3,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
 import type { Block } from "../model/inbox"
-import { ArcSays, CallsMark, callsSaid, NewArcButton } from "./ArcRow"
+import { CallsMark, callsSaid, NewArcButton } from "./ArcRow"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
 
@@ -15,8 +15,8 @@ import { ViewContext } from "./view"
  * list's one heading (#4358), its chevron after its count: it shows under
  * the pointer, or picked by a key, while the section is open, and always
  * while it is folded, so what is hidden is seen (#2742, row 20). The
- * Arcs' says, folded, what waits in all of them, and has "+" at its end,
- * "New Arc" (ADR 0227, decision 6).
+ * Arcs' shows, folded, the face of the loudest that calls, and has "+" at
+ * its end, "New Arc" (ADR 0227, decision 6).
  */
 export function SectionHead({
   section,
@@ -59,11 +59,10 @@ export function SectionHead({
             "rotate-90 opacity-0 group-hover/section:opacity-100 group-data-picked/section:opacity-100"
         )}
       />
-      {arcs && (
+      {arcs?.calls && (
         // At the end, before "+".
-        <span className="mr-6 ml-auto flex items-center gap-1 self-center">
-          {arcs.calls && <CallsMark calls={arcs.calls} />}
-          <ArcSays count={arcs.count} unread={arcs.unread} />
+        <span className="mr-6 ml-auto self-center">
+          <CallsMark calls={arcs.calls} />
         </span>
       )}
     </button>
@@ -72,7 +71,7 @@ export function SectionHead({
   return (
     <div className="relative">
       {head}
-      <NewArcButton stop={add} picked={add === at} />
+      <NewArcButton draft={arcs.draft} stop={add} picked={add === at} />
     </div>
   )
 }

@@ -103,11 +103,15 @@ available again after Reopen.
 
 The section "Arcs" stands first there (ADR 0227, decision 6), under New
 and Search, which do not scroll: a line an Arc, an `arc` block each, none
-above another, with its orb, its name and what of it waits for the Person
-(`model/arcs.ts`, `list/ArcRow.tsx`): a count, or with nothing waiting a
-dot for what its Agent wrote them unseen. An Arc whose machine is away is
-dim and says nothing. The head folds the section as any does, open at
-first; folded, it says the sum, or the dot, and nothing stands under it.
+above another, with its face and its name (`model/arcs.ts`,
+`list/ArcRow.tsx`), which speak as a Task's row does (Roma, 2026-12-29):
+the face by the one table (`lookOf`), the name at 500, a calling Task's
+title (`CardTitle`), while the Arc calls the Person. It calls where the bar
+counts it (`jumpFor`), and while its Agent, at work again, wrote what they
+have not seen. No number, no dot: the face's tip and a screen reader have
+the word. An Arc whose machine is away is dim, as a card. The head folds
+the section as any does, open at first; folded, it shows the face of the
+loudest of all under it that call, and a click on it opens that Arc.
 "+" at its end is "New Arc", which asks for one by its verb, `new.arc@1`:
 a stop of the pick after the head. With no Arc there is no section, and
 New's page makes the first (`launcher.tsx`).
@@ -130,23 +134,23 @@ is a new Arc's draft (`PaneKind.draft`) has a line, "New Arc, draft", last
 of the Person's own, and no row of "Panes"; while it is the only one, the
 section stands for it.
 
-Another member's Arc is no part of the count (#5370; `ownArc`). The others
-stand after the Person's own under one more line, "Other members' · 6",
-folded at first (its fold is a section's, `others`), each with its
-member's name, as its machine's `members.list` has it, and with no count.
-Where one calls the Person, who wrote in it, the folded line has its mark,
-and so has the folded head. The bar's count goes to it through both folds.
-While the list hides what Arcs lead (`[arcs] tasks`), it keeps what
+Another member's Arcs (#5370; `ownArc`) stand after the Person's own
+under one more line, "Other members' · 6", folded at first (its fold is a
+section's, `others`), each with its member's name, as its machine's
+`members.list` has it. Where one calls the Person, who wrote in it, the
+folded line has its face, and the folded head has it among the Person's
+own. The bar's count goes to it through both folds. While the list hides what Arcs lead (`[arcs] tasks`), it keeps what
 another's leads, as no line of the Person's own would show that it asks.
 With one member there is no such line.
 
 An Arc is in this section and in no other: Your turn's count and Alt+U
 hold Tasks alone, an Arc archived is put away as a Task is, and an Arc's
-open Panes stand in "Panes", as the lines hold no row under them. The
-sidebar counts no message: a line reads its card's `arc.unread`, its
-engine's count, and the folded head the lists' sums as the stores added
-them (`useArcs`), a dot too where a sum is not known. The list of tabs has
-no such section, and an Arc stands there as the Task it is.
+open Panes stand in "Panes", as the lines hold no row under them. The Tasks
+it leads call from their own rows, and no Arc for them; one the list hides
+(`[arcs] tasks`) its Arc's line calls for, with the loudest look, so
+whatever the bar counts calls in the list too. The sidebar counts no
+message: a line reads its card's `arc.unread`, its engine's count. The list
+of tabs has no such section, and an Arc stands there as the Task it is.
 
 The View menu switches between Inbox and Projects. Projects folds Your
 turn, Open and Working into groups by name, No Project last. Pinned,

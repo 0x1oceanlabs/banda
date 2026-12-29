@@ -229,7 +229,6 @@ export function SectionView({
         return (
           <ArcRow
             arc={block}
-            now={now}
             stop={stop}
             picked={stop === picked}
             current={isCurrent(row.project.id, row.listed.pane)}

@@ -1876,13 +1876,10 @@ const STARTED_READERS = ["apps/agents/pane/src/thread/LedPane.tsx"]
 
 /** Who lists what waits for an Arc's Person (`forYou`), whose length is
  * the one count of it: its desk, which its head's button and the line
- * over its message box take it from, and its line in the sidebar (#5598).
+ * over its message box take it from (#5598).
  * No other file counts an Arc's Questions or its Plan's waiting steps. */
 // list: web-for-you-readers
-const FOR_YOU_READERS = [
-  "apps/agents/pane/src/thread/Desk.tsx",
-  "client/web/src/sidebar/model/arcs.ts",
-]
+const FOR_YOU_READERS = ["apps/agents/pane/src/thread/Desk.tsx"]
 
 /** Who reads the title of another machine's Task by its ID
  * (`useTitleElsewhere`): the title after an Arc's wake line alone (#4729).

@@ -113,7 +113,7 @@ test("a window that starts shows a machine's rows as this device kept them, as o
   expect(again.hosts.shown("arc")?.projects).toEqual([project("r1")])
   expect(again.stores.items.get()).toEqual({ [r1]: [marked] })
   // Its Agents' Watch has not spoken yet: they stand, still not written.
-  takeLists(again.stores, { [r1]: [] }, "arc", {}, () => true)
+  takeLists(again.stores, { [r1]: [] }, "arc", () => true)
   expect(again.stores.items.get()).toEqual({ [r1]: [marked] })
   vi.advanceTimersByTime(10_000)
   expect(again.cache.read("arc", ROWS)?.at).toBe(11_000)

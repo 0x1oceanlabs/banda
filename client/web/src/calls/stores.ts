@@ -23,7 +23,7 @@ import {
   type PaneState,
   QUIET,
 } from "@banda/ui/pane"
-import { atRest, attentionOf, callsOf, ownArc } from "@banda/ui/status"
+import { atRest, attentionOf, callsOf } from "@banda/ui/status"
 import { nextWake, wakeAfter } from "./later"
 
 /** What calls the Person now. */
@@ -47,15 +47,9 @@ export type Stores = {
    * nothing that lists Tasks takes one. */
   panes: Store<Lists>
   calls: Store<Calls>
-  /** The Arcs' unread messages of every list the items hold, added as
-   * the lists are joined (ADR 0187, decision 8). */
-  arcs: Store<ArcsSum>
   /** The Tasks each host's Watches listed last, by its name, this
    * machine's as `HERE`: `items` merges them. */
   hosts: Map<string, Lists>
-  /** What each host's lists said of their Arcs' unread messages last,
-   * by Project (`Report.arcs`): `arcs` adds them. */
-  sums: Map<string, Sums>
   /** What each host's Watches listed last that is no Task, so no reader
    * of a host's Tasks counts it: `panes` merges them. None of a host out
    * of reach, whose Panes no look reaches. */
@@ -67,19 +61,6 @@ export type Stores = {
    * Window put the Panes that showed it again there (`window/moved.ts`). */
   moved: Store<readonly Moved[]>
 }
-
-/** The Arcs' unread messages together, as the engines counted them: the
- * Window adds its lists' sums and counts no message. `partial` where a
- * sum is not known, so the whole is at least `unread`: a list of an
- * engine from before says none, and a host out of reach whose list holds
- * an Arc may have more by now. */
-export type ArcsSum = { unread: number; partial: boolean }
-
-/** Each Project's Arcs' sum as one host's lists said it; none for a
- * Project whose list said none. */
-export type Sums = Readonly<Partial<Record<ProjectId, number>>>
-
-const NO_ARCS: ArcsSum = { unread: 0, partial: false }
 
 /** A thing an App listed in `from` that moved to the Project `to`, and
  * when the Window heard of it, in ms. */
@@ -127,9 +108,7 @@ export function newStores(now = Date.now()): Stores {
     items: new Store<Lists>({}),
     panes: new Store<Lists>({}),
     calls: new Store<Calls>({ attention: QUIET, now, list: [] }),
-    arcs: new Store<ArcsSum>(NO_ARCS),
     hosts: new Map(),
-    sums: new Map(),
     beside: new Map(),
     away: new Set(),
     moved: new Store<readonly Moved[]>([]),
@@ -171,60 +150,25 @@ function inOrder(hosts: ReadonlyMap<string, Lists>): [string, Lists][] {
   ]
 }
 
-/** A Project's list as the first host that lists it has it. */
-type First = [host: string, project: ProjectId, listed: readonly Listed[]]
-
-/** Each Project's list as the first host that lists it has it, this
- * machine's before any other, with that host's name. */
-function firstLists(hosts: ReadonlyMap<string, Lists>): First[] {
-  const first = new Map<string, First>()
-  for (const [host, lists] of inOrder(hosts))
-    for (const [project, listed] of Object.entries(lists))
-      if (!first.has(project))
-        first.set(project, [host, project as ProjectId, listed])
-  return [...first.values()]
-}
-
-/** Every host's lists as one (`firstLists`). */
+/** Every host's lists as one: each Project's as the first host that lists
+ * it has it, this machine's before any other. */
 function mergedLists(hosts: ReadonlyMap<string, Lists>): Lists {
-  return Object.fromEntries(
-    firstLists(hosts).map(([, project, listed]) => [project, listed])
-  )
-}
-
-/**
- * The Arcs' sum of the lists the items hold (`mergedLists`): each
- * Project's as the host whose list is drawn said it, added. The engines
- * counted; this adds, and says where the whole is not known: a list of
- * Tasks that said no sum, as an engine's from before (one with no Task
- * yet, as before its Tasks are read, has no Arc to miss), and a host out
- * of reach whose list holds an Arc of theirs, which may have been written to since.
- */
-function arcsIn({ hosts, sums }: Stores): ArcsSum {
-  let unread = 0
-  let partial = false
-  for (const [host, project, listed] of firstLists(hosts)) {
-    const said = sums.get(host)?.[project]
-    unread += said ?? 0
-    partial ||= listed.some((one) => one.away)
-      ? listed.some(ownArc)
-      : said === undefined && listed.some((one) => one.task !== false)
-  }
-  return { unread, partial }
+  const merged: Record<ProjectId, readonly Listed[]> = {}
+  for (const [, lists] of inOrder(hosts))
+    for (const [key, listed] of Object.entries(lists))
+      merged[key as ProjectId] ??= listed
+  return merged
 }
 
 /** Takes what host `host`'s Watches list now: the items hold it with
  * every other host's, another host's marked as that host's (`onHost`).
- * `sums` is what its lists said of their Arcs (`Report.arcs`). The
- * Watches say theirs one by one: a Project's Tasks that stand as last
- * heard (`markAway`) stand whole, with their sum, while the Watch of one
- * of them is `silent`, so a host that breaks off again before it spoke
- * loses none. */
+ * The Watches say theirs one by one: a Project's Tasks that stand as last
+ * heard (`markAway`) stand whole while the Watch of one of them is
+ * `silent`, so a host that breaks off again before it spoke loses none. */
 export function takeLists(
   stores: Stores,
   lists: Lists,
   host = HERE,
-  sums: Sums = {},
   silent: (project: ProjectId, row: Listed) => boolean = () => false
 ): void {
   const placed = host === HERE ? lists : onHost(lists, host)
@@ -236,17 +180,14 @@ export function takeLists(
     tasks[key as ProjectId] = listed.filter((one) => one.task !== false)
     rest[key as ProjectId] = listed.filter((one) => one.task === false)
   }
-  const arcs = { ...sums }
   let stands = false
   for (const [key, listed] of Object.entries(stores.hosts.get(host) ?? {})) {
     const project = key as ProjectId
     if (!listed.some((row) => row.away && silent(project, row))) continue
     stands = true
     tasks[project] = listed
-    arcs[project] = stores.sums.get(host)?.[project]
   }
   stores.hosts.set(host, tasks)
-  stores.sums.set(host, arcs)
   stores.beside.set(host, rest)
   if (!stands) stores.away.delete(host)
   merge(stores)
@@ -256,9 +197,6 @@ export function takeLists(
  * first, so what hears the items reads both new. */
 function merge(stores: Stores): void {
   const { items, panes, hosts, beside } = stores
-  // Before the items, so what hears them reads the sum new too.
-  const arcs = arcsIn(stores)
-  if (!sameData(stores.arcs.get(), arcs)) stores.arcs.set(arcs)
   // Only the Projects where one calls, so lists of Tasks alone change
   // nothing here, and the calls are told of once.
   const calling = Object.fromEntries(
@@ -330,7 +268,6 @@ export function dropHost(stores: Stores, host: string): void {
   if (host === HERE || !stores.hosts.has(host)) return
   takeLists(stores, {}, host)
   stores.hosts.delete(host)
-  stores.sums.delete(host)
   stores.beside.delete(host)
 }
 
@@ -494,13 +431,6 @@ const every = (lists: Lists) => lists
 /** What every App lists now, drawn again as any list changes. */
 export function useLists(): Lists {
   return useItems(every)
-}
-
-const whole = (arcs: ArcsSum) => arcs
-
-/** The Arcs' unread messages together, drawn again as the sum changes. */
-export function useArcs(): ArcsSum {
-  return useStore(useContext(StoresContext).arcs, whole)
 }
 
 /** How many Agents work on this machine now, drawn again as it changes. */

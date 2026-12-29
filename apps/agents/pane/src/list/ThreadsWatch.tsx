@@ -117,20 +117,12 @@ function ThreadsReport({
       ),
     [threads, harnesses, project]
   )
-  // It reports once it read its list: what calls then already was. Its
-  // Arcs' sum goes as its engine said it (ADR 0187, decision 8); one
-  // from before says none.
+  // It reports once it read its list: what calls then already was.
   const left = list && leftOf(list)
-  const arcs = list?.arcs?.unread
   useEffect(() => {
     if (refused) report({ listed: [] })
-    else if (listed)
-      report({
-        listed,
-        ...(left && { left }),
-        ...(arcs !== undefined && { arcs }),
-      })
-  }, [report, refused, listed, left, arcs])
+    else if (listed) report({ listed, ...(left && { left }) })
+  }, [report, refused, listed, left])
   return null
 }
 

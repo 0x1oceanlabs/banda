@@ -154,8 +154,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   in its latest turn that began when none is seen, but a turn another
   Task asked (`store::unread`, for Arcs alone in `listing::listed`).
   `tasks` says the sum of the reader's own Arcs in the Project not
-  archived, whatever its limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the section Arcs
-  adds every list's, of each Project and machine, and counts nothing.
+  archived, whatever its limit, as `arcs` `{unread, of}` (`model::ArcsUnread`),
+  which windows before the section Arcs add up; today's reads each row's.
   Beside it, `arcs.waiting` counts the messages the Project's Tasks sent
   that wait in its outbox for another machine, by the Task they wait for
   (`queued::waiting_by`, from `agents_queued`): for it to answer, for its
@@ -273,10 +273,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   steps of its Plan that wait. A row is `Listed.needs`, which `needsOf`
   (`list/rows.ts`) makes of a row's `asking` and `plan`. The list's
   length is the one count of it: over "For you", on the desk's button at
-  the Arc's head where the desk is not in sight, in the line over its
+  the Arc's head where the desk is not in sight, and in the line over its
   message box (`AskBar`, which for an Arc takes this list in place of the
-  chat's own), and on the Arc's line in the sidebar, where a dot says
-  unread messages when nothing waits. `web-for-you-readers` in
+  chat's own). The Arc's line in the sidebar has no number (ADR 0227,
+  decision 6). `web-for-you-readers` in
   `client/web/src/architecture.test.ts` holds who reads it. "On it" is
   the Tasks it leads that work now (`led.ts`'s group, read with `useLed`);
   "Plan", any Task's; "Goals", what `agents.goals` answers, asked as the
