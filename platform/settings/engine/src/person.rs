@@ -68,7 +68,7 @@ pub fn chose_renamed(
 }
 
 /// `parts` as one key, each quoted where it needs it.
-fn dotted(parts: &[&str]) -> String {
+pub(crate) fn dotted(parts: &[&str]) -> String {
     let keys: Vec<String> = parts
         .iter()
         .map(|part| Key::new(*part).to_string())

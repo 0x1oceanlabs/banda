@@ -21,7 +21,6 @@ export type { Agents } from "./generated/agents/Agents"
 export type { ArcOf } from "./generated/agents/ArcOf"
 export type { Archived } from "./generated/agents/Archived"
 export type { Enter } from "./generated/agents/Enter"
-export type { MessageBox } from "./generated/agents/MessageBox"
 export type { Hears } from "./generated/agents/Hears"
 export type { Body } from "./generated/agents/Body"
 export type { ChangedLines } from "./generated/agents/ChangedLines"
@@ -423,7 +422,6 @@ export function knownItem(item: Item): boolean {
  * for before the first look. */
 export const DEFAULT_AGENTS: Agents = {
   enter: "steer",
-  message_box: "in",
   seen_after: 2.5,
   waits_in_inbox: true,
   details: { order: [], hidden: [] },

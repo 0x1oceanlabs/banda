@@ -27,6 +27,7 @@ use crate::{
 use banda_kernel::{
     AgentId, Error, Fence, ModuleProject, Participant, ProjectId, Refusal, Tx, WORDS_MOST,
 };
+use banda_look::keyed::Retired;
 use banda_look::{OneFile, Problem};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -47,20 +48,13 @@ pub enum Enter {
     Queue,
 }
 
-/// Where what a message goes with stands: the Agent, its model and what
-/// it may do.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize, Serialize, TS, JsonSchema)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, export_to = "agents/")]
-pub enum MessageBox {
-    /// In a quiet line under the box, which holds the words alone.
-    #[schemars(title = "Under the box")]
-    Under,
-    /// In the box's own row, beside Send.
-    #[default]
-    #[schemars(title = "In the box")]
-    In,
-}
+/// What a Dev build of 2026-12-29 read alone, and no Stable: where the
+/// model and access stand, now always in the message box (#5762).
+const RETIRED: &[Retired] = &[Retired {
+    at: "message-box",
+    table: false,
+    says: "",
+}];
 
 /// The file as Banda writes it first, every default named.
 pub const TEMPLATE: &str = include_str!("../agents.toml");
@@ -73,9 +67,6 @@ pub struct AgentsSettings {
     /// Ctrl+Enter (⌘+Enter on a Mac) does the other.
     #[schemars(title = "Enter while an Agent works", extend("x-person" = true))]
     pub enter: Option<Enter>,
-    /// Where the model and access stand.
-    #[schemars(title = "Message box", extend("x-person" = true))]
-    pub message_box: Option<MessageBox>,
     /// How a new Task starts: on which account (ADR 0093, decision 7),
     /// and with what on each Harness, by the Harness's ID: `[start.claude]`.
     /// The Agents section sets it from the composer's bar.
@@ -257,8 +248,6 @@ pub const SEEN_AFTER: f64 = 2.5;
 #[ts(export, export_to = "agents/")]
 pub struct Agents {
     pub enter: Enter,
-    /// Where the model and access stand: in the message box, or under it.
-    pub message_box: MessageBox,
     /// Seconds the focus stays on a Thread before it is seen; 0 at once.
     pub seen_after: f64,
     /// A Task whose Plan has a step that waits for its Person stays in
@@ -297,12 +286,12 @@ pub struct Starts {
 impl OneFile for AgentsSettings {
     const NAME: &'static str = "agents.toml";
     const TEMPLATE: &'static str = TEMPLATE;
+    const RETIRED: &'static [Retired] = RETIRED;
     type Resolved = Agents;
 
     fn defaults() -> Self {
         AgentsSettings {
             enter: Some(Enter::default()),
-            message_box: Some(MessageBox::default()),
             start: None,
             models: None,
             seen_after: Some(SEEN_AFTER),
@@ -324,7 +313,6 @@ impl OneFile for AgentsSettings {
     fn over(self, under: Self) -> Self {
         AgentsSettings {
             enter: self.enter.or(under.enter),
-            message_box: self.message_box.or(under.message_box),
             start: self.start.or(under.start),
             models: self.models.or(under.models),
             seen_after: self.seen_after.or(under.seen_after),
@@ -359,7 +347,6 @@ impl OneFile for AgentsSettings {
         let start = self.start.unwrap_or_default();
         Agents {
             enter: self.enter.unwrap_or_default(),
-            message_box: self.message_box.unwrap_or_default(),
             // Less than none, or no number, is none.
             seen_after: self
                 .seen_after
@@ -1018,17 +1005,13 @@ mod tests {
     }
 
     #[test]
-    fn the_model_stands_in_the_message_box_unless_the_file_says_under() {
-        let (agents, keyed, problems) = resolved(None);
-        assert_eq!(agents.message_box, MessageBox::In);
-        assert_eq!(keyed["message-box"].from.layer, "defaults");
+    fn a_file_that_still_says_message_box_reads_whole_and_is_told_nothing() {
+        let (agents, keyed, problems) =
+            resolved(Some("message-box = \"under\"\nenter = \"queue\"\n"));
+        assert_eq!(agents.enter, Enter::Queue);
+        assert_eq!(keyed["enter"].from.line, Some(2));
+        assert!(!keyed.contains_key("message-box"));
         assert!(problems.is_empty());
-        let (agents, _, problems) = resolved(Some(TEMPLATE));
-        assert_eq!(agents.message_box, MessageBox::In);
-        assert!(problems.is_empty());
-        let (agents, keyed, _) = resolved(Some("\nmessage-box = \"under\"\n"));
-        assert_eq!(agents.message_box, MessageBox::Under);
-        assert_eq!(keyed["message-box"].from.line, Some(2));
     }
 
     #[test]

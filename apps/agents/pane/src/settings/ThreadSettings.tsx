@@ -47,7 +47,6 @@ import {
   FoldRow,
   Folded,
   foldSide,
-  useFoldAlign,
 } from "../composer/footer"
 import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
@@ -362,7 +361,6 @@ export function ModeMenu({
   // In the ⋯ of a narrow foot, a mode picked closes the ⋯ too, and a
   // box ticked keeps it, as it keeps the menu (#4538).
   const fold = useContext(Folded)
-  const align = useFoldAlign(fold)
   const label = `Mode: ${mode.name}${dot ? `, ${untrusted.name} isn't trusted` : ""}`
   return (
     <DropdownMenu
@@ -384,8 +382,7 @@ export function ModeMenu({
               size={named ? "sm" : "icon-sm"}
               className={cn(
                 named ? FOOTER_CONTROL : FOOTER_ICON,
-                // Under the box, access stands after the model.
-                "relative in-data-[slot=composer-under]:order-1",
+                "relative",
                 // As far from the account's sign as that is from the
                 // model's name (#5762).
                 !named && "mr-px"
@@ -418,7 +415,7 @@ export function ModeMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         side={foldSide(fold)}
-        align={align}
+        align="end"
         className="w-auto min-w-64"
       >
         {untrusted && (

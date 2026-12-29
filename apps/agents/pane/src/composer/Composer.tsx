@@ -25,7 +25,6 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
-import { cn } from "@banda/ui/lib/utils"
 import {
   CircleAlertIcon,
   ClockIcon,
@@ -42,15 +41,7 @@ import { ContextUsed } from "./ContextUsed"
 import { useDraft, useDraftComments } from "./drafts"
 import { steers, useEnterKey } from "./enter-key"
 import type { FindFiles } from "./FileMenu"
-import {
-  FOLD_PROBE,
-  FOOTER_CONTROL,
-  FOOTER_ICON,
-  Folded,
-  InUnder,
-  UNDER,
-  useUnderBox,
-} from "./footer"
+import { FOOTER_CONTROL, FOOTER_ICON, Folded, FOLD_PROBE } from "./footer"
 import { recall } from "./history"
 import { useIntake } from "./intake"
 import { LONGEST, measure, sendable } from "./message"
@@ -227,9 +218,6 @@ export function Composer({
   // Task runs with into one ⋯ (#4538), whatever chat it is (#5762).
   const under = useRef<HTMLSpanElement>(null)
   const folds = useWiderThan(under, 1)
-  // Where what it runs with stands, as the Person set it (#5707): in the
-  // box, or in a line under it, the box one row.
-  const below = useUnderBox()
   useEffect(() => {
     if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
@@ -430,8 +418,7 @@ export function Composer({
   const add = (
     <Button
       variant="ghost"
-      // In a box of one row it is a button's 32 (#5716).
-      size={below ? "icon" : "icon-sm"}
+      size="icon-sm"
       className={FOOTER_ICON}
       aria-label="Add files"
       title="Add images and files"
@@ -467,7 +454,6 @@ export function Composer({
   return (
     <form
       ref={form}
-      data-box={below ? "under" : "in"}
       className="@container/box relative flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
@@ -545,109 +531,88 @@ export function Composer({
             }
           />
         )}
-        {/* The words over the whole width, and the controls in a row at
-            the foot (#5762). With a line under the box, one row: 44 high
-            with one line, the +'s middle at 22 from the box's edge and the
-            words at 46 (#5716). */}
-        <div
-          data-slot={below ? "composer-row" : undefined}
-          className={below ? "flex items-end gap-2 p-1.25" : "contents"}
-        >
-          {below && add}
-          <ContextMenu>
-            <ContextMenuTrigger render={<div className="contents" />}>
-              <div ref={scope} className="contents">
-                <PromptEditor
-                  ref={field}
-                  value={text}
-                  placeholder={
-                    placeholder ??
-                    says(
-                      name,
-                      steering && !takesOver,
-                      skills.length > 0,
-                      machine,
-                      enter === "queue",
-                      arc
-                    )
-                  }
-                  known={known}
-                  attributes={{
-                    "aria-label": `Message to ${name}`,
-                    "data-esc-stops":
-                      runs && !suggestions.open ? "" : undefined,
-                    ...suggestions.field,
-                  }}
-                  className={
-                    below
-                      ? "my-auto max-h-48 min-w-0 flex-1 px-0 py-0.5"
-                      : "max-h-48 px-3.75 pt-3 pb-2"
-                  }
-                  onTyping={suggestions.onTyping}
-                  onChange={(value) => {
-                    setText(value)
-                    setBack(0)
-                  }}
-                  onPaste={(event) => intake.takePaste(event, "caret")}
-                  // Its suggestions' own keys; the rest are the composer's
-                  // actions, which its scope runs (`keys`).
-                  onKeyDown={suggestions.onKeyDown}
-                />
-              </div>
-            </ContextMenuTrigger>
-            <ComposerMenu
-              field={field}
-              paste={
-                paste &&
-                ((plain) => {
-                  // As Ctrl+Shift+V: long text stays text, not a file.
-                  intake.pasteAsText(plain)
-                  paste(plain)
-                })
-              }
-            />
-          </ContextMenu>
-          {/* The foot, the same in a Task, an Arc and a new one: + on the
-            left, what is on beside it; what the Thread runs
-            with and the button on the right (ADR 0031), every one 28px
-            (ADR 0058, decision 8). The +'s middle is at 22 from the box's
-            edge, its drawn left edge on the words', and the button is as
-            far from the box's right edge as from its bottom: 8. */}
-          <div
-            className={cn("flex items-center gap-0.5", !below && "p-1.75 pt-0")}
-          >
-            {!below && (
-              <>
-                {add}
-                {folded}
-                {planOn}
-                <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-                  {!folds && children}
-                </div>
-                {usage && <ContextUsed usage={usage} />}
-              </>
-            )}
-            <SendButton
-              name={name}
-              enter={enter}
-              steering={steering}
-              takesOver={takesOver}
-              working={working}
-              written={written}
-              ready={ready}
-              busy={busy}
-              held={held}
-              whenBack={whenBack}
-              onStop={onStop}
-              stopTitle={keyFor("agents.composer.stop", "Stop")}
-              plain={{
-                stop: runs && stopKey,
-                send: sendKey,
-                other: keyFor("agents.composer.send-other"),
-              }}
-              onSend={(steer) => void send(steer)}
-            />
+        <ContextMenu>
+          <ContextMenuTrigger render={<div className="contents" />}>
+            <div ref={scope} className="contents">
+              <PromptEditor
+                ref={field}
+                value={text}
+                placeholder={
+                  placeholder ??
+                  says(
+                    name,
+                    steering && !takesOver,
+                    skills.length > 0,
+                    machine,
+                    enter === "queue",
+                    arc
+                  )
+                }
+                known={known}
+                attributes={{
+                  "aria-label": `Message to ${name}`,
+                  "data-esc-stops": runs && !suggestions.open ? "" : undefined,
+                  ...suggestions.field,
+                }}
+                className="max-h-48 px-3.75 pt-3 pb-2"
+                onTyping={suggestions.onTyping}
+                onChange={(value) => {
+                  setText(value)
+                  setBack(0)
+                }}
+                onPaste={(event) => intake.takePaste(event, "caret")}
+                // Its suggestions' own keys; the rest are the composer's
+                // actions, which its scope runs (`keys`).
+                onKeyDown={suggestions.onKeyDown}
+              />
+            </div>
+          </ContextMenuTrigger>
+          <ComposerMenu
+            field={field}
+            paste={
+              paste &&
+              ((plain) => {
+                // As Ctrl+Shift+V: long text stays text, not a file.
+                intake.pasteAsText(plain)
+                paste(plain)
+              })
+            }
+          />
+        </ContextMenu>
+        {/* The foot, the same in a Task, an Arc and a new one: + on the
+            left, what is on beside it; what the Thread runs with and the
+            button on the right (ADR 0031), every one 28px (ADR 0058,
+            decision 8). The +'s middle is at 22 from the box's edge, its
+            drawn left edge on the words', and the button is as far from
+            the box's right edge as from its bottom: 8. */}
+        <div className="flex items-center gap-0.5 p-1.75 pt-0">
+          {add}
+          {folded}
+          {planOn}
+          <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+            {!folds && children}
           </div>
+          {usage && <ContextUsed usage={usage} />}
+          <SendButton
+            name={name}
+            enter={enter}
+            steering={steering}
+            takesOver={takesOver}
+            working={working}
+            written={written}
+            ready={ready}
+            busy={busy}
+            held={held}
+            whenBack={whenBack}
+            onStop={onStop}
+            stopTitle={keyFor("agents.composer.stop", "Stop")}
+            plain={{
+              stop: runs && stopKey,
+              send: sendKey,
+              other: keyFor("agents.composer.send-other"),
+            }}
+            onSend={(steer) => void send(steer)}
+          />
         </div>
       </div>
       {over > 0 && (
@@ -657,19 +622,6 @@ export function Composer({
           {LONGEST.toLocaleString("en-US")}-character limit. Shorten or split it
           before sending.
         </p>
-      )}
-      {/* Under the box (#5707): what it runs with in a quiet line, the
-          same controls and menus, and at its end how full the context
-          is. In a narrow column they fold into the one ⋯, as in the box. */}
-      {below && (
-        <div data-slot="composer-under" className={UNDER}>
-          {planOn}
-          {folded}
-          <div className="flex min-w-0 flex-1 items-center gap-0.5">
-            <InUnder.Provider value>{!folds && children}</InUnder.Provider>
-          </div>
-          {usage && <ContextUsed usage={usage} />}
-        </div>
       )}
     </form>
   )

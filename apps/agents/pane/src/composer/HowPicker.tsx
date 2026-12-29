@@ -34,13 +34,7 @@ import {
   XIcon,
   ZapIcon,
 } from "lucide-react"
-import {
-  FOOTER_CONTROL,
-  FoldRow,
-  Folded,
-  foldSide,
-  useFoldAlign,
-} from "./footer"
+import { FOOTER_CONTROL, FoldRow, Folded, foldSide } from "./footer"
 import type { How, HowModel } from "./how"
 
 /** A word of the foot's model, whole down to the room of three
@@ -97,7 +91,6 @@ export function HowPicker({
 } & HowActs) {
   const [open, setOpen] = useState(false)
   const fold = useContext(Folded)
-  const align = useFoldAlign(fold)
   const { model, level, fast, name } = how
   const what = model ?? name
   const said = [what, level?.name, fast?.on && fast.name].filter(Boolean)
@@ -127,9 +120,8 @@ export function HowPicker({
                 "relative min-w-0",
                 FOOTER_CONTROL,
                 // The account's sign and the model's name stand where a
-                // started Task's two controls have them (#5762); under the
-                // box, the sign under the + ({@link UNDER}).
-                emblem && "pl-1.5 in-data-[slot=composer-under]:pl-1.25",
+                // started Task's two controls have them (#5762).
+                emblem && "pl-1.5",
                 className
               )}
             />
@@ -140,13 +132,7 @@ export function HowPicker({
           said.join(" · ")
         ) : (
           <>
-            {emblem && (
-              <Emblem
-                of={emblem}
-                // Under the box, as the Agent's own control stands there.
-                className="mr-3 size-3.5 in-data-[slot=composer-under]:mr-2.5 in-data-[slot=composer-under]:size-4"
-              />
-            )}
+            {emblem && <Emblem of={emblem} className="mr-3" />}
             {/* Over the control, whole however narrow it is. */}
             {gone && !emblem && (
               <SparklesIcon
@@ -184,7 +170,7 @@ export function HowPicker({
       {/* It floats as the chat's popups do (ADR 0058): a block's corner. */}
       <PopoverContent
         side={foldSide(fold)}
-        align={align}
+        align="end"
         className="w-72 gap-0 p-1"
       >
         <Heading>Model</Heading>

@@ -42,6 +42,8 @@ pub struct SettingsFile {
     /// Which of its keys only the Person changes (ADR 0083); none when
     /// an Agent may change them all.
     person: Option<OnlyThePerson>,
+    /// A [`OneFile`]'s `RETIRED`; empty for any other file.
+    retired: &'static [Retired],
 }
 
 /// Why only the Person changes the key of these parts, as `start`,
@@ -116,6 +118,7 @@ impl SettingsFile {
             class: Class::Device,
             sections: &[],
             person: None,
+            retired: &[],
         }
     }
 
@@ -123,8 +126,15 @@ impl SettingsFile {
     pub const fn of<T: OneFile>() -> SettingsFile {
         SettingsFile {
             resolve: Some(resolve_value::<T>),
+            retired: T::RETIRED,
             ..SettingsFile::new::<T>(T::NAME, template_of::<T>, check_of::<T>)
         }
+    }
+
+    /// Whether `key`, dotted, is one a file may still say and is told
+    /// nothing of: a write of it would do nothing, in silence too.
+    pub fn silent(&self, key: &str) -> bool {
+        (self.retired.iter()).any(|retired| retired.at == key && retired.says.is_empty())
     }
 
     /// This file, its keys `class`'s but for the top-level keys `sections`

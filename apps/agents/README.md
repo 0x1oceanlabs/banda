@@ -1532,16 +1532,6 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   effort, the context and Send. What gives way in a narrow box asks its
   own width (`@container/box`), never whom it writes to; under 17.5rem
   the controls fold into the one ⋯ (#4538).
-- **`agents.toml`'s `message-box` has another look** (#5707; Settings,
-  Agents, "Message box"; `MessageBox` in `engine/src/sending.rs`). Under
-  the box: the box is one
-  row (+, the words, Send) that grows down with the words, and a quiet
-  line under it holds Plan when on, the Agent, the model with its
-  effort, access, and at its end the context: 4 px under the box, 24
-  high, 6 over the dock's edge, the Agent's sign under the + and the
-  model's name under the words (`UNDER` in `composer/footer.tsx`). The key is read with the look (`useUnderBox`), so every open box
-  follows it at once, and the details card beside the chat ends at the
-  box's bottom in either look.
 - **While an Arc's machine is away or stopped** its head says since when,
   and one line under its chat how many messages wait for it (#3889;
   `thread/ArcAway.tsx`).

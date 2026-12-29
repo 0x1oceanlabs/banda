@@ -32,7 +32,6 @@ import {
   Folded,
   foldSide,
   WARNED_SIGN,
-  useFoldAlign,
 } from "./footer"
 import { useAccounts } from "../harnesses"
 import type { Who, WhoGroup, WhoRow } from "./who"
@@ -65,7 +64,6 @@ export function WhoPicker({
   const { now } = who
   const name = now.move.harness.name
   const fold = useContext(Folded)
-  const align = useFoldAlign(fold)
   const pick = (row: WhoRow) => {
     setOpen(false)
     onPick(row.move)
@@ -88,14 +86,7 @@ export function WhoPicker({
               <Button
                 variant="ghost"
                 size="sm"
-                // Under the box, its sign under the +, the model's name under
-                // the words ({@link UNDER}): 6 with its edge, the sign's 16,
-                // and 16 on to the model's words.
-                className={cn(
-                  "min-w-0",
-                  FOOTER_CONTROL,
-                  "px-1.5 in-data-[slot=composer-under]:pr-1 in-data-[slot=composer-under]:pl-1.25"
-                )}
+                className={cn("min-w-0", FOOTER_CONTROL, "px-1.5")}
                 title={[name, now.about, now.warns && `${now.used}% used`]
                   .filter(Boolean)
                   .join(" · ")}
@@ -111,10 +102,7 @@ export function WhoPicker({
             <>
               <Emblem
                 of={now.move.harness}
-                className={cn(
-                  "in-data-[slot=composer-under]:size-4",
-                  used && WARNED_SIGN
-                )}
+                className={used ? WARNED_SIGN : undefined}
               />
               {used}
             </>
@@ -122,7 +110,7 @@ export function WhoPicker({
         </PopoverTrigger>
         <PopoverContent
           side={foldSide(fold)}
-          align={align}
+          align="end"
           className="w-80 gap-0 p-1"
         >
           <WhoMenu groups={who.groups} onPick={pick} />

@@ -598,7 +598,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
               state={state}
-              boxed={!place && !closed}
               run={run}
               onGo={asks.go}
               open={open}
