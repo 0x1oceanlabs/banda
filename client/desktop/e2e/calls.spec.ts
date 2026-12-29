@@ -40,7 +40,9 @@ test("a Thread that finishes while the Person is elsewhere calls them with a sou
 
   // One that ends while they are in another Thread does.
   await sendAndLeave(page, composer, "slow hello")
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "New", exact: true })
+  ).toBeVisible()
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(
     sidebar.getByRole("option", { name: /hello/ }).getByRole("img", {
@@ -198,7 +200,7 @@ test("Threads done while one's toast shows join it in one toast, a line each (AD
   await expect(page.getByRole("region", { name: "slow hello" })).toBeVisible()
   await page.keyboard.press("Alt+Enter")
   const second = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .getByRole("textbox", { name: "Message to Fake AI" })
   await expect(second).toBeFocused()
   await second.fill("slow again")
@@ -259,7 +261,7 @@ test("the bell shows a call told on the desktop too, and a [bar] without it hide
   const { thread, composer } = await draftTask(window)
   await composer.fill("slow hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   await setInFront(page, false)
   await expect.poll(async () => (await desktopOf(app)).shown.length).toBe(1)
   await setInFront(page, true)
@@ -328,7 +330,7 @@ test("a Thread that finishes behind another window sends a system notification, 
   const { thread, composer } = await draftTask(window)
   await composer.fill("slow hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   await setInFront(page, false)
 
   // Its Pane has the focus, but the window is behind: it is not seen.
@@ -383,7 +385,7 @@ test("the desktop's Do Not Disturb leaves only the Marks", async () => {
   await setQuiet(app, true)
   await composer.fill("slow hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   await setInFront(page, false)
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   await expect(

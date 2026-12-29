@@ -310,7 +310,7 @@ export type PaneProps<A> = {
   instead?: ReactNode
 }
 
-/** What a Pane may be a draft of that a list has a line for: an Arc. */
+/** What a Pane may be a draft of that the first run looks for: an Arc. */
 export type Draft = "arc"
 
 export type PaneKind<A extends { [key: string]: JsonValue }> = {
@@ -328,6 +328,9 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    * App's `window.json`, so `banda modules` gives it to a client that is
    * not the page (ADR 0143, decision 5). */
   icon: LucideIcon
+  /** The icon of one with these args where it is not its kind's, as New's
+   * plus till its Task starts (ADR 0231). */
+  iconOf?: (args: A) => LucideIcon | undefined
   /** When set, a Person can open the Pane from the menu with these args. */
   start?: A
   /** A list that sits beside other Panes: its new column opens at the
@@ -385,10 +388,9 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   named?: (shows: string) => A
   /**
-   * What the Pane makes once the Person sends its first words, where a
-   * list has a line of its own for that draft: an Arc's, which stands in
-   * the Arcs' section and not among the open Panes (#3842). None for any
-   * other Pane.
+   * What the Pane makes once the Person sends its first words, where the
+   * first run waits for that draft: an Arc's (#3892). None for any other
+   * Pane.
    */
   draft?: (args: A) => Draft | null
   /**

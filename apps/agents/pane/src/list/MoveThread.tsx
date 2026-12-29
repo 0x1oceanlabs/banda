@@ -38,14 +38,12 @@ import {
 } from "@banda/ui/module"
 import { CircleAlertIcon, GitBranchIcon } from "lucide-react"
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react"
+import { THIS_MACHINE } from "../composer/where"
 import type { End, Looked } from "./move"
 import { look } from "./move"
 import { type Asked, busy, MOVE, move, type Place, placesOf } from "./moving"
 
 type Named = NonNullable<Machine["named"]>
-
-/** This machine before its engine says its name. */
-const THIS_MACHINE: Named = { name: "This machine", icon: "desktop" }
 
 /** The dialog, for the Thread its args name: none when that is no Thread
  * the Window lists, as one that left meanwhile. */

@@ -10,6 +10,7 @@ import {
 import { newId, type ProjectId, type ProjectSummary } from "@banda/contract"
 import type { PaneState } from "@banda/ui/pane"
 import { Button } from "@banda/ui/components/button"
+import { BehindContext } from "@banda/ui/components/keeps-keys"
 import { cn } from "@banda/ui/lib/utils"
 import { PinIcon } from "lucide-react"
 import { boxOf } from "@banda/ui/lib/tile"
@@ -214,19 +215,21 @@ export const Drawer = memo(function Drawer({
           shown ? "translate-y-0" : "-translate-y-[calc(100%+var(--gap-outer))]"
         )}
       >
-        <PaneFrame
-          entry={entry}
-          modules={modules}
-          focused={shown}
-          marked={false}
-          item={item}
-          project={projectOf(entry.project)}
-          mixed={false}
-          frame={own}
-          actions={pin}
-          // It drops over the workspace: nothing is drawn beside it.
-          noRoom
-        />
+        <BehindContext value={!shown}>
+          <PaneFrame
+            entry={entry}
+            modules={modules}
+            focused={shown}
+            marked={false}
+            item={item}
+            project={projectOf(entry.project)}
+            mixed={false}
+            frame={own}
+            actions={pin}
+            // It drops over the workspace: nothing is drawn beside it.
+            noRoom
+          />
+        </BehindContext>
       </div>
     </div>
   )

@@ -138,7 +138,7 @@ test("a Thread put off Someday sleeps on as its turn ends, until a new question 
     .toBe("running")
   await page.keyboard.press("Alt+Enter")
   const box = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .getByRole("textbox", { name: "Message to Fake AI" })
   await expect(box).toBeFocused()
   await box.fill("hello c")

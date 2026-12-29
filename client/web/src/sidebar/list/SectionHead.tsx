@@ -71,7 +71,7 @@ export function SectionHead({
   return (
     <div className="relative">
       {head}
-      <NewArcButton draft={arcs.draft} stop={add} picked={add === at} />
+      <NewArcButton stop={add} picked={add === at} />
     </div>
   )
 }

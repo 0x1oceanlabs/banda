@@ -21,8 +21,11 @@ import {
 import { newId, Refused } from "@banda/contract"
 import type { Image } from "@banda/contract/agents"
 import { type Kept, kept as keptIn } from "@banda/ui/lib/kept"
+import type { ThreadArgs } from "../thread/session"
+import type { Brought } from "./carry"
 import type { Comment } from "./comments"
 import { MOST_IMAGES } from "./images"
+import type { MovesTo } from "./NewThread"
 
 const PREFIX = "banda.agents.draft."
 const heard = new Set<() => void>()
@@ -89,14 +92,83 @@ function useAt(thread: string | null): string | null {
  * So is all still written under `key`, as an image that was on its way,
  * until a Pane takes that key for a new Task again (#4066). */
 export function starts(key: string, task: string) {
-  putBack(task, read(key), images.read()[key])
+  moves(key, task, carriedBy(key))
+  started.set(key, task)
+}
+
+/** What the draft under `key` has of its Project's own, to be carried to
+ * another's ({@link moves}). */
+export const carriedBy = (key: string) => ({
+  text: read(key),
+  images: images.read()[key] ?? NONE,
+})
+
+/** The draft under `key` goes on under `to`, with `now` in place of what
+ * its Project's was ({@link carriedBy}). */
+export function moves(
+  key: string,
+  to: string,
+  now: { text: string; images: readonly Image[] }
+) {
+  putBack(to, now.text, now.images)
   const said = comments.read()[key]
-  if (said) changeList(comments, task, (all) => [...all, ...said])
+  if (said) changeList(comments, to, (all) => [...all, ...said])
   images.drop(key)
   comments.drop(key)
   keep(key, "")
-  started.set(key, task)
 }
+
+/** A new Task's draft on its way to another Project (`carries.ts`): still
+ * going; stayed, and why; or all it had is there, in the Project it goes
+ * `to`, and what its Pane's args keep of the folder made for it. */
+export type Going =
+  | { is: "going" }
+  | { is: "stayed"; why: string }
+  | {
+      is: "there"
+      to: MovesTo
+      brought: Brought
+      keeps?: Partial<ThreadArgs>
+    }
+const ways = new Map<string, Going>()
+
+/** Says how the draft under `key` goes; with none, that it goes nowhere. */
+export function goes(key: string, how?: Going): void {
+  if (how) ways.set(key, how)
+  else if (!ways.delete(key)) return
+  heard.forEach((hear) => hear())
+}
+
+/** The device's pages say to each other how a draft went. */
+const pages =
+  typeof BroadcastChannel === "undefined"
+    ? undefined
+    : new BroadcastChannel("banda.agents.draft-goes")
+// A test's process ends though it listens, as Node's own channels let it.
+;(pages as { unref?: () => void } | undefined)?.unref?.()
+pages?.addEventListener(
+  "message",
+  ({ data }: MessageEvent<{ key: string; how: Going }>) =>
+    answered(data.key, data.how)
+)
+
+/** Only the page whose Pane asked takes the answer. */
+function answered(key: string, how: Going): boolean {
+  if (ways.get(key)?.is !== "going") return false
+  goes(key, how)
+  return true
+}
+
+/** Answers the Pane that said the draft under `key` is going how it went,
+ * in whichever of the device's pages it is. */
+export function answers(key: string, how: Going): void {
+  if (!answered(key, how)) pages?.postMessage({ key, how })
+}
+
+/** How the draft under `key` goes, if it does, drawn again as it
+ * changes. */
+export const useGoing = (key: string): Going | undefined =>
+  useSyncExternalStore(listen, () => ways.get(key))
 
 /** Calls `keep` once something is first written in the draft under
  * `key`, as a new Thread's Pane then keeps its key in its args; returns
@@ -167,6 +239,7 @@ if (typeof window !== "undefined")
   })
 
 function listen(hear: () => void): () => void {
+  if (heard.size === 0) [...here.keys()].forEach(readAgain)
   heard.add(hear)
   // Another window on the same storage changed a draft.
   const elsewhere = (event: StorageEvent) => {

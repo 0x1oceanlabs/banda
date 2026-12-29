@@ -23,7 +23,7 @@ test("a model picked in a New Task moves it to the fallback while its account is
     .replace('id = "fake"\n', '$&kind = "api"\n')
     .replace('id = "other"\n', '$&kind = "api"\nof = "fake"\n')
   writeFileSync(list, entries)
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = page.getByRole("region", { name: "New", exact: true })
   const to = (name: string) =>
     draft.getByRole("textbox", { name: `Message to ${name}` })
   const model = draft.getByRole("button", { name: /^Model:/ })

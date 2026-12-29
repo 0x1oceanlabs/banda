@@ -1,5 +1,3 @@
-import { ARC_ASKS } from "../thread/new-arc"
-
 /**
  * What the empty composer says (ADR 0058, decision 8). While a turn runs
  * that a message can go into, it is the way to steer the Thread; Enter
@@ -36,7 +34,8 @@ export function placeholder(
  * second alone; or
  * Send `held` with nothing to wait in, as a new Thread's, why; a
  * Question, the Agent's own, which a message declines, or another's; or a
- * plan; and to a new `arc`, what its first message is for. None while
+ * plan; and in a new one, a Task or an Arc, what its first message is
+ * for (`asks`; ADR 0231, decision 1). None while
  * nothing does.
  */
 export function whileWaiting(
@@ -49,7 +48,7 @@ export function whileWaiting(
     asking,
     discussing,
     planned,
-    arc = false,
+    asks,
   }: {
     unreached?: string
     comesBack?: boolean
@@ -59,8 +58,8 @@ export function whileWaiting(
     asking?: "own" | "other"
     discussing?: boolean
     planned: boolean
-    /** It is a new Arc's, not yet made. */
-    arc?: boolean
+    /** What one not yet started asks for. */
+    asks?: string
   }
 ): string | undefined {
   if (unreached !== undefined)
@@ -72,5 +71,5 @@ export function whileWaiting(
   if (asking === "own") return "Answer above, or write to say no"
   if (planned) return "Write to refine the plan, or implement it"
   if (discussing) return "Ask about this question…"
-  return arc ? ARC_ASKS : undefined
+  return asks
 }

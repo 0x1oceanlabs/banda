@@ -57,9 +57,9 @@ in the Project's menu, so a Task with no Project hides where it runs.
    machine's menu says that an Arc sleeps when its machine does.
 
 5. **A change of machine loses nothing unsaid.** The words stay. Pictures
-   and dropped files go along to where the draft goes; one that cannot is
-   named in the line over the box, and stays in the draft until the Person
-   takes it out. An account chosen that the new machine lacks is named in
+   and dropped files go along to where the draft goes; while one
+   cannot, the draft stays where it is, whole, and the line over the box
+   names it, for the Person to take out. An account chosen that the new machine lacks is named in
    the same line, with the one it starts on instead.
 
 6. **In a narrow box** the machine's name goes first, then "copy", then

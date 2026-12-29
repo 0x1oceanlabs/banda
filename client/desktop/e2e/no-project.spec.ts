@@ -12,6 +12,7 @@ import {
   draftTask,
   lineOf,
   openNew,
+  startsIn,
   startWindow,
   type Window,
   openWork,
@@ -53,11 +54,11 @@ test("a No Project Thread starts in the mode the engine gives its Harness there,
   const { page } = window
   // With no Project the window opens Arc's first Task: closed, a New Task
   // is of none.
-  await expect(page.getByRole("region", { name: "Arc" })).toBeVisible()
+  await expect(page.locator("[data-draft]")).toBeVisible()
   window.banda("act", "pane.close")
-  await expect(page.getByRole("region", { name: "Arc" })).toBeHidden()
+  await expect(page.locator("[data-draft]")).toHaveCount(0)
   await page.keyboard.press("Alt+Enter")
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = page.getByRole("region", { name: "New", exact: true })
   await expect(
     draft.getByRole("textbox", { name: "Message to Fake AI" })
   ).toBeVisible()
@@ -76,13 +77,8 @@ test("a mode picked in a No Project draft is the one its Thread starts in", asyn
   const { page } = window
   // Its mode shows as Work reads it, once there is a Work.
   await draftTask(window)
-  const draft = page.getByRole("region", { name: "New Task" })
-  await draft.getByRole("button", { name: "Project: Work" }).click()
-  await page
-    .getByRole("menu")
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .first()
-    .click()
+  const draft = page.getByRole("region", { name: "New", exact: true })
+  await startsIn(draft, { name: "No Project" })
   await expect(
     draft.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
@@ -109,7 +105,7 @@ test("No Project keeps its first attachment and message in one folder", async ()
   // nothing (#3429).
   await expect(
     page
-      .getByRole("region", { name: "New Task" })
+      .getByRole("region", { name: "New", exact: true })
       .getByRole("button", { name: "Send" })
   ).toBeEnabled()
   await composer.press("Enter")

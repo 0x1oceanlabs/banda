@@ -10,7 +10,6 @@ import { CardTitle } from "../cards/parts"
 import { rowLook } from "../cards/row"
 import { type ArcBlock, type ArcCalls, callSaid } from "../model/arcs"
 import type { Row } from "../model/rows"
-import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
 import { useNameField } from "./ThreadRow"
@@ -186,58 +185,14 @@ export function OthersRow({
 }
 
 /**
- * A new Arc's draft, the last of the Person's own lines while it is open
- * (#2742, row 73): a click, or Enter on the pick, goes to it.
- */
-export function NewArcRow({
-  draft,
-  stop,
-  picked,
-}: {
-  /** The Pane that holds the draft, by its id. */
-  draft: string
-  /** Its key among the list's stops. */
-  stop: string
-  picked: boolean
-}) {
-  const open = useOpen()
-  const current = useInFocus(draft)
-  return (
-    <button
-      type="button"
-      {...pickProps(stop, picked)}
-      data-new-arc="draft"
-      data-current={current || undefined}
-      tabIndex={-1}
-      {...rowLook(
-        { current },
-        "flex w-full items-center gap-2 px-2 text-left text-ui outline-none",
-        !current && "text-muted-foreground hover:text-foreground"
-      )}
-      // The focus stays where it was: on the list, or in a Pane.
-      onMouseDown={(event) => event.preventDefault()}
-      onClick={() => open("pane.pick", { entry: draft })}
-    >
-      <PlusIcon aria-hidden className="size-4 shrink-0" />
-      <span className="min-w-0 flex-1 truncate">New Arc</span>
-      <span className="text-meta">draft</span>
-    </button>
-  )
-}
-
-/**
  * "+" at the end of the Arcs' head, "New Arc" (ADR 0227, decision 6): it
- * asks for one by its verb, whose page the agents' App opens; while a
- * draft is open it goes back to that one. A stop of the pick after the
- * head, which Enter clicks.
+ * asks for one by its verb, whose page the agents' App opens. A stop of
+ * the pick after the head, which Enter clicks.
  */
 export function NewArcButton({
-  draft,
   stop,
   picked,
 }: {
-  /** The Pane that holds the open draft, by its id. */
-  draft: string | undefined
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -255,9 +210,7 @@ export function NewArcButton({
       // On the line of the head's word.
       className="absolute right-1 bottom-0.5 text-muted-foreground"
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() =>
-        draft ? open("pane.pick", { entry: draft }) : open("new.arc@1")
-      }
+      onClick={() => open("new.arc@1")}
     >
       <PlusIcon />
     </Button>

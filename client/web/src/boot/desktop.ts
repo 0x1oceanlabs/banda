@@ -312,7 +312,9 @@ export const device = {
       desktop() ? () => undefined : tabs().prepare(),
     /** Asks the window, from a Pane in its own window, to open a Pane or
      * run an action: main hands it on. */
-    ask: (asked: PoppedAsk): void => popped().ask(asked),
+    // As JSON has it: main refuses an arg that is there with nothing in it.
+    ask: (asked: PoppedAsk): void =>
+      popped().ask(JSON.parse(JSON.stringify(asked)) as PoppedAsk),
     /** Calls `listener` with each thing a popped Pane asks, until it is
      * stopped. */
     asked: (listener: (asked: PoppedAsk) => void) => popped().asked(listener),

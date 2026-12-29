@@ -15,6 +15,7 @@ import {
   openBeside,
   pictures,
   sidebarOf,
+  startsIn,
   startWindow,
   type Window,
 } from "./window"
@@ -37,10 +38,9 @@ const made = (): Project[] =>
 /** A New Task of No Project in the card. */
 async function draftOfNone(page: Page) {
   await page.keyboard.press("Alt+Enter")
-  const draft = nextCard(page).getByRole("region", { name: "New Task" })
+  const draft = nextCard(page).getByRole("region", { name: "New", exact: true })
   await expect(draft.getByRole("textbox")).toBeFocused()
-  await draft.getByRole("button", { name: /^Project: / }).click()
-  await page.getByRole("menuitemradio", { name: /^No Project/ }).click()
+  await startsIn(draft, { name: "No Project" })
   await expect(
     draft.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
@@ -110,7 +110,7 @@ for (const name of ["Terminal", "Files", "Diff"])
     await addWork(window)
     await offered(await draftOfNone(page), name).click()
     await expect(
-      nextCard(page).getByRole("region", { name: "New Task" })
+      nextCard(page).getByRole("region", { name: "New", exact: true })
     ).toHaveCount(0)
     await expect.poll(made).toHaveLength(1)
     if (name === "Terminal")
@@ -184,10 +184,7 @@ test("on a first run Files beside the first Arc's draft opens the Project Arc, a
   await expect(box).toHaveCount(0)
   await page.evaluate(() => localStorage.clear())
   await sidebarOf(page).getByRole("button", { name: /^New/ }).click()
-  await nextCard(page)
-    .getByRole("group", { name: "Or open" })
-    .getByRole("button", { name: "Arc", exact: true })
-    .click()
+  await nextCard(page).getByRole("radio", { name: "Arc" }).click()
   await expect(box).toBeVisible()
   await box.fill("I build a landing page")
   await box.press("Enter")
@@ -199,4 +196,31 @@ test("on a first run Files beside the first Arc's draft opens the Project Arc, a
     window.banda("call", "agents.tasks", "--project", arc!.id)
   )
   expect(ok.tasks).toEqual([expect.objectContaining({ kind: "arc" })])
+})
+
+test("the first Arc's draft made a Task again works in a folder of its own, not in the Arc's Project, with its file", async () => {
+  window = await startWindow()
+  const { page } = window
+  const card = nextCard(page)
+  await expect(card.getByRole("radio", { name: "Arc" })).toBeChecked()
+  await card.locator('input[type="file"]').setInputFiles({
+    name: "notes.md",
+    mimeType: "text/markdown",
+    buffer: Buffer.from("# notes"),
+  })
+  const chip = card.locator("[data-chip=file]")
+  await expect(chip).toHaveText(["notes.md"])
+  await expect.poll(() => made().map(({ name }) => name)).toEqual(["Arc"])
+  const arc = made()[0]!.id
+  await expect(chip).toHaveAttribute("title", new RegExp(`/${arc}/files/`))
+  await card.getByRole("radio", { name: "Task" }).click()
+  await expect(card.getByRole("radio", { name: "Task" })).toBeChecked()
+  await expect(chip).toHaveText(["notes.md"])
+  await expect(chip).not.toHaveAttribute("title", new RegExp(`/${arc}/`))
+  await card.getByRole("textbox").press("Enter")
+  await expect(card.getByRole("log").getByText("You said")).toBeVisible()
+  const { ok } = JSON.parse(
+    window.banda("call", "agents.tasks", "--project", arc)
+  )
+  expect(ok.tasks).toEqual([])
 })

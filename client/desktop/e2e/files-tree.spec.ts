@@ -345,7 +345,7 @@ test("Add to chat with no Thread in the Project says so", async () => {
   put(join(dir, "root", "Work"), "README.md", "# Work\n")
   // The window has the keys once the new Thread's box has the focus.
   await expect(composer).toBeFocused()
-  // No Thread: the new one becomes Files, its "or open", and Files is all
+  // No Thread: the new one becomes Files, offered under it, and Files is all
   // there is.
   await thread.getByRole("button", { name: "Files", exact: true }).click()
   await expect(composer).toBeHidden()

@@ -200,7 +200,7 @@ function PaneHeader({
 }: {
   /** What the close button closes, for its label. */
   title: string
-  /** The Pane's kind's icon, drawn first. */
+  /** The Pane's kind's icon, drawn before its name. */
   icon?: LucideIcon | undefined
   onClose: () => void
   /** The close button's tooltip, where another key closes it than a
@@ -255,10 +255,11 @@ function PaneHeader({
         onClose()
       }}
     >
+      {/* The way back to the list is first, then the sign. */}
+      {tile.start}
       {Icon && form !== "tab" && (
         <Icon className="size-4 shrink-0 text-muted-foreground" />
       )}
-      {tile.start}
       {children}
       <div
         data-slot="pane-buttons"

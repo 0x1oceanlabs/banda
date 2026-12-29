@@ -1373,10 +1373,9 @@ test("an Account whose Person may not ask who is signed in is not said to fail t
 test("Settings opened before the card is drawn, as just after a start, keeps the keys; the card takes them once Settings goes (#4563)", async () => {
   window = await startWindow()
   const { page } = window
-  // The Arc's card, which is drawn once the engine lists its Tasks.
-  const composer = page
-    .getByRole("region", { name: "Arc", exact: true })
-    .getByRole("textbox", { name: /^Message to/ })
+  // A Task's card, which is drawn once the engine lists its Tasks.
+  const { composer } = await cardTask(window)
+  await composer.click()
   // With nothing over it, the card drawn at the start takes the keys.
   await expect(composer).toBeFocused()
   // It comes late, as another machine's Task does: after the reload, the

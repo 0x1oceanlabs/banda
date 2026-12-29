@@ -115,7 +115,7 @@ const liesOver = (slot: Locator) =>
  * first Arc's draft, which has the keys first. Returns its address bar. */
 async function browserByArc(page: Page): Promise<Locator> {
   await page
-    .getByRole("region", { name: "Arc" })
+    .getByRole("region", { name: "New", exact: true })
     .getByRole("textbox", { name: "Message to Fake AI" })
     .click()
   return openBrowser(page)

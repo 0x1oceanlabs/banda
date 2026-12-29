@@ -61,16 +61,12 @@ function Accounts({
   )
 }
 
-/** While no Harness is ready, a row for each one Banda can set up, in
- * place of the Task's start. */
+/** While no Harness is ready, a row for each one Banda can set up, under
+ * a new Task's message box. */
 function Connect({ engine, startsOn, onReady, otherwise }: ConnectProps) {
   const connect = useConnect(engine, startsOn, useAccounts(engine))
   if (!connect) return otherwise
-  return (
-    <div className="flex h-full flex-col items-center justify-center-safe gap-4 overflow-y-auto p-6">
-      <ConnectAgent engine={engine} {...connect} onReady={onReady} />
-    </div>
-  )
+  return <ConnectAgent engine={engine} {...connect} onReady={onReady} />
 }
 
 export const accounts: Filler<"settings.accounts"> = {

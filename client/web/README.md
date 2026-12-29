@@ -192,7 +192,7 @@ PR.
   rows 36, 37, 42 and 84). A Pane alone keeps a tile's header. The
   side panel's buttons end the tabs' row (`next/Panel.tsx`, row 38): +
   (`card/Opens.tsx`, which a Task's own window draws after its tabs too,
-  #4425) opens one of the Panes New's start offers as "or open" (`choicesOf`),
+  #4425) opens one of the Panes New offers under its message box (`choicesOf`),
   into the Group; ⤢ gives the panel the whole card, ◨ hides it. A side
   whole is what this device looks at, as its focus is (`View.whole`,
   the column's `whole` in the page's model; #3254): another window on
@@ -399,7 +399,7 @@ PR.
 - **A new tile** (`pane.new`, Alt+N, the sidebar's +) opens as the first
   Pane the Window offers that has a start, a new Task while Tasks run
   (ADR 0143, decision 2). While that Pane shows nothing yet, the Window
-  hands it `PaneProps.instead` (`launcher.tsx`): "or open", and a button
+  hands it `PaneProps.instead` (`launcher.tsx`): a button
   for each other Pane a tile can become, which takes its place. The
   start screen draws it as it is; the Window names no App in it.
 - **With nothing open**, `next/Card.tsx` offers New (`pane.new`) or

@@ -126,7 +126,7 @@ test("a file opens in Files: code at a line, markdown and its source, an image t
   // A path in a reply opens in Files, at its line. A file opened from the
   // menu took the window's middle: back to the Task first.
   await sidebarOf(page)
-    .getByRole("option", { name: "New Task", exact: true })
+    .getByRole("option", { name: "New", exact: true })
     .click()
   await composer.fill("See `src/long.ts:42`.")
   await composer.press("Enter")

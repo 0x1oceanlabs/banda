@@ -278,7 +278,7 @@ test("a new Task where the place writes is the Thread its first send makes, and 
   expect(oneOf(oneRoute(fresh))).toEqual(fresh)
   const { asked, root } = await drawn(told, fresh)
   expect(document.querySelector("[data-one]")).not.toBeNull()
-  expect(told.title).toHaveBeenCalledWith("New Task")
+  expect(told.title).toHaveBeenCalledWith("New")
   expect(told.writes.takes).toHaveBeenCalledWith(expect.any(Function))
   expect(asked).not.toContain("agents.send")
   expect(told.opens).not.toHaveBeenCalled()

@@ -4,7 +4,7 @@
  * it goes; the engine owns the rest: who may start one, where, and what
  * it is told of from its start (ADR 0227, decision 4). And the folder of
  * any draft in No Project (`draftsFolder`, #3497), which the first Arc's
- * is one of.
+ * is one of. And the draft's switch between the two (`asArc`).
  */
 import { type RefObject, useEffect, useRef } from "react"
 import {
@@ -24,8 +24,9 @@ import type { ThreadArgs } from "./session"
  * message. */
 export type NewArc = NonNullable<Params<"agents.send">["arc"]>
 
-/** What a new Arc's Pane is called till it is made. */
-export const NEW_ARC = "New Arc"
+/** What a draft's Pane is called till it starts, a Task's and an Arc's
+ * (ADR 0231, decision 1). */
+export const NEW = "New"
 
 /** The first Arc's name, and its Project's (ADR 0185, decision 3; #3892). */
 export const FIRST_ARC = "Arc"
@@ -40,15 +41,19 @@ async function makesArc(engine: Engine, draft: string): Promise<string> {
   return members.find(({ you }) => you)?.person ?? draft
 }
 
-/** What its empty composer asks for. */
+/** What a new one's empty composer asks for. */
+export const TASK_ASKS = "What do you need?"
 export const ARC_ASKS = "What should it watch and lead?"
 
-/** Why Send waits while no Project is chosen. */
-export const ARC_HELD = "Choose the Project it hears first"
-
-/** The same, to a file or an image attached meanwhile. */
-const noProjectYet = () =>
-  new Refused({ code: "conflict", message: `${ARC_HELD}.` })
+/** A draft's args as its switch sets it to an Arc or back to a Task (ADR
+ * 0231, decision 1): that alone. `first` says it is its Person's first,
+ * which matters only while the draft is in no Project. */
+export function asArc(args: ThreadArgs, arc: boolean, first = false) {
+  const next = { ...args }
+  delete next.arc
+  delete next.first
+  return arc ? { ...next, arc: true as const, ...(first && { first }) } : next
+}
 
 /** The longest title an engine takes. */
 const LONGEST = 120
@@ -62,23 +67,22 @@ export const arcNamed = ({ name }: Pick<ProjectSummary, "name">) =>
     .trim()} arc`
 
 /** What the draft of `args` in `project` asks for: an Arc that hears that
- * Project, by its name once its machine said it. Nothing to hear while it
- * is in none (`unplaced`), so it does not go; none where the draft is a
- * Task's, or it was sent. The `first` Arc names none, so it hears every
- * Project. An Arc of the Person's listed already is said (`others`), as
- * the window alone lists every one. */
+ * Project, by its name once its machine said it. In `none` it names none,
+ * so it hears every Project, and its first turn names it, but the `first`
+ * Arc's. Undefined where the draft is a Task's, or it was sent. An Arc of
+ * the Person's listed already is said (`others`), as the window alone
+ * lists every one. */
 export function useNewArc(
   engine: Engine,
   project: ProjectId,
   { arc, first, thread }: ThreadArgs,
-  unplaced: boolean
+  none: boolean
 ): NewArc | undefined {
   const { listed } = useProjects(engine)
   const drafts = arc === true && thread === null
   const others = useNoArcYet(drafts) === false ? { others: true } : {}
   if (!drafts) return undefined
-  if (first) return { title: FIRST_ARC, ...others }
-  if (unplaced) return {}
+  if (none) return { ...(first && { title: FIRST_ARC }), ...others }
   const heard =
     listed.state === "ready"
       ? listed.value.find((one) => one.id === project)
@@ -134,13 +138,12 @@ async function draftsProject(
  * they keep stays the draft's, whatever its Person calls it, as its Panes
  * and files are there; another is made for one removed since, and for the
  * first Arc's archived or not trusted any more, as no Arc starts there.
- * No Project is made for an Arc: its Person says which it hears. The
- * first one's is "Arc" (#3892). */
+ * The first Arc's is "Arc" (#3892). */
 export async function draftsFolder(
   engine: Engine,
-  { scratch, scratchCommand = newId(), arc, first }: ThreadArgs
+  { scratch, scratchCommand = newId(), arc, ...args }: ThreadArgs
 ): Promise<{ project: ProjectId; keeps?: Partial<ThreadArgs> }> {
-  if (arc && !first) throw noProjectYet()
+  const first = arc && args.first
   if (scratch) {
     // Part of the act: refused at once while its machine is away, never
     // sent by itself once it is back (ADR 0082, decision 16).

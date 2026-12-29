@@ -15,7 +15,6 @@ import {
   useState,
 } from "react"
 import { Button } from "@banda/ui/components/button"
-import { Emblem, type EmblemOf } from "@banda/ui/components/emblem"
 import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import {
   Popover,
@@ -76,18 +75,17 @@ export type HowActs = {
 export function HowPicker({
   how,
   disabled,
-  emblem,
   className,
+  effortClass,
   ...acts
 }: {
   how: How
   disabled: boolean
-  /** The account it starts on, before a Task starts: its emblem leads,
-   * so the model is seen to be the phrase's account's. */
-  emblem?: EmblemOf
   /** Its trigger's own classes besides a footer control's, as the
    * composer's foot gives it (`FOOTER_GIVES`). */
   className?: string
+  /** Its effort's word's own, as a new one's row lets it go sooner. */
+  effortClass?: string
 } & HowActs) {
   const [open, setOpen] = useState(false)
   const fold = useContext(Folded)
@@ -116,14 +114,7 @@ export function HowPicker({
             <Button
               variant="ghost"
               size="sm"
-              className={cn(
-                "relative min-w-0",
-                FOOTER_CONTROL,
-                // The account's sign and the model's name stand where a
-                // started Task's two controls have them (#5762).
-                emblem && "pl-1.5",
-                className
-              )}
+              className={cn("relative min-w-0", FOOTER_CONTROL, className)}
             />
           )
         }
@@ -132,9 +123,8 @@ export function HowPicker({
           said.join(" · ")
         ) : (
           <>
-            {emblem && <Emblem of={emblem} className="mr-3" />}
             {/* Over the control, whole however narrow it is. */}
-            {gone && !emblem && (
+            {gone && (
               <SparklesIcon
                 aria-hidden
                 data-model-icon
@@ -156,7 +146,8 @@ export function HowPicker({
                   className={cn(
                     WORD,
                     "ml-1.5",
-                    level.top ? "text-effort-top" : "opacity-70"
+                    level.top ? "text-effort-top" : "opacity-70",
+                    effortClass
                   )}
                 >
                   {level.name}

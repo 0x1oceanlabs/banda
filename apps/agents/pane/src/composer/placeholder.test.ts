@@ -1,3 +1,4 @@
+import { TASK_ASKS } from "../thread/new-arc"
 import { expect, test } from "vitest"
 import { placeholder, whileWaiting } from "./placeholder"
 
@@ -33,11 +34,11 @@ test("to an Arc it says whom one writes to, by its name and its machine, at work
 test("what waits says its own: the machine in the new window, a Question, a plan", () => {
   const waits = { planned: false }
   expect(whileWaiting("Fake AI", waits)).toBeUndefined()
-  // A new Arc's says what its first message is for, and no Project why
-  // Send waits (#3842).
-  const arc = { ...waits, arc: true }
-  expect(whileWaiting("Fake AI", arc)).toBe("What should it watch and lead?")
-  expect(whileWaiting("Fake AI", { ...arc, held: "Choose one" })).toBe(
+  // A new one's says what its first message is for (ADR 0231), or why
+  // Send waits.
+  const starts = { ...waits, asks: TASK_ASKS }
+  expect(whileWaiting("Fake AI", starts)).toBe("What do you need?")
+  expect(whileWaiting("Fake AI", { ...starts, held: "Choose one" })).toBe(
     "Choose one"
   )
   expect(

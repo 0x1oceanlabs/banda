@@ -287,7 +287,7 @@ test("the box behaves: words typed or pasted in the Thread reach it, a long mess
   const { thread, composer } = await draftTask(window)
   await expect(composer).toHaveAttribute(
     "aria-placeholder",
-    /^Write to Fake AI\. @ files, \/ commands$/
+    "What do you need?"
   )
   await composer.fill("hello")
   await composer.press("Enter")

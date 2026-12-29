@@ -163,7 +163,9 @@ test("a new Task with words not sent stays open as its Project is removed, for t
   const { project, card, message } = await labInFront()
   await message.fill("")
   window.banda("act", "task.new", "--args", JSON.stringify({ project }))
-  await expect(card.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(
+    card.getByRole("region", { name: "New", exact: true })
+  ).toBeVisible()
   const its = () => panesOf(project).then((panes) => panes.its)
   await expect.poll(its).toEqual(["agents.task", "agents.task"])
   const fresh = card.getByRole("textbox", { name: "Message to Fake AI" })

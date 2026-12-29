@@ -166,3 +166,14 @@ test("a draft whose storage failed is not lost as another window's are read afre
   expect(goingWith(["t1"])).toBe("1 Task with an unsent message")
   expect(drafted("t1")).toBe(true)
 })
+
+test("how a draft went is heard only where its Pane said it goes, and said to the device's other pages else", async () => {
+  const { answers, goes } = await import("./drafts")
+  const post = vi.spyOn(BroadcastChannel.prototype, "postMessage")
+  const how = { is: "stayed", why: "no" } as const
+  goes("new-a", { is: "going" })
+  answers("new-a", how)
+  expect(post).not.toHaveBeenCalled()
+  answers("new-b", how)
+  expect(post).toHaveBeenCalledWith({ key: "new-b", how })
+})

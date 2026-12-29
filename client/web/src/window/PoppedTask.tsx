@@ -9,6 +9,7 @@
  * (`windowsOf` in `popped-out.ts`).
  */
 import type { ProjectSummary } from "@banda/contract"
+import { BehindContext } from "@banda/ui/components/keeps-keys"
 import { SURFACE } from "@banda/ui/components/surface"
 import { cn } from "@banda/ui/lib/utils"
 import { type ReactNode, useMemo, useState } from "react"
@@ -100,18 +101,20 @@ export function PoppedTask({
   // focus closed, and this one is away there.
   const plus = <Opens modules={modules} from={lead} frame={own} />
   const tile = (entry: Entry, card: "lead" | "tab", frame: Frame) => (
-    <PaneFrame
-      entry={entry}
-      modules={modules}
-      focused={focus === entry.id}
-      marked={false}
-      project={project(entry)}
-      mixed={false}
-      frame={frame}
-      hidden={card === "tab" && entry.id !== shown?.id}
-      card={card}
-      actions={card === "lead" && shown === undefined ? plus : undefined}
-    />
+    <BehindContext value={card === "tab" && entry.id !== shown?.id}>
+      <PaneFrame
+        entry={entry}
+        modules={modules}
+        focused={focus === entry.id}
+        marked={false}
+        project={project(entry)}
+        mixed={false}
+        frame={frame}
+        hidden={card === "tab" && entry.id !== shown?.id}
+        card={card}
+        actions={card === "lead" && shown === undefined ? plus : undefined}
+      />
+    </BehindContext>
   )
   return (
     <div

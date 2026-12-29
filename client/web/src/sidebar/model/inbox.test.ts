@@ -176,8 +176,6 @@ function line(block: Piece): string {
       return `arc: ${block.row.listed.id}${says(block)}`
     case "arc-others":
       return `others: ${block.count}${callsSay(block.calls)}${block.folded ? " ▸" : " ▾"}`
-    case "new-arc":
-      return `new arc: ${block.draft}`
     case "pane":
       return `pane: ${block.pane.id}`
     case "more":
@@ -1355,45 +1353,26 @@ test("another member's Arcs stand after the Person's own under one line, folded 
   ])
 })
 
-test("a new Arc's draft stands last of the Person's own lines, and not among the open Panes, folded away too; with no Arc yet it is the section's one line; a second one is an open Pane (#3842, #3892; ADR 0227, decision 6)", () => {
-  const draft = (id: string): Open => ({
-    id,
+test("a new Arc's draft is an open Pane, as any draft, and with no Arc there is no section of them (ADR 0231, decision 7)", () => {
+  const draft: Open = {
+    id: "d1",
     project: "p1" as ProjectId,
     pane: { kind: "x.arc", args: {} },
     shows: null,
-    draft: "arc",
-  })
-  const lines = (view: InboxView, open: Open[], lists: Lists = WITH_ARCS) =>
-    shape(withArcs(view, { open, lists })).filter(
+  }
+  const lines = (lists: Lists) =>
+    shape(withArcs(SECTIONS, { open: [draft], lists })).filter(
       (line) => !/turn|Archive/.test(line)
     )
-  const own = [
+  expect(lines(WITH_ARCS)).toEqual([
     "## Arcs",
     "arc: chief done!",
     "arc: away done!",
     "arc: ops done!",
-  ]
-  expect(lines(SECTIONS, [])).toEqual(own)
-  expect(lines(SECTIONS, [draft("d1")])).toEqual([...own, "new arc: d1"])
-  expect(lines(SECTIONS, [draft("d1"), draft("d2")])).toEqual([
-    ...own,
-    "new arc: d1",
     "## Panes · 1",
-    "pane: d2",
+    "pane: d1",
   ])
-  expect(lines(turned("arcs"), [draft("d1")])).toEqual([
-    "## Arcs chief done!, away done!, ops done!, folded",
-  ])
-  expect(lines(SECTIONS, [draft("d1")], { p1: [] })).toEqual([
-    "## Arcs",
-    "new arc: d1",
-  ])
-  const theirs = arc("anns", 0, { arc: { of: "ann" as PersonId } })
-  expect(lines(SECTIONS, [draft("d1")], { p1: [theirs] })).toEqual([
-    "## Arcs",
-    "new arc: d1",
-    "others: 1 ▸",
-  ])
+  expect(lines({ p1: [] })).toEqual(["## Panes · 1", "pane: d1"])
 })
 
 test("the list of tabs, the window the Person knows, has no such section: an Arc stands there as the Task it is", () => {

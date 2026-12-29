@@ -154,6 +154,7 @@ async function draw(
       </StoresContext>
     )
   )
+  return stores
 }
 
 /** Each section's head, as it reads, with "folded" where it is. */
@@ -732,4 +733,20 @@ test("an Arc's line speaks as a Task's row: by its face and its name's weight, i
   expect(head("arcs").getAttribute("aria-description")).toBe(
     "Asks: Asks you, Wrote: Unread"
   )
+})
+
+test("the list keeps its order under the pointer, and lets go at its next move elsewhere, though the row under it went and took the leave with it (#5770)", async () => {
+  const stores = await draw("Seen")
+  const move = (over: Element) =>
+    act(async () => {
+      over.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))
+    })
+  const came = { [WORK]: [...lists[WORK]!, one("Came", { mark: "asking" })] }
+  const card = document.querySelector("[data-card]")!
+  await move(card)
+  await act(async () => stores.items.set(came))
+  await move(card)
+  expect(cards()).not.toContain("Came")
+  await move(document.body)
+  expect(cards()).toContain("Came")
 })

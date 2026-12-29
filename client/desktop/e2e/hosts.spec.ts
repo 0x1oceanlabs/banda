@@ -67,6 +67,7 @@ import {
   newThreadIn,
   openTask,
   sized,
+  startsIn,
   startWindow,
   type Window,
 } from "./window"
@@ -1129,7 +1130,7 @@ test("another machine's Thread is seen, marked unread and archived on its engine
   ).toHaveCount(0)
 })
 
-test("a new Thread's Project picker groups the Projects by machine; one started in arc's Project starts on arc's engine, arc's No Project too, and away arc stays to pick; this machine's No Project, picked on arc, never names arc and starts its Thread here", async () => {
+test("a new Thread's Project picker lists its machine's Projects, then those only another has; one started in arc's Project starts on arc's engine, arc's No Project too, and arc away is none to pick, but one there waits; this machine's No Project, picked on arc, never names arc and starts its Thread here", async () => {
   test.setTimeout(shots ? 300_000 : 180_000)
   arc = newArc()
   const banda = await seed(arc)
@@ -1162,56 +1163,40 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   await page.reload()
   await expect(arcOf(page).getByText("Bench window tests")).toBeVisible()
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
   const menu = page.getByRole("menu")
   const choices = () => menu.getByRole("menuitemradio")
-  const arcPart = menu.getByRole("group", { name: /^arc/ })
   // Where the pointer hovers none of the picker's rows in a picture.
   const ASIDE = { x: 1200, y: 200 }
 
-  // One in Work: its picker lists this machine's Projects with no label,
-  // then arc's under its label.
+  // One in Work: its picker lists this machine's Projects, then those
+  // only arc has, each with arc's name.
   const newInWork = () => newThreadIn(page, "Work")
   await newInWork()
   await draft.getByRole("button", { name: "Project: Work" }).click()
-  await expect(choices()).toHaveText([
-    /No Project/,
-    /Work/,
-    /No Project/,
-    /banda/,
-  ])
-  await expect(arcPart.getByRole("menuitemradio")).toHaveText([
-    /No Project/,
-    /banda/,
-  ])
-  await expect(arcPart.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(arcPart.getByText("away", { exact: true })).toHaveCount(0)
+  await expect(choices()).toHaveText([/No Project/, /Work$/, /bandaon arc$/])
   await expect(
     menu.getByRole("menuitem", { name: "Add Project" })
   ).toBeVisible()
   await shot(page, "step4c-1-picker", ASIDE)
 
-  // Picked, arc's banda opens it on arc: its header names arc, as every
-  // Pane of arc's does, and its button after the Project.
-  await arcPart.getByRole("menuitemradio", { name: /^banda/ }).click()
-  const onArc = draft.getByRole("button", { name: "Project: banda on arc" })
+  // Picked, arc's banda opens it on arc, which the machine's control
+  // says; its header has arc's sign, as every Pane of arc's, and no
+  // Project till it starts (ADR 0231).
+  await choices().filter({ hasText: "banda" }).click()
+  const inBanda = draft.getByRole("button", { name: "Project: banda" })
+  const onArc = draft.getByRole("button", { name: "Machine: arc" })
+  await expect(inBanda).toBeVisible()
   await expect(onArc).toBeVisible()
   await expect(onArc.locator('[data-machine-icon="server"]')).toBeVisible()
-  expect(await headerShows(draft)).toEqual([
-    "",
-    "New Task",
-    "project",
-    "machine",
-    "buttons",
-  ])
-  // It writes to arc's Agent, and says so.
+  expect(await headerShows(draft)).toEqual(["", "New", "machine", "buttons"])
+  // It writes to arc's Agent.
   const composer = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toHaveAttribute(
     "aria-placeholder",
-    "Write to Fake AI on arc. @ files, / commands, $ skills"
+    "What do you need?"
   )
-  // Its phrase names the account; the Project's button names arc.
   await expect(
     draft.getByRole("button", { name: "Account: Fake AI" })
   ).toBeVisible()
@@ -1235,10 +1220,14 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
 
   // arc's No Project: its first message makes its folder there.
   await newInWork()
-  await draft.getByRole("button", { name: "Project: Work" }).click()
-  await arcPart.getByRole("menuitemradio", { name: /^No Project/ }).click()
+  await startsIn(draft, { name: "No Project" })
   await expect(
-    draft.getByRole("button", { name: "Project: No Project on arc" })
+    draft.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  await startsIn(draft, { on: "arc" })
+  await expect(onArc).toBeVisible()
+  await expect(
+    draft.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
   const scratch = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await scratch.fill("Scratch on arc")
@@ -1263,22 +1252,32 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     .poll(() => states(arc!, made()[0]!.id))
     .toEqual([["Scratch on arc", "done"]])
 
-  // arc goes away with the picker open: its part stays, marked away,
-  // still one to pick, as Send waits there.
+  // arc has no folder of Work's, and says so; it goes away with the
+  // machines open: its line stays, with since when, and is none to pick.
   await newInWork()
-  await draft.getByRole("button", { name: "Project: Work" }).click()
-  await expect(arcPart.getByRole("menuitemradio")).toHaveCount(2)
+  const machine = draft.getByRole("button", { name: /^Machine: / })
+  await machine.click()
+  const arcLine = choices().filter({ hasText: /^arc/ })
+  await expect(arcLine).toHaveText(/no Work there$/)
+  await expect(arcLine).toHaveAttribute("aria-disabled", "true")
+  await page.keyboard.press("Escape")
+  await startsIn(draft, { name: "banda" })
+  await expect(onArc).toBeVisible()
+  await newInWork()
+  await machine.click()
   arc.down(true)
   arc.cut()
-  await expect(arcPart.getByText("away", { exact: true })).toBeVisible()
-  await expect(arcPart.getByRole("menuitemradio")).toHaveText([
-    /No Project/,
-    /banda/,
-  ])
+  await expect(arcLine).toHaveText(/away since \d/)
   await shot(page, "step4c-3-away", ASIDE)
-  // Picked while away, it waits for arc: the window says arc is away,
-  // and Send holds what is written until arc is back.
-  await arcPart.getByRole("menuitemradio", { name: /^banda/ }).click()
+  await page.keyboard.press("Escape")
+  // The one there already waits for arc: the window says arc is away, and
+  // Send holds what is written until arc is back.
+  await page
+    .getByRole("complementary", { name: "Sidebar" })
+    .locator("[data-pane-row]")
+    .filter({ hasText: /^New/ })
+    .last()
+    .click()
   await expect(onArc).toBeVisible()
   await expect(
     draft.getByRole("status").filter({ hasText: "arc is away" })
@@ -1299,23 +1298,27 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   arc.down(false)
   await stands(page, "live", 60_000)
 
-  // On arc, its picker lists this machine's Projects first; its Add
+  // On arc, its picker lists arc's Projects first; its Add
   // Project adds on arc (ADR 0120, decision 1).
-  await onArc.click()
-  await expect(choices()).toHaveText([
-    /No Project/,
-    /Work/,
-    /No Project/,
-    /banda/,
-  ])
-  await expect(
-    arcPart.getByRole("menuitemradio", { name: /^banda/ })
-  ).toHaveAttribute("aria-checked", "true")
+  await inBanda.click()
+  await expect(choices()).toHaveText([/No Project/, /banda$/, /Workon /])
+  await expect(choices().filter({ hasText: "banda" })).toHaveAttribute(
+    "aria-checked",
+    "true"
+  )
   await expect(
     menu.getByRole("menuitem", { name: "Add Project" })
   ).toBeVisible()
   await shot(page, "step4c-4-arc-pane", ASIDE)
-  // This machine's No Project, picked there, is this machine's again: what
+  await choices()
+    .filter({ hasText: /^No Project/ })
+    .click()
+  await expect(
+    draft.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  await expect(held).toHaveText("Waits for arc")
+  await machine.click()
+  // This machine, picked there, has its own No Project: what
   // an arc Pane opens in a Project of this machine's is placed once, by the
   // hosts' rule (#1004), so what the page asks of the workspaces from the
   // pick on never names arc. That is the check that fails without the rule;
@@ -1338,10 +1341,11 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     const drawn = { tiles: [] as string[], onArc: [] as string[] }
     ;(globalThis as { drawn?: typeof drawn }).drawn = drawn
     const ON_ARC = /\S* on arc\b/
+    // This machine's own control has an icon too, and says its name.
+    const ARC =
+      '[data-machine-icon]:not([data-starts] *), [aria-label="Machine: arc"]'
     const arcIn = (node: Node) =>
-      node instanceof Element &&
-      (node.matches("[data-machine-icon]") ||
-        node.querySelector("[data-machine-icon]"))
+      node instanceof Element && (node.matches(ARC) || node.querySelector(ARC))
         ? "arc's icon"
         : ON_ARC.exec(node.textContent ?? "")?.[0]
     const say = (tile: HTMLElement, said: string | undefined) => {
@@ -1377,16 +1381,15 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
       characterDataOldValue: true,
     })
   })
-  await menu
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .first()
+  await choices()
+    .filter({ hasText: /This machine$/ })
     .click()
+  await expect(onArc).toHaveCount(0)
   await expect(
     draft.getByRole("button", { name: "Project: No Project", exact: true })
   ).toBeVisible()
   expect(await headerShows(draft)).not.toContain("machine")
   const here = draft.getByRole("textbox", { name: "Message to Fake AI" })
-  await expect(here).toHaveAttribute("aria-placeholder", /^Write to Fake AI\. /)
   // The Pane is made anew with what was written in it, and typed on at
   // once it goes after that (#3753).
   await expect(here).toBeFocused()
@@ -1438,7 +1441,64 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
   expect(arc.banda("problems")).toBe(problems.arc)
 })
 
-test("a popped-out Pane on arc picks from the window's machines: this machine's Projects first, then arc's under its name", async () => {
+test("a new Arc started on arc from New is an Arc on arc's engine alone, hears what its box said, and has its line here (ADR 0231)", async () => {
+  arc = newArc()
+  const banda = await seed(arc)
+  window = await withArc(arc)
+  const { page } = window
+  const local = await work(window)
+  await expect(arcOf(page).getByText("Bench window tests")).toBeVisible()
+  const draft = page
+    .getByRole("region", { name: "New", exact: true })
+    .and(page.locator('[data-focused="true"]'))
+  const lines = sidebarOf(page).locator("[data-arc]")
+  const start = async (text: string) => {
+    const box = draft.getByRole("textbox", { name: "Message to Fake AI" })
+    await box.fill(text)
+    await box.press("Enter")
+    await leaveSidebar(page)
+    await expect(page.getByText(`You said: ${text}`)).toBeVisible()
+  }
+  const arcsOf = (project: string) =>
+    threadsOf(arc!, project)
+      .map((task) => task as typeof task & { kind?: string; hears?: unknown })
+      .filter((task) => task.kind === "arc")
+      .map(({ title, hears }) => ({ title, hears }))
+
+  await newThreadIn(page, "Work")
+  await draft.getByRole("radio", { name: "Arc" }).click()
+  await startsIn(draft, { name: "banda" })
+  await expect(
+    draft.getByRole("button", { name: "Hears: banda" })
+  ).toBeVisible()
+  await start("Lead the bench")
+  await expect
+    .poll(() => arcsOf(banda))
+    .toEqual([{ title: "banda arc", hears: { projects: [banda] } }])
+  await expect(lines).toHaveCount(1)
+
+  await newThreadIn(page, "Work")
+  await draft.getByRole("radio", { name: "Arc" }).click()
+  await startsIn(draft, { name: "Every Project" })
+  await startsIn(draft, { on: "arc" })
+  await start("Lead it all")
+  const every = () =>
+    (
+      JSON.parse(arc!.banda("call", "projects.list")) as {
+        ok: { id: string; scratch: boolean }[]
+      }
+    ).ok.filter((one) => one.scratch)
+  await expect.poll(() => every().length).toBe(1)
+  await expect
+    .poll(() => arcsOf(every()[0]!.id))
+    .toEqual([{ title: "Lead it all", hears: "every" }])
+  await expect(lines).toHaveCount(2)
+  expect(threadsOf(window, local).map((one) => one.title)).toEqual([
+    "Sidebar for arc",
+  ])
+})
+
+test("a popped-out Pane on arc picks from the window's machines: its own machine's Projects first, then those only another has", async () => {
   test.setTimeout(shots ? 300_000 : 120_000)
   arc = newArc()
   await seed(arc)
@@ -1449,16 +1509,11 @@ test("a popped-out Pane on arc picks from the window's machines: this machine's 
   // A new Thread in arc's banda, picked in the window.
   await newThreadIn(page, "Work")
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
-  await draft.getByRole("button", { name: "Project: Work" }).click()
-  await page
-    .getByRole("menu")
-    .getByRole("group", { name: /^arc/ })
-    .getByRole("menuitemradio", { name: /^banda/ })
-    .click()
+  await startsIn(draft, { name: "banda" })
   await expect(
-    draft.getByRole("button", { name: "Project: banda on arc" })
+    draft.getByRole("button", { name: "Machine: arc" })
   ).toBeVisible()
 
   // In a window of its own, its picker lists what the window's does.
@@ -1466,26 +1521,28 @@ test("a popped-out Pane on arc picks from the window's machines: this machine's 
   window.banda("act", "pane.pop-out")
   const popped = await going
   await popped.waitForLoadState()
-  await popped.getByRole("button", { name: "Project: banda on arc" }).click()
+  await popped.getByRole("button", { name: "Project: banda" }).click()
   const menu = popped.getByRole("menu")
-  await expect(menu.getByRole("menuitemradio")).toHaveText([
-    /No Project/,
-    /Work/,
-    /No Project/,
-    /banda/,
-  ])
-  const arcPart = menu.getByRole("group", { name: /^arc/ })
-  await expect(arcPart.getByRole("menuitemradio")).toHaveText([
-    /No Project/,
-    /banda/,
-  ])
-  await expect(arcPart.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(
-    arcPart.getByRole("menuitemradio", { name: /^banda/ })
-  ).toHaveAttribute("aria-checked", "true")
+  const choices = menu.getByRole("menuitemradio")
+  await expect(choices).toHaveText([/No Project/, /banda$/, /Workon /])
+  await expect(choices.nth(1)).toHaveAttribute("aria-checked", "true")
   await expect(
     menu.getByRole("menuitem", { name: "Add Project" })
   ).toBeVisible()
+  await popped.keyboard.press("Escape")
+
+  // Its machines, whole in a narrow window: 8 px from its edge.
+  for (const width of [390, 320]) {
+    await popped.setViewportSize({ width, height: 700 })
+    await popped.getByRole("button", { name: "Machine: arc" }).click()
+    await expect(choices).toHaveText([/no banda there$/, /^arc/])
+    await popped.waitForTimeout(300)
+    const at = (await menu.boundingBox())!
+    expect(at.x).toBeGreaterThanOrEqual(8)
+    expect(at.x + at.width).toBeLessThanOrEqual(width - 8)
+    await popped.keyboard.press("Escape")
+    await expect(menu).toBeHidden()
+  }
 })
 
 test("a Mac there, with no banda in hosts.toml: the window finds its Banda in the Mac's Application Support", async () => {
@@ -1779,7 +1836,7 @@ test("with arc away, the Banda menu's words for a new Thread on arc are refused 
     toasts.filter({ hasText: "arc is away: your message was not sent." })
   ).toBeVisible({ timeout: 2_000 })
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
   const composer = draft.getByRole("textbox", { name: /^Message to / })
   await expect(composer).toHaveText("fix the tests")
@@ -2389,16 +2446,19 @@ test("Add Project asks where first: on arc, the path field lists arc's folders, 
   await expect.poll(() => named(arc!)).toContain("notes")
   expect(named(window)).not.toContain("notes")
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
   await expect(
-    draft.getByRole("button", { name: "Project: notes on arc" })
+    draft.getByRole("button", { name: "Project: notes" })
+  ).toBeVisible()
+  await expect(
+    draft.getByRole("button", { name: "Machine: arc" })
   ).toBeVisible()
   await shot(page, "add-there-4-added")
 
   // A door that knows its machine asks nothing more: Add Project in an arc
   // Thread's Project list opens at arc's ways.
-  await draft.getByRole("button", { name: "Project: notes on arc" }).click()
+  await draft.getByRole("button", { name: "Project: notes" }).click()
   await page
     .getByRole("menu")
     .getByRole("menuitem", { name: "Add Project" })
@@ -3414,16 +3474,15 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   // arc's Task of no Project names arc, and not this machine.
   await page.keyboard.press("Alt+Enter")
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
-  await draft.getByRole("button", { name: /^Project: / }).click()
-  await page
-    .getByRole("menu")
-    .getByRole("group", { name: /^arc/ })
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .click()
+  await startsIn(draft, { name: "No Project" })
   await expect(
-    draft.getByRole("button", { name: "Project: No Project on arc" })
+    draft.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  await startsIn(draft, { on: "arc" })
+  await expect(
+    draft.getByRole("button", { name: "Machine: arc" })
   ).toBeVisible()
   const composer = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await composer.fill("Scratch on arc")

@@ -2,7 +2,9 @@
  * Images a message carries, as the window handles them: which files can
  * go, how large ones are made smaller, and how their bytes travel as text.
  */
-import type { ImageData } from "@banda/contract/agents"
+import type { Engine, ProjectId } from "@banda/contract"
+import type { Image, ImageData } from "@banda/contract/agents"
+import { bytesOf } from "@banda/ui/lib/upload"
 
 const MB = 1024 * 1024
 /** The kinds the engine takes; the largest image, the most per message
@@ -89,3 +91,19 @@ export function imagesAmong(files: Iterable<File>): File[] {
 
 /** What an image is called where it has no name of its own. */
 export const UNNAMED = "An image"
+
+/** One image a Person added, for `agents.attach`: its kind, its name and
+ * its bytes, which go up beside the API or in base64 (`bytesOf`). */
+export type Attaching = { mime: string; name?: string; file: Blob }
+
+/** Has the engine keep an image in `project`, for a message to name. */
+export async function attachImage(
+  engine: Engine,
+  project: ProjectId,
+  { mime, name, file }: Attaching
+): Promise<Image> {
+  const ticket = { method: "agents.upload", use: "attach" } as const
+  const bytes = await bytesOf(engine, project, ticket, file)
+  const asked = { mime, ...(name && { name }), ...bytes }
+  return engine.command("agents.attach", asked, project)
+}

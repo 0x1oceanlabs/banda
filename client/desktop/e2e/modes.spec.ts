@@ -382,13 +382,13 @@ test("All models stars a model into the menu, through the machine's agents.toml 
   await expect(all).toBeHidden()
 })
 
-test("a new Thread's account is chosen in its phrase, and its model in the Message box (ADR 0114)", async () => {
+test("a new Thread's account and its model are chosen in the Message box (ADR 0114)", async () => {
   window = await startWindow({ other: true })
   const { page } = window
   await draftTask(window)
   // The tile, by its title: the box is named for the Harness it writes to.
-  const thread = page.getByRole("region", { name: "New Task" })
-  // "Write to [who] in [where]": who lists each Harness's accounts.
+  const thread = page.getByRole("region", { name: "New", exact: true })
+  // In its message box's row: who lists each Harness's accounts.
   await thread.getByRole("button", { name: "Account: Fake AI" }).click()
   await page.getByRole("button", { name: /^Other AI/ }).click()
   const toOther = thread.getByRole("textbox", { name: "Message to Other AI" })
@@ -399,7 +399,7 @@ test("a new Thread's account is chosen in its phrase, and its model in the Messa
 
   // Once a Thread ran on it, a Harness's models are in the Message box.
   await page.keyboard.press("Alt+Enter")
-  const next = page.getByRole("region", { name: "New Task" })
+  const next = page.getByRole("region", { name: "New", exact: true })
   await next.getByRole("button", { name: "Account: Fake AI" }).click()
   await page.getByRole("button", { name: /^Other AI/ }).click()
   await next.getByRole("button", { name: /^Model: Fast/ }).click()

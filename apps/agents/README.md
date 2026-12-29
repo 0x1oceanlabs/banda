@@ -16,10 +16,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 
 - **Who a Task writes to and how** (ADR 0114) is one hook,
   `composer/choice.ts`: the account, the model and its effort, the
-  handoff that asks first, and a new Task's start phrase, from the
+  handoff that asks first, and why a new Task starts on another, from the
   machine's accounts and limits and the session's Harness, settings and
   offer. Its rules are pure (`who.ts`, `how.ts`, `thread/moves.ts`), and
-  one menu of accounts (`WhoMenu`) serves the Message box and the phrase.
+  one menu of accounts (`WhoMenu`) serves a started Task and a new one.
   Its "how", `useHow`, is the account page's Starts with too.
 
 - **Another App writes into a Task's composer by Banda's verb**
@@ -575,15 +575,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   gone, as one removed by hand, makes it again from its branch first
   (`copy_again`) and works there; with the branch gone too, it fails and
   says so. A Task's short run (`agents.write`) works where the Task does,
-  whatever Copy it is asked from (`effects::works_in`). A new Task's start says where it will work
-  in one quiet line under its phrase, which is the button that changes it
-  (`composer/WorksIn.tsx`; variant A of the ADR's mocks): "Works in
-  banda's folder", or "Works in a copy of its own". Its menu asks the
-  engine whether a Copy can be made there each time it opens
+  whatever Copy it is asked from (`effects::works_in`). A line of a new one's Project menu says
+  where it will work and opens the two (`composer/WorksIn.tsx`; ADR 0231,
+  decision 2): "Works in its folder", or "a copy of its own", which its
+  message box's row then says too, "copy". It asks the engine whether a Copy can be made there each time it opens
   (`projects.may_copy`), and shows the reason under the choice it turns
   off, as for a folder that is no git repository; an engine from before
   Copies turns it off too. The choice is kept with the draft
-  (`ThreadArgs.copy`). A Task in No Project has no such line. The pass of a
+  (`ThreadArgs.copy`). One in No Project has no such line. The pass of a
   session in a Copy names the Copy (`effects.rs`), so what its tools ask
   of Banda acts there; the pass its Harness's process hands every shell
   names no Thread and so no Copy, and a `banda` run from a shell acts in
@@ -1067,8 +1066,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
     button that runs what is left, Stop while it runs, and what its
     programs printed under Details. The sheet only draws
     `harnesses.setup_watch` and names no Harness; closed, the setup goes
-    on. A new Thread shows the rows as "Connect an Agent" in place of
-    its phrase while no Harness on the machine is `ready`, and an
+    on. A new Thread shows the rows as "Connect an Agent" under
+    its message box, which can be written in, while no Harness on the machine is `ready`, and an
     account's card in the settings has the same button while it does not
     start or is signed out. Where Banda says it keeps no history as Git
     is not installed (#3361), its Set up asks the verb `setup.agent@1`
@@ -1572,12 +1571,28 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   to the front and every 30 s while one counts. One of
   another machine counts as it was last read (#4096); one of a machine
   away is left out, with the others of its Project.
+- **New is one page** for a Task and an Arc (ADR 0231, #5770;
+  `thread/Start.tsx`): the switch over the message box changes
+  `ThreadArgs.arc` alone (`asArc`), and the box, which stands still, says
+  in its row the Project and the machine it starts on
+  (`composer/NewThread.tsx`; what each menu offers is `composer/where.ts`,
+  pure). The machine's control shows only beside a second machine. A pick
+  of another Project or machine draws the draft anew there; what its
+  message has of its old Project, its pictures and dropped files, is kept
+  in the new one first (`composer/carry.ts`), by the unlisted action
+  `agents.draft.carry`, as each engine is the one the Window's directory
+  gives. One that cannot go is named over the box, and the draft stays
+  where it was, whole (#5772). An account chosen that the new machine
+  lacks is named there too (`ThreadArgs.wanted`). Under the box stand
+  "Connect an Agent", a first run's examples and the Window's other Panes.
+  Sent, the box goes to the foot in one move (`thread/to-foot.ts`).
 - **A Person makes an Arc in two ways** (#3842). New Arc
-  (`agents.arc.new`, which answers `new.arc@1`) opens a New Task's page
-  asked as an Arc: `ThreadArgs.arc` marks the draft, and `useNewArc`
+  (`agents.arc.new`, which answers `new.arc@1`) opens New with
+  Arc on: `ThreadArgs.arc` marks the draft, and `useNewArc`
   (`thread/new-arc.ts`) says what its first message asks besides, the one
-  Project it hears and lives in, and its name, "banda arc", as the page
-  shows it. With no Project chosen Send waits. Make this Arc…
+  Project it hears and lives in, and its name, "banda arc". In no
+  Project it names nothing to hear, so it hears every one, and lives in a
+  folder of its own (ADR 0231, decision 4). Make this Arc…
   (`agents.arc.make`, which answers `make.arc@1`) asks `agents.make_arc` of a Task, and turns an Arc
   back; the Window draws its rows (`client/web/src/titles/MakeArc.tsx`).
   Both say whether an Arc of the Person's is listed already (`others`), as
@@ -1599,9 +1614,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   is refused the Arc stays and the Person is told which. Undo brings back
   the Arc alone. An archive for its reader alone asks nothing (#5370).
 - **A Person's first Arc is made by their first message to it** (#3892).
-  With no Arc listed but in the Archive, New's page offers it, "Arc", and
-  New Arc opens the first Arc's draft (`ThreadArgs.first`) in this machine's
-  No Project; a first run's card shows it at once. Its first message, or a Pane
+  With no Arc listed but in the Archive, New Arc and New's switch make the
+  first Arc's draft (`ThreadArgs.first`), New Arc in this machine's
+  No Project; a first run's card shows it at once, with three things to
+  ask of it. Its first message, or a Pane
   opened beside it before, places it: in the Project "Arc" that
   `projects.create` makes, trusted, by one command, the Person's own ID
   there (`draftsProject`), so their next first draft finds it again from any

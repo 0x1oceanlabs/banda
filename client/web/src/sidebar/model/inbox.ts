@@ -256,17 +256,15 @@ const newest = (a: Entry, b: Entry) => b.at - a.at
  * which each row stands where it does, and of what it `heard` of this
  * machine's Projects: those that wait for the Person go first in Your
  * turn, and with no Project and no Thread at all, inbox zero is the first
- * run. In sections, the Arcs are the first one's lines, with the `draft`
- * of a new one, by its Pane's id, and stand in no other; a Task the Person
- * pinned is drawn in Pinned alone, whatever it does, and is counted and
- * called as it stands.
+ * run. In sections, the Arcs are the first one's lines, and stand in no
+ * other; a Task the Person pinned is drawn in Pinned alone, whatever it
+ * does, and is counted and called as it stands.
  */
 export function inboxOf(
   rows: readonly Row[],
   view: InboxView,
   now: number,
-  heard: ProjectsHeard = {},
-  draft?: string
+  heard: ProjectsHeard = {}
 ): Inbox {
   const by: Record<Stand, Row[]> = {
     turn: [],
@@ -470,7 +468,7 @@ export function inboxOf(
       const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
-        ...arcsOf(rows.filter(inArcs), folded, draft, hidden, now),
+        ...arcsOf(rows.filter(inArcs), folded, hidden, now),
         // No inbox zero: a place with nothing in it is not drawn, and the
         // first run is the first Arc's draft alone (#3892; Roma,
         // 2026-12-19, #4393).

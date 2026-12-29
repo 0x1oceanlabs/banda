@@ -32,6 +32,14 @@ export const WARNED_SIGN = "hidden @min-[22rem]/box:block"
 export const CONTEXT_SHARE = "hidden @min-[19rem]/box:inline"
 export const FOLD_PROBE = "@min-[17.5rem]/box:hidden"
 
+/** In a new one's row (ADR 0231, decision 3) its machine's name goes
+ * first, then the effort's word, whole, never cut, then the word of its
+ * copy; its Project's name then gives way by itself, and these three keep
+ * their signs. */
+export const MACHINE_NAME = "hidden min-w-0 truncate @min-[32.5rem]/box:inline"
+export const EFFORT_WORD = "hidden @min-[28rem]/box:inline"
+export const COPY_WORD = "hidden @min-[27.5rem]/box:inline"
+
 /** Where the message box is narrowest, its foot folds Mode, Account
  * and Model into one ⋯ (#4538, Roma's pick). Inside that ⋯ each control
  * draws its own trigger as a row ({@link FoldRow}), opens its own menu

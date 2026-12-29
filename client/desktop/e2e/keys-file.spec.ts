@@ -33,7 +33,7 @@ test("keys.toml binds a key, frees one, and the bar names what is wrong", async 
   )
   // Alt+M opens a New Task, as Alt+N still does.
   await page.keyboard.press("Alt+KeyM")
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = page.getByRole("region", { name: "New", exact: true })
   await expect(draft).toHaveAttribute("data-focused", "true")
   // Alt+W is the Pane's now: nothing closes.
   await page.keyboard.press("Alt+KeyW")

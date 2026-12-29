@@ -26,7 +26,6 @@ import {
   DropdownMenuTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import {
-  ChevronDownIcon,
   CircleDashedIcon,
   CircleAlertIcon,
   InfoIcon,
@@ -59,15 +58,11 @@ const MODES: (Choice & {
   id: Mode
   icon: LucideIcon
   short?: string
-  /** What it asks about, in a new Task's quiet line; none for the one
-   * that never asks. */
-  asks?: string
 })[] = [
   {
     id: "supervised",
     name: "Supervised",
     about: "Asks before it changes anything.",
-    asks: "asks before changes",
     icon: ShieldIcon,
   },
   {
@@ -75,14 +70,12 @@ const MODES: (Choice & {
     name: "Auto-accept edits",
     short: "Accept edits",
     about: "Edits files without asking, and asks before anything else.",
-    asks: "asks before anything but edits",
     icon: ShieldCheckIcon,
   },
   {
     id: "auto",
     name: "Auto",
     about: "Decides itself what to ask about.",
-    asks: "asks when it needs your yes",
     icon: ShieldEllipsisIcon,
   },
   {
@@ -93,13 +86,11 @@ const MODES: (Choice & {
 ]
 
 /** A choice in a menu: its icon, its name, and what it means under it. */
-export type Choice = {
+type Choice = {
   id: string
   name: string
   about?: string
   icon?: LucideIcon
-  /** What stands before its name instead of an icon, as a Project's sign. */
-  mark?: React.ReactNode
 }
 
 /** `choices` as a menu's radio items, `value` checked. */
@@ -114,9 +105,9 @@ function ChoiceItems({
 }) {
   return (
     <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
-      {choices.map(({ id, name, about, icon: Icon, mark }) => (
+      {choices.map(({ id, name, about, icon: Icon }) => (
         <DropdownMenuRadioItem key={id} value={id} closeOnClick>
-          {mark ?? (Icon && <Icon />)}
+          {Icon && <Icon />}
           <span className="flex flex-col">
             <span className="font-medium">{name}</span>
             {about && (
@@ -133,19 +124,6 @@ function ChoiceItems({
  * reads as Supervised, the mode that asks. */
 function modeOf(mode: Mode) {
   return MODES.find((m) => m.id === mode) ?? MODES[0]
-}
-
-/** What the mode of `settings` asks about, in the words of a new Task's
- * quiet line; none for Full access, which never asks, nor for a mode of
- * the Agent's own whose shield Banda does not know. */
-export function modeAsks(
-  settings: Settings,
-  modes?: readonly OwnMode[],
-  runs?: string
-): string | undefined {
-  const own = modes && ownOf(settings, modes, runs)
-  if (own && !own.shield) return undefined
-  return modeOf(own?.shield ? SHIELDS[own.shield] : settings.mode).asks
 }
 
 /** Each shield's Banda word (ADR 0200): a mode of the Agent's own is
@@ -307,8 +285,8 @@ function choicesOf(option: HarnessOption): Choice[] {
 }
 
 /** The name of the choice `value` is, or `value` if none is. */
-function nameOf(choices: Choice[], value: string, none = value): string {
-  return choices.find((choice) => choice.id === value)?.name ?? none
+function nameOf(choices: Choice[], value: string): string {
+  return choices.find((choice) => choice.id === value)?.name ?? value
 }
 
 /**
@@ -540,113 +518,6 @@ function Submenu({
         <ChoiceItems value={value} choices={choices} onChange={onChange} />
       </DropdownMenuSubContent>
     </DropdownMenuSub>
-  )
-}
-
-/** Choices of their own in a menu, under their label, as another
- * machine's Projects. */
-export type ChoiceGroup = {
-  key: string
-  label: React.ReactNode
-  choices: Choice[]
-}
-
-/** A word of a new Thread's phrase that picks (ADR 0114, decision 1): the
- * phrase's size, in the foreground, its fill on hover and while open. */
-export const PHRASE_WORD =
-  "h-8 gap-2 rounded-control px-2 text-ui font-medium text-foreground hover:bg-raised aria-expanded:bg-raised dark:hover:bg-raised [&_svg:not([class*='size-'])]:size-4.5"
-
-/** One of a few choices, as a menu that opens above the message box. */
-export function Pick({
-  what,
-  icon,
-  value,
-  none,
-  choices,
-  groups = [],
-  after,
-  disabled,
-  onChange,
-  more,
-  phrase,
-}: {
-  what: string
-  icon?: React.ReactNode
-  value: string
-  /** What it says while `value` is none of the choices. */
-  none?: string
-  choices: Choice[]
-  /** More choices after `choices`, each group under its label. */
-  groups?: readonly ChoiceGroup[]
-  /** What follows the name on the button, and its words in the button's
-   * name, as the other machine a Project is on. */
-  after?: { mark: React.ReactNode; words: string }
-  disabled: boolean
-  onChange: (id: string) => void
-  /** One more row after the choices, which does rather than picks. */
-  more?: { title: string; icon: React.ReactNode; run: () => void }
-  /** It is a word of a new Thread's phrase (ADR 0114, decision 1): as
-   * large as the phrase, and its menu opens below. */
-  phrase?: boolean
-}) {
-  const now = nameOf(
-    [...choices, ...groups.flatMap((group) => group.choices)],
-    value,
-    none
-  )
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={disabled}
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            size={phrase ? "default" : "xs"}
-            className={phrase ? PHRASE_WORD : "font-normal"}
-            aria-label={`${what}: ${now}${after ? ` ${after.words}` : ""}`}
-          />
-        }
-      >
-        {icon}
-        {now}
-        {after?.mark}
-        <ChevronDownIcon data-icon="inline-end" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        side={phrase ? "bottom" : "top"}
-        className="w-auto min-w-48"
-      >
-        {/* Beside groups, the first choices go with no heading, as this
-            machine's Projects have no label beside another's: one would
-            read as theirs. They keep the name for those who hear it. */}
-        <DropdownMenuGroup aria-label={groups.length > 0 ? what : undefined}>
-          {groups.length === 0 && <DropdownMenuLabel>{what}</DropdownMenuLabel>}
-          <ChoiceItems value={value} choices={choices} onChange={onChange} />
-        </DropdownMenuGroup>
-        {groups.map((group) => (
-          <DropdownMenuGroup key={group.key}>
-            <DropdownMenuLabel className="flex items-center gap-1.5 font-normal">
-              {group.label}
-            </DropdownMenuLabel>
-            <ChoiceItems
-              value={value}
-              choices={group.choices}
-              onChange={onChange}
-            />
-          </DropdownMenuGroup>
-        ))}
-        {more && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={more.run}>
-              {more.icon}
-              {more.title}
-            </DropdownMenuItem>
-          </>
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 

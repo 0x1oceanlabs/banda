@@ -194,8 +194,8 @@ export type SignInElsewhereProps = {
 }
 
 /** What a new Task gives what sets an Agent up while none is ready
- * (P5-4, #4702): the first filler draws its rows in place of the Task's
- * start, `otherwise`, or that start where it has nothing to set up. */
+ * (P5-4, #4702): the first filler draws its rows under the message box, or
+ * `otherwise` where it has nothing to set up. */
 export type ConnectProps = {
   engine: Engine
   /** The account the Task starts on. */

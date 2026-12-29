@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
 import type { Move, Moves } from "../thread/moves"
-import { startGroupsOf, whoOf } from "./who"
+import { startsWho, whoOf } from "./who"
 
 const entry = (id: string, harness: string): HarnessView => ({
   id,
@@ -117,9 +117,9 @@ describe("whoOf", () => {
   })
 })
 
-describe("startGroupsOf", () => {
+describe("startsWho", () => {
   test("every account under its Harness, an out one still to choose", () => {
-    const groups = startGroupsOf(
+    const who = startsWho(
       {
         same: [
           move("personal", "claude", { on: true }),
@@ -133,7 +133,7 @@ describe("startGroupsOf", () => {
       80
     )
     expect(
-      groups.map((group) => [
+      who?.groups.map((group) => [
         group.title,
         group.rows.map((row) => [row.move.harness.id, row.idle]),
       ])
@@ -147,5 +147,6 @@ describe("startGroupsOf", () => {
       ],
       ["Codex", [["codex", false]]],
     ])
+    expect(who?.now.move.harness.id).toBe("personal")
   })
 })

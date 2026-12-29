@@ -41,9 +41,15 @@ export function kept<V>(
   // Whether the storage took `here`: what it holds then is the latest.
   let stored = true
 
+  // What the storage held as it was read last: the same is not read anew.
+  let raw: string | null | undefined
+
   const load = () => {
     try {
-      const value: unknown = JSON.parse(localStorage.getItem(key) ?? "null")
+      const text = localStorage.getItem(key)
+      if (here && text === raw) return here
+      raw = text
+      const value: unknown = JSON.parse(text ?? "null")
       here =
         typeof value === "object" && value !== null
           ? Object.fromEntries(
@@ -62,7 +68,9 @@ export function kept<V>(
   const keepAll = (all: Readonly<Record<string, V>>) => {
     here = all
     try {
-      localStorage.setItem(key, JSON.stringify(here))
+      const text = JSON.stringify(here)
+      localStorage.setItem(key, text)
+      raw = text
       stored = true
     } catch {
       // `here` holds it.
@@ -89,6 +97,8 @@ export function kept<V>(
   }
 
   const listen = (hear: () => void) => {
+    // Another window may have changed it while none here heard.
+    if (heard.size === 0) readAgain()
     heard.add(hear)
     // Another window on the same storage changed it.
     const elsewhere = (event: StorageEvent) => {

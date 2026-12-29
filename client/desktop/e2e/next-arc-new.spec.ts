@@ -6,8 +6,8 @@
  * `next-arc-choose-*.png`, `next-arc-menu-*.png` and
  * `next-arc-name-*.png`, wide and narrow, in the dark and the light. A
  * first run is the first Arc's (#3892): `next-arc-first-*.png` and
- * `next-arc-first-sent-*.png`; with Tasks and no Arc, New's page
- * `next-arc-none-*.png` and its draft `next-arc-none-open-*.png`; folded,
+ * `next-arc-first-sent-*.png`; with Tasks and no Arc, New
+ * `next-arc-none-*.png` and with Arc on `next-arc-none-open-*.png`; folded,
  * `next-arcs-folded-*.png`, and one dragged, `next-arcs-drag-*.png`.
  */
 import { expect, test } from "@playwright/test"
@@ -30,7 +30,7 @@ test.afterEach(async () => {
   window = undefined
 })
 
-test("New Arc's page names the Arc by the Project it hears, its line says draft till its first message starts it; a Task becomes an Arc from its menu and goes back; a line has its own menu (#3842, #3924)", async () => {
+test("an Arc made by '+' is named by the Project it hears, and has its line once its first message starts it; a Task becomes an Arc from its menu and goes back; a line has its own menu (#3842, #3924)", async () => {
   window = await startWindow()
   const { page } = window
   await addWork(window)
@@ -56,21 +56,15 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
     arc: true,
   })
   const add = sidebar.getByRole("option", { name: "New Arc", exact: true })
-  const draft = sidebar.locator("[data-new-arc=draft]")
   const lines = sidebar.locator("[data-arc]")
   await expect(head).toBeVisible()
   await expect(lines).toHaveCount(1)
-  await expect(draft).toHaveCount(0)
 
-  // Its page: what it hears, its name, what its first message is for.
+  // "+" opens New with Arc on; what it hears is in its box (ADR 0231).
   await add.click()
-  await expect(card.getByText("New Arc that hears")).toBeVisible()
-  await expect(
-    card.getByRole("button", { name: "Project: Work" })
-  ).toBeVisible()
-  await expect(
-    card.getByText("Named “Work arc” · leads the Tasks it starts")
-  ).toBeVisible()
+  const kind = (name: string) => card.getByRole("radio", { name })
+  await expect(kind("Arc")).toBeChecked()
+  await expect(card.getByRole("button", { name: "Hears: Work" })).toBeVisible()
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(box).toHaveAttribute(
     "aria-placeholder",
@@ -78,26 +72,19 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   )
   // Under the pointer the list takes no new line.
   await leaveSidebar(page)
-  await expect(draft).toHaveText("New Arcdraft")
-  await expect(draft).toHaveAttribute("data-current", "true")
-  // The draft is the section's, and no open Pane's row beside it.
-  const rows = sidebar.locator("[data-pane]")
-  await expect(rows.filter({ hasText: "New Arc" })).toHaveCount(0)
+  // Its draft is an open Pane's row as a Task's is, and no Arc yet.
+  const draft = sidebar.locator("[data-pane-row]").filter({ hasText: /^New/ })
+  await expect(draft).toHaveCount(1)
+  await expect(lines).toHaveCount(1)
   await pictures(window, "next-arc-new")
 
-  // The line goes back to the draft, and opens no second one.
-  await task.click()
-  await expect(card.getByText("You said: read one")).toBeVisible()
-  await draft.click()
-  await expect(card.getByText("New Arc that hears")).toBeVisible()
-  await expect(draft).toHaveCount(1)
-  // So does "+" at the head, with words in the draft too.
+  // The row goes back to the draft, with its words.
   await box.fill("watch the")
   await task.click()
   await expect(card.getByText("You said: read one")).toBeVisible()
-  await sidebar.getByRole("option", { name: "New Arc", exact: true }).click()
-  await expect(card.getByText("New Arc that hears")).toBeVisible()
-  await expect(rows.filter({ hasText: "New Arc" })).toHaveCount(0)
+  await draft.click()
+  await expect(kind("Arc")).toBeChecked()
+  await expect(box).toHaveText("watch the")
 
   await box.fill("watch the pulls")
   await box.press("Enter")
@@ -273,26 +260,19 @@ test("a first run is the first Arc's: its draft in the card, and its first messa
   window = await startWindow()
   const { page } = window
   const sidebar = sidebarOf(page)
-  // A first run is the first Arc's draft, with no New Task beside it
-  // (#4031).
+  // A first run is New with Arc on (#4031; ADR 0231), in the card at once.
   const card = page.locator("[data-next-card]")
-  const first = sidebar.locator("[data-new-arc=draft]")
-  await expect(first).toHaveText("New Arcdraft")
+  await expect(card.getByRole("radio", { name: "Arc" })).toBeChecked()
   await expect(sidebar.getByText("Add a project to start")).toHaveCount(0)
-  // The card shows its draft at once, and the line goes to it.
-  await expect(
-    card.getByText(
-      "Tell me where you want to get to. I'll take care of the way."
-    )
-  ).toBeVisible()
-  await expect(first).toHaveAttribute("data-current", "true")
-  // Its draft is the line's, and no open Pane's row beside it.
-  const rows = sidebar.locator("[data-pane]")
-  await expect(rows.filter({ hasText: "Arc" })).toHaveCount(0)
-  await expect(card.getByRole("region", { name: "Arc" })).toBeVisible()
-  await expect(page.getByRole("region", { name: "New Task" })).toHaveCount(0)
+  await expect(page.locator("[data-draft]")).toHaveCount(1)
   const box = card.getByRole("textbox", { name: /^Message to / })
-  await expect(box).toHaveAttribute("aria-placeholder", "Write to Arc…")
+  await expect(box).toHaveAttribute(
+    "aria-placeholder",
+    "What should it watch and lead?"
+  )
+  await expect(
+    card.getByRole("button", { name: "Hears: Every Project" })
+  ).toBeVisible()
   await leaveSidebar(page)
   await pictures(window, "next-arc-first")
 
@@ -307,11 +287,10 @@ test("a first run is the first Arc's: its draft in the card, and its first messa
   await box.fill("I build a landing page")
   await box.press("Enter")
   await expect(card.getByText("You said: I build a landing page")).toBeVisible()
-  // Made, it has its line, in the draft's place.
+  // Made, it has its line.
   const lines = sidebar.locator("[data-arc]")
   await expect(lines).toHaveCount(1)
   await expect(lines.first()).toContainText("Arc")
-  await expect(first).toHaveCount(0)
   // It is told of every Task from its start (ADR 0227, decision 4).
   const waits = JSON.parse(
     window.banda("call", "agents.tasks", "--project", projectId(window, "Arc"))
@@ -334,36 +313,28 @@ test("a first run is the first Arc's: its draft in the card, and its first messa
   await pictures(window, "next-arc-first-sent")
 })
 
-test("with Tasks and no Arc there is no section, and New's page makes the first: its draft takes New's place (#3892; ADR 0227, decision 6)", async () => {
+test("with Tasks and no Arc there is no section, and New's switch makes the first (#3892; ADR 0227, decision 6)", async () => {
   window = await startWindow()
   const { page } = window
   await addWork(window)
   await send(window, "read one")
   const sidebar = sidebarOf(page)
   const card = page.locator("[data-next-card]")
-  const words = card.getByText(
-    "Tell me where you want to get to. I'll take care of the way."
-  )
   await expect(
     sidebar.getByRole("option", { name: /^read one,/ })
   ).toBeVisible()
   await expect(sidebar.locator('[data-group="section:arcs"]')).toHaveCount(0)
-  await expect(words).toHaveCount(0)
   await sidebar.getByRole("button", { name: /^New/ }).click()
-  const others = card
-    .getByRole("group", { name: "Or open" })
-    .getByRole("button")
-  await expect(others.first()).toHaveText("Arc")
+  await expect(card.getByRole("radio", { name: "Task" })).toBeChecked()
   await leaveSidebar(page)
   await pictures(window, "next-arc-none")
 
-  await others.first().click()
-  await expect(words).toBeVisible()
-  await expect(sidebar.locator("[data-new-arc=draft]")).toHaveAttribute(
-    "data-current",
-    "true"
-  )
-  await expect(page.getByRole("region", { name: "New Task" })).toHaveCount(0)
-  await leaveSidebar(page)
+  await card.getByRole("radio", { name: "Arc" }).click()
   await pictures(window, "next-arc-none-open")
+  const box = card.getByRole("textbox", { name: /^Message to / })
+  await box.fill("lead the launch")
+  await box.press("Enter")
+  await expect(card.getByText("You said: lead the launch")).toBeVisible()
+  await leaveSidebar(page)
+  await expect(sidebar.locator("[data-arc]")).toHaveCount(1)
 })

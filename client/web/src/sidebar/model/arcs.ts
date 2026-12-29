@@ -32,28 +32,20 @@ export type ArcBlock =
       folded: boolean
       calls?: ArcCalls
     }
-  /** A new Arc's draft, the last of the Person's own lines while one is
-   * open (#2742, row 73): the id of the Pane that holds it. */
-  | { kind: "new-arc"; key: string; draft: string }
 
 /** The Arcs that call the Person from under a fold, the loudest first,
  * whose face the folded line shows; at least one. */
 export type ArcCalls = readonly [ArcLine, ...ArcLine[]]
 
-/** What the section's head has: those that `calls` while it is folded, as
- * open each line says its own; and the Pane that holds a new one's
- * `draft`, which "+" goes back to. */
-export type ArcsSay = { calls?: ArcCalls; draft?: string }
-
-/** The key of the draft's line among the list's stops. */
-const NEW_ARC = "arcs:new"
+/** What the section's head has while it is folded: those that `calls`, as
+ * open each line says its own. */
+export type ArcsSay = { calls?: ArcCalls }
 
 /**
  * The section "Arcs" of `all`: its head, folded with those under it that
  * call the Person, then its lines; none where there is nothing to stand in
  * it. A line an Arc, none above another, in the order the Person gave them
- * (`place.ts`), and last of theirs the `draft` of a new one, by the Pane
- * that holds it. Other members' stand after them under one line of their
+ * (`place.ts`). Other members' stand after them under one line of their
  * own, folded at first, each member's together (#5370). An Arc speaks for
  * the Tasks it leads that the list hides (`hidden`, by the Arc's key), as
  * nothing else in the list would.
@@ -61,7 +53,6 @@ const NEW_ARC = "arcs:new"
 export function arcsOf(
   all: readonly Row[],
   turned: ReadonlySet<string>,
-  draft: string | undefined,
   hidden: Readonly<Record<string, readonly Row[]>>,
   now: number
 ): Block[] {
@@ -69,7 +60,7 @@ export function arcsOf(
   const theirs = inPlace(all.filter((row) => !ownArc(row.listed))).toSorted(
     (a, b) => (a.listed.arc?.of ?? "").localeCompare(b.listed.arc?.of ?? "")
   )
-  if (own.length + theirs.length === 0 && !draft) return []
+  if (own.length + theirs.length === 0) return []
   const line = (row: Row) => ({
     kind: "arc" as const,
     key: itemKey(row),
@@ -82,16 +73,14 @@ export function arcsOf(
     key: sectionKey("arcs"),
     label: "Arcs",
   }
-  const drafted = draft ? { draft } : {}
   if (sectionFolded("arcs", turned)) {
-    const arcs = { ...drafted, ...callsOf([...lines, ...others]) }
+    const arcs = callsOf([...lines, ...others])
     return [{ ...head, folded: true, arcs }]
   }
   const shut = sectionFolded("others", turned)
   return [
-    { ...head, folded: false, arcs: drafted },
+    { ...head, folded: false, arcs: {} },
     ...lines,
-    ...(draft ? [{ kind: "new-arc" as const, key: NEW_ARC, draft }] : []),
     ...(others.length === 0
       ? []
       : [

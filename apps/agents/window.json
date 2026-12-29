@@ -205,6 +205,14 @@
       "unlisted": true
     },
     {
+      "id": "agents.draft.carry",
+      "title": "Take a new Task's files to another Project",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "runsAsPerson": true
+    },
+    {
       "id": "agents.subagent.open",
       "title": "Open a sub-agent beside its Task",
       "section": "Tasks",

@@ -183,13 +183,13 @@ function Shows({
   )
   // An unsupported link has no args to give a Pane's title function.
   const drawn = named ? labelOf(pane, label).title : ""
-  // By its ID alone, one that is there is called as a new one is until it
-  // has loaded: that title is not its own, so none is said (#4476).
+  // By its ID alone, one that is there is called as one with no title is
+  // until it has loaded: that title is not its own, so none is said (#4476).
   const unread =
     !fresh &&
     args === named &&
     kind?.start !== undefined &&
-    drawn === labelOf({ kind: kindName, args: kind.start }).title
+    drawn === labelOf({ kind: kindName, args: named ?? {} }).title
   const title = unread ? "" : drawn
   useEffect(() => said.title(title), [said, title])
   const gate = gateOf(pane, there === undefined ? undefined : runs, modules)

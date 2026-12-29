@@ -133,7 +133,9 @@ test("a server started in a terminal shows on the bar, opens in a browser Pane a
   window = await startWindow()
   const { page, dir } = window
   await draftTask(window)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "New", exact: true })
+  ).toBeVisible()
   await openNew(page, "Terminal")
   const screen = terminalTile(page).getByRole("region", {
     name: "Terminal screen",

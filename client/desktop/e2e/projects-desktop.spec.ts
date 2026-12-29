@@ -252,7 +252,7 @@ test("a Project is pinned, named, archived and removed in its settings, as in T3
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   const lab = join(dir, "lab")
   mkdirSync(lab)
   banda("project", "add", lab)
@@ -338,7 +338,7 @@ test("a Project whose folder is gone is a card in Your turn, and Locate folder o
   // The New Task the start draws takes the keys as it comes: after the
   // click below, that would close the small Inbox (#5228).
   await expect(
-    page.getByRole("region", { name: "New Task" }).getByRole("textbox")
+    page.getByRole("region", { name: "New", exact: true }).getByRole("textbox")
   ).toBeFocused()
 
   // The bar's count says it too with the sidebar hidden, and leads to it.
