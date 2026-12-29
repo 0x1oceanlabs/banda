@@ -1,9 +1,9 @@
 // Written by `cargo test -p banda apps::tests` from each engine part's ledger
 // of migrations: do not edit.
 &[
-    ("agents", 105),
+    ("agents", 106),
     ("files", 2),
-    ("pulls", 3),
+    ("pulls", 4),
     ("terminal", 2),
     ("harnesses", 6),
     ("network", 1),

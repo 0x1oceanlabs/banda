@@ -387,6 +387,9 @@ impl Live {
                                     ..snapshot.clone()
                                 };
                                 store::keep(tx.sql(), pull, snapshot)?;
+                                if crate::watch::told(&rows, pull) == Some(true) {
+                                    crate::stands::say(tx, author, pull, snapshot, false)?;
+                                }
                                 let url = pull.url();
                                 // Merged or closed in this read: once, as
                                 // one read so before stays so.

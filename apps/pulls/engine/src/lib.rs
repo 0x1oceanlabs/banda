@@ -15,7 +15,8 @@
 //! What changed between two reads it says as its facts, once (`news`,
 //! ADR 0159), about the pull request. Who waits on one the Tasks keep:
 //! this asks for the wait of a Task that made one, and one a Task waits
-//! on is read while it is open with no window open too.
+//! on is read while it is open with no window open too. How such a one
+//! stands it says too, in a few words, as they change (`stands`).
 
 mod fact;
 mod github;
@@ -26,6 +27,7 @@ pub mod model;
 mod news;
 mod reader;
 pub mod shell;
+mod stands;
 mod steps;
 mod store;
 mod watch;

@@ -229,6 +229,17 @@ fn span(ms: i64) -> String {
     said.join(" ")
 }
 
+/// How long something has lasted, in its two largest units: "12 min",
+/// "1 h 30 min", "2 d 3 h". None under a minute.
+pub fn lasted(ms: i64) -> Option<String> {
+    let unit = if ms < DAY { MINUTE } else { 60 * MINUTE };
+    let ms = ms.max(0) / unit * unit;
+    let days = (ms >= DAY).then(|| format!("{} d", ms / DAY));
+    let rest = Some(span(ms % DAY)).filter(|rest| !rest.is_empty());
+    let said: Vec<String> = [days, rest].into_iter().flatten().collect();
+    (!said.is_empty()).then(|| said.join(" "))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,6 +252,14 @@ mod tests {
         DateTime::parse_from_rfc3339(text)
             .unwrap()
             .timestamp_millis()
+    }
+
+    #[test]
+    fn what_lasted_is_said_in_two_units() {
+        let said = |minutes: i64| lasted(minutes * MINUTE + 5_000).unwrap_or_default();
+        assert_eq!([said(0), said(12)], ["", "12 min"]);
+        assert_eq!([said(90), said(240)], ["1 h 30 min", "4 h"]);
+        assert_eq!([said(24 * 60), said(51 * 60)], ["1 d", "2 d 3 h"]);
     }
 
     #[test]

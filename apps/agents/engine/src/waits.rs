@@ -1,5 +1,5 @@
 //! What a Task waits on, and what Banda tells its Agent of it (ADR
-//! 0159): the whole of it is here. Another App says three things about a
+//! 0159): the whole of it is here. Another App says four things about a
 //! subject of its own, as `pulls` about a pull request by its URL, as
 //! facts this module's `app.toml` declares under `told`, heard in order
 //! ([`heard`]):
@@ -10,6 +10,9 @@
 //! - `{ notice }`: news of the subject. Every Task that waits on it is
 //!   told: Banda's line in the Task, and a turn of its Agent's that it
 //!   opens, behind the turn that runs, put off or not.
+//! - `{ stands }`: how the subject stands now, in a few words, kept beside
+//!   each wait on it for a card to say (#5776). It is no news: it opens no
+//!   turn, posts no line and does not renew the wait.
 //! - `{ thread, waits: false }`: it waits no longer, said once as
 //!   `wait.ended`. A Task its Agent put off, which waits on nothing
 //!   else, comes back to its Person ([`crate::laters::wake_each`]).
@@ -127,6 +130,10 @@ const FOR_GOOD: i64 = i64::MAX;
 /// How long news the Agent is told may be, in characters: a notice's
 /// length, less the words that say one stays with the Person.
 pub(crate) const NEWS: usize = 400;
+
+/// How much of an App's words for how a subject stands is kept, in
+/// characters.
+const STANDS: usize = 200;
 
 /// The source of a wait on a Task of this Project: its subject is that
 /// Task's ID.
@@ -458,6 +465,10 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
         .as_str()
         .and_then(|t| t.parse().ok());
     let waits = event.payload["waits"].as_bool();
+    if let Some(stands) = event.payload["stands"].as_str() {
+        let stands = start(&one_line(stands), STANDS);
+        store::keep_stands(tx.sql(), source, subject, &stands)?;
+    }
     match (thread, waits, event.payload["notice"].as_str()) {
         (Some(thread), Some(waits), _) => {
             let label = event.payload["label"].as_str();

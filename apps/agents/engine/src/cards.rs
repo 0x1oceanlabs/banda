@@ -13,7 +13,8 @@
 
 use crate::model::TaskStep;
 use crate::model::{
-    ArcsUnread, EmptyProject, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList, Went,
+    ArcsUnread, EmptyProject, ListedThread, Listing, Scope, TaskCard, ThreadId, ThreadList,
+    WaitsOn, Went,
 };
 use crate::rules::message::own_thread;
 use crate::rules::message::{ANOTHER, machine_said};
@@ -34,6 +35,17 @@ const OTHERS: &str = "the other machines";
 
 /// What `away` and `partly` call this machine.
 pub const HERE: &str = "this machine";
+
+/// What a Task waits `on`, in a line, at `now`: "#595, 4 h: every check
+/// passed". How long and not since when, as who reads it may be in another
+/// zone; and not of a time or a call, whose label says when.
+fn waits_on(on: &WaitsOn, now: i64) -> String {
+    let since = on.since_here().filter(|_| !on.on_clock());
+    let long = since.and_then(|since| crate::times::lasted(now - since));
+    let long = long.map(|it| format!(", {it}")).unwrap_or_default();
+    let stands = on.stands.as_ref().map(|it| format!(": {it}"));
+    format!("{}{long}{}", on.label, stands.unwrap_or_default())
+}
 
 /// A machine of the network by `name`, as the cards say machines.
 fn machine_named(name: String) -> String {
@@ -240,7 +252,7 @@ pub fn of(
             needs: waiting.and_then(|step| step.needs.clone()),
             waits_on: (task.waits.iter())
                 .filter(|on| on.holds())
-                .map(|on| on.label.clone())
+                .map(|on| waits_on(on, now))
                 .collect(),
             quiet: task.latest.as_ref().is_some_and(|turn| turn.quiet),
             parent: task.parent,
@@ -547,6 +559,29 @@ pub async fn list(
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn a_card_says_how_long_a_wait_is_and_how_its_subject_stands() {
+        const HOUR: i64 = 3_600_000;
+        let mut on = WaitsOn {
+            source: "pulls".into(),
+            label: "#7".into(),
+            since: 1,
+            ..Default::default()
+        };
+        assert_eq!(waits_on(&on, 4 * HOUR + 1), "#7, 4 h");
+        on.stands = Some("every check passed".into());
+        assert_eq!(waits_on(&on, 4 * HOUR + 1), "#7, 4 h: every check passed");
+        assert_eq!(on.clone().shared().stands, None);
+        // A time says when it comes itself.
+        on = WaitsOn {
+            source: crate::waits::TIME.into(),
+            label: "09:00 every day".into(),
+            since: 1,
+            ..Default::default()
+        };
+        assert_eq!(waits_on(&on, 4 * HOUR + 1), "09:00 every day");
+    }
 
     /// An engine from before `waits` and this one read each other: it asks
     /// with nothing and gets the list it always did, and its list reads

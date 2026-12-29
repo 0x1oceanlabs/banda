@@ -537,6 +537,20 @@ async fn news(world: &World, url: &str) -> Vec<(String, String)> {
         .collect()
 }
 
+/// How pulls last said that the pull requests stand, and how often.
+#[cfg(unix)]
+async fn stands(world: &World) -> Vec<String> {
+    let project = world.kernel.project(world.project).await.unwrap();
+    let filter = EventFilter {
+        module: Some("pulls".into()),
+        subject: None,
+        kinds: Some(vec!["pull.stands".into()]),
+    };
+    let events = project.events_after(0, filter, usize::MAX).await.unwrap();
+    let says = |e: &banda_kernel::Event| e.payload["stands"].as_str().unwrap().to_owned();
+    events.iter().map(says).collect()
+}
+
 /// Until pulls asked that a Task wait on the pull request at `url`: it
 /// keeps the link apart from what the Agent says, and a wait said before
 /// the link is kept is kept on no link.
@@ -617,6 +631,12 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     eventually("it is read with no window", kept).await;
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
+    // A wait from before Banda said how a pull request stands has it said
+    // with the next read, though nothing changed (#5776).
+    let never = "UPDATE pulls_read SET stood = NULL";
+    world.store().execute(never, []).unwrap();
+    read_again(&world, on("aaaaaaa1", "OPEN")).await;
+
     // Red at once, by design, while the others run on for a while (#5775).
     let mut runs = on("bbbbbbb2", "OPEN");
     let commit = &mut runs["data"]["r0"]["p0"]["commits"]["nodes"][0]["commit"];
@@ -669,6 +689,12 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
             ("watch.ended".to_owned(), "t2 false".to_owned()),
         ]
     );
+    // How it stands is said as that changes, the first time as its Task
+    // waits on it or as it is read.
+    let ended = "checks ended, 1 red (CI/e2e)";
+    let out = format!("out of the merge queue: checks failed there; {ended}");
+    let running = "checks running, 1 red (CI/e2e)";
+    assert_eq!(stands(&world).await, [ended, ended, running, ended, &out]);
 }
 
 /// A pull request an Agent made as the engine stopped is linked as it

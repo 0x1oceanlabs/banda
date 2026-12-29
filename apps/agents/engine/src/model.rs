@@ -493,8 +493,9 @@ pub struct TaskCard {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub needs: Option<String>,
-    /// What it waits on, by each wait's label: "#595", "09:00 every day",
-    /// a Task's title (ADR 0168).
+    /// What it waits on, a line each: "#595, 4 h: every check passed", its
+    /// label, how long it has waited and how that stands, where its App
+    /// says so; "09:00 every day", a Task's title (ADR 0168, #5776).
     #[ts(optional, as = "Option<Vec<String>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waits_on: Vec<String>,
@@ -763,6 +764,12 @@ pub struct WaitsOn {
     #[ts(optional, type = "number")]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub silent_since: Option<i64>,
+    /// How its subject stands, in its App's few words, as "every check
+    /// passed": a card says it to who leads the Task (#5776). No list or
+    /// fact carries it, as its change says nothing of the Task.
+    #[ts(skip)]
+    #[serde(skip)]
+    pub stands: Option<String>,
 }
 
 impl WaitsOn {
@@ -777,6 +784,7 @@ impl WaitsOn {
         WaitsOn {
             words: None,
             looked: None,
+            stands: None,
             next: self.next.filter(|_| !call),
             ..self
         }
@@ -789,7 +797,7 @@ impl WaitsOn {
     /// looks `failed`: since it answered last, or since it was set.
     pub fn timed(&mut self, often: i64, next: i64, failed: i64) {
         let call = self.source == crate::waits::CALL;
-        if call || self.source == crate::waits::TIME {
+        if self.on_clock() {
             self.next = (next > 0).then_some(next);
             self.every = (often > 0).then_some(often);
         }
@@ -798,6 +806,11 @@ impl WaitsOn {
             self.app = Some(app.to_owned());
             self.silent_since = (failed > 0).then(|| self.looked.unwrap_or(self.since));
         }
+    }
+
+    /// Whether it comes by the clock: a time, or a call asked each while.
+    pub fn on_clock(&self) -> bool {
+        [crate::waits::TIME, crate::waits::CALL].contains(&self.source.as_str())
     }
 
     /// Whether its Task stands waiting on it: not on what an Arc asked to be

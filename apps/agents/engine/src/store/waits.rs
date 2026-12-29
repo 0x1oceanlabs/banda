@@ -262,6 +262,21 @@ pub fn keep_words(
     Ok(())
 }
 
+/// Keeps how `subject` of `source`'s facts stands, in its App's words,
+/// beside each wait on it.
+pub fn keep_stands(
+    sql: &Connection,
+    source: &str,
+    subject: &str,
+    stands: &str,
+) -> Result<(), Error> {
+    sql.execute(
+        "UPDATE agents_waits SET stands = ?3 WHERE source = ?1 AND subject = ?2",
+        params![source, subject, stands],
+    )?;
+    Ok(())
+}
+
 /// News of `subject` of `source`'s facts came at `now`: the time of each
 /// wait on it starts again.
 pub fn renew_waits(sql: &Connection, source: &str, subject: &str, now: i64) -> Result<(), Error> {
@@ -324,7 +339,7 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
             COALESCE(w.label, NULLIF(t.title, ''),
                 CASE WHEN t.id IS NOT NULL THEN ?3 WHEN w.source = ?2 THEN ?4 ELSE w.subject END),
             w.set_at, COALESCE(w.lasts, 0), COALESCE(w.until, 0), w.words,
-            w.person, w.looked, w.changed, w.failed
+            w.person, w.looked, w.changed, w.failed, w.stands
          FROM agents_waits w
          LEFT JOIN agents_threads t ON w.source = ?2 AND t.id = w.subject
          WHERE w.thread = ?1 AND COALESCE(w.until, 0) <= ?5
@@ -344,6 +359,7 @@ pub fn waits_up(sql: &Connection, thread: ThreadId, now: i64) -> Result<Vec<Wait
                 words: row.get(6)?,
                 looked: row.get(8)?,
                 changed: row.get(9)?,
+                stands: row.get(11)?,
                 ..Default::default()
             };
             on.timed(lasts, until, row.get(10)?);

@@ -31,6 +31,10 @@ banda_kernel::facts! {
         AnswerPosted(AnswerPosted),
         #[serde(rename = "answer.unposted")]
         AnswerUnposted(AnswerUnposted),
+        /// How a pull request a Task waits on stands now, otherwise than it
+        /// was last said.
+        #[serde(rename = "pull.stands")]
+        PullStands(Stands),
         /// Checks of its head failed that had not.
         #[serde(rename = "checks.failed")]
         ChecksFailed(Changed),
@@ -73,6 +77,14 @@ pub struct Watched {
     /// What its kind says too: the Tasks read this (`apps/agents`).
     pub waits: bool,
     pub label: String,
+}
+
+/// `pull.stands`: how it stands, in a few words the Tasks keep beside
+/// each wait on it (`apps/agents`).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct Stands {
+    pub stands: String,
 }
 
 /// `page.read`, as an older log says it.
