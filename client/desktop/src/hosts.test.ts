@@ -706,6 +706,8 @@ type Roads = Map<
     whileHanding?: Effect.Effect<void>
     /** The engine proved a removal on this hold. */
     removed?: boolean
+    /** The engine ends a hold once it said it is refused. */
+    ends?: boolean
     /** How this machine's engine refuses to be handed it. */
     refuses?: "revoked" | "conflict" | "not_found"
   }
@@ -844,6 +846,7 @@ const fakeHold =
                 yield* say({
                   reach: { state: "refused", code, why: dialled.refused },
                 })
+                if (roads.get(hostKey)?.ends) return yield* Queue.end(queue)
                 yield* Deferred.await(yield* askedAgain(hostKey))
                 why = undefined
                 continue
@@ -930,6 +933,12 @@ const watched = Effect.gen(function* () {
   ).pipe(Effect.forkScoped)
   return seen
 })
+
+/** What `asking` was refused with: the machine is listed already. */
+const addedAlready = <A>(asking: Effect.Effect<A, { message: string }>) =>
+  Effect.map(Effect.flip(asking), ({ message }) =>
+    expect(message).toContain("added already: it is arc")
+  )
 
 /** Waits until `check` holds; one that throws does not, yet. */
 const until = (check: () => boolean) =>
@@ -1362,25 +1371,26 @@ it.live(
 
 /** A machine's door as the tailnet serves it, here on loopback: a
  * WebSocket whose first frame is its challenge, for `hostKey`, until
- * closed. */
-const doorOf = (hostKey: string) =>
-  Effect.acquireRelease(
+ * closed. Another machine answers there once its `now` is another's. */
+const doorOf = (hostKey: string | { now: string }) => {
+  const key = typeof hostKey === "string" ? { now: hostKey } : hostKey
+  return Effect.acquireRelease(
     Effect.callback<Server>((resume) => {
       const server = createServer((socket) => {
         socket.once("data", (asked) => {
-          const key = /sec-websocket-key: (\S+)/i.exec(String(asked))?.[1]
+          const nonce = /sec-websocket-key: (\S+)/i.exec(String(asked))?.[1]
           // Asked for no socket, it says its line, as a door does.
-          if (key === undefined) {
-            const line = `Banda on arc · ${hostKey}\n`
+          if (nonce === undefined) {
+            const line = `Banda on arc · ${key.now}\n`
             return socket.end(
               `HTTP/1.1 200 OK\r\ncontent-type: text/plain\r\ncontent-length: ${Buffer.byteLength(line)}\r\nconnection: close\r\n\r\n${line}`
             )
           }
           const accept = createHash("sha1")
-            .update(`${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
+            .update(`${nonce}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`)
             .digest("base64")
           const frame = Buffer.from(
-            JSON.stringify({ type: "challenge", host_key: hostKey })
+            JSON.stringify({ type: "challenge", host_key: key.now })
           )
           socket.write(
             `HTTP/1.1 101 Switching Protocols\r\nupgrade: websocket\r\nconnection: Upgrade\r\nsec-websocket-accept: ${accept}\r\n\r\n`
@@ -1395,6 +1405,7 @@ const doorOf = (hostKey: string) =>
     }),
     (server) => Effect.sync(() => server.close())
   )
+}
 
 it.live(
   "this machine woke: a machine that is away is asked for again at once, and no engine stopped there is started; so is one the Person tries again; a live one stays as it is",
@@ -2348,8 +2359,11 @@ relay = "${relay}"
           ])
           yield* reaches((host) => host.state === "refused")
           const link = invitedBy(HOST_KEY)
-          const bare = yield* Effect.flip(hosts.door(direct))
-          expect(bare.message).toContain("added already")
+          // A bare address renews no row whose machine did not prove that
+          // it removed this device.
+          if (!removed) {
+            yield* addedAlready(hosts.door(direct))
+          }
           const others = yield* Effect.flip(
             hosts.door(relay, invitedBy("b".repeat(43)))
           )
@@ -2377,10 +2391,9 @@ relay = "${relay}"
             ])
             yield* hosts.start("arc")
             yield* reaches((host) => host.state === "connecting")
-            const stale = yield* Effect.flip(
+            yield* addedAlready(
               hosts.join({ ...machine, device: "stale" }, Effect.die("stale"))
             )
-            expect(stale.message).toContain("added already")
           }
           if (during) {
             // A new list while network.hand is pending can refresh
@@ -2408,8 +2421,7 @@ relay = "${relay}"
           })
           expect(readFileSync(file, "utf8")).toEqual(toml)
           expect(roads.get(HOST_KEY)?.relay).toBe(relay)
-          const again = yield* Effect.flip(hosts.door(at, link))
-          expect(again.message).toContain("added already")
+          yield* addedAlready(hosts.door(at, link))
         }).pipe(
           Effect.scoped,
           Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
@@ -2809,6 +2821,255 @@ it.effect(
         expect(run.provedHere).toEqual(after)
       }
     })
+)
+
+/** How the window has arc: a row of hosts.toml, by ssh too or not, or only
+ * handed. */
+type Kind = {
+  row?: "relay" | "ssh" | "handed"
+  removed?: boolean
+  ends?: boolean
+}
+/** What arc's relay answers a dial, until this device's second pairing
+ * there: refused, unless a test says otherwise. */
+type Relayed = { now: Effect.Effect<{ port: number } | { refused: string }> }
+/** arc, whose door proved it removed this device, for `used`. */
+const removedArc = (
+  used: (arc: {
+    hosts: Hosts["Service"]
+    /** Its door, which `key` answers at. */
+    direct: string
+    key: { now: string }
+    roads: Roads
+    relayed: Relayed
+    /** The port it is reached at. */
+    port: number
+    /** The page returns a second device's pairing. */
+    pairs: (
+      over?: Partial<Parameters<Hosts["Service"]["join"]>[0]>
+    ) => ReturnType<Hosts["Service"]["join"]>
+    unchanged: Effect.Effect<void>
+  }) => Effect.Effect<void, unknown, Hosts>,
+  { row = "relay", removed = true, ends }: Kind = {}
+) =>
+  Effect.gen(function* () {
+    const key = { now: HOST_KEY }
+    const door = yield* doorOf(key)
+    const { port } = door.address() as AddressInfo
+    const direct = `http://127.0.0.1:${port}`
+    const relay = yield* relayOf
+    const fake = fakeHosts()
+    const file = join(fake.dir, "hosts.toml")
+    const proved = join(fake.dir, "host-keys.json")
+    const filed = row !== "handed"
+    if (filed) writeFileSync(proved, JSON.stringify({ [HOST_KEY]: "arc" }))
+    const toml = filed
+      ? `[[hosts]]\nname = "arc"\n${row === "ssh" ? `ssh = "arc"\n` : ""}relay = "${relay}"\n`
+      : ""
+    const roads: Roads = new Map([[HOST_KEY, { relay, removed, ends }]])
+    const refused = "This device was removed from this machine."
+    const relayed: Relayed = {
+      now: Effect.succeed({ refused }),
+    }
+    const dial = () =>
+      Effect.suspend(() =>
+        roads.get(HOST_KEY)?.handedDevice === "second"
+          ? Effect.succeed({ port })
+          : relayed.now
+      )
+    yield* Effect.gen(function* () {
+      const hosts = yield* Hosts
+      yield* hosts.hand([
+        {
+          name: "arc",
+          host_key: HOST_KEY,
+          device: "first",
+          door: direct,
+          relay,
+        },
+      ])
+      yield* reaches((host) => host.state === "refused")
+      const before = yield* hosts.current
+      yield* used({
+        hosts,
+        direct,
+        key,
+        roads,
+        relayed,
+        port,
+        pairs: (over) =>
+          hosts.join(
+            {
+              name: "arc",
+              hostKey: HOST_KEY,
+              device: "second",
+              door: direct,
+              ...over,
+            },
+            Effect.die("a new row")
+          ),
+        unchanged: Effect.gen(function* () {
+          expect(yield* hosts.current).toEqual(before)
+          expect(roads.get(HOST_KEY)?.handedDevice).toBeUndefined()
+          expect(readFileSync(file, "utf8")).toBe(toml)
+        }),
+      })
+    }).pipe(
+      Effect.scoped,
+      Effect.provide(hostsOn(fake, {}, toml, KEY, proved, dial, roads))
+    )
+  }).pipe(Effect.scoped)
+
+it.live(
+  "a machine that removed this device is asked again at its bare address, and pairs it in the same row once its Person allows it (#4669)",
+  () =>
+    Effect.gen(function* () {
+      for (const row of ["relay", "ssh", "handed"] as const)
+        yield* removedArc(
+          ({ hosts, direct, pairs, unchanged }) =>
+            Effect.gen(function* () {
+              yield* hosts.door(direct)
+              // Refused there or out of time, the page returns nothing:
+              // the row is as it was, and asks again.
+              yield* unchanged
+              yield* hosts.door(direct)
+              yield* unchanged
+              const renewed = yield* pairs()
+              expect(renewed).toMatchObject({ name: "arc", renewed: true })
+              yield* reaches((host) => host.state === "live")
+              expect(yield* hosts.current).toHaveLength(1)
+              expect(yield* hosts.addressNow("arc")).toMatchObject({
+                door: { device: "second", hostKey: HOST_KEY },
+              })
+              // Used once; and live, it is asked at no more.
+              yield* addedAlready(pairs({ device: "third" }))
+              yield* addedAlready(hosts.door(direct))
+            }),
+          { row }
+        )
+    }),
+  20_000
+)
+
+it.live(
+  "the code a removed device waits by is taken as it was asked, whatever its row does until its Person allows it (#4669)",
+  () =>
+    Effect.gen(function* () {
+      // Its row is on its next go, which has not answered.
+      yield* removedArc(({ hosts, direct, relayed, pairs }) =>
+        Effect.gen(function* () {
+          yield* hosts.door(direct)
+          relayed.now = Effect.never
+          yield* hosts.start("arc")
+          yield* reaches((host) => host.state === "connecting")
+          const row = yield* pairs()
+          expect(row).toMatchObject({ name: "arc", renewed: true })
+          yield* reaches((host) => host.state === "live")
+          expect(yield* hosts.current).toHaveLength(1)
+        })
+      )
+      // The engine holds it no more, and the row waits for its next go.
+      yield* removedArc(
+        ({ hosts, direct, pairs }) =>
+          Effect.gen(function* () {
+            yield* until(() =>
+              logged.some((line) => /holds it again/.test(line))
+            )
+            yield* hosts.door(direct)
+            const row = yield* pairs()
+            expect(row).toMatchObject({ name: "arc", renewed: true })
+            yield* reaches((host) => host.state === "live")
+          }),
+        { ends: true }
+      )
+      // Let in again there meanwhile, as the device it was: it takes the
+      // ID its door gave last.
+      yield* removedArc(({ hosts, direct, relayed, port, roads, pairs }) =>
+        Effect.gen(function* () {
+          yield* hosts.door(direct)
+          relayed.now = Effect.succeed({ port })
+          yield* hosts.start("arc")
+          yield* reaches((host) => host.state === "live")
+          yield* pairs()
+          expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+          expect(yield* hosts.current).toHaveLength(1)
+        })
+      )
+      // Paired by another way meanwhile: that newer pairing stands.
+      yield* removedArc(({ hosts, direct, roads, pairs }) =>
+        Effect.gen(function* () {
+          yield* hosts.door(direct)
+          yield* hosts.hand([
+            {
+              name: "arc",
+              host_key: HOST_KEY,
+              device: "newer",
+              door: direct,
+            },
+          ])
+          yield* addedAlready(pairs())
+          expect(roads.get(HOST_KEY)?.handedDevice).toBeUndefined()
+        })
+      )
+      // Stopped from here meanwhile: paired again, and still stopped.
+      yield* removedArc(
+        ({ hosts, direct, roads, pairs }) =>
+          Effect.gen(function* () {
+            yield* hosts.door(direct)
+            yield* hosts.stop("arc", false)
+            yield* reaches((host) => host.state === "stopped")
+            yield* pairs()
+            expect(roads.get(HOST_KEY)?.handedDevice).toBe("second")
+            expect((yield* hosts.current)[0]).toMatchObject({
+              name: "arc",
+              state: "stopped",
+            })
+          }),
+        { row: "ssh" }
+      )
+    }),
+  20_000
+)
+
+it.live(
+  "a bare address renews no row but one whose own machine proved that it removed this device (#4669)",
+  () =>
+    Effect.gen(function* () {
+      // Refused by its relay alone, which is no word of the machine's.
+      yield* removedArc(
+        ({ hosts, direct, unchanged }) =>
+          Effect.andThen(addedAlready(hosts.door(direct)), unchanged),
+        { removed: false }
+      )
+      // Another machine answers at the address it had, at once or once it
+      // was asked, and an older asking ends with that.
+      yield* removedArc(({ hosts, direct, key, pairs, unchanged }) =>
+        Effect.gen(function* () {
+          yield* hosts.door(direct)
+          const hostKey = "b".repeat(43)
+          yield* addedAlready(pairs({ hostKey }))
+          key.now = hostKey
+          yield* addedAlready(hosts.door(direct))
+          yield* addedAlready(pairs())
+          yield* unchanged
+        })
+      )
+      // Stopped from here, it waits for Start.
+      yield* removedArc(
+        ({ hosts, direct }) =>
+          Effect.gen(function* () {
+            yield* hosts.stop("arc", false)
+            yield* reaches((host) => host.state === "stopped")
+            yield* addedAlready(hosts.door(direct))
+          }),
+        { row: "ssh" }
+      )
+      // Not asked first, no pairing is taken for it.
+      yield* removedArc(({ pairs, unchanged }) =>
+        Effect.andThen(addedAlready(pairs()), unchanged)
+      )
+    }),
+  20_000
 )
 
 it.live(

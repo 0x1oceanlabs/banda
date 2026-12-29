@@ -181,6 +181,8 @@ type Kept = {
   readonly relay?: string
   readonly link: Link
   readonly address?: EngineAt
+  /** The machine that proved it removed this device, on this go. */
+  readonly revokedBy?: string
   readonly go: number
   readonly next?: Deferred.Deferred<void>
 }
@@ -476,8 +478,8 @@ export class Hosts extends Context.Service<
                 list.map((one) => (one.name === host.name ? to(one) : one))
               )
             const tell: Tell = {
-              set: (link, address) =>
-                change((one) => ({ ...one, link, address })),
+              set: (link, address, revokedBy) =>
+                change((one) => ({ ...one, link, address, revokedBy })),
               begin: (next, link = { state: "connecting" }) =>
                 change((one) => ({
                   name: one.name,
@@ -817,7 +819,7 @@ export class Hosts extends Context.Service<
               )
               if (renews) {
                 // A new pairing of the same machine. Keep its other
-                // road, name and ssh settings, and retry this hold.
+                // road, name and ssh settings, and go there now, its wait over.
                 const { row, was: by } = renews
                 // One written by hand is found by its door alone, which
                 // this may change: by its key from now on.
@@ -845,6 +847,7 @@ export class Hosts extends Context.Service<
                     )
                   )
                 yield* run.again(hostKey)
+                yield* Effect.ignore(wake(row.name, ["refused"]))
                 // By the name it has now, where the list gave its own to
                 // another machine or to none meanwhile.
                 const now = handedOf(row.name)

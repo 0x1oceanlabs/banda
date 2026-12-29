@@ -55,7 +55,8 @@ page is one part of. A change to main changes this page in the same PR.
   can be used once. Connect refuses a machine already in the list
   before spending its invitation. After the engine reports that this
   machine revoked the device, a fresh link for the same host key can
-  pair it again in the same row (#5056). Main keeps the name, other
+  pair it again in the same row (#5056). So can its bare address, once
+  that machine's Person allows the code (#4669). Main keeps the name, other
   road and ssh login. It hands the new device ID to the engine and
   asks it to retry. An older engine can report a live connection
   before the new list arrives. For that same machine, main then uses

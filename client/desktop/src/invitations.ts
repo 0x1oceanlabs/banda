@@ -26,7 +26,7 @@ import {
   type Run,
 } from "./routes"
 
-type Row = HostEntry & { link: Pick<Link, "state"> }
+type Row = HostEntry & { link: Pick<Link, "state">; revokedBy?: string }
 
 export function invitations(
   run: Run,
@@ -50,8 +50,9 @@ export function invitations(
 ) {
   const { key, times } = run
   // A door answers for one machine, a relay for many. Each key
-  // found there can join once. One asked by an invitation can renew
-  // a row: it remembers which, and how that was handed then.
+  // found there can join once. One asked by an invitation, or at the
+  // door of a machine that removed this device, can renew a row: it
+  // remembers which, and how that was handed then.
   type Renewal = { row: Row; was?: Door; filed: boolean }
   type Asked = { invited: boolean; again?: Renewal }
   const found = new Map<
@@ -64,7 +65,9 @@ export function invitations(
    * pairing in that row (#5166): the relay does not say whether that
    * machine removed this device, and one it still has is answered with
    * the ID it has. The row is that machine's by its key, never by its
-   * address. With the `device` it got, `asked` is answered. */
+   * address. Its bare address renews it too where its door proved that it
+   * removed this device (#4669): its Person allows the code there. With
+   * the `device` it got, `asked` is answered. */
   const adding = (
     door: string,
     hostKey: string,
@@ -90,10 +93,14 @@ export function invitations(
       const was = asked.again?.was
       const takes =
         device === undefined
-          ? row && NOT_THERE.has(row.link.state)
-          : !at || !was || at.device === was.device || at.device === device
-      if (asked.invited && row && its && takes)
-        return { row, was: at ?? was, filed }
+          ? row &&
+            NOT_THERE.has(row.link.state) &&
+            (asked.invited || row.revokedBy === hostKey)
+          : // Judged as it was asked: its row may be on another go by the
+            // time the Person allows the code.
+            (asked.invited || asked.again) &&
+            (!at || !was || at.device === was.device || at.device === device)
+      if (row && its && takes) return { row, was: at ?? was, filed }
       return yield* new Refused({
         message: `That machine is added already: it is ${name}.`,
       })

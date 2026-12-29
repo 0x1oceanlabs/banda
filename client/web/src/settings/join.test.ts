@@ -13,8 +13,10 @@ const SECRET = "s".repeat(43)
 
 // What main finds at the address: a relay that refuses this device, or a
 // machine's door.
-const found = vi.hoisted(() => vi.fn())
-vi.mock("../boot", () => ({ device: { hosts: { door: found } } }))
+const { found, kept } = vi.hoisted(() => ({ found: vi.fn(), kept: vi.fn() }))
+vi.mock("../boot", () => ({
+  device: { hosts: { door: found, join: kept } },
+}))
 vi.mock("@banda/contract", async (real) => ({
   ...(await real<typeof import("@banda/contract")>()),
   askAtDoor: vi.fn(),
@@ -71,13 +73,18 @@ test("a relay that refuses this device ends the asking in its words, with this d
   expect(said).toEqual([])
 })
 
-/** What `join` fails with at server's door as the asking there stands so. */
-async function joining(asking: Asking, engine?: Engine): Promise<unknown> {
+/** server's door answers an asking there so, one after another. */
+function answers(...said: Asking[]) {
   found.mockResolvedValue({ hostKey: KEY, name: "server", key: "k" })
   vi.mocked(askAtDoor).mockImplementation((_url, _asker, heard) => {
-    queueMicrotask(() => heard(asking))
+    queueMicrotask(() => said.forEach(heard))
     return () => {}
   })
+}
+
+/** What `join` fails with at server's door as the asking there stands so. */
+async function joining(asking: Asking, engine?: Engine): Promise<unknown> {
+  answers(asking)
   const door = "https://server.tail1234.ts.net"
   const invited = { hostKey: KEY, secret: SECRET }
   return join({ door, invited }, () => {}, engine).done.catch(
@@ -140,4 +147,29 @@ test("this window's own engine vouches for it at the door it was invited to, and
 
   await joining(lost)
   expect(vi.mocked(askAtDoor).mock.lastCall?.[4]).toBeUndefined()
+})
+
+test("a code its Person refuses, or lets run out, adds nothing, and the next asking has a code of its own (#4669)", async () => {
+  kept.mockResolvedValue({ name: "server", renewed: true })
+  const door = "https://server.tail1234.ts.net"
+  const codes: (string | undefined)[] = []
+  const asks = (code: string, answer: Asking) => {
+    answers({ state: "asked", code, until: 0, hostKey: KEY }, answer)
+    return join({ door }, (said) => codes.push(said.code)).done
+  }
+  for (const [code, message] of [
+    ["AAAA-1111", "This device was not allowed to join this machine."],
+    ["BBBB-2222", "No one allowed this device in time."],
+  ] as const) {
+    const refusal = { code: "forbidden", message } as const
+    await expect(asks(code, { state: "refused", refusal })).rejects.toThrow(
+      `server: ${message}`
+    )
+    expect(kept).not.toHaveBeenCalled()
+  }
+  await asks("CCCC-3333", { state: "paired", device: "second", hostKey: KEY })
+  expect(codes.filter(Boolean)).toEqual(["AAAA-1111", "BBBB-2222", "CCCC-3333"])
+  expect(kept).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ door, device: "second", hostKey: KEY })
+  )
 })
