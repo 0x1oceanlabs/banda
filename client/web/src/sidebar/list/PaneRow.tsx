@@ -6,9 +6,10 @@ import {
 import { callColor, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
+import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import type { CSSProperties } from "react"
-import { Meta, ProjectBadge } from "../cards/parts"
+import { Meta } from "../cards/parts"
 import { ROW_ACT, RowActs, rowLook } from "../cards/row"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
@@ -112,7 +113,8 @@ export function PaneRow({
                   </span>
                 )
               )}
-              {summary && !under && <ProjectBadge project={summary} />}
+              {/* The × takes its place under the pointer, so it has no card. */}
+              {summary && !under && <ProjectSign project={summary} size={14} />}
             </span>
             <span data-acts-room="" className="[grid-area:1/1]" />
           </span>

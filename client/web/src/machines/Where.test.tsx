@@ -1,0 +1,109 @@
+// @vitest-environment happy-dom
+import type { ProjectSummary } from "@banda/contract"
+import type { Named } from "@banda/contract/machines"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { renderToStaticMarkup } from "react-dom/server"
+import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { type Place, Where } from "./Where"
+
+const summary: ProjectSummary = {
+  id: "p1",
+  name: "work",
+  folder: "/home/ada/code/work",
+  pinned: false,
+  archived: false,
+  sees_others: false,
+  sign: { kind: "letters", text: "W", picked: false },
+  trusted: true,
+  scratch: false,
+  missing: false,
+}
+const devbox: Named = { name: "devbox", icon: "server" }
+const place: Place = { project: "p1", summary }
+
+let root: Root
+/** A click on the row the signs stand in. */
+const pressed = vi.fn()
+beforeEach(() => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  vi.useFakeTimers()
+  const host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+afterEach(() => {
+  act(() => root.unmount())
+  document.body.replaceChildren()
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
+
+/** The card of `of`, as the pointer rests on its signs. */
+async function card(of: Place, size: 14 | 16 = 16) {
+  act(() =>
+    root.render(
+      <div onClick={pressed}>
+        <Where place={of} size={size} project />
+      </div>
+    )
+  )
+  const signs = document.querySelector("[data-where]")!
+  await act(async () => {
+    for (const type of ["pointerenter", "mouseenter", "mouseover", "mousemove"])
+      signs.dispatchEvent(new MouseEvent(type, { bubbles: true }))
+    await vi.advanceTimersByTimeAsync(500)
+  })
+  return document.querySelector('[data-slot="hover-card-content"]')
+}
+
+test("the two signs are of the size asked, as one target with no tooltip of the browser's", () => {
+  for (const size of [14, 16] as const) {
+    const html = renderToStaticMarkup(
+      <Where place={place} size={size} project machine={devbox} />
+    )
+    expect(html.match(/data-where=""/g)).toHaveLength(1)
+    expect(html).toMatch(
+      new RegExp(`data-sign="letters" style="width:${size}px;height:${size}px`)
+    )
+    expect(html).toMatch(new RegExp(`<svg[^>]* width="${size}"`))
+    expect(html).not.toContain("title=")
+  }
+})
+
+test("a machine out of reach is dim and says why to a screen reader; a Project not trusted says so", () => {
+  const html = renderToStaticMarkup(
+    <Where
+      place={{ ...place, summary: { ...summary, trusted: false } }}
+      size={16}
+      project
+      machine={devbox}
+      why="devbox is away"
+    />
+  )
+  expect(html).toContain("opacity-55")
+  expect(html).toMatch(/sr-only">devbox<.*sr-only"> · devbox is away</)
+  expect(html).toContain('aria-label="work, not trusted"')
+  expect(html).not.toContain("title=")
+})
+
+test("the card names the Project and its folder, and a Copy, a missing trust and an Arc only where so", async () => {
+  // Each text begins with the sign's letter.
+  expect((await card(place))?.textContent).toBe("Wwork~/code/work")
+  const more = await card({
+    ...place,
+    summary: { ...summary, trusted: false },
+    copy: "reboot-3f2a",
+    leader: { name: "Ground", away: true },
+  })
+  expect(more?.textContent).toBe(
+    "WNot trustedwork~/code/work" +
+      "In a copy, reboot-3f2a" +
+      "Not trusted: its own settings wait" +
+      "Ground leads it, away"
+  )
+  // Read only: nothing in it takes a click, nor does what it stands in.
+  expect(more?.querySelector("button, a")).toBeNull()
+  act(() => (more as HTMLElement).click())
+  expect(pressed).not.toHaveBeenCalled()
+})

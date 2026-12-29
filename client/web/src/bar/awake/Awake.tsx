@@ -21,8 +21,6 @@
  * It holds this machine alone: the window's own. Another machine's card
  * says why that one is awake.
  */
-import type { AwakeWhy } from "@banda/contract/machines"
-import { cleanPower, hearPower } from "@banda/core"
 import { useHereNamed } from "@banda/core/react"
 import {
   Popover,
@@ -36,7 +34,7 @@ import { useRead } from "@banda/ui/hooks/use-read"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
 import { CoffeeIcon } from "lucide-react"
-import { useEffect, useMemo, useState } from "react"
+import { useMemo, useState } from "react"
 import { useTurnsOn } from "../../calls/battery"
 import { HERE } from "../../calls/stores"
 import { useLookSettings } from "../../look"
@@ -48,6 +46,7 @@ import {
   byHandPicked,
   byHandValue,
 } from "../../machines/by-hand"
+import { usePower } from "../../machines/power"
 import { useByHand } from "../../settings/KeepAwakeRow"
 import {
   FILE,
@@ -65,29 +64,14 @@ const RULES: readonly { key: AwakeKey; title: string }[] = [
   { key: "awake-plugged-in", title: "While plugged in" },
 ]
 
-/** Why this machine's engine holds it awake, as it says on
- * `machine.power`; none before it says, or from an engine older than it. */
-function useAwakeWhy(engine: WidgetProps["engine"]) {
-  const [why, setWhy] = useState<AwakeWhy | null>()
-  useEffect(
-    () =>
-      hearPower(
-        engine,
-        (said) => setWhy(cleanPower(said).awake),
-        () => setWhy(undefined)
-      ),
-    [engine]
-  )
-  return why
-}
-
 /** The cup, as the top of this file says. */
 function AwakeWidget({ engine }: WidgetProps) {
   const name = useHereNamed()?.name ?? "this machine"
   const now = useMinute()
   const keyed = useLookSettings()[FILE]
   const { by, picked } = useByHand(keyed?.[AWAKE_UNTIL], now)
-  const why = useAwakeWhy(engine)
+  // Why its engine holds it awake; none before it says.
+  const why = usePower(engine)?.awake
   const turns = useTurnsOn(HERE)
   const [open, setOpen] = useState(false)
   // Its engine holds nothing for the hand, as on Windows: no steam.

@@ -396,10 +396,6 @@ function batteryHere(): boolean {
   }
 }
 
-/** What the window says of a battery in full (ADR 0097, decision 7). */
-const BATTERY =
-  /^\d+% · (on battery|charging|on power)( · \d+:\d\d (left|to full))?$/
-
 /** The card a machine's mark opens as the pointer rests on it. */
 const cardOf = (page: Page, name = "arc") =>
   page.getByRole("group", { name: `${name} facts` })
@@ -575,27 +571,14 @@ test("another machine's Tasks show among this one's with its mark; stopped there
     lineOf(page, "Hosts over ssh, wait").locator("[data-time]")
   ).toHaveText(SHORT_TIME)
   await shot(page, "pr2-1-projects-live")
-  // Its mark's card has its longer facts: what it is, why it is awake,
-  // with its Agent at work there, its build and its address; its battery
-  // where it has one (ADR 0097).
+  // Its mark's card says where the Task works (#5779): its Project, and
+  // arc, how it stands, with its battery where it has one.
   await mark.hover()
   const card = cardOf(page)
   await expect(card).toContainText("live")
-  await expect(card.getByRole("definition")).toContainText([
-    "While 1 Agent works there",
-    "same as here",
-    "arc",
-  ])
-  const terms = card.getByRole("term")
-  if (batteryHere()) {
-    await expect(terms).toContainText(["Battery", "Awake", "Build", "Address"])
-    await expect(
-      card.getByRole("definition").filter({ hasText: "%" })
-    ).toHaveText(BATTERY)
-  } else {
-    await expect(terms).toContainText(["Awake", "Build", "Address"])
-    await expect(terms.filter({ hasText: "Battery" })).toHaveCount(0)
-  }
+  await expect(cardOf(page, "banda")).toBeVisible()
+  if (batteryHere()) await expect(card).toContainText(/battery \d+%/)
+  else await expect(card).not.toContainText("battery")
   const box = await mark.boundingBox()
   if (box) await shot(page, "machine-card", { x: box.x + 12, y: box.y + 8 })
   await page.mouse.move(900, 700)

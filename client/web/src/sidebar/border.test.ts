@@ -59,11 +59,10 @@ const OUT: Record<string, string[]> = {
     "tiling/opening",
     "titles/ThreadMenu",
   ],
-  "cards/ThreadCard.tsx": ["machines/words"],
+  "cards/ThreadCard.tsx": ["machines/Where", "machines/words"],
   "list/CardMenu.tsx": ["titles/ThreadMenu"],
   "list/Empty.tsx": ["window/items"],
   "list/LaterPicker.tsx": ["calls/later-time", "look", "window/items"],
-  "list/MachineCard.tsx": ["calls/battery", "machines/words"],
   "list/MachinesPopover.tsx": [
     "bar/update/heard",
     "calls/battery",

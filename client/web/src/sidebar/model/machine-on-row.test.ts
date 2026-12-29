@@ -67,7 +67,6 @@ const machinesOn = (rows: MachineRows, place: Stand = "turn") =>
   }).lines.map((line) => line.right.filter((slot) => slot.kind === "machine"))
 const slot = (named: boolean) => ({
   kind: "machine",
-  host: "arc",
   machine: arc,
   named,
 })

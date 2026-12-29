@@ -1,6 +1,5 @@
 import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Emblem, emblemOf, type EmblemOf } from "@banda/ui/components/emblem"
-import { MachineMark } from "@banda/ui/components/machine-icon"
 import type { ProjectSummary } from "@banda/contract"
 import { useHeldDoes } from "@banda/ui/hooks/use-held-does"
 import { useMinute } from "@banda/ui/hooks/use-now"
@@ -22,7 +21,7 @@ import {
 } from "react"
 import type { Act } from "../model/acts"
 import { awayShort, unfitShort, unfitTip } from "../../machines/words"
-import { MachineCard } from "../list/MachineCard"
+import { type Place, Where } from "../../machines/Where"
 import { keyOf, type Row } from "../model/rows"
 import { Card, type CardLine, type Drawn, type ShownAct } from "./Card"
 import {
@@ -36,12 +35,12 @@ import {
 import {
   CardTitle,
   Diff,
+  EDGE,
   MarkCell,
   Meta,
   PaneIcons,
   Parent,
   PlanCount,
-  ProjectBadge,
   ProjectName,
   PullChip,
   Says,
@@ -224,6 +223,18 @@ function Piece({
   const withMenu = useContext(SignMenu)
   // Its words stand as of when its machine was last heard, while away.
   const at = card.away?.since ?? now
+  // Where it works, as the card of its Project's and its machine's signs
+  // says it.
+  const place: Place = {
+    project: row.project.id,
+    summary: row.project,
+    host: row.host,
+    copy: row.listed.copy,
+    leader: card.child?.arc && {
+      name: card.child.parent,
+      away: card.child.arc.away,
+    },
+  }
   switch (slot.kind) {
     case "mark":
       // Its look's colour, or its weight for what calls no one (ADR 0099,
@@ -275,14 +286,7 @@ function Piece({
       return <PullChip pull={slot} />
     case "project": {
       const sign = slot.alone ? (
-        <ProjectBadge
-          project={slot.project}
-          leader={
-            card.child?.arc
-              ? { name: card.child.parent, away: card.child.arc.away }
-              : undefined
-          }
-        />
+        <Where place={place} size={14} project edge={EDGE} />
       ) : (
         <ProjectName project={slot.project} />
       )
@@ -296,20 +300,19 @@ function Piece({
       return <Parent title={slot.title} />
     case "planMode":
       return <Meta>Plan</Meta>
-    case "machine": {
+    case "machine":
       // A machine (ADR 0095, decision 5): its icon and name, small and
       // muted, with no border; its icon alone where room is short or the
-      // Person asked. Another machine's card, as the pointer rests on it,
-      // says the rest; this machine has none, its name its icon's tooltip.
-      const form = slot.named ? "compact" : "icon"
-      if (slot.host === undefined)
-        return <MachineMark named={slot.machine} form={form} />
+      // Person asked.
       return (
-        <MachineCard host={slot.host} className="flex shrink-0">
-          <MachineMark named={slot.machine} form={form} title="" />
-        </MachineCard>
+        <Where
+          place={place}
+          size={14}
+          machine={slot.machine}
+          named={slot.named}
+          edge={EDGE}
+        />
       )
-    }
     case "panes":
       return <PaneIcons panes={slot.panes} />
     case "harness":

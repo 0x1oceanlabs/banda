@@ -11,8 +11,10 @@ import { short } from "@banda/ui/lib/words"
 import {
   awaySince,
   buildName,
+  HERE,
   type HostState,
   isKnown,
+  notAnswered,
   otherBuild,
   type Shown,
 } from "@banda/core"
@@ -143,6 +145,45 @@ export function footWords(shown: Shown, now: number): string {
       return stateWords(state)
   }
 }
+
+/** How machine `shown` stands on the card of where a Task works, out of
+ * reach for `away` (`useAwayFor`): "this machine" and "live" while it is
+ * live, "other build", "away · 40 min"; else as Settings says it. */
+export function whereWords({ name, state }: Shown, away?: string): string {
+  if (state.state !== "live") return away ? `away · ${away}` : stateWords(state)
+  if (name === HERE) return "this machine"
+  return otherBuild(state) ? "other build" : "live"
+}
+
+/** Why a machine is out of reach: the link ended, it has not answered
+ * since 14:02, or why Banda there refused; none while it is live, or on
+ * its way. */
+export function whyOf({
+  state,
+  stale,
+  name,
+  named,
+  asOf,
+}: Shown): string | undefined {
+  switch (state.state) {
+    case "away":
+      // This machine's own says it restarts.
+      return stale && name !== HERE ? notAnswered(named, asOf) : state.why
+    case "refused":
+      return state.why
+    case "stopped":
+      return `Banda is stopped on ${named.name}`
+    default:
+      return undefined
+  }
+}
+
+/** Why it is, on that card: away, since when it is silent, as what its
+ * link says changes with each try. */
+export const whereWhy = (shown: Shown): string | undefined =>
+  shown.state.state === "away" && shown.name !== HERE
+    ? notAnswered(shown.named, shown.asOf)
+    : whyOf(shown)
 
 /** The two Bandas of a live machine whose engine said what this window
  * cannot read (#2026): its build and version, and this window's. */

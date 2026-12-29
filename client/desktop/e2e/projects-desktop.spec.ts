@@ -270,7 +270,9 @@ test("a Project is pinned, named, archived and removed in its settings, as in T3
   const name = settings.getByRole("textbox", { name: "Project name" })
   await name.fill("Home")
   await name.press("Enter")
-  await expect(lineOf(page, "hello").getByTitle("Home")).toBeVisible()
+  await expect(
+    lineOf(page, "hello").getByRole("img", { name: "Home" })
+  ).toBeVisible()
 
   // Its words to its Agents are kept as the field goes (ADR 0165).
   const words = settings.getByRole("textbox", { name: "Instructions" })

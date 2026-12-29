@@ -437,7 +437,6 @@ describe("3, 2 or 1 lines (ADR 0098, decisions 8 and 9, as amended again)", () =
     expect(kinds(at(1))).toEqual(["mark title | machine time"])
     expect(at(1).lines[0]!.right[0]).toEqual({
       kind: "machine",
-      host: "arc",
       machine: arc,
       named: false,
     })
@@ -530,7 +529,7 @@ describe("slots, by place and group", () => {
     ])
     expect(asks.lines[2]!.left).toEqual([{ kind: "project", project: banda }])
     expect(asks.lines[2]!.right).toEqual([
-      { kind: "machine", host: "arc", machine: arc, named: true },
+      { kind: "machine", machine: arc, named: true },
       { kind: "harness", id: "claude", name: "Claude Code" },
     ])
   })
@@ -575,7 +574,7 @@ describe("slots, by place and group", () => {
     expect(under.child).toEqual({ parent: "Ship the inbox", under: true })
   })
 
-  test("this machine, named as the others are, takes the same slots with no host, as it has no card; its icon alone, line 3 says no name (ADR 0095, decisions 4 and 5)", () => {
+  test("this machine, named as the others are, takes the same slots; its icon alone, line 3 says no name (ADR 0095, decisions 4 and 5)", () => {
     const mac: Named = { name: "mac", icon: "laptop" }
     const asks = card(row("turn"), { machine: mac })
     expect(asks.lines[2]!.right[0]).toEqual({
@@ -591,7 +590,6 @@ describe("slots, by place and group", () => {
     })
     expect(alone.lines[2]!.right[0]).toEqual({
       kind: "machine",
-      host: "arc",
       machine: arc,
       named: false,
     })
