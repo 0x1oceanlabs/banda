@@ -13,10 +13,8 @@ import {
 } from "lucide-react"
 import { keyFor, steers } from "./enter-key"
 
-/** The primary button's place: in the box's one row it is a button's 32,
- * with the row's own gap before it (#5716). */
-const PLACE =
-  "ml-1 rounded-full in-data-[slot=composer-row]:ml-0 in-data-[slot=composer-row]:h-8 in-data-[slot=composer-row]:min-w-8"
+/** The primary button's place: round, a step from what stands before it. */
+const PLACE = "ml-1 rounded-full"
 
 /** Stop is also available on its own while a closed Task's side chat
  * still runs. Only the composer has the key (ADR 0071). */

@@ -11,13 +11,6 @@
       "$ref": "#/$defs/Enter",
       "x-class": "shared"
     },
-    "message-box": {
-      "title": "Message box",
-      "description": "Where the model and access stand.",
-      "x-person": true,
-      "$ref": "#/$defs/MessageBox",
-      "x-class": "shared"
-    },
     "start": {
       "description": "How a new Task starts: on which account (ADR 0093, decision 7),\nand with what on each Harness, by the Harness's ID: `[start.claude]`.\nThe Agents section sets it from the composer's bar.",
       "$ref": "#/$defs/Starts",
@@ -103,23 +96,6 @@
           "description": "Into the queue: it waits until the turn ends.",
           "type": "string",
           "const": "queue"
-        }
-      ]
-    },
-    "MessageBox": {
-      "description": "Where what a message goes with stands: the Agent, its model and what\nit may do.",
-      "oneOf": [
-        {
-          "title": "Under the box",
-          "description": "In a quiet line under the box, which holds the words alone.",
-          "type": "string",
-          "const": "under"
-        },
-        {
-          "title": "In the box",
-          "description": "In the box's own row, beside Send.",
-          "type": "string",
-          "const": "in"
         }
       ]
     },

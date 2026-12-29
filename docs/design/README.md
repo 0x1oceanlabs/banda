@@ -269,8 +269,7 @@ sidebar's panel (`sidebar-shadow` 0.45), the focused tile's soft lift
 moved and a Peek. The message box stands apart by its line, light or
 dark, as the window draws it: the haze [0031] d1 copied from Codex is
 gone. What it runs with (the Agent, the model, access, the context)
-stands in the box's own row, or in a quiet `text-meta` line under it, 24
-high with the small corner, as the Person set it (#5707). There is no
+stands in the box's own row, and nothing under it (#5762). There is no
 shadow under the current card ([0098] d8), under a
 picked segment, a label or a pill, no glow and no coloured ring.
 

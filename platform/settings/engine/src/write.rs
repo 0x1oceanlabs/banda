@@ -4,6 +4,7 @@
 //! and writes nothing the file's own check would refuse.
 
 use crate::Settings;
+use crate::person::dotted;
 use banda_look::Problem;
 use banda_look::SettingsFile;
 use std::path::{Path, PathBuf};
@@ -38,6 +39,14 @@ fn set_in(
     value: &str,
 ) -> Result<(), Vec<Problem>> {
     let mut open = Open::new(settings, config, name, key)?;
+    let parts: Vec<_> = (open.tables.iter().map(Key::get))
+        .chain([open.leaf.as_str()])
+        .collect();
+    let whole_key = dotted(&parts);
+    if (settings.file(name)).is_some_and(|file| file.silent(&whole_key)) {
+        let says = format!("{whole_key} is no longer a setting");
+        return Err(whole(&open.path, says));
+    }
     let value = value
         .parse::<Value>()
         .unwrap_or_else(|_| Value::from(value));
@@ -682,6 +691,24 @@ mod tests {
         let refused = WHOLE.set(config.path(), "tiling.toml", "columns.alone", "wide");
         assert!(refused.is_err());
         assert!(!text_of(&config, "tiling.toml").contains("\nalone ="));
+    }
+
+    #[test]
+    fn a_key_read_in_silence_is_no_setting_to_write_but_goes_with_reset() {
+        let config = tempfile::tempdir().unwrap();
+        let refused = WHOLE.set(config.path(), "agents.toml", "message-box", "in");
+        assert_eq!(
+            refused.unwrap_err()[0].message,
+            "message-box is no longer a setting"
+        );
+        assert!(!config.path().join("agents.toml").exists());
+
+        let said = "enter = \"queue\"\nmessage-box = \"in\"\n";
+        std::fs::write(config.path().join("agents.toml"), said).unwrap();
+        WHOLE
+            .reset(config.path(), "agents.toml", "message-box")
+            .unwrap();
+        assert_eq!(text_of(&config, "agents.toml"), "enter = \"queue\"\n");
     }
 
     #[test]

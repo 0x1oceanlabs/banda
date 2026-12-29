@@ -183,8 +183,6 @@ const FILE: banda_look::SettingsFile = banda_look::SettingsFile::of::<sending::A
             // What wakes an Arc is read where the Arc runs (ADR 0185, 0207).
             ("arc", banda_look::Class::Machine),
             ("enter", banda_look::Class::Shared),
-            // How the Person writes is theirs on each of their devices.
-            ("message-box", banda_look::Class::Shared),
             // The Person's words reach every Agent, wherever it runs.
             ("instructions", banda_look::Class::Shared),
             // Where a Task stands is the same on each of their devices.

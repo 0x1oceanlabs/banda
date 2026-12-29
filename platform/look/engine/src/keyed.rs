@@ -277,7 +277,8 @@ pub struct Retired {
     /// Only when it is a table: a value there is a key of today's, as
     /// `group = "project"` is where `[group]` was.
     pub table: bool,
-    /// What the file is told.
+    /// What the file is told; nothing, where it is empty: no Stable ever
+    /// read the key, so no Person has to hear of it.
     pub says: &'static str,
 }
 
@@ -288,10 +289,14 @@ pub fn retired(text: &str, retired: &[Retired]) -> (String, Vec<(usize, String, 
     let mut text = text.to_owned();
     let mut said = Vec::new();
     for old in retired {
+        let leaf = old.at.rsplit('.').next().unwrap_or(old.at);
+        // Most files say none of them, and are read often.
+        if !text.contains(leaf) {
+            continue;
+        }
         let Ok(document) = toml_edit::Document::parse(&text) else {
             break;
         };
-        let leaf = old.at.rsplit('.').next().unwrap_or(old.at);
         let found = table_at(document.as_table(), old.at)
             .and_then(|table| table.get_key_value(leaf))
             .filter(|(_, item)| !old.table || item.is_table_like());
@@ -309,7 +314,9 @@ pub fn retired(text: &str, retired: &[Retired]) -> (String, Vec<(usize, String, 
             // whole, and only it, inside braces too.
             spans.extend(entry_at(&text, start).map(|(_, entry)| entry));
         }
-        said.push((start, old.at.to_owned(), old.says.to_owned()));
+        if !old.says.is_empty() {
+            said.push((start, old.at.to_owned(), old.says.to_owned()));
+        }
         for span in spans {
             text = blank(&text, span);
         }

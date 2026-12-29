@@ -23,7 +23,7 @@ export function ContextUsed({ usage }: { usage: Usage }) {
     <span
       title={words}
       data-full={share >= NEARLY_FULL || undefined}
-      className="flex h-7 shrink-0 items-center gap-1.5 px-1.5 text-meta text-muted-foreground tabular-nums in-data-[slot=composer-under]:h-6 data-full:text-destructive"
+      className="flex h-7 shrink-0 items-center gap-1.5 px-1.5 text-meta text-muted-foreground tabular-nums data-full:text-destructive"
     >
       <RingMeter
         className="size-3.5"

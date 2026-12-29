@@ -53,7 +53,6 @@ import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { type Filler, useSlot } from "@banda/ui/slots"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
-import { UNDER_TAKES, useUnderBox } from "../composer/footer"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon, SquareMenuIcon } from "lucide-react"
 import type { ForYou } from "@banda/ui/lib/for-you"
@@ -236,14 +235,10 @@ export function ThreadDetails({
   },
   scope,
   state,
-  boxed,
   onGo,
   run,
   ...props
 }: Omit<DetailsProps, "copy"> & {
-  /** Its Thread draws its message box here: a closed Task has none, and
-   * one that writes in its frame's place has it there. */
-  boxed: boolean
   /** The Task as its engine says it, once it does: its Plan, the Copy it
    * works in, and what its session read of Banda as it last opened (ADR
    * 0165). */
@@ -261,7 +256,6 @@ export function ThreadDetails({
    * pressed in its rows is the Thread's still. */
   scope: (element: HTMLElement | null) => (() => void) | undefined
 }) {
-  const under = useUnderBox() && boxed
   if (!drawn) return null
   const { plan = [], copy } = state ?? {}
   const working = state?.turns.some((turn) => turn.state === "running") ?? false
@@ -419,9 +413,8 @@ export function ThreadDetails({
               width: CARD,
               top: GAP / 2,
               right: GAP,
-              // The dock's own room under the composer, `pb-4`, and the
-              // line under the box where one is drawn (#5707).
-              maxHeight: `calc(100% - ${GAP / 2 + 16 + (under ? UNDER_TAKES : 0)}px)`,
+              // The dock's own room under the composer, `pb-4`.
+              maxHeight: `calc(100% - ${GAP / 2 + 16}px)`,
             }}
             // Plain on the card, a Task's as an Arc's desk: no edge and
             // no ground of its own (the reference; #5717).

@@ -316,7 +316,6 @@ mod tests {
             look.files["agents.toml"],
             serde_json::json!({
                 "enter": "queue",
-                "message_box": "in",
                 "seen_after": 2.5,
                 "waits_in_inbox": true,
                 "details": {"order": [], "hidden": []},
@@ -495,7 +494,6 @@ mod classes {
                     Shared,
                     &[
                         "enter",
-                        "message-box",
                         "instructions",
                         "waits-in-inbox",
                         "rings",
