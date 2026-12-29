@@ -2263,7 +2263,6 @@ mod tests {
         ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
         ("platform/harnesses/engine/src/list.rs", 1350),
         ("platform/network/engine/src/lib.rs", 2000),
-        ("platform/updates/engine/src/lib.rs", 1550),
         ("tools/fake-agent/src/subagents.rs", 1100),
     ];
 
