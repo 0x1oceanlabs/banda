@@ -215,6 +215,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Person's `[arc] tells` and `turns-a-day` as they are then (`arc_is`,
   ADR 0207, decision 2), read where the signature is; a Task made an Arc
   is told so with its Memory's path, and its `[arc]` at its next session.
+  Both paths use `arcs::TOPIC` to tell it to delegate work in the
+  background. The Agent decides what needs work and checks for an
+  existing Task. The engine returns the answer to `send` even without
+  a subscription. A wake alone assigns nothing. Separate calls with
+  different command IDs may still ask for the same work.
 
 - **An Arc keeps a Memory of its own** (ADR 0185, decision 4; ADR 0156;
   `memory.rs`, #3626), its folder `memory/arcs/<arc>/` in the Project's

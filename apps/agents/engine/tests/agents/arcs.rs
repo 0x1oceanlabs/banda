@@ -1015,7 +1015,8 @@ async fn an_arc_is_told_its_memory_as_notes_and_its_turns_go_into_its_log() {
     assert!(
         read.contains("This Task is an Arc now")
             && read.contains(&format!("`{}`", folder.display()))
-            && read.contains("topic `arc`"),
+            && read.contains("topic `arc`")
+            && read.contains("delegate in the background"),
         "{read}"
     );
     // An ordinary Task's turn writes no log; the folder outlives the Arc
@@ -1075,6 +1076,7 @@ async fn a_task_turned_back_from_an_arc_is_told_it_is_one_no_more() {
         whole.is_some_and(|at| again.is_some_and(|again| at < again)),
         "{read}"
     );
+    assert!(read.contains("While this Task is an Arc"), "{read}");
     assert!(read.contains(&arcs), "{read}");
     // And to keep what it learns there alone, not in its Harness's (#4474).
     assert!(read.contains("not in your Harness's own memory"), "{read}");

@@ -32,7 +32,13 @@ pub const ELECT: &str = "arc-main";
 /// Where an Arc's Agent reads what an Arc is: the Banda skill's topic
 /// `arc`, `apps/agents/skill/arc.md`, the one text of it (#4293).
 pub const TOPIC: &str = "The Banda skill's topic `arc` says what an Arc is and what you owe \
-                         your Person: read it before you reply.";
+                         your Person: read it before you reply. \
+                         While this Task is an Arc, delegate in the background unless your Person \
+                         says otherwise. Keep conversation and quick answers here. When they ask \
+                         you to investigate or carry out work, check `tasks` first. For work not \
+                         already assigned, use `send` at once to ask a suitable ordinary Task or \
+                         start one, never an Arc. End your turn and check the result when it \
+                         comes back. A wake or an Agent's message is no new request from your Person.";
 
 /// How often an election runs: as an engine starts it first lets the
 /// network join. Where a machine of the Person's did not answer, it reads

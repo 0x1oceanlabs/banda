@@ -1,5 +1,49 @@
 use super::*;
 
+/// Check what reached the Harness, including when a pre-existing Arc
+/// resumes. No Person or Project instructions and no skill call needed.
+#[tokio::test]
+async fn only_an_arc_is_told_to_delegate_on_open_and_resume() {
+    let root = tempfile::tempdir().unwrap();
+    let shells = root.path().join("shells.json");
+    let fake = harnesses_with(&[("FAKE_AGENT_SHELLS", shells.to_str().unwrap())]);
+    let pipe = Pipe {
+        program: PathBuf::from("/bin/banda"),
+        engine: "ws://127.0.0.1:4000/ws".to_owned(),
+        facts: "# Banda",
+        named: None,
+    };
+    let agents = Agents::new(fake)
+        .piped(pipe)
+        .idle_after(Duration::from_millis(100));
+    let world = World::new_with(root.path(), agents).await;
+    let delegates = || {
+        let frame: Value = serde_json::from_slice(&std::fs::read(&shells).unwrap()).unwrap();
+        frame["prompt"]
+            .as_str()
+            .unwrap()
+            .contains("delegate in the background")
+    };
+    ask_session(&world, None).await;
+    assert!(!delegates());
+
+    let params = json!({ "harness": world.harness, "text": "which session", "arc": {} });
+    let sent = world
+        .call(world.person(), "agents.send", params)
+        .await
+        .unwrap();
+    let arc = &sent["task"];
+    let view = world.until(arc, settled(1)).await;
+    let (session, process) = session_of(&view, &sent["turn"]);
+    assert!(delegates());
+
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let (_, (again, other)) = ask_session(&world, Some(arc)).await;
+    assert_ne!(process, other);
+    assert_eq!(session, again);
+    assert!(delegates());
+}
+
 /// `read` of a Task of another Project, with `project`, by `who`.
 async fn read_across(
     world: &World,
@@ -442,10 +486,17 @@ async fn an_arc_starts_a_task_in_another_project_and_hears_its_answer_once() {
     let (arc, view) = home.finish(None, "work's").await;
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
-    let start = |who, harness: &str| {
+    let request = |who, harness: &str, command| {
         let params = json!({ "project": work.project, "harness": harness, "text": "count" });
-        home.call(who, "agents.send", params)
+        home.kernel.call(
+            who,
+            "agents.send",
+            Some(home.project),
+            Some(command),
+            params,
+        )
     };
+    let start = |who, harness: &str| request(who, harness, CommandId::new());
     let turns = home.until(&arc, |v| !v.turns.is_empty()).await;
     let turns = home
         .until(&arc, settled(turns.turns.len()))
@@ -453,7 +504,11 @@ async fn an_arc_starts_a_task_in_another_project_and_hears_its_answer_once() {
         .turns
         .len();
 
-    let sent = start(reads, "fake").await.unwrap();
+    let command = CommandId::new();
+    let sent = request(reads, "fake", command).await.unwrap();
+    // Replaying the same command must not launch another investigation.
+    assert_eq!(request(reads, "fake", command).await.unwrap(), sent);
+    assert_eq!(work.threads().await.threads.len(), 1);
     let task = sent["task"].clone();
     work.until(&task, settled(1)).await;
     let listed = work.listed(&task).await;

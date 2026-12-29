@@ -266,12 +266,15 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     let server = &read(&mcp)[0];
     assert_eq!(server["args"], json!(["mcp"]));
     // Its `banda mcp` says them after the brief, with where its Task is.
-    let env = server["env"].as_array().unwrap();
-    let told = env
-        .iter()
-        .find(|v| v["name"] == "BANDA_TOLD")
-        .expect("told");
-    let told = told["value"].as_str().unwrap();
+    fn task_words(server: &Value) -> &str {
+        let env = server["env"].as_array().unwrap();
+        let told = env
+            .iter()
+            .find(|v| v["name"] == "BANDA_TOLD")
+            .expect("told");
+        told["value"].as_str().unwrap()
+    }
+    let told = task_words(server);
     assert!(told.starts_with("## Where this Task is\n\n"), "{told}");
     assert!(told.ends_with("\n## Your Person's words\n\nAnswer in Russian.\n"));
     // Its details name what it was told, and how, and keep the whole of
@@ -305,13 +308,24 @@ async fn a_harness_that_takes_no_system_prompt_gets_the_brief_from_banda_mcp() {
     std::fs::remove_file(&mcp).unwrap();
     ask_session(&world, None).await;
     let server = &read(&mcp)[0];
-    let env = server["env"].as_array().unwrap();
-    let told = env.iter().find(|v| v["name"] == "BANDA_TOLD").unwrap();
-    let told = told["value"].as_str().unwrap();
+    let told = task_words(server);
+    assert!(!told.contains("delegate in the background"), "{told}");
     assert!(
         !told.contains("Made in") && !told.contains("Co-Authored-By"),
         "{told}"
     );
+
+    std::fs::remove_file(&mcp).unwrap();
+    // An Arc gets the same delegation rule through MCP alone.
+    let params = json!({ "harness": world.harness, "text": "investigate", "arc": {} });
+    let sent = world
+        .call(world.person(), "agents.send", params)
+        .await
+        .unwrap();
+    world.until(&sent["task"], settled(1)).await;
+    let server = &read(&mcp)[0];
+    let told = task_words(server);
+    assert!(told.contains("delegate in the background"), "{told}");
 }
 
 /// A Harness that takes a system prompt reads its Person's words in it,
