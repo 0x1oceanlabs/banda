@@ -45,6 +45,12 @@ adapter": one rule for every Harness, with no Harness's own worktree flag.
      [the mocks](../research/2026-12-03-a-folder-of-its-own-for-a-task/mocks/01-where-a-task-works.html),
      Roma's choice of 2026-12-03. Once it started, a Task in a Copy names
      it in its Pane's header, and so do the Panes beside it.
+
+   _Amended 2026-12-29 by
+   [ADR 0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md),
+   decision 2: the line is in the Project's menu, and the box's row says
+   "copy"._
+
 2. **It is chosen as the Task starts, and it stays**, as its Harness
    does. Moving a Task that runs between the folder and a Copy comes
    later, if asked for.

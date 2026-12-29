@@ -57,6 +57,10 @@ amendments, and ADR 0078's placing of the moves under the effort slider.
    shows once: the Message box's row has no "who" until the Thread
    starts.
 
+   _Decisions 1 to 3 replaced 2026-12-29 by
+   [ADR 0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md):
+   New has no phrase; who and where are chosen in the message box's row._
+
 4. **A started Thread's row has "who" and "how".** On the right of the
    row, in this order: the mode's shield, "who", "how", and the send
    button.

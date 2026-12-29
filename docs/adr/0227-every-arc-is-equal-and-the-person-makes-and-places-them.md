@@ -142,6 +142,9 @@ because it subscribed, and no rule picks one among them. What is left of
    goes through. One its own Agent put off is woken by what it waits on, as
    before._
 
+   _Added 2026-12-29: the machine in "New Arc" comes with
+   [ADR 0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md)._
+
 ## What it amends
 
 - **ADR 0187**: decisions 1, 2, 4 and 5 go, with the election. Of decision 3

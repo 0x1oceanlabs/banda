@@ -50,6 +50,12 @@ the stages of the work are issue #2036.
    under its phrase, "or open", of the other kinds a Pane may start as.
    The kinds come from what the Apps declare, as the launcher's do today.
    Each names its own key, as the letters are the message's there.
+
+   _Amended 2026-12-29 by
+   [ADR 0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md):
+   there is no phrase and no "or open"; the kinds stand under the box, for
+   an Arc too._
+
 3. **The sidebar is one list, and each thing stands in it once.** It
    lists the Person's Tasks, as ADR 0098 has them, and the open Panes:
    - a Pane of a Task's Group stands under that Task's card: as rows for

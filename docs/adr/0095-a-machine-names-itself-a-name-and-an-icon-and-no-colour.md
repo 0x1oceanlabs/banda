@@ -287,6 +287,11 @@ Machines) and `clip-notes.png`.
    arc". A terminal on arc names it after its folder: "zsh · ~/code/banda
    · arc"._
 
+   _Amended 2026-12-29 by
+   [ADR 0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md),
+   decision 3: a New's box has a control for the machine, which names this
+   one too, and its Project menu groups none by machine._
+
 8. **Elsewhere, in words where icons do not draw.**
    - The top bar does not change: it is this device's, and its
      Connection is its own engine's. The machines' states are on the
