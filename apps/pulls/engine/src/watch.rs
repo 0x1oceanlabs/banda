@@ -73,7 +73,13 @@ pub async fn follow(mut heard: Listener, live: Arc<Live>) {
             .and_then(banda_forge::parse_url);
         let waits = event.kind == "wait.set";
         let kept = heard.react(event, move |tx, event| match (&event.subject, &pull) {
-            (Some(thread), Some(pull)) => keep(tx.sql(), thread, pull, waits),
+            (Some(thread), Some(pull)) => {
+                keep(tx.sql(), thread, pull, waits)?;
+                if waits && let Some((read, _)) = crate::store::read(tx.sql(), pull)? {
+                    crate::stands::say(tx, event.author, pull, &read, true)?;
+                }
+                Ok(())
+            }
             _ => Ok(()),
         });
         match kept.await {

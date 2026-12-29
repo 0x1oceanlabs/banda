@@ -1,7 +1,7 @@
 //! What a Person's Stop ends of a Task's waits: their "Stop waiting", of
 //! all of them or of one they name, and their Stop of a turn a wait opened.
 
-use super::{CALL, TIME, note, off};
+use super::{note, off};
 use crate::model::{Opener, ThreadId, WaitsOn};
 use crate::store;
 use banda_kernel::{Error, Participant, Refusal, Tx};
@@ -76,8 +76,6 @@ pub fn stopped(tx: &mut Tx<'_>, by: Participant, turn: &store::Turn) -> Result<(
     if !matches!((by, turn.opener), (Participant::Person(_), Opener::Told)) {
         return Ok(());
     }
-    let named = |on: &WaitsOn| {
-        [TIME, CALL].contains(&on.source.as_str()) && turn.times.contains(&on.subject)
-    };
+    let named = |on: &WaitsOn| on.on_clock() && turn.times.contains(&on.subject);
     off(tx, by, turn.thread, named).map(drop)
 }

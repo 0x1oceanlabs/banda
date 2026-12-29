@@ -2299,7 +2299,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   pinned one, read no further than those. A card says where its Task's
   work stands with no report from it (#3447): its Plan's `now`, `next`
   and what it `needs` of its Person (`plans.rs`, the Plan's one reader),
-  the labels of what it waits on (`waits_on`), `quiet` once Banda opens
+  what it waits on (`waits_on`), a line each with how long and, in its
+  App's words, how that stands ("#595, 4 h: every check passed", #5776;
+  the App's fact `{ stands }`, kept on the wait's row), `quiet` once Banda opens
   it no turn more for news (`LatestTurn::quiet`, read with `into_wait`
   by `waits::of_latest`), and `parent`, the Task whose Agent
   started it. `tasks` answers for few: `task` with `short` is that

@@ -253,11 +253,11 @@ pub fn due(was: Option<&Snapshot>, now: &Snapshot) -> Option<i64> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::model::Counted;
 
-    fn read(commit: &str, checks: Option<Checks>, failed: &[&str]) -> Snapshot {
+    pub(crate) fn read(commit: &str, checks: Option<Checks>, failed: &[&str]) -> Snapshot {
         Snapshot {
             spoke: None,
             state: State::Open,
@@ -289,7 +289,7 @@ mod tests {
 
     /// A read of one head with `red` checks failed, `passed` and `running`
     /// others.
-    fn counts(passed: u32, red: &[&str], running: u32) -> Snapshot {
+    pub(crate) fn counts(passed: u32, red: &[&str], running: u32) -> Snapshot {
         let failed = red.len() as u32;
         Snapshot {
             counted: Counted {
@@ -314,7 +314,7 @@ mod tests {
         News::Ended(names(red))
     }
 
-    const RUNS: Option<Checks> = Some(Checks::Running);
+    pub(crate) const RUNS: Option<Checks> = Some(Checks::Running);
     const FAILS: Option<Checks> = Some(Checks::Failing);
     const PASSES: Option<Checks> = Some(Checks::Passing);
 

@@ -51,6 +51,9 @@ pub const MIGRATIONS: &[&str] = &[
          slot INTEGER PRIMARY KEY CHECK (slot = 1),
          sending INTEGER
      );",
+    // How it stands, as last said to the Tasks (`stands.rs`); NULL where
+    // it was not.
+    "ALTER TABLE pulls_read ADD COLUMN stood TEXT;",
 ];
 
 /// One link as it is kept.
@@ -233,6 +236,17 @@ pub fn keep(sql: &Connection, pull: &PullRef, snapshot: &Snapshot) -> Result<(),
         ],
     )?;
     Ok(())
+}
+
+/// Keeps that `pull`, which was read, was said to stand as `stands`;
+/// whether that is news.
+pub fn stood(sql: &Connection, pull: &PullRef, stands: &str) -> Result<bool, Error> {
+    let changed = sql.execute(
+        "UPDATE pulls_read SET stood = ?4
+         WHERE host = ?1 AND repo = ?2 AND number = ?3 AND stood IS NOT ?4",
+        params![pull.host, pull.repo, pull.number, stands],
+    )?;
+    Ok(changed > 0)
 }
 
 /// The Thread an Agent works in, as its facts said.

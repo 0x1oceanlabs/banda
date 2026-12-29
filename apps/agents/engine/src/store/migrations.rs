@@ -841,4 +841,5 @@ UPDATE agents_threads
     WHERE kind = 'arc';
 UPDATE agents_threads SET hears = NULL, main = 0 WHERE main;
 "#,
+    "ALTER TABLE agents_waits ADD COLUMN stands TEXT;", // how its subject stands, in its App's words, for a card; NULL where it said none (#5776; `waits.rs`)
 ];

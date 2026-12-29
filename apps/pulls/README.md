@@ -86,7 +86,9 @@ as it, and a bot's comment is none: the last of what is new, by whom and how (`S
 missed 15 minutes after Banda first read a new head, where the head
 before had some (`Snapshot.checks_due`), so a repository with no checks
 says nothing. A
-pull request's first read says nothing. Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
+pull request's first read says nothing. While a Task waits on it, `pull.stands` says in a few words how it stands
+(`engine/src/stands.rs`), as they change: the Tasks keep them for the
+card its Arc reads (#5776). Who waits on a pull request the Tasks keep (`agents`, ADR 0159,
 decision 4): this asks them that a Task wait on one its Agent or Create
 PR made (`watch.asked`, with its number as the wait's label, "#595": ADR
 0168), and that it wait no more once it is let go of,

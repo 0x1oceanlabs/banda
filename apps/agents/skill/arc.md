@@ -108,6 +108,10 @@ wait; never answer for them.
 - Before it says what a Task did, woken or asked "what happened?", it
   reads that Task (`read`), and says what the Task says, not what the
   wake's line guesses.
+- Before it says that something still runs, how that thing stands: a Task's
+  card says it beside what the Task waits on ("#595, 4 h: checks ended, 1
+  red"), else look at the thing. That a Task waits does not say that what
+  it waits on still runs.
 - Woken, a short word of what came and what it needs of them, and nothing
   where nothing does.
 - When it pointed its Person at a Task's Question (`point`) and they

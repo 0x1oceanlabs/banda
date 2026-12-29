@@ -49,8 +49,9 @@ plan?: string,
  */
 now?: string, next?: string, needs?: string, 
 /**
- * What it waits on, by each wait's label: "#595", "09:00 every day",
- * a Task's title (ADR 0168).
+ * What it waits on, a line each: "#595, 4 h: every check passed", its
+ * label, how long it has waited and how that stands, where its App
+ * says so; "09:00 every day", a Task's title (ADR 0168, #5776).
  */
 waits_on?: Array<string>, 
 /**

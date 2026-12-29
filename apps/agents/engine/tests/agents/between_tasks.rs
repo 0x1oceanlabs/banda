@@ -460,6 +460,24 @@ async fn a_card_says_its_plans_standing_and_tasks_answers_for_those_one_started(
     assert_eq!(card["plan"], "Show the pictures");
     assert_eq!(card["waits_on"], json!(["#7"]));
     assert!(card.get("quiet").is_none(), "{card}");
+    // Its App says how that stands: the card has it, and no turn opens.
+    let turns = work.listed(&here).await.latest.map(|turn| turn.turn);
+    let stands = "checks ended, 1 red (waits/not waiting for Roma)";
+    let say = json!({ "subject": pull, "stands": stands });
+    work.call(work.person(), "pulls.say", say).await.unwrap();
+    let line = json!([format!("#7: {stands}")]);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let listed = work.call(lead, "agents.tasks", started.clone());
+        let listed = listed.await.unwrap();
+        if listed["cards"][0]["waits_on"] == line {
+            break;
+        }
+        assert!(std::time::Instant::now() < deadline, "{listed}");
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let latest = work.listed(&here).await.latest.map(|turn| turn.turn);
+    assert_eq!(latest, turns, "no turn for how it stands");
     // One it did not start says no parent, and nothing it does not have.
     let one = json!({ "short": true, "task": other });
     let listed = work.call(lead, "agents.tasks", one).await.unwrap();

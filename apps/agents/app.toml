@@ -44,10 +44,11 @@ kinds = ["browser.asked", "browser.heard", "browser.unasked"]
 
 # What a Task waits on, its Agent is told, a notice that opens a turn
 # (ADR 0159): a pull request changed. On the same road, in order with
-# its news, the App asks for a Task's wait on one and for its end.
+# its news, the App asks for a Task's wait on one and for its end, and
+# says how one stands, which is kept beside the wait and wakes no one.
 [needs.listens.told]
 from = "pulls"
-kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.ended", "checks.passed", "checks.missing", "queue.left", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
+kinds = ["watch.asked", "watch.ended", "pull.stands", "checks.failed", "checks.ended", "checks.passed", "checks.missing", "queue.left", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
 
 # What an App installed from a folder publishes, whichever it is, while it
 # is on (ADR 0217): a Task may wait on it (apps/agents/engine/src/waits/facts.rs).

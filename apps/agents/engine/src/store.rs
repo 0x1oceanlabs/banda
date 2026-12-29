@@ -86,7 +86,7 @@ pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, un
 pub use waits::{
     Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, call_answered,
     call_failed, call_wait, calls_look, every_wait, fact_waits, forget_unconfirmed, forget_watches,
-    keep_wait, keep_words, move_place, remote_wait, renew_unconfirmed, renew_waits,
+    keep_stands, keep_wait, keep_words, move_place, remote_wait, renew_unconfirmed, renew_waits,
     take_earlier_watch, take_untold, unconfirmed, unread_on, wait_ends, waiting, waiting_on_fact,
     waits, waits_on, waits_up, watch_agreed,
 };
