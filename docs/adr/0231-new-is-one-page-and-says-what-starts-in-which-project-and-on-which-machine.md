@@ -64,7 +64,9 @@ in the Project's menu, so a Task with no Project hides where it runs.
 
 6. **In a narrow box** the machine's name goes first, then "copy", then
    the Project's name; then, with Plan on, the effort. The signs stay
-   down to 390.
+   down to 390. "Every Project" and "No Project" are never cut: the effort
+   and then the model's name give way first, and at 320 the sign stands
+   alone, with the words in its tip.
 
 Which Project and machine a New starts on does not change.
 
