@@ -8,6 +8,7 @@ import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useMinute } from "@banda/ui/hooks/use-now"
+import { projectLabel } from "@banda/ui/lib/projects"
 import type { CSSProperties } from "react"
 import { Meta } from "../cards/parts"
 import { ROW_ACT, RowActs, rowLook } from "../cards/row"
@@ -113,8 +114,14 @@ export function PaneRow({
                   </span>
                 )
               )}
-              {/* The × takes its place under the pointer, so it has no card. */}
-              {summary && !under && <ProjectSign project={summary} size={14} />}
+              {/* The × takes its place under the pointer, so it has no card,
+                  and its name is for a screen reader. */}
+              {summary && !under && (
+                <>
+                  <ProjectSign project={summary} size={14} />
+                  <span className="sr-only">{projectLabel(summary)}</span>
+                </>
+              )}
             </span>
             <span data-acts-room="" className="[grid-area:1/1]" />
           </span>
