@@ -8,18 +8,24 @@
  * only what still holds. Its model, build, address and why it stays awake
  * are in Settings → Machines. The signs take no focus: a screen reader
  * hears them said.
+ *
+ * The rows of a list share one card (`WhereCard`), as its cut texts share
+ * one tooltip: a card each made a list of a hundred slower to draw
+ * (#5784).
  */
 import {
+  createContext,
   type ReactNode,
   type SyntheticEvent,
-  useCallback,
   useContext,
   useMemo,
   useRef,
+  useState,
 } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import {
+  createHoverCardHandle,
   HoverCard,
   HoverCardContent,
   HoverCardTrigger,
@@ -74,16 +80,58 @@ const ALONE = {
   onPointerDown: stop,
 }
 
-/** The signs of `place` that are asked for, with their card. */
-export function Where({
-  place,
-  size,
-  project = false,
-  machine,
-  named = false,
-  why,
+/** The one card of the signs inside a `WhereCard`. */
+const Card = createContext<
+  ReturnType<typeof createHoverCardHandle<Place>> | undefined
+>(undefined)
+
+/** The card the signs inside it share, one for them all. */
+export function WhereCard({
   edge,
+  children,
 }: {
+  /** What it stands beside, so it covers no row (`beside`); none, it
+   * opens under the signs. */
+  edge?: string
+  children: ReactNode
+}) {
+  const [card] = useState(() => createHoverCardHandle<Place>())
+  const signs = useRef<Element>(undefined)
+  return (
+    <Card value={card}>
+      {children}
+      <HoverCard
+        handle={card}
+        onOpenChange={(open, { trigger }) => {
+          if (open) signs.current = trigger
+        }}
+      >
+        {({ payload: place }) => (
+          <HoverCardContent
+            {...(edge
+              ? {
+                  anchor: () =>
+                    signs.current ? beside(signs.current, edge) : null,
+                  side: "right",
+                  align: "start",
+                  alignOffset: -10,
+                }
+              : { side: "bottom", align: "end" })}
+            className="w-auto max-w-96 min-w-60 divide-y p-0"
+            // It is read only, and stands in the list or the head it is
+            // of: a press in it, as to select the folder, is not one on
+            // them.
+            {...ALONE}
+          >
+            {place && <Facts place={place} />}
+          </HoverCardContent>
+        )}
+      </HoverCard>
+    </Card>
+  )
+}
+
+type Signs = {
   place: Place
   /** 16 in a head, as its buttons' signs; 14 in a row. */
   size: 14 | 16
@@ -96,64 +144,60 @@ export function Where({
   /** Why the machine is out of reach: its sign is dim, and says it to a
    * screen reader. A row out of reach is dim whole, and says it itself. */
   why?: string
-  /** What the card stands beside, so it covers no row (`beside`); none,
-   * it opens under the signs. */
-  edge?: string
-}) {
-  const trigger = useRef<HTMLSpanElement>(null)
-  const anchor = useCallback(
-    () => trigger.current && beside(trigger.current, edge!),
-    [edge]
-  )
+}
+
+/** The signs of `place` that are asked for, with their card: the one of
+ * the `WhereCard` they stand in, else their own. */
+export function Where(signs: Signs) {
+  const drawn = <Signs {...signs} />
+  return useContext(Card) ? drawn : <WhereCard>{drawn}</WhereCard>
+}
+
+function Signs({
+  place,
+  size,
+  project = false,
+  machine,
+  named = false,
+  why,
+}: Signs) {
   const { summary } = place
   return (
-    <HoverCard>
-      <HoverCardTrigger
-        delay={400}
-        render={
-          <span
-            ref={trigger}
-            data-where=""
-            data-machine-card={machine && place.host}
-            className="flex shrink-0 items-center gap-2"
+    <HoverCardTrigger
+      handle={useContext(Card)}
+      payload={place}
+      delay={400}
+      render={
+        <span
+          data-where=""
+          data-machine-card={machine && place.host}
+          className="flex shrink-0 items-center gap-2"
+        />
+      }
+    >
+      {project && summary && (
+        <span
+          role="img"
+          aria-label={projectSaid(summary)}
+          // An Arc's head sets it none (`PaneFrame`): by a variable, as
+          // `:has` styles only the element that has (`has.test.ts`).
+          className="[display:var(--project-sign,flex)] shrink-0"
+        >
+          <ProjectSign project={summary} size={size} tip={false} />
+        </span>
+      )}
+      {machine && (
+        <span className={cn("flex shrink-0", why && "opacity-55")}>
+          <MachineMark
+            named={machine}
+            form={named ? "compact" : "icon"}
+            size={size}
+            title=""
           />
-        }
-      >
-        {project && summary && (
-          <span
-            role="img"
-            aria-label={projectSaid(summary)}
-            // An Arc's head sets it none (`PaneFrame`): by a variable, as
-            // `:has` styles only the element that has (`has.test.ts`).
-            className="[display:var(--project-sign,flex)] shrink-0"
-          >
-            <ProjectSign project={summary} size={size} tip={false} />
-          </span>
-        )}
-        {machine && (
-          <span className={cn("flex shrink-0", why && "opacity-55")}>
-            <MachineMark
-              named={machine}
-              form={named ? "compact" : "icon"}
-              size={size}
-              title=""
-            />
-            {why && <span className="sr-only"> · {why}</span>}
-          </span>
-        )}
-      </HoverCardTrigger>
-      <HoverCardContent
-        {...(edge
-          ? { anchor, side: "right", align: "start", alignOffset: -10 }
-          : { side: "bottom", align: "end" })}
-        className="w-auto max-w-96 min-w-60 divide-y p-0"
-        // It is read only, and stands in the row or the head it is of: a
-        // press in it, as to select the folder, is not one on them.
-        {...ALONE}
-      >
-        <Facts place={place} />
-      </HoverCardContent>
-    </HoverCard>
+          {why && <span className="sr-only"> · {why}</span>}
+        </span>
+      )}
+    </HoverCardTrigger>
   )
 }
 

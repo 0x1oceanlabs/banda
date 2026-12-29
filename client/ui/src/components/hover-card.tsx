@@ -5,11 +5,13 @@ import { cn } from "../lib/utils"
 
 /** shadcn's hover card, on Base UI's preview card: what opens as the
  * pointer rests on its trigger, and goes as it leaves. */
-function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
+function HoverCard<Payload>(props: PreviewCardPrimitive.Root.Props<Payload>) {
   return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />
 }
 
-function HoverCardTrigger({ ...props }: PreviewCardPrimitive.Trigger.Props) {
+function HoverCardTrigger<Payload>(
+  props: PreviewCardPrimitive.Trigger.Props<Payload>
+) {
   return (
     <PreviewCardPrimitive.Trigger data-slot="hover-card-trigger" {...props} />
   )
@@ -51,4 +53,7 @@ function HoverCardContent({
   )
 }
 
-export { HoverCard, HoverCardContent, HoverCardTrigger }
+/** Ties one card to many triggers outside it, each with its payload. */
+const createHoverCardHandle = PreviewCardPrimitive.createHandle
+
+export { createHoverCardHandle, HoverCard, HoverCardContent, HoverCardTrigger }
