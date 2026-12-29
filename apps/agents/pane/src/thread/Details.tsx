@@ -363,6 +363,11 @@ export function ThreadDetails({
         HEAD_ON,
         (count || mine > 0) && "px-1.5"
       )}
+      // The focus stays where it was, as in the message: left on the button
+      // by a click, the next key, Shift alone too, drew its ring (#5779).
+      onMouseDown={
+        where !== "popover" ? (event) => event.preventDefault() : undefined
+      }
       onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
