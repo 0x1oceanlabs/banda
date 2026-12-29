@@ -221,6 +221,82 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   await expect(end).toHaveAttribute("data-active", "false")
 })
 
+test("a turn's end moves nothing over its last words: its work is one line under them while it runs, its fold after, and the reply stands where it stood, in a short talk and in one that scrolls (#5716)", async () => {
+  window = await startWindow()
+  const { card, composer } = await cardTask(window, "hello")
+  const view = card.locator("[data-slot=message-scroller-viewport]")
+  // Where the last reply's row stands on the screen, each frame from its
+  // first words on, and the line under it: the turn's, then its fold.
+  const watch = () =>
+    view.evaluate((el) => {
+      const seen: { top: number; under: string }[] = []
+      const frame = () => {
+        const rows = [...el.querySelectorAll("[data-chat=talk] > *")]
+        const reply = rows.findLast(
+          (row) => row.querySelector("h1, h2, h3")?.textContent === "Done"
+        )
+        if (reply && reply !== (window as { was?: Element }).was)
+          seen.push({
+            top: reply.getBoundingClientRect().top,
+            under: (reply.nextElementSibling?.textContent ?? "").slice(0, 7),
+          })
+        if (seen.at(-1)?.under !== "stop") requestAnimationFrame(frame)
+      }
+      ;(window as { seen?: typeof seen }).seen = seen
+      ;(window as { was?: Element }).was = [
+        ...el.querySelectorAll("[data-chat=talk] > *"),
+      ].findLast(
+        (row) => row.querySelector("h1, h2, h3")?.textContent === "Done"
+      )
+      requestAnimationFrame(frame)
+    })
+  const watched = () =>
+    view.evaluate(() => {
+      const { seen } = window as unknown as {
+        seen: { top: number; under: string }[]
+      }
+      seen.push({ top: 0, under: "stop" })
+      return seen.slice(0, -1)
+    })
+  const folds = view.getByRole("button", { name: /^Worked for / })
+  const before = await folds.count()
+  // The first turn's talk fits the view; by the third it scrolls.
+  for (const turn of [1, 2, 3]) {
+    await watch()
+    await composer.fill("toil 4 paced")
+    await composer.press("Enter")
+    await expect(view.getByText("The work of 4 calls is done.")).toHaveCount(
+      turn
+    )
+    await expect(
+      card.getByRole("button", { name: "Send", exact: true })
+    ).toBeVisible()
+    await expect(folds).toHaveCount(before + turn)
+    // The frames after the end, the scroller's own settling among them.
+    await view.evaluate(
+      () =>
+        new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(done))
+        )
+    )
+    const seen = await watched()
+    // Under it the turn's one line, with its clock or its step, then its
+    // fold.
+    const ended = seen.filter(({ under }) => under === "Worked ")
+    expect(ended.length, `turn ${turn}`).toBeGreaterThan(0)
+    expect(seen.length - ended.length, `turn ${turn}`).toBeGreaterThan(0)
+    // Just before the end and in each frame after it. The scroller sets
+    // its room anew at the end, by up to 2 px.
+    const stood = seen.findLast(({ under }) => under !== "Worked ")!.top
+    for (const { top } of ended)
+      expect(
+        Math.abs(top - stood),
+        `turn ${turn}: ${JSON.stringify(seen.slice(-6))}`
+      ).toBeLessThanOrEqual(2)
+  }
+  expect(await view.evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
+})
+
 test("finishing work keeps the reader's place and a draft belongs to its Task", async () => {
   window = await startWindow()
   const { page } = window
@@ -233,7 +309,12 @@ test("finishing work keeps the reader's place and a draft belongs to its Task", 
   await composer.press("Enter")
   await expect(view.getByText(/^Call 7 is done/)).toBeVisible()
   await view.hover()
-  await page.mouse.wheel(0, -4000)
+  // Up to the first turn's fold, which stands under its reply (#5716).
+  const middle = await view.evaluate((el) => {
+    const { top, height } = el.getBoundingClientRect()
+    return top + height / 2
+  })
+  await page.mouse.wheel(0, (await history.boundingBox())!.y - middle)
   await expect(history).toBeInViewport({ ratio: 1 })
   await history.press("Enter")
   await expect(history).toHaveAttribute("aria-expanded", "true")
@@ -242,7 +323,13 @@ test("finishing work keeps the reader's place and a draft belongs to its Task", 
   await expect(
     card.getByRole("button", { name: "Stop", exact: true })
   ).toBeVisible()
-  const top = (await history.boundingBox())!.y
+  // Opened, it comes into view: where it stands once that is over.
+  let top = Number.NaN
+  await expect(async () => {
+    const was = top
+    top = (await history.boundingBox())!.y
+    expect(top).toBe(was)
+  }).toPass()
 
   // Let the turn finish without touching the keyboard or the scroller.
   await expect(view.getByText("The work of 32 calls is done.")).toBeVisible()

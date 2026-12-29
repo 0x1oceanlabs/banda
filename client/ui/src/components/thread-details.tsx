@@ -81,11 +81,15 @@ export function DetailsSection({
   name,
   sum,
   asked = false,
+  act,
   children,
 }: {
   name: string
   sum?: ReactNode
   asked?: boolean
+  /** A button of the section's own at its head's end, after all else,
+   * as "All 5 ›" of an Arc's "On it" (#5716). */
+  act?: ReactNode
   children?: ReactNode
 }) {
   const fold = useContext(SectionFold)
@@ -108,49 +112,52 @@ export function DetailsSection({
     "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-meta text-muted-foreground"
   return (
     <>
-      <div data-section-head="" className="group/head relative flex">
-        {folds ? (
-          <button
-            type="button"
-            aria-expanded={open}
-            className={cn(
-              look,
-              "outline-none group-hover/head:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-              ROW_HOVER
-            )}
-            onClick={() => fold.turn(!open)}
-          >
-            {words}
-            <ChevronRightIcon
-              aria-hidden
-              data-section-chevron={open ? "open" : ""}
+      <div data-section-head="" className="group/head flex items-center">
+        <div className="relative flex min-w-0 flex-1">
+          {folds ? (
+            <button
+              type="button"
+              aria-expanded={open}
               className={cn(
-                "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-                open && "rotate-90 opacity-(--section-tools)"
+                look,
+                "outline-none group-hover/head:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+                ROW_HOVER
               )}
-            />
-          </button>
-        ) : (
-          <div className={look}>
-            {words}
-            {/* The chevron's room, so every sum ends on one line. */}
-            {!arranged && <span aria-hidden className="size-3 shrink-0" />}
-          </div>
-        )}
-        {tools && (
-          <span
-            data-section-tools={arranged ? "stay" : "come"}
-            className={cn(
-              "flex items-center",
-              arranged
-                ? "shrink-0 pr-1"
-                : // Before the chevron, or its room.
-                  "absolute inset-y-0 right-6.5"
-            )}
-          >
-            {tools}
-          </span>
-        )}
+              onClick={() => fold.turn(!open)}
+            >
+              {words}
+              <ChevronRightIcon
+                aria-hidden
+                data-section-chevron={open ? "open" : ""}
+                className={cn(
+                  "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+                  open && "rotate-90 opacity-(--section-tools)"
+                )}
+              />
+            </button>
+          ) : (
+            <div className={look}>
+              {words}
+              {/* The chevron's room, so every sum ends on one line. */}
+              {!arranged && <span aria-hidden className="size-3 shrink-0" />}
+            </div>
+          )}
+          {tools && (
+            <span
+              data-section-tools={arranged ? "stay" : "come"}
+              className={cn(
+                "flex items-center",
+                arranged
+                  ? "shrink-0 pr-1"
+                  : // Before the chevron, or its room.
+                    "absolute inset-y-0 right-6.5"
+              )}
+            >
+              {tools}
+            </span>
+          )}
+        </div>
+        {!arranged && act}
       </div>
       {open && children}
     </>

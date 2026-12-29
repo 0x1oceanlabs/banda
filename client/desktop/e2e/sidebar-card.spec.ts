@@ -316,7 +316,7 @@ test("another machine's card is an ordinary card, its icon on line 2; a long tit
     })
   const long = await styleOf(titleOf(there))
   expect(long.maskImage).toMatch(
-    /^linear-gradient\(90deg, .* calc\(100% - 28px\), rgba\(0, 0, 0, 0\)\)$/
+    /^linear-gradient\(90deg, .* calc\(100% - 16px\), rgba\(0, 0, 0, 0\)\)$/
   )
   expect(long.textOverflow).toBe("clip")
   expect((await styleOf(titleOf(fits))).maskImage).toBe("none")

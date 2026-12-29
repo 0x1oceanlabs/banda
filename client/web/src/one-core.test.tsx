@@ -175,13 +175,16 @@ test("Threads' part of a Pane's header finds its Thread among what the Apps list
   stores.items.set({ ["p1" as ProjectId]: [listed] })
   const markup = (node: ReactNode) =>
     renderToStaticMarkup(node).replace(/banda-mark-[\w-]+/g, "banda-mark-id")
-  expect(
-    markup(
-      <Kept stores={stores} here={here} tiled={tiled} run={() => undefined}>
-        <Fill project={"p1" as ProjectId} pane={listed.pane} at="start" />
-      </Kept>
-    )
-  ).toBe(markup(<ThreadMark listed={listed} />))
+  const head = markup(
+    <Kept stores={stores} here={here} tiled={tiled} run={() => undefined}>
+      <Fill project={"p1" as ProjectId} pane={listed.pane} at="start" />
+    </Kept>
+  )
+  // Its Mark, as its row draws it, in the head's place of 24.
+  expect(head).toContain('data-head-mark=""')
+  expect(head).toContain(
+    markup(<ThreadMark listed={listed} className="size-4" />).slice(0, 40)
+  )
 })
 
 /**

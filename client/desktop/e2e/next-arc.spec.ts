@@ -40,19 +40,25 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   // The Task's own chat, hidden beside it, keeps its bubble.
   const bubbles = card.locator("[data-chat] [data-slot=bubble-content]:visible")
-  const says = card.locator("header [data-under]")
-  const face = card.locator("header > [data-slot=banda-mark]:visible")
+  const says = card.locator("header [data-head-mark=arc]")
+  const face = card.locator(
+    "header [data-head-mark] [data-slot=banda-mark]:visible"
+  )
   // Its line comes before the pointer is on the list, which then takes
   // no new line.
   await expect(sidebar.locator("[data-arc]")).toBeVisible()
 
-  // A Task's head has its word and time at its end, and is as low as ever.
+  // A Task's head says its word and time under the pointer on its Mark,
+  // and is 44 high, as an Arc's.
   await sidebar.getByRole("option", { name: /^read one,/ }).click()
   await expect(card.getByText("You said: read one")).toBeVisible()
   await expect(says).toHaveCount(0)
   const task = card.getByRole("region", { name: "read one", exact: true })
-  await expect(task.locator("header")).toHaveCSS("height", "40px")
-  await expect(task.locator("header")).toContainText(/Open/)
+  await expect(task.locator("header")).toHaveCSS("height", "44px")
+  await expect(task.locator("header [data-head-mark]")).toHaveAttribute(
+    "title",
+    /^Open/
+  )
   // Its name, written anew, takes the head's free room.
   await task.getByRole("button", { name: "read one" }).dblclick()
   const field = task.getByRole("textbox", { name: "Title" })
@@ -65,13 +71,13 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
   await sidebar.locator("[data-arc]").click()
   const reply = card.getByText("You said: banda arc")
   await expect(reply).toBeVisible()
-  await expect(says).toHaveText("Here")
+  await expect(says).toHaveAttribute("title", "Here")
   await expect(face.locator("[data-slot=arc-orb]")).toBeVisible()
-  expect((await face.boundingBox())!.width).toBe(34)
+  expect((await face.boundingBox())!.width).toBe(24)
   const head = card
     .getByRole("region", { name: "banda arc", exact: true })
     .locator("header")
-  await expect(head).toHaveCSS("height", "64px")
+  await expect(head).toHaveCSS("height", "44px")
   await expect(head).not.toContainText(/Open|Done/)
   // One face: none beside its words, which stand in no bubble.
   await expect(card.locator("[data-chat] [data-slot=arc-orb]")).toHaveCount(0)
@@ -80,13 +86,14 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
 
   // At work its head says what it does; done, one line after its words
   // says how long it worked, and its files are inside.
-  await box.fill("toil")
+  // Paced: with no pause its whole turn can pass between two looks.
+  await box.fill("toil paced")
   await box.press("Enter")
-  await expect(says).not.toHaveText("Here")
+  await expect(says).not.toHaveAttribute("title", "Here")
   const worked = card.getByRole("button", { name: /^Worked/ }).last()
   await expect(worked).toBeVisible({ timeout: 30_000 })
   await expect(worked).not.toHaveAccessibleName(/edited/)
-  await expect(says).toHaveText("Here")
+  await expect(says).toHaveAttribute("title", "Here")
   const words = card.locator("[data-chat] [data-quotable]:visible").last()
   const top = async (at: Locator) => (await at.boundingBox())!.y
   expect(await top(worked)).toBeGreaterThan(await top(words))

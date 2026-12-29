@@ -74,7 +74,7 @@ export function MachineIcon({
   className,
 }: {
   icon: Icon
-  size?: 12 | 14 | 20
+  size?: 12 | 14 | 16 | 20
   className?: string
 }) {
   const name = lucideOf(icon)

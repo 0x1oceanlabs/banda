@@ -1,7 +1,7 @@
 /**
- * The Thread's divider before a turn's reply: one thin line of only what
- * changed of who runs it since the turn before (#3529), as the mockup
- * draws it. Its account, with both emblems (ADR 0078, decisions 4 and
+ * The Thread's line before a turn's reply: one grey line at the talk's
+ * left edge, never in its middle (#5716), of only what changed of who
+ * runs it since the turn before (#3529). Its account, with both emblems (ADR 0078, decisions 4 and
  * 5); its model, its machine, its mode and its session, each as it is
  * now. Orange is only what runs against the Person's choice: a model its
  * Harness does not offer here. A handoff unfolds what went, what was
@@ -104,13 +104,13 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
   )
   return (
     <div className="my-1">
-      <div className="flex items-center gap-2.5 text-meta text-muted-foreground before:h-px before:flex-1 before:bg-border after:h-px after:flex-1 after:bg-border">
+      <div className="flex items-center text-meta text-muted-foreground">
         {unfolds ? (
           <button
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 whitespace-nowrap hover:bg-accent hover:text-foreground"
+            className="-mx-2 inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 whitespace-nowrap hover:bg-foreground/5 hover:text-foreground"
           >
             {line}
           </button>
@@ -125,7 +125,7 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
                     ? `${now.name} started a session of its own: there was nothing before to hand it.`
                     : `${was.name} went on with its own session, and read only what it missed.`
             }
-            className="inline-flex items-center gap-1.5 px-2 py-0.5 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 py-0.5 whitespace-nowrap"
           >
             {line}
           </span>

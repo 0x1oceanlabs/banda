@@ -67,7 +67,7 @@ async function engine(): Promise<never> {
   throw new Error("no engine in this test")
 }
 
-test("a Thread's Pane has its Thread's Mark at its header's start, as Threads lists it, faint while nothing runs", () => {
+test("a Thread's Pane has its Thread's Mark at its header's start, as its row draws it, in a place of 24 (#5716)", () => {
   // Threads finds its own among what its Project lists.
   const other = thread("asking", "Run npm test?", "t0")
   const start = (listed: Listed) =>
@@ -75,41 +75,42 @@ test("a Thread's Pane has its Thread's Mark at its header's start, as Threads li
       { project: "p1", pane: threadPane, at: "start" },
       lists("p1", other, listed)
     )
-  const rest = thread("rest")
-  expect(start(rest)).toBe(
-    markup(<ThreadMark listed={rest} className="opacity-40" />)
-  )
-  const done = thread("done")
-  expect(start(done)).toBe(markup(<ThreadMark listed={done} />))
+  for (const listed of [thread("rest"), thread("done")]) {
+    const head = start(listed)
+    expect(head).toMatch(
+      /^<span data-head-mark=""[^>]* class="[^"]*\bsize-6\b[^"]*"><svg/
+    )
+    // The Mark is 16, and no fainter than in its row.
+    expect(head).toMatch(/<svg[^>]* class="[^"]*\bsize-4\b/)
+    expect(head).not.toContain("opacity-40")
+  }
   // After its Project, on this machine, nothing.
   expect(
-    drawn({ project: "p1", pane: threadPane, at: "project" }, lists("p1", done))
+    drawn(
+      { project: "p1", pane: threadPane, at: "project" },
+      lists("p1", thread("done"))
+    )
   ).toBe("")
 })
 
-test("at the end of its head in the card a Thread says how it stands and since when, in quiet words, and nothing while it works (#2742, row 36)", () => {
-  const end = (listed: Listed) =>
-    drawn({ project: "p1", pane: threadPane, at: "end" }, lists("p1", listed))
+test("a Task's head says how it stands and since when under the pointer on its Mark, and nothing at its end (#5716; #2742, row 36)", () => {
+  const at = (where: "start" | "end", listed: Listed) =>
+    drawn({ project: "p1", pane: threadPane, at: where }, lists("p1", listed))
+  const says = (listed: Listed) =>
+    /^<span data-head-mark=""(?: title="([^"]*)")?/.exec(
+      at("start", listed)
+    )?.[1]
   const minutes = (ago: number) => Date.now() - ago * 60_000
-  const quiet = (words: string) =>
-    markup(
-      <span className="shrink-0 text-meta text-muted-foreground">{words}</span>
-    )
-  expect(end({ ...thread("done"), changed: minutes(9.5) })).toBe(
-    quiet("Done 9m")
-  )
-  expect(end({ ...thread("asking"), changed: minutes(2.5) })).toBe(
-    quiet("Asks 2m")
-  )
-  // Open and seen, it says so, as its card does.
-  expect(end({ ...thread("rest"), changed: minutes(61) })).toBe(
-    quiet("Open 1h")
-  )
-  expect(end({ ...thread("working"), began: minutes(3) })).toBe("")
+  const done = { ...thread("done"), changed: minutes(9.5) }
+  expect(says(done)).toBe("Done 9m")
+  expect(at("end", done)).toBe("")
+  expect(says({ ...thread("asking"), changed: minutes(2.5) })).toBe("Asks 2m")
+  expect(says({ ...thread("rest"), changed: minutes(61) })).toBe("Open 1h")
+  expect(says({ ...thread("working"), began: minutes(3) })).toBeUndefined()
   // Put off, its Mark says it and its card says until when.
   expect(
-    end({ ...thread("done"), later: { at: 0, until: Date.now() + 3_600_000 } })
-  ).toBe("")
+    says({ ...thread("done"), later: { at: 0, until: Date.now() + 3_600_000 } })
+  ).toBeUndefined()
 })
 
 test("on its tile in the Overview its Mark is small, with what it asks while it calls, and none while it rests and calls not", () => {

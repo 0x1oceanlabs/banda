@@ -92,10 +92,9 @@ export const inBlock = (item: Item | undefined): boolean =>
     ? item.open !== undefined
     : item?.piece.kind === "pane" && item.piece.under === "block"
 
-/** Between two cards of one part, between the open Task's block and what
- * it stands by, and between two regions, in px. */
+/** Between two rows of one part, and between two regions, in px. The open
+ * Task's block has no gap of its own: a row chosen moves no other. */
 export const ROW_GAP = 1
-export const BLOCK_GAP = 2
 export const REGION_GAP = 4
 
 /** The items of `blocks`, top down, each in its region. */
@@ -212,12 +211,9 @@ export function gapAbove(above: Item | undefined, item: Item): number {
   if (!above) return 0
   if (above.region !== item.region) return REGION_GAP
   if (inArcs(item)) return ROW_GAP
-  if (inBlock(above)) return inBlock(item) ? 0 : BLOCK_GAP
-  // A head keeps its own distance to the block, as to any card.
-  if (inBlock(item)) return above.kind === "card" ? BLOCK_GAP : 0
-  return above.kind === "card" &&
-    item.kind === "card" &&
-    above.block === item.block
+  // One gap between any two rows, whichever is open: the block's last row
+  // may be a Pane's, and a group's parts have no head between them.
+  return item.kind === "card" && (above.kind === "card" || inBlock(above))
     ? ROW_GAP
     : 0
 }

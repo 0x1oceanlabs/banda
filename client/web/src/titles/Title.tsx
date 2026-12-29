@@ -1,6 +1,8 @@
 import {
+  type ReactNode,
   useCallback,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useRef,
   useState,
@@ -16,6 +18,7 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useRun } from "@banda/core/react"
 import {
   type Naming,
+  namingNow,
   stopNaming,
   THINKING,
   useNaming,
@@ -28,6 +31,32 @@ import { ChevronDownIcon, SparklesIcon } from "lucide-react"
 import { itemIn, useItems } from "../calls/stores"
 import { itemActionOf } from "../window/items"
 import { ThreadRows } from "./ThreadMenu"
+
+/** The tab of the Item `thing`, `children`, where the row of tabs is the
+ * card's one head (#5716): while its title is written, the field stands in
+ * its place. */
+export function TabTitle({
+  project,
+  thing,
+  children,
+}: {
+  project: ProjectId
+  thing: string
+  children: ReactNode
+}) {
+  const listed = useItems(
+    useCallback(
+      (lists: Lists) => itemIn(lists, project, thing),
+      [project, thing]
+    )
+  )
+  const naming = useNaming(project, thing, "head")
+  return listed && naming ? (
+    <TitleField project={project} listed={listed} naming={naming} />
+  ) : (
+    children
+  )
+}
 
 /** Why a menu closed, as Base UI says it. */
 type Reason = string | undefined
@@ -251,6 +280,25 @@ export function TitleField({
     if (rename) run(rename.id, { project, item: listed.id, title })
     if (back) focusBack()
   }
+  // It may go with no blur: its card's head turns into its row of tabs, or
+  // another Task takes the card. What was typed is kept then too, and the
+  // naming ends, so it opens nowhere later by itself.
+  const goes = useEffectEvent(() => {
+    if (done.current) return
+    done.current = true
+    if (namingNow(project, listed.id)?.where === naming.where) {
+      stopNaming()
+      focusBack()
+    }
+    // An emptied field gives the name back only as its Person says so.
+    if (typed?.trim() && rename)
+      run(rename.id, { project, item: listed.id, title: typed })
+  })
+  useEffect(
+    // StrictMode runs this once with the field still there.
+    () => () => queueMicrotask(() => input.current ?? goes()),
+    []
+  )
   const cancel = () => {
     done.current = true
     stopNaming()

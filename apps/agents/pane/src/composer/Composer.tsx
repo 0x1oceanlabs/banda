@@ -227,7 +227,7 @@ export function Composer({
   const example = useRef<string>(undefined)
   const files = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  // Under 14rem of the Task, as the foot's other widths, a probe shows
+  // Under 15rem of the Task, as the foot's other widths, a probe shows
   // and the foot folds what the Task runs with into one ⋯ (#4538).
   const under = useRef<HTMLSpanElement>(null)
   const narrow = useWiderThan(under, 1)
@@ -437,13 +437,14 @@ export function Composer({
   const add = (
     <Button
       variant="ghost"
-      size="icon-sm"
+      // In the box's one row it is a button's 32, its sign 16 (#5716).
+      size={row ? "icon" : "icon-sm"}
       className={FOOTER_ICON}
       aria-label="Add files"
       title="Add images and files"
       onClick={() => files.current?.click()}
     >
-      <PlusIcon />
+      <PlusIcon className={row ? "size-4" : undefined} />
     </Button>
   )
   // In a narrow Task the controls fold into one ⋯ beside + (#4538): its
@@ -492,7 +493,7 @@ export function Composer({
       <span
         ref={under}
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[14rem]/thread:hidden"
+        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[15rem]/thread:hidden"
       />
       {early && (
         <p
@@ -562,7 +563,12 @@ export function Composer({
         )}
         {/* As one row, the text stands between the foot's + and the rest,
             which stay at its last line as it grows. */}
-        <div className={row ? "flex items-end gap-1 p-2.5" : "contents"}>
+        {/* One row: 44 high with one line, the +'s middle at 22 from the
+            box's edge and the words at 46 (#5716). */}
+        <div
+          data-slot={row ? "composer-row" : undefined}
+          className={row ? "flex items-end gap-2 p-1.25" : "contents"}
+        >
           {row && add}
           <ContextMenu>
             <ContextMenuTrigger render={<div className="contents" />}>
@@ -590,7 +596,7 @@ export function Composer({
                   }}
                   className={
                     row
-                      ? "my-auto max-h-48 min-w-0 flex-1 py-0.5"
+                      ? "my-auto max-h-48 min-w-0 flex-1 px-0 py-0.5"
                       : "max-h-48 px-3.5 pt-3 pb-1.5"
                   }
                   onTyping={suggestions.onTyping}

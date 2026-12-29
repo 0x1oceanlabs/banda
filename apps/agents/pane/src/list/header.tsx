@@ -4,14 +4,15 @@
  * at work what its Agent does, in its Pane's header in the icon's place,
  * faint while it rests; and on its tile in the Overview, at a size to
  * read, with what it asks while it calls, unless it rests and does not
- * call; and at the end of its head in the new window's card, how it
- * stands and since when, in quiet words, "Done 9m" (#2742, row 36). An
- * Arc's head there is its face: its Mark larger, and under its name one
- * line of words for how it stands, in place of those (#5597). The
+ * call. In the new window's card its head is one line, a Task's as an
+ * Arc's (#5716): the Mark in a place of 24, an Arc's face at 24, which
+ * says how it stands in words under the pointer, where the head had
+ * "Done 9m" and an Arc's line of words. The
  * Slot gives the Pane alone: Threads finds the Thread its Pane shows in
  * what it lists itself (#943).
  */
 import type { ProjectId } from "@banda/contract"
+import type { ReactNode } from "react"
 import { ThreadMark, works } from "@banda/ui/components/banda-mark"
 import { useHeldDoes } from "@banda/ui/hooks/use-held-does"
 import { useItem } from "@banda/ui/hooks/use-item"
@@ -25,7 +26,7 @@ import { doesOf, headerLookOf, lookOf } from "@banda/ui/status"
 import { headWords } from "../thread/arc-words"
 import { useAway } from "../thread/ArcAway"
 import type { ThreadArgs } from "../thread/session"
-import { LedButton } from "../thread/LedPane"
+import { LedOpens } from "../thread/LedPane"
 import { threadPane } from "../ThreadPane"
 
 /** The Thread `pane` shows, if it is a Thread's Pane and its Thread has
@@ -53,23 +54,29 @@ function ThreadHeader(props: HeaderProps) {
       (thread !== undefined && works(thread.mark))
   )
   if (!thread) return null
-  // An Arc's Mark is also its face. It keeps its eyes while idle.
   const arc = thread.arc !== undefined
-  const look = arc ? lookOf(thread, now) : headerLookOf(thread, now)
+  // On its tile in the Overview it is faint while it rests; in a head
+  // its Mark says how it stands, as its row of the list does (#5716).
+  const look =
+    props.at === "overview" ? headerLookOf(thread, now) : lookOf(thread, now)
   const rests = look.look === "rest"
   switch (props.at) {
     case "start":
       return (
-        <ThreadMark
-          listed={thread}
-          {...look}
-          current={arc}
-          className={cn(
-            (rests || (arc && thread.away)) && "opacity-40",
-            arc && "in-data-[form=lead]:size-8.5"
-          )}
-        />
+        <HeadMark project={props.project} thread={thread}>
+          <ThreadMark
+            listed={thread}
+            {...look}
+            current={arc}
+            className={cn(
+              arc ? "size-6" : "size-4",
+              arc && thread.away && "opacity-40"
+            )}
+          />
+        </HeadMark>
       )
+    case "tab":
+      return <ThreadMark listed={thread} {...look} className="size-4" />
     case "overview":
       if (!props.calling && rests) return null
       return (
@@ -85,48 +92,45 @@ function ThreadHeader(props: HeaderProps) {
   }
 }
 
-/** How a Thread stands and since when, at the end of its head in the
- * card: its card's word and its card's time (`headOf`), drawn again as
- * each minute begins, as the card is, so the two never differ. An Arc
- * says it under its name, and has the way to the Tasks it leads (row 69)
- * here. */
-function ThreadStands(props: HeaderProps) {
-  const listed = useItem(props.project, threadOf(props.pane))
+/** The Mark's place in a head, 24 px, with how its Thread stands in
+ * words under the pointer: its card's word and time (`headOf`), an Arc's
+ * own words (`headWords`). An Arc's is marked, as its head has no
+ * Project's sign. */
+function HeadMark({
+  project,
+  thread,
+  children,
+}: {
+  project: ProjectId
+  thread: Listed
+  children: ReactNode
+}) {
   const now = useMinute()
-  if (!isThread(listed)) return null
-  if (listed.arc) return <LedButton project={props.project} arc={listed} />
-  const says = headOf(listed, now)
+  const arc = thread.arc !== undefined
+  const { look } = lookOf(thread, now)
+  const does = useHeldDoes(arc && works(look) ? doesOf(thread) : undefined)
+  const away = useAway(project, arc ? thread.host : undefined)
+  const says = headOf(thread, now)
+  const words = arc
+    ? headWords(thread, now, { does, since: away?.since })
+    : says && `${says.word} ${short(says.since, now)}`
   return (
-    says && (
-      <span className="shrink-0 text-meta text-muted-foreground">
-        {says.word} {short(says.since, now)}
-      </span>
-    )
-  )
-}
-
-/** The line under an Arc's name in the card's head (`headWords`). */
-function ArcSays({ project, pane }: HeaderProps) {
-  const listed = useItem(project, threadOf(pane))
-  return isThread(listed) && listed.arc ? (
-    <Says project={project} arc={listed} />
-  ) : null
-}
-
-function Says({ project, arc }: { project: ProjectId; arc: Listed }) {
-  const now = useMinute()
-  const { look } = lookOf(arc, now)
-  const does = useHeldDoes(works(look) ? doesOf(arc) : undefined)
-  const away = useAway(project, arc.host)
-  return (
-    <p
-      data-under=""
-      data-asks={(look === "asking" && !arc.away) || undefined}
-      className="truncate text-meta text-muted-foreground data-asks:text-attention"
+    <span
+      data-head-mark={arc ? "arc" : ""}
+      title={words || undefined}
+      className="-ml-1 grid size-6 shrink-0 place-items-center"
     >
-      {headWords(arc, now, { does, since: away?.since })}
-    </p>
+      {children}
+    </span>
   )
+}
+
+/** At the end of an Arc's head nothing shows; the Tasks it leads open by
+ * themselves once (`LedOpens`), and from its desk after. */
+function ThreadEnd(props: HeaderProps) {
+  const listed = useItem(props.project, threadOf(props.pane))
+  if (!isThread(listed) || !listed.arc) return null
+  return <LedOpens project={props.project} arc={listed} />
 }
 
 /** A Thread's Mark, on its Pane's header and its tile in the Overview. */
@@ -136,9 +140,7 @@ export const threadHeader: Filler<"pane.header"> = {
   Fill: (props) => {
     switch (props.at) {
       case "end":
-        return <ThreadStands {...props} />
-      case "under":
-        return <ArcSays {...props} />
+        return <ThreadEnd {...props} />
       default:
         return <ThreadHeader {...props} />
     }

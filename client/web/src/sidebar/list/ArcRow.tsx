@@ -74,7 +74,7 @@ export function ArcRow({
     // Heard after its name, which stays the Arc's.
     "aria-description": calls && callsSaid(calls),
     className: cn(
-      "flex min-h-7 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
+      "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
       away && "text-muted-foreground",
       listed.arc?.main && "font-semibold"
     ),
@@ -223,7 +223,7 @@ export function OthersRow({
       tabIndex={-1}
       {...rowLook(
         {},
-        "flex min-h-7 w-full items-center gap-2 pr-1 pl-2 text-left text-ui text-muted-foreground outline-none hover:text-foreground"
+        "flex w-full items-center gap-2 pr-1 pl-2 text-left text-ui text-muted-foreground outline-none hover:text-foreground"
       )}
       // The focus stays where it was: on the list, or in a Pane.
       onMouseDown={(event) => event.preventDefault()}

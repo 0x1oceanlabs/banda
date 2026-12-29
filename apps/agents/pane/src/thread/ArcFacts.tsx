@@ -75,7 +75,7 @@ function Fact({
   children: ReactNode
 }) {
   return (
-    <div className="flex min-h-7.5 items-center gap-4 px-2 py-1 text-ui">
+    <div className="flex min-h-8 items-center gap-4 px-2 py-1 text-ui">
       <dt className="shrink-0">{name}</dt>
       <dd
         title={tip}

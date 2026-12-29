@@ -17,7 +17,7 @@ import { AlarmClockIcon } from "lucide-react"
 import { Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { markWhenPresent } from "./session"
-import { clockFor } from "./context"
+import { arcClock as clock } from "./arc-words"
 import { stopWords } from "./starts-on"
 
 /**
@@ -92,7 +92,6 @@ export function LaterLine({
   thread,
   later,
   turns,
-  arc,
   onWake,
 }: {
   engine: Engine
@@ -100,8 +99,6 @@ export function LaterLine({
   thread: ThreadId
   later: Later | undefined
   turns: readonly TurnView[]
-  /** An Arc's chat says itself when its turn goes on (`PausedLine`). */
-  arc: boolean
   /** Wakes it now, as the window does (`task.wake`). */
   onWake: () => void
 }) {
@@ -109,12 +106,11 @@ export function LaterLine({
   const now = useNow(30_000, later?.until !== undefined && !later.woke)
   const seen = useWokeSeen(engine, thread, later)
   if (!later) return null
-  const clock = clockFor(arc)
   // One that goes on by itself is Banda's or its Person's.
   const byAgent =
     later.by.kind === "agent" && !later.resume ? " by its Agent" : ""
   if (sleeps(later, now)) {
-    if (arc && turns.some((turn) => pausedUntil(turn, later, now))) return null
+    if (turns.some((turn) => pausedUntil(turn, later, now))) return null
     // Someday keeps no time, as until done keeps none: it sleeps till
     // something wakes it (ADR 0098, decision 12).
     const when = later.someday

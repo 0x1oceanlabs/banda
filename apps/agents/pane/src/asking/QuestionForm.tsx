@@ -37,7 +37,7 @@ import {
 } from "@banda/ui/components/questionnaire"
 import { useHold } from "@banda/ui/hooks/use-hold"
 import { cn } from "@banda/ui/lib/utils"
-import { CheckIcon, Undo2Icon } from "lucide-react"
+import { CheckIcon, CornerDownLeftIcon, Undo2Icon } from "lucide-react"
 import { PartTables } from "../table/look"
 import type { Owner, Part } from "../table/parts"
 import {
@@ -264,13 +264,14 @@ export function QuestionForm({
             </Button>
           </div>
         )}
+        {/* One row at the card's foot: the way out at the left, the main
+            one last at the right (#5716). */}
         <div className="flex flex-wrap items-center gap-2">
           {decline && (
             <Button
               type="button"
-              size="sm"
-              variant="outline"
-              className={escStops ? undefined : "pr-1.5"}
+              variant="ghost"
+              className="-ml-3 px-3 font-normal text-muted-foreground"
               aria-keyshortcuts={escStops ? undefined : keyOf("Escape")}
               disabled={answering}
               onClick={() => onAnswer(decline.id)}
@@ -283,9 +284,8 @@ export function QuestionForm({
           {page > 0 && (
             <Button
               type="button"
-              size="sm"
               variant="ghost"
-              className="text-muted-foreground"
+              className="font-normal text-muted-foreground"
               disabled={answering}
               onClick={() => setPage(page - 1)}
             >
@@ -297,8 +297,8 @@ export function QuestionForm({
               <Button
                 key={choice.id}
                 type="button"
-                size="sm"
-                variant="outline"
+                variant="ghost"
+                className="font-normal"
                 disabled={answering}
                 onClick={() =>
                   choice.allows
@@ -312,14 +312,13 @@ export function QuestionForm({
           {(!last || (main && (!picked || own))) && (
             <Button
               type="button"
-              size="sm"
-              className="pr-1.5"
+              className="px-3 font-normal"
               aria-keyshortcuts={keyOf("Enter")}
               disabled={answering || !goes}
               onClick={onward}
             >
               {last ? main?.name : "Next"}
-              <KeyHint>⏎</KeyHint>
+              <EnterHint />
             </Button>
           )}
         </div>
@@ -450,6 +449,16 @@ export function useKeyOf(): (keys: string) => string | undefined {
   return (keys) => (reach ? keys : undefined)
 }
 
+/** The hint of Enter on a card's main button: its sign, as the mock
+ * draws it (#5716). */
+export function EnterHint() {
+  return (
+    <KeyHint>
+      <CornerDownLeftIcon data-enter="" className="size-3.5" />
+    </KeyHint>
+  )
+}
+
 /** The key that gives an answer, on its button, as a quiet cap in the
  * button's own colour. Its button says it by {@link useKeyOf}. Where
  * the key would answer another Question it keeps its room and is not
@@ -462,7 +471,7 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
       className={cn(
         // A hint of a key to press: none where a finger is the only
         // pointer, as on a phone, which has none (#4513).
-        "h-4 min-w-4 border-current/30 bg-transparent px-1 font-mono text-meta font-normal text-current opacity-70 pointer-coarse:hidden",
+        "h-4 min-w-0 border-0 bg-transparent px-0 text-meta font-normal text-current opacity-85 pointer-coarse:hidden",
         !reach && "invisible"
       )}
     >
@@ -580,7 +589,6 @@ function FormInput({
           {input.choices.map((choice) => (
             <QuestionnaireChoice
               key={choice.value}
-              className={agentAsk ? "border-transparent py-2" : undefined}
               value={choice.value}
               checked={checked(choice)}
               disabled={disabled}
@@ -589,7 +597,7 @@ function FormInput({
               onFocus={() => setLooked(choice.value)}
             >
               {agentAsk ? (
-                <span className="font-medium">
+                <span>
                   <ChoiceName
                     name={choice.name}
                     recommended={!many && input.default === choice.value}
@@ -616,7 +624,7 @@ function FormInput({
               render={grows ? <textarea rows={1} /> : undefined}
               className={
                 grows
-                  ? "field-sizing-content h-auto max-h-28 min-h-9 resize-none py-1.5"
+                  ? "field-sizing-content h-auto max-h-28 min-h-8 resize-none py-1.5"
                   : undefined
               }
               aria-label="In your own words"

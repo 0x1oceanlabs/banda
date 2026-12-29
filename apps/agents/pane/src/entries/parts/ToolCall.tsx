@@ -3,7 +3,6 @@ import type {
   Exit,
   Output,
   ToolContent,
-  ToolKind,
   TurnState,
 } from "@banda/contract/agents"
 import {
@@ -13,31 +12,7 @@ import {
   ConsoleText,
 } from "@banda/ui/components/console"
 import { DiffCounts } from "@banda/ui/components/diff"
-import {
-  Trace,
-  TraceCollapsible,
-  TraceCollapsibleContent,
-  TraceCollapsibleTrigger,
-  TraceDescription,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@banda/ui/components/trace"
-import {
-  BrainIcon,
-  EyeIcon,
-  FilePenIcon,
-  FileTextIcon,
-  GlobeIcon,
-  MoveRightIcon,
-  SearchIcon,
-  TerminalIcon,
-  Trash2Icon,
-  WrenchIcon,
-  type LucideIcon,
-} from "lucide-react"
-import { FADES } from "./RowTrigger"
-import { looks, type Outcome, outcome, said } from "./calls"
+import { type Outcome, outcome, said } from "./calls"
 import { type FileChange, fileChange, total } from "./changes"
 import { FileDiff } from "./FileDiff"
 import { ThreadImage, type ImageReader } from "./MessageImages"
@@ -78,7 +53,6 @@ export function ToolCall({
   turn,
   asks = false,
   found = false,
-  quiet = false,
 }: {
   tool: Tool
   reader: ImageReader
@@ -93,8 +67,6 @@ export function ToolCall({
   asks?: boolean
   /** What it folds holds what the Person looks for: it opens. */
   found?: boolean
-  /** An Arc's: the grey line of its talk. */
-  quiet?: boolean
 }) {
   const [open, setOpen] = useState(false)
   // Shown while a page cut it, its rest is read, and again if a read
@@ -105,10 +77,7 @@ export function ToolCall({
   useEffect(() => {
     if (shows && more) void onOpen?.().then((came) => setFailed(!came))
   }, [shows, more, onOpen])
-  const screen = looks(tool)
-  const Icon = screen ? EyeIcon : TOOL_ICONS[tool.tool]
   const now = outcome(tool, turn, asks)
-  const settled = now === "done"
   const { verb, subject, note, command } = said(tool, now, true)
   const pictures = tool.content.flatMap((part) =>
     part.kind === "image" ? [part.image] : []
@@ -135,25 +104,6 @@ export function ToolCall({
       running={running}
       more={more && (failed ? "failed" : "reading")}
     />
-  )
-  const line = (
-    <TraceLine className="min-h-6">
-      <TraceIcon>
-        <Icon />
-      </TraceIcon>
-      <TraceTitle className={FADES + " text-clip"}>
-        {verb}
-        {verb && subject && " "}
-        {subject && (
-          <span className={verb && !settled ? "text-foreground" : undefined}>
-            {subject}
-          </span>
-        )}
-        {note && <TraceDescription> · {note}</TraceDescription>}
-      </TraceTitle>
-      {counted.added + counted.removed > 0 && <DiffCounts {...counted} />}
-      <Tag outcome={now} />
-    </TraceLine>
   )
   const seen = pictures.length > 0 && (
     <ul aria-label="Pictures" className="ml-6 flex flex-wrap gap-2">
@@ -199,43 +149,25 @@ export function ToolCall({
       {terminal < 0 && tool.output && printed}
     </>
   )
-  // In an Arc's talk it is the grey line (#5698): no sign, its subject
-  // muted as its verb is, and what became of it in its words' colour.
-  if (quiet)
-    return (
-      <>
-        <Quiet
-          parts={[
-            [verb, subject].filter(Boolean).join(" "),
-            note,
-            tag && <span className={tag[1]}>{tag[0].toLowerCase()}</span>,
-          ]}
-          cut
-          open={shows}
-          onOpenChange={setOpen}
-        >
-          {opened && <div className="flex flex-col gap-2">{opened}</div>}
-        </Quiet>
-        {seen}
-      </>
-    )
-  if (!opened)
-    return (
-      <Trace>
-        {line}
-        {seen}
-      </Trace>
-    )
+  // The grey line of the talk (#5698): no sign, its subject muted as its
+  // verb is, and what became of it in its words' colour.
   return (
-    <Trace>
-      <TraceCollapsible open={shows} onOpenChange={setOpen}>
-        <TraceCollapsibleTrigger>{line}</TraceCollapsibleTrigger>
-        <TraceCollapsibleContent inset className="flex flex-col gap-2">
-          {opened}
-        </TraceCollapsibleContent>
-      </TraceCollapsible>
+    <>
+      <Quiet
+        parts={[
+          [verb, subject].filter(Boolean).join(" "),
+          note,
+          counted.added + counted.removed > 0 && <DiffCounts {...counted} />,
+          tag && <span className={tag[1]}>{tag[0].toLowerCase()}</span>,
+        ]}
+        cut
+        open={shows}
+        onOpenChange={setOpen}
+      >
+        {opened && <div className="flex flex-col gap-2">{opened}</div>}
+      </Quiet>
       {seen}
-    </Trace>
+    </>
   )
 }
 
@@ -292,27 +224,6 @@ function ended({ code, signal }: Exit): string {
   if (code !== undefined) return `Ended with code ${code}.`
   if (signal !== undefined) return `Stopped by ${signal}.`
   return "Ended."
-}
-
-const TOOL_ICONS: Record<ToolKind, LucideIcon> = {
-  read: FileTextIcon,
-  edit: FilePenIcon,
-  delete: Trash2Icon,
-  move: MoveRightIcon,
-  search: SearchIcon,
-  execute: TerminalIcon,
-  think: BrainIcon,
-  fetch: GlobeIcon,
-  other: WrenchIcon,
-}
-
-/** A small word after a call's line: it failed, was stopped, or waits
- * for its Person. Failure is a tag, not a red line. */
-function Tag({ outcome }: { outcome: Outcome }) {
-  const tag = tagOf(outcome)
-  return tag ? (
-    <span className={`shrink-0 text-meta ${tag[1]}`}>{tag[0]}</span>
-  ) : null
 }
 
 /** The tag's words and their colour; none for a call that goes well. */

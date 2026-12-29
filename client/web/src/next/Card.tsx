@@ -63,11 +63,13 @@ import {
   type Width,
   type Workspaces,
 } from "../tiling/model"
-import { type Frame, PaneFrame } from "../tiling/PaneFrame"
+import { type Frame, PaneFrame, TabSign } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
 import { cardClosedAside, cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
+import { WayBack } from "../phone/back"
+import { useSingle } from "../phone/Form"
 import { useCarry } from "../card/carry"
 import {
   closedKey,
@@ -84,6 +86,7 @@ import { Border, rowsOf, widthOf } from "./Border"
 import { Opens } from "../card/Opens"
 import { Doors, Side, Whole } from "./Panel"
 import { CardTabs } from "../card/Tabs"
+import { TabTitle } from "../titles/Title"
 
 /** The least room two sides need: the two leasts, and the card's own
  * padding and borders, 1.5 rem at the most. */
@@ -396,6 +399,7 @@ export const Card = memo(function Card({
   }
   const agentId = thread?.id
   const pinned = one && tabs && lead !== undefined
+  const single = useSingle()
   // The Thread whose details the card has a place for, and whether that
   // place is on screen now.
   const host = thread ?? (pinned ? lead : undefined)
@@ -497,18 +501,21 @@ export const Card = memo(function Card({
     setShut((shut) => new Map(shut).set(hostId, keptKey))
     showDetails?.(false)
   }
-  const plus = useMemo(
+  // Their tab closed, + has the Task details as long as they stay so,
+  // but where its last line already brings them back (#5716).
+  const hidesDetails =
+    detailsSwitch !== undefined && !detailsSwitch.shown && !reopens
+  const bringDetails = useCallback(() => showDetails?.(true), [showDetails])
+  const opens = useMemo(
     () =>
-      from && (
-        <Opens
-          modules={modules}
-          from={from}
-          closed={kept}
-          reopens={reopens ? "Task details" : undefined}
-          frame={frame}
-        />
-      ),
-    [from, modules, kept, reopens, frame]
+      from && {
+        modules,
+        from,
+        closed: kept,
+        reopens: reopens ? "Task details" : undefined,
+        frame,
+      },
+    [modules, from, kept, reopens, frame]
   )
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
@@ -555,12 +562,14 @@ export const Card = memo(function Card({
       sides || pinned || alone
         ? {
             element: hung ? place : null,
+            // Asked there, it is no panel till the Thread drew a row.
+            panel: placed,
             front: details,
             ask: askDetails,
             switches,
           }
         : null,
-    [sides, pinned, alone, hung, place, details, askDetails, switches]
+    [sides, pinned, alone, hung, place, placed, details, askDetails, switches]
   )
   // The details' tab in the upper row, while the Thread drew its details
   // in the place: where the Person carried it, or after the Thread's own.
@@ -609,9 +618,10 @@ export const Card = memo(function Card({
       left ? undefined : hides && agent !== undefined ? (
         <Side hidden marked={unseen} onClick={() => void fill(own, agentId)} />
       ) : (
-        plus
+        // The head has the details' own button beside it.
+        opens && <Opens {...opens} />
       ),
-    [left, hides, unseen, agent, agentId, own, plus]
+    [left, hides, unseen, agent, agentId, own, opens]
   )
   return (
     <>
@@ -623,6 +633,8 @@ export const Card = memo(function Card({
         data-card-sides={columns !== undefined || undefined}
         // The Task it showed before, for its key (`cardBefore`).
         data-before={to?.id}
+        // The row of tabs is its one head (`pinned`).
+        data-one-head={pinned || undefined}
         inert={covered !== false}
         className={cn(
           covered === "across" && "invisible",
@@ -655,7 +667,14 @@ export const Card = memo(function Card({
           />
         )}
         {tabs && (
-          <div className={cn("flex min-w-0 items-center pr-2", side)}>
+          <div
+            data-tab-row={pinned || undefined}
+            className={cn("flex min-w-0 items-center pr-2", side)}
+          >
+            {/* With room for one side the row is the card's one head: the
+              ways back, then the Task's tab with its Mark (#5716). */}
+            {pinned && <WayBack pane={lead.pane} />}
+            {pinned && back}
             <CardTabs
               entries={upper?.panes ?? panes}
               active={details || !upper ? -1 : upper.front}
@@ -668,10 +687,31 @@ export const Card = memo(function Card({
               frame={own}
               carry={carry}
               onLift={sides ? lift : undefined}
+              signs={pinned && single}
+              leadTab={
+                pinned && item(lead)
+                  ? {
+                      sign: <TabSign entry={lead} />,
+                      draw: (button) => (
+                        <TabTitle
+                          project={lead.project}
+                          thing={showsOf(lead.pane) ?? ""}
+                        >
+                          {button}
+                        </TabTitle>
+                      ),
+                    }
+                  : undefined
+              }
             />
-            {plus}
+            {opens && (
+              <Opens
+                {...opens}
+                details={hidesDetails ? bringDetails : undefined}
+              />
+            )}
             {columns && (
-              <div className="ml-auto flex shrink-0 items-center gap-0.5 pl-2">
+              <div className="ml-auto flex shrink-0 items-center gap-1 pl-2">
                 <Whole
                   on={whole === "panel"}
                   onClick={() => void fill(own, panes[front]?.id)}
@@ -798,6 +838,7 @@ export const Card = memo(function Card({
                       : doors.get(entry.id)
                   }
                   noRoom={one}
+                  inRow={pinned && entry === lead}
                   back={entry === lead ? back : undefined}
                   card={
                     entry === lead ? "lead" : !place || tabs ? "tab" : "whole"

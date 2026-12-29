@@ -71,16 +71,15 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
   const mark = page.getByRole("button", { name: /^Banda(:|$)/ })
   await expect(mark).toHaveAccessibleName(/Asks you/)
   // In its header, Threads' Mark stands in the icon's place, before its
-  // Project and its title (ADR 0031; ADR 0062, decision 17).
+  // title and its Project's sign (ADR 0031; ADR 0062, decision 17).
   const head = thread.locator("header").first()
   await expect(head.getByRole("img", { name: "Asks you" })).toHaveClass(
     /\bsize-4\b/
   )
   expect(await headerShows(thread)).toEqual([
     "mark",
-    "project",
     "hello",
-    "Asks now",
+    "project",
     "buttons",
   ])
   await page.screenshot({ path: "test-results/2-question.png" })
@@ -98,13 +97,11 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
   await expect(
     thread.locator("[data-answered=allowed]", { hasText: "Run a check" })
   ).toBeVisible()
-  // The Person watched it finish, so nothing calls for them: its Mark in
-  // the header rests, faint.
+  // The Person watched it finish, so nothing calls for them, its Mark in
+  // the header neither.
   await expect(row).not.toHaveAccessibleName(/, Asks, /)
   await expect(mark).toHaveAccessibleName("Banda")
-  await expect(head.getByRole("img", { name: "Nothing runs" })).toHaveClass(
-    /\bopacity-40\b/
-  )
+  await expect(head.getByRole("img", { name: "Asks you" })).toHaveCount(0)
   await page.screenshot({ path: "test-results/3-answered.png" })
 
   // Alt+Enter opens another New Task over the first, whose line leads back.

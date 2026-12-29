@@ -390,6 +390,24 @@ test("the list is flat: each head, then its part's cards, by their keys; a part'
   ])
 })
 
+test("whichever card is open, the rows keep their room, in a list grouped by Project too (#5716)", () => {
+  const held = {
+    p1: [at("a", "turn"), at("b", "open"), at("c", "working")],
+  }
+  for (const group of [undefined, "project"] as const) {
+    const list = tuesday(held, { tab: "inbox", sections: true }, group).items
+    const gaps = (open?: Item) => {
+      const items = list.map((item): Item =>
+        item === open && item.kind === "card" ? { ...item, open: {} } : item
+      )
+      return items.map((item, i) => gapAbove(items[i - 1], item))
+    }
+    const cards = list.filter(({ kind }) => kind === "card")
+    expect(cards).toHaveLength(3)
+    for (const card of cards) expect(gaps(card)).toEqual(gaps())
+  }
+})
+
 test("a card says the part it is drawn in, and its region's name", () => {
   const [, card] = tuesday({ p1: [at("a", "turn")] }, { tab: "inbox" }).items
   expect(card).toMatchObject({

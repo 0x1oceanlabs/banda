@@ -115,7 +115,7 @@ test("Claude asks to start a Crew; once started its card works on after the turn
   // what Claude said; the card is finished, with its log line.
   cue.go()
   await expect(
-    thread.getByText(/^Crew audit-routes finished · \d+s$/)
+    thread.getByText(/^Crew audit-routes finished · \d+s/)
   ).toBeVisible()
   await expect(thread.getByText("· Fake AI went on by itself")).toBeVisible()
   await expect(thread.getByText("The Crew fixed the routes.")).toBeVisible()

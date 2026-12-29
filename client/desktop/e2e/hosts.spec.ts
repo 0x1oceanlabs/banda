@@ -838,16 +838,15 @@ test("another machine's Thread opens from the sidebar on its engine, waits while
     exact: true,
   })
   await expect(thread.getByText("You said: Bench window tests")).toBeVisible()
-  // Its header names arc after its Project, before its title.
+  // Its header ends with its Project's sign and arc's.
   await expect(
     thread.locator('[data-machine-icon="server"]').first()
   ).toBeVisible()
   expect(await headerShows(thread)).toEqual([
     "mark",
+    "Bench window tests",
     "project",
     "machine",
-    "Bench window tests",
-    expect.stringMatching(/^Done /),
     "buttons",
   ])
   // It writes there, and its composer says so: arc's Agent answers.
@@ -1204,7 +1203,6 @@ test("a new Thread's Project picker groups the Projects by machine; one started 
     "New Task",
     "project",
     "machine",
-    "",
     "buttons",
   ])
   // It writes to arc's Agent, and says so.
@@ -2256,10 +2254,9 @@ test("what waits for arc is this device's: the window started again with arc awa
     thread.locator("header").first().getByRole("img", { name: "banda" })
   ).toBeVisible({ timeout: 10_000 })
   expect(await headerShows(thread)).toEqual([
+    "Bench window tests",
     "project",
     "machine",
-    "Bench window tests",
-    "",
     "buttons",
   ])
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })

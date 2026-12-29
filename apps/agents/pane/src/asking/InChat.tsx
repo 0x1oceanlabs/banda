@@ -76,10 +76,19 @@ export function usePointsInChat(): Points | undefined {
 
 /** What a card in the chat says of itself to its Thread. */
 export type Stands = {
-  /** While in sight, how to check it again at the key press. */
-  onSight: (id: string, check: (() => boolean) | undefined) => void
+  /** While in sight, how to check it again at the key press; and whether
+   * it would be with the line over the composer gone. */
+  onSight: (
+    id: string,
+    check: (() => boolean) | undefined,
+    withoutLine: boolean
+  ) => void
   /** Whether it holds the focus. */
   onFocus: (id: string, has: boolean) => void
+  /** The box of the line over the composer, while it shows. */
+  onLine: (line: HTMLElement | null) => void
+  /** What the chat gets of its place as it goes. */
+  lineRoom: () => number
 }
 
 /** The Questions of a Thread in the new window, `state` what it holds:
@@ -100,6 +109,10 @@ export function useAsksInChat(
   /** The Question, or the entry that points at one, the keys answer. */
   keyed: string | undefined
   inView: (id: string) => boolean
+  /** Whether it needs no line: in sight in the view as it is with the line
+   * gone. The line takes its height from the view, so by the view as it is
+   * it would send itself away, and stay away (#5716). */
+  needsNoLine: (id: string) => boolean
   stillInSight: () => boolean
   stands: Stands
   says: Points["says"]
@@ -119,24 +132,38 @@ export function useAsksInChat(
   const [sight, setSight] = useState<ReadonlyMap<string, () => boolean>>(
     new Map()
   )
+  const [lineless, setLineless] = useState<ReadonlySet<string>>(new Set())
   const [focused, setFocused] = useState<string>()
-  const onSight = useCallback<Stands["onSight"]>(
-    (id, check) =>
-      setSight((was) => {
-        if (was.get(id) === check) return was
-        const now = new Map(was)
-        if (check) now.set(id, check)
-        else now.delete(id)
-        return now
-      }),
-    []
-  )
+  const onSight = useCallback<Stands["onSight"]>((id, check, withoutLine) => {
+    setSight((was) => {
+      if (was.get(id) === check) return was
+      const now = new Map(was)
+      if (check) now.set(id, check)
+      else now.delete(id)
+      return now
+    })
+    setLineless((was) => {
+      if (was.has(id) === withoutLine) return was
+      const now = new Set(was)
+      if (withoutLine) now.add(id)
+      else now.delete(id)
+      return now
+    })
+  }, [])
   const onFocus = useCallback(
     (id: string, has: boolean) =>
       setFocused((was) => (has ? id : was === id ? undefined : was)),
     []
   )
-  const [stands] = useState<Stands>({ onSight, onFocus })
+  const line = useRef<HTMLElement>(null)
+  const onLine = useCallback<Stands["onLine"]>((box) => {
+    line.current = box
+  }, [])
+  const lineRoom = useCallback(() => roomOf(line.current), [])
+  const stands = useMemo<Stands>(
+    () => ({ onSight, onFocus, onLine, lineRoom }),
+    [onSight, onFocus, onLine, lineRoom]
+  )
   const [pointing, setPointing] = useState<ReadonlyMap<string, Pointing>>(
     new Map()
   )
@@ -163,6 +190,7 @@ export function useAsksInChat(
     pointed: once,
     keyed,
     inView: (id: string) => sight.has(id),
+    needsNoLine: (id: string) => lineless.has(id),
     // A scroll and a key can land before the observer's next report.
     stillInSight: () => keyed !== undefined && !!sight.get(keyed)?.(),
     stands,
@@ -183,6 +211,14 @@ function same(one: Pointing, other: Pointing): boolean {
 /** How often a card that scrolls says where it is: each twentieth. */
 const STEPS = Array.from({ length: 21 }, (_, step) => step / 20)
 
+/** What the chat gets of the line's place as it goes: its height, and the
+ * gap to what stands next to it. */
+const roomOf = (line: HTMLElement | null) =>
+  line
+    ? line.offsetHeight +
+      (Number.parseFloat(getComputedStyle(line.parentElement!).rowGap) || 0)
+    : 0
+
 /** The box the Thread's messages scroll in. */
 const VIEW = "[data-slot=message-scroller-viewport]"
 
@@ -190,7 +226,7 @@ const VIEW = "[data-slot=message-scroller-viewport]"
  * in sight and holds the focus. `goTo` (`thread/place.ts`) finds it. */
 export function StandsInChat({
   id,
-  stands: { onSight, onFocus },
+  stands: { onSight, onFocus, lineRoom },
   onSeen,
   children,
 }: {
@@ -213,7 +249,15 @@ export function StandsInChat({
     const watch = new IntersectionObserver(
       () => {
         const sees = check()
-        onSight(id, sees ? check : undefined)
+        const { top, bottom } = root.getBoundingClientRect()
+        onSight(
+          id,
+          sees ? check : undefined,
+          inSight(card.getBoundingClientRect(), {
+            top,
+            bottom: bottom + lineRoom(),
+          })
+        )
         onSeen?.(sees)
       },
       { root, threshold: STEPS }
@@ -222,11 +266,11 @@ export function StandsInChat({
     watch.observe(foot.current)
     return () => {
       watch.disconnect()
-      onSight(id, undefined)
+      onSight(id, undefined, false)
       onSeen?.(false)
       onFocus(id, false)
     }
-  }, [id, onSight, onFocus, onSeen])
+  }, [id, onSight, onFocus, lineRoom, onSeen])
   return (
     <div
       ref={box}

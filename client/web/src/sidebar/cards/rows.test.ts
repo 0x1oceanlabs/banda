@@ -3,7 +3,8 @@
  * a Task's card, a Pane's row, an Arc's line and a New line take their
  * hover and their height from `row.tsx`. Here no row of the list draws a
  * hover fill by hand, `hover:bg-…` or `group-hover/…:bg-…`, nor stands
- * 30 px high, `min-h-7.5`, where the design's row is 28.
+ * 28 or 30 px high, `min-h-7` or `min-h-7.5`, where the design's row is
+ * 32 (#5716).
  */
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -23,13 +24,11 @@ const ROWS = [
 ]
 
 /** A hover fill or a height of their own. */
-const OWN = /(?:^|[\s"'`:])(?:group-)?hover(?:\/[\w-]+)?:bg-|\bmin-h-7\.5\b/
+const OWN =
+  /(?:^|[\s"'`:])(?:group-)?hover(?:\/[\w-]+)?:bg-|\bmin-h-7(?:\.5)?(?![\w.])/
 
 // list: rows-own-look
-const ALLOWED = [
-  // A popover's line, not a row of the list: the popovers' item (#4085, 3).
-  "sidebar/list/ViewMenu.tsx",
-]
+const ALLOWED: string[] = []
 
 test("no row of the list draws its hover or its height but as the one row does (#4325)", () => {
   const own = ROWS.filter((file) =>

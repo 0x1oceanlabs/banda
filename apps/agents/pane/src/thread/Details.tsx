@@ -32,6 +32,7 @@ import { AGENTS_FILE, type TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import {
   type AsidePlace,
+  HEAD_ON,
   InAside,
   InHeader,
   useAside,
@@ -54,7 +55,7 @@ import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useFile } from "@banda/ui/lib/look"
 import { UNDER_TAKES, useUnderBox } from "../composer/footer"
 import { cn } from "@banda/ui/lib/utils"
-import { SquareMenuIcon } from "lucide-react"
+import { ChevronRightIcon, SquareMenuIcon } from "lucide-react"
 import type { ForYou } from "@banda/ui/lib/for-you"
 import {
   type Desk,
@@ -162,7 +163,8 @@ export function useDetailsSwitch(
     }
     inFront.current = (aside?.ask(shown) ?? false) && shown
   }
-  useAsideSwitch(kept, put, place.kept, place.keep)
+  // None while there is no card to draw: nothing would come of it.
+  useAsideSwitch(drawn ? kept : undefined, put, place.kept, place.keep)
   // Its button and its key: in the place, what is not in front is not
   // theirs to hide, as a card that draws no row and so came to no front.
   const show = (shown: boolean) => {
@@ -170,13 +172,21 @@ export function useDetailsSwitch(
     put(shown)
   }
   const at = aside
-    ? { where: "aside" as const, shown: kept && aside.front, show }
+    ? {
+        where: "aside" as const,
+        shown: kept && aside.front,
+        show,
+      }
     : wide
       ? { where: "beside" as const, shown: kept, show }
-      : { where: "popover" as const, shown: popped, show: setPopped }
+      : {
+          where: "popover" as const,
+          shown: popped,
+          show: setPopped,
+        }
   const sees = (id: string) =>
     drawn && at.shown && at.where !== "popover" && !hidden?.includes(id)
-  return { rows, drawn, desk, kept, ...at, sees }
+  return { rows, drawn, desk, kept, panel: aside?.panel ?? false, ...at, sees }
 }
 
 export type DetailsSwitch = {
@@ -190,6 +200,9 @@ export type DetailsSwitch = {
   /** Where the card is: in the place the Thread took of its frame
    * (`placeOf`), beside the messages, or in a popover. */
   where: "aside" | "beside" | "popover"
+  /** The frame's place is on screen, as a side panel open: the card is a
+   * tab there, and the head has no button for it (#5716). */
+  panel: boolean
   /** Whether its Person keeps it shown: its one state wherever it
    * stands. In the frame's place it is drawn only while so. */
   kept: boolean
@@ -210,7 +223,17 @@ const hasCard = (rows: readonly Filler<"thread.details">[], plan: TaskStep[]) =>
  * the Thread says it, the place's or its own. None where the switch says
  * there is no card to draw (`drawn`). */
 export function ThreadDetails({
-  at: { rows: details, drawn, desk, where, kept, shown, show: onShown, sees },
+  at: {
+    rows: details,
+    drawn,
+    desk,
+    where,
+    panel,
+    kept,
+    shown,
+    show: onShown,
+    sees,
+  },
   scope,
   state,
   boxed,
@@ -253,6 +276,17 @@ export function ThreadDetails({
   )
   // An Arc's card is its desk, and is called so.
   const called = desk ? "Desk" : "Task details"
+  // An Arc's led Tasks open from its desk (#5716).
+  const allLed = desk && desk.leads > 0 && (
+    <button
+      type="button"
+      className="flex h-6 shrink-0 items-center gap-1 rounded-control px-2 text-meta text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+      onClick={desk.openLed}
+    >
+      All {desk.leads}
+      <ChevronRightIcon aria-hidden className="size-3" />
+    </button>
+  )
   const sections = (
     <DetailsSections
       sections={[
@@ -266,8 +300,13 @@ export function ThreadDetails({
               {
                 id: ON_IT,
                 label: "On it",
-                holds: desk.onIt.length > 0 && (
-                  <OnItSection tasks={desk.onIt} onOpen={desk.open} />
+                // With none at work it still leads to all it leads.
+                holds: (desk.onIt.length > 0 || allLed) && (
+                  <OnItSection
+                    tasks={desk.onIt}
+                    all={allLed}
+                    onOpen={desk.open}
+                  />
                 ),
               },
             ]
@@ -315,7 +354,7 @@ export function ThreadDetails({
   const button = (
     <Button
       variant="ghost"
-      size={count || mine ? "xs" : "icon-xs"}
+      size={count || mine ? "sm" : "icon-sm"}
       aria-label={called}
       aria-pressed={shown}
       title={
@@ -325,7 +364,11 @@ export function ThreadDetails({
             ? `Task details (Ctrl+Shift+B) · Plan ${far.done} of ${far.of}${far.waits ? ", a step waits for you" : ""}`
             : "Task details (Ctrl+Shift+B)"
       }
-      className={cn("shrink-0", (count || mine > 0) && "px-1.5")}
+      className={cn(
+        "shrink-0 [&_svg]:size-4",
+        HEAD_ON,
+        (count || mine > 0) && "px-1.5"
+      )}
       onClick={where !== "popover" ? () => onShown(!shown) : undefined}
     >
       <SquareMenuIcon />
@@ -351,10 +394,13 @@ export function ThreadDetails({
   )
   // The one card, in the frame's place alone, while it is kept shown:
   // the frame says whether it is in front.
+  // Beside the side panel the head has no button for it: the details
+  // are a tab there, and + brings a closed one back (#5716). With the
+  // panel not on screen the button opens it.
   if (where === "aside")
     return (
       <>
-        <InHeader>{button}</InHeader>
+        {!panel && <InHeader>{button}</InHeader>}
         {kept && (
           <InAside>
             <div ref={scope}>{card}</div>

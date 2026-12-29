@@ -69,10 +69,12 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
       )
       return rects.slice(1).map((rect, i) => rect.top - rects[i].bottom)
     })
-  // Bubble → actions → summary → reply → actions. The touch buttons
-  // are taller, so measure from the edges of the actions themselves.
-  const turn = [0, 0, 12, 0]
-  const expected = [...turn, 8, ...turn]
+  // Bubble → actions → reply → actions: a turn with no work has no fold.
+  // The actions' row counts in the 28 px between turns (#5716). The
+  // touch buttons are taller, so measure from the edges of the actions
+  // themselves.
+  const turn = [0, 4, 0]
+  const expected = [...turn, 26, ...turn]
   await expect.poll(gaps).toEqual(expected)
   const copy = actions.first().getByRole("button", { name: "Copy the message" })
   await copy.focus()
@@ -112,10 +114,19 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
   await expand.click()
   await card.getByRole("button", { name: "Show less" }).click()
   await expect(expand).toBeVisible()
-  const title = work.locator("[data-slot=trace-title]")
+  // One line beside the reply's actions, cut at its end, its arrow kept
+  // (#5716): what it opens to says it whole.
+  const title = work.locator("[data-quiet-words]")
   await expect
-    .poll(() => title.evaluate((el) => el.scrollWidth <= el.clientWidth))
+    .poll(() =>
+      title.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth &&
+          el.clientHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1
+      )
+    )
     .toBe(true)
+  await expect(work.locator("svg")).toBeInViewport({ ratio: 1 })
   await expect
     .poll(() =>
       card.getByRole("log").evaluate((el) => el.scrollWidth <= el.clientWidth)
@@ -167,6 +178,8 @@ test("the clock shares one row with a running command and its history opens", as
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("answered README.md")
   await box.press("Enter")
+  // The turn's one line opens to its steps so far (#5716).
+  await card.getByRole("button", { name: /^Working for/ }).click()
   await card.getByRole("button", { name: "Ran unzip -l …/review.zip" }).click()
   await expect(full).toBeVisible()
   await expect(card.getByRole("button", { name: "Copy command" })).toBeVisible()
@@ -191,18 +204,13 @@ test("the Task card previews an exchange and Find opens both sides without losin
     harness: "fake",
     text: `${request}\n\n${detail}`,
   })
+  // What it asked another Task is one grey line, which says how it
+  // stands and opens to the letter and to its Task (#5716).
   const sent = card.getByRole("group", { name: /^Asked / })
-  const preview = sent.getByRole("button", { name: request, exact: true })
-  await expect(sent.locator("[data-slot=sent-stands]")).toHaveText("Answered")
-  // The Task takes its title from the request. A long title must not
-  // push its button out of the column, even when the status wraps.
-  const destination = sent.getByRole("button", { name: /^Open / })
-  await expect(destination).toBeVisible()
-  const link = (await destination.boundingBox())!
-  const column = (await card.getByRole("log").boundingBox())!
-  expect(link.x + link.width).toBeLessThanOrEqual(column.x + column.width)
+  const preview = sent.getByRole("button", { name: /^Asked / })
+  await expect(preview).toContainText(/ · answered$/)
   await expect(preview).toHaveAttribute("aria-expanded", "false")
-  const body = sent.locator("[data-slot=collapsible-content]")
+  const body = sent.locator("[data-slot=trace-collapsible-content]")
   await expect(body).toBeHidden()
   await box.fill("finish")
   await box.press("Enter")
@@ -211,27 +219,33 @@ test("the Task card previews an exchange and Find opens both sides without losin
   })
   const answer = incoming.getByRole("button", { name: /^You said:/ })
   await expect(answer).toHaveAttribute("aria-expanded", "false")
-  // Only the generated title joins the paragraphs with a space.
+  // Find opens the line on what it holds, and shuts it as it goes.
   await box.press("ControlOrMeta+f")
   const find = card.getByRole("textbox", { name: "Find in thread" })
-  await find.fill("poster Inspect")
-  await expect(destination).toContainText("poster Inspect")
-  await expect(preview).toHaveAttribute("aria-expanded", "false")
   await find.fill("baseline")
   await expect(body).toContainText(detail)
   await find.press("Escape")
+  // Its turn ended, so the line is in the turn's fold, shut with Find.
+  await expect(preview).toBeHidden()
+  await card.getByRole("button", { name: /^Worked for \d+s$/ }).click()
   await expect(preview).toHaveAttribute("aria-expanded", "false")
   await preview.click()
   await expect(body).toContainText(detail)
+  // The Task takes its title from the request. A long title must not
+  // push its button out of the column.
+  const destination = sent.getByRole("button", { name: /^Open / })
+  await expect(destination).toBeVisible()
+  const link = (await destination.boundingBox())!
+  const column = (await card.getByRole("log").boundingBox())!
+  expect(link.x + link.width).toBeLessThanOrEqual(column.x + column.width)
   await box.press("ControlOrMeta+f")
   await find.fill("baseline")
   await expect(incoming.locator("[data-quotable]")).toContainText(detail)
   await find.press("Escape")
   await expect(answer).toHaveAttribute("aria-expanded", "false")
-  await expect(
-    sent.getByRole("button", { name: "Collapse message" })
-  ).toHaveAttribute("aria-expanded", "true")
-  await sent.getByRole("button", { name: "Collapse message" }).click()
+  // Opened by hand, it stays open after a find.
+  await expect(preview).toHaveAttribute("aria-expanded", "true")
+  await preview.click()
   await expect(preview).toHaveAttribute("aria-expanded", "false")
   await answer.click()
   const shown = incoming.locator("[data-quotable]")

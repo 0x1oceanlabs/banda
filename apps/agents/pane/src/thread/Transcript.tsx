@@ -1,7 +1,13 @@
 /** A Thread's transcript: its entries and lines, in the scroller that
  * follows the live edge (ADR 0058, ADR 0091). A sub-agent's Pane draws its
  * lane with it (ADR 0103, decision 21). */
-import { useCallback, useEffect, useMemo, useRef } from "react"
+import {
+  type CSSProperties,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+} from "react"
 import type { Item, Subagent, SubagentId } from "@banda/contract/agents"
 import {
   MessageScroller,
@@ -140,7 +146,7 @@ export function Transcript({
    * its Project's (`useWorkFolder`). */
   folder?: string | undefined
 }) {
-  const { arc, project, host, thread, reader, acts } = useThreadAround()
+  const { arc, project, host, thread, reader, acts, clock } = useThreadAround()
   const gone = useAway(project, host)
   const away = arc ? gone : undefined
   // What is looked for is looked for in the whole Thread: what comes
@@ -154,13 +160,15 @@ export function Transcript({
   }, [unread, readEarlier])
   // Its Later, to put it off until a usage limit's reset (ADR 0074).
   const later = writers.own?.later
+  // Its own words are its Agent's: another Task's message is none of them.
   const { self } = writers
   const turn = working(state)
   const ofLane = lane !== undefined
   // In the new window each Question stands where it was asked (ADR 0199).
   const lines = useMemo(
-    () => (ofLane ? laneTimeline(state) : timeline(state, short, arc, self)),
-    [state, short, ofLane, arc, self]
+    () =>
+      ofLane ? laneTimeline(state) : timeline(state, short, { self, arc }),
+    [state, short, ofLane, self, arc]
   )
   const last = state.items.at(-1)
   // Its sub-agents, and the model it runs on, which their rows name only
@@ -217,7 +225,7 @@ export function Transcript({
     [about, told, lane, state.subagents, short]
   )
   // What the Thread knows that its lines show (ADR 0091, decision 3).
-  const known = useMemo(() => knownOf(state, arc, self), [state, arc, self])
+  const known = useMemo(() => knownOf(state, self), [state, self])
   const crews = useMemo(
     () => new Map(state.crews.map((crew) => [crew.id, crew])),
     [state.crews]
@@ -278,7 +286,7 @@ export function Transcript({
               // The composer has the Thread's whole width. Here the
               // scrollbar already takes part of the right gutter, zero
               // for an overlay scrollbar. Keep both text edges aligned.
-              "max-w-[calc(var(--container-3xl)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
+              "max-w-[calc(var(--chat-column)-var(--chat-scrollbar))] pr-[calc(var(--chat-gutter)-var(--chat-scrollbar))] [--chat-scrollbar:calc(100cqw_-_100%)]"
             )}
           >
             {state.earlier !== undefined && (
@@ -328,6 +336,7 @@ export function Transcript({
                   line.item.body.kind !== "question" &&
                   !(line.item.body.kind === "message" && line.item.body.draft)
                 }
+                style={besideTime(lines[index - 1], line, known, clock)}
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
@@ -336,15 +345,11 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  arc &&
-                    index > 0 &&
-                    besideActions(lines[index - 1]!, line, known) &&
-                    BESIDE_ACTIONS,
+                  besideTime(lines[index - 1], line, known, clock) &&
+                    cn(BESIDE_ACTIONS, acts.reply ? LEAVES_ALL : LEAVES_TWO),
                   brief(index) && SHORT,
                   line !== lastRow &&
-                    (arc
-                      ? arcRoom(line, lines[index + 1], known, brief(index))
-                      : roomAfter(line, lines[index + 1], known.live))
+                    talkRoom(line, lines[index + 1], known, brief(index))
                 )}
               >
                 <LineOf line={line} facts={facts} />
@@ -426,12 +431,19 @@ export function Transcript({
   )
 }
 
-/** A line of an Arc's turn that closes on its reply (its fold, and any
+/** A line of a turn that closes on its reply (its fold, and any
  * other line of the turn after a reply) stands in the row the reply's
- * actions take, which are at that row's end (#5597): only its words and
- * its list take the pointer. */
+ * actions take, which are at that row's end (#5597): only its words, its
+ * list and what it has to press, as a call's pictures, take the pointer.
+ * Its words leave that row's end to the actions, however narrow the Task. */
 const BESIDE_ACTIONS =
-  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto"
+  "pointer-events-none [&_[data-slot*=collapsible-]]:pointer-events-auto [&_:is(a,button)]:pointer-events-auto"
+/** That end's width beside the gutters: the time (`--time`), copy and
+ * fork; with several people, reply and react too. */
+const LEAVES_TWO =
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*32-var(--time))]"
+const LEAVES_ALL =
+  "[&_[data-quiet-words]]:max-w-[calc(100cqw-var(--spacing)*46-var(--time))]"
 
 /** Work under a minute that changed no file, in ms (#5644). */
 const BRIEF = 60_000
@@ -456,48 +468,16 @@ function isShort(line: Line, before: Line | undefined, self?: string) {
 const SHORT =
   "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none [:focus-within+&]:opacity-100 [:hover+&]:opacity-100"
 
-/** Adjust the scroller's gap-5 once per pair, on the earlier row.
- * The last row stays whole. An absent next line here is a row outside
- * the timeline, such as the Queue. */
-function roomAfter(line: Line, next: Line | undefined, live?: Item) {
-  const message =
-    next?.kind === "item" &&
-    next.item.body.kind === "message" &&
-    !pointsAt(next.item)
-      ? next.item
-      : undefined
-  const request = message?.author.kind === "person"
-  if (line.kind === "item" && line.item.body.kind === "message") {
-    // A new request leaves extra room. A Question has no actions,
-    // a streaming reply reserves theirs, a finished message includes them.
-    if (pointsAt(line.item)) return request ? "mb-2" : undefined
-    if (line.item === live && !isPersons(line.item))
-      return request ? "mb-3" : "mb-1"
-    return request ? "-mb-3" : "-mb-5"
-  }
-  if (request) return "mb-4"
-
-  const turn =
-    line.kind === "work"
-      ? line.turn
-      : line.kind === "item" && isWorkKind(line.item.body.kind)
-        ? line.item.turn
-        : undefined
-  if (next?.kind === "working" && next.turn.id === turn) return "-mb-4"
-  if (!message) return
-  if (line.kind === "fold") return "-mb-2"
-  if (turn && message.turn === turn) return "mb-1"
-}
-
-/** The room after a line of an Arc's talk, which keeps two gaps (#5698):
+/** The room after a line of the talk, which keeps two gaps (#5698):
  * 6 px between the lines of one turn, so a grey line stands close to the
  * reply it belongs to, above it as what opened its turn and below it as
  * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
- * message of its Person's being a turn of their own. A message's row ends
+ * message of its Person's being a turn of their own; and 12 px under a
+ * card, whatever of its turn comes next. A message's row ends
  * with the room of its actions, 24 px, which counts in its gap. A `short`
  * fold shows only under the pointer and takes no room: it appears inside
  * the 28 px after its words. */
-function arcRoom(
+function talkRoom(
   line: Line,
   next: Line | undefined,
   known: KnownFacts,
@@ -506,8 +486,14 @@ function arcRoom(
   const { live } = known
   const close = arcClose(line, next, known)
   if (line.kind === "item" && line.item.body.kind === "message") {
-    if (pointsAt(line.item) || line.item === live)
-      return roomAfter(line, next, live)
+    // Under a reply still written, its turn's line stands where its fold
+    // will, 6 px under the words: nothing moves as the turn ends.
+    if (line.item === live && close && next && grey(next)) return "-mb-3.5"
+    // A Question's own words have no actions, and a reply still written
+    // keeps the room of its own.
+    const asked = persons(next)
+    if (pointsAt(line.item)) return asked ? "mb-2" : undefined
+    if (line.item === live) return asked ? "mb-3" : "mb-1"
     // A grey line that closes on it stands in its actions' row, at the
     // row's start, the actions at its end ({@link besideActions}). What
     // else follows it in its turn, as more words or a card, keeps that
@@ -516,20 +502,36 @@ function arcRoom(
       ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
       : "-mb-4"
   }
-  return close || short ? "-mb-3.5" : "mb-2"
+  // A Question's card is no line of its fold: it stands a turn's gap off.
+  const asksNext =
+    line.kind === "fold" && next?.kind === "item" && isOpenAsk(next.item)
+  if (short) return "-mb-3.5"
+  if (!close || asksNext) return "mb-2"
+  return isCard(line) ? "-mb-2" : "-mb-3.5"
 }
 
-/** Whether `line` and `next` are lines of one turn of an Arc's, which
+/** Whether `line`, no message, is a card: a thing in the talk with a fill
+ * of its own. */
+const isCard = (line: Line) =>
+  line.kind === "plan" ||
+  line.kind === "changes" ||
+  (line.kind === "item" && !grey(line) && line.item.body.kind !== "notice")
+
+type Said = Extract<Line, { kind: "item" }>
+
+/** Whether `line` is words someone said. */
+const said = (line: Line | undefined): line is Said =>
+  line?.kind === "item" &&
+  line.item.body.kind === "message" &&
+  !pointsAt(line.item)
+
+/** Whether `line` is words of the Thread's Person. */
+const persons = (line: Line | undefined) => said(line) && isPersons(line.item)
+
+/** Whether `line` and `next` are lines of one turn, which
  * stand 6 px apart: what opened a turn and its first words, or two
  * lines of the turn; never across a message of its Person's. */
 function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
-  const said = (
-    one: Line | undefined
-  ): one is Extract<Line, { kind: "item" }> =>
-    one?.kind === "item" &&
-    one.item.body.kind === "message" &&
-    !pointsAt(one.item)
-  const persons = (one: Line | undefined) => said(one) && isPersons(one.item)
   const turn = turnOf(line)
   const opened =
     (line.kind === "letter" && line.came) ||
@@ -543,7 +545,7 @@ function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
   )
 }
 
-/** Whether `line` is one of an Arc's grey lines of a turn's work: words
+/** Whether `line` is one of the grey lines of a turn's work: words
  * at the talk's left edge, which take the pointer only on themselves. */
 const grey = (line: Line) =>
   line.kind === "fold" ||
@@ -555,18 +557,25 @@ const grey = (line: Line) =>
     (isWorkKind(line.item.body.kind) || line.item.body.kind === "sent"))
 
 /** Whether `line` stands in the row of the actions of `before`, a
- * finished reply of its turn ({@link arcRoom} draws it 6 px under the
+ * finished reply of its turn ({@link talkRoom} draws it 6 px under the
  * reply's words). */
-function besideActions(before: Line, line: Line, known: KnownFacts) {
+function besideActions(before: Said, line: Line, known: KnownFacts) {
   return (
-    grey(line) &&
-    before.kind === "item" &&
-    before.item.body.kind === "message" &&
-    !pointsAt(before.item) &&
-    before.item !== known.live &&
-    arcClose(before, line, known)
+    grey(line) && before.item !== known.live && arcClose(before, line, known)
   )
 }
+
+/** How wide the time is that ends the actions of the reply `before`, where
+ * `line` stands in their row ({@link BESIDE_ACTIONS}); else none. */
+const besideTime = (
+  before: Line | undefined,
+  line: Line,
+  known: KnownFacts,
+  clock: (at: number) => string
+): CSSProperties | undefined =>
+  said(before) && besideActions(before, line, known)
+    ? ({ "--time": `${clock(before.item.at).length}ch` } as CSSProperties)
+    : undefined
 
 const MINUTE = 60_000
 

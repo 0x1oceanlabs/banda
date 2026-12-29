@@ -100,7 +100,9 @@ test("the Task card fits a long request, a rich reply and another Agent at both 
     text: "Проверь заголовок\n\nВнеси правки в notes.md через edit.",
   })
   const sent = log.getByRole("group", { name: /^Asked / })
-  await expect(sent.locator("[data-slot=sent-stands]")).toHaveText("Answered")
+  await expect(sent.getByRole("button", { name: /^Asked / })).toContainText(
+    / · answered$/
+  )
   await composer.fill("Спасибо")
   await composer.press("Enter")
   const other = log.locator("[data-slot=bubble-content]").filter({
