@@ -79,7 +79,7 @@
 //!   does, until their sessions are cancelled: so one that `fails` leaves
 //!   its Thread at work.
 
-use super::{After, Fake, allowed, choose, say, select, text, util_edit};
+use super::{After, Fake, allowed, say, select, text, util_edit};
 use agent_client_protocol::schema::v1::{
     ConfigOptionUpdate, ContentBlock, ErrorStopReason, IdleStateUpdate, IdleStopReason, MessageId,
     Meta, PermissionOption, PermissionOptionKind, RequestPermissionRequest,
@@ -643,7 +643,7 @@ impl Parent {
         if self.on(sub, "form") {
             let chose = match self.fake.forms.load(Ordering::Relaxed) {
                 true => {
-                    choose(
+                    crate::choose::a_colour(
                         &self.cx,
                         self.its(sub),
                         false,

@@ -189,6 +189,7 @@
 //! (#3505); the test below holds that.
 
 mod banda;
+mod choose;
 mod commands;
 mod crew;
 mod modes;
@@ -203,21 +204,18 @@ use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::schema::v1::{
     AgentAuthCapabilities, AgentCapabilities, AuthMethod, AuthMethodAgent, AuthMethodTerminal,
     AuthenticateRequest, AuthenticateResponse, CancelNotification, CloseSessionRequest,
-    CloseSessionResponse, ConfigOptionUpdate, Content, ContentBlock, ContentChunk, Cost,
-    CreateElicitationRequest, Diff, ElicitationAction, ElicitationContentValue,
-    ElicitationFormMode, ElicitationSchema, ElicitationSessionScope, EnumOption,
+    CloseSessionResponse, ConfigOptionUpdate, Content, ContentBlock, ContentChunk, Cost, Diff,
     ForkSessionRequest, ForkSessionResponse, ImageContent, Implementation, InitializeRequest,
     InitializeResponse, LoadSessionRequest, LoadSessionResponse, LogoutCapabilities, LogoutRequest,
-    LogoutResponse, MessageId, MultiSelectPropertySchema, NewSessionRequest, NewSessionResponse,
-    Notice, NoticeSeverity, PermissionOption, PermissionOptionKind, Plan, PlanEntry,
-    PlanEntryPriority, PlanEntryStatus, PromptCapabilities, PromptRequest, PromptResponse,
-    RequestPermissionOutcome, RequestPermissionRequest, ResumeSessionRequest,
-    ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities, SessionConfigOption,
-    SessionConfigOptionCategory, SessionConfigOptionValue, SessionConfigSelectOption,
-    SessionForkCapabilities, SessionId, SessionNotification, SessionResumeCapabilities,
-    SessionSystemPromptCapabilities, SessionUpdate, SetSessionConfigOptionRequest,
-    SetSessionConfigOptionResponse, StopReason, StringPropertySchema, Terminal, TextContent,
-    ToolCall, ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
+    LogoutResponse, MessageId, NewSessionRequest, NewSessionResponse, Notice, NoticeSeverity,
+    PermissionOption, PermissionOptionKind, Plan, PlanEntry, PlanEntryPriority, PlanEntryStatus,
+    PromptCapabilities, PromptRequest, PromptResponse, RequestPermissionOutcome,
+    RequestPermissionRequest, ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities,
+    SessionCloseCapabilities, SessionConfigOption, SessionConfigOptionCategory,
+    SessionConfigOptionValue, SessionConfigSelectOption, SessionForkCapabilities, SessionId,
+    SessionNotification, SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
+    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, StopReason, Terminal,
+    TextContent, ToolCall, ToolCallContent, ToolCallLocation, ToolCallStatus, ToolCallUpdate,
     ToolCallUpdateFields, ToolKind, UsageUpdate,
 };
 use agent_client_protocol::{Agent, Client, ConnectionTo, Error, Responder, Stdio};
@@ -1013,7 +1011,7 @@ async fn turn(
             say(&cx, &session, SessionUpdate::AgentMessageChunk(chunk))?;
         }
         let reply = if fake.forms.load(Ordering::Relaxed) {
-            choose(
+            choose::a_colour(
                 &cx,
                 &session,
                 words.contains("quickly"),
@@ -1752,124 +1750,6 @@ async fn run(
 /// A picture of one point, in base64: the fake's own, where a test gives
 /// it none.
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-
-/// Asks a colour as Claude Code asks its questions: the choice, and an
-/// "Other" answer beside it. Asked with `drinks`, the colour must be
-/// answered. What to reply.
-async fn choose(
-    cx: &ConnectionTo<Client>,
-    session: &SessionId,
-    quickly: bool,
-    drinks: bool,
-    marked: bool,
-    previews: bool,
-    folder: &std::path::Path,
-) -> Result<String, Error> {
-    let (asks, sea) = match marked {
-        true => {
-            // The file its choice names is there, so its path is a link.
-            let sea = folder.join("sea.css");
-            let _ = std::fs::write(&sea, ":root { --sea: #2a6; }\n");
-            (
-                format!(
-                    "Which colour?\n\n![the mock]({})",
-                    folder.join("mock.png").display()
-                ),
-                format!("Like the sea: `--sea` in {}", sea.display()),
-            )
-        }
-        false => ("Which colour?".to_owned(), "Like the sea".to_owned()),
-    };
-    // `previews`, each colour says what it looks like, as Claude Code's
-    // adapter carries an option's `preview`: Red a picture, `red.png` of
-    // the session's folder, Blue a table and code.
-    let preview = |words: String| {
-        let meta = json!({ "_claude/askUserQuestionOption": { "preview": words } });
-        previews.then(|| meta.as_object().cloned()).flatten()
-    };
-    let red = folder.join("red.png");
-    if previews
-        && !red.exists()
-        && let Ok(pixel) = {
-            use base64::Engine as _;
-            base64::engine::general_purpose::STANDARD.decode(PIXEL)
-        }
-    {
-        let _ = std::fs::write(&red, pixel);
-    }
-    let red = format!("![Red]({})", red.display());
-    let blue = "| Part | Colour |\n|---|---|\n| Sea | blue |\n\n```css\n--sea: blue;\n```";
-    // Several are asked each in its own field, as Claude Code's adapter does.
-    let (asks, own) = match drinks {
-        true => (
-            "Please answer the following questions.".to_owned(),
-            Some(asks),
-        ),
-        false => (asks, None),
-    };
-    let mut colour = StringPropertySchema::new().title("Colour").one_of(vec![
-        EnumOption::new("Red", "Red").meta(preview(red)),
-        EnumOption::new("Blue", "Blue")
-            .description(sea)
-            .meta(preview(blue.to_owned())),
-    ]);
-    if let Some(own) = own {
-        colour = colour.description(own);
-    }
-    let other = StringPropertySchema::new().title("Other");
-    let mut schema = ElicitationSchema::new()
-        .property("question_0", colour, drinks)
-        .property("question_0_custom", other.clone(), false);
-    if drinks {
-        let drink = MultiSelectPropertySchema::titled(vec![
-            EnumOption::new("Tea", "Tea"),
-            EnumOption::new("Coffee", "Coffee"),
-        ])
-        .title("Drinks")
-        .description("What to drink?");
-        schema =
-            schema
-                .property("question_1", drink, false)
-                .property("question_1_custom", other, false);
-    }
-    let scope = ElicitationSessionScope::new(session.clone()).tool_call_id("ask-1");
-    let form = ElicitationFormMode::new(scope, schema);
-    let request = CreateElicitationRequest::new(form, asks);
-    let asked = cx.send_request(request);
-    if quickly {
-        let give_up = asked.cancellation_handle();
-        tokio::spawn(async move {
-            tokio::time::sleep(Duration::from_millis(300)).await;
-            let _ = give_up.cancel();
-        });
-    }
-    let answer = asked.block_task().await?;
-    Ok(match answer.action {
-        ElicitationAction::Accept(accepted) => {
-            let content = accepted.content.unwrap_or_default();
-            let said = |key: &str| match content.get(key) {
-                Some(ElicitationContentValue::String(s)) if !s.is_empty() => Some(s.clone()),
-                _ => None,
-            };
-            let colour = match said("question_0_custom").or_else(|| said("question_0")) {
-                Some(colour) => format!("You chose {colour}."),
-                None => "You chose nothing.".to_owned(),
-            };
-            let mut drunk = match content.get("question_1") {
-                Some(ElicitationContentValue::StringArray(picks)) => picks.clone(),
-                _ => Vec::new(),
-            };
-            drunk.extend(said("question_1_custom"));
-            if drunk.is_empty() {
-                colour
-            } else {
-                format!("{colour} To drink: {}.", drunk.join(", "))
-            }
-        }
-        ElicitationAction::Decline => "You skipped the question.".to_owned(),
-        _ => "The question was cancelled.".to_owned(),
-    })
-}
 
 /// The file that says its Person signed in, when it has an account.
 fn account() -> Option<std::path::PathBuf> {

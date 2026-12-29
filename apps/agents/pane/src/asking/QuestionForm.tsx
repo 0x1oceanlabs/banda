@@ -746,6 +746,8 @@ export function Preview({
         data-one-picture={picture || undefined}
         className={cn(
           "overflow-y-auto p-3",
+          // Its name lies under the last line, not over it.
+          named && "pb-10",
           beside || picture ? "absolute inset-0" : "max-h-80"
         )}
       >
