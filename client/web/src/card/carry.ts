@@ -21,8 +21,8 @@ import {
 } from "react"
 import { edgeOf, nudge, pushed } from "@banda/ui/lib/edge-scroll"
 import { cancelFrame, onMove } from "@banda/ui/lib/frames"
+import { carried } from "@banda/ui/lib/lifted"
 import type { TabSpot } from "../tiling/card"
-import { carried } from "./lifted"
 
 /** A tab as its row lays it out, from the row's left, in pixels; `last`,
  * it stands after every one put there, as a Thread beside. */

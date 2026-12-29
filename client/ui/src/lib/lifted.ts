@@ -8,9 +8,9 @@
  * The one under the pointer is a copy, over the page, as what it was
  * lifted from scrolls, or draws it no more.
  */
-import { THRESHOLD } from "@banda/ui/lib/borders"
-import { swallowClick } from "@banda/ui/lib/swallow-click"
-import { cn } from "@banda/ui/lib/utils"
+import { THRESHOLD } from "./borders"
+import { swallowClick } from "./swallow-click"
+import { cn } from "./utils"
 
 /** A press that may carry something. */
 export type Press = {

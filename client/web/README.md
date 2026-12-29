@@ -158,7 +158,7 @@ PR.
   `Widget.settings` keys, drawn as in Settings. A widget with settings
   links to these controls from its own card (`WidgetFoot` in `@banda/ui`).
   `next/bar/zones.ts` locates a dragged widget. The widget and side panel
-  tabs share the drag logic in `card/lifted.ts`. The sidebar draws the
+  tabs share the drag logic in `@banda/ui/lib/lifted`. The sidebar draws the
   list in sections (`Sections`, `sidebar/README.md`), under "+ New" and
   Search and over the view and the gear, each an action there is.
   Hidden by the logo, it slides out over the card while the pointer rests on the logo, or is
