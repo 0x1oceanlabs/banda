@@ -63,12 +63,12 @@ pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use threads::{
     HELD_BY_MOVE, agent_of, archived, arrival, every_arc, every_thread, evidence, fill_harnesses,
     forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
-    keep_copy, keep_left, keeps_copy, latest_offer, left, offer, parent_of, place, rename,
+    keep_copy, keep_left, keeps_copy, latest_offer, lead_of, led_since, left, offer, place, rename,
     sessions, set_archived, set_arrival, set_copy, set_evidence, set_forked_from, set_full_access,
-    set_held, set_kind, set_offer, set_parent, set_place, set_sessions, set_settings, set_told,
-    set_told_from, set_usage, settings, settle_title, switch, thread, thread_of, thread_rows,
-    threads_in_copy, title, title_and_agent, title_settled, told, told_from, told_text,
-    touch_thread, unsettled_copies, usage, went_to,
+    set_held, set_kind, set_lead, set_offer, set_parent, set_place, set_sessions, set_settings,
+    set_told, set_told_from, set_usage, settings, settle_title, switch, thread, thread_of,
+    thread_rows, threads_in_copy, title, title_and_agent, title_settled, told, told_from,
+    told_text, touch_thread, unsettled_copies, usage, went_to,
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{

@@ -118,6 +118,8 @@ export const DOES = {
   "agents.react": "act",
   "agents.make_arc": "act",
   "agents.place_arc": "act",
+  "agents.hand_on": "act",
+  "agents.hear": "act",
   "agents.suggest_title": "act",
   "agents.switch": "act",
   "agents.ask_switch": "act",

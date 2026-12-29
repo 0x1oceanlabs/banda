@@ -3,9 +3,9 @@
 //! decision 9): each Task, why it calls, by which turn and since when, and
 //! nothing of its words.
 
-use super::{Known, cause_of, mark_of};
+use super::{Known, cause_of, led_later, mark_of};
 use crate::model::{Calls, Stands, ThreadId, TurnId};
-use crate::{counts, elsewhere, starters, store};
+use crate::{elsewhere, starters, store};
 use banda_kernel::{Call, Error, PersonId, ProjectId, Refusal, Right, now_ms};
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -23,8 +23,9 @@ pub struct AtTurn {
     #[serde(default)]
     #[ts(optional)]
     pub mark: Option<TurnId>,
-    /// Since when it calls, in ms since the epoch: said on this machine
-    /// alone, as no machine reads another's clock.
+    /// Since when it calls, in ms since the epoch, or since the Arc that
+    /// asked leads it, where that came later: said on this machine alone, as
+    /// no machine reads another's clock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional, type = "number")]
     pub since: Option<i64>,
@@ -38,6 +39,11 @@ pub struct AtTurn {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub started: Option<bool>,
+    /// When it was handed on to that Arc, where it stood so before
+    /// ([`super::ArcWake::led`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub led: Option<i64>,
     /// It carries an Arc's conversation, so its Project's Arcs alone hear
     /// it ([`super::to_arcs`], #3418): answered to no other Project's.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -97,9 +103,9 @@ pub async fn at_turn(
 }
 
 /// `person`'s Tasks of `sql`, the Project `here`'s, at their turn, and
-/// why, as `holds` ([`cause_of`]), and whether the Agent of `arc` started
-/// each; for an Arc of `others`, none that carries an Arc's conversation
-/// (`store::arc_talk`, #3418).
+/// why, as `holds` ([`cause_of`]), and whether `arc` leads each; for an Arc
+/// of `others`, none that carries an Arc's conversation (`store::arc_talk`,
+/// #3418).
 pub(super) fn at_turn_in(
     sql: &Connection,
     (here, others): (ProjectId, bool),
@@ -107,7 +113,7 @@ pub(super) fn at_turn_in(
     holds: bool,
 ) -> Result<Vec<AtTurn>, Error> {
     let mut read = sql.prepare(
-        "SELECT id, stands, arc_talk, parent FROM agents_threads
+        "SELECT id, stands, arc_talk, COALESCE(lead, parent), lead_at FROM agents_threads
          WHERE kind != 'arc' AND archived IS NULL AND stands IS NOT NULL
              AND NOT (?1 AND arc_talk)",
     )?;
@@ -117,23 +123,26 @@ pub(super) fn at_turn_in(
             row.get::<_, String>(1)?,
             row.get(2)?,
             row.get::<_, Option<ThreadId>>(3)?,
+            row.get::<_, Option<i64>>(4)?,
         ))
     })?;
     let mut calling = Vec::new();
     for row in rows {
-        let (task, stands, home, parent) = row?;
-        let started = arc.map(|arc| parent == Some(arc));
+        let (task, stands, home, lead, lead_at) = row?;
+        let started = arc.map(|arc| lead == Some(arc));
         let stands = serde_json::from_str::<Stands>(&stands).ok();
-        let stands = stands.filter(|stands| counts::for_person(Some(*stands)));
-        calling
-            .extend(stands.and_then(|stands| Some((task, stands, stands.calls?, (home, started)))));
+        calling.extend(super::calling(stands).map(|(stands, calls)| {
+            let led =
+                arc.and_then(|arc| led_later(arc, lead.map(|lead| (lead, lead_at)), stands.since));
+            (task, stands, calls, (home, started, led))
+        }));
     }
     let ids: Vec<ThreadId> = calling.iter().map(|(task, ..)| *task).collect();
     let persons = starters::acts_for_each(sql, &ids)?;
     // As they go by now ([`live`]).
     let person = starters::names::of(sql, person)?;
     let mut found = Vec::new();
-    for (task, stands, calls, (home, started)) in calling {
+    for (task, stands, calls, (home, started, led)) in calling {
         if persons.get(&task) != Some(&Some(person)) {
             continue;
         }
@@ -147,9 +156,10 @@ pub(super) fn at_turn_in(
             project: here,
             cause: cause_of(sql, (task, &plan.unwrap_or_default()), calls, holds)?,
             mark: mark_of(stands, latest),
-            since: stands.since,
+            since: led.or(stands.since),
             stood: None,
             started,
+            led,
             home,
         });
     }

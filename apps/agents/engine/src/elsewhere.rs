@@ -40,7 +40,7 @@ pub use starts::{New, StartIn, starts_for};
 use starts::{not_started, start};
 pub use watches::{
     ENDED, Ended, RemoteWatch, WatchSeriesId, Watched, Watching, carry_end, end_watch, ended,
-    register, watched,
+    register,
 };
 
 use crate::model::{FromTask, ItemId, Opener, ThreadId, TurnId};
@@ -65,7 +65,7 @@ use ts_rs::TS;
 /// sends and shows to no Agent it goes as, and each other one is what an
 /// Agent asks something by. Each word one of them takes is listed with the
 /// door it goes through, by the check `agents-carried-words` (#3035).
-pub const FROM_PROJECTS: [(&str, Arrives); 15] = [
+pub const FROM_PROJECTS: [(&str, Arrives); 16] = [
     ("asked", FromProjects),
     ("answered", NewsFromProjects),
     ("cards", FromProjects),
@@ -81,6 +81,7 @@ pub const FROM_PROJECTS: [(&str, Arrives); 15] = [
     ("pointed_moved", NewsFromProjects),
     ("entries_for", FromProjects),
     ("search_for", FromProjects),
+    ("hand_on", FromProjects),
 ];
 
 /// Whether `call` is of an Agent of a Project its Person has not trusted:

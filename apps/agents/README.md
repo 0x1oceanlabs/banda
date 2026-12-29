@@ -179,12 +179,31 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `agents.arcs` says none of a Project not trusted.
 - **A Person's first Arc is told of every Task from its start** (ADR 0227,
   decision 4): in the write that makes it, the core asks for `person`
-  (`tasks::first`) where they have no other listed. The engine lists this
+  (`tasks::every`) where they have no other listed. The engine lists this
   machine's itself, those not archived of trusted Projects
   (`arcs::others_here`, and its own Project's in the write); of the other
   machines it knows by `others`, a hint of who asks, as the window has every
   machine's list. Left out, there is none: two first Arcs on machines apart
   are both told, which is better than none.
+- **Who leads a Task is handed on** (ADR 0227, decision 8; `handing.rs`):
+  `agents_threads.lead`, beside `parent`, empty until then. `parent`, who
+  started it, never changes, nor whose the Task is with it. What wakes an
+  Arc by its `started`, and `ListedThread::parent`, read the lead, else the
+  parent (`store::lead_of`). `agents.hand_on {task, to}` runs on the Task's
+  own machine, for its Person, or for the Agent of the Arc that leads it, by
+  the engines' road where the Task is another Project's; `to` is an open Arc
+  of the same Person, on any machine reached now (`wakes::Known`).
+  The Task goes on, `thread.led` says it and a line in it. That an Arc is
+  told of every Task (`person`), or of those it leads (`started`), its
+  Person hands on with `agents.hear`, theirs alone, as it widens what wakes
+  an Agent. A Task at its Person's turn as it is handed on is told the Arc
+  it goes to (`wakes.rs`, `LED`), though it knew how the Task stood
+  (`ArcWake::led`), and one away then as it catches up: the Task is news to
+  it since `lead_at`, once. An Arc nothing would wake for the Task is
+  refused: one that did not ask for what it leads, one of a Project whose
+  words the Task's lets not in, and one of another Project where the Task
+  has an Arc's talk in it. Not one whose own Project lets the Task's words
+  not in: this machine does not know that.
 - **The Arcs stand in their Person's order** (ADR 0227, decision 6):
   `agents_threads.place`, on the Arc's row (`ListedThread::place`), a text
   of hex digits compared as text, so every window sorts the Arcs of all
@@ -303,7 +322,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   a turn waits for, so the Arc that has it alone stands Open
   (`store::waits_on`), and "Stop waiting" ends it with the rest. Banda
   asks for `person` for a Person's first Arc as it starts, and for no other
-  (`tasks::first`): from then on it is as its Agent's own. The update to ADR
+  (`tasks::every`): from then on it is as its Agent's own. The update to ADR
   0220 told the Arcs there were, but the main one then, that they are told
   of nothing by themselves, once (`tasks::untold`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
@@ -1568,6 +1587,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the sidebar works out its place and asks `agents.place-arc`, which marks
   it on its host as a pin is (`list/sent.ts`): it shows at once, and goes
   back where the host refuses.
+- **An Arc that goes asks what becomes of its work** (ADR 0227, decision
+  8; `list/leaving.ts`). Archive and Turn back have one road each
+  (`agents.archive-task`, `agents.arc.make`), so every door asks: where the
+  Arc leads Tasks, or alone hears of all it hears of, `LeavingArc.tsx` says
+  what is lost and offers the Person's other Arcs in reach. What and in
+  which words is `@banda/ui/lib/arc-leaving`'s, from the lists of every
+  machine; the Window's `DeleteDialog` has the same part
+  (`ArcLeaving`) and gives `agents.delete-task` the Arc picked, `to`. The
+  work goes first, each Task on its own machine (`handWork`), and where any
+  is refused the Arc stays and the Person is told which. Undo brings back
+  the Arc alone. An archive for its reader alone asks nothing (#5370).
 - **A Person's first Arc is made by their first message to it** (#3892).
   With no Arc listed but in the Archive, New's page offers it, "Arc", and
   New Arc opens the first Arc's draft (`ThreadArgs.first`) in this machine's

@@ -10,8 +10,9 @@ import type { TurnId } from "./TurnId";
  */
 export type AtTurn = { task: ThreadId, project: ProjectId, cause: Calls, mark?: TurnId, 
 /**
- * Since when it calls, in ms since the epoch: said on this machine
- * alone, as no machine reads another's clock.
+ * Since when it calls, in ms since the epoch, or since the Arc that
+ * asked leads it, where that came later: said on this machine alone, as
+ * no machine reads another's clock.
  */
 since?: number, 
 /**
@@ -24,6 +25,11 @@ stood?: number,
  * Arc named itself ([`AtTurnFor`]), by no older engine.
  */
 started?: boolean, 
+/**
+ * When it was handed on to that Arc, where it stood so before
+ * ([`super::ArcWake::led`]).
+ */
+led?: number, 
 /**
  * It carries an Arc's conversation, so its Project's Arcs alone hear
  * it ([`super::to_arcs`], #3418): answered to no other Project's.

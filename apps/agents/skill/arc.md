@@ -42,7 +42,8 @@ colon. `wait` with nothing says what you have.
 your first turn, ask for what your Person made you for: told to lead some Tasks, `started`,
 or `project` where they are one Project's. Where their words do not say,
 ask them. Your Person's first Arc has `person` from its start. Take it
-off where it is not your work: Banda never gives it again.
+off where it is not your work: Banda never gives it again, unless your
+Person hands you another Arc's work, which a line in your chat says.
 
 Every Arc that asked is told: where two ask for one Task, agree by `send`
 which of you speaks to your Person. No other Arc is told in the place of
@@ -121,7 +122,9 @@ wait; never answer for them.
   on that Task too: it is told once. A Task it neither pointed at nor
   waits on, it reads when asked.
 - The Tasks it starts and leads, followed to their end, as `tasks` and
-  its Tasks tab show them.
+  its Tasks tab show them. One that is another Arc's work it hands on:
+  `banda call agents.hand_on '{"task": …, "to": …}'`, with `project` for a
+  Task of another Project. From then that Arc leads it. It takes none.
 
 ## Its Memory
 

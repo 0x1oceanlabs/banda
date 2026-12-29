@@ -46,6 +46,7 @@ mod effects;
 mod elsewhere;
 mod entries;
 mod full_access;
+mod handing;
 mod handoff;
 mod held;
 mod images;
@@ -991,6 +992,11 @@ banda_kernel::methods! {
         /// drag its line. An Agent of a trusted Project does as they do
         /// (ADR 0162).
         command place_arc(arcs::PlaceArc) -> (), Manage;
+        /// Hands a Task on to another Arc of its Person's, which leads it from
+        /// now (ADR 0227). An Agent hands on only what its own Arc leads.
+        command hand_on(handing::HandOn) -> (), Write;
+        /// Has an Arc told of every Task from now, as its Person hands it that.
+        command hear(handing::Hear) -> (), Write;
         /// A title for a Thread, from what it does now, which its Harness's
         /// small model writes in a short run no Thread shows, as `write`
         /// runs. It renames nothing: the window renames the Thread with it.
@@ -2284,14 +2290,6 @@ impl Agents {
             .await
     }
 
-    async fn watched(
-        &self,
-        call: Call,
-        watched: elsewhere::Watched,
-    ) -> Result<elsewhere::Watching, Refusal> {
-        elsewhere::watched(call, watched).await
-    }
-
     async fn said(&self, call: Call, said: sent::Noticed) -> Result<(), Refusal> {
         sent::said(call, said).await
     }
@@ -2404,7 +2402,7 @@ impl Agents {
         let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, &project, ask)? {
             arcs::Changed::Became { first } => {
                 if first {
-                    waits::tasks::first(tx, author, task)?;
+                    waits::tasks::given(tx, author, task, waits::tasks::TasksOf::Person)?;
                 }
                 memory::became(tx, author, task, project.data())
             }
@@ -2425,6 +2423,10 @@ impl Agents {
         let project = call.project().clone();
         call.command(move |tx| arcs::put(tx, author, by, &project, ask))
             .await
+    }
+
+    async fn hand_on(&self, call: Call, ask: handing::HandOn) -> Result<(), Refusal> {
+        handing::hand_on(&call, marks::caller(&call), &self.arcs, ask).await
     }
 
     async fn switch(&self, call: Call, Switch { thread, harness }: Switch) -> Result<(), Refusal> {

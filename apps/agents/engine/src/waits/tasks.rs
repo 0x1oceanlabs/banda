@@ -9,7 +9,7 @@
 //! for it, so the Arc that has it alone stands Open (`store::waits_on`).
 //!
 //! A Person's first Arc has every Task's from its start (ADR 0227), which the
-//! core asks for with [`first`]. Every other begins with none.
+//! core asks for with [`given`]. Every other begins with none.
 
 use super::{FOR_GOOD, TASKS, keep, meant, off, own};
 use crate::model::{TaskKind, ThreadId, WaitsOn};
@@ -42,7 +42,8 @@ const PERSON: &str = "person";
 /// What a wake is news of, for what an Arc asked.
 #[derive(Clone, Copy, Debug)]
 pub enum News {
-    /// A Task, and whether the Arc's own Agent started it: not said by an
+    /// A Task, and whether the Arc leads it, as its Agent started it or it was
+    /// handed on to it: not said by an
     /// engine before ADR 0220, whose Task may be where the Arc hears it.
     Task { started: Option<bool> },
     /// An account near its limit: no one Task's, so of every Task alone.
@@ -108,11 +109,21 @@ pub type Asks = (TasksOf, Option<ProjectId>);
 /// where it shows.
 fn named((which, project): Asks, home: ProjectId) -> (String, &'static str) {
     match (which, project.filter(|project| *project != home)) {
-        (TasksOf::Started, _) => (STARTED.to_owned(), "the Tasks this Arc started"),
-        (TasksOf::Person, _) => (PERSON.to_owned(), EVERY),
-        (TasksOf::Project, None) => (OWN.to_owned(), "every Task of its Project"),
         // Another Project's name is that Project's to say.
-        (_, Some(other)) => (other.to_string(), "every Task of another Project"),
+        (TasksOf::Project, Some(other)) => (other.to_string(), "every Task of another Project"),
+        _ => {
+            let (subject, label) = own_named(which);
+            (subject.to_owned(), label)
+        }
+    }
+}
+
+/// Of those that name no other Project.
+fn own_named(which: TasksOf) -> (&'static str, &'static str) {
+    match which {
+        TasksOf::Started => (STARTED, LED),
+        TasksOf::Person => (PERSON, EVERY),
+        TasksOf::Project => (OWN, "every Task of its Project"),
     }
 }
 
@@ -131,10 +142,7 @@ pub async fn ask(
         let arc = own_thread(store::thread_of(tx.sql(), agent)?)?;
         may_ask(tx.sql(), arc, (asks.1, home))?;
         // Asked already, only what it means to do then may be new.
-        let asked = store::asked_tasks(tx.sql(), arc)?;
-        if !asked.iter().any(|on| on.subject == subject) {
-            give(tx, by, arc, (&subject, label))?;
-        }
+        give(tx, by, arc, (&subject, label))?;
         store::keep_words(tx.sql(), arc, (TASKS, &subject), to.as_deref())?;
         own::own(tx.sql(), arc)
     });
@@ -188,22 +196,37 @@ fn may_ask(
 /// What the news of every Task its Person has is called where it shows.
 const EVERY: &str = "every Task";
 
-/// Keeps that `arc` is told of `subject`'s Tasks, called `label`.
+/// And of those it leads.
+const LED: &str = "the Tasks this Arc leads";
+
+/// Keeps that `arc` is told of `subject`'s Tasks, called `label`; whether it
+/// was not before.
 fn give(
     tx: &mut Tx<'_>,
     by: Participant,
     arc: ThreadId,
     (subject, label): (&str, &str),
-) -> Result<(), Error> {
+) -> Result<bool, Error> {
+    let asked = store::asked_tasks(tx.sql(), arc)?;
+    if asked.iter().any(|on| on.subject == subject) {
+        return Ok(false);
+    }
     let on = (TASKS, subject, Some(label));
-    keep(tx, by, arc, on, Some((0, FOR_GOOD)), None).map(drop)
+    keep(tx, by, arc, on, Some((0, FOR_GOOD)), None).map(|_| true)
 }
 
-/// `arc`, its Person's first, is told of every Task from its start, as `by`,
-/// that Person, starts it (ADR 0227, decision 4). From then on it is as if
-/// its Agent had asked: it takes it off, and Banda never gives it again.
-pub fn first(tx: &mut Tx<'_>, by: Participant, arc: ThreadId) -> Result<(), Error> {
-    give(tx, by, arc, (PERSON, EVERY))
+/// `arc` is told of `which` Tasks from now, of its own Project where that is
+/// what they are, as `by`, its Person, starts their first (ADR 0227, decision
+/// 4) or hands it that (decision 8); whether it was not before. From then on
+/// it is as if its Agent had asked: it takes it off, and Banda never gives it
+/// by itself again.
+pub fn given(
+    tx: &mut Tx<'_>,
+    by: Participant,
+    arc: ThreadId,
+    which: TasksOf,
+) -> Result<bool, Error> {
+    give(tx, by, arc, own_named(which))
 }
 
 /// `task` is an Arc no more: it is told of no other Task, so nothing of it

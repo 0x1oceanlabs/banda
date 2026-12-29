@@ -3,7 +3,7 @@
 //! from `model.rs` for its size; the model's, as the rest.
 
 use super::{ItemId, ThreadId};
-use banda_kernel::{Code, ProjectId, ReadEverywhere, decode};
+use banda_kernel::{AgentId, Code, ProjectId, ReadEverywhere, decode};
 use schemars::JsonSchema;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -60,6 +60,14 @@ pub struct ArcOf {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub archived: bool,
+    /// Its title, and its Agent: for a Task handed on to it or by it (ADR
+    /// 0227, decision 8). Not said by an engine from before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub title: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub agent: Option<AgentId>,
 }
 
 /// What an Arc is set to hear, as its list says it (#3912). That none of it

@@ -569,6 +569,7 @@ const CONTEXTS: &[(&str, &[&str])] = &[
         &[
             "cards",
             "elsewhere",
+            "handing",
             "points",
             "held",
             "queued",

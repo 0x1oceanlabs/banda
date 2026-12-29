@@ -521,7 +521,7 @@ pub async fn alone(call: &Call) -> Result<PersonId, Refusal> {
 /// and `arcs.rs` read alike.
 pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId, ArcOf)>, Error> {
     let mut read = sql.prepare(
-        "SELECT id, agent, hears
+        "SELECT id, agent, hears, title
          FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
     )?;
     let rows = read.query_map(params![], |row| {
@@ -536,6 +536,8 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
             main: false,
             asleep: false,
             archived: false,
+            title: row.get(3)?,
+            agent: row.get(1)?,
         };
         Ok((row.get::<_, AgentId>(1)?, arc))
     })?;
@@ -841,6 +843,25 @@ pub fn hears(
 /// ([`of_another`]).
 pub fn own(sql: &Connection, thread: ThreadId, caller: Option<PersonId>) -> Result<bool, Error> {
     Ok(caller.is_some() && acts_for(sql, thread)? == caller)
+}
+
+/// Refuses `task` where it is no Arc of `person`'s own, or is archived.
+pub fn own_arc(
+    sql: &Connection,
+    project: &ModuleProject,
+    task: ThreadId,
+    person: PersonId,
+) -> Result<(), Error> {
+    let kind = store::thread(sql, task)?
+        .ok_or_else(|| Refusal::not_found("There is no such Task."))?
+        .kind;
+    if kind != TaskKind::Arc || store::archived(sql, task)?.is_some() {
+        return Err(Refusal::conflict("That is no Arc now, or it is in the Archive.").into());
+    }
+    if of_another(sql, project, task, person)?.is_some() {
+        return Err(Refusal::forbidden("Only its own Person changes an Arc.").into());
+    }
+    Ok(())
 }
 
 /// The Person Arc `arc` acts for where they are another than `person`

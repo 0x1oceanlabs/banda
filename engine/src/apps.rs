@@ -1669,7 +1669,7 @@ mod tests {
             (
                 Persons,
                 "a Person alone makes an Arc; an Agent offers it to them (ADR 0227, decision 3)",
-                &["agents.make_arc"],
+                &["agents.make_arc", "agents.hear"],
             ),
             (
                 Called,
@@ -1794,6 +1794,7 @@ mod tests {
                     "agents.stop_waiting",
                     "agents.pin",
                     "agents.place_arc",
+                    "agents.hand_on",
                     "agents.rename",
                 ],
             ),

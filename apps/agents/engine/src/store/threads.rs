@@ -434,15 +434,35 @@ pub fn threads_in_copy(sql: &Connection, copy: &str) -> Result<usize, Error> {
     Ok(usize::try_from(count).unwrap_or_default())
 }
 
-/// The Task whose Agent started `thread`, if one's did.
-pub fn parent_of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>, Error> {
-    let parent = "SELECT parent FROM agents_threads WHERE id = ?1";
-    let parent = sql.query_row(parent, params![thread], |row| row.get(0));
-    Ok(parent.optional()?.flatten())
+/// The Task that leads `thread`: the Arc it was handed to last, else the one
+/// whose Agent started it, if one's did.
+pub fn lead_of(sql: &Connection, thread: ThreadId) -> Result<Option<ThreadId>, Error> {
+    Ok(led_since(sql, thread)?.map(|(lead, _)| lead))
+}
+
+/// It ([`lead_of`]), and since when, where `thread` was handed to it.
+pub fn led_since(
+    sql: &Connection,
+    thread: ThreadId,
+) -> Result<Option<(ThreadId, Option<i64>)>, Error> {
+    let led = "SELECT COALESCE(lead, parent), lead_at FROM agents_threads WHERE id = ?1";
+    let led = sql.query_row(led, params![thread], |row| {
+        let lead: Option<ThreadId> = row.get(0)?;
+        Ok(lead.zip(Some(row.get(1)?)))
+    });
+    Ok(led.optional()?.flatten())
+}
+
+/// Writes that the Arc `lead` leads `thread` since `at`.
+pub fn set_lead(sql: &Connection, thread: ThreadId, lead: ThreadId, at: i64) -> Result<(), Error> {
+    let set = "UPDATE agents_threads SET lead = ?2, lead_at = ?3 WHERE id = ?1";
+    sql.execute(set, params![thread, lead, at])?;
+    Ok(())
 }
 
 /// Keeps that the Agent of `parent` started `thread` (ADR 0098, decision
-/// 24), as it starts: a Thread's parent never changes.
+/// 24), as it starts: that never changes, though who leads it may
+/// ([`set_lead`]).
 pub fn set_parent(sql: &Connection, thread: ThreadId, parent: ThreadId) -> Result<(), Error> {
     sql.execute(
         "UPDATE agents_threads SET parent = ?2 WHERE id = ?1",
@@ -460,7 +480,7 @@ pub fn idle_on(sql: &Connection, harness: &str) -> Result<Vec<ThreadId>, Error> 
         .collect::<rusqlite::Result<Vec<_>>>()?)
 }
 
-/// A Thread's row: it, its Agent and parent, its Plan mode, the shared
+/// A Thread's row: it, its Agent and who leads it ([`lead_of`]), its Plan mode, the shared
 /// archive and a Person's own marks (#3425).
 pub type ThreadRow = (
     ThreadSummary,
@@ -482,7 +502,7 @@ pub fn thread_rows(
 ) -> Result<Vec<ThreadRow>, Error> {
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
-        "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
+        "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, COALESCE(lead, parent),
                 archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind,
                 COALESCE(json_extract(settings, '$.plan'), 0)
          FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3

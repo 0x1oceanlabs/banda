@@ -328,6 +328,10 @@ pub enum Fact in "agents/", version 1 {
     /// 0185): `kind` is its kind now.
     #[serde(rename = "thread.kind")]
     ThreadKind { thread: ThreadId, kind: TaskKind },
+    /// A Task was handed on: the Arc `lead` leads it from now (ADR 0227,
+    /// decision 8).
+    #[serde(rename = "thread.led")]
+    ThreadLed { thread: ThreadId, lead: ThreadId },
     /// The Person renamed the Thread (ADR 0077): `title` is its title now,
     /// `was` the one before.
     #[serde(rename = "thread.renamed")]

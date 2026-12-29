@@ -578,6 +578,11 @@ struct Said {
     row: Option<Box<ListedThread>>,
 }
 
+/// Where `thread` stands, as last said.
+pub fn kept(sql: &Connection, thread: ThreadId) -> Result<Option<Stands>, Error> {
+    Ok(said(sql, thread)?.map(|said| said.stands))
+}
+
 /// What was last said of `thread`; none for one none was said of, or
 /// said in a shape this engine does not read.
 fn said(sql: &Connection, thread: ThreadId) -> Result<Option<Said>, Error> {
