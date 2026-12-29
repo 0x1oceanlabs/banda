@@ -218,9 +218,9 @@ The Thread's Pane and the Message box, as the Person sees them.
 | [0094](0094-a-thread-opens-where-what-the-person-has-not-seen-begins.md) | A Thread opens where what the Person has not seen begins | done | three scroll rules, each held by a window test |
 | [0114](0114-a-new-thread-says-whom-it-writes-to-and-where-and-the-message-box-says-who-and-how.md) | A new Thread says whom it writes to and where, and the Message box says who and how | done | start phrase, who and how pickers, agents.toml [models]; amends 0031 decisions 3, 6 |
 | [0193](0193-what-a-reply-shows-is-looked-at-in-quick-look-and-kept-as-a-pane.md) | What a reply shows is looked at in Quick Look and kept as a Pane | **standing** | amends 0037 (6), adds to 0073 (7); nothing built (#3467) |
-| [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805; 0210 amends decision 2; 0230 (proposed) amends it again |
+| [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805; 0210 amends decision 2; 0230 amends it again |
 | [0210](0210-the-line-goes-straight-to-a-question-that-waits-alone.md) | The line goes straight to a Question that waits alone | **standing** | amends 0199 (2) in the new window |
-| [0230](0230-the-line-over-the-composer-shows-while-a-question-is-out-of-sight.md) | The line over the composer shows while a Question is out of sight | proposed | amends 0199 (2) once accepted; built in #5716 with the main screen |
+| [0230](0230-the-line-over-the-composer-shows-while-a-question-is-out-of-sight.md) | The line over the composer shows while a Question is out of sight | **standing** | amends 0199 (2); built in #5716 with the main screen |
 
 ### The window
 
@@ -237,8 +237,8 @@ The Tiling, the sidebar, the bar, the menu, the keys, Settings, and the client.
 | [0017](0017-alt-space-opens-the-banda-menu.md) | Alt+Space opens the Banda menu: one place to find and run everything | done | decision 3 changed by 0067 and 0098; sources (step 5) built by 0022 |
 | [0020](0020-the-windows-main-process-is-written-in-effect.md) | The window's main process is written in Effect | **standing** | its rules are in AGENTS.md; bridge table added by 0028 |
 | [0024](0024-the-bar-is-quiet-and-modules-put-widgets-on-its-right.md) | The bar is quiet, and modules put widgets on its right | **standing** | changed by 0043 (4, 5.2), 0044 (5.3), 0064 (4), 0087 (3), 0035 (middle), 0076 (5.4) |
-| [0025](0025-the-workspaces-live-in-the-engine-and-the-mouse-works-them-as-niris.md) | The workspaces live in the engine, and the mouse works them as niri's | **standing** | changed by 0062, 0101 (1), 0065 (columns), 0079, 0102 (flow), 0052, 0054 (overview). 0188 keeps the engine arrangement and retires the Strip and its gestures (#5010); 5's hold near a preset amended by 0229, proposed |
-| [0229](0229-a-border-goes-as-far-as-the-hand-and-no-set-size-holds-it.md) | A border goes as far as the hand, and no set size holds it | proposed | amends 0025 (5): no hold near a preset, `[columns] snap` retired; built with #5717, which waits for Roma |
+| [0025](0025-the-workspaces-live-in-the-engine-and-the-mouse-works-them-as-niris.md) | The workspaces live in the engine, and the mouse works them as niri's | **standing** | changed by 0062, 0101 (1), 0065 (columns), 0079, 0102 (flow), 0052, 0054 (overview). 0188 keeps the engine arrangement and retires the Strip and its gestures (#5010); 5's hold near a preset amended by 0229 |
+| [0229](0229-a-border-goes-as-far-as-the-hand-and-no-set-size-holds-it.md) | A border goes as far as the hand, and no set size holds it | **standing** | amends 0025 (5): no hold near a preset, `[columns] snap` retired; built with #5717 |
 | [0028](0028-the-desktop-bridge-is-one-table.md) | The desktop bridge is one table | **standing** | decisions 1, 4 changed by 0089: the table lives in client/desktop |
 | [0035](0035-the-bar-s-middle-counts-who-waits-and-who-works.md) | The bar's middle counts who waits and who works | done | decision 3's order changed by 0087; now the bar widget sidebar.counts |
 | [0048](0048-the-toasts-are-sonner-s-and-a-bell-shows-the-last-ones-again.md) | The toasts are Sonner's, and a bell shows the last ones again | done | decision 2 dropped and telling moved to the notifications module by 0056; 4: a terminal toasts too, 0161; 3 amended 2026-12-19 (Roma): one bell on the Bar, the Window's, holds Quiet and the last notices (#4436) |
@@ -323,7 +323,7 @@ Themes, glass, tokens, Banda UI, and motion.
 | [0111](0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md) | The desk's density is measured over the wallpaper Banda draws | done | Linux only; amends 0100 decision 8 and adds to 0030 decision 1 |
 | [0113](0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md) | Banda UI is one vocabulary the Window and every App draw with, and a check holds it | **standing** | check and names built; catalogue page and the SDK parts (decision 12) not built yet; 3 and 7 amended by 0228 |
 | [0117](0117-what-loops-forever-steps-twelve-times-a-second.md) | What loops forever steps twelve times a second | **standing** | supersedes 0088 decision 9; changes the gates of 0088 and 0099 |
-| [0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md) | Banda UI has two sizes of words and one set of measures | proposed | amends 0113 (3, 7) and 0058 (1, 2); the lock for lengths is #5714's step 3 |
+| [0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md) | Banda UI has two sizes of words and one set of measures | **standing** | amends 0113 (3, 7) and 0058 (1, 2); the lock for lengths is #5714's step 3 |
 
 ### Release
 

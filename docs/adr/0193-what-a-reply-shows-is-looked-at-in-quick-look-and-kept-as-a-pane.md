@@ -46,8 +46,8 @@ on overlays) and two live mocks; the plan is #3467.
    A code block keeps its language label and its Wrap and Copy. Space on
    a block, or a click on an image, is Quick Look.
 
-   _Amended with the main screen (#5716), proposed until Roma accepts
-   its mock's build: with a mouse a table's buttons stand in its top
+   _Amended with the main screen (#5716), accepted by Roma on
+   2026-12-29: with a mouse a table's buttons stand in its top
    right corner, over its head, and show while the table is under the
    pointer or holds the focus. On a touch screen they stay above it,
    always shown. In a Question's card a picture's buttons stand over the

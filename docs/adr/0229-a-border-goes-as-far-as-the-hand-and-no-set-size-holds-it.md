@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-28
 ---
 
 # A border goes as far as the hand, and no set size holds it
+
+_Accepted by Roma on 2026-12-29, who saw it built (#5752)._
 
 _It serves [what we build](../what-we-build.md), principle 8 (built for one
 Person first), and [the window](../window.md), principle 6: behaviour is
