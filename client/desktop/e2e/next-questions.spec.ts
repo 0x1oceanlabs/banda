@@ -82,15 +82,21 @@ const inView = (chat: Locator, part: Locator) => async () => {
   )
 }
 
-test("the full context opens in place without changing a draft or the recommendation", async () => {
+test("long context opens in place without changing a draft or the recommendation", async () => {
   const { task, question } = await nextWindow("hello")
-  ask(task, "Which layout stays?")
+  ask(
+    task,
+    "Which layout stays?",
+    "Both are built.\n\n| Way | Costs |\n| --- | --- |\n| A | 2 days |\n\n" +
+      "More to read.\n\n".repeat(20)
+  )
   const layout = question("Which layout stays?")
-  const show = layout.getByRole("button", { name: /Show full context/ })
-  await expect(show).toHaveAttribute("aria-expanded", "false")
+  const show = layout.getByRole("button", { name: "Show more" })
   await layout.getByRole("radio", { name: /^Drop the old one/ }).click()
-  await layout.getByText("Both are built.").click()
+  // Its table is in sight before anything is opened.
   await expect(layout.getByRole("table")).toContainText("2 days")
+  await expect(layout.getByRole("table")).toBeInViewport()
+  await show.click()
   await expect(
     layout.getByRole("radio", { name: /Keep both.*Recommended/ })
   ).not.toBeChecked()
@@ -99,26 +105,25 @@ test("the full context opens in place without changing a draft or the recommenda
   ).toBeChecked()
   const draft = layout.getByLabel("In your own words")
   await draft.fill("Keep the new layout")
-  await layout.getByRole("button", { name: "Hide context" }).press("Enter")
-  await expect(layout.getByRole("table")).toHaveCount(0)
+  await layout.getByRole("button", { name: "Show less" }).press("Enter")
   await expect(draft).toHaveValue("Keep the new layout")
   await show.press("Space")
-  await expect(layout.getByRole("table")).toBeVisible()
+  await expect(layout.getByRole("button", { name: "Show less" })).toBeVisible()
   await expect(draft).toHaveValue("Keep the new layout")
 })
 
-test("only hidden context needs a disclosure, including a table on its own", async () => {
+test("only context longer than its room has Show more; a table or a picture is seen at once", async () => {
   const { task, question } = await nextWindow("hello")
   const toggle = (title: string) =>
-    question(title).getByRole("button", { name: /Show full context/ })
+    question(title).getByRole("button", { name: "Show more" })
   ask(task, "When?", "Both are built.")
   await expect(question("When?").getByText("Both are built.")).toBeVisible()
-  await expect(toggle("When?")).toHaveCount(0)
-  ask(task, "Which?", "Both are built. ".repeat(50))
+  await expect(toggle("When?")).toBeHidden()
+  ask(task, "Which?", "Both are built. ".repeat(150))
   await expect(toggle("Which?")).toBeVisible()
   ask(task, "What cost?", "| Way | Costs |\n| --- | --- |\n| A | 2 days |")
-  await toggle("What cost?").click()
   await expect(question("What cost?").getByRole("table")).toBeVisible()
+  await expect(toggle("What cost?")).toBeHidden()
 })
 
 test("opening long context at the end of the chat keeps its beginning in sight", async () => {
@@ -126,12 +131,10 @@ test("opening long context at the end of the chat keeps its beginning in sight",
   await window.page.setViewportSize({ width: 420, height: 840 })
   ask(task, "When?", "Start here.\n\n" + "More to read.\n\n".repeat(60))
   const card = question("When?")
-  await card.getByRole("button", { name: /Show full context/ }).click()
-  await expect(card.getByText("More to read.").last()).toBeAttached()
+  await card.getByRole("button", { name: "Show more" }).click()
+  await expect(card.getByRole("button", { name: "Show less" })).toBeAttached()
   await expect(card.getByText("Start here.")).toBeInViewport()
-  await expect(
-    card.getByRole("button", { name: "Hide context" })
-  ).toBeInViewport()
+  await expect(card.getByText("More to read.").first()).toBeInViewport()
 })
 
 test("a question stands in the chat, is answered there by its keys, and the line over the composer goes with it (#3805)", async () => {
@@ -216,7 +219,6 @@ test("Esc closes a block in the Question's own words before it can stop a turn (
     choices: [{ name: "Keep", pick: true }, { name: "Drop" }],
   })
   const keep = question("Keep it?")
-  await keep.getByRole("button", { name: /Show full context/ }).click()
   const look = keep.getByRole("button", { name: "Quick Look", exact: true })
   await look.click()
   const peek = window.page.locator("[data-peek]")
@@ -403,7 +405,7 @@ test("Enter shows a clipped Question that fits before a separate press can answe
 })
 
 test("a Question's about and its choice can each open their first table (#4915)", async () => {
-  const { task, question, line } = await nextWindow("hello")
+  const { task, question } = await nextWindow("hello")
   const table = (city: string) => `| City |\n| --- |\n| ${city} |`
   call(window, "agents.ask", {
     task,
@@ -415,7 +417,6 @@ test("a Question's about and its choice can each open their first table (#4915)"
     ],
   })
   const card = question("Which city?")
-  await card.getByRole("button", { name: /Show full context/ }).click()
   const look = card.getByRole("button", { name: "Quick Look", exact: true })
   await expect(look).toHaveCount(2)
   await look.first().click()
@@ -427,7 +428,6 @@ test("a Question's about and its choice can each open their first table (#4915)"
   await expect(peek.getByRole("table")).toContainText("Lima")
   await peek.getByRole("button", { name: "Close Table" }).click()
   await expect(peek).toBeHidden()
-  await expect(line).toContainText("Which city?")
   await expect(card.getByRole("radio", { name: /^First/ })).toBeChecked()
 })
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@banda/ui/components/button"
+import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { cn } from "@banda/ui/lib/utils"
 
 /** A message's height before it folds: nine lines of its words and the
@@ -54,7 +55,11 @@ export function useClamp(height: string, fade = "scroll-fade-b-10") {
         variant="ghost"
         size="xs"
         className="self-start text-muted-foreground"
-        onClick={() => setOpen(!open)}
+        onClick={(event) => {
+          // It grows downward even when the chat was following its end.
+          if (!open) stopFollowing(event.currentTarget)
+          setOpen(!open)
+        }}
       >
         {open ? "Show less" : "Show more"}
       </Button>

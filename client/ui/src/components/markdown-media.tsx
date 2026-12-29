@@ -147,10 +147,14 @@ function LocalMedia({ path, alt }: { path: string; alt: string }) {
   if (!shown) return <span className="my-2 block w-fit">{picture}</span>
   const { look, keep } = shown
   // Its buttons above it, always shown (ADR 0193, decision 2); a click on
-  // it is Quick Look too.
+  // it is Quick Look too. In a Question's words they stand over it
+  // (`globals.css`, `data-asks`).
   return (
-    <span className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5">
-      <span className="flex gap-0.5">
+    <span
+      data-picture=""
+      className="my-2 flex w-fit max-w-full flex-col items-end gap-0.5"
+    >
+      <span data-picture-acts="" className="flex gap-0.5">
         <LookButtons
           open={(kept) => (kept && keep ? keep() : look())}
           keeps={!!keep}

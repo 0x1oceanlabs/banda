@@ -902,20 +902,21 @@ test("a draft stays with the page that asked for it, even when the Person moves 
   await sendFirst(side, "hello")
   const draft = side.getByRole("button", { name: "Put in my answer" })
   await expect(draft).toBeEnabled()
-  const drinks = question.getByRole("button", { name: /Drinks/ })
+  // A pick moves on to the next question.
+  const red = question.getByRole("radio", { name: /^Red/ })
   // Both gestures in one tick so even a fast reply cannot win the race.
   await draft.evaluate(
     (button, next) => {
       if (!(
-        button instanceof HTMLButtonElement && next instanceof HTMLButtonElement
+        button instanceof HTMLButtonElement && next instanceof HTMLInputElement
       ))
-        throw new Error("Missing draft or page button")
+        throw new Error("Missing draft or choice")
       button.click()
       next.click()
     },
-    await drinks.elementHandle()
+    await red.elementHandle()
   )
-  await expect(drinks).toHaveAttribute("aria-current", "step")
+  await expect(question.getByText("2 of 2")).toBeVisible()
   const actions = side.getByText("You asked for a draft answer", {
     exact: true,
   })
@@ -929,6 +930,6 @@ test("a draft stays with the page that asked for it, even when the Person moves 
   await expect(fields.last()).toHaveValue(
     "Keep both layouts until the migration is complete."
   )
-  await question.getByRole("button", { name: /Colour/ }).click()
+  await question.getByRole("button", { name: "Previous" }).click()
   await expect(fields.first()).toHaveValue("")
 })

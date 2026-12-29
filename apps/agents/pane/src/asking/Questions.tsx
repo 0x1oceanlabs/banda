@@ -1,44 +1,23 @@
-import {
-  useCallback,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-} from "react"
+import { useCallback, useImperativeHandle, useMemo, useRef } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Choice, ItemId, ToolKind } from "@banda/contract/agents"
+import type { ItemId, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
-import { FadeText, isCut } from "@banda/ui/components/fade-text"
-import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { FIELDS } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import { outsideHint } from "@banda/ui/lib/links"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@banda/ui/components/dropdown-menu"
 import {
   Trace,
   TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  MessageSquareIcon,
-  ShieldQuestionIcon,
-  TableIcon,
-} from "lucide-react"
+import { MessageSquareIcon, ShieldQuestionIcon } from "lucide-react"
 import { AnsweredLine } from "./AnsweredLine"
 import { Docked } from "../entries/parts/Card"
+import { useClamp } from "../entries/parts/clamp"
 import { AskMark } from "./AskMark"
 import { CrewStartBody } from "./CrewStart"
 import { SwitchAskBody } from "./SwitchAsk"
@@ -53,7 +32,6 @@ import {
   choiceAt,
   answeredOf,
   headline,
-  holdsOf,
   leadOf,
   pageName,
   plain,
@@ -61,15 +39,9 @@ import {
   waitsFor,
   wordsOf,
 } from "./asking"
-import type { Values } from "./form"
-import {
-  EnterHint,
-  KeyHint,
-  KeysReach,
-  QuestionForm,
-  useKeyOf,
-  Words,
-} from "./QuestionForm"
+import { asked, isFirsts, type Values } from "./form"
+import { Foot, KeysReach } from "./Foot"
+import { QuestionForm, Words } from "./QuestionForm"
 import { kept } from "../thread/kept"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
@@ -162,7 +134,7 @@ function WaitingLine({ title }: { title: string }) {
  * command it is about in mono, and its answers with their keys. It stands
  * in the chat where it was asked (ADR 0199). Esc says no and Enter gives the main answer from anywhere in the
  * Pane, by way of `keys`; 1–9 pick a choice from within the card. A form
- * asks one field at a time. A sub-agent's names who
+ * asks one field at a time, the one asked now being the card's title. A sub-agent's names who
  * asks: "Reviewer asks · 2m" (ADR 0103, decision 28). An App's has its
  * quiet line under what it asks: what each answer means. One an Agent
  * asked with Banda's `ask` says what it is about under its title, and
@@ -229,6 +201,14 @@ export function QuestionCard({
   const before = first?.state === "answered" ? first : undefined
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
+  const fields = useMemo(() => asked(form ?? []), [form])
+  const several = moves_to === undefined && fields.length > 1
+  // A Harness that asks several puts the first's question in the title,
+  // and leaves the first itself with its label alone.
+  const firstAsks = several && isFirsts(title, fields) ? title : undefined
+  const says =
+    !firstAsks &&
+    !fields.some((field) => field.description?.trim() === title.trim())
   // A form's Enter goes to its field shown: Next, or Submit on the last.
   const formEnter = useRef<() => boolean>(null)
   useImperativeHandle(keys, () => (answer) => {
@@ -311,13 +291,21 @@ export function QuestionCard({
       )}
       {!start && (
         <>
-          {form ? (
+          {several ? (
+            // The question asked now is the title, in the form: what the
+            // form says over all of them, if more, is the quiet line.
+            says && (
+              <Words
+                part="title"
+                className="mt-1 max-h-64 shrink-0 overflow-y-auto text-muted-foreground"
+              >
+                {title}
+              </Words>
+            )
+          ) : form ? (
             <Words
               part="title"
-              className={cn(
-                "max-h-64 shrink-0 overflow-y-auto",
-                "mt-1 font-medium"
-              )}
+              className="mt-1 max-h-64 shrink-0 overflow-y-auto font-medium"
             >
               {title}
             </Words>
@@ -341,11 +329,11 @@ export function QuestionCard({
           )}
           {told && <About>{told}</About>}
           {detail && (
-            <pre className="mt-2 max-h-32 overflow-auto rounded-control bg-raised px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">
+            <pre className="mt-2 max-h-32 overflow-auto rounded-control bg-foreground/5 px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">
               {detail}
             </pre>
           )}
-          <div className="mt-3">
+          <div className={several ? "mt-1" : "mt-3"}>
             {moves_to !== undefined ? (
               <SwitchAskBody
                 engine={engine}
@@ -359,6 +347,7 @@ export function QuestionCard({
             ) : form ? (
               <QuestionForm
                 form={form}
+                first={firstAsks}
                 escStops={escStops}
                 choices={choices}
                 agentAsk={agentAsk}
@@ -368,10 +357,18 @@ export function QuestionCard({
                 enter={formEnter}
               />
             ) : (
-              <Answers
-                choices={choices}
+              <Foot
+                {...answers}
+                // Each also takes its number, in the Harness's order.
+                numberOf={(choice) => String(choices.indexOf(choice) + 1)}
+                main={
+                  answers.main && {
+                    name: plain(answers.main.name),
+                    onClick: () => answers.main && onAnswer(answers.main.id),
+                  }
+                }
                 answering={answering}
-                onAnswer={onAnswer}
+                onAnswer={(choice) => onAnswer(choice.id)}
               />
             )}
           </div>
@@ -403,156 +400,18 @@ function Decides({ page }: { page: string }) {
   )
 }
 
-/** A Question's first words (ADR 0191) open its full markdown in place.
- * Only plain text that fits in two lines has nothing more to show. */
+/** What a Question is about (ADR 0191), as a reply is drawn: its picture
+ * and its table are seen at once, and one longer than its room ends in a
+ * fade with "Show more" under it. */
 function About({ children }: { children: string }) {
-  const [open, setOpen] = useState(false)
-  const [cut, setCut] = useState(false)
-  const [lead, holds] = useMemo(
-    () => [leadOf(children), holdsOf(children)] as const,
-    [children]
-  )
-  const plainText = lead === children.trim()
-  const measure = useCallback(
-    (element: HTMLSpanElement) =>
-      watchWidth(element, () => setCut(isCut(element))),
-    []
-  )
-  const preview = lead && (
-    <FadeText
-      data-wrap=""
-      ref={plainText ? measure : undefined}
-      className="block text-ui text-muted-foreground"
-    >
-      {lead}
-    </FadeText>
-  )
-  if (!open && plainText && !cut) return preview
+  const clamp = useClamp("max-h-70", "scroll-fade-b-12")
   return (
-    <div className="mt-2 min-w-0 rounded-control border bg-background/50">
-      <button
-        type="button"
-        className="flex w-full min-w-0 flex-col gap-1.5 rounded-control px-3 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
-        aria-expanded={open}
-        onClick={(event) => {
-          // Grow downward even when the chat was following its end.
-          if (!open) stopFollowing(event.currentTarget)
-          setOpen(!open)
-        }}
-      >
-        {!open && preview}
-        <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-meta font-medium">
-          {open ? (
-            <ChevronUpIcon className="size-4" />
-          ) : (
-            <ChevronDownIcon className="size-4" />
-          )}
-          {open ? "Hide context" : "Show full context"}
-          {!open && holds.length > 0 && (
-            <span className="ml-auto flex items-center gap-1 font-normal text-muted-foreground">
-              {holds.includes("Table") && <TableIcon className="size-3.5" />}
-              {holds.join(" · ")}
-            </span>
-          )}
-        </span>
-      </button>
-      {open && (
-        <Words part="about" className="px-3 pb-3">
-          {children}
-        </Words>
-      )}
-    </div>
-  )
-}
-
-/** A Question's answers as Codex and Claude Code lay a permission out:
- * the one that says no on the left with Esc, the main one last with ⏎, the
- * ones the Harness keeps for next time under More. Each also takes its
- * number, in the Harness's order. */
-function Answers({
-  choices,
-  answering,
-  onAnswer,
-}: {
-  choices: Choice[]
-  answering: boolean
-  onAnswer: Answer
-}) {
-  const keyOf = useKeyOf()
-  const { decline, main, others, kept } = answersOf(choices)
-  const number = (choice: Choice) => String(choices.indexOf(choice) + 1)
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {decline && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf("Escape")}
-          disabled={answering}
-          onClick={() => onAnswer(decline.id)}
-        >
-          {plain(decline.name)}
-          <KeyHint>Esc</KeyHint>
-        </Button>
-      )}
-      <span className="flex-1" />
-      {others.map((choice) => (
-        <Button
-          key={choice.id}
-          size="sm"
-          variant="outline"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf(number(choice))}
-          disabled={answering}
-          onClick={() => onAnswer(choice.id)}
-        >
-          {plain(choice.name)}
-          <KeyHint>{number(choice)}</KeyHint>
-        </Button>
-      ))}
-      {kept.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={answering}
-            render={
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-muted-foreground"
-              >
-                More
-                <ChevronDownIcon data-icon="inline-end" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            {kept.map((choice) => (
-              <DropdownMenuItem
-                key={choice.id}
-                onClick={() => onAnswer(choice.id)}
-              >
-                {plain(choice.name)}
-                <DropdownMenuShortcut className="pointer-coarse:hidden">
-                  {number(choice)}
-                </DropdownMenuShortcut>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {main && (
-        <Button
-          size="sm"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf("Enter")}
-          disabled={answering}
-          onClick={() => onAnswer(main.id)}
-        >
-          {plain(main.name)}
-          <EnterHint />
-        </Button>
-      )}
+    <div {...clamp.scope} className="mt-1 flex min-w-0 flex-col">
+      <div {...clamp.box("min-w-0")}>
+        <Words part="about">{children}</Words>
+      </div>
+      {/* 12 px to its words' edge, 8 over them. */}
+      <div className="-ml-2 flex *:mt-1">{clamp.toggle}</div>
     </div>
   )
 }

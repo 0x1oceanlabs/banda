@@ -99,6 +99,9 @@ lines in its card.
 1. **The record and the tool** (#3409): `about`, `agents.ask` with its
    tool, the card that shows it folded to two lines with the Agent's pick
    marked, and the skill's words.
+   _Amended 2026-12-29 (#5716): it is not folded to two lines behind a
+   button. It stands on the card as a reply is drawn, its picture and
+   table seen at once; over 280 px it fades, with "Show more"._
 2. **An Arc reads a Question whole** (`read`, `tasks`), the asker takes its
    own back, and the skill tells a Task that leads to point and not to
    retell.

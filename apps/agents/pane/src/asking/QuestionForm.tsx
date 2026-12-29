@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useId,
-  useImperativeHandle,
-  useMemo,
-  useState,
-} from "react"
+import { useId, useImperativeHandle, useMemo, useState } from "react"
 import type {
   Choice,
   Field as FormField,
@@ -23,7 +16,6 @@ import {
 } from "@banda/ui/components/field"
 import { Input } from "@banda/ui/components/input"
 import { Textarea } from "@banda/ui/components/textarea"
-import { Kbd } from "@banda/ui/components/kbd"
 import { Markdown } from "@banda/ui/components/markdown"
 import {
   Questionnaire,
@@ -37,7 +29,7 @@ import {
 } from "@banda/ui/components/questionnaire"
 import { useHold } from "@banda/ui/hooks/use-hold"
 import { cn } from "@banda/ui/lib/utils"
-import { CheckIcon, CornerDownLeftIcon, Undo2Icon } from "lucide-react"
+import { CheckIcon, Undo2Icon } from "lucide-react"
 import { PartTables } from "../table/look"
 import type { Owner, Part } from "../table/parts"
 import {
@@ -54,6 +46,7 @@ import {
 } from "./form"
 import { useAnswerDraft, type Discussion } from "../thread/Outcome"
 import { answersOf } from "./asking"
+import { Foot, FootButton } from "./Foot"
 
 /** A Question that asks for a form, as shadcn's Questionnaire asks (ADR
  * 0010, decision 5; #1513): one question at a time, its choices as rows
@@ -62,12 +55,14 @@ import { answersOf } from "./asking"
  * choice is answered by its pick, with no Submit. Choices that say what
  * they look like show it beside them, the one the pointer or the focus is
  * on, else the one picked: there a pick is a look, and Submit answers
- * (#2361). Several have a step each,
- * named by the Harness's title, that goes back to it. The answer that says
+ * (#2361). Several stand one after
+ * another, each the card's title with its place, "1 of 2", and Previous
+ * goes back. The answer that says
  * no, with Esc, skips the form; the main one, with Enter, submits what was
  * filled in; any other skips it. A choice that comes picked is a look
  * too. Only the Agent's own Question marks it as recommended (ADR 0191). */
 export function QuestionForm({
+  first,
   discussion,
   form,
   choices,
@@ -78,6 +73,8 @@ export function QuestionForm({
   enter,
 }: {
   form: FormField[]
+  /** What the first of several asks, where the Question's title says it. */
+  first?: string
   choices: Choice[]
   discussion?: Discussion
   /** A Question asked with Banda's ask (ADR 0191). */
@@ -89,7 +86,6 @@ export function QuestionForm({
   /** Gets what Enter does from outside the form: whether it did. */
   enter?: React.Ref<() => boolean>
 }) {
-  const keyOf = useKeyOf()
   const [untouched] = useState(() => draftOf(form))
   // Keep one undo until the Person edits the form. It restores the
   // previous pick too, which the inserted words may have cleared.
@@ -215,24 +211,20 @@ export function QuestionForm({
           onward()
         }}
       >
-        {pages > 1 && (
-          <Steps
-            fields={shown}
-            page={page}
-            values={values}
-            disabled={answering}
-            onPage={setPage}
-          />
-        )}
-        {shown.map((at) => (
+        {shown.map((at, n) => (
           <QuestionnaireItem
             key={at.id}
             name={at.id}
             required={at.required}
             multiple={at.input.kind === "choices"}
             disabled={answering}
+            className="gap-3"
           >
-            <Asks field={at} single={pages === 1} />
+            <Asks
+              field={at}
+              place={pages > 1 ? `${n + 1} of ${pages}` : undefined}
+              asks={n === 0 ? first : undefined}
+            />
             <FormInput
               field={at}
               grows={!!discussion && takesDraft(form, at)}
@@ -264,146 +256,102 @@ export function QuestionForm({
             </Button>
           </div>
         )}
-        {/* One row at the card's foot: the way out at the left, the main
-            one last at the right (#5716). */}
-        <div className="flex flex-wrap items-center gap-2">
-          {decline && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="-ml-3 px-3 font-normal text-muted-foreground"
-              aria-keyshortcuts={escStops ? undefined : keyOf("Escape")}
-              disabled={answering}
-              onClick={() => onAnswer(decline.id)}
-            >
-              {decline.name}
-              {!escStops && <KeyHint>Esc</KeyHint>}
-            </Button>
-          )}
-          <span className="flex-1" />
-          {page > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              className="font-normal text-muted-foreground"
-              disabled={answering}
-              onClick={() => setPage(page - 1)}
-            >
-              Previous
-            </Button>
-          )}
-          {last &&
-            [...others, ...kept].map((choice) => (
-              <Button
-                key={choice.id}
-                type="button"
-                variant="ghost"
-                className="font-normal"
-                disabled={answering}
-                onClick={() =>
-                  choice.allows
-                    ? onAnswer(choice.id, values)
-                    : onAnswer(choice.id)
+        <Foot
+          decline={decline}
+          escStops={escStops}
+          others={last ? others : []}
+          kept={last ? kept : []}
+          main={
+            !last || (main && (!picked || own))
+              ? {
+                  name: last ? (main?.name ?? "") : "Next",
+                  off: !goes,
+                  onClick: onward,
                 }
-              >
-                {choice.name}
-              </Button>
-            ))}
-          {(!last || (main && (!picked || own))) && (
-            <Button
-              type="button"
-              className="px-3 font-normal"
-              aria-keyshortcuts={keyOf("Enter")}
-              disabled={answering || !goes}
-              onClick={onward}
-            >
-              {last ? main?.name : "Next"}
-              <EnterHint />
-            </Button>
+              : undefined
+          }
+          answering={answering}
+          onAnswer={(choice) =>
+            choice.allows ? onAnswer(choice.id, values) : onAnswer(choice.id)
+          }
+        >
+          {page > 0 && (
+            <FootButton disabled={answering} onClick={() => setPage(page - 1)}>
+              Previous
+            </FootButton>
           )}
-        </div>
+        </Foot>
       </Questionnaire>
     </div>
   )
 }
 
-/** The questions as steps, each named by the Harness's title, a tick on
- * those answered; a step goes back to its question. */
-function Steps({
-  fields,
-  page,
-  values,
-  disabled,
-  onPage,
+/** What a question asks. Of several it is the card's title, with where it
+ * stands, "1 of 2"; of one, the Question's own title asks already. Either
+ * way a choice's name from the Harness, "Colour", is for a screen reader
+ * alone; a field to write in, with no other words, keeps it in sight. */
+function Asks({
+  field,
+  place,
+  asks,
 }: {
-  fields: FormField[]
-  page: number
-  values: Values
-  disabled: boolean
-  onPage: (page: number) => void
+  field: FormField
+  place?: string
+  /** The Question's title, where it is this one's question. */
+  asks?: string
 }) {
-  return (
-    <nav aria-label="Questions" className="-mb-1 -ml-2 flex flex-wrap gap-0.5">
-      {fields.map((field, at) => {
-        const done = answered(field, values)
-        return (
-          <button
-            key={field.id}
-            type="button"
-            disabled={disabled}
-            aria-current={at === page ? "step" : undefined}
-            onClick={() => onPage(at)}
-            className={cn(
-              "inline-flex h-6 items-center gap-1.5 rounded-small px-2 text-meta whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-              done && "text-foreground",
-              at === page && "bg-raised font-medium text-foreground"
-            )}
-          >
-            {done ? (
-              <CheckIcon aria-label="Answered" className="size-3 text-added" />
-            ) : (
-              <span className="tabular-nums opacity-70">{at + 1}</span>
-            )}
-            {field.title}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
-
-/** What a question asks. Of several, the Harness's title names its step
- * and its description asks; of one, the title is a label above what the
- * Question already asks in its words. */
-function Asks({ field, single }: { field: FormField; single: boolean }) {
   const { title, description } = field
-  if (field.input.kind === "toggle") return null
-  // A field with no words of its own: the Question's title asks already.
-  if (!title && !description) return null
-  if (single || !description)
+  const writes = field.input.kind === "text" || field.input.kind === "number"
+  // A checkbox says its own words.
+  const words = field.input.kind === "toggle" ? undefined : description
+  if (place) {
     return (
-      <>
-        <QuestionnaireTitle className="text-meta font-medium text-muted-foreground">
-          {title}
-        </QuestionnaireTitle>
-        {description && (
-          <QuestionnaireDescription
-            className="mt-0 text-foreground"
-            render={<div />}
-          >
-            <Words part="description" owner={field}>
-              {description}
-            </Words>
-          </QuestionnaireDescription>
-        )}
-      </>
+      <QuestionnaireTitle className="mb-3 flex w-full items-baseline justify-between gap-4 font-medium">
+        <span className="min-w-0">
+          {asks || words ? (
+            <>
+              <span className="sr-only">{title}</span>
+              {asks ? (
+                <Words part="title">{asks}</Words>
+              ) : (
+                <Words part="description" owner={field}>
+                  {words ?? ""}
+                </Words>
+              )}
+            </>
+          ) : (
+            field.input.kind !== "toggle" && title
+          )}
+        </span>
+        <span className="shrink-0 text-meta font-normal text-muted-foreground tabular-nums">
+          {place}
+        </span>
+      </QuestionnaireTitle>
     )
+  }
+  if (!words && !(title && field.input.kind !== "toggle")) return null
   return (
-    <QuestionnaireTitle>
-      <Words part="description" owner={field}>
-        {description}
-      </Words>
-    </QuestionnaireTitle>
+    <>
+      <QuestionnaireTitle
+        className={
+          words || !writes
+            ? "sr-only"
+            : "mb-2 text-meta font-normal text-muted-foreground"
+        }
+      >
+        {title}
+      </QuestionnaireTitle>
+      {words && (
+        <QuestionnaireDescription
+          className="mt-0 text-foreground"
+          render={<div />}
+        >
+          <Words part="description" owner={field}>
+            {words}
+          </Words>
+        </QuestionnaireDescription>
+      )}
+    </>
   )
 }
 
@@ -423,11 +371,23 @@ export function Words({
 }) {
   return (
     // A picture opened whole is the picture's: its keys pick no choice.
-    <div className="contents" onKeyDown={(event) => event.stopPropagation()}>
+    <div
+      className="contents"
+      data-asks={part}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
       <PartTables part={part} owner={owner}>
         <Markdown
           className={cn(
-            "space-y-1.5 text-ui! select-text [&_img]:max-h-44",
+            "select-text",
+            // What it is about reads as a reply does, in its own size.
+            part === "about"
+              ? "space-y-3 [&_img]:max-h-50"
+              : "space-y-1.5 text-ui!",
+            // Whole in the room its preview has.
+            part === "preview"
+              ? "[&_img]:max-h-34 @md:[&_img]:max-h-48"
+              : part !== "about" && "[&_img]:max-h-44",
             className
           )}
         >
@@ -435,48 +395,6 @@ export function Words({
         </Markdown>
       </PartTables>
     </div>
-  )
-}
-
-/** Whether the keys answer the Question these buttons are in: of several
- * in the chat one alone has them (ADR 0199). */
-export const KeysReach = createContext(true)
-
-/** What a button says of its key, for `aria-keyshortcuts`: nothing where
- * the keys answer another Question. */
-export function useKeyOf(): (keys: string) => string | undefined {
-  const reach = useContext(KeysReach)
-  return (keys) => (reach ? keys : undefined)
-}
-
-/** The hint of Enter on a card's main button: its sign, as the mock
- * draws it (#5716). */
-export function EnterHint() {
-  return (
-    <KeyHint>
-      <CornerDownLeftIcon data-enter="" className="size-3.5" />
-    </KeyHint>
-  )
-}
-
-/** The key that gives an answer, on its button, as a quiet cap in the
- * button's own colour. Its button says it by {@link useKeyOf}. Where
- * the key would answer another Question it keeps its room and is not
- * seen, so no button moves as the keys go from one to the other. */
-export function KeyHint({ children }: { children: React.ReactNode }) {
-  const reach = useContext(KeysReach)
-  return (
-    <Kbd
-      aria-hidden
-      className={cn(
-        // A hint of a key to press: none where a finger is the only
-        // pointer, as on a phone, which has none (#4513).
-        "h-4 min-w-0 border-0 bg-transparent px-0 text-meta font-normal text-current opacity-85 pointer-coarse:hidden",
-        !reach && "invisible"
-      )}
-    >
-      {children}
-    </Kbd>
   )
 }
 
@@ -585,13 +503,18 @@ function FormInput({
         ...input.choices,
       ].find((choice) => choice?.preview)
       const choices = (
-        <QuestionnaireChoices className={preview && "min-w-0 flex-[1_1_16rem]"}>
+        <QuestionnaireChoices className={preview && "content-start"}>
           {input.choices.map((choice) => (
             <QuestionnaireChoice
               key={choice.value}
               value={choice.value}
               checked={checked(choice)}
               disabled={disabled}
+              // The row whose preview shows, where none is picked or under
+              // the hand.
+              className={
+                choice.preview && choice === preview ? "bg-foreground/5" : ""
+              }
               onChange={() => (many ? toggle(choice) : onPick(choice.value))}
               onPointerEnter={() => setLooked(choice.value)}
               onFocus={() => setLooked(choice.value)}
@@ -653,28 +576,30 @@ function FormInput({
       return (
         <>
           <div
-            className="flex flex-wrap items-start gap-3"
+            className="@container"
             onPointerLeave={() => setLooked(undefined)}
             onBlur={(event) => {
               if (!event.currentTarget.contains(event.relatedTarget))
                 setLooked(undefined)
             }}
           >
-            {choices}
-            {/* Each is drawn once, so a picture loads once, and at one
-                height: a look at another must not move the choices from
-                under the pointer. */}
-            {input.choices.map(
-              (choice) =>
-                choice.preview && (
-                  <Preview
-                    key={choice.value}
-                    choice={choice}
-                    hidden={choice !== preview}
-                    className="h-64"
-                  />
-                )
-            )}
+            <div className="grid gap-x-4 gap-y-3 @md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+              {choices}
+              {/* Each is drawn once, so a picture loads once, and at one
+                  height: a look at another must not move the choices from
+                  under the pointer. */}
+              {input.choices.map(
+                (choice) =>
+                  choice.preview && (
+                    <Preview
+                      key={choice.value}
+                      choice={choice}
+                      hidden={choice !== preview}
+                      className="h-40 @md:h-54"
+                    />
+                  )
+              )}
+            </div>
           </div>
           {error}
         </>
@@ -700,8 +625,9 @@ function FormInput({
   }
 }
 
-/** What a choice looks like, beside the choices, or over them where the
- * card is narrow: its name, and its preview as a reply is drawn (#2361). */
+/** What a choice looks like, beside the choices, or under them where the
+ * card is narrow: its preview as a reply is drawn (#2361), on a plain
+ * fill. The row it is of has its fill, so it says no name again. */
 export function Preview({
   choice,
   hidden,
@@ -716,18 +642,11 @@ export function Preview({
       aria-label={`Preview of ${choice.name}`}
       hidden={hidden}
       className={cn(
-        "flex max-h-80 min-w-0 flex-[1_1_18rem] flex-col gap-1.5 rounded-control border border-border bg-background/40 p-2.5",
+        "max-h-80 min-w-0 overflow-y-auto rounded-control bg-foreground/5 p-3",
         className
       )}
     >
-      <span className="text-meta font-medium text-muted-foreground">
-        {choice.name}
-      </span>
-      <Words
-        part="preview"
-        owner={choice}
-        className="min-h-0 flex-1 overflow-y-auto [&_img]:max-h-52"
-      >
+      <Words part="preview" owner={choice}>
         {choice.preview ?? ""}
       </Words>
     </section>

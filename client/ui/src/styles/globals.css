@@ -976,6 +976,58 @@ a[data-file][data-kind="text"] {
   background: var(--block);
 }
 
+/* In a Question's words (#5716) a table has no fill of its own, only its
+   lines, and its text starts and ends on the card's; a picture has its
+   buttons over it, under the pointer. A finger has no pointer to call
+   them: there they stay above it. */
+[data-asks] [data-table-box] {
+  border-radius: 0;
+  background: none;
+}
+[data-asks]
+  :is(
+    [data-streamdown="table-header-cell"],
+    [data-streamdown="table-cell"]
+  ):first-child {
+  padding-left: 0;
+}
+[data-asks]
+  :is(
+    [data-streamdown="table-header-cell"],
+    [data-streamdown="table-cell"]
+  ):last-child {
+  padding-right: 0;
+}
+/* A picture stands as far from the words round it as they from each other. */
+[data-asks] [data-picture] {
+  margin-block: 0;
+}
+/* A preview has a fill of its own under its table. */
+[data-asks="preview"]
+  :is([data-streamdown="table-header-cell"], [data-streamdown="table-cell"]) {
+  position: static;
+  background: none;
+}
+@media not (pointer: coarse) {
+  [data-asks] [data-picture] {
+    position: relative;
+  }
+  [data-asks] [data-picture-acts] {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.25rem;
+    z-index: var(--z-index-float);
+    border-radius: var(--control-radius);
+    background: var(--popover);
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease);
+  }
+  [data-asks] [data-picture]:hover [data-picture-acts],
+  [data-asks] [data-picture-acts]:focus-within {
+    opacity: 1;
+  }
+}
+
 /* A head of a Task's details: its ⋯, and the chevron of an open one, show
    under the pointer, with the keyboard's focus in it and while the menu of
    ⋯ is open; always on a coarse pointer. Only then has ⋯ any room. The

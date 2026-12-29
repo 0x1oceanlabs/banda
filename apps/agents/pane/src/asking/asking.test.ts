@@ -8,7 +8,6 @@ import {
   choiceAt,
   answeredOf,
   headline,
-  holdsOf,
   keyAnswer,
   leadOf,
   named,
@@ -598,7 +597,6 @@ test("what a Question is about folds to its first words, without marks", () => {
   expect(leadOf("## The pricing section\n\n| a |\n|---|")).toBe(
     "The pricing section"
   )
-  expect(holdsOf(about)).toEqual(["Table", "Picture"])
 })
 
 test("a table, a picture or a diagram first is no words: the first words after it are", () => {
@@ -613,12 +611,7 @@ test("a table, a picture or a diagram first is no words: the first words after i
     "Two roads, one owner.",
   ].join("\n")
   expect(leadOf(about)).toBe("Two roads, one owner.")
-  expect(holdsOf(about)).toEqual(["Table", "Picture", "Diagram"])
   expect(leadOf("| a |\n|---|")).toBe("")
-  expect(holdsOf("Only words, with a - dash and a | bar.")).toEqual([])
-  // A rule and a bar on the next line are no table, however long.
-  expect(holdsOf(`${"-".repeat(20_000)}\n| a bar`)).toEqual([])
-  expect(holdsOf("a | b\n--- | ---")).toEqual(["Table"])
 })
 
 test("an issue's number starts words, and a link reads as its words", () => {

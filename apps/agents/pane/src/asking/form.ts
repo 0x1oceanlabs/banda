@@ -152,6 +152,19 @@ export function asked(form: Field[]): Field[] {
   return form.filter((field) => !others.has(field.id))
 }
 
+/** Whether a Question's title is what the first of its several `fields`
+ * asks, as Claude Code puts it: the title is a question, and the first
+ * alone says none, only its label. */
+export function isFirsts(title: string, fields: Field[]): boolean {
+  const [first, ...rest] = fields
+  return (
+    title.trim().endsWith("?") &&
+    (first?.input.kind === "choice" || first?.input.kind === "choices") &&
+    !first.description &&
+    rest.every((field) => field.description || field.input.kind === "toggle")
+  )
+}
+
 /** Whether field `field` is answered: filled, or its own words are. */
 export function answered(field: Field, values: Values): boolean {
   return (

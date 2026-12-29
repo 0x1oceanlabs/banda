@@ -129,11 +129,11 @@ export function aboutOf(items: Item[], asked: Asked): ToolKind | undefined {
 const wordless = (line: string): boolean =>
   line === "" || /^(\||```|~~~|\$\$|-{3,}$|={3,}$)/.test(line)
 
-/** What a Question is about as it comes, folded (ADR 0191): its first
- * paragraph of words, in one run without markdown's marks, or its heading
- * when it says no more. What it holds besides is behind "Show full context". */
+/** What a Question is about in one line, where its card does not stand
+ * (ADR 0191): its first paragraph of words, in one run without markdown's marks, or its heading
+ * when it says no more. */
 export function leadOf(about: string): string {
-  // A picture is behind "Show full context", among words too.
+  // A picture is no words, among words too.
   const lines = about
     .split("\n")
     .map((line) => line.replace(PICTURES, "").trim())
@@ -153,17 +153,6 @@ export function leadOf(about: string): string {
   }
   const said = words.join(" ").replace(/ {2,}/g, " ")
   return firstLine(said) ?? firstLine(lines.find(heads)) ?? ""
-}
-
-/** What the preview names beside "Show full context". */
-export function holdsOf(about: string): string[] {
-  const holds: string[] = []
-  // A table's rule under its head: one line of bars, dashes and colons.
-  if (/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|[ \t:|-]*$/m.test(about))
-    holds.push("Table")
-  if (PICTURE.test(about)) holds.push("Picture")
-  if (/^\s*(```|~~~)mermaid\b/m.test(about)) holds.push("Diagram")
-  return holds
 }
 
 /** A Question's answers as the drawer lays them out: the one that says no

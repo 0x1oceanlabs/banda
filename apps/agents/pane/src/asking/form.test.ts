@@ -4,6 +4,7 @@ import {
   asked,
   draftOf,
   filled,
+  isFirsts,
   problem,
   ready,
   summary,
@@ -204,4 +205,19 @@ test("a draft goes only to plain words, including a choice's paired field", () =
   expect(
     takesDraft(FORM, { ...note, input: { kind: "text", format: "email" } })
   ).toBe(false)
+})
+
+test("a title that is a question is the first's, where the first alone says none", () => {
+  const [colour, note] = FORM as [Field, Field]
+  const drinks: Field = {
+    ...colour,
+    id: "drinks",
+    title: "Drinks",
+    description: "What to drink?",
+  }
+  expect(isFirsts("Which colour?", [colour, drinks])).toBe(true)
+  // Over all of them, or one with words of its own, or another without.
+  expect(isFirsts("Set up the party", [colour, drinks])).toBe(false)
+  expect(isFirsts("Which colour?", [drinks, colour])).toBe(false)
+  expect(isFirsts("Ready?", [colour, note])).toBe(false)
 })
