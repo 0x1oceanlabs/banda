@@ -76,6 +76,31 @@ pub(crate) fn cat(
             .status(ToolCallStatus::Completed)
             .locations(vec![ToolCallLocation::new(file.clone())]);
         say(cx, session, SessionUpdate::ToolCall(read))?;
+        // This throwaway trial checks the file inside the actual ACP process.
+        if let Some(size) = file
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.strip_prefix("probe5765-"))
+            .and_then(|s| s.parse::<usize>().ok())
+        {
+            use std::io::Read;
+            let mut input = std::fs::File::open(&file).unwrap();
+            let mut buffer = vec![0u8; 65536];
+            let mut at = 0usize;
+            loop {
+                let n = input.read(&mut buffer).unwrap();
+                if n == 0 {
+                    break;
+                }
+                for &byte in &buffer[..n] {
+                    assert_eq!(byte, (at ^ (at >> 8) ^ (at >> 16) ^ (at >> 24)) as u8);
+                    at += 1;
+                }
+            }
+            assert_eq!(at, size);
+            said.push(format!("Verified every byte of {size}"));
+            continue;
+        }
         said.push(match std::fs::read_to_string(&file) {
             Ok(held) => format!("{name} holds {}.", held.trim()),
             Err(_) => format!("{name} is not there."),

@@ -943,7 +943,10 @@ export async function agentCalls(
   const hello = {
     protocolVersion: "2025-06-18",
     capabilities: {},
-    clientInfo: { name: "e2e", version: "1" },
+    clientInfo: {
+      name: name === "probe5765" ? "codex-test" : "e2e",
+      version: "1",
+    },
   }
   const messages = [
     { jsonrpc: "2.0", id: 1, method: "initialize", params: hello },
@@ -951,8 +954,8 @@ export async function agentCalls(
     {
       jsonrpc: "2.0",
       id: 2,
-      method: "tools/call",
-      params: { name, arguments: args },
+      method: name === "probe5765" ? "tools/list" : "tools/call",
+      params: name === "probe5765" ? {} : { name, arguments: args },
     },
   ]
   const child = spawn(server.command, server.args, {

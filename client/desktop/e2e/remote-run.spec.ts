@@ -8,11 +8,18 @@
  * with arc in a mount namespace of its own. With BANDA_E2E_SHOTS set to a
  * folder, it leaves pictures of what it checks.
  */
-import { existsSync } from "node:fs"
+import {
+  createReadStream,
+  existsSync,
+  openSync,
+  closeSync,
+  writeSync,
+  readdirSync,
+} from "node:fs"
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { openTask, read, type Window } from "./window"
+import { agentCalls, agentRuns, openTask, read, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -48,7 +55,7 @@ async function onArc({
   const thread = await openTask(page, TITLE)
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   await expect(composer).toBeVisible()
-  return { page, thread, composer, folder }
+  return { page, thread, composer, folder, project }
 }
 
 /** A reply on arc with one line of a shell: its Run. */
@@ -214,4 +221,99 @@ test("Sign in while arc is away says it was not sent, and opens no terminal", as
   await expect(
     page.getByRole("region", { name: "Sign in: Fake account" })
   ).toHaveCount(0)
+})
+
+test("probe5765 recipient", async () => {
+  test.setTimeout(300_000)
+  const { thread, composer, project } = await onArc()
+  const remote = arc!
+  const root = join(remote.dir, "data/projects", project, "files")
+  for (const size of [60_775_296, 94_433_671]) {
+    const name = `probe5765-${size}.mp4`
+    const source = join(remote.code.here, name)
+    const fd = openSync(source, "wx")
+    const buf = Buffer.alloc(65536)
+    try {
+      for (let at = 0; at < size; at += buf.length) {
+        const n = Math.min(buf.length, size - at)
+        for (let i = 0; i < n; i++) {
+          const pos = at + i
+          buf[i] = pos ^ (pos >>> 8) ^ (pos >>> 16) ^ (pos >>> 24)
+        }
+        expect(writeSync(fd, buf, 0, n)).toBe(n)
+      }
+    } finally {
+      closeSync(fd)
+    }
+    const before = remote.asked().length
+    await composer.fill("cat ")
+    await composer.press("End")
+    await thread.locator('input[type="file"]').setInputFiles(source)
+    await expect(composer.locator("[data-chip=file]")).toContainText(name, {
+      timeout: 90000,
+    })
+    const frames = remote.asked().slice(before)
+    expect(frames.some((f) => f.method?.startsWith("PUT /u/"))).toBe(true)
+    const dest = readdirSync(root)
+      .map((d) => join(root, d, name))
+      .find((p) => existsSync(p))
+    expect(dest).toBeTruthy()
+    const { execFileSync } = await import("node:child_process")
+    execFileSync("cmp", [source, dest!])
+    await composer.press("Enter")
+    await expect(
+      thread.getByText(`Verified every byte of ${size}`)
+    ).toBeVisible({ timeout: 60000 })
+    console.log(
+      "probe5765 UI remote PUT cmp Fake AI verified",
+      size,
+      "mount namespace",
+      remote.samePath
+    )
+    const call = (method: string, params: object) =>
+      JSON.parse(
+        remote.banda(
+          "call",
+          method,
+          "--project",
+          project,
+          "--params",
+          JSON.stringify(params)
+        )
+      ).ok
+    const { token } = call("bytes.upload", { size })
+    const response = await fetch(
+      `http://127.0.0.1:${remote.ports().from}/u/${token}`,
+      {
+        method: "PUT",
+        body: createReadStream(source),
+        duplex: "half",
+      } as unknown as RequestInit
+    )
+    expect(response.status).toBe(204)
+    const { path } = call("bytes.keep", { name, bytes: token })
+    execFileSync("cmp", [source, path])
+    console.log("probe5765 CLI plus HTTP cmp verified", size)
+  }
+  const listing = (await agentCalls(remote, "probe5765", {})) as unknown as {
+    tools: { name: string }[]
+  }
+  const names = listing.tools.map((t) => t.name)
+  expect(names.length).toBeGreaterThan(0)
+  expect(
+    names.filter((n) => /^(bytes|agents)[._](upload|keep)$/.test(n))
+  ).toEqual([])
+  console.log("probe5765 MCP tool count", names.length, "no upload or keep")
+  const refused = await agentRuns(
+    remote,
+    "call",
+    "bytes.upload",
+    "--project",
+    project,
+    "--params",
+    '{"size":60775296}'
+  )
+  expect(refused.code).not.toBe(0)
+  expect(refused.stdout + refused.stderr).toMatch(/window|forbidden|Agent/i)
+  console.log("probe5765 Agent CLI refused")
 })
