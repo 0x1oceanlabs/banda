@@ -31,8 +31,9 @@ test.afterEach(async () => {
 
 const WIDTHS = [1440, 728, 390]
 
-/** An App with one call, `now`, which answers a price: its folder. */
-function pricesApp(inside: string): string {
+/** An App with one call, `now`, which answers a price: its folder. From
+ * the moment `falls`, it answers another. */
+function pricesApp(inside: string, falls = Infinity): string {
   const app = join(inside, "prices")
   mkdirSync(app)
   writeFileSync(
@@ -53,7 +54,7 @@ function pricesApp(inside: string): string {
   )
   writeFileSync(
     join(app, "worker.mjs"),
-    "export const methods = { now: () => ({ answer: { price: 19 } }) }\n"
+    `export const methods = { now: () => ({ answer: { price: Date.now() < ${falls} ? 19 : 16 } }) }\n`
   )
   return app
 }
@@ -179,4 +180,41 @@ test("a line of Keeping an eye on opens what the wait does, and its Stop ends th
   await later.getByRole("button", { name: "Stop" }).click()
   await expect(lines).toHaveCount(2)
   await expect(price).toContainText("no answer since")
+})
+
+test("what a wait on a call saw wakes its Arc by a line that says what was watched, not its method (#5626)", async () => {
+  // Its second look, a minute after the first, is the one that changes.
+  test.setTimeout(240_000)
+  window = await startWindow()
+  await addWork(window)
+  const falls = Date.now() + 45_000
+  window.banda(
+    "app",
+    "install",
+    pricesApp(join(window.dir, "root", "Work"), falls)
+  )
+  await send(window, "banda arc")
+  const arc = { dir: await passOf(window) }
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "banda arc")!.id,
+    arc: true,
+  })
+  // Not before it would fall within the first look.
+  expect(Date.now()).toBeLessThan(falls - 15_000)
+  const set = await agentCalls(arc, "wait", {
+    every: "1m",
+    call: "prices.now",
+    to: "Price of the server in Helsinki: tell you the old price and the new one",
+  })
+  expect(set.isError, set.content[0].text).toBeFalsy()
+
+  const { page } = window
+  await sidebarOf(page).locator("[data-arc]").click()
+  const line = page.locator("[data-next-card]").getByText(
+    // What it watches, alone: no word of Banda's before it, and none of
+    // the App's.
+    /^Came by itself · \d.* · Price of the server in Helsinki$/
+  )
+  await expect(line).toBeVisible({ timeout: 150_000 })
+  await pictures(window, "next-arc-eye-came", [1440, 728])
 })

@@ -208,7 +208,10 @@ export const methods = {
 ```
 
 Then `wait` with `every: "10m"`, `call: "prices.now"`, its `params` and
-`to`, what you will do at a change. Banda asks it now and answers what
+`to`, what you will do at a change: begin it with what is watched, in a
+few words and then a colon, as "Price of the GPU X: tell my Person the
+old price and the new", since your Person reads what stands before the
+colon where Banda says it changed. Banda asks it now and answers what
 it said, then each ten minutes, with no turn of yours: you are told only
 when the answer is another JSON than the one before, and read both.
 
