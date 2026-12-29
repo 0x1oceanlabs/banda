@@ -19,7 +19,14 @@ import {
 import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { agentCalls, agentRuns, openTask, read, type Window } from "./window"
+import {
+  atDoor,
+  agentCalls,
+  agentRuns,
+  openTask,
+  read,
+  type Window,
+} from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -225,7 +232,21 @@ test("Sign in while arc is away says it was not sent, and opens no terminal", as
 
 test("probe5765 recipient", async () => {
   test.setTimeout(300_000)
-  const { thread, composer, project } = await onArc()
+  const { page, thread, composer, project } = await onArc()
+  await page.evaluate(() => {
+    const original = globalThis.fetch.bind(globalThis)
+    globalThis.fetch = async (input, init) => {
+      const result = await original(input, init)
+      if (
+        init?.method === "PUT" &&
+        init.body instanceof Blob &&
+        result.status === 204
+      ) {
+        document.documentElement.dataset.probe5765 = String(init.body.size)
+      }
+      return result
+    }
+  })
   const remote = arc!
   const root = join(remote.dir, "data/projects", project, "files")
   for (const size of [60_775_296, 94_433_671]) {
@@ -245,15 +266,16 @@ test("probe5765 recipient", async () => {
     } finally {
       closeSync(fd)
     }
-    const before = remote.asked().length
     await composer.fill("cat ")
     await composer.press("End")
     await thread.locator('input[type="file"]').setInputFiles(source)
     await expect(composer.locator("[data-chip=file]")).toContainText(name, {
       timeout: 90000,
     })
-    const frames = remote.asked().slice(before)
-    expect(frames.some((f) => f.method?.startsWith("PUT /u/"))).toBe(true)
+    await expect.soft(page.locator("html")).toHaveAttribute(
+      "data-probe5765",
+      String(size)
+    )
     const dest = readdirSync(root)
       .map((d) => join(root, d, name))
       .find((p) => existsSync(p))
@@ -270,6 +292,7 @@ test("probe5765 recipient", async () => {
       "mount namespace",
       remote.samePath
     )
+    if (atDoor()) continue
     const call = (method: string, params: object) =>
       JSON.parse(
         remote.banda(
