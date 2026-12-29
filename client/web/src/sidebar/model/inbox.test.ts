@@ -1464,6 +1464,26 @@ test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list 
   ])
 })
 
+test("a Task handed on to an Arc on another machine stands as led by it: hidden, that Arc's line calls for it (ADR 0227, decision 8)", () => {
+  const drawn = sidebarOf({
+    lists: {
+      p1: [arc("ops"), listed("led", "asking", ago(MINUTE), { parent: "far" })],
+      p9: [arc("far", 0, { host: "mac" })],
+    },
+    now: NOW,
+    projects: HERE,
+    elsewhere: [MAC],
+    settings: {
+      group: "none",
+      inbox: { order: "oldest", open: true, working: true },
+      arcs: { tasks: false },
+    },
+    view: SECTIONS,
+  })
+  expect(shape(drawn)).toContain("arc: far asking!")
+  expect(shape(drawn)).not.toContain("turn: led")
+})
+
 test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, and one archived stays in the Archive (#2742, row 17)", () => {
   const lists: Lists = {
     p1: [

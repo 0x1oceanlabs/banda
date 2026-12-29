@@ -109,6 +109,12 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
 export const isNews = ({ source }: { source: string }): boolean =>
   source === "agents.tasks"
 
+/** The wait an Arc told of every Task has, by its source and subject. */
+export const EVERY = { source: "agents.tasks", subject: "person" }
+
+const isEvery = ({ source, subject }: { source: string; subject: string }) =>
+  source === EVERY.source && subject === EVERY.subject
+
 /** What of `thread` waits for its Person (`Listed.needs`): its open
  * Questions, then the steps of its Plan that wait. */
 export function needsOf({
@@ -223,6 +229,10 @@ export function listedOf(
             ...(thread.place !== undefined ? { place: thread.place } : {}),
             ...(thread.unread ? { unread: thread.unread } : {}),
             ...(thread.of ? { of: thread.of } : {}),
+            ...(thread.waits?.some(isEvery) ? { every: true as const } : {}),
+            ...(typeof thread.hears === "object"
+              ? { hears: thread.hears.projects }
+              : {}),
           },
         }
       : {}),

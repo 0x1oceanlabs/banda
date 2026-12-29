@@ -19,9 +19,11 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import { type Here, sameData, sameEach } from "@banda/core"
-import { useHere } from "@banda/core/react"
+import { useHere, useMachines } from "@banda/core/react"
+import { workOf } from "@banda/ui/lib/arc-leaving"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { PaneState } from "@banda/ui/pane"
+import { ownArc } from "@banda/ui/status"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
 import { StoresContext, useLaterClock, useLists } from "../calls/stores"
 import {
@@ -37,6 +39,7 @@ import { type Column, focused, type Workspaces } from "../tiling/model"
 import { projectCallsOf, projectsMark } from "./model/inbox"
 import { useElsewhere } from "./model/order"
 import type { Open, Opened, PaneRow } from "./model/panes"
+import type { Row } from "./model/rows"
 
 export function useSources() {
   return {
@@ -58,6 +61,20 @@ export function useItemNow() {
   const { items } = useContext(StoresContext)
   return (project: ProjectId, item: string) =>
     items.get()[project]?.find((listed) => listed.id === item)
+}
+
+/** What goes with the Arc `row` is as it is deleted, and the Arcs its work
+ * may be handed on to (ADR 0227, decision 8); none for what is no Arc of
+ * the Person's. */
+export function useLeaves(
+  row: Pick<Row, "project" | "listed">
+): ReturnType<typeof workOf> | undefined {
+  const lists = useLists()
+  const machines = useMachines()
+  return useMemo(() => {
+    const arc = { project: row.project.id, listed: row.listed }
+    return ownArc(arc.listed) ? workOf(lists, machines ?? [], arc) : undefined
+  }, [lists, row, machines])
 }
 
 /** Each workspace's columns, top down. */

@@ -35,6 +35,7 @@ import { NEW_THREAD } from "./thread/session"
 import { draftKey, goingWith, holds, putBack } from "./composer/drafts"
 import { hearBack } from "./thread/WhenBack"
 import { makeArc, threadItems } from "./list/items"
+import { leavingArc } from "./list/LeavingArc"
 import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
 import { usageTask } from "./list/usage"
@@ -286,7 +287,7 @@ export const agents = defineModule({
   ],
   sources: [askSource],
   items: threadItems,
-  top: [moveThread],
+  top: [moveThread, leavingArc],
   settings: agentsSection,
   // A Project's Tasks go with it, as its removal says.
   goesWith: (engine, project) =>

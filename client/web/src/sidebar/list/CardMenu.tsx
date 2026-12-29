@@ -20,6 +20,7 @@ import {
 } from "react"
 import type { ProjectSummary } from "@banda/contract"
 import type { OwnWindow } from "@banda/core"
+import { ArcLeaving } from "@banda/ui/components/arc-leaving"
 import { Button } from "@banda/ui/components/button"
 import {
   ContextMenu,
@@ -55,6 +56,7 @@ import {
   useRuns,
 } from "@banda/core/react"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { type Found, loses } from "@banda/ui/lib/arc-leaving"
 import { projectLabel } from "@banda/ui/lib/projects"
 import type { Listed } from "@banda/ui/pane"
 import { atRest, may, mayChange, type Stand } from "@banda/ui/status"
@@ -87,9 +89,10 @@ import {
   useArcOffer,
   useMenuProjects,
 } from "../../titles/ThreadMenu"
-import type { Row } from "../model/rows"
+import { itemKey, type Row } from "../model/rows"
 import { ACT_LOOK } from "../cards/ThreadCard"
 import { type Does, keyId } from "../model/keys"
+import { useLeaves } from "../sources"
 import { useOpen } from "./open"
 import { inSections, useView, ViewContext, type ViewState } from "./view"
 import { useActs, useDoing } from "./useActs"
@@ -545,59 +548,107 @@ const deletingOf = (view: ViewState) => view.deleting
 export function DeleteDialog() {
   const view = useContext(ViewContext)
   const row = useView(deletingOf)
-  // Cancel, Delete or Esc take the question away.
-  const done = () => view?.ask(undefined)
-  const doing = useDoing()
   // Its words stay as it fades out.
   const [said, setSaid] = useState(row)
   if (row && row !== said) setSaid(row)
-  // What the dialog says stays as it fades out, its Copy's count too.
-  const lost = useLost(said)
-  const copy = said?.listed.copy
-  const act = (more?: object) => {
-    done()
-    if (row) doing(row, "delete", more)
-  }
   return (
     <AlertDialog
       open={row !== undefined}
       onOpenChange={(open) => {
-        if (!open) done()
+        if (!open) view?.ask(undefined)
       }}
     >
       <DialogContent showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>Delete “{said?.listed.title}”?</DialogTitle>
-          <DialogDescription>{deleteWords(copy, lost)}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button type="button" variant="outline" autoFocus onClick={done}>
-            Cancel
-          </Button>
-          {/* The button that loses nothing more keeps its place and its
-              look as the count arrives; the one that loses the Copy's
-              work comes after it, never under the pointer. */}
-          <Button
-            type="button"
-            variant={lost.state === "work" ? "outline" : "destructive"}
-            disabled={lost.state === "asking"}
-            onClick={() => act()}
-          >
-            {lost.state === "work" ? "Delete, keep the copy" : "Delete"}
-          </Button>
-          {lost.state === "work" && (
-            <Button
-              type="button"
-              variant="destructive"
-              onClick={() => act({ lose: true })}
-            >
-              Delete both
-            </Button>
-          )}
-        </DialogFooter>
+        {said && <DeleteAsk key={itemKey(said)} row={said} />}
       </DialogContent>
     </AlertDialog>
   )
+}
+
+/** What the dialog asks of `row`: an Arc that leads Tasks says what
+ * becomes of them first, and to which Arc they go (ADR 0227, decision 8). */
+function DeleteAsk({ row }: { row: Row }) {
+  const view = useContext(ViewContext)
+  const asks = useView(deletingOf) !== undefined
+  const doing = useDoing()
+  const { listed } = row
+  const lost = useLost(row)
+  const arc = useLeaves(row)
+  const [to, setTo] = useState<Found>()
+  const title = `Delete “${listed.title}”?`
+  const words = arc
+    ? deleteArcWords(listed, lost)
+    : deleteWords(listed.copy, lost)
+  // Cancel, Delete or Esc take the question away.
+  const done = () => view?.ask(undefined)
+  const act = (more?: object) => {
+    done()
+    if (asks) doing(row, "delete", { ...more, ...(to && { to: to.listed.id }) })
+  }
+  return (
+    <>
+      {arc && loses(arc.leaves) ? (
+        <ArcLeaving
+          title={title}
+          leaves={arc.leaves}
+          others={arc.others}
+          to={to}
+          onPick={setTo}
+          // In the Archive it hears of no Project, so none is named; one put
+          // there for its Person alone says how many.
+          nameOf={() => undefined}
+        >
+          <p className="text-muted-foreground">{words}</p>
+        </ArcLeaving>
+      ) : (
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{words}</DialogDescription>
+        </DialogHeader>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" autoFocus onClick={done}>
+          Cancel
+        </Button>
+        {/* The button that loses nothing more keeps its place and its
+            look as the count arrives; the one that loses the Copy's
+            work comes after it, never under the pointer. */}
+        <Button
+          type="button"
+          variant={lost.state === "work" ? "outline" : "destructive"}
+          disabled={lost.state === "asking"}
+          onClick={() => act()}
+        >
+          {lost.state === "work" ? "Delete, keep the copy" : "Delete"}
+        </Button>
+        {lost.state === "work" && (
+          <Button
+            type="button"
+            variant="destructive"
+            onClick={() => act({ lose: true })}
+          >
+            Delete both
+          </Button>
+        )}
+      </DialogFooter>
+    </>
+  )
+}
+
+/** The dialog's sentences for an Arc: what it waits on goes, and what it
+ * wrote in files stays. */
+export function deleteArcWords(
+  { copy, waitsOn = [] }: Pick<Listed, "copy" | "waitsOn">,
+  lost: LostSaid
+): string {
+  const waits = waitsOn
+    .filter(({ news }) => !news)
+    .map(({ label }) => label)
+    .join(", ")
+  const stays = "Its goals and Memory stay as files."
+  if (copy === undefined)
+    return `Its messages go${waits && `, and what it waits on: ${waits}`}. ${stays} This can't be undone.`
+  return `${waits && `What it waits on goes: ${waits}. `}${stays} ${deleteWords(copy, lost)}`
 }
 
 /** What its host says deleting a Thread would lose of its Copy: not asked,
@@ -629,12 +680,12 @@ export function deleteWords(copy: string | undefined, lost: LostSaid): string {
  * dialog waits; when it cannot, the dialog says the Copy stays if it has
  * work, as the engine keeps one unless told to lose it.
  */
-function useLost(row: Row | undefined): LostSaid {
+function useLost(row: Row): LostSaid {
   const engineOf = useEngineOf()
   const [said, setSaid] = useState<{ of: Row; lost: LostSaid }>()
-  const copy = row?.listed.copy
+  const copy = row.listed.copy
   useEffect(() => {
-    if (!row || copy === undefined) return
+    if (copy === undefined) return
     let current = true
     const say = (lost: LostSaid) => {
       if (current) setSaid({ of: row, lost })

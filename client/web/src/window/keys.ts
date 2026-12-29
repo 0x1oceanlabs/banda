@@ -254,7 +254,7 @@ export function useKeyRouter(
       // focused (#1065), leaves the window its keys again.
       const inDialog =
         target?.closest(
-          "[role=dialog]:not([data-window-keys]):not([data-closed])"
+          ":is([role=dialog], [role=alertdialog]):not([data-window-keys]):not([data-closed])"
         ) != null
       if (inDialog && !action.overDialogs) return
       // A terminal leaves alone a key that was taken.

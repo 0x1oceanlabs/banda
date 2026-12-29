@@ -5,31 +5,12 @@
  * so it works out the place of one dropped among them, and no other Arc's
  * changes. Pure, so plain tests cover it.
  */
+import { byPlace, endOf, MOMENT, placeOf } from "@banda/ui/lib/arc-place"
 import type { Row } from "./rows"
-
-/** What every place ends with, after a part of its Arc's own ID: never
- * the lowest digit, so another always fits before it. */
-const LAST = "8"
-/** The digits of a moment, in milliseconds, that a place is first of. */
-const MOMENT = 12
-
-const hexOf = (row: Row) => row.listed.id.replace(/[^0-9a-f]/g, "")
-/** What no other Arc's place ends with, so two made at once, in two
- * windows or on two machines, differ. */
-const endOf = (row: Row) => hexOf(row).slice(-12) + LAST
-
-/** The place of `row`, of an engine from before as a new one gives it:
- * the moment the Task was made, which its ID begins with. */
-const placeOf = (row: Row): string =>
-  row.listed.arc?.place ?? hexOf(row).slice(0, MOMENT) + endOf(row)
-
-const before = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
 
 /** `rows` as they stand, two in one place by their IDs. */
 export const inPlace = (rows: readonly Row[]): Row[] =>
-  rows.toSorted(
-    (a, b) => before(placeOf(a), placeOf(b)) || before(a.listed.id, b.listed.id)
-  )
+  rows.toSorted((a, b) => byPlace(a.listed, b.listed))
 
 /**
  * A text after `a` and before `b`, whatever is written after it; with no
@@ -68,8 +49,8 @@ export function placeAt(
   at: number,
   now: number
 ): string {
-  const places = others.map(placeOf)
+  const places = others.map((one) => placeOf(one.listed))
   const low = places[at - 1] ?? ""
   const high = places.slice(at).find((place) => place > low)
-  return between(low, high ?? next(low, now)) + endOf(row)
+  return between(low, high ?? next(low, now)) + endOf(row.listed)
 }

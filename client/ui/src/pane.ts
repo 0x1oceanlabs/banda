@@ -534,8 +534,16 @@ export type Listed = {
    * its engine counted them (ADR 0187, decision 8); none at 0. The
    * Window counts no message itself. `of` is whose it is, where it is
    * another member's, by the ID `members.list` of its machine has (#5370;
-   * `ownArc`). None for an ordinary Task. */
-  arc?: { place?: string; unread?: number; of?: PersonId }
+   * `ownArc`). `every` says that it asked to be told of every Task
+   * (ADR 0220), of all it hears: every Project, or those of `hears`. None
+   * for an ordinary Task. */
+  arc?: {
+    place?: string
+    unread?: number
+    of?: PersonId
+    every?: true
+    hears?: readonly ProjectId[]
+  }
   mark: MarkState
   /** When it last changed, in milliseconds since the epoch. */
   changed: number
