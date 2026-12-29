@@ -34,16 +34,19 @@ import { type Frame, handleOf, useRunsFrom } from "../tiling/PaneFrame"
  * its Project's machine. What does not open there is dimmed, with why (ADR
  * 0106, decision 2), and every line while that machine is away, which the
  * Pane's own pill says. Its last line brings back the Pane the Task
- * `closed` last, by the name it had, with the key that does the same. */
+ * `closed` last, by the name it had, with the key that does the same; or
+ * what the card itself closed after it, which `reopens` names. */
 export const Opens = memo(function Opens({
   modules,
   from,
   closed,
+  reopens,
   frame,
 }: {
   modules: readonly string[]
   from: Entry
   closed?: Closed
+  reopens?: string
   frame: Frame
 }) {
   const reach = useReach(from.project, paneHost(from.pane))
@@ -55,8 +58,9 @@ export const Opens = memo(function Opens({
   const there = host ? kept.modulesOf(host) : undefined
   const choices = othersOf(KINDS, there ?? modules, runs)
   const away = unreached(reach)
-  if (choices.length === 0 && !closed) return null
-  const was = closed && nameOf(paneOf(closed), undefined, closed.named)
+  const was =
+    reopens ?? (closed && nameOf(paneOf(closed), undefined, closed.named).title)
+  if (choices.length === 0 && !was) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -105,9 +109,7 @@ export const Opens = memo(function Opens({
               onClick={() => frame.run("pane.reopen")}
             >
               <RotateCcwIcon />
-              <span className="max-w-72 min-w-0 truncate">
-                Reopen {was.title}
-              </span>
+              <span className="max-w-72 min-w-0 truncate">Reopen {was}</span>
               <DropdownMenuShortcut>
                 {keyOf("pane.reopen")}
               </DropdownMenuShortcut>

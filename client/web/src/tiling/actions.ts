@@ -28,6 +28,7 @@ import { columnsOf } from "../look"
 import { identityOf, KINDS, leads, showsOf } from "../registry"
 import { sayArranged, unarrange, undoesNow } from "./arranged"
 import {
+  cardAsideBack,
   cardBefore,
   cardCovered,
   cardFollows,
@@ -726,16 +727,21 @@ const operations: readonly Action<Tiling>[] = [
   {
     // What a close took comes back (#2742, row 56): the Pane the Group
     // in focus closed last, which the engine kept and brings back
-    // (`workspaces.reopen`). The key goes to the Pane if nothing
+    // (`workspaces.reopen`), or the card's own tab closed after it. The key goes to the Pane if nothing
     // can reopen. A browser Pane keeps the same key
     // for its own tab closed last while the focus is in it.
     id: "pane.reopen",
     section: "Panes",
     title: "Reopen the Pane closed last",
     keys: [{ code: "KeyT", primary: true, shift: true }],
-    when: (tiling) => reopening(shownFrom(tiling.drawn())) !== undefined,
+    when: (tiling) =>
+      cardAsideBack() !== undefined ||
+      reopening(shownFrom(tiling.drawn())) !== undefined,
     run: (tiling) => {
       tiling.hideList()
+      // The Task details, where a hand closed them last (#5717).
+      const back = cardAsideBack()
+      if (back) return back()
       tiling.change((w) => reopening(shownFrom(w)))
     },
   },

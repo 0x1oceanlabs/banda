@@ -10,9 +10,11 @@
  * letters of their names; more than the row holds so scroll in it, the
  * one in front always in sight.
  *
- * Before them, pinned, the Task details' tab (row 44): the Thread's own
- * card, which it draws in the panel (the kit's `Aside`). It has no ×,
- * and is there only while the Thread has something to say in it.
+ * Among them the Task details' tab (row 44; #5717): the Thread's own
+ * card, which it draws in the panel (the kit's `Aside`). It is a tab as
+ * any other: it has its ×, is carried along its row, and comes back by
+ * the key that brings a Pane back; it is there while the Thread shows
+ * its details and has something to say in them (`details.ts`).
  *
  * A panel split in two has a row for each tile (rows 39 and 40), and a tab
  * is carried along its row, to the other, or below to split the panel
@@ -20,31 +22,48 @@
  */
 import { BandaMark, MARK_WORDS } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
-import { type AsidePlace, CARD_HEAD } from "@banda/ui/components/pane-header"
+import { CARD_HEAD } from "@banda/ui/components/pane-header"
 import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { SquareMenuIcon, XIcon } from "lucide-react"
-import type { PointerEvent } from "react"
+import type { PointerEvent, ReactNode, Ref } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
 import { AgentMark, type Frame } from "../tiling/PaneFrame"
 import { type Carry, slidesOf } from "./carry"
+import { DETAILS_TAB, type DetailsTab } from "./details"
 
-/** A tab's shell, and its button's: a Pane's and the pinned one's. At its
- * least it holds its icon, some letters and its ×. */
+/** A tab's shell, and its button's: a Pane's and the details'. Its sign,
+ * then its name, which never moves: its × stands in the sign's place,
+ * under the pointer and under the keys' focus, and on a touch screen in
+ * the tab in front (#5717). It is as wide as its name, to a most, and
+ * the row scrolls before a name is cut. Carried, the others slide apart
+ * for it. */
 const TAB =
-  "h-7 min-w-24 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground tabs-focused:data-[shown=true]:bg-muted"
+  "group/tab relative flex h-8 max-w-50 shrink-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground tabs-focused:data-[shown=true]:bg-muted"
+const SLIDES =
+  "group-data-carrying/tabs:transition-[translate] group-data-carrying/tabs:duration-(--dur) group-data-carrying/tabs:ease-(--ease) in-data-still:transition-none motion-reduce:transition-none"
 const TAB_BUTTON =
-  "flex h-full min-w-0 grow items-center gap-1.5 pr-1 pl-2 outline-none last:pr-2 focus-visible:underline"
+  "peer/name group/name flex h-full min-w-0 grow items-center gap-2 pr-3 pl-2 outline-none focus-visible:underline"
+/** A tab's sign, and what shows its × in the sign's place. */
+const SIGN =
+  "grid size-4 shrink-0 place-items-center transition-opacity duration-(--dur-fast) ease-(--ease)"
+// Under a finger nothing hovers: there the × takes a press only in the
+// tab in front, which shows it, and a tap on another tab's sign is the
+// tab's.
+const CLOSES =
+  "opacity-0 group-hover/tab:opacity-100 peer-focus-visible/name:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-data-[shown=true]/tab:pointer-events-auto pointer-coarse:group-data-[shown=true]/tab:opacity-100"
+const GIVES_WAY =
+  "group-hover/tab:opacity-0 group-focus-visible/name:opacity-0 pointer-coarse:group-data-[shown=true]/tab:opacity-0"
 
 /** The tab in front's ref: its row scrolls it into sight as it comes there. */
 const inSight = (tab: Element | null) =>
   tab?.scrollIntoView({ block: "nearest", inline: "nearest" })
 
 /** The ref of what moves the tabs as it is resized, their row and the
- * details' tab before them: the one in front stays in sight. */
+ * details' tab among them: the one in front stays in sight. */
 const keepsInSight = (element: HTMLElement | null) => {
   if (!element) return
   const row = element.closest("[data-tabs]")
@@ -77,10 +96,8 @@ export function CardTabs({
   entries: readonly Entry[]
   /** Which of `entries` is in front; none while the details are. */
   active: number
-  /** The Task details' place in the panel: whether it is in front, and
-   * the way to ask for it or to put it back. None where the panel has no
-   * such place. */
-  details: AsidePlace | null
+  /** The Task details' tab among these; none where the row has none. */
+  details: DetailsTab | null
   /** The Pane in front has the focus: the card's one sign of where it
    * is, as it draws no ring. */
   focused: boolean
@@ -103,6 +120,162 @@ export function CardTabs({
   const said = useSaid()
   const names = useKeptNames()
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
+  // A tab's shell while one is carried: the copy under the pointer stands
+  // for the one lifted, and the others slide.
+  const shell = (id: string) => ({
+    className: cn(SLIDES, TAB, carry?.entry === id && "opacity-0"),
+    style: by?.get(id) ? { translate: `${by.get(id)}px 0` } : undefined,
+  })
+  // A tab as the row draws it, a Pane's or the details': one shape, and
+  // one set of rules for the mouse.
+  const tab = (drawn: {
+    id: string
+    shown: boolean
+    ref: Ref<HTMLDivElement> | undefined
+    /** How it is carried, and what else names it for the card. */
+    names: Record<`data-${string}`, string | undefined>
+    button: Record<`data-${string}`, string>
+    title: string
+    tip: string
+    icon: ReactNode
+    /** After its name, as an Agent's mark. */
+    mark?: ReactNode
+    onClick: () => void
+    lift: ((event: PointerEvent<HTMLElement>) => void) | undefined
+    close: (() => void) | undefined
+    closes: [label: string, tip: string]
+  }) => (
+    <div
+      key={drawn.id}
+      ref={drawn.ref}
+      role="presentation"
+      data-shown={drawn.shown}
+      {...drawn.names}
+      {...shell(drawn.id)}
+    >
+      <button
+        type="button"
+        role="tab"
+        aria-selected={drawn.shown}
+        {...drawn.button}
+        title={drawn.tip}
+        className={TAB_BUTTON}
+        // The focus stays in the tile, as a Deck's names take none.
+        onMouseDown={(event) => event.preventDefault()}
+        // Linux pastes on mouseup. Closing the tab would paste
+        // the selection into the composer that takes focus.
+        onMouseUp={(event) => {
+          if (event.button === 1 && drawn.close) event.preventDefault()
+        }}
+        onPointerDown={drawn.lift}
+        onClick={drawn.onClick}
+        onAuxClick={(event) => {
+          if (event.button === 1) drawn.close?.()
+        }}
+      >
+        <span className={cn(SIGN, drawn.close && GIVES_WAY)}>{drawn.icon}</span>
+        <span data-tab-name="" className="min-w-0 truncate">
+          {drawn.title}
+        </span>
+        {drawn.mark}
+      </button>
+      {drawn.close && (
+        <Button
+          variant="ghost"
+          size="icon-row"
+          tabIndex={-1}
+          aria-label={drawn.closes[0]}
+          title={drawn.closes[1]}
+          className={cn(
+            "absolute left-1.5 text-muted-foreground transition-opacity duration-(--dur-fast) ease-(--ease)",
+            CLOSES
+          )}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={drawn.close}
+        >
+          <XIcon />
+        </Button>
+      )}
+    </div>
+  )
+  const tabs = entries.map((entry, e) => {
+    const { title, Icon } = nameOf(
+      entry.pane,
+      said.get(entry.id),
+      names.get(entry.id)
+    )
+    const call = called(entry)
+    const shown = e === active
+    // A Thread has a place of its own, the first tab or the last.
+    const carries = onLift && entry.id !== lead && entry.id !== beside
+    return tab({
+      id: entry.id,
+      shown,
+      ref: shown ? inSight : undefined,
+      names: {
+        "data-carries": carries ? entry.id : undefined,
+        "data-last": entry.id === beside ? entry.id : undefined,
+      },
+      button: { "data-pane": entry.id },
+      title,
+      tip: call ? `${title} · ${MARK_WORDS[call]}` : title,
+      icon: call ? (
+        <BandaMark
+          variant="agent"
+          state={call}
+          playful={0}
+          className="size-4"
+        />
+      ) : (
+        Icon && <Icon className="size-4" />
+      ),
+      // Its Pane in front: the focus gone there puts the details
+      // back, as the card says; so does the tab of the Pane the
+      // focus is in already, as the Thread's own in a narrow card.
+      onClick: () => {
+        if (details?.front) details.ask(false)
+        void frame.focus(entry.id)
+      },
+      lift: carries ? (event) => onLift(event, entry.id) : undefined,
+      // The hand's close, the action the key runs: it asks first
+      // where the Pane says what closing it ends (`closing.ts`).
+      close:
+        entry.id === lead
+          ? undefined
+          : () =>
+              entry.id === beside
+                ? frame.run("pane.unbeside", { thread: entry.id })
+                : frame.run("pane.close", { entry: entry.id }),
+      closes:
+        entry.id === beside
+          ? [`Take ${title} out of the card`, "Take out of the card"]
+          : [`Close ${title}`, "Close"],
+      mark: marked(entry) && <AgentMark />,
+    })
+  })
+  // The details' tab among the Panes' own.
+  if (details) {
+    const lifts = details.close && onLift
+    tabs.splice(
+      details.at,
+      0,
+      tab({
+        id: DETAILS_TAB,
+        shown: details.front,
+        ref: details.front ? comesInSight : keepsInSight,
+        // Carried as a Pane's tab is, by a name of its own.
+        names: { "data-details": lifts ? DETAILS_TAB : undefined },
+        button: { "data-details-tab": "" },
+        title: "Task details",
+        tip: "Task details",
+        icon: <SquareMenuIcon className="size-4" />,
+        onClick: () => details.ask(true),
+        lift: lifts ? (event) => lifts(event, DETAILS_TAB) : undefined,
+        close: details.close,
+        closes: ["Close Task details", "Close"],
+      })
+    )
+  }
   return (
     <div
       ref={keepsInSight}
@@ -116,32 +289,6 @@ export function CardTabs({
         CARD_HEAD
       )}
     >
-      {details && (
-        <div
-          ref={details.front ? comesInSight : keepsInSight}
-          role="presentation"
-          data-shown={details.front}
-          // Only while the Thread drew a row in its place, which the card
-          // says in a variable (`--details-tab`): a rule that styled the
-          // tab by what the card has would work the page's style out
-          // again at every row a Thread gains (#2448).
-          className={cn(TAB, "[display:var(--details-tab,none)]")}
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={details.front}
-            data-details-tab=""
-            title="Task details"
-            className={TAB_BUTTON}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => details.ask(true)}
-          >
-            <SquareMenuIcon className="size-3.5 shrink-0" />
-            <span className="min-w-0 truncate">Task details</span>
-          </button>
-        </div>
-      )}
       {cell && (
         <span
           aria-hidden
@@ -150,98 +297,7 @@ export function CardTabs({
           style={{ width: cell.width, translate: `${cell.left}px 0` }}
         />
       )}
-      {entries.map((entry, e) => {
-        const { title, Icon } = nameOf(
-          entry.pane,
-          said.get(entry.id),
-          names.get(entry.id)
-        )
-        const call = called(entry)
-        const shown = e === active
-        const closes = entry.id !== lead
-        // A Thread has a place of its own, the first tab or the last.
-        const carries = onLift && entry.id !== lead && entry.id !== beside
-        const slides = by?.get(entry.id)
-        // The hand's close, the action the key runs: it asks first
-        // where the Pane says what closing it ends (`closing.ts`).
-        const close = () =>
-          entry.id === beside
-            ? frame.run("pane.unbeside", { thread: entry.id })
-            : frame.run("pane.close", { entry: entry.id })
-        return (
-          <div
-            key={entry.id}
-            ref={shown ? inSight : undefined}
-            role="presentation"
-            data-shown={shown}
-            data-carries={carries ? entry.id : undefined}
-            data-last={entry.id === beside ? entry.id : undefined}
-            className={cn(
-              "flex group-data-carrying/tabs:transition-[translate] group-data-carrying/tabs:duration-(--dur) group-data-carrying/tabs:ease-(--ease) in-data-still:transition-none motion-reduce:transition-none",
-              TAB,
-              // The copy under the pointer stands for it.
-              carry?.entry === entry.id && "opacity-0"
-            )}
-            style={slides ? { translate: `${slides}px 0` } : undefined}
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={shown}
-              data-pane={entry.id}
-              title={call ? `${title} · ${MARK_WORDS[call]}` : title}
-              className={TAB_BUTTON}
-              // The focus stays in the tile, as a Deck's names take none.
-              onMouseDown={(event) => event.preventDefault()}
-              // Linux pastes on mouseup. Closing the tab would paste
-              // the selection into the composer that takes focus.
-              onMouseUp={(event) => {
-                if (event.button === 1 && closes) event.preventDefault()
-              }}
-              onPointerDown={
-                carries ? (event) => onLift(event, entry.id) : undefined
-              }
-              // Its Pane in front: the focus gone there puts the details
-              // back, as the card says.
-              onClick={() => void frame.focus(entry.id)}
-              onAuxClick={(event) => {
-                if (event.button === 1 && closes) close()
-              }}
-            >
-              {call ? (
-                <BandaMark
-                  variant="agent"
-                  state={call}
-                  playful={0}
-                  className="size-3.5 shrink-0"
-                />
-              ) : (
-                Icon && <Icon className="size-3.5 shrink-0" />
-              )}
-              <span className="min-w-0 truncate">{title}</span>
-              {marked(entry) && <AgentMark />}
-            </button>
-            {closes && (
-              <Button
-                variant="ghost"
-                size="icon-row"
-                tabIndex={-1}
-                aria-label={
-                  entry.id === beside
-                    ? `Take ${title} out of the card`
-                    : `Close ${title}`
-                }
-                title={entry.id === beside ? "Take out of the card" : "Close"}
-                className="mr-1 shrink-0 text-muted-foreground"
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => close()}
-              >
-                <XIcon />
-              </Button>
-            )}
-          </div>
-        )
-      })}
+      {tabs}
     </div>
   )
 }

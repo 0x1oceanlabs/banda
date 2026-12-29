@@ -243,6 +243,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     wide,
     args.details !== false,
     (shown) => update({ ...args, details: shown ? undefined : false }),
+    {
+      kept: args.detailsAt,
+      keep: (detailsAt) => update({ ...args, detailsAt }),
+    },
     // A side chat's rows are its Task's, beside it.
     unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? []),
     { engine, project, run, own: writers.own, turn }

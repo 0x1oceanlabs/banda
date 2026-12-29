@@ -66,9 +66,16 @@ test("a tab held at the end of a row that holds more than it shows scrolls the r
   }
   await shoot("many")
   const scrolled = () => row.evaluate((element) => element.scrollLeft)
-  // Each keeps room for its name, and the one in front is in sight.
-  for (const tab of await tabs.all())
-    expect((await tab.boundingBox())!.width).toBeGreaterThanOrEqual(96)
+  // Each keeps its name whole, as wide as it is and no wider (#5717), and
+  // the one in front is in sight.
+  expect(
+    await tabs.evaluateAll((all) =>
+      all.every((tab) => {
+        const name = tab.querySelector("[data-tab-name]")!
+        return name.scrollWidth <= name.clientWidth
+      })
+    )
+  ).toBe(true)
   await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
   expect(await scrolled()).toBeGreaterThan(0)
   // And as the panel gets narrower under it.
@@ -77,14 +84,20 @@ test("a tab held at the end of a row that holds more than it shows scrolls the r
   await page.setViewportSize({ width: 1100, height: 800 })
   await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
   // The details' tab, before them all, is out of sight: their key brings
-  // it back, a Pane's tab picked again the Pane, and so does scrolling.
+  // it in sight, and so does scrolling.
   const details = row.locator("[data-details-tab]")
   await expect(details).not.toBeInViewport()
   await page.keyboard.press("Alt+ArrowLeft")
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(details).toHaveAttribute("aria-selected", "true")
   await expect(details).toBeInViewport({ ratio: 0.9 })
+  // Again hides them, their tab with them (#5717); once more, they are
+  // back in front, and a Pane's tab picked puts them behind it.
   await page.keyboard.press("Control+Shift+KeyB")
+  await expect(details).toHaveCount(0)
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await tabs.last().getByRole("tab").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
   await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
   await row.hover()

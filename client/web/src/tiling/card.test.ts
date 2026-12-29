@@ -9,7 +9,6 @@ import {
   cardStep,
   groupLed,
   groupsOf,
-  pulledBy,
   shownFrom,
   sideWhole,
   sized,
@@ -350,18 +349,6 @@ test("the key steps the Agent's column round the set widths the card has room fo
   const narrow = { share: 0.5, least: 340 / 900, most: 580 / 900 }
   expect(step("1/2", { room: narrow })).toBeUndefined()
   expect(step("0.6", { room: narrow })).toEqual(to("1/2"))
-  // Dragged, it holds at one from 14 px off, but never past a least, and
-  // at none where the look holds nothing.
-  const room = { ...wide, share: 0.5, scale: 1400 }
-  const pull = (by: number, snap = 8) => pulledBy(room, by, STEPS, snap)
-  expect([-220, 13, 15, 245, 900].map((by) => pull(by))).toEqual([
-    "1/3",
-    "1/2",
-    "0.511",
-    "2/3",
-    "0.771",
-  ])
-  expect(pull(13, 0)).toBe("0.509")
   // One side whole: no border shows, so nothing moves unseen.
   expect(step("1/3", { whole: true })).toBeUndefined()
 })

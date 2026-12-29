@@ -1,8 +1,9 @@
 /**
  * The Task's details in the new window (#3822): each part a section with
  * its name, its sum and a fold, which is the same for every Task, beside
- * the messages and in the side panel. Its pictures are
- * `next-details-*.png`, in the dark and the light.
+ * the messages and in the side panel. There they are a tab as any other,
+ * shown or hidden in one way wherever they stand (#5717). Its pictures
+ * are `next-details-*.png`, in the dark and the light.
  */
 import { execFileSync } from "node:child_process"
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs"
@@ -13,8 +14,10 @@ import {
   addWork,
   call,
   cardTask,
+  cardTab,
   git,
   GLASS,
+  openBeside,
   startWindow,
   tasksOf,
   wallpaper,
@@ -128,14 +131,21 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   await expect(beside.getByText("Try it on both machines")).toBeVisible()
   await shoot("open")
 
-  // Its surface is the composer's, with no shadow, and it ends by the
-  // composer's bottom line however much it holds.
-  const look = (element: Element) => {
-    const { backgroundColor, boxShadow } = getComputedStyle(element)
-    return { backgroundColor, boxShadow }
-  }
+  // It lies plain on the card, with no ground, edge or shadow of its own
+  // (#5717), and it ends by the composer's bottom line however much it
+  // holds.
+  expect(
+    await beside.evaluate((element) => {
+      const { backgroundColor, borderTopWidth, boxShadow } =
+        getComputedStyle(element)
+      return { backgroundColor, borderTopWidth, boxShadow }
+    })
+  ).toEqual({
+    backgroundColor: "rgba(0, 0, 0, 0)",
+    borderTopWidth: "0px",
+    boxShadow: "none",
+  })
   const dock = card.locator("[data-chat] [data-slot=composer-box]")
-  expect(await beside.evaluate(look)).toEqual(await dock.evaluate(look))
   await page.setViewportSize({ width: 1440, height: 330 })
   const bottom = async (at: typeof dock) => {
     const box = (await at.boundingBox())!
@@ -431,7 +441,10 @@ test("the Person puts the sections in order and hides them, for every Task: by �
   await expect
     .poll(file)
     .toContain('order = ["pulls.linked", "agents.plan", "git.branch"]')
-  const button = card.getByRole("button", { name: "Task details" })
+  const button = card.getByRole("button", {
+    name: "Task details",
+    exact: true,
+  })
   await expect(button).toHaveText("")
   window.banda(
     "act",
@@ -440,6 +453,229 @@ test("the Person puts the sections in order and hides them, for every Task: by �
     JSON.stringify({ hidden: PLAN })
   )
   await expect(button).toHaveText("1/2")
+})
+
+test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and the head's button bring it back, it is carried along its row, and hidden it stays hidden beside the messages and after a restart (#5717)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await addWork(window)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  const { card } = await cardTask(window)
+  await page.setViewportSize({ width: 1440, height: 900 })
+
+  // With no Pane beside it and room, they stand beside the messages.
+  const beside = card.getByRole("complementary", { name: "Task details" })
+  await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  const row = card.locator("[data-tabs='0']")
+  const names = () => row.getByRole("tab").allInnerTexts()
+  const details = cardTab(page, "Task details")
+  const panel = card.getByRole("tabpanel", { name: "Task details" })
+  const close = card.getByRole("button", { name: "Close Task details" })
+  const button = card.getByRole("button", {
+    name: "Task details",
+    exact: true,
+  })
+
+  // A Pane beside the Agent: they are a tab among the panel's, the first,
+  // behind the Pane, with a × as the others have.
+  await openBeside(page, "Files")
+  await expect(beside).toHaveCount(0)
+  await expect.poll(names).toEqual(["Task details", "Work"])
+  await expect(details).toHaveAttribute("aria-selected", "false")
+  await details.hover()
+  await expect(close).toBeVisible()
+  await shoot("tab")
+
+  // × closes it, and the Pane in front stays.
+  await close.click()
+  await expect.poll(names).toEqual(["Work"])
+  await expect(cardTab(page, "Work")).toHaveAttribute("aria-selected", "true")
+  // The key that brings a Pane back brings it back, in front; + says so.
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await expect(
+    page.getByRole("menuitem", { name: /Reopen Task details/ })
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Control+Shift+KeyT")
+  await expect.poll(names).toEqual(["Task details", "Work"])
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  await shoot("tab-front")
+
+  // The head's button closes it while it is in front, and opens it; behind
+  // another tab, it brings it to the front.
+  await button.click()
+  await expect.poll(names).toEqual(["Work"])
+  await button.click()
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await cardTab(page, "Work").click()
+  await expect(details).toHaveAttribute("aria-selected", "false")
+  await button.click()
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  // So does its key.
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect.poll(names).toEqual(["Work"])
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(details).toHaveAttribute("aria-selected", "true")
+
+  // Carried past the Pane's tab, it stands there, and a Pane opened after
+  // stands after it.
+  const carry = async (tab: typeof details, to: { x: number; y: number }) => {
+    const from = (await tab.boundingBox())!
+    await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(from.x + from.width / 2 + 12, to.y, { steps: 3 })
+    await page.mouse.move(to.x, to.y, { steps: 8 })
+    await page.mouse.up()
+  }
+  const files = (await cardTab(page, "Work").boundingBox())!
+  await carry(details, {
+    x: files.x + files.width + 40,
+    y: files.y + files.height / 2,
+  })
+  await expect.poll(names).toEqual(["Work", "Task details"])
+  await openBeside(page, "Terminal")
+  await expect.poll(async () => (await names()).length).toBe(3)
+  expect((await names()).slice(0, 2)).toEqual(["Work", "Task details"])
+  // A Pane's tab carried first goes there among the Panes, and the
+  // details' tab keeps the neighbour it had.
+  const last = row.getByRole("tab").last()
+  // The terminal's tab is named by its shell, once that runs.
+  const term = "the terminal"
+  const known = ["hello", "Task details", "Work"]
+  const tabs = async () =>
+    (await names()).map((name) => (known.includes(name) ? name : term))
+  const first = (await cardTab(page, "Work").boundingBox())!
+  await carry(last, { x: first.x + 4, y: first.y + first.height / 2 })
+  await expect.poll(tabs).toEqual([term, "Work", "Task details"])
+  await shoot("tab-carried")
+  // Its place is the Task's to keep, as a Pane's tab's is: the page built
+  // anew draws it there.
+  await page.reload()
+  await expect(card.getByRole("log")).toBeVisible()
+  await expect.poll(tabs).toEqual([term, "Work", "Task details"])
+
+  // Closed, they are hidden wherever they would stand: the panel hidden,
+  // nothing comes beside the messages, until the button shows them.
+  await details.hover()
+  await close.click()
+  await expect.poll(tabs).toEqual([term, "Work"])
+  await card.getByRole("button", { name: "Hide the side panel" }).click()
+  await expect(row).toHaveCount(0)
+  await expect(beside).toHaveCount(0)
+  await button.click()
+  await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  await button.click()
+  await expect(beside).toHaveCount(0)
+  // The Task keeps it: the page built anew draws none.
+  await page.reload()
+  await expect(card.getByRole("log")).toBeVisible()
+  await expect(button).toBeVisible()
+  await expect(beside).toHaveCount(0)
+  await button.click()
+  await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
+
+  // A card with room for one side: every Pane is a tab, the Thread first,
+  // and the details are the tab after it, with no ×. Its tab shows them,
+  // and the Thread's own tab the messages again.
+  await page.setViewportSize({ width: 900, height: 800 })
+  await expect(beside).toHaveCount(0)
+  await expect.poll(tabs).toEqual(["hello", "Task details", term, "Work"])
+  await expect(close).toHaveCount(0)
+  // No tab is carried there: none can be dropped among them.
+  await expect(row.locator("[data-carries], [data-details]")).toHaveCount(0)
+  await details.click()
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  await shoot("tab-narrow")
+  await cardTab(page, "hello").click()
+  await expect(details).toHaveAttribute("aria-selected", "false")
+  await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
+})
+
+test("with no Pane beside the Agent and no room beside its messages, the head's button opens the side panel with the Task details as its one tab, and its × closes the panel; it never opens by itself (#5717)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  await addWork(window)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  const { card } = await cardTask(window)
+  // Room for two sides, and none for the details beside the messages.
+  await page.setViewportSize({ width: 1100, height: 800 })
+  const beside = card.getByRole("complementary", { name: "Task details" })
+  const row = card.locator("[data-tabs='0']")
+  const names = () => row.getByRole("tab").allInnerTexts()
+  const details = cardTab(page, "Task details")
+  const panel = card.getByRole("tabpanel", { name: "Task details" })
+  const close = card.getByRole("button", { name: "Close Task details" })
+  const button = card.getByRole("button", {
+    name: "Task details",
+    exact: true,
+  })
+  const columns = () =>
+    card.evaluate(
+      (node) => getComputedStyle(node).gridTemplateColumns.split(" ").length
+    )
+
+  // Nothing opens by itself: the Agent has the card.
+  await expect(card.getByRole("log")).toBeVisible()
+  await expect(beside).toHaveCount(0)
+  await expect(row).toHaveCount(0)
+  expect(await columns()).toBe(1)
+  await expect(page.getByRole("dialog", { name: "Task details" })).toHaveCount(
+    0
+  )
+
+  // The button opens the panel, the details its one tab, in front, at
+  // half the card; the messages stay beside it.
+  await button.click()
+  await expect.poll(names).toEqual(["Task details"])
+  await expect(details).toHaveAttribute("aria-selected", "true")
+  await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  await expect(card.getByRole("log")).toBeVisible()
+  expect(await columns()).toBe(2)
+  await shoot("alone")
+
+  // Its × closes the panel, and the key that brings a Pane back, it.
+  await details.hover()
+  await close.click()
+  await expect(row).toHaveCount(0)
+  expect(await columns()).toBe(1)
+  await page.keyboard.press("Control+Shift+KeyT")
+  await expect.poll(names).toEqual(["Task details"])
+  // The button and its key close it too, and open it.
+  await button.click()
+  await expect(row).toHaveCount(0)
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect.poll(names).toEqual(["Task details"])
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(row).toHaveCount(0)
+
+  // A Pane opened beside it: the details, shown again, are a tab among
+  // the panel's; the Pane closed, they keep the panel.
+  await button.click()
+  await expect.poll(names).toEqual(["Task details"])
+  await openBeside(page, "Files")
+  await expect.poll(names).toEqual(["Task details", "Work"])
+  await cardTab(page, "Work").hover()
+  await card.getByRole("button", { name: "Close Work" }).click()
+  await expect.poll(names).toEqual(["Task details"])
+  await expect(details).toHaveAttribute("aria-selected", "true")
+
+  // With room beside the messages, hidden and shown again they stand there.
+  await button.click()
+  await expect(row).toHaveCount(0)
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await button.click()
+  await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
+  await expect(row).toHaveCount(0)
 })
 
 const composerIn = (card: ReturnType<Window["page"]["locator"]>) =>

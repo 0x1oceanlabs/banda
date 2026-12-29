@@ -8,14 +8,15 @@
 //!
 //! What is a screen's and a mouse's stays this device's, `look.toml`'s
 //! `[columns]`, [`ColumnsSettings`]: whether the focused column stays
-//! centred (ADR 0007, decision 2), `min` and `snap`.
+//! centred (ADR 0007, decision 2), and `min`.
 //!
 //! A width is a share of the screen as a fraction, `"1/3"`, or `"1"` for
 //! all of it. `min` keeps a share of a narrow window readable: no column
 //! is drawn narrower than that many rem, unless the screen is.
 //!
-//! `snap` is how near, in pixels, a size dragged with the mouse holds at
-//! one of `presets` or `heights` (ADR 0025, decision 5); 0 never holds.
+//! A size dragged with the mouse holds at no step (ADR 0229): `snap`,
+//! which said how near one it held, is read no more, and a file that
+//! still says it is told so.
 
 pub use banda_tiling::columns::{Display, share};
 use schemars::JsonSchema;
@@ -57,6 +58,15 @@ pub struct WidthsSettings {
     pub display: Option<Display>,
 }
 
+/// What `[columns]` reads no more: how near a step a dragged size held
+/// (ADR 0229). A file that still says it is told so, and the rest of it
+/// holds.
+pub(crate) const RETIRED: &[crate::keyed::Retired] = &[crate::keyed::Retired {
+    at: "columns.snap",
+    table: false,
+    says: "columns.snap is no longer used: a size dragged with the mouse goes as far as the hand",
+}];
+
 /// What of the columns is this screen's and this mouse's: `[columns]` in
 /// `look.toml`.
 #[derive(Clone, Debug, Default, Deserialize, Serialize, JsonSchema)]
@@ -68,10 +78,6 @@ pub struct ColumnsSettings {
     /// No column is drawn narrower, in rem; a list's is half of it.
     #[schemars(with = "Option<f64>", range(min = 0, max = 200), title = "Narrowest")]
     pub min: Option<Spanned<f64>>,
-    /// How near, in pixels, a size dragged with the mouse holds at a
-    /// step of the widths or the heights; 0 never.
-    #[schemars(with = "Option<f64>", range(min = 0, max = 64))]
-    pub snap: Option<Spanned<f64>>,
 }
 
 /// Where the Strip scrolls a focused column to.
@@ -112,6 +118,9 @@ impl Default for Widths {
 pub struct Columns {
     pub center: Center,
     pub min: f64,
+    /// Always 0, a hold at no step (ADR 0229): kept for a window of a
+    /// build before, which reads it still (ADR 0119, decision 6). Nothing
+    /// here does.
     pub snap: f64,
 }
 
@@ -123,10 +132,6 @@ const ALONE: &str = "1";
 const MIN: f64 = 30.0;
 /// Past this a column is the whole screen in any window.
 const MINS: RangeInclusive<f64> = 0.0..=200.0;
-/// Near enough to hit a step without trying, far enough to leave the
-/// sizes between free.
-const SNAP: f64 = 8.0;
-const SNAPS: RangeInclusive<f64> = 0.0..=64.0;
 
 /// The valid shares of `list`, smallest first and each once; `or` when
 /// none is.
@@ -240,7 +245,6 @@ impl ColumnsSettings {
         ColumnsSettings {
             center: self.center.or(under.center),
             min: self.min.or(under.min),
-            snap: self.snap.or(under.snap),
         }
     }
 
@@ -248,28 +252,18 @@ impl ColumnsSettings {
         ColumnsSettings {
             center: Some(Center::Never),
             min: Some(Spanned::new(0..0, MIN)),
-            snap: Some(Spanned::new(0..0, SNAP)),
         }
     }
 
     pub fn problems(&self) -> Vec<(Option<std::ops::Range<usize>>, String)> {
         let mut problems = Vec::new();
-        for (key, value, range, unit) in [
-            ("min", &self.min, &MINS, "rem"),
-            ("snap", &self.snap, &SNAPS, "pixels"),
-        ] {
-            if let Some(value) = value
-                && !range.contains(value.get_ref())
-            {
-                problems.push((
-                    Some(value.span()),
-                    format!(
-                        "columns.{key} is from {} to {} {unit}",
-                        range.start(),
-                        range.end()
-                    ),
-                ));
-            }
+        if let Some(min) = &self.min
+            && !MINS.contains(min.get_ref())
+        {
+            problems.push((
+                Some(min.span()),
+                format!("columns.min is from {} to {} rem", MINS.start(), MINS.end()),
+            ));
         }
         problems
     }
@@ -278,7 +272,7 @@ impl ColumnsSettings {
         Columns {
             center: self.center.unwrap_or(Center::Never),
             min: within(&self.min, &MINS, MIN),
-            snap: within(&self.snap, &SNAPS, SNAP),
+            snap: 0.0,
         }
     }
 }
@@ -341,10 +335,7 @@ mod tests {
         let wrong = read("[columns]\nmin = -1\n");
         assert_eq!(wrong.problems().len(), 1);
         assert_eq!(wrong.resolve().min, 30.0);
-        assert_eq!(columns.snap, 8.0);
-        assert_eq!(read("[columns]\nsnap = 0\n").resolve().snap, 0.0);
-        let far = read("[columns]\nsnap = 100\n");
-        assert_eq!(far.problems().len(), 1);
-        assert_eq!(far.resolve().snap, 8.0);
+        // A window of a build before is told no dragged size holds.
+        assert_eq!(wrong.resolve().snap, 0.0);
     }
 }

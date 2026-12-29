@@ -1,9 +1,12 @@
 /**
- * The set widths of the new window's two borders (#2742, row 53; #3860):
- * the Agent's column's and the sidebar's hold at them while dragged, show
- * them as dots, and a key steps the Agent's round them; so does the line
- * between the split panel's two tiles, by their heights (#4201). Its
- * pictures are `next-widths-*.png`, in the dark and the light.
+ * The new window's three borders (#5717): the Agent's column's, the
+ * sidebar's and the line between the split panel's two tiles go as far
+ * as the hand and no further, with no set width to hold them and nothing
+ * drawn over them. The card is half and half until its Person sizes it,
+ * a double-click gives the half back, and what was sized is kept as a
+ * share. A key still steps the Agent's width and a tile's height round
+ * the set ones (#3860, #4201). Its pictures are `next-widths-*.png`, in
+ * the dark and the light.
  */
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
@@ -44,7 +47,7 @@ async function hold(edge: Locator) {
   return (by: number) => page.mouse.move(from + by, y, { steps: 6 })
 }
 
-test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of the card, shows them while it is dragged, Alt+R steps round them (#3860) and Alt+Ctrl+→ and ← step it wider and narrower (#4222)", async () => {
+test("the border between the Agent and the panel stands at the half, goes as far as the hand with nothing drawn over it, keeps its share as the window grows and after a restart, and a double-click gives the half back; Alt+R steps round 1/3, 1/2 and 2/3 (#5717, #3860) and Alt+Ctrl+→ and ← step it wider and narrower (#4222)", async () => {
   window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
@@ -70,8 +73,6 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await page.keyboard.press("Alt+ArrowRight")
   await expect(arrow).toHaveCSS("opacity", "0")
   await expect.poll(fill).toBe(active)
-  const marks = card.locator("[data-width-marks]")
-  const held = marks.locator("[data-held]")
   const size = () =>
     card.evaluate((element) => ({
       whole: element.clientWidth,
@@ -81,7 +82,7 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
     const { whole, agent } = await size()
     return Math.round((agent / whole) * 100)
   }
-  // The grip starts at the grid line, the tag straddles it (#5092).
+  // The grip starts at the grid line (#5092).
   const onLine = async () => {
     const line = await card.evaluate(
       (element) =>
@@ -90,50 +91,61 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
         parseFloat(getComputedStyle(element).gridTemplateColumns)
     )
     const grip = (await border.boundingBox())!
-    const tag = (await marks.locator("span").last().boundingBox())!
     expect(Math.abs(grip.x - line)).toBeLessThan(1)
-    expect(Math.abs(tag.x + tag.width / 2 - line)).toBeLessThan(1)
   }
-  await expect(marks).toHaveCount(0)
 
-  // Ten pixels short of a half it is at the half, and says so.
+  // Nobody sized it yet: the two sides have half each.
   const { whole, agent } = await size()
-  let to = await hold(border)
-  await to(whole / 2 - 10 - agent)
-  await expect(marks).toHaveAttribute("data-width-marks", "shown")
-  await expect(marks.locator("span").last()).toHaveText("1/2")
-  await expect(held).toHaveCount(1)
-  expect(await share()).toBe(50)
+  expect(Math.abs(agent - whole / 2)).toBeLessThan(1)
   await onLine()
-  await shoot("held")
-  // Forty past it, it is where the hand is, and says its share.
-  await to(whole / 2 + 80 - agent)
-  await expect(held).toHaveCount(0)
-  await expect(marks.locator("span").last()).toHaveText("57%")
-  await shoot("between")
-  // Esc puts it back as it was; let go at the half, it stays there.
+  await shoot("half")
+
+  // Dragged, it is where the hand is at every move, and nothing is drawn
+  // over it: no dots, no tag.
+  let to = await hold(border)
+  for (const by of [-20, -47, -90]) {
+    await to(by)
+    expect(Math.abs((await size()).agent - (agent + by))).toBeLessThan(2)
+  }
+  await shoot("dragged")
+  // Esc puts it back as it was.
   await page.keyboard.press("Escape")
   await page.mouse.up()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
   expect((await size()).agent).toBeCloseTo(agent, 0)
+  // Ten pixels short of a third it stays ten pixels short: no set width
+  // holds it. Let go, it stays where the hand left it.
+  const short = whole / 3 + 10
   to = await hold(border)
-  await to(whole / 2 - 10 - agent)
+  await to(short - agent)
+  expect(Math.abs((await size()).agent - short)).toBeLessThan(2)
   await page.mouse.up()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
-  await expect.poll(share).toBe(50)
-  // The engine keeps it: the page built anew draws it.
+  await expect
+    .poll(async () => Math.abs((await size()).agent - short))
+    .toBeLessThan(2)
+  await onLine()
+  // It is kept as a share of the card: the window wider, it is the same
+  // share, and the engine keeps it, so the page built anew draws it.
+  const kept = short / whole
+  const off = async () => {
+    const now = await size()
+    return Math.abs(now.agent / now.whole - kept)
+  }
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await expect.poll(off).toBeLessThan(0.002)
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.reload()
+  await expect(border).toBeVisible()
+  await expect.poll(off).toBeLessThan(0.002)
+
+  // A double-click gives the half back.
+  await border.dblclick()
   await expect.poll(share).toBe(50)
 
   // Alt+R goes round, and Alt+Shift+R back, the focus in the panel or
-  // in the Agent; the set widths show for a moment.
-  await expect(marks).toHaveCount(0)
+  // in the Agent; nothing shows over the border for it.
   await page.keyboard.press("Alt+KeyR")
-  await expect(marks).toHaveAttribute("data-width-marks", "shown")
-  await expect(marks.locator("span").last()).toHaveText("2/3")
   await expect.poll(share).toBe(67)
   await onLine()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
   await page.keyboard.press("Alt+KeyR")
   await expect.poll(share).toBe(33)
   await page
@@ -156,12 +168,11 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
     await expect.poll(share, key).toBe(want)
   }
 
-  // A click that shakes moves nothing, however near a set width it is.
+  // A click that shakes moves nothing.
   to = await hold(border)
   await to(2)
   await page.mouse.up()
   expect(await share()).toBe(50)
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
 
   // A Pane over the whole window leaves no border to see, nor does the
   // panel hidden: the key moves nothing unseen.
@@ -178,7 +189,7 @@ test("the border between the Agent and the panel holds at 1/3, 1/2 and 2/3 of th
   await expect.poll(share).toBe(50)
 })
 
-test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it is dragged, and past its least still hides (#3860)", async () => {
+test("the new window's sidebar goes as far as the hand with nothing drawn over it, a double-click gives 256 px back, and past its least it still hides (#5717)", async () => {
   window = await startWindow()
   const { page } = window
   await cardTask(window)
@@ -187,15 +198,13 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
   await expect(edge).toBeVisible()
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const width = async () => Math.round((await sidebar.boundingBox())!.width)
-  const marks = page.locator("[data-width-marks]")
-  const says = marks.locator("span").last()
   await expect.poll(width).toBe(256)
 
   // Narrowing the window removes the handle under the hand. Its
   // preview and the drag mark must go with it (#5054).
   let to = await hold(edge)
   await to(20)
-  await expect(says).toHaveText("284 px")
+  await expect.poll(width).toBe(276)
   await expect(page.locator("html")).toHaveAttribute("data-drag", "width")
   await page.setViewportSize({ width: 490, height: 760 })
   await expect(edge).toHaveCount(0)
@@ -205,27 +214,34 @@ test("the new window's sidebar holds at 220, 284 and 340 px, shows them while it
   await expect(edge).toBeVisible()
   await expect.poll(width).toBe(256)
 
+  // Where 284 px held it once, it is where the hand is, to the pixel,
+  // and nothing is drawn over it.
   to = await hold(edge)
-  await to(20)
-  await expect(says).toHaveText("284 px")
-  await expect(marks.locator("[data-held]")).toHaveCount(1)
+  for (const by of [20, 26, 31]) {
+    await to(by)
+    await expect.poll(width).toBe(256 + by)
+  }
   await shoot("sidebar")
   await page.mouse.up()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
-  await expect.poll(width).toBe(284)
+  await expect.poll(width).toBe(287)
+  // The page built anew draws it as wide.
+  await page.reload()
+  await expect(edge).toBeVisible()
+  await expect.poll(width).toBe(287)
 
+  // A double-click gives its own width back.
+  await edge.dblclick()
+  await expect.poll(width).toBe(256)
+
+  // Past its least it is drawn faint, and let go there it hides.
   to = await hold(edge)
-  await to(28)
-  await expect(says).toHaveText("312 px")
-  await to(45)
-  await expect(says).toHaveText("340 px")
   await to(-220)
-  await expect(says).toHaveText("Let go to hide")
+  await expect(sidebar.locator("> *").first()).toHaveCSS("opacity", "0.4")
   await page.mouse.up()
   await expect(sidebar).toHaveCount(0)
 })
 
-test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of the panel, shows them while it is dragged, and Ctrl+Alt+Up and Down step the tile in focus (#4201)", async () => {
+test("the line between the split panel's two tiles stands at the half, goes as far as the hand with nothing drawn over it, and Ctrl+Alt+Up and Down step the tile in focus round 1/3, 1/2 and 2/3 (#5717, #4201)", async () => {
   window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
@@ -252,9 +268,6 @@ test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of 
 
   const line = card.getByRole("separator", { name: "The upper tile's height" })
   await expect(line).toBeVisible()
-  const marks = card.locator("[data-width-marks]")
-  const held = marks.locator("[data-held]")
-  const says = marks.locator("span").last()
   const rows = () =>
     card.evaluate((element) =>
       getComputedStyle(element).gridTemplateRows.split(" ").map(parseFloat)
@@ -263,8 +276,9 @@ test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of 
     const [, up, , low] = await rows()
     return Math.round((up / (up + low)) * 100)
   }
+  // Two tiles: half and half.
   expect(await share()).toBe(50)
-  await expect(marks).toHaveCount(0)
+  await shoot("tiles-half")
 
   /** Takes hold of the line, and says how to bring the pointer `by` down. */
   const hold = async () => {
@@ -278,44 +292,36 @@ test("the line between the split panel's two tiles holds at 1/3, 1/2 and 2/3 of 
   const [, up, , low] = await rows()
   const third = (up + low) / 6
 
-  // Ten pixels short of a third it is at the third, and the three show.
+  // Ten pixels short of a third it is ten pixels short of it: the upper
+  // tile is as high as the hand made it, and nothing is drawn over it.
   let to = await hold()
   await to(-third + 10)
-  await expect(marks).toHaveAttribute("data-width-marks", "shown")
-  // Three dots and the tag.
-  await expect(marks.locator("span")).toHaveCount(4)
-  await expect(says).toHaveText("1/3")
-  await expect(held).toHaveCount(1)
-  expect(await share()).toBe(33)
-  await shoot("tiles-held")
+  expect(Math.abs((await rows())[1] - (up - third + 10))).toBeLessThan(2)
+  await shoot("tiles-dragged")
   // Esc puts it back as it was.
   await page.keyboard.press("Escape")
   await page.mouse.up()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
   expect(await share()).toBe(50)
-  // Let go near 2/3, it stays there; then at the third.
+  // Let go, it stays there.
   to = await hold()
-  await to(third - 8)
-  await expect(says).toHaveText("2/3")
+  await to(-third + 10)
   await page.mouse.up()
-  await expect.poll(share).toBe(67)
-  to = await hold()
-  await to(-2 * third + 6)
-  await expect(says).toHaveText("1/3")
-  await page.mouse.up()
-  await expect(marks).toHaveAttribute("data-width-marks", "gone")
-  await expect.poll(share).toBe(33)
-  await shoot("tiles-third")
+  await expect
+    .poll(async () => Math.abs((await rows())[1] - (up - third + 10)))
+    .toBeLessThan(2)
   // The engine keeps it: the page built anew draws it.
   await page.reload()
-  await expect.poll(share).toBe(33)
+  await expect(line).toBeVisible()
+  await expect
+    .poll(async () => Math.abs((await rows())[1] - (up - third + 10)))
+    .toBeLessThan(2)
 
-  // The upper tile in focus: Ctrl+Alt+Down makes it taller. The lower in
-  // focus: taller is the upper one shorter.
+  // The upper tile in focus: Ctrl+Alt+Down makes it taller, to the next
+  // set height past where it is. The lower in focus: taller is the upper
+  // one shorter.
   await upper.locator("[data-carries]").first().click()
   await page.keyboard.press("Control+Alt+ArrowDown")
   await expect.poll(share).toBe(50)
-  await expect(says).toHaveText("1/2")
   await lower.locator("[data-carries]").first().click()
   await page.keyboard.press("Control+Alt+ArrowDown")
   await expect.poll(share).toBe(33)

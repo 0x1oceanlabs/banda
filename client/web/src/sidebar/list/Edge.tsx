@@ -3,18 +3,17 @@ import {
   type PointerEvent as ReactPointerEvent,
   useState,
 } from "react"
-import { type Marks, WidthMarks } from "@banda/ui/components/width-marks"
 import { useBorderDrag } from "@banda/ui/hooks/use-border-drag"
 import { remInPx } from "@banda/ui/lib/borders"
 import { cancelFrame, onMove } from "@banda/ui/lib/frames"
-import { dragged, HIDES, MIN, SET, WIDTH, widest } from "../model/width"
+import { dragged, HIDES, MIN, WIDTH, widest } from "../model/width"
 
 /**
- * The sidebar's right edge. The set widths show while dragged and
- * the edge holds at one when near it (#2742, row 53). Letting go past
- * the narrowest hides the sidebar. It comes back as wide as it was.
- * The keys size it too: ← and → a rem (with Shift, four), Home, End,
- * and Enter or a double-click for the default.
+ * The sidebar's right edge. Dragged, it goes as far as the hand, with no
+ * set width to hold it and nothing drawn over it (#5717). Letting go
+ * past the narrowest hides the sidebar, drawn faint meanwhile. It comes
+ * back as wide as it was. The keys size it too: ← and → a rem (with
+ * Shift, four), Home, End, and Enter or a double-click for the default.
  */
 export function Edge({
   width,
@@ -22,7 +21,6 @@ export function Edge({
   onWidth,
   onHide,
   onHiding,
-  magnet,
 }: {
   /** As wide as the sidebar is, in rem. */
   width: number
@@ -32,18 +30,15 @@ export function Edge({
   onHide: () => void
   /** Whether letting go now would hide the sidebar. */
   onHiding: (hiding: boolean) => void
-  /** How near a set width a drag holds there, in pixels. */
-  magnet: number
 }) {
   const start = useBorderDrag()
-  const [drag, setDrag] = useState<{ rem: number; hides: boolean }>()
+  const [dragging, setDragging] = useState(false)
   const widestNow = () => widest(window.innerWidth / remInPx(), columnMin)
 
   const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const style = document.documentElement.style
     const px = remInPx()
     const most = widestNow()
-    const near = magnet / px
     let now = { rem: width, hides: false }
     let frame = 0
 
@@ -51,24 +46,23 @@ export function Edge({
       const rem = width + by / px
       const hides = rem < HIDES
       if (hides !== now.hides) onHiding(hides)
-      now = { rem: dragged(rem, most, SET, near), hides }
+      now = { rem: dragged(rem, most), hides }
       frame ||= onMove(() => {
         frame = 0
         // A key can change the kept width while the pointer is down.
         style.setProperty("--sidebar-preview", `${now.rem}rem`)
-        setDrag(now)
       })
     }
     const finish = (keep: boolean) => {
       cancelFrame(frame)
-      setDrag(undefined)
+      setDragging(false)
       if (now.hides) onHiding(false)
       style.removeProperty("--sidebar-preview")
       if (!keep) return
       if (now.hides) onHide()
       else onWidth(now.rem)
     }
-    start(event, "width", move, finish)
+    if (start(event, "width", move, finish)) setDragging(true)
   }
 
   const onKeyDown = (event: ReactKeyboardEvent) => {
@@ -87,40 +81,21 @@ export function Edge({
   }
 
   return (
-    <>
-      <div
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Sidebar width"
-        aria-valuemin={MIN}
-        aria-valuemax={widestNow()}
-        aria-valuenow={width}
-        tabIndex={0}
-        data-dragging={drag ? "" : undefined}
-        className="group/edge absolute inset-y-0 left-[calc(var(--sidebar-width)-2px)] z-sidebar w-2 cursor-col-resize touch-none outline-none"
-        onPointerDown={onPointerDown}
-        onDoubleClick={() => onWidth(WIDTH)}
-        onKeyDown={onKeyDown}
-      >
-        <span className="pointer-events-none absolute inset-y-0 left-0.5 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/edge:opacity-100 group-focus-visible/edge:opacity-100 group-data-dragging/edge:opacity-100" />
-      </div>
-      <WidthMarks now={drag && marksOf(drag, widestNow())} />
-    </>
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label="Sidebar width"
+      aria-valuemin={MIN}
+      aria-valuemax={widestNow()}
+      aria-valuenow={width}
+      tabIndex={0}
+      data-dragging={dragging ? "" : undefined}
+      className="group/edge absolute inset-y-0 left-[calc(var(--sidebar-width)-2px)] z-sidebar w-2 cursor-col-resize touch-none outline-none"
+      onPointerDown={onPointerDown}
+      onDoubleClick={() => onWidth(WIDTH)}
+      onKeyDown={onKeyDown}
+    >
+      <span className="pointer-events-none absolute inset-y-0 left-0.5 w-px bg-foreground/30 opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/edge:opacity-100 group-focus-visible/edge:opacity-100 group-data-dragging/edge:opacity-100" />
+    </div>
   )
-}
-
-/** The sidebar dragged to `rem`, as its marks say it: the
- * set widths there is room for, and how wide it is. */
-function marksOf(
-  { rem, hides }: { rem: number; hides: boolean },
-  most: number
-): Marks {
-  return {
-    dots: SET.filter((width) => width <= most).map((width) => ({
-      at: `${width}rem`,
-      held: !hides && width === rem,
-    })),
-    at: `${rem}rem`,
-    says: hides ? "Let go to hide" : `${Math.round(rem * remInPx())} px`,
-  }
 }

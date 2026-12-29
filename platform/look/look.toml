@@ -86,7 +86,6 @@
 # [columns]
 # center = "never"                   # "never", "always" or "on-overflow"
 # min = 30                           # no column narrower, in rem (a list: half)
-# snap = 8                           # a size dragged with the mouse holds this near a step of the widths or heights, in pixels; 0 never
 
 # [bar]
 # height = 36

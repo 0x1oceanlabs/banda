@@ -5,7 +5,8 @@ import { placeOf } from "./Details"
 const place = (more: Partial<AsidePlace> = {}): AsidePlace => ({
   element: {} as HTMLElement,
   front: false,
-  ask: () => {},
+  ask: () => true,
+  switches: () => {},
   ...more,
 })
 

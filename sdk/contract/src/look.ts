@@ -119,7 +119,7 @@ export const DEFAULT_COLUMNS: Columns = {
   ...DEFAULT_WIDTHS,
   center: "never",
   min: 30,
-  snap: 8,
+  snap: 0,
 }
 
 /** Banda's own motion, niri's springs: what `banda look` gives with no
