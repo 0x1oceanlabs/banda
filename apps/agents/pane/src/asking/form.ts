@@ -162,7 +162,8 @@ export type Asks = {
   help?: string
 }
 
-const isQuestion = (words: string) => /[?？]/.test(words)
+/** A question mark that ends a sentence, and not one in an address. */
+const isQuestion = (words: string) => /[?？](\s|$)/.test(words)
 
 /** What Claude Code's adapter and Codex's say over questions that say it
  * all themselves: the card's head says already that they ask. */
@@ -180,16 +181,16 @@ const saysNothing = (title: string) => SAYS_NOTHING.includes(title.trim())
  * an App's "Email", it stays in sight. A checkbox says its own words. */
 export function asksOf(title: string, field: Field, alone: boolean): Asks {
   if (field.input.kind === "toggle") return {}
-  // The engine names a field the Harness gave no title by its id.
-  const label = field.title === field.id ? "" : field.title.trim()
+  const choice = field.input.kind === "choice" || field.input.kind === "choices"
+  // The engine names a field the Harness gave no title by its id: its
+  // choices say what it is, a box to write in has no other name.
+  const label = choice && field.title === field.id ? "" : field.title.trim()
   const words = field.description?.trim() ?? ""
   const help = words ? { help: words } : {}
-  if (isQuestion(words) && !isQuestion(label))
+  if (choice && isQuestion(words) && !isQuestion(label))
     return { question: words, ...(label && { label }) }
   if (alone && !saysNothing(title)) {
     if (!label) return help
-    const choice =
-      field.input.kind === "choice" || field.input.kind === "choices"
     if (choice && !words && isQuestion(title)) return { label }
     return { name: label, ...help }
   }

@@ -60,7 +60,7 @@ export function Foot({
           disabled={answering}
           onClick={() => onAnswer(decline)}
         >
-          {plain(decline.name)}
+          <Name>{plain(decline.name)}</Name>
           {!escStops && <KeyHint>Esc</KeyHint>}
         </FootButton>
       )}
@@ -73,7 +73,7 @@ export function Foot({
           disabled={answering}
           onClick={() => onAnswer(choice)}
         >
-          {plain(choice.name)}
+          <Name>{plain(choice.name)}</Name>
           {numberOf && <KeyHint>{numberOf(choice)}</KeyHint>}
         </FootButton>
       ))}
@@ -108,18 +108,24 @@ export function Foot({
       {main && (
         <Button
           type="button"
-          className="font-normal"
+          className={cn(CUTS, "font-normal")}
           aria-keyshortcuts={keyOf(main.key ? `${main.key} Enter` : "Enter")}
           disabled={answering || main.off}
           onClick={main.onClick}
         >
-          {main.name}
+          <Name>{main.name}</Name>
           <EnterHint />
         </Button>
       )}
     </div>
   )
 }
+
+/** An answer longer than its card is cut at its end, before its key. */
+const CUTS = "max-w-full min-w-0 shrink"
+const Name = ({ children }: { children: string }) => (
+  <span className="truncate">{children}</span>
+)
 
 /** A plain answer of the foot: 32 high, quiet, no edge. */
 export function FootButton({
@@ -130,7 +136,7 @@ export function FootButton({
     <Button
       type="button"
       variant="ghost"
-      className={cn("font-normal text-muted-foreground", className)}
+      className={cn(CUTS, "font-normal text-muted-foreground", className)}
       {...props}
     />
   )

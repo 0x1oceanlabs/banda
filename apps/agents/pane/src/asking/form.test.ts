@@ -238,6 +238,14 @@ test("a card draws the question, wherever its Harness puts it, and hides only a 
     name: "Email",
     help: "Only used for receipts",
   })
+  // A box to write in keeps its name, whatever its help or its lack of one.
+  const help = "Where is it? See https://x.dev/keys?tab=api"
+  expect(asksOf("Connect", { ...email, description: help }, true)).toEqual({
+    name: "Email",
+    help,
+  })
+  const slug = { ...email, id: "slug", title: "slug", description: undefined }
+  expect(asksOf("Finish the setup", slug, true)).toEqual({ name: "slug" })
   // One asked with no question mark: its label stays, under it.
   expect(asksOf("Pick a colour.", ask({}), true)).toEqual({ name: "Colour" })
   // Banda's own `ask` gives no label, and the engine none its Harness did.
