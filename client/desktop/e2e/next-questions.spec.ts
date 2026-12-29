@@ -547,6 +547,41 @@ test("going to a question as a reply lands stays there: the chat is not taken ba
   expect(await there()).toBe(true)
 })
 
+test("going to a question gets there though the chat's end moves as it sets off", async () => {
+  const { task, chat, box, line, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  const row = line.getByRole("button", { name: /Which layout stays\?/ })
+  await box.fill(`more\n\n${"A line of it.\n\n".repeat(40)}`)
+  await box.press("ControlOrMeta+Enter")
+  await expect(chat.getByText("You said: more")).toBeVisible()
+  await chat.evaluate((view) => (view.scrollTop = view.scrollHeight))
+  await expect(row).toBeVisible()
+  // In the page: what stands last gets shorter in the first frame, as a
+  // reply that ends does, while the scroll has hardly left the chat's
+  // end. The scroller then puts the view back at the end, which stops it.
+  await row.evaluate(async (to: HTMLElement) => {
+    const last = document.createElement("div")
+    last.style.cssText = "height: 60px; flex: none"
+    document
+      .querySelector("[data-next-card] [data-slot=message-scroller-content]")!
+      .append(last)
+    const frame = () => new Promise(requestAnimationFrame)
+    for (let frames = 0; frames < 30; frames++) await frame()
+    to.click()
+    await frame()
+    last.style.height = "0px"
+    // And the next reply comes line by line.
+    for (let lines = 1; lines <= 20; lines++) {
+      for (let frames = 0; frames < 5; frames++) await frame()
+      last.style.height = `${lines * 20}px`
+    }
+  })
+  const there = inView(chat, question("Which layout stays?"))
+  await expect.poll(there).toBe(true)
+  await window.page.waitForTimeout(2200)
+  expect(await there()).toBe(true)
+})
+
 test("a sub-agent's question stands in the chat beside the Agent's own, each saying who asks (#3805)", async () => {
   const { task, card, line, question } = await nextWindow(
     "sub-agents three asks"

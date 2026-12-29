@@ -195,11 +195,18 @@ export function goTo(
   return false
 }
 
+/** How long `view` may stand at its end before it is sent off again, in
+ * ms: a smooth scroll takes a few frames to leave. */
+const HELD = 150
+
 /** Scrolls `view` to where `aim` says of the row `find` gives, and again
  * in each tick of the window's clock that moves it while there is one,
  * for `SETTLING` or until the Person's next gesture: by ticks, as a Pane
  * makes no size observer nor frame of its own (the window's architecture
- * test). */
+ * test). It goes again too, until it was there once, where its scroll was
+ * stopped as it set off: the scroller takes a view still at its end for
+ * one that follows it, and puts it back there as the last reply changes
+ * its height. */
 function settle(
   view: HTMLElement,
   find: () => HTMLElement | undefined,
@@ -209,6 +216,10 @@ function settle(
   settling.get(view)?.()
   let top = aim(find()!)
   view.scrollTo({ top, behavior })
+  let there = false
+  /** Since when it stands at its end, away from where it goes, and how
+   * far down: a reply that grows takes it further down, not off. */
+  let held: { at: number; from: number } | undefined
   const stop = new AbortController()
   const end = () => {
     stop.abort()
@@ -216,19 +227,32 @@ function settle(
     clearTimeout(timer)
     if (settling.get(view) === end) settling.delete(view)
   }
-  const again = () => {
+  const again = (at: number) => {
     const row = find()
     if (!row) return end()
     const now = aim(row)
-    if (Math.abs(now - top) > 1) {
-      top = now
-      view.scrollTo({ top, behavior })
+    const moved = Math.abs(now - top) > 1
+    if (moved) top = now
+    const last = view.scrollHeight - view.clientHeight
+    const goal = Math.max(0, Math.min(top, last))
+    there ||= Math.abs(goal - view.scrollTop) <= 1
+    if (there || (held && view.scrollTop < held.from - AT_END)) held = undefined
+    else if (atEnd(view)) held ??= { at, from: view.scrollTop }
+    const stopped = held && at - held.at >= HELD
+    if (stopped) {
+      held = undefined
+      stopFollowing(view, true)
     }
+    if (moved || stopped) view.scrollTo({ top, behavior })
     frame = afterMoves(again)
   }
   let frame = afterMoves(again)
   const on = { capture: true, passive: true, signal: stop.signal }
-  for (const kind of GESTURES) document.addEventListener(kind, end, on)
+  // Its own word to the scroller (`stopFollowing`) is no gesture.
+  const gesture = ({ isTrusted, type }: Event) => {
+    if (isTrusted || type !== "wheel") end()
+  }
+  for (const kind of GESTURES) document.addEventListener(kind, gesture, on)
   const timer = setTimeout(end, SETTLING)
   settling.set(view, end)
 }
