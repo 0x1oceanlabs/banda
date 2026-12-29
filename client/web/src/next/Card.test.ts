@@ -8,7 +8,7 @@ test("a width the Person gave the Agent's column is drawn between the two sides'
   expect(widthOf(0.4174)).toContain(" 41.7%,")
 })
 
-test("the Task details are in front only while they are asked for with the focus in their Agent, where the card has a place the Thread drew them in: the focus gone to a Pane shows that Pane (#2742, row 44)", () => {
+test("the Details are in front only while they are asked for with the focus in their Agent, where the card has a place the Thread drew them in: the focus gone to a Pane shows that Pane (#2742, row 44)", () => {
   expect(detailsFront(true, true, true)).toBe(true)
   // Not asked for: a Task opens on its Pane.
   expect(detailsFront(false, true, true)).toBe(false)

@@ -43,11 +43,12 @@ import {
 } from "lucide-react"
 import { ARRANGE } from "./arrange"
 
-/** The sections the Person folded, by the id of what fills each, the same
- * for every Task on this device: one not here is open. */
+/** The sections the Person folded or opened, by the id of what fills each
+ * (`Section.fold`), the same for every Task on this device: one not here
+ * stands as it does by itself. */
 const folds = kept(
   "banda.agents.details-folded",
-  (value): value is true => value === true
+  (value): value is boolean => typeof value === "boolean"
 )
 
 /** What a press on a head goes past before it drags it, in px. */
@@ -55,7 +56,16 @@ const SLOP = 4
 
 /** A part of the card: its id, and what it draws; none where the Task has
  * nothing of it now, as no Plan. */
-export type Section = { id: string; label?: string; holds?: ReactNode }
+export type Section = {
+  id: string
+  label?: string
+  holds?: ReactNode
+  /** Folded until the Person opens it. */
+  folded?: boolean
+  /** What its fold is kept by, where it is not the `id`: an Arc's Plan
+   * folds apart from a Task's. */
+  fold?: string
+}
 
 /** A section held by the pointer: the drawn ones in the order it makes,
  * and where on it the pointer is, from its top. `still`, the pointer is
@@ -124,7 +134,7 @@ export function DetailsSections({
   opening: string | null
   run: WindowApi["run"] | undefined
 }) {
-  const folded = folds.use()
+  const turned = folds.use()
   const card = useRef<HTMLDivElement>(null)
   const place = useRef<HTMLDivElement>(null)
   const layout = useLayout(run)
@@ -336,7 +346,7 @@ export function DetailsSections({
       }}
       className={cn(
         "relative flex flex-col outline-none",
-        arranged && "select-none",
+        arranged ? "select-none" : "gap-3",
         "not-has-[>section:not(:empty),>[data-none]]:hidden"
       )}
     >
@@ -356,7 +366,7 @@ export function DetailsSections({
         />
       )}
       {shown.map((id) => {
-        const { label, holds } = byId.get(id)!
+        const { label, holds, folded = false, fold = id } = byId.get(id)!
         const off = hidden.has(id)
         return (
           <section
@@ -365,18 +375,18 @@ export function DetailsSections({
             data-section={id}
             data-sways={arranged && held?.id !== id ? "" : undefined}
             className={cn(
-              "flex flex-col gap-0.5 empty:hidden",
-              arranged
-                ? "mb-1 cursor-grab touch-none rounded-control border bg-tile last:mb-0"
-                : "pb-1 last:pb-0",
+              "flex flex-col gap-px empty:hidden",
+              arranged &&
+                "mb-1 cursor-grab touch-none rounded-control border bg-tile last:mb-0",
               arranged && off && "opacity-45",
               held?.id === id && "z-raised cursor-grabbing shadow-float"
             )}
           >
             <SectionFold
               value={{
-                open: !arranged && !folded[id],
-                turn: (open) => (open ? folds.drop(id) : folds.put(id, true)),
+                open: !arranged && !(turned[fold] ?? folded),
+                turn: (open) =>
+                  open === !folded ? folds.drop(fold) : folds.put(fold, !open),
                 arranged,
                 tools: arranged
                   ? (name) => (

@@ -78,6 +78,12 @@ test("while an Arc's machine is away its head says since when, and one line unde
   })
   // So does its head, in place of how it stood.
   await expect(says).toHaveAttribute("title", /^Away since \d\d:\d\d$/)
+  // Its details say as of when they are, and what it hears is only said
+  // (#5769).
+  const details = card.getByRole("complementary", { name: "Details" })
+  await expect(details).toContainText(/^As it was at \d\d:\d\d/)
+  await expect(details.getByText("Hears")).toBeVisible()
+  await expect(details.getByRole("button", { name: /^Hears/ })).toHaveCount(0)
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("back again")
   await box.press("Enter")
@@ -105,6 +111,7 @@ test("while an Arc's machine is away its head says since when, and one line unde
   arc.blackhole(false)
   await expect(line).toHaveCount(0, { timeout: 90_000 })
   await expect(says).not.toHaveAttribute("title", /Away/)
+  await expect(details.getByText(/^As it was/)).toHaveCount(0)
   await expect(card.getByText(/^You said: Since your last turn/)).toBeVisible()
   await expect(card.getByRole("list", { name: "Waiting for arc" })).toHaveCount(
     0

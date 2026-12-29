@@ -107,6 +107,7 @@ export function Composer({
   keep,
   onEditLast,
   onSend,
+  onCommand,
   onStop,
   escStops,
   paste,
@@ -193,6 +194,9 @@ export function Composer({
      * from another Pane, and what went could no longer be told (#4066). */
     went: () => void
   ) => Promise<boolean>
+  /** Sends a slash command by itself, as `/compact`: it answers no
+   * message and takes nothing of what is written. */
+  onCommand: (command: string) => void
   /** Says whether the Stop went through. */
   onStop: (turn: TurnView) => Promise<boolean>
   /** Escape stops the running turn unless a suggestion list takes it. */
@@ -604,7 +608,14 @@ export function Composer({
           >
             {!folds && children}
           </div>
-          {usage && <ContextUsed usage={usage} />}
+          {usage && (
+            <ContextUsed
+              usage={usage}
+              commands={commands}
+              disabled={busy || held !== undefined}
+              onSend={onCommand}
+            />
+          )}
           <SendButton
             name={name}
             enter={enter}

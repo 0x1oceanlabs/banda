@@ -3,6 +3,8 @@
  * #2742, row 67): how it stands, and since when it is away. Pure, so plain
  * tests cover it.
  */
+import type { ProjectId } from "@banda/contract"
+import type { Hears } from "@banda/contract/agents"
 import { clock } from "@banda/core/react"
 import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import type { Listed } from "@banda/ui/pane"
@@ -50,4 +52,33 @@ export function awayWords(
       ? `${name} is away`
       : `${name} away since ${hour(since, now)}`
   return waiting > 0 ? `${away} · ${waiting} waiting` : away
+}
+
+/** Over an Arc's details while its machine is away: they are what was last
+ * heard of it, `since` when, where the window knows (#5769). */
+export const asItWas = (since: number | undefined, now: number): string =>
+  since === undefined ? "As last heard" : `As it was at ${hour(since, now)}`
+
+/** The Projects an Arc set to hear `hears` does hear: `null` for every
+ * one, and `[]` while its own Project is not `trusted`, as it sleeps. None
+ * where the window does not know that. */
+export function heardBy(
+  hears: Hears,
+  trusted: boolean | undefined
+): readonly ProjectId[] | null | undefined {
+  if (trusted === undefined) return undefined
+  if (!trusted) return []
+  return hears === "every" ? null : hears.projects
+}
+
+/** What an Arc that hears `heard` (`heardBy`) hears once `project` is
+ * pressed in its menu: it too, or it no more. None for the last one,
+ * which stays: an engine takes none named for every Project, so to untick
+ * it would let the Arc read them all. */
+export function hearsNext(
+  heard: readonly ProjectId[] | null,
+  project: ProjectId
+): ProjectId[] | undefined {
+  if (!heard?.includes(project)) return [...(heard ?? []), project]
+  return heard.length > 1 ? heard.filter((one) => one !== project) : undefined
 }

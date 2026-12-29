@@ -20,11 +20,7 @@ import {
   DropdownMenuSubTrigger,
 } from "@banda/ui/components/dropdown-menu"
 import { ProjectSign } from "@banda/ui/components/project-sign"
-import {
-  openProjects,
-  projectLabel,
-  shownProjects,
-} from "@banda/ui/lib/projects"
+import { hearable, projectLabel } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { Listed } from "@banda/ui/pane"
 import { answerOf } from "../registry"
@@ -94,13 +90,7 @@ export function ArcAsk({
   listed: Listed
 }) {
   const make = useMake(project, listed)
-  const machine = useMachines()?.find((one) =>
-    one.projects.some(({ id }) => id === project)
-  )
-  // An engine hears its own machine's Projects.
-  const offered = openProjects(shownProjects(machine?.projects ?? [])).filter(
-    (one) => !one.scratch
-  )
+  const offered = hearable(useMachines(), project)
   // Its own till the Person picks, though its machine lists it later; a
   // Task of no Project has none.
   const [chosen, setHears] = useState<string>()

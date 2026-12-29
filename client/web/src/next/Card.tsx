@@ -111,7 +111,7 @@ async function fill(frame: Frame, entry: string | undefined) {
 }
 
 /**
- * Whether the Task details are in front in the side panel (row 44): while
+ * Whether the Details are in front in the side panel (row 44): while
  * they are asked for, the card has a place for them that the Thread drew
  * something in, and the focus is in their Agent; else the Pane in front.
  * Derived, so the focus gone to a Pane shows that Pane, and nothing
@@ -355,7 +355,7 @@ export const Card = memo(function Card({
   })
   const [filled, hang] = useFilled(place)
   // The Agent's Thread with no Pane beside it, in a card with room for
-  // two sides: its Task details, asked for where the Thread has no room
+  // two sides: its Details, asked for where the Thread has no room
   // for them beside its messages, are the side panel's one tab, which
   // its × closes (#5717). They never open so by themselves: `opened` is
   // the Threads whose details were asked in the panel, by their button
@@ -388,7 +388,7 @@ export const Card = memo(function Card({
   // tab does; a page lets the mouse through to it (#4415).
   const holdsMod = useHoldsMod()
   // The Agent's Thread has a place in the side panel, a tab among its
-  // Panes', for its Task details (row 44; the kit's `Aside`): the Thread
+  // Panes', for its Details (row 44; the kit's `Aside`): the Thread
   // draws them there while it shows them, the card says whether they are
   // in front. They are asked for by the Thread's own button or the tab,
   // for the Task on screen, and a Task opens on its Pane. With room for
@@ -508,7 +508,7 @@ export const Card = memo(function Card({
     setShut((shut) => new Map(shut).set(hostId, keptKey))
     showDetails?.(false)
   }
-  // Their tab closed, + has the Task details as long as they stay so,
+  // Their tab closed, + has the Details as long as they stay so,
   // but where its last line already brings them back (#5716).
   const hidesDetails =
     detailsSwitch !== undefined && !detailsSwitch.shown && !reopens
@@ -519,7 +519,7 @@ export const Card = memo(function Card({
         modules,
         from,
         closed: kept,
-        reopens: reopens ? "Task details" : undefined,
+        reopens: reopens ? "Details" : undefined,
         frame,
       },
     [modules, from, kept, reopens, frame]
@@ -787,7 +787,7 @@ export const Card = memo(function Card({
             ref={hang}
             data-aside=""
             role="tabpanel"
-            aria-label="Task details"
+            aria-label="Details"
             className={cn(
               side ?? "col-start-1",
               "row-start-2 min-h-0 overflow-y-auto p-2",

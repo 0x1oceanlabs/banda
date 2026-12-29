@@ -1076,15 +1076,8 @@ a[data-file][data-kind="text"] {
   width: calc(var(--section-tools) * 1.25rem);
 }
 /* Without it, not the head's gap either. */
-[data-section-room],
-[data-desk] [data-section-chevron="open"] {
-  margin-left: calc((var(--section-tools) - 1) * 0.375rem);
-}
-/* On an Arc's desk the chevron of an open head has room only while it
-   shows, as ⋯ has: the count of "For you" ends at the card's edge
-   (#5598). */
-[data-desk] [data-section-chevron="open"] {
-  width: calc(var(--section-tools) * 0.75rem);
+[data-section-room] {
+  margin-left: calc((var(--section-tools) - 1) * 0.25rem);
 }
 /* What the Person puts in order, a section of a Task's details or a
    widget of the Bar (#2742, rows 32 and 45): it sways, every other one

@@ -56,6 +56,11 @@ in `~/Banda/artifacts/task-plan`, are marked _decided_.
      header says how far it is, "2/5";
    - the Task's row in the sidebar says the same count.
 
+   _Amended 2026-12-29 (Roma, #5769): the card is called Details, a Task's
+   and an Arc's, and has one order: For you, the Plan, the work, Goals,
+   Keeping an eye on, and what it hears. An Arc's Plan stands folded, with
+   the step now under its head, until its Person opens it._
+
    A step done and a step to do are quiet. The step done now turns only
    while the Task works. Colour is only on a step that waits for the
    Person and on the count while one does: the attention's colour, as a

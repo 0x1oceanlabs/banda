@@ -119,11 +119,11 @@ test("sizing the words keeps Find's visible match even at the end", async () => 
   expect(Math.abs((await position()) - before)).toBeLessThan(2)
 })
 
-test("the chat and composer centre in the space left by Task details", async () => {
+test("the chat and composer centre in the space left by Details", async () => {
   window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
-  const details = card.getByRole("complementary", { name: "Task details" })
+  const details = card.getByRole("complementary", { name: "Details" })
   const view = card.locator("[data-slot=message-scroller-viewport]")
   const message = view.locator("[data-slot=message-scroller-item]").first()
   const dock = card.locator("[data-dock=tile]")
@@ -143,7 +143,7 @@ test("the chat and composer centre in the space left by Task details", async () 
     await expect(details).toBeVisible()
     await expect(() => centred(true)).toPass()
   }
-  const toggle = card.getByRole("button", { name: "Task details" })
+  const toggle = card.getByRole("button", { name: "Details" })
   const width = (await dock.boundingBox())!.width
   await toggle.click()
   await expect(details).toBeHidden()
@@ -176,7 +176,7 @@ test("the Task card centres the end button on the chat, keeps the message marks 
     "[data-slot=message-scroller] [data-slot=scroll-area-scrollbar]"
   )
   await expect(
-    card.getByRole("complementary", { name: "Task details" })
+    card.getByRole("complementary", { name: "Details" })
   ).toBeVisible()
   // The marks are there before the pointer finds them, and stay.
   await expect(rail.getByRole("button")).toHaveCount(4)

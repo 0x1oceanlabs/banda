@@ -45,6 +45,7 @@ function GitRows({
 }: DetailsProps) {
   const status = useGitStatus(engine, project)
   const init = useAct()
+  const run = useRun(project)
   const fold = useContext(SectionFold)
   const asked = opening === PICKER
   const open = !fold || fold.open || asked
@@ -64,7 +65,7 @@ function GitRows({
         </GitAlert>
       </DetailsSection>
     )
-  // No offer to initialize Git on an Arc's desk: it says nothing of the
+  // No offer to initialize Git in an Arc's details: it says nothing of the
   // Arc's work (#5598).
   if (!status.repo && arc) return null
   if (!status.repo)
@@ -88,6 +89,16 @@ function GitRows({
       </DetailsSection>
     )
   const changed = status.files.length > 0
+  // An Arc's says its Changes only where there are some: lines not
+  // committed, commits not pushed, or a run of git's (#5769).
+  if (
+    arc &&
+    !asked &&
+    !changed &&
+    !(status.ahead ?? status.ahead_of_default) &&
+    run.is === "idle"
+  )
+    return null
   const files = filesOf(status.files.length)
   const branch = status.branch ?? "Detached HEAD"
   // None for a new picture or a rename, which change no line.

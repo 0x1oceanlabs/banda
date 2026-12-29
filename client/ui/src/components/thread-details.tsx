@@ -35,8 +35,8 @@ export type DetailsProps = {
    * the row says it is `opened`. */
   opening: string | null
   opened: () => void
-  /** The card is an Arc's desk: a row that only offers to set something
-   * up, and says nothing of the Arc's work, is not drawn there. */
+  /** The card is an Arc's: what only offers to set something up, or says
+   * that nothing changed, is not drawn there. */
   arc?: boolean
 }
 
@@ -69,19 +69,20 @@ export const SectionFold = createContext<SectionFold | null>(null)
 
 /**
  * One section of the card, as a module fills it (#2742, rows 45 and 47):
- * a quiet head with its name, `sum`, its main fact, and a chevron, which
- * folds and opens what it holds; the chevron shows while it is folded, and
- * open only under the pointer or the focus, as the sidebar's. The card's
- * own ⋯ (`SectionFold.tools`) stands before it. One that
- * holds nothing says all in its sum and has no chevron. `asked`, it is
- * open for now, as a key asks for a row of it. In the old window it is
- * what it holds alone.
+ * a quiet head with its name, a chevron, which folds and opens what it
+ * holds, and at its end `sum`, its main fact; the chevron shows while it
+ * is folded, and open only under the pointer or the focus, as the
+ * sidebar's. The card's own ⋯ (`SectionFold.tools`) comes after the sum.
+ * One that holds nothing says all in its sum and has no chevron. `asked`,
+ * it is open for now, as a key asks for a row of it. In the old window it
+ * is what it holds alone.
  */
 export function DetailsSection({
   name,
   sum,
   asked = false,
   act,
+  still,
   children,
 }: {
   name: string
@@ -90,6 +91,9 @@ export function DetailsSection({
   /** A button of the section's own at its head's end, after all else,
    * as "All 5 ›" of an Arc's "On it" (#5716). */
   act?: ReactNode
+  /** What shows under the head while it is folded, as the step now of an
+   * Arc's Plan (#5769). */
+  still?: ReactNode
   children?: ReactNode
 }) {
   const fold = useContext(SectionFold)
@@ -101,6 +105,15 @@ export function DetailsSection({
   const words = (
     <>
       <span className="shrink-0">{name}</span>
+      {folds && (
+        <ChevronRightIcon
+          aria-hidden
+          className={cn(
+            "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
+            open && "rotate-90 opacity-(--section-tools)"
+          )}
+        />
+      )}
       <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
         {sum}
       </span>
@@ -109,7 +122,7 @@ export function DetailsSection({
     </>
   )
   const look =
-    "flex h-7 w-full min-w-0 items-center gap-1.5 rounded-control px-2 text-left text-meta text-muted-foreground"
+    "flex h-8 w-full min-w-0 items-center gap-1 rounded-control px-2 text-left text-meta text-muted-foreground"
   return (
     <>
       <div data-section-head="" className="group/head flex items-center">
@@ -126,31 +139,16 @@ export function DetailsSection({
               onClick={() => fold.turn(!open)}
             >
               {words}
-              <ChevronRightIcon
-                aria-hidden
-                data-section-chevron={open ? "open" : ""}
-                className={cn(
-                  "size-3 shrink-0 transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease) motion-reduce:transition-none",
-                  open && "rotate-90 opacity-(--section-tools)"
-                )}
-              />
             </button>
           ) : (
-            <div className={look}>
-              {words}
-              {/* The chevron's room, so every sum ends on one line. */}
-              {!arranged && <span aria-hidden className="size-3 shrink-0" />}
-            </div>
+            <div className={look}>{words}</div>
           )}
           {tools && (
             <span
               data-section-tools={arranged ? "stay" : "come"}
               className={cn(
                 "flex items-center",
-                arranged
-                  ? "shrink-0 pr-1"
-                  : // Before the chevron, or its room.
-                    "absolute inset-y-0 right-6.5"
+                arranged ? "shrink-0 pr-1" : "absolute inset-y-0 right-2"
               )}
             >
               {tools}
@@ -159,7 +157,7 @@ export function DetailsSection({
         </div>
         {!arranged && act}
       </div>
-      {open && children}
+      {open ? children : !arranged && still}
     </>
   )
 }
@@ -218,7 +216,7 @@ export function DetailsRow({
     </>
   )
   const look = cn(
-    "flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-ui font-medium text-foreground/80",
+    "flex w-full min-w-0 items-center gap-2 rounded-control px-2 text-ui text-foreground",
     wrap ? "min-h-8 py-1.5" : "h-8"
   )
   if (!props.onClick) return <div className={cn(look, className)}>{inner}</div>

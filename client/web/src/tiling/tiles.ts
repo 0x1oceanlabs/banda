@@ -116,7 +116,7 @@ export function tileRoom(): CardRoom | undefined {
 }
 
 /** What brings back the place beside a Pane a hand closed last in the
- * card, as the Task details' tab (the kit's `Aside`; #5717): none while
+ * card, as the Details' tab (the kit's `Aside`; #5717): none while
  * nothing was, or a Pane was closed after it. The card says it as it
  * draws, and `pane.reopen` runs it before it asks the engine for a Pane. */
 let asideBack: (() => void) | undefined

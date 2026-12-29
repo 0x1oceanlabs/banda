@@ -4,7 +4,7 @@
  * you" on its desk and on the desk's button at its head; answered in the
  * Task, it leaves them both at once. The Arc's line in the sidebar has no
  * number, and doesn't call for it: the Task's own row does.
- * An Arc nobody gave anything has no desk.
+ * An Arc nobody gave anything says there that nothing is needed (#5769).
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -37,12 +37,10 @@ test("an Arc's desk counts once what waits for its Person, over For you and at i
   const { page } = window
   const sidebar = sidebarOf(page)
   const line = sidebar.locator("[data-arc]")
-  const details = page.getByRole("button", { name: "Desk" })
+  const details = page.getByRole("button", { name: "Details" })
   const forYou = page.locator('[data-section="agents.desk.for-you"]')
 
-  // With nothing on it, the Arc has no desk.
   await line.click()
-  await expect(forYou).toHaveCount(0)
 
   // How many rows "For you" has. The fake Arc may ask a Question of its
   // own as the news of its Task wakes it, so the test holds that the
@@ -66,7 +64,7 @@ test("an Arc's desk counts once what waits for its Person, over For you and at i
   await expect(count).toBeVisible()
   const atHead = await count.innerText()
   await page.getByRole("button", { name: "Show the side panel" }).press("Enter")
-  await page.getByRole("tab", { name: "Task details" }).click()
+  await page.getByRole("tab", { name: "Details" }).click()
   await expect(led).toHaveCount(1)
   await expect(over).toContainText(atHead)
   await expect(rows).toHaveCount(Number(atHead))
@@ -76,6 +74,6 @@ test("an Arc's desk counts once what waits for its Person, over For you and at i
   await led.click()
   const task = page.getByRole("region", { name: "ask", exact: true })
   await task.getByRole("button", { name: "Allow", exact: true }).click()
-  await page.getByRole("tab", { name: "Task details" }).click()
+  await page.getByRole("tab", { name: "Details" }).click()
   await expect(led).toHaveCount(0)
 })

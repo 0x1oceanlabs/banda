@@ -558,7 +558,7 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
   window = await startWindow()
   const { page, dir } = window
   const { card: thread, composer } = await cardTask(window)
-  const toggle = thread.getByRole("button", { name: "Task details" })
+  const toggle = thread.getByRole("button", { name: "Details" })
   const card = detailsOf(page)
 
   // A folder that is no repository has one row: Initialize Git.
@@ -620,7 +620,7 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
   await expect(card).toBeHidden()
   await page.setViewportSize({ width: 1900, height: 900 })
   await toggle.click()
-  const aside = thread.getByRole("complementary", { name: "Task details" })
+  const aside = thread.getByRole("complementary", { name: "Details" })
   await expect(aside.getByText("main", { exact: true })).toBeVisible()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   await page.screenshot({ path: "test-results/git-details-wide.png" })
@@ -641,8 +641,8 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
 
   // With the Diff beside, the details are a tab of the side panel; once
   // all is committed, Changes says so and the row goes.
-  await cardTab(page, "Task details").click()
-  const panel = page.getByRole("tabpanel", { name: "Task details" })
+  await cardTab(page, "Details").click()
+  const panel = page.getByRole("tabpanel", { name: "Details" })
   const row = panel.getByTitle("Choose changes for the next commit")
   await expect(row).toHaveText(/^2 files/)
   git(folder, "add", "-A")
@@ -659,7 +659,7 @@ test("a new Task has its details from its first message on, and hidden at once t
   await page.setViewportSize({ width: 1900, height: 900 })
   const { composer } = await draftTask(window)
   const card = nextCard(page)
-  const aside = card.getByRole("complementary", { name: "Task details" })
+  const aside = card.getByRole("complementary", { name: "Details" })
   await composer.fill("hello")
   await expect(aside).toHaveCount(0)
   await composer.press("Enter")
@@ -669,7 +669,7 @@ test("a new Task has its details from its first message on, and hidden at once t
   await expect(card.getByText("You said: hello")).toBeVisible()
   await expect(card.getByRole("region", { name: "hello" })).toBeVisible()
   await expect(aside).toBeHidden()
-  const toggle = card.getByRole("button", { name: "Task details" })
+  const toggle = card.getByRole("button", { name: "Details" })
   await expect(toggle).toHaveAttribute("aria-pressed", "false")
 })
 
@@ -1057,7 +1057,7 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
   // A wide Thread's card hidden by the Person shows again for the key.
   await page.setViewportSize({ width: 1900, height: 900 })
   const pane = thread.card
-  const aside = pane.getByRole("complementary", { name: "Task details" })
+  const aside = pane.getByRole("complementary", { name: "Details" })
   await expect(aside).toBeHidden()
   await thread.composer.click()
   await page.keyboard.press("Alt+Shift+KeyG")

@@ -90,7 +90,7 @@ function InHeader({ children }: { children: ReactNode }) {
  * A place beside a Pane, which the frame gives the Pane drawn inside it
  * as the header gives its buttons one ({@link InHeader}): the new
  * window's card gives its Agent's Thread a tab of the side panel for its
- * Task details (#2742, row 44; #5717). The Pane draws what is its own
+ * Details (#2742, row 44; #5717). The Pane draws what is its own
  * there, and keeps whether it does; it asks the frame to bring it in
  * front or to put it back, and which is in front is the frame's to say.
  * None where a frame gives no place: the Pane then draws as it does

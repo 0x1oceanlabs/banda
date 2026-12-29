@@ -79,7 +79,7 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   await expect.poll(() => (own ??= handed(shells))).not.toBeNull()
   await page.setViewportSize({ width: 1440, height: 900 })
 
-  const beside = card.getByRole("complementary", { name: "Task details" })
+  const beside = card.getByRole("complementary", { name: "Details" })
   const changes = beside.getByRole("button", { name: /^Changes/ })
   // With nothing changed the branch is said once: by its row while open,
   // by the sum while folded.
@@ -177,8 +177,8 @@ test("the Task's details are sections that fold to their sum, for every Task, be
   // they were left.
   await changes.click()
   await beside.getByRole("button", { name: /^2 files/ }).click()
-  await card.getByRole("tab", { name: "Task details" }).click()
-  const panel = card.getByRole("tabpanel", { name: "Task details" })
+  await card.getByRole("tab", { name: "Details" }).click()
+  const panel = card.getByRole("tabpanel", { name: "Details" })
   await expect(panel.getByRole("button", { name: /^Plan/ })).toHaveAttribute(
     "aria-expanded",
     "false"
@@ -199,7 +199,7 @@ test("the pull requests a Task links are a section of its details, and a row ope
   const { page } = window
   const { card } = await cardTask(window)
   await page.setViewportSize({ width: 1440, height: 900 })
-  const beside = card.getByRole("complementary", { name: "Task details" })
+  const beside = card.getByRole("complementary", { name: "Details" })
   const head = beside.getByRole("button", { name: /^Pull request/ })
   await expect(
     beside.getByRole("button", { name: /^Changes|^Init/ }).first()
@@ -277,7 +277,7 @@ test("the Person puts the sections in order and hides them, for every Task: by �
     thread: tasksOf(window)[0]!.id,
   })
   await page.setViewportSize({ width: 1440, height: 900 })
-  const beside = card.getByRole("complementary", { name: "Task details" })
+  const beside = card.getByRole("complementary", { name: "Details" })
   const at = (id: string) => beside.locator(`[data-section="${id}"]`)
   const head = (id: string) => at(id).locator("[data-section-head]")
   const order = () =>
@@ -442,7 +442,7 @@ test("the Person puts the sections in order and hides them, for every Task: by �
     .poll(file)
     .toContain('order = ["pulls.linked", "agents.plan", "git.branch"]')
   const button = card.getByRole("button", {
-    name: "Task details",
+    name: "Details",
     exact: true,
   })
   await expect(button).toHaveText("")
@@ -468,15 +468,15 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await page.setViewportSize({ width: 1440, height: 900 })
 
   // With no Pane beside it and room, they stand beside the messages.
-  const beside = card.getByRole("complementary", { name: "Task details" })
+  const beside = card.getByRole("complementary", { name: "Details" })
   await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
   const row = card.locator("[data-tabs='0']")
   const names = () => row.locator("[data-tab-name]").allInnerTexts()
-  const details = cardTab(page, "Task details")
-  const panel = card.getByRole("tabpanel", { name: "Task details" })
-  const close = card.getByRole("button", { name: "Close Task details" })
+  const details = cardTab(page, "Details")
+  const panel = card.getByRole("tabpanel", { name: "Details" })
+  const close = card.getByRole("button", { name: "Close Details" })
   const button = card.getByRole("button", {
-    name: "Task details",
+    name: "Details",
     exact: true,
   })
 
@@ -484,7 +484,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   // behind the Pane, with a × as the others have.
   await openBeside(page, "Files")
   await expect(beside).toHaveCount(0)
-  await expect.poll(names).toEqual(["Task details", "Work"])
+  await expect.poll(names).toEqual(["Details", "Work"])
   await expect(details).toHaveAttribute("aria-selected", "false")
   await details.hover()
   await expect(close).toBeVisible()
@@ -497,11 +497,11 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   // The key that brings a Pane back brings it back, in front; + says so.
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
   await expect(
-    page.getByRole("menuitem", { name: /Reopen Task details/ })
+    page.getByRole("menuitem", { name: /Reopen Details/ })
   ).toBeVisible()
   await page.keyboard.press("Escape")
   await page.keyboard.press("Control+Shift+KeyT")
-  await expect.poll(names).toEqual(["Task details", "Work"])
+  await expect.poll(names).toEqual(["Details", "Work"])
   await expect(details).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
   await shoot("tab-front")
@@ -514,7 +514,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await close.click()
   await expect.poll(names).toEqual(["Work"])
   await card.getByRole("button", { name: "Open beside the Agent" }).click()
-  await page.getByRole("menuitem", { name: /Reopen Task details/ }).click()
+  await page.getByRole("menuitem", { name: /Reopen Details/ }).click()
   await expect(details).toHaveAttribute("aria-selected", "true")
   await cardTab(page, "Work").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
@@ -541,27 +541,27 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
     x: files.x + files.width + 40,
     y: files.y + files.height / 2,
   })
-  await expect.poll(names).toEqual(["Work", "Task details"])
+  await expect.poll(names).toEqual(["Work", "Details"])
   await openBeside(page, "Terminal")
   await expect.poll(async () => (await names()).length).toBe(3)
-  expect((await names()).slice(0, 2)).toEqual(["Work", "Task details"])
+  expect((await names()).slice(0, 2)).toEqual(["Work", "Details"])
   // A Pane's tab carried first goes there among the Panes, and the
   // details' tab keeps the neighbour it had.
   const last = row.getByRole("tab").last()
   // The terminal's tab is named by its shell, once that runs.
   const term = "the terminal"
-  const known = ["hello", "Task details", "Work"]
+  const known = ["hello", "Details", "Work"]
   const tabs = async () =>
     (await names()).map((name) => (known.includes(name) ? name : term))
   const first = (await cardTab(page, "Work").boundingBox())!
   await carry(last, { x: first.x + 4, y: first.y + first.height / 2 })
-  await expect.poll(tabs).toEqual([term, "Work", "Task details"])
+  await expect.poll(tabs).toEqual([term, "Work", "Details"])
   await shoot("tab-carried")
   // Its place is the Task's to keep, as a Pane's tab's is: the page built
   // anew draws it there.
   await page.reload()
   await expect(card.getByRole("log")).toBeVisible()
-  await expect.poll(tabs).toEqual([term, "Work", "Task details"])
+  await expect.poll(tabs).toEqual([term, "Work", "Details"])
 
   // Closed, they are hidden wherever they would stand: the panel hidden,
   // nothing comes beside the messages, until the button shows them.
@@ -588,7 +588,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   // and the Thread's own tab the messages again.
   await page.setViewportSize({ width: 900, height: 800 })
   await expect(beside).toHaveCount(0)
-  await expect.poll(tabs).toEqual(["hello", "Task details", term, "Work"])
+  await expect.poll(tabs).toEqual(["hello", "Details", term, "Work"])
   await expect(close).toHaveCount(0)
   // No tab is carried there: none can be dropped among them.
   await expect(row.locator("[data-carries], [data-details]")).toHaveCount(0)
@@ -631,7 +631,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(cardTab(page, "hello")).toBeVisible()
   // The details in front, F2 opens it in the row too; another tab taken
   // keeps what was typed.
-  await cardTab(page, "Task details").click()
+  await cardTab(page, "Details").click()
   await page.keyboard.press("F2")
   await expect(field).toBeFocused()
   await field.fill("renamed")
@@ -652,7 +652,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 
-test("with no Pane beside the Agent and no room beside its messages, the head's button opens the side panel with the Task details as its one tab, and its × closes the panel; it never opens by itself (#5717)", async () => {
+test("with no Pane beside the Agent and no room beside its messages, the head's button opens the side panel with the Details as its one tab, and its × closes the panel; it never opens by itself (#5717)", async () => {
   window = await startWindow()
   const { page, dir } = window
   await addWork(window)
@@ -664,14 +664,14 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   const { card } = await cardTask(window)
   // Room for two sides, and none for the details beside the messages.
   await page.setViewportSize({ width: 1100, height: 800 })
-  const beside = card.getByRole("complementary", { name: "Task details" })
+  const beside = card.getByRole("complementary", { name: "Details" })
   const row = card.locator("[data-tabs='0']")
   const names = () => row.locator("[data-tab-name]").allInnerTexts()
-  const details = cardTab(page, "Task details")
-  const panel = card.getByRole("tabpanel", { name: "Task details" })
-  const close = card.getByRole("button", { name: "Close Task details" })
+  const details = cardTab(page, "Details")
+  const panel = card.getByRole("tabpanel", { name: "Details" })
+  const close = card.getByRole("button", { name: "Close Details" })
   const button = card.getByRole("button", {
-    name: "Task details",
+    name: "Details",
     exact: true,
   })
   const columns = () =>
@@ -684,14 +684,12 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await expect(beside).toHaveCount(0)
   await expect(row).toHaveCount(0)
   expect(await columns()).toBe(1)
-  await expect(page.getByRole("dialog", { name: "Task details" })).toHaveCount(
-    0
-  )
+  await expect(page.getByRole("dialog", { name: "Details" })).toHaveCount(0)
 
   // The button opens the panel, the details its one tab, in front, at
   // half the card; the messages stay beside it.
   await button.click()
-  await expect.poll(names).toEqual(["Task details"])
+  await expect.poll(names).toEqual(["Details"])
   await expect(details).toHaveAttribute("aria-selected", "true")
   await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
   await expect(card.getByRole("log")).toBeVisible()
@@ -704,26 +702,26 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await expect(row).toHaveCount(0)
   expect(await columns()).toBe(1)
   await page.keyboard.press("Control+Shift+KeyT")
-  await expect.poll(names).toEqual(["Task details"])
+  await expect.poll(names).toEqual(["Details"])
   // Beside the panel the head has no button for them (#5716): their key
   // closes it too, and opens it.
   await expect(button).toHaveCount(0)
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
   await page.keyboard.press("Control+Shift+KeyB")
-  await expect.poll(names).toEqual(["Task details"])
+  await expect.poll(names).toEqual(["Details"])
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
 
   // A Pane opened beside it: the details, shown again, are a tab among
   // the panel's; the Pane closed, they keep the panel.
   await button.click()
-  await expect.poll(names).toEqual(["Task details"])
+  await expect.poll(names).toEqual(["Details"])
   await openBeside(page, "Files")
-  await expect.poll(names).toEqual(["Task details", "Work"])
+  await expect.poll(names).toEqual(["Details", "Work"])
   await cardTab(page, "Work").hover()
   await card.getByRole("button", { name: "Close Work" }).click()
-  await expect.poll(names).toEqual(["Task details"])
+  await expect.poll(names).toEqual(["Details"])
   await expect(details).toHaveAttribute("aria-selected", "true")
 
   // With room beside the messages, hidden and shown again they stand there.

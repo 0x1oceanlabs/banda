@@ -114,9 +114,14 @@ test("a line of Keeping an eye on opens what the wait does, and its Stop ends th
   const eye = page.locator('[data-section="agents.desk.eye"]')
   // The panel is shut in a new window: its button opens it, named by
   // whether the Arc has a desk yet.
-  const desk = page.getByRole("button", { name: /^(Desk|Task details)/ })
+  const desk = page.getByRole("button", { name: /^Details/ })
   await desk.click()
   await expect(eye).toBeVisible()
+  // It stands folded, and its head says how many (#5769).
+  const head = eye.getByRole("button", { name: /^Keeping an eye on/ })
+  await expect(head).toHaveAttribute("aria-expanded", "false")
+  await expect(head).toHaveText(/ on\d$/)
+  await head.click()
   // What it is told of other Tasks is on its desk too, and opens nothing.
   const lines = eye.locator("[data-eye]").filter({ hasNotText: "every Task" })
   await expect(lines).toHaveCount(2)
@@ -169,6 +174,7 @@ test("a line of Keeping an eye on opens what the wait does, and its Stop ends th
   await expect(lines).toHaveCount(3)
   await opened(price)
   await expect(price).toContainText("no answer since")
+  await expect(head).toHaveText(/1 of \d no answer$/)
   await expect(price.locator("dl")).not.toContainText("No answer")
   await expect(price.locator("dl")).not.toContainText("Last look")
   await shots("next-arc-eye-silent", price)

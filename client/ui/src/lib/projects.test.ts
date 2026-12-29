@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { ProjectSummary } from "@banda/contract"
-import { sameProjects } from "./projects"
+import { hearable, sameProjects } from "./projects"
 
 const project: ProjectSummary = {
   id: "one",
@@ -36,4 +36,22 @@ test("trust said changes a Project list, so its settings stop offering Trust…"
   expect(sameProjects([{ ...project, trust_said: true }], [project])).toBe(
     false
   )
+})
+
+test("an Arc may hear its own machine's Projects, but one put away, with no folder or of one Task alone (#5769)", () => {
+  const named = (id: string, more: Partial<ProjectSummary> = {}) => ({
+    ...project,
+    id,
+    ...more,
+  })
+  const here = [
+    named("a"),
+    named("b", { archived: true }),
+    named("c", { missing: true }),
+    named("d", { scratch: true }),
+    named("e"),
+  ]
+  const machines = [{ projects: [named("far")] }, { projects: here }]
+  expect(hearable(machines, "e").map(({ id }) => id)).toEqual(["a", "e"])
+  expect(hearable(undefined, "e")).toEqual([])
 })

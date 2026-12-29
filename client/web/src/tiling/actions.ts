@@ -739,7 +739,7 @@ const operations: readonly Action<Tiling>[] = [
       reopening(shownFrom(tiling.drawn())) !== undefined,
     run: (tiling) => {
       tiling.hideList()
-      // The Task details, where a hand closed them last (#5717).
+      // The Details, where a hand closed them last (#5717).
       const back = cardAsideBack()
       if (back) return back()
       tiling.change((w) => reopening(shownFrom(w)))

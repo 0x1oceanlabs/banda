@@ -75,7 +75,7 @@ async function onArc() {
   return { page, thread, composer, project, folder, remote }
 }
 
-/** The Task details, opened by their key. */
+/** The Details, opened by their key. */
 async function card(page: Page) {
   await page.keyboard.press("Control+Shift+KeyB")
   const details = detailsOf(page)
