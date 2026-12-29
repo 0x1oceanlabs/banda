@@ -4,6 +4,7 @@ import { useHeldUrl } from "../hooks/use-held-url"
 import { localPath } from "../lib/file-links"
 import { createContext, useContext, useMemo, useState } from "react"
 import { LookButtons, lookedFrom } from "./look-buttons"
+import { kindOf } from "../lib/media-kind"
 
 /** How a local picture, by its path as written, is looked at whole (ADR
  * 0193): in Quick Look, or kept as a Pane beside; none where the host
@@ -42,20 +43,6 @@ export function MarkdownMedia({
 }: Host & { children: React.ReactNode }) {
   const host = useMemo(() => ({ from, resolve, show }), [from, resolve, show])
   return <Host value={host}>{children}</Host>
-}
-
-function kindOf(src: string) {
-  const ext = src.split(".").at(-1)?.toLowerCase()
-  if (
-    ["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "svg"].includes(
-      ext ?? ""
-    )
-  )
-    return "image"
-  if (["mp4", "webm", "mov", "m4v", "ogv"].includes(ext ?? "")) return "video"
-  if (["mp3", "wav", "ogg", "m4a", "aac", "flac"].includes(ext ?? ""))
-    return "audio"
-  return null
 }
 
 /** An image a reply shows: a web one as it is, a local file embedded.

@@ -17,7 +17,7 @@ import {
 import { Kbd } from "@banda/ui/components/kbd"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, CornerDownLeftIcon } from "lucide-react"
-import { numberOf, plain } from "./asking"
+import { choiceAt, numberOf, plain } from "./asking"
 
 export function Foot({
   decline,
@@ -84,7 +84,18 @@ export function Foot({
               </FootButton>
             }
           />
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent
+            align="end"
+            // Its keys pick here too: the menu takes them for a search.
+            onKeyDownCapture={(event) => {
+              if (event.altKey || event.ctrlKey || event.metaKey) return
+              const choice = numbered && choiceAt(numbered, event.key)
+              if (!choice || !kept.includes(choice)) return
+              event.preventDefault()
+              event.stopPropagation()
+              onAnswer(choice)
+            }}
+          >
             {kept.map((choice) => (
               <DropdownMenuItem
                 key={choice.id}

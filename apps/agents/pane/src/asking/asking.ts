@@ -10,6 +10,7 @@ import type {
   OptionChoice,
   ToolKind,
 } from "@banda/contract/agents"
+import { kindOf } from "@banda/ui/lib/media-kind"
 import { CODE, firstLine, PICTURE } from "../entries/parts/messageText"
 import { asked, type Said, summary } from "./form"
 import { kept } from "../thread/kept"
@@ -26,8 +27,13 @@ export function plain(title: string): string {
 const PICTURES = new RegExp(PICTURE, "g")
 const ONE_PICTURE = new RegExp(`^${PICTURE.source}$`)
 
-/** Whether an Agent's words are one picture and nothing else. */
-export const isPicture = (words: string) => ONE_PICTURE.test(words.trim())
+/** Whether an Agent's words are one picture and nothing else: a video or
+ * a sound is written the same way, and is none. */
+export function isPicture(words: string): boolean {
+  const one = words.trim()
+  const kind = kindOf(one.slice(0, -1))
+  return ONE_PICTURE.test(one) && kind !== "video" && kind !== "audio"
+}
 
 /** A title in one line, for a row or a line of the Thread: an Agent may
  * ask in more than one, with a picture under its words, and the first

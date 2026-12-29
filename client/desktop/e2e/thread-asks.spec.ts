@@ -248,6 +248,16 @@ test("a message sent while the Agent asks says no to it", async () => {
   ).toBeVisible()
   await openWork(thread)
   await expect(thread.getByText("I did not run the check.")).toBeVisible()
+
+  // Under More an answer's number gives it, as on the card.
+  await composer.fill("please ask first")
+  await composer.press("Enter")
+  await question.getByRole("button", { name: "More" }).click()
+  const kept = window.page.getByRole("menuitem").first()
+  const number = (await kept.textContent())!.trim().at(-1)!
+  expect(number).toMatch(/[1-9]/)
+  await window.page.keyboard.press(number)
+  await expect(question).toBeHidden()
 })
 
 test("a Question's keys answer it from the composer: Esc says no, Enter allows", async () => {
