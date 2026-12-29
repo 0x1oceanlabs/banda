@@ -30,7 +30,7 @@ const LEVELS = [
 export const cn = createCn({
   extend: {
     theme: {
-      radius: ["window", "tile", "card", "control", "small"],
+      radius: ["window", "tile", "card", "control", "small", "mark"],
       shadow: ["float", "lift", "tile", "focus", "panel"],
     },
     classGroups: { "font-size": [{ text: LEVELS }] },

@@ -8,6 +8,6 @@ test("the plain search hint keeps its markup and a regular key keeps its cap (#5
   )
   const cap = renderToStaticMarkup(<Kbd>Esc</Kbd>)
   expect(cap).toContain('data-slot="kbd"')
-  expect(cap).toContain("rounded-small")
+  expect(cap).toContain("rounded-mark")
   expect(cap).toContain(">Esc</kbd>")
 })

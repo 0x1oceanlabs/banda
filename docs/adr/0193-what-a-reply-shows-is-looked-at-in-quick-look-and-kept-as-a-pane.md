@@ -50,7 +50,8 @@ on overlays) and two live mocks; the plan is #3467.
    its mock's build: with a mouse a table's buttons stand in its top
    right corner, over its head, and show while the table is under the
    pointer or holds the focus. On a touch screen they stay above it,
-   always shown._
+   always shown. In a Question's card a picture's buttons stand over the
+   picture the same way, and on a touch screen they are always shown._
 
 3. **Quick Look steps through the Thread** (_decided_). ← and → go to
    the Thread's previous and next image, table, diagram or Visual, as

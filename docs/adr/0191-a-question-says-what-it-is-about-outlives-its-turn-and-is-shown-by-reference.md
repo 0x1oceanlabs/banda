@@ -40,6 +40,10 @@ Roma chose on 2026-12-14, by question cards in the Task that builds it
 advises, and does not answer; and what a Question is about folded to two
 lines in its card.
 
+_Amended with the main screen (#5716): it is folded to two lines still, and
+has no box of its own in the card, where an edge means "press to answer".
+Opened, it reads as a reply does, with "Hide context" at its end._
+
 ## Decision
 
 1. **Who knows, writes.** The Agent of the Task that has the fork writes

@@ -88,6 +88,11 @@ that set. The plan #5714 carries it into the Window, step by step.
    | Corners | 28, 20, 14, 11, 8, 4 and round (ADR 0080, decision 6, which stands) |
    | Motion | 120, 200, 320 ms, and only where it says something |
 
+   The corner of 4 is a mark's, a box to tick or a key's cap: half the
+   small corner and never above 4, worked out by `@banda/ui`
+   (`rounded-mark`), so a theme says nothing new. A box of 16 with the
+   small corner is round, and reads as "one answer only".
+
    Tailwind's half steps are no part of the set for a height, a gap or a
    sign's size. They stay where they are until the Window's screens are
    drawn on the set (the plan's steps 2 and 4).

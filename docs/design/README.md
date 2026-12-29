@@ -243,7 +243,9 @@ Five levels ([0080] d6), each inside the one above it:
   light.
 - **The window draws these levels** ([0100] step 3): tokens
   `--window-radius` … `--small-radius`, classes `rounded-window` …
-  `rounded-small`, and a test refuses any other corner. A theme says
+  `rounded-small`, and `rounded-mark` for a box to tick or a key's cap,
+  half the small one and at most 4 ([0228] d3). A test refuses any other
+  corner. A theme says
   `window` and `control` in `[shape]`; the tile is the window less the
   outer gap, the card the tile less 8 but never below a control (Roma,
   2026-11-10: so window ≥ tile ≥ card ≥ control ≥ small), unless the
