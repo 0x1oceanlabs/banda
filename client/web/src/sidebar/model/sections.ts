@@ -4,10 +4,10 @@
  */
 
 /** The sections of the list with every place in it, in their order (ADR
- * 0188): the Arcs' folder, in it the Arcs of other members (#5370), what
- * the Person pinned, the Inbox's parts, the open Panes that are no
- * Task's, then Later and the Archive. The first two and the last two
- * first show folded. */
+ * 0188): the Arcs, in it the Arcs of other members (#5370), what the Person
+ * pinned, the Inbox's parts, the open Panes that are no Task's, then
+ * Later and the Archive. Other members' and the last two first show
+ * folded. */
 export type Section =
   | "arcs"
   | "others"
@@ -18,12 +18,7 @@ export type Section =
   | "panes"
   | "later"
   | "archive"
-const SHUT: ReadonlySet<Section> = new Set([
-  "arcs",
-  "others",
-  "later",
-  "archive",
-])
+const SHUT: ReadonlySet<Section> = new Set(["others", "later", "archive"])
 
 /** A section's key, its head's and its fold's. */
 export const sectionKey = (section: Section): string => `section:${section}`

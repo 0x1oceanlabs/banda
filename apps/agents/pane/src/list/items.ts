@@ -39,7 +39,7 @@ import {
   type WindowApi,
 } from "@banda/ui/module"
 import { type Listed, paneOf } from "@banda/ui/pane"
-import { asleep, may, mayChange } from "@banda/ui/status"
+import { asleep, may, mayChange, noArcYet } from "@banda/ui/status"
 import {
   AlarmClockIcon,
   CircleDotIcon,
@@ -318,8 +318,9 @@ const makeProject: ItemAction = {
 /**
  * Makes a Task an Arc, which hears the Project `hears` names or every
  * one, or turns an Arc back into a Task (#3842): the new window's Task
- * menu asks it by its verb, `make.arc@1`. Its engine says who may, where,
- * and that the main Arc stays as it is; what it refuses, a toast says. It
+ * menu asks it by its verb, `make.arc@1`. Its engine says who may and
+ * where; what it refuses, a toast says. It is told whether an Arc of the
+ * Person's is listed already, as the window alone lists every one. It
  * goes `once`, as a move does. Only the Person runs it or binds a key to
  * it (ADR 0083, decision 3): an Arc is told of other Tasks.
  */
@@ -343,6 +344,7 @@ export const makeArc: Action = {
       ...(typeof args?.hears === "string" && {
         hears: [args.hears as ProjectId],
       }),
+      ...(arc && !noArcYet(window.items.get()) && { others: true }),
     }
     const what = arc ? "Make Arc" : "Turn back into a Task"
     reached(window, at, what)
@@ -609,6 +611,46 @@ const pin: ItemAction = {
     const engine = reached(window, at, actOf({ pinned }))
     if (engine)
       void mark(engine, at.project, at.listed.id as ThreadId, { pinned })
+  },
+}
+
+/**
+ * Puts an Arc at `place` among the Person's (ADR 0227, decision 6), on its
+ * host, which keeps it as it keeps a pin: the sidebar asks it so as an
+ * Arc's line is dropped, and works the place out, as the window alone
+ * lists every machine's. A host away is sent nothing, nor is one of an
+ * older Banda, whose Arcs say no place, and a toast says why; who asked
+ * hears whether the host took it. Without `place`, or for what is no
+ * Arc, nothing.
+ */
+const place: ItemAction = {
+  id: "agents.place-arc",
+  section: "Tasks",
+  title: "Put an Arc at its place among the Arcs",
+  unlisted: true,
+  args: {
+    ...itemArgs({ place: "its place, as text the Arcs stand in order by" }),
+    required: ["place"],
+  },
+  group: "other",
+  does: "place",
+  row: () => null,
+  run: (window, args, report) => {
+    const at = threadAt(window, args)
+    const place = args?.place
+    if (!at?.listed.arc || typeof place !== "string") return
+    const engine = reached(window, at, actOf({ place }))
+    if (!engine) return
+    if (at.listed.arc.place === undefined) {
+      const { host } = at.listed
+      const on = window.machines().find((one) => one.host === host)?.named
+      toast.error(
+        `${on?.name ?? host ?? "This machine"} runs an older Banda: update it to put its Arcs in order.`
+      )
+      return
+    }
+    const sent = mark(engine, at.project, at.listed.id as ThreadId, { place })
+    report?.(sent)
   },
 }
 
@@ -914,6 +956,7 @@ export const threadItems: readonly ItemAction[] = [
   stopWaiting,
   archive,
   pin,
+  place,
   remove,
   move,
   stop,

@@ -41,7 +41,7 @@ function stopsIn(list: Element): HTMLElement[] {
 
 const keyOf = (stop: Element) => stop.getAttribute(PICK)!
 /** Whether `stop` is a row a click goes to, with nothing to show or
- * hide: an open Pane's, or a line of the Arcs' folder. */
+ * hide: an open Pane's, a line of the Arcs' section, or its "+". */
 export const isRow = (stop: Element) =>
   stop.hasAttribute("data-pane") ||
   stop.hasAttribute("data-arc") ||
@@ -148,10 +148,12 @@ export function usePick({
     flushSync(() =>
       group !== null ? toggle(group) : unfold !== null ? toggle(unfold) : more()
     )
-    // After a head, its first stop, which may be an open Pane's row.
+    // After a head, its first stop, which may be an open Pane's row, and
+    // is no stop beside the head's own, as "+".
+    const itemOf = (one: Element) => one.closest("[data-key]")
     const first = stopsIn(own).find(
       (card) =>
-        (group !== null || isCard(card)) &&
+        (group !== null ? itemOf(card) !== itemOf(stop) : isCard(card)) &&
         (!after ||
           after.compareDocumentPosition(card) &
             Node.DOCUMENT_POSITION_FOLLOWING)

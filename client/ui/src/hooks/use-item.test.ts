@@ -1,6 +1,13 @@
 import type { Listed, Lists } from "../pane"
+import { createElement } from "react"
+import { renderToString } from "react-dom/server"
 import { expect, test } from "vitest"
-import { startedBy, titleElsewhere } from "./use-item"
+import {
+  ItemsContext,
+  startedBy,
+  titleElsewhere,
+  useNoArcYet,
+} from "./use-item"
 
 const task = (id: string, more: Partial<Listed> = {}): Listed => ({
   id,
@@ -51,4 +58,21 @@ test("the title of another machine's Task is found by its ID, in whichever Proje
   // machine's are.
   expect(titleElsewhere(all, "t1", "boxb")).toBeUndefined()
   expect(titleElsewhere(all, "t3", "boxb")).toBe("t3")
+})
+
+test("no one knows whether the Person has an Arc until a Project is listed, as in a window that just started", () => {
+  const Said = () => String(useNoArcYet())
+  const said = (all: Lists) =>
+    renderToString(
+      createElement(
+        ItemsContext,
+        { value: { get: () => all, subscribe: () => () => undefined } },
+        createElement(Said)
+      )
+    )
+  expect(said({})).toBe("undefined")
+  expect(said(lists({ p1: [] }))).toBe("true")
+  expect(said(lists({ p1: [task("t1")] }))).toBe("true")
+  expect(said(lists({ p1: [task("t1", { arc: {} })] }))).toBe("false")
+  expect(renderToString(createElement(Said))).toBe("undefined")
 })

@@ -50,12 +50,14 @@ import { ahead, archiveHolds, without } from "./list"
  * A mark the Person gives a Thread, not Banda's Mark that shows what it
  * calls them for: the turn they saw end; `latest`, the latest that ended,
  * as "Mark as read" has it; none, as "Mark as unread" does; archived, or
- * brought back; pinned, or not; or what they saw of it waking by itself.
+ * brought back; pinned, or not; an Arc's place among theirs; or what they
+ * saw of it waking by itself.
  */
 export type PersonMark =
   | { seen: TurnId | "latest" | null }
   | Archive
   | { pinned: boolean }
+  | { place: string }
   | { woke: WokeSeen }
 
 /** `mine` hides or unhides only for the reader. `everyone` is the
@@ -77,6 +79,7 @@ export type Sending = {
   seen?: Part<TurnId | "latest" | null>
   archived?: Part<Archive>
   pinned?: Part<boolean>
+  place?: Part<string>
   woke?: Part<WokeSeen>
 }
 
@@ -127,7 +130,7 @@ function change(
   if (part) Object.assign(now, { [which]: part })
   else delete now[which]
   const next = { ...sendings }
-  if (now.seen || now.archived || now.pinned || now.woke) next[thread] = now
+  if (Object.keys(now).length > 0) next[thread] = now
   else delete next[thread]
   keep(engine, next)
 }
@@ -161,7 +164,9 @@ export async function mark(
         ? ["archived", mark]
         : "pinned" in mark
           ? ["pinned", mark.pinned]
-          : ["woke", mark.woke]
+          : "place" in mark
+            ? ["place", mark.place]
+            : ["woke", mark.woke]
   // Only Close takes the ID from the toast. Undo is a new command.
   const command =
     "archived" in mark && mark.archived && mark.closeId !== undefined
@@ -199,6 +204,7 @@ export function actOf(mark: PersonMark): string {
     return mark.archived ? "Archive" : "Unarchive"
   }
   if ("pinned" in mark) return mark.pinned ? "Pin" : "Unpin"
+  if ("place" in mark) return "Move"
   if ("woke" in mark) return "Dismiss"
   return mark.seen === null ? "Mark as unread" : "Mark as read"
 }
@@ -234,6 +240,8 @@ function commandOf(
   }
   if ("pinned" in mark)
     return send("agents.pin", { thread, pinned: mark.pinned })
+  if ("place" in mark)
+    return send("agents.place_arc", { task: thread, place: mark.place })
   if ("woke" in mark)
     return send("agents.see_woke", { thread, seen: mark.woke })
   const { seen } = mark
@@ -302,6 +310,8 @@ function markedBy(thread: ListedThread, sending: Sending): Shown {
   if (sending.pinned?.to === false) now = without(now, "pinned")
   else if (sending.pinned && now.pinned === undefined)
     now = { ...now, pinned: Number.MAX_SAFE_INTEGER }
+  if (sending.place && now.kind === "arc")
+    now = { ...now, place: sending.place.to }
   // What it saw of its waking moves forward only, as its host keeps it.
   const woke = sending.woke?.to
   const { later } = now
@@ -361,6 +371,7 @@ function settled(
   let seen = heard(sending.seen)
   const archived = heard(sending.archived)
   const pinned = heard(sending.pinned)
+  const place = heard(sending.place)
   const woke = heard(sending.woke)
   if (seen?.to === "latest") {
     const latest = seenOf(thread, "latest")
@@ -370,14 +381,16 @@ function settled(
     seen === sending.seen &&
     archived === sending.archived &&
     pinned === sending.pinned &&
+    place === sending.place &&
     woke === sending.woke
   )
     return sending
-  if (!seen && !archived && !pinned && !woke) return undefined
+  if (!seen && !archived && !pinned && !place && !woke) return undefined
   return {
     ...(seen && { seen }),
     ...(archived && { archived }),
     ...(pinned && { pinned }),
+    ...(place && { place }),
     ...(woke && { woke }),
   }
 }

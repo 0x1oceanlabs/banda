@@ -387,7 +387,7 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
   /**
    * What the Pane makes once the Person sends its first words, where a
    * list has a line of its own for that draft: an Arc's, which stands in
-   * the Arcs' folder and not among the open Panes (#3842). None for any
+   * the Arcs' section and not among the open Panes (#3842). None for any
    * other Pane.
    */
   draft?: (args: A) => Draft | null
@@ -528,13 +528,14 @@ export type Listed = {
    * 0145); none for what works in the folder. Deleting it asks about
    * what is only there. */
   copy?: string
-  /** It is an Arc (ADR 0185): whether it is its Person's main one, and
+  /** It is an Arc (ADR 0185): its `place` among its Person's, compared
+   * as text (ADR 0227, decision 6), none from an engine from before; and
    * how many messages its Agent wrote them that they have not seen, as
    * its engine counted them (ADR 0187, decision 8); none at 0. The
    * Window counts no message itself. `of` is whose it is, where it is
    * another member's, by the ID `members.list` of its machine has (#5370;
    * `ownArc`). None for an ordinary Task. */
-  arc?: { main?: true; unread?: number; of?: PersonId }
+  arc?: { place?: string; unread?: number; of?: PersonId }
   mark: MarkState
   /** When it last changed, in milliseconds since the epoch. */
   changed: number

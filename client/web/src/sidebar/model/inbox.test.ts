@@ -4,6 +4,7 @@ import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import type { Listed, Lists } from "@banda/ui/pane"
 import type { Stand } from "@banda/ui/status"
 import { expect, test } from "vitest"
+import type { ArcsSay } from "./arcs"
 import { type Drawn, sidebarOf } from "./drawn"
 import type { Piece } from "./flat"
 import type { Open } from "./panes"
@@ -153,25 +154,25 @@ function shape({ items }: Pick<Drawn, "items">): string[] {
   }
   return lines
 }
+/** What an Arc's line, or the folded head of them all, says is there. */
+const says = ({ count, unread }: ArcsSay = {}) =>
+  `${count === undefined ? "" : ` ${count}`}${unread ? " •" : ""}`
 function line(block: Piece): string {
   switch (block.kind) {
     case "head":
       return `# ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}`
     case "section":
-      return `## ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}${block.folded ? ", folded" : ""}`
+      return `## ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}${says(block.arcs)}${block.folded ? ", folded" : ""}`
     case "group":
       return `[${block.key}] ${block.waiting} wait, ${block.working} work${block.folded ? ", folded" : ""}`
     case "divider":
       return "---"
-    case "arc": {
-      const { row, count, unread, folds } = block
-      const fold = folds === undefined ? "" : folds ? " ▸" : " ▾"
-      return `arc: ${row.listed.id}${row.listed.arc?.main ? "*" : ""}${count === undefined ? "" : ` ${count}`}${unread ? " •" : ""}${fold}`
-    }
+    case "arc":
+      return `arc: ${block.row.listed.id}${says(block)}`
     case "arc-others":
       return `others: ${block.count}${block.folded ? " ▸" : " ▾"}`
     case "new-arc":
-      return `${block.first ? "first arc" : "new arc"}${block.draft ? ", draft" : ""}`
+      return `new arc: ${block.draft}`
     case "pane":
       return `pane: ${block.pane.id}`
     case "more":
@@ -580,9 +581,9 @@ test("with no Project and no Thread at all, inbox zero is the first run (ADR 009
   const first = of({}, { tab: "inbox" }, [])
   expect(first.zero).toEqual({ working: 0, first: true })
   expect(shape(first)).toEqual(["zero: 0 at work, first run"])
-  // In sections it is the first Arc's line alone, which asks for it
-  // (#3892).
-  expect(shape(of({}, SECTIONS, []))).toEqual(["first arc"])
+  // In sections nothing is drawn, no "Arcs" either: "New" makes the first
+  // (ADR 0227, decision 6).
+  expect(shape(of({}, SECTIONS, []))).toEqual([])
   // A Project, or a Thread even archived, and it is plain inbox zero.
   expect(of({}, { tab: "inbox" }, [banda]).zero).toEqual({ working: 0 })
   const archived = {
@@ -986,7 +987,6 @@ const turned = (...sections: string[]) => ({
 test("in sections, every place stands in one list under its head: Your turn, Open and Working, then Later and the Archive, folded as they first show", () => {
   const drawn = of(LISTS, SECTIONS)
   expect(shape(drawn)).toEqual([
-    "first arc",
     "## Your turn · 6",
     "turn: jot done ship asks woke invoices",
     "## Open · 2",
@@ -1004,7 +1004,6 @@ test("in sections, every place stands in one list under its head: Your turn, Ope
 
 test("a section folds and unfolds by its head: one folded keeps its head and its count, Later unfolded shows its days, the Archive its last", () => {
   expect(shape(of(LISTS, turned("open", "later", "archive")))).toEqual([
-    "first arc",
     "## Your turn · 6",
     "turn: jot done ship asks woke invoices",
     "## Open · 2, folded",
@@ -1028,12 +1027,8 @@ test("a section folds and unfolds by its head: one folded keeps its head and its
 
 test("a section with nothing in it is not drawn, and a Project that waits is first in Your turn", () => {
   const lists = { p1: [listed("old", "rest", on(-2, 9), { archived: true })] }
-  expect(shape(of(lists, SECTIONS))).toEqual([
-    "first arc",
-    "## Archive, folded",
-  ])
+  expect(shape(of(lists, SECTIONS))).toEqual(["## Archive, folded"])
   expect(shape(of(lists, SECTIONS, [banda, client]))).toEqual([
-    "first arc",
     "## Your turn · 1",
     "project missing: Client",
     "## Archive, folded",
@@ -1055,7 +1050,6 @@ test("what the Person pinned stands in Pinned alone, above Your turn, the first 
     )
   const drawn = of(pin(LISTS), SECTIONS)
   expect(shape(drawn)).toEqual([
-    "first arc",
     "## Pinned",
     "later: trip build asks seen",
     "## Your turn · 5",
@@ -1077,8 +1071,7 @@ test("what the Person pinned stands in Pinned alone, above Your turn, the first 
   expect(drawn).toMatchObject({ tabs, yours, keys, counts, calm })
   expect(drawn.zero).toEqual(zero)
   // Its head folds it, as any section's does, and then says how many call.
-  expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 3)).toEqual([
-    "first arc",
+  expect(shape(of(pin(LISTS), turned("pinned"))).slice(0, 2)).toEqual([
     "## Pinned · 1, folded",
     "## Your turn · 5",
   ])
@@ -1105,14 +1098,13 @@ test("a section whose every Task is pinned is not drawn, and a child of a pinned
     ],
   }
   expect(shape(of(lists, SECTIONS))).toEqual([
-    "first arc",
     "## Pinned",
     "working: lead nap",
     "## Working · 1",
     "working: child",
   ])
   // Folded with none that calls, its head says no number.
-  expect(shape(of(lists, turned("pinned")))[1]).toBe("## Pinned, folded")
+  expect(shape(of(lists, turned("pinned")))[0]).toBe("## Pinned, folded")
 })
 
 test("the Archive's section shows its last three, then All in the archive with how many it holds; asked, all of them", () => {
@@ -1122,13 +1114,11 @@ test("the Archive's section shows its last three, then All in the archive with h
     ),
   }
   expect(shape(of(lists, turned("archive")))).toEqual([
-    "first arc",
     "## Archive",
     "archived: a0 a1 a2",
     "+ 5 archive",
   ])
   expect(shape(of(lists, { ...turned("archive"), more: true }))).toEqual([
-    "first arc",
     "## Archive",
     "archived: a0 a1 a2 a3 a4",
   ])
@@ -1140,10 +1130,7 @@ test("the Archive's section shows its last three, then All in the archive with h
   }
   const whole = of(many, { ...turned("archive"), more: true })
   expect(cards(whole)).toHaveLength(ARCHIVE_SHOWN)
-  expect(pieces(whole).map((block) => block.kind)).toEqual([
-    "new-arc",
-    "section",
-  ])
+  expect(pieces(whole).map((block) => block.kind)).toEqual(["section"])
   // Three or fewer leave nothing out.
   const few = { p1: lists.p1.slice(0, ARCHIVE_FIRST) }
   expect(shape(of(few, turned("archive"))).at(-1)).toBe("archived: a0 a1 a2")
@@ -1155,8 +1142,7 @@ test("in sections Working is whole, each child under its parent, and where nothi
       listed(`w${i}`, "working", ago(MINUTE), { began: ago((i + 1) * MINUTE) })
     ),
   }
-  const [first, ...working] = shape(of(many, SECTIONS))
-  expect(first).toBe("first arc")
+  const working = shape(of(many, SECTIONS))
   expect(working[0]).toBe(`## Working · ${SHELF + 2}`)
   expect(working[1].split(" ")).toHaveLength(SHELF + 3)
   expect(working).toHaveLength(2)
@@ -1169,29 +1155,32 @@ test("in sections Working is whole, each child under its parent, and where nothi
     ],
   }
   expect(shape(of(waits, SECTIONS))).toEqual([
-    "first arc",
     "## Waits on · 1",
     "working: wait",
   ])
 })
 
-/** Three Arcs among the Tasks: the main one on this machine, one under
- * it, and the Mac's, each with what its engine counted. */
-const arc = (id: string, unread?: number, more: Partial<Listed> = {}) =>
+/** Three Arcs among the Tasks, two on this machine and the Mac's, each at
+ * its place, with what its engine counted. */
+const arc = (
+  id: string,
+  unread?: number,
+  { arc, ...more }: Partial<Listed> = {}
+) =>
   listed(id, unread ? "done" : "rest", ago(HOUR), {
-    arc: { ...(unread ? { unread } : {}) },
+    arc: { ...(unread ? { unread } : {}), ...arc },
     ...more,
   })
 const WITH_ARCS: Lists = {
   p1: [
     listed("asks", "asking", ago(14 * MINUTE)),
-    arc("ops", 2),
-    arc("chief", 1, { arc: { main: true, unread: 1 } }),
+    arc("ops", 2, { arc: { place: "38" } }),
+    arc("chief", 1, { arc: { place: "18" } }),
     arc("gone", 4, { archived: true }),
   ],
-  p9: [arc("away", 3, { host: "mac", away: true })],
+  p9: [arc("away", 3, { host: "mac", away: true, arc: { place: "28" } })],
 }
-const folder = (
+const withArcs = (
   view: InboxView,
   more: Partial<Parameters<typeof sidebarOf>[0]> = {}
 ) =>
@@ -1208,137 +1197,132 @@ const folder = (
     ...more,
   })
 
-test("in sections the Arcs are a folder above every place, a line each, and stand in no section; folded, its head says by the lists' sum that something is unread, and never by the cards' (ADR 0187, decision 8; #2742, rows 78, 90 and 91; #5598)", () => {
-  // Folded, as it first shows: the main Arc stands for the folder.
-  // Nothing waits at any, and the lists said 9 unread: the head has a dot
-  // and no number.
+test("in sections the Arcs stand first, a line each in the order of their places, on whatever machine, and in no other section; folded, the head says by the lists' sum that something is unread, and never by the cards' (ADR 0187, decision 8; ADR 0227, decision 6; #5598)", () => {
+  // Open as it first shows, each says its own, and one on a machine away
+  // nothing. The head says nothing of them.
   const sum = { unread: 9, partial: false }
-  expect(shape(folder(SECTIONS, { arcs: sum }))).toEqual([
-    "arc: chief* • ▸",
+  const open = withArcs(SECTIONS, { arcs: sum })
+  expect(shape(open)).toEqual([
+    "## Arcs",
+    "arc: chief •",
+    "arc: away",
+    "arc: ops •",
     "## Your turn · 1",
     "turn: asks",
     "## Archive, folded",
   ])
+  // Folded, nothing stands under it. Nothing waits at any, and the lists
+  // said 9 unread: the head has a dot and no number.
+  const folded = (arcs: { unread: number; partial: boolean }) =>
+    shape(withArcs(turned("arcs"), { arcs })).slice(0, 2)
+  expect(folded(sum)).toEqual(["## Arcs •, folded", "## Your turn · 1"])
   // A sum not known whole is no 0 that reads as nothing missed.
-  expect(
-    shape(folder(SECTIONS, { arcs: { unread: 0, partial: true } }))[0]
-  ).toBe("arc: chief* • ▸")
-  expect(
-    shape(folder(SECTIONS, { arcs: { unread: 0, partial: false } }))[0]
-  ).toBe("arc: chief* ▸")
-  // Folded, the Arc under it that is open stands too, with no count: the
-  // head's holds it.
-  expect(
-    shape(folder(SECTIONS, { arcs: sum, focus: "p1:ops" })).slice(0, 2)
-  ).toEqual(["arc: chief* • ▸", "arc: ops"])
-  // Unfolded, each says its own: the main one first, the others as the
-  // lists have them, and one on a machine away nothing.
-  const open = folder(turned("arcs"), { arcs: sum })
-  expect(shape(open).slice(0, 4)).toEqual([
-    "arc: chief* • ▾",
-    "arc: ops •",
-    "arc: away",
-    "new arc",
-  ])
-  // The main Arc alone folds "New Arc" under it, and says its own,
-  // never the sum, folded or not. One that is not the main one, as while
-  // that one's machine is not known, is no folder.
-  const alone = (view: InboxView, main = true) =>
+  expect(folded({ unread: 0, partial: true })[0]).toBe("## Arcs •, folded")
+  expect(folded({ unread: 0, partial: false })[0]).toBe("## Arcs, folded")
+  // Of one Arc alone it says its own, never the sum.
+  // With none but another member's it says nothing.
+  const alone = (one: Listed) =>
     shape(
-      sidebarOf({
-        lists: {
-          p1: [arc("chief", 1, { arc: { ...(main && { main }), unread: 1 } })],
-        },
-        now: NOW,
-        projects: HERE,
-        elsewhere: [],
-        settings: {
-          group: "none",
-          inbox: { order: "oldest", open: true, working: true },
-        },
-        view,
+      withArcs(turned("arcs"), {
+        lists: { p1: [one] },
         arcs: { unread: 9, partial: true },
       })
-    ).filter((line) => /arc/.test(line))
-  expect(alone(SECTIONS)).toEqual(["arc: chief* • ▸"])
-  expect(alone(turned("arcs"))).toEqual(["arc: chief* • ▾", "new arc"])
-  expect(alone(turned("arcs"), false)).toEqual(["arc: chief •"])
+    )[0]
+  expect(alone(arc("chief", 1))).toBe("## Arcs •, folded")
+  expect(alone(arc("chief"))).toBe("## Arcs, folded")
+  const anns = arc("anns", 1, { arc: { of: "ann" as PersonId } })
+  expect(alone(anns)).toBe("## Arcs, folded")
   // No Arc is a card of a section, calls in Your turn, or is walked by
   // Alt+U; one archived is put away as a Task is.
   expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])
   expect(open.yours).toBe(1)
   expect(open.keys).toEqual(["p1:asks"])
   expect(open.tabs.archive.count).toBe(1)
+  // With only that one, there is no section.
+  const gone = WITH_ARCS.p1.filter((one) => one.id === "gone")
+  expect(shape(withArcs(SECTIONS, { lists: { p1: gone } }))).toEqual([
+    "## Archive, folded",
+  ])
 })
 
-test("another member's Arcs are no part of the folder's head, count or New Arc: they stand after it under one line, folded at first, each member's together, the main one first, with no count; the one open shows, folded too (#5370)", () => {
-  const of = (person: string, id: string, main?: true) =>
-    arc(id, 7, {
-      arc: { unread: 7, of: person as PersonId, ...(main && { main }) },
-    })
+test("an Arc of an engine from before stands by when its Task was made, among those with a place (ADR 0227)", () => {
+  const at = (moment: string) =>
+    `${moment.slice(0, 8)}-${moment.slice(8)}-7abc-8def-0123456789ab`
+  const old = arc(at("01a2a2850000"))
+  const lists: Lists = {
+    p1: [
+      arc("late", 0, { arc: { place: "01a2a28600000123456789ab8" } }),
+      old,
+      arc("early", 0, { arc: { place: "01a2a28400000123456789ab8" } }),
+    ],
+  }
+  expect(shape(withArcs(SECTIONS, { lists })).slice(1)).toEqual([
+    "arc: early",
+    `arc: ${old.id}`,
+    "arc: late",
+  ])
+})
+
+test("another member's Arcs are no part of the count: they stand after the Person's own under one line, folded at first, each member's together, with no count (#5370)", () => {
+  const of = (person: string, id: string, place: string) =>
+    arc(id, 7, { arc: { of: person as PersonId, place } })
   const theirs = [
-    of("bob", "releases"),
-    of("ann", "garden"),
-    of("ann", "anns", true),
-    of("bob", "bobs", true),
+    of("bob", "releases", "28"),
+    of("ann", "garden", "28"),
+    of("ann", "anns", "18"),
+    of("bob", "bobs", "18"),
   ]
   const lists: Lists = { ...WITH_ARCS, p1: [...theirs, ...WITH_ARCS.p1] }
   const lines = (
     view: InboxView,
     more: Partial<Parameters<typeof sidebarOf>[0]> = {}
   ) =>
-    shape(folder(view, { lists, ...more })).filter((line) =>
-      /arc|^others/.test(line)
+    shape(withArcs(view, { lists, ...more })).filter((line) =>
+      /[aA]rc(:|s)|^others/.test(line)
     )
-  const sum = { unread: 9, partial: false }
-  const own = ["arc: chief* • ▾", "arc: ops •", "arc: away", "new arc"]
-  expect(lines(SECTIONS, { arcs: sum })).toEqual(["arc: chief* • ▸"])
-  expect(lines(turned("arcs"))).toEqual([...own, "others: 4 ▸"])
-  expect(lines(turned("arcs", "others"))).toEqual([
+  const own = ["## Arcs", "arc: chief •", "arc: away", "arc: ops •"]
+  expect(lines(SECTIONS)).toEqual([...own, "others: 4 ▸"])
+  expect(lines(turned("others"))).toEqual([
     ...own,
     "others: 4 ▾",
-    "arc: anns*",
+    "arc: anns",
     "arc: garden",
-    "arc: bobs*",
+    "arc: bobs",
     "arc: releases",
   ])
-  const focus = "p1:garden"
-  expect(lines(SECTIONS, { focus, arcs: sum })).toEqual([
-    "arc: chief* • ▸",
-    "arc: garden",
-  ])
-  expect(lines(turned("arcs"), { focus })).toEqual([
-    ...own,
-    "others: 4 ▸",
-    "arc: garden",
-  ])
+  expect(lines(turned("arcs"))).toEqual(["## Arcs, folded"])
   // One that calls the Person, who wrote in it, has its look on the folded
-  // line, and on the folded folder's head; opened, on its own line alone.
+  // line, and on the folded head; opened, on its own line alone.
   const asks = listed("anns", "asking", ago(MINUTE), {
-    arc: { main: true, of: "ann" as PersonId },
+    arc: { of: "ann" as PersonId },
   })
-  const called = (view: InboxView, own = WITH_ARCS.p1) =>
-    pieces(folder(view, { lists: { p1: [asks, ...own] } })).flatMap((one) =>
-      "calls" in one && one.calls
-        ? [`${one.kind}: ${one.calls.mark} ${one.calls.first.listed.id}`]
-        : []
+  const called = (view: InboxView) =>
+    pieces(withArcs(view, { lists: { p1: [asks, ...WITH_ARCS.p1] } })).flatMap(
+      (one) => {
+        const calls =
+          one.kind === "section"
+            ? one.arcs?.calls
+            : one.kind === "arc-others"
+              ? one.calls
+              : undefined
+        return calls
+          ? [`${one.kind}: ${calls.mark} ${calls.first.listed.id}`]
+          : []
+      }
     )
-  expect(called(SECTIONS)).toEqual(["arc: asking anns"])
-  // So where the Person has the main Arc alone.
-  const chief = WITH_ARCS.p1.filter((one) => one.arc?.main)
-  expect(called(SECTIONS, chief)).toEqual(["arc: asking anns"])
-  expect(called(turned("arcs"))).toEqual(["arc-others: asking anns"])
-  expect(called(turned("arcs", "others"))).toEqual([])
-  // With none of their own, the first one's line stands before them.
+  expect(called(turned("arcs"))).toEqual(["section: asking anns"])
+  expect(called(SECTIONS)).toEqual(["arc-others: asking anns"])
+  expect(called(turned("others"))).toEqual([])
+  // With none of their own, the section stands with that one line.
   expect(lines(SECTIONS, { lists: { p1: theirs } })).toEqual([
-    "first arc",
+    "## Arcs",
     "others: 4 ▸",
   ])
   // A Task another's Arc leads stays in the list, as no line of the
   // Person's own shows that it asks.
   const led = (parent: string) =>
     listed(`by-${parent}`, "asking", ago(MINUTE), { parent })
-  const hidden = folder(SECTIONS, {
+  const hidden = withArcs(SECTIONS, {
     lists: { p1: [...lists.p1, led("garden"), led("ops")] },
     settings: {
       group: "none",
@@ -1352,7 +1336,7 @@ test("another member's Arcs are no part of the folder's head, count or New Arc: 
   ])
 })
 
-test("a new Arc's draft stands in the Arcs' folder, folded too, and not among the open Panes; with no Arc listed, in the first one's line; with no main Arc, and for a second one, it is an open Pane (#3842, #3892; #2742, row 73)", () => {
+test("a new Arc's draft stands last of the Person's own lines, and not among the open Panes, folded away too; with no Arc yet it is the section's one line; a second one is an open Pane (#3842, #3892; ADR 0227, decision 6)", () => {
   const draft = (id: string): Open => ({
     id,
     project: "p1" as ProjectId,
@@ -1361,35 +1345,32 @@ test("a new Arc's draft stands in the Arcs' folder, folded too, and not among th
     draft: "arc",
   })
   const lines = (view: InboxView, open: Open[], lists: Lists = WITH_ARCS) =>
-    shape(folder(view, { open, lists })).filter((line) =>
-      /^(new arc|first arc|pane|## Panes)/.test(line)
+    shape(withArcs(view, { open, lists })).filter(
+      (line) => !/turn|Archive/.test(line)
     )
-  expect(lines(turned("arcs"), [draft("d1")])).toEqual(["new arc, draft"])
-  expect(lines(SECTIONS, [draft("d1")])).toEqual(["new arc, draft"])
-  expect(lines(SECTIONS, [])).toEqual([])
+  const own = ["## Arcs", "arc: chief •", "arc: away", "arc: ops •"]
+  expect(lines(SECTIONS, [])).toEqual(own)
+  expect(lines(SECTIONS, [draft("d1")])).toEqual([...own, "new arc: d1"])
   expect(lines(SECTIONS, [draft("d1"), draft("d2")])).toEqual([
-    "new arc, draft",
+    ...own,
+    "new arc: d1",
     "## Panes · 1",
     "pane: d2",
   ])
+  expect(lines(turned("arcs"), [draft("d1")])).toEqual(["## Arcs, folded"])
   expect(lines(SECTIONS, [draft("d1")], { p1: [] })).toEqual([
-    "first arc, draft",
+    "## Arcs",
+    "new arc: d1",
   ])
-  expect(lines(SECTIONS, [], { p1: [] })).toEqual(["first arc"])
-  // An Arc listed that is not the main one, as while that one's machine
-  // is not known yet, is no first one: nothing asks for it.
-  expect(lines(SECTIONS, [draft("d1")], { p1: [arc("ops", 2)] })).toEqual([
-    "## Panes · 1",
-    "pane: d1",
+  const theirs = arc("anns", 0, { arc: { of: "ann" as PersonId } })
+  expect(lines(SECTIONS, [draft("d1")], { p1: [theirs] })).toEqual([
+    "## Arcs",
+    "new arc: d1",
+    "others: 1 ▸",
   ])
-  // Nor is one archived, the main one even.
-  const shelved = {
-    p1: [arc("chief", 0, { archived: true, arc: { main: true } })],
-  }
-  expect(lines(SECTIONS, [], shelved)).toEqual([])
 })
 
-test("the list of tabs, the window the Person knows, has no folder: an Arc stands there as the Task it is, whatever the sum", () => {
+test("the list of tabs, the window the Person knows, has no such section: an Arc stands there as the Task it is, whatever the sum", () => {
   const plain: Lists = Object.fromEntries(
     Object.entries(WITH_ARCS).map(([project, all]) => [
       project,
@@ -1402,7 +1383,7 @@ test("the list of tabs, the window the Person knows, has no folder: an Arc stand
   )
   const tabs = { tab: "inbox" } as const
   const was = of(plain, tabs)
-  const now = folder(tabs, { arcs: { unread: 9, partial: true } })
+  const now = withArcs(tabs, { arcs: { unread: 9, partial: true } })
   expect(shape(now)).toEqual(shape(was))
   expect(now.tabs).toEqual(was.tabs)
   expect(now.keys).toEqual(was.keys)
@@ -1436,6 +1417,7 @@ test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list 
       })
     )
   expect(drawn(true)).toEqual([
+    "## Arcs",
     "arc: ops",
     "## Pinned",
     "turn: kept",
@@ -1446,6 +1428,7 @@ test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list 
   // Off, the one it leads leaves; pinned, it stays; one an archived Arc
   // started stands as any Task.
   expect(drawn(false)).toEqual([
+    "## Arcs",
     "arc: ops",
     "## Pinned",
     "turn: kept",
@@ -1479,16 +1462,17 @@ test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, an
     view: SECTIONS,
   })
   expect(drawn.zero).toBeUndefined()
-  expect(shape(drawn)).toEqual(["arc: ops", "## Archive, folded"])
+  expect(shape(drawn)).toEqual(["## Arcs", "arc: ops", "## Archive, folded"])
   expect(drawn.tabs.archive.count).toBe(1)
 })
 
-test("an Arc's line says one number, how much waits for its Person: its own Questions, those of the Tasks it leads, hidden or not, and its Plan's steps that wait; with none, a dot for what is unread; the folded head says the folder's (#5598)", () => {
+test("an Arc's line says one number, how much waits for its Person: its own Questions, those of the Tasks it leads, hidden or not, and its Plan's steps that wait; with none, a dot for what is unread; the folded head says the sum (#5598)", () => {
   const ask = (id: string) => ({ id, item: id, words: "Which?", at: 1 })
   const lists: Lists = {
     p1: [
-      arc("chief", 2, { arc: { main: true, unread: 2 } }),
+      arc("chief", 2, { arc: { place: "18" } }),
       arc("ops", 5, {
+        arc: { place: "28" },
         needs: [
           ask("q0"),
           { id: "step:1", words: "Sign it", step: true as const },
@@ -1530,19 +1514,21 @@ test("an Arc's line says one number, how much waits for its Person: its own Ques
       })
     ).flatMap((piece) =>
       piece.kind === "arc"
-        ? [[piece.row.listed.title, piece.count, piece.unread, piece.calls]]
-        : []
+        ? [[piece.row.listed.title, piece.count, piece.unread]]
+        : piece.kind === "section" && piece.arcs && piece.folded
+          ? [[piece.label, piece.arcs.count, piece.arcs.unread]]
+          : []
     )
   // Unfolded, each its own: a number wins over the dot, and no second
   // mark says that a led Task asks.
   const each = [
-    ["chief", undefined, true, undefined],
-    ["ops", 4, undefined, undefined],
+    ["chief", undefined, true],
+    ["ops", 4, undefined],
   ]
-  expect(lines(false, ["arcs"])).toEqual(each)
-  expect(lines(true, ["arcs"])).toEqual(each)
-  // Folded, the head says the whole folder's.
-  expect(lines(false)).toEqual([["chief", 4, undefined, undefined]])
+  expect(lines(false)).toEqual(each)
+  expect(lines(true)).toEqual(each)
+  // Folded, the head says what waits in all of them.
+  expect(lines(false, ["arcs"])).toEqual([["Arcs", 4, undefined]])
 })
 
 test("Projects joins common sources across machines while preserving the original row and action keys", () => {

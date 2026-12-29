@@ -104,7 +104,7 @@ function choicesOf(choices: readonly Choice[]): Choice[] {
 }
 
 /** Whether a wait is what an Arc asked to be told of other Tasks (ADR
- * 0220), by its source: a main Arc has it for good, so no Task stands
+ * 0220), by its source: an Arc has it for good, so no Task stands
  * Waits on for it, and it is nothing on an Arc's desk. */
 export const isNews = ({ source }: { source: string }): boolean =>
   source === "agents.tasks"
@@ -214,13 +214,13 @@ export function listedOf(
     id: thread.id,
     title: thread.title || "New Task",
     ...(thread.copy !== undefined ? { copy: thread.copy } : {}),
-    // An Arc, as its engine says it (ADR 0187): whether it is the main
-    // one, its count of unread messages, which nothing here adds, and
+    // An Arc, as its engine says it (ADR 0187): its place among its
+    // Person's, its count of unread messages, which nothing here adds, and
     // whose it is where it is another member's.
     ...(thread.kind === "arc"
       ? {
           arc: {
-            ...(thread.main ? { main: true as const } : {}),
+            ...(thread.place !== undefined ? { place: thread.place } : {}),
             ...(thread.unread ? { unread: thread.unread } : {}),
             ...(thread.of ? { of: thread.of } : {}),
           },

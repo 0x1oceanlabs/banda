@@ -1075,14 +1075,14 @@ async function byId(tile: Locator): Promise<Locator> {
 /** The first Project, Work. The first run's draft Arc has to be in
  * front before the Project is added or it would never open (#3892). */
 export async function addWork(window: Window): Promise<void> {
-  const first = sidebarOf(window.page).locator("[data-new-arc=first]")
+  const first = sidebarOf(window.page).locator("[data-new-arc=draft]")
   await expect(first).toHaveAttribute("data-current", "true")
   const folder = join(window.dir, "root", "Work")
   mkdirSync(folder, { recursive: true })
   const added = JSON.parse(window.banda("project", "add", folder))
   works.set(window, added.ok.id as string)
   window.banda("act", "pane.close")
-  await expect(first).not.toHaveAttribute("data-current", "true")
+  await expect(first).toHaveCount(0)
 }
 
 /** The new window's card, where the Task in front and its side panel are. */

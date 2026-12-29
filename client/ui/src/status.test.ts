@@ -1,3 +1,4 @@
+import type { PersonId } from "@banda/contract"
 import { expect, test } from "vitest"
 import type { Listed, Lists } from "./pane"
 import type { MarkDoing, MarkState } from "./lib/mark-state"
@@ -16,6 +17,7 @@ import {
   atRest,
   may,
   mayChange,
+  noArcEver,
   noArcYet,
   sameDoes,
   type Stand,
@@ -305,11 +307,11 @@ test("what may be done with a Task its engine says, else the rule before it", ()
   for (const act of ["archive", "delete", "pin"] as const)
     expect(may(thing({ can: none }), act)).toBe(false)
   expect(may(thing({ can: { ...none, pin: true } }), "pin")).toBe(true)
-  // An engine from before `can`: an archive of what is at rest and not
-  // the main Arc; the rest as offered.
+  // An engine from before `can`: an archive of what is at rest;
+  // the rest as offered.
   expect(may(thing(), "archive")).toBe(true)
   expect(may(thing({ mark: "asking" }), "archive")).toBe(false)
-  expect(may(thing({ arc: { main: true } }), "archive")).toBe(false)
+  expect(may(thing({ arc: {} }), "archive")).toBe(true)
   expect(may(thing({ mark: "working" }), "pin")).toBe(true)
   expect(may(thing(), "delete")).toBe(true)
 })
@@ -531,12 +533,16 @@ test("a Task stands where its engine says, and its mark is made of that word", (
   expect(standOf(away, 0)).toBe("later")
 })
 
-test("the Arc offered is the first only where no Arc is listed at all, on any machine, archived or not (#3892)", () => {
+test("the Arc offered is the first where no Arc of the Person's is listed, on any machine, but in the Archive (#3892; ADR 0227, decision 4)", () => {
   const lists = (...items: Partial<Listed>[]) =>
     ({ p1: [thing()], p2: items.map(thing) }) as Lists
   expect(noArcYet({})).toBe(true)
   expect(noArcYet(lists())).toBe(true)
   expect(noArcYet(lists({ arc: {} }))).toBe(false)
-  expect(noArcYet(lists({ arc: { main: true }, archived: true }))).toBe(false)
+  expect(noArcYet(lists({ arc: {}, archived: true }))).toBe(true)
+  expect(noArcYet(lists({ arc: { of: "ann" as PersonId } }))).toBe(true)
   expect(noArcYet(lists({ arc: {}, host: "mac", away: true }))).toBe(false)
+  // The first run's draft comes unasked, so an archived one counts there.
+  expect(noArcEver(lists({ arc: {}, archived: true }))).toBe(false)
+  expect(noArcEver(lists({ arc: { of: "ann" as PersonId } }))).toBe(true)
 })

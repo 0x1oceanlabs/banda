@@ -184,6 +184,23 @@ test("a pin on its way is later than any the host said, and keeps the host's own
   )
 })
 
+test("an Arc's place shows at once, until its host heard it; what is no Arc has none, and one refused goes back (ADR 0227, decision 6)", async () => {
+  const { engine, asked } = engineIn()
+  const arc = thread({ kind: "arc", place: "28" })
+  const put = mark(engine, PROJECT, "t1", { place: "18" })
+  expect(shownOf(engine, list(1, arc)).place).toBe("18")
+  expect(shownOf(engine, list(1, thread())).place).toBeUndefined()
+  asked[0]!.answer(10)
+  expect(await put).toBe(true)
+  expect(shownOf(engine, list(9, arc)).place).toBe("18")
+  settle(engine, list(10, arc))
+  expect(sendingTo(engine)).toEqual({})
+  const again = mark(engine, PROJECT, "t1", { place: "38" })
+  asked[1]!.refuse(new Error("no"))
+  expect(await again).toBe(false)
+  expect(shownOf(engine, list(11, arc)).place).toBe("28")
+})
+
 test("where nothing is on its way, the list is the host's, the same one", () => {
   const { engine } = engineIn()
   const threads = [thread()]

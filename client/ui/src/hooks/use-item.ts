@@ -11,6 +11,7 @@ import { createContext, useCallback, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
 import { type Readable, useStore } from "@banda/core/react"
 import type { Listed, Lists } from "../pane"
+import { noArcYet } from "../status"
 
 const NONE: Lists = {}
 
@@ -34,6 +35,15 @@ export function useItem(
   )
   return useStore(useContext(ItemsContext), select)
 }
+
+/** {@link noArcYet} of what this window lists, looked for only while
+ * `asked`; none while no Project is listed, as no one knows then: a window
+ * that just started, or one that is given no Items. */
+export const useNoArcYet = (asked = true): boolean | undefined =>
+  useStore(useContext(ItemsContext), asked ? noArcIn : notAsked)
+const noArcIn = (lists: Lists) =>
+  Object.keys(lists).length === 0 ? undefined : noArcYet(lists)
+const notAsked = () => undefined
 
 /** A Task an Agent started, and the Project that has it. */
 export type Started = { project: ProjectId; listed: Listed }

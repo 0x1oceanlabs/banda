@@ -13,7 +13,7 @@
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc, STAND_WORDS, type Stand } from "@banda/ui/status"
-import { type ArcBlock, type ArcsHeard, folderOf } from "./arcs"
+import { type ArcBlock, type ArcsHeard, arcsOf, type ArcsSay } from "./arcs"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, liveWork, pieceKey, type Row, rowKey } from "./rows"
 import {
@@ -123,16 +123,18 @@ export type ProjectsHeard = {
 export type Block =
   /** A part's or a bucket's heading, with how many it holds. */
   | { kind: "head"; key: string; label: string; count?: number }
-  /** A line of the Arcs' folder, the list's first part (`arcs.ts`). */
+  /** A line of the Arcs' section, the list's first (`arcs.ts`). */
   | ArcBlock
   /** A section's head, where every place stands in one list (ADR 0188):
    * its word, how many it holds where it says so, and whether it is
-   * folded; unless it is, what it holds follows it. */
+   * folded; unless it is, what it holds follows it. The Arcs' has what it
+   * says of them (`arcs`), which "New Arc" stands beside. */
   | {
       kind: "section"
       key: string
       label: string
       count?: number
+      arcs?: ArcsSay
       folded: boolean
     }
   /** A group's header (decision 7): its Project (none for the group of
@@ -254,8 +256,8 @@ const newest = (a: Entry, b: Entry) => b.at - a.at
  * which each row stands where it does, and of what it `heard` of this
  * machine's Projects: those that wait for the Person go first in Your
  * turn, and with no Project and no Thread at all, inbox zero is the first
- * run. In sections, the Arcs are the folder's lines, as `arcs` has it,
- * and stand in no section; a Task the Person pinned is drawn in Pinned
+ * run. In sections, the Arcs are the first one's lines, as `arcs` has it,
+ * and stand in no other; a Task the Person pinned is drawn in Pinned
  * alone, whatever it does, and is counted and called as it stands.
  */
 export function inboxOf(
@@ -273,10 +275,10 @@ export function inboxOf(
     later: [],
     archived: [],
   }
-  // In sections an Arc is a line of the Arcs' folder, and the sections
+  // In sections an Arc is a line of the Arcs' section, and the others
   // hold Tasks alone (#2742, row 91); one archived is put away as any
-  // Task. The list of tabs has no folder: there it stands as a Task.
-  const inFolder = (row: Row) =>
+  // Task. The list of tabs has no sections: there it stands as a Task.
+  const inArcs = (row: Row) =>
     view.sections === true &&
     row.listed.arc !== undefined &&
     row.stand !== "archived"
@@ -296,7 +298,7 @@ export function inboxOf(
   // another member's Arc leads stays in the list, as no line of the
   // Person's own shows that it asks (#5370).
   const arcOf = (row: Row) => {
-    if (inFolder(row)) return row
+    if (inArcs(row)) return row
     if (
       view.sections &&
       view.arcs?.tasks === false &&
@@ -317,7 +319,7 @@ export function inboxOf(
       .map((row) => [row.listed.id, row])
   )
   const led: Record<string, Row[]> = {}
-  // Only the Arcs' folder, which sections alone have, reads it.
+  // Only the Arcs' section reads it.
   for (const row of view.sections ? rows : []) {
     const { parent, archived, on } = row.listed
     const arc = parent && !archived && on === undefined && arcsById.get(parent)
@@ -348,7 +350,7 @@ export function inboxOf(
   // line stands under one more fold (#5370).
   for (const row of rows) {
     const tab = jumpFor(row)
-    if (tab && inFolder(row) && !ownArc(row.listed))
+    if (tab && inArcs(row) && !ownArc(row.listed))
       viaArc[tab] ??= {
         group: sectionKey("arcs"),
         key: pieceKey(undefined, itemKey(row)),
@@ -449,7 +451,7 @@ export function inboxOf(
     // folded, how many in it call: they show nowhere else.
     if (view.sections) {
       const some = view.more ? ARCHIVE_SHOWN : ARCHIVE_FIRST
-      const pinned = rows.filter((row) => !inFolder(row) && isPinned(row))
+      const pinned = rows.filter((row) => !inArcs(row) && isPinned(row))
       const rest = (held: readonly Entry[]) =>
         held.filter(({ row }) => !isPinned(row))
       const [turns, opens, busy] = [turn, open, working].map(rest)
@@ -474,17 +476,10 @@ export function inboxOf(
       const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
-        ...folderOf(
-          rows.filter(inFolder),
-          folded,
-          arcs,
-          !rows.some((row) => ownArc(row.listed)),
-          led,
-          now
-        ),
+        ...arcsOf(rows.filter(inArcs), folded, arcs, led, now),
         // No inbox zero: a place with nothing in it is not drawn, and the
-        // first run is the first Arc's line alone, and its draft (#3892;
-        // Roma, 2026-12-19, #4393).
+        // first run is the first Arc's draft alone (#3892; Roma,
+        // 2026-12-19, #4393).
         ...section(
           "pinned",
           PINNED,

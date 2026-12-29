@@ -1,5 +1,5 @@
 import { useMachineOf, useReach } from "@banda/core/react"
-import { ArcOrb, BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
+import { BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
 import { Badge } from "@banda/ui/components/badge"
 import { Button } from "@banda/ui/components/button"
 import { FadeText } from "@banda/ui/components/fade-text"
@@ -10,9 +10,8 @@ import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
 import { useContext } from "react"
 import { rowLook } from "../cards/row"
-import type { ArcBlock, ArcCalls } from "../model/arcs"
+import type { ArcBlock, ArcCalls, ArcsSay } from "../model/arcs"
 import type { Row } from "../model/rows"
-import { sectionKey } from "../model/sections"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
 import { useOpen } from "./open"
@@ -20,24 +19,14 @@ import { useNameField } from "./ThreadRow"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
 
-/** The fold of the Arcs' folder, in the list's view. */
-const FOLD = sectionKey("arcs")
-
 /**
- * An Arc's line in the Arcs' folder (ADR 0187, decision 6; #2742, rows
- * 78, 90 and 91): its orb, its name, the main Arc's bold, and how many
- * of its messages the Person has not seen. The number is its engine's,
- * the folded folder's the lists' sum, with a plus where that is at least
- * so many: the line counts nothing. An Arc whose machine is out of reach
- * is dim. A click, or Enter on the pick, opens it as a Task's card opens
- * its Task (`pane.pick`); a right click opens its menu, the cards' own
- * (`CardMenu`, #3924), whose Rename… opens the field in the line. The
- * folder's first line ends with the chevron that folds it, and every other
- * keeps its room, so the counts stand in one column. While the list hides
- * the Tasks it leads (`[arcs] tasks`, row 17), one that asks the Person
- * shows the loudest one's mark before the count, as a folded Project's
- * header does (#4106); a click on it opens that Task, as its card would.
- * Another member's Arc says whose it is at its end (#5370).
+ * An Arc's line in the section "Arcs" (ADR 0227, decision 6): its orb,
+ * its name, and what of it waits for the Person (`ArcSays`). An Arc whose
+ * machine is out of reach is dim. A click, or Enter on the pick, opens it
+ * as a Task's card opens its Task (`pane.pick`); a right click opens its
+ * menu, the cards' own (`CardMenu`, #3924), whose Rename… opens the field
+ * in the line. The Person drags it to its place (`useArcDrag.ts`). Another
+ * member's Arc says whose it is at its end (#5370).
  */
 export function ArcRow({
   arc,
@@ -55,15 +44,11 @@ export function ArcRow({
   current: boolean
 }) {
   const open = useOpen()
-  const view = useContext(ViewContext)
-  const { row, count, unread, folds, calls } = arc
+  const { row, count, unread } = arc
   const { listed } = row
   const away = listed.away === true
   const whose = useWhose(row)
-  const field = useNameField(
-    row,
-    "-ml-1.5 h-6 min-w-0 flex-1 text-ui font-normal"
-  )
+  const field = useNameField(row, "-ml-1.5 h-6 min-w-0 flex-1 text-ui")
   const stopProps = {
     ...pickProps(stop, picked),
     // A row a click goes to, for the pick's Enter (`isRow`).
@@ -71,15 +56,14 @@ export function ArcRow({
     "data-row": "",
     "data-current": current || undefined,
     tabIndex: -1,
-    // Heard after its name, which stays the Arc's.
-    "aria-description": calls && callsSaid(calls),
-    className: cn(
-      "flex min-h-8 min-w-0 flex-1 items-center gap-2 rounded-control px-2 text-left text-ui outline-none",
-      away && "text-muted-foreground",
-      listed.arc?.main && "font-semibold"
+    ...rowLook(
+      { current },
+      // In the hand it is lifted alone (`lifted.ts`): as wide as the
+      // sidebar, one tilted or grown would run past the window's edge.
+      "flex w-full min-w-0 items-center gap-2 px-2 text-left text-ui outline-none data-carried:scale-100 data-carried:rotate-0",
+      away && "text-muted-foreground"
     ),
   }
-  // Named in place, it is no button: a field stands in none.
   const held = (
     <>
       <ThreadMark
@@ -96,78 +80,53 @@ export function ArcRow({
       {whose && (
         <span
           data-arc-of=""
-          className="max-w-1/2 shrink-0 truncate text-meta font-normal text-muted-foreground"
+          className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground"
         >
           {whose}
         </span>
       )}
-      {calls && <CallsMark calls={calls} />}
-      {/* Its one number: what waits for the Person, its desk's count;
-          with nothing waiting, a dot for what it wrote them unseen. */}
-      {count !== undefined && (
-        <Badge
-          data-arc-count=""
-          aria-label={`${count} for you`}
-          variant="count"
-        >
-          {count}
-        </Badge>
-      )}
-      {unread && (
-        <span
-          data-arc-unread=""
-          role="img"
-          aria-label="Unread"
-          className="mx-1 size-1.5 shrink-0 rounded-full bg-muted-foreground"
-        />
-      )}
+      <ArcSays count={count} unread={unread} />
     </>
   )
-  const line = (
-    <div {...rowLook({ current }, "group/arc flex items-center gap-1 pr-1")}>
-      {field ? (
-        <div {...stopProps}>{held}</div>
-      ) : (
-        <button
-          type="button"
-          {...stopProps}
-          // The focus stays where it was: on the list, or in a Pane.
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            // On its calls' mark, the Task that asks; else the Arc.
-            const { project, listed: to } =
-              calls &&
-              event.target instanceof Element &&
-              event.target.closest("[data-arc-calls]")
-                ? calls.first
-                : row
-            open("pane.pick", { project: project.id, pane: to.pane })
-          }}
-        >
-          {held}
-        </button>
-      )}
-      {folds === undefined ? (
-        <span aria-hidden className="size-5 shrink-0" />
-      ) : (
-        <Button
-          variant="ghost"
-          size="icon-row"
-          tabIndex={-1}
-          aria-expanded={!folds}
-          aria-label="The Arcs under it"
-          title="The Arcs under it"
-          data-arc-fold=""
-          className="shrink-0 text-muted-foreground"
-          onMouseDown={(event) => event.preventDefault()}
-          onClick={() => view?.toggle(FOLD)}
-        >
-          <FoldIcon folded={folds} />
-        </Button>
-      )}
-    </div>
+  // Named in place, it is no button: a field stands in none.
+  if (field) return <div {...stopProps}>{held}</div>
+  return (
+    <CardMenu row={row}>
+      <button
+        type="button"
+        {...stopProps}
+        // The focus stays where it was: on the list, or in a Pane.
+        onMouseDown={(event) => event.preventDefault()}
+        onClick={() =>
+          open("pane.pick", { project: row.project.id, pane: listed.pane })
+        }
+      >
+        {held}
+      </button>
+    </CardMenu>
   )
-  return field ? line : <CardMenu row={row}>{line}</CardMenu>
+}
+
+/** The one thing a line says of its Arc, and the folded head of them all:
+ * how much waits for the Person, its desk's count; with nothing waiting, a
+ * dot for what it wrote them unseen. */
+export function ArcSays({ count, unread }: Omit<ArcsSay, "calls">) {
+  if (count !== undefined)
+    return (
+      <Badge data-arc-count="" aria-label={`${count} for you`} variant="count">
+        {count}
+      </Badge>
+    )
+  return (
+    unread && (
+      <span
+        data-arc-unread=""
+        role="img"
+        aria-label="Unread"
+        className="mx-1 size-1.5 shrink-0 rounded-full bg-muted-foreground"
+      />
+    )
+  )
 }
 
 /** Whose the Arc of `row` is, where it is another member's (#5370), as its
@@ -179,25 +138,38 @@ function useWhose({ project, listed }: Row): string | undefined {
   return member && calledOf(member, machine ?? "this machine")
 }
 
-/** The mark of other members' Arcs that call the Person, under a folded
- * line of the folder. */
-const CallsMark = ({ calls }: { calls: ArcCalls }) => (
-  <span data-arc-calls="" title={callsSaid(calls)} className="flex">
-    <BandaMark
-      variant="agent"
-      state={calls.mark}
-      playful={0}
-      className="size-3.5"
-    />
-  </span>
-)
+/** The mark of other members' Arcs that call the Person, on the folded
+ * line over them: a click on it opens the one that asks, and unfolds
+ * nothing. */
+export function CallsMark({ calls }: { calls: ArcCalls }) {
+  const open = useOpen()
+  const { project, listed } = calls.first
+  return (
+    <span
+      data-arc-calls=""
+      title={callsSaid(calls)}
+      className="flex"
+      onClick={(event) => {
+        event.stopPropagation()
+        open("pane.pick", { project: project.id, pane: listed.pane })
+      }}
+    >
+      <BandaMark
+        variant="agent"
+        state={calls.mark}
+        playful={0}
+        className="size-3.5"
+      />
+    </span>
+  )
+}
 
-/** What an Arc's calls' mark says, in its tip and to a screen reader. */
-const callsSaid = ({ count, first }: ArcCalls): string =>
+/** What the calls' mark says, in its tip and to a screen reader. */
+export const callsSaid = ({ count, first }: ArcCalls): string =>
   count === 1 ? `${first.listed.title} asks you` : `${count} Arcs ask you`
 
 /**
- * "Other members'", the last line of the Arcs' folder (#5370): how many
+ * "Other members'", the last line of the section "Arcs" (#5370): how many
  * Arcs its machines' other members have. A click, or Enter on the pick,
  * shows them after it, each a line with whose it is, and hides them.
  */
@@ -236,38 +208,28 @@ export function OthersRow({
       </span>
       {calls && <CallsMark calls={calls} />}
       <span aria-hidden className="grid size-5 shrink-0 place-items-center">
-        <FoldIcon folded={folded} />
+        <ChevronDownIcon
+          className={cn(
+            "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
+            !folded && "rotate-180"
+          )}
+        />
       </span>
     </button>
   )
 }
 
-/** The chevron of what folds in the folder. */
-const FoldIcon = ({ folded }: { folded: boolean }) => (
-  <ChevronDownIcon
-    className={cn(
-      "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
-      !folded && "rotate-180"
-    )}
-  />
-)
-
 /**
- * "New Arc", the last of the Person's own lines in the Arcs' folder (#2742, row 73): a click,
- * or Enter on the pick, asks for one by its verb, whose page the agents'
- * App opens. While one is a `draft` the line says so, and goes to it.
- * The `first` Arc's line is "Arc", with its orb, as the main Arc's line
- * will be once its first message made it (#3892).
+ * A new Arc's draft, the last of the Person's own lines while it is open
+ * (#2742, row 73): a click, or Enter on the pick, goes to it.
  */
 export function NewArcRow({
-  draft = "",
-  first = false,
+  draft,
   stop,
   picked,
 }: {
   /** The Pane that holds the draft, by its id. */
-  draft?: string
-  first?: boolean
+  draft: string
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -278,30 +240,54 @@ export function NewArcRow({
     <button
       type="button"
       {...pickProps(stop, picked)}
-      data-new-arc={first ? "first" : ""}
+      data-new-arc="draft"
       data-current={current || undefined}
       tabIndex={-1}
       {...rowLook(
         { current },
         "flex w-full items-center gap-2 px-2 text-left text-ui outline-none",
-        first ? "font-semibold" : "text-muted-foreground hover:text-foreground",
-        current && "text-foreground"
+        !current && "text-muted-foreground hover:text-foreground"
       )}
       // The focus stays where it was: on the list, or in a Pane.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() =>
-        draft ? open("pane.pick", { entry: draft }) : open("new.arc@1")
-      }
+      onClick={() => open("pane.pick", { entry: draft })}
     >
-      {first ? (
-        <ArcOrb />
-      ) : (
-        <PlusIcon aria-hidden className="size-4 shrink-0" />
-      )}
-      <span className="min-w-0 flex-1 truncate">
-        {first ? "Arc" : "New Arc"}
-      </span>
-      {draft && !first && <span className="text-meta">draft</span>}
+      <PlusIcon aria-hidden className="size-4 shrink-0" />
+      <span className="min-w-0 flex-1 truncate">New Arc</span>
+      <span className="text-meta">draft</span>
     </button>
+  )
+}
+
+/**
+ * "+" at the end of the Arcs' head, "New Arc" (ADR 0227, decision 6): it
+ * asks for one by its verb, whose page the agents' App opens. A stop of
+ * the pick after the head, which Enter clicks.
+ */
+export function NewArcButton({
+  stop,
+  picked,
+}: {
+  /** Its key among the list's stops. */
+  stop: string
+  picked: boolean
+}) {
+  const open = useOpen()
+  return (
+    <Button
+      variant="ghost"
+      size="icon-row"
+      {...pickProps(stop, picked)}
+      data-new-arc=""
+      tabIndex={-1}
+      aria-label="New Arc"
+      title="New Arc"
+      // On the line of the head's word.
+      className="absolute right-1 bottom-0.5 text-muted-foreground"
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => open("new.arc@1")}
+    >
+      <PlusIcon />
+    </Button>
   )
 }

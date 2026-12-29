@@ -498,15 +498,15 @@ test("an Arc's row tells the news it asked for from what it waits on", () => {
   ])
 })
 
-test("an Arc lists that it is one, whether it is the main one, and its engine's count of unread messages; an ordinary Task says none of it (ADR 0187, decision 8)", () => {
+test("an Arc lists that it is one, its place among the Arcs, and its engine's count of unread messages; an ordinary Task says none of it (ADR 0187, decision 8; ADR 0227, decision 6)", () => {
   expect(listedOf(thread(), "Claude").arc).toBeUndefined()
   expect(listedOf(thread({ kind: "task", unread: 3 }), "Claude").arc).toBe(
     undefined
   )
   expect(listedOf(thread({ kind: "arc" }), "Claude").arc).toEqual({})
   expect(
-    listedOf(thread({ kind: "arc", main: true, unread: 3 }), "Claude").arc
-  ).toEqual({ main: true, unread: 3 })
+    listedOf(thread({ kind: "arc", place: "18", unread: 3 }), "Claude").arc
+  ).toEqual({ place: "18", unread: 3 })
 })
 
 test("the reader's own archive is distinct, and Close holds even after news (#3425)", () => {

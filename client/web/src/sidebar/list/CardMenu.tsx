@@ -136,8 +136,8 @@ export type Entry =
  * One in No Project (`scratch`)
  * has Make a Project from it… (ADR 0046), whatever it does. Under it,
  * Make this Arc…, where the menu offers it (`arc`, #2742, row 74). An
- * Arc's line in the Arcs' folder has those that fit a chat the folder
- * keeps (`TASKS`), and the main one no Archive (#3924). One on
+ * Arc's line in the Arcs' section has those that fit a chat kept there
+ * (`TASKS`, #3924). One on
  * another machine (`far`) has what its host does, and nothing of this
  * machine's folders nor the title's field, which its card has not. Pure,
  * so plain tests cover it.
@@ -183,7 +183,7 @@ export function entriesOf(
       : [listed.seen ? "unread" : "read"]
   // Stop waiting, after Later…, while it waits on something (#3323).
   const waits: Entry[] = listed.waitsOn?.length ? ["stop-waiting"] : []
-  // Archive only where its engine says it may be: never the main Arc, nor
+  // Archive only where its engine says it may be: never
   // what asks or works.
   const archives: Entry[] = may(listed, "archive") ? ["archive"] : []
   // A held message from an untrusted Project can call on a closed Task.
@@ -232,12 +232,12 @@ export function entriesOf(
     .filter((group) => group.length > 0)
 }
 
-/** Whether it is a line of the Arcs' folder, which the list with Pinned
+/** Whether it is a line of the Arcs' section, which the list with Pinned
  * (`pins`) has, and an archived Arc has left. */
 const isLine = (stand: Stand, { arc }: Pick<Listed, "arc">, pins?: boolean) =>
   pins === true && arc !== undefined && stand !== "archived"
 
-/** What an Arc's line has not (#3924): the folder is its place, whenever
+/** What an Arc's line has not (#3924): the section is its place, whenever
  * it sleeps till, and what makes or moves a Task is not asked of an Arc
  * here. */
 const TASKS: ReadonlySet<Entry> = new Set([

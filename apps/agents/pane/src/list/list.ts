@@ -220,9 +220,9 @@ const MOVES_UNREAD: ReadonlySet<Fact["kind"]> = new Set([
  * - what a Thread waits on changed (ADR 0168), or a Task one of them
  *   waits on took another title: only the engine keeps its waits, their
  *   labels and whether its latest turn went into one;
- * - a Thread of the list became an Arc, the main one or a Task again, or
- *   what an Arc's Person has not read may have moved: only the engine
- *   says which Arc is main and counts an Arc's unread messages and their
+ * - a Thread of the list became an Arc or a Task again, or was put at
+ *   another place among the Arcs, or what an Arc's Person has not read may
+ *   have moved: only the engine counts an Arc's unread messages and their
  *   sum (ADR 0187, decision 8);
  * - a waiting message changed, was taken back, or waits in a turn of its
  *   own as the turn that ran could not take it (#3820): only the engine

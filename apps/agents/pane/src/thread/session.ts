@@ -129,7 +129,7 @@ export type ThreadArgs = {
   /** A Task not yet started will be an Arc from its first message, which
    * hears the Project it starts in (#3842). */
   arc?: true
-  /** That Arc is its Person's first, their main one: its first message
+  /** That Arc is its Person's first: its first message
    * makes the Project "Arc" it lives in, and it hears every Project
    * (#3892). */
   first?: true

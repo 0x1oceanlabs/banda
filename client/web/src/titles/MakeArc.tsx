@@ -1,11 +1,8 @@
 /**
  * "Make this Arc…" of a Task's menu, at its card and at its title, in the
  * new window (#2742, row 74): the menu asks in place what the Arc will
- * hear, with one button. An Arc's menu has the way back, but the main
- * one's, which stays. A Person with no main Arc listed is offered none: the
- * first Arc is the main one and hears every Project, whatever was asked
- * (#3892). Both are asked by the verb `make.arc@1`, and the engine says who
- * may.
+ * hear, with one button. An Arc's menu has the way back. Both are asked by
+ * the verb `make.arc@1`, and the engine says who may.
  */
 import { useEffect, useRef, useState } from "react"
 import type { ProjectId } from "@banda/contract"
@@ -30,29 +27,25 @@ import {
 } from "@banda/ui/lib/projects"
 import { cn } from "@banda/ui/lib/utils"
 import type { Listed } from "@banda/ui/pane"
-import { hasMainArc } from "@banda/ui/status"
-import { useItems } from "../calls/stores"
 import { answerOf } from "../registry"
 
 /** What a Task's menu offers of Arcs: to make it one, or the way back. */
 export type ArcOffer = "make" | "back"
 
-/** What the menu of `listed` offers, where a main Arc is there (`main`);
- * none for one put away. */
+/** What the menu of `listed` offers; none for one put away, nor of another
+ * member's Arc, which its own Person alone turns back. */
 export function arcOfferOf(
-  listed: Pick<Listed, "arc" | "archived">,
-  main: boolean
+  listed: Pick<Listed, "arc" | "archived">
 ): ArcOffer | undefined {
-  if (!main || listed.archived || listed.arc?.main) return undefined
+  if (listed.archived || listed.arc?.of) return undefined
   return listed.arc ? "back" : "make"
 }
 
 /** {@link arcOfferOf}, in the new window alone; none while no App here
  * answers. */
 export function useArcOffer(listed: Listed): ArcOffer | undefined {
-  const main = useItems(hasMainArc)
   if (answerOf("make.arc@1") === undefined) return undefined
-  return arcOfferOf(listed, main)
+  return arcOfferOf(listed)
 }
 
 /** The menu's row for `offer`: to make it an Arc asks first (`onAsk`), in

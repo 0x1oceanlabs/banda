@@ -244,8 +244,7 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
       return `${inBlock(item) ? `[${id}]` : id} ${gapAbove(items[i - 1], item)}`
     })
   expect(lines(drawn("p:t1"))).toEqual([
-    "new-arc 0",
-    "section 4",
+    "section 0",
     "[t1] 0",
     "[diff] 0",
     "[shell] 0",
@@ -259,16 +258,10 @@ test("in sections the Task in focus and its Panes are one block: the Panes at on
   expect(opened(drawn("p:t1"))).toEqual([{ folded: false }])
   // Folded, they stand nowhere else either.
   const shut = drawn("p:t1", [blockKey("p:t1")])
-  expect(lines(shut)).toEqual([
-    "new-arc 0",
-    "section 4",
-    "[t1] 0",
-    "kid 1",
-    "t2 1",
-  ])
+  expect(lines(shut)).toEqual(["section 0", "[t1] 0", "kid 1", "t2 1"])
   expect(opened(shut)).toEqual([{ folded: true }])
   // With no Pane beside its Agent there is nothing to fold.
-  expect(lines(drawn("p:t2"))[4]).toBe("[t2] 1")
+  expect(lines(drawn("p:t2"))[3]).toBe("[t2] 1")
   expect(opened(drawn("p:t2"))).toEqual([{}])
   expect(drawn().some(inBlock)).toBe(false)
   // Under the pointer the block is whole wherever its card is drawn, and

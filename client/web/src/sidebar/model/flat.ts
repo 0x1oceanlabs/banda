@@ -20,14 +20,6 @@ import { itemKey } from "./rows"
 /** A block that is not cards. */
 const PANES_REGION = `region:${PANES}`
 
-/** What the Arcs' folder's region is called. */
-const ARCS = "Arcs"
-const ARCS_REGION = `region:${ARCS}`
-
-/** Whether `item` is a line of the Arcs' folder, which is drawn as one
- * card over the rest of the list. */
-export const inArcs = (item: Item): boolean => item.region === ARCS_REGION
-
 /** Whether `item` is of the section that closes the list, "Panes": it
  * stands under every machine's part, and is no machine's. */
 export const closes = (item: Item): boolean => item.region === PANES_REGION
@@ -116,14 +108,6 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
         grouped = false
         put(block)
         break
-      case "arc":
-      case "arc-others":
-      case "new-arc":
-        // The Arcs' folder is a region of its own, above every place.
-        at = { region: ARCS_REGION, place: ARCS }
-        grouped = false
-        put(block)
-        break
       case "group":
         at = {
           region: block.key,
@@ -170,6 +154,9 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
             })
         break
       }
+      case "arc":
+      case "arc-others":
+      case "new-arc":
       case "more":
         put(block)
         break
@@ -206,11 +193,27 @@ export function panesSection(
   ]
 }
 
+/** `items`, the lines whose keys are in `order` in that order, each in a
+ * place one of them had; a key of none is passed over. */
+export function inOrder(
+  items: readonly Item[],
+  order: readonly string[]
+): Item[] {
+  const asked = new Set(order)
+  const lines = new Map(
+    items.filter(({ key }) => asked.has(key)).map((item) => [item.key, item])
+  )
+  const next = order.flatMap((key) => lines.get(key) ?? [])
+  return items.map((item) => (lines.has(item.key) ? next.shift()! : item))
+}
+
 /** What parts `item` from the one above it, in px. */
 export function gapAbove(above: Item | undefined, item: Item): number {
   if (!above) return 0
   if (above.region !== item.region) return REGION_GAP
-  if (inArcs(item)) return ROW_GAP
+  // Between the Arcs' lines, as between cards; none under their head.
+  if (item.region === sectionKey("arcs"))
+    return above.key === item.region ? 0 : ROW_GAP
   // One gap between any two rows, whichever is open: the block's last row
   // may be a Pane's, and a group's parts have no head between them.
   return item.kind === "card" && (above.kind === "card" || inBlock(above))

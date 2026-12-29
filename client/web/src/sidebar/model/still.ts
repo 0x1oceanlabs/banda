@@ -3,10 +3,11 @@
  * 0098, decision 6, as amended 2026-11-14): the order does not change
  * while the pointer is over the list. What each card says stays live, a
  * card that left the tab, or was put off or archived, goes at once, and
- * one new to it waits for the pointer to leave. Whatever decides the
+ * one new to it waits for the pointer to leave. The Arcs alone stand as
+ * the Person drops them. Whatever decides the
  * list (`sidebarOf`), the window keeps it still under the hand.
  */
-import { closes, inBlock, type Item } from "./flat"
+import { closes, inBlock, inOrder, type Item } from "./flat"
 import { type PaneRow, rowsUnder } from "./panes"
 
 /** Whether `item` draws a card: a Thread's, or a Project's that waits. */
@@ -90,5 +91,12 @@ export function stillOf(
     }
     return []
   })
-  return still.some(card) ? [...still, ...fresh.filter(closes)] : [...fresh]
+  if (!still.some(card)) return [...fresh]
+  // Only the Person's own hand changes the Arcs' order, and what it
+  // dropped stays where it was let go.
+  const arcs = fresh.filter(isArc).map(({ key }) => key)
+  return [...inOrder(still, arcs), ...fresh.filter(closes)]
 }
+
+/** Whether `item` is an Arc's line. */
+const isArc = (item: Item) => item.kind === "piece" && item.piece.kind === "arc"

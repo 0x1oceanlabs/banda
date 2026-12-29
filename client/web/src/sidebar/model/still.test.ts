@@ -119,3 +119,16 @@ test("with no card left, the list is drawn as it is: inbox zero shows at once, a
   expect(stillOf(drawn, came)).toEqual(came)
   expect(itemKey(row("a", "turn"))).toBe(":a")
 })
+
+test("the Arcs alone stand as their Person dropped them, under the pointer too; one new to them waits as any (ADR 0227, decision 6)", () => {
+  const arc = (id: string) => {
+    const one = row(id, "open")
+    return piece({ kind: "arc", key: itemKey(one), row: one })
+  }
+  const seen = card(row("t", "turn"))
+  const drawn = [arc("a"), arc("b"), arc("c"), seen]
+  const fresh = [arc("c"), arc("new"), arc("a"), arc("b"), seen]
+  expect(shape(stillOf(drawn, fresh))).toEqual(
+    shape([arc("c"), arc("a"), arc("b"), seen])
+  )
+})

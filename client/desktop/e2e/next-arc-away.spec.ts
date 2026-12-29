@@ -51,11 +51,10 @@ test("while an Arc's machine is away its head says since when, and one line unde
   }
   const named = (title: string) => tasks.find((one) => one.title === title)!.id
   const [chief, lead] = [named("chief"), named("steps lead")]
-  // The first Arc becomes the main one, and the other stands under it.
   call("agents.make_arc", { task: chief, arc: true })
   await expect
     .poll(() => call("agents.arcs", {}))
-    .toEqual([expect.objectContaining({ task: chief, main: true })])
+    .toEqual([expect.objectContaining({ task: chief })])
   call("agents.make_arc", { task: lead, arc: true })
 
   window = await withArc(arc)
@@ -64,7 +63,6 @@ test("while an Arc's machine is away its head says since when, and one line unde
   await page.setViewportSize({ width: 1440, height: 900 })
   const card = page.locator("[data-next-card]")
   const says = card.locator("header [data-head-mark=arc]:visible")
-  await sidebar.locator("[data-arc-fold]").click()
   await sidebar.locator(`[data-arc="${lead}"]`).click()
   await expect(says).toHaveAttribute("title", "Here")
 

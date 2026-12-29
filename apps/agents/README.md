@@ -1561,21 +1561,24 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   shows it. With no Project chosen Send waits. Make this Arc…
   (`agents.arc.make`, which answers `make.arc@1`) asks `agents.make_arc` of a Task, and turns an Arc
   back; the Window draws its rows (`client/web/src/titles/MakeArc.tsx`).
-  Neither is offered before a main Arc is listed: the first one hears every
-  Project whatever it was asked (#3892). Who may, and where, is the
-  engine's.
+  Both say whether an Arc of the Person's is listed already (`others`), as
+  the engine knows only its own machine's (`useNoArcYet`). Who may, and
+  where, is the engine's.
+- **The Person puts an Arc where they want it** (ADR 0227, decision 6):
+  the sidebar works out its place and asks `agents.place-arc`, which marks
+  it on its host as a pin is (`list/sent.ts`): it shows at once, and goes
+  back where the host refuses.
 - **A Person's first Arc is made by their first message to it** (#3892).
-  With no Arc listed at all, the Arcs' folder is one line, "Arc", and New Arc
-  opens the first Arc's draft (`ThreadArgs.first`) in this machine's No
-  Project; a first run's card shows it at once. Its first message, or a Pane
+  With no Arc listed but in the Archive, New's page offers it, "Arc", and
+  New Arc opens the first Arc's draft (`ThreadArgs.first`) in this machine's
+  No Project; a first run's card shows it at once. Its first message, or a Pane
   opened beside it before, places it: in the Project "Arc" that
   `projects.create` makes, trusted, by one command, the Person's own ID
   there (`draftsProject`), so their next first draft finds it again from any
   device (#5495). It takes no Project by its name, which may be one of
   the Person's own; where another folder "Arc" is there already, it starts
   in No Project. Then `agents.send` asks an Arc named "Arc" that names
-  nothing to hear: the election makes it main, and a main Arc hears every
-  Project (ADR 0187, decision 3).
+  nothing to hear, so it hears every Project.
 - **A Question is one module** (`questions.rs`): asking it, its answer and
   its close, with their rules, writes and facts; `live.rs` holds the
   Harness's wait for the answer and a form's secrets.

@@ -249,7 +249,7 @@ test("a row chosen moves no other: each stands where it stood, whichever is open
   for (const one of seen) expect(one).toEqual(seen[0])
 })
 
-test("the Arcs' folder is one card over New, which stays as the list scrolls; its chevron shows the Arcs under the main one (#3793)", async () => {
+test("the Arcs stand first in the list, under New, which stays as they scroll away with it (ADR 0227, decision 6)", async () => {
   window = await startWindow()
   const { page } = window
   await addWork(window)
@@ -261,28 +261,22 @@ test("the Arcs' folder is one card over New, which stays as the list scrolls; it
       arc: true,
     })
   const sidebar = sidebarOf(page)
-  const card = sidebar.locator("[data-arcs]")
-  const lines = card.locator("[data-arc]")
-  await expect(lines).toHaveCount(1)
-  await leaveSidebar(page)
-  await shoot("arcs-folded")
-  await card.getByRole("button", { name: "The Arcs under it" }).click()
-  await expect(lines).toHaveCount(3)
-  const bottom = async (at: Locator) => {
-    const box = (await at.boundingBox())!
-    return box.y + box.height
-  }
+  const place = placeOf(sidebar, "Arcs")
+  await expect(place.locator("[data-arc]")).toHaveCount(3)
   const add = sidebar.getByRole("button", { name: /^New/ })
-  expect(await bottom(card)).toBeLessThanOrEqual((await add.boundingBox())!.y)
+  const top = async (at: Locator) => (await at.boundingBox())!.y
+  const head = sidebar.locator('[data-group="section:arcs"]')
+  expect(await top(head)).toBeGreaterThan(await top(add))
   await leaveSidebar(page)
   await shoot("arcs")
 
-  // In a low window the list scrolls under New, and the card stays.
+  // In a low window the Arcs scroll with the list, and New stays.
   await page.setViewportSize({ width: 1280, height: 300 })
-  const top = (await card.boundingBox())!.y
+  const stood = await top(add)
   await cardOf(sidebar, "wait one").scrollIntoViewIfNeeded()
   await expect(cardOf(sidebar, "wait one")).toBeInViewport()
-  expect((await card.boundingBox())!.y).toBe(top)
+  await expect(head).not.toBeInViewport()
+  expect(await top(add)).toBe(stood)
 })
 
 test("hidden by the logo, the sidebar slides out over the card from the window's edge and from the logo, its menu keeps it out, and it goes as the pointer leaves; the logo's click shows it for good (#3795)", async () => {

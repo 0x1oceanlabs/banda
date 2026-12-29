@@ -29,9 +29,6 @@ test("a Woke card that asks again is never archived while it asks (decision 11)"
 test("its engine's word wins: no Archive where it says none (P1-11)", () => {
   const can = { archive: false, delete: false, pin: true }
   expect(actsOf("turn", { mark: "done", can })).toEqual(["later"])
-  expect(actsOf("open", { mark: "idle", arc: { main: true } })).toEqual([
-    "later",
-  ])
 })
 
 test("a card its Person only reads offers no act (#4286)", () => {

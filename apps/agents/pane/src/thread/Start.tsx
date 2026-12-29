@@ -72,7 +72,7 @@ export function Start({
 }: {
   /** It starts an Arc, as this asks; none for a Task. */
   arc?: NewArc
-  /** That Arc is its Person's first, their main one (#3892). */
+  /** That Arc is its Person's first (#3892). */
   first?: boolean
   /** Puts an example's words in the message box, for the Person to send. */
   onTry: (words: string) => void

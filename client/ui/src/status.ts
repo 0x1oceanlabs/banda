@@ -303,20 +303,20 @@ export function awayAtWork(
 export const ownArc = ({ arc }: Pick<Listed, "arc">): boolean =>
   arc !== undefined && arc.of === undefined
 
-/** Whether the Person's main Arc is listed, on any machine. Without one no Arc is
- * offered: a Person's first is their main one and hears every Project,
- * whatever it was asked to hear (#3892). */
-export function hasMainArc(lists: Lists): boolean {
-  return Object.values(lists).some((items) =>
-    items?.some((one) => ownArc(one) && one.arc?.main)
+/** Whether no Arc of the Person's is listed on any machine, but in the
+ * Archive: then the Arc offered is their first (#3892), which its engine
+ * tells of every Task from its start (ADR 0227, decision 4). */
+export function noArcYet(lists: Lists): boolean {
+  return !Object.values(lists).some((items) =>
+    items?.some((one) => ownArc(one) && !one.archived)
   )
 }
 
-/** Whether no Arc of the Person's is listed at all, on any machine, archived or not:
- * then the Arc offered is the Person's first, their main one (#3892). */
-export function noArcYet(lists: Lists): boolean {
-  return !Object.values(lists).some((items) => items?.some(ownArc))
-}
+/** Whether no Arc of the Person's is listed at all, one in the Archive
+ * neither: then the first run may offer its draft unasked (#3892), which
+ * the last Arc's archive must not. */
+export const noArcEver = (lists: Lists): boolean =>
+  !Object.values(lists).some((items) => items?.some(ownArc))
 
 /** The other machines whose Threads stand as last heard in `lists`
  * (`Listed.away`), by their keys. */
@@ -371,16 +371,16 @@ export function atRest({ mark }: Pick<Listed, "mark">): boolean {
 
 /** Whether the Person may `act` on `listed`, archive, delete or pin it, as
  * its engine says (`can`, P1-11). An engine from before says nothing:
- * then what the window offered before it, an archive of what is at rest
- * and not their main Arc. */
+ * then what the window offered before it, an archive of what is at
+ * rest. */
 export function may(
-  listed: Pick<Listed, "can" | "mark" | "arc">,
+  listed: Pick<Listed, "can" | "mark">,
   act: keyof TaskCan
 ): boolean {
   if (listed.can) return listed.can[act] ?? false
   // Close and Reopen are only an engine's that says them (#3425).
   if (act === "close" || act === "reopen") return false
-  return act !== "archive" || (atRest(listed) && !listed.arc?.main)
+  return act !== "archive" || atRest(listed)
 }
 
 /** Whether the Person may change `listed` at all: a viewer of its machine

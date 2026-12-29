@@ -32,7 +32,7 @@ import {
 import { SURFACE } from "@banda/ui/components/surface"
 import { useHoldsMod, useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
-import { noArcYet } from "@banda/ui/status"
+import { noArcEver } from "@banda/ui/status"
 import {
   memo,
   useCallback,
@@ -210,7 +210,7 @@ export const Card = memo(function Card({
   const run = useRun()
   const first = moved !== undefined
   const offered = useRef(false)
-  const none = useItems(noArcYet)
+  const none = useItems(noArcEver)
   const here = useStore(useContext(HostsContext).machines, answered)
   const starts = useMemo(() => every.filter(unstarted), [every])
   const drafted = every.some((entry) => draftOf(entry.pane) === "arc")

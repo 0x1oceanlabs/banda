@@ -313,24 +313,24 @@ test("over the card of a narrow window, a pick lets the list go first, as its pl
   expect(said).toEqual(["let go", "pane.pick"])
 })
 
-test("the Arcs' folder is a card over what its place puts between, outside what scrolls, and the arrows go from it to the list (#3793)", async () => {
-  await draw("Seen", undefined, {
-    [WORK]: [one("Chief", { arc: { main: true } }), ...lists[WORK]],
+test("the Arcs stand first in what scrolls, under what its place puts over the list; the keys go through the head, its + and the lines (ADR 0227, decision 6)", async () => {
+  const ran: string[] = []
+  await draw("Seen", (action) => void ran.push(action), {
+    [WORK]: [
+      one("Ops", { arc: { place: "28" } }),
+      one("Chief", { arc: { place: "18" } }),
+      ...lists[WORK],
+    ],
   })
   const listbox = document.querySelector<HTMLElement>("[role=listbox]")!
-  const folder = listbox.querySelector("[data-arcs]")!
-  const between = [...listbox.querySelectorAll("button")].find(
-    (button) => button.textContent === "New"
-  )!
   const scrolls = listbox.querySelector<HTMLElement>(
     "[data-slot=scroll-area-viewport]"
   )!
-  const follows = (a: Element, b: Element) =>
-    a.compareDocumentPosition(b) === Node.DOCUMENT_POSITION_FOLLOWING
-  expect(folder.textContent).toContain("Chief")
-  expect(follows(folder, between)).toBe(true)
-  expect(follows(between, scrolls)).toBe(true)
-  expect(scrolls.querySelector("[data-arc]")).toBeNull()
+  const between = [...listbox.querySelectorAll("button")].find(
+    (button) => button.textContent === "New"
+  )!
+  expect(scrolls.contains(between)).toBe(false)
+  expect(scrolls.querySelectorAll("[data-arc]")).toHaveLength(2)
 
   const press = (key: string) =>
     act(async () =>
@@ -339,24 +339,39 @@ test("the Arcs' folder is a card over what its place puts between, outside what 
       )
     )
   const picked = () => document.querySelector('[aria-selected="true"]')
+  const arc = () => picked()?.getAttribute("data-arc")
   await act(async () => listbox.focus())
   await press("Home")
-  expect(picked()?.getAttribute("data-arc")).toBe("Chief")
+  expect(picked()).toBe(head("arcs"))
   await press("ArrowDown")
-  expect(picked()?.getAttribute("data-group")).toBe("section:turn")
+  expect(picked()?.getAttribute("aria-label")).toBe("New Arc")
+  await act(async () => (picked() as HTMLElement).click())
+  expect(ran).toEqual(["new.arc@1"])
+  await press("ArrowDown")
+  expect(arc()).toBe("Chief")
+  await press("ArrowDown")
+  expect(arc()).toBe("Ops")
+  await press("ArrowDown")
+  expect(picked()).toBe(head("turn"))
+  // Folded, no Arc is drawn, the head and its + are; unfolded by a key,
+  // the pick goes to the first Arc, past the +.
+  await press("Home")
+  await press("ArrowLeft")
+  expect(head("arcs").getAttribute("aria-expanded")).toBe("false")
+  expect(document.querySelector("[data-arc]")).toBeNull()
+  expect(document.querySelector('[aria-label="New Arc"]')).not.toBeNull()
+  await press("ArrowRight")
+  expect(arc()).toBe("Chief")
 
   // A click on a card gives the focus to what scrolls it: the list has it.
   await act(async () => scrolls.focus())
   expect(document.activeElement).toBe(listbox)
-  // The pointer over the Arcs keeps the order as it does over the list.
-  expect(folder.closest("[data-sidebar-list]")).not.toBeNull()
 })
 
-test("with no Arc the card over it is the first one's line alone, which asks for it (#3892)", async () => {
+test("with no Arc there is no section of them (ADR 0227, decision 6)", async () => {
   await draw("Seen")
-  const card = document.querySelector("[data-arcs]")
-  expect(card?.querySelector("[data-new-arc=first]")?.textContent).toBe("Arc")
-  expect(card?.querySelector("[data-arc-fold]")).toBeNull()
+  expect(document.querySelector('[data-group="section:arcs"]')).toBeNull()
+  expect(document.querySelector("[data-new-arc]")).toBeNull()
 })
 
 test("Projects folds active Tasks together and shows only nonzero counts while folded", async () => {
@@ -450,7 +465,7 @@ test("the bar finds a worker in folded Pinned even without a Project heading", a
 test("the bar reveals the Arc when its Task is deliberately hidden", async () => {
   const tasks = {
     [WORK]: [
-      one("Chief", { mark: "idle", arc: { main: true } }),
+      one("Chief", { mark: "idle", arc: {} }),
       one("Ops", { mark: "idle", arc: {} }),
       one("Background", { mark: "working", parent: "Ops" }),
     ],
@@ -465,12 +480,12 @@ test("the bar reveals the Arc when its Task is deliberately hidden", async () =>
     [work],
     { tasks: false }
   )
-  const folder = document.querySelector("[data-arcs]")!
-  expect(folder.textContent).not.toContain("Ops")
+  await act(async () => head("arcs").click())
+  expect(document.querySelector("[data-arc]")).toBeNull()
   await act(async () => askTab("working"))
-  expect(folder.querySelector('[aria-selected="true"]')?.textContent).toContain(
-    "Ops"
-  )
+  expect(
+    document.querySelector('[data-arc][aria-selected="true"]')?.textContent
+  ).toContain("Ops")
   expect(document.activeElement?.getAttribute("role")).toBe("listbox")
   expect(document.body.textContent).not.toContain("Background")
 })
@@ -486,14 +501,15 @@ test.each([
   const tasks = {
     [WORK]: [
       one("Garden", { mark: "working", arc: { of: "ann" as PersonId } }),
-      one("Chief", { mark: "idle", arc: { main: true } }),
+      one("Chief", { mark: "idle", arc: {} }),
       ...own,
     ],
   }
   await draw("Seen", undefined, tasks, undefined, sectionsView(), "project")
+  await act(async () => head("arcs").click())
   await act(async () => askTab("working"))
   expect(
-    document.querySelector('[data-arcs] [aria-selected="true"]')?.textContent
+    document.querySelector('[data-arc][aria-selected="true"]')?.textContent
   ).toContain(picked)
 })
 
@@ -665,4 +681,24 @@ test("another machine's folder only offers its Task and path, even when offline"
   expect(names).not.toContain("Open folder")
   expect(names).not.toContain("Project settings…")
   expect(names).not.toContain("Remove from Banda…")
+})
+
+test("on the folded head of the Arcs, a click on the mark of another member's Arc that asks opens that Arc and unfolds nothing (#5370)", async () => {
+  const run = vi.fn()
+  const theirs = one("Anns", {
+    mark: "asking",
+    calls: "Which door?",
+    arc: { of: "ann" as PersonId },
+  })
+  await draw("Seen", run, { [WORK]: [theirs] })
+  act(() => head("arcs").click())
+  const mark = head("arcs").querySelector<HTMLElement>("[data-arc-calls]")!
+  act(() => mark.click())
+  expect(run).toHaveBeenLastCalledWith("pane.pick", {
+    project: WORK,
+    pane: theirs.pane,
+  })
+  expect(head("arcs").getAttribute("aria-expanded")).toBe("false")
+  act(() => head("arcs").click())
+  expect(head("arcs").getAttribute("aria-expanded")).toBe("true")
 })
