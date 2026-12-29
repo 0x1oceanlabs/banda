@@ -174,6 +174,11 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   // The last goes as any, and the section with it.
   await lines.first().click({ button: "right" })
   await row("Archive").click()
+  // It alone was told of every Task, which it says (`next-arc-leaving`).
+  await page
+    .getByRole("alertdialog")
+    .getByRole("button", { name: "Archive" })
+    .click()
   await leaveSidebar(page)
   await expect(head).toHaveCount(0)
 })

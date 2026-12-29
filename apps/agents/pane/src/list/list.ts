@@ -409,6 +409,11 @@ function applied(state: ThreadList, event: Event): ThreadList {
       const { title, was } = fact.payload
       return change(state, event, (thread) => ({ ...thread, title, was }))
     }
+    case "thread.led": {
+      // Handed on to another Arc (ADR 0227, decision 8).
+      const { lead: parent } = fact.payload
+      return change(state, event, (thread) => ({ ...thread, parent }))
+    }
     case "thread.kind": {
       // An Arc or an ordinary Task again (ADR 0185): the row's kind only.
       const { kind: was } = fact.payload

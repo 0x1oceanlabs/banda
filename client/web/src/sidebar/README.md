@@ -128,7 +128,9 @@ and a toast says to update it. A finger scrolls, and no key moves one (#5761).
 
 A right click on a line, or Shift+F10 on the pick, opens the cards' menu
 with what fits an Arc (#3924; `entriesOf` of `list/CardMenu.tsx`): no Pin,
-Later, Fork nor Move; Rename… opens the field in the line. A line is a
+Later, Fork nor Move; Rename… opens the field in the line. As one goes, its
+App, or for Delete… `DeleteDialog`, asks what becomes of its work
+(`useLeaves`; the agents' README). A line is a
 stop of the pick, and Enter opens it as a click does. A Pane that says it
 is a new Arc's draft (`PaneKind.draft`) has a line, "New Arc, draft", last
 of the Person's own, and no row of "Panes"; while it is the only one, the
@@ -146,7 +148,9 @@ With one member there is no such line.
 An Arc is in this section and in no other: Your turn's count and Alt+U
 hold Tasks alone, an Arc archived is put away as a Task is, and an Arc's
 open Panes stand in "Panes", as the lines hold no row under them. The Tasks
-it leads call from their own rows, and no Arc for them; one the list hides
+it leads, on whatever machine they are (ADR 0227, decision 8; `parentOf` of
+`model/inbox.ts`), call from their own rows, and no Arc for them; one the
+list hides
 (`[arcs] tasks`) its Arc's line calls for, with the loudest look, so
 whatever the bar counts calls in the list too. The sidebar counts no
 message: a line reads its card's `arc.unread`, its engine's count. The list

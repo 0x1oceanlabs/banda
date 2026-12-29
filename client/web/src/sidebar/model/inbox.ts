@@ -284,7 +284,13 @@ export function inboxOf(
     row.listed.arc !== undefined &&
     row.stand !== "archived"
   const keyed = new Map(rows.map((row) => [itemKey(row), row]))
-  const parentOf = (row: Row) => keyed.get(parentKey(row) ?? "")
+  const arcs = new Map(
+    rows.filter(({ listed }) => listed.arc).map((row) => [row.listed.id, row])
+  )
+  // Who started it, on its own machine, or the Arc that leads it, on any
+  // (ADR 0227, decision 8).
+  const parentOf = (row: Row) =>
+    keyed.get(parentKey(row) ?? "") ?? arcs.get(row.listed.parent ?? "")
   // The Arc that leads it: an archived Arc leads no more, as it is filed
   // as a Task.
   const ledBy = (row: Row) => {

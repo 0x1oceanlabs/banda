@@ -60,6 +60,7 @@ import { sidePane } from "../thread/SidePane"
 import { stopTurn } from "../thread/turns"
 import { textOf } from "./answering"
 import { markdownOf } from "./copy"
+import { handWork, leaving, olderBanda, workNow } from "./leaving"
 import { busy, MOVE } from "./moving"
 import { SHOW } from "./rows"
 import { actOf, mark, type PersonMark } from "./sent"
@@ -347,12 +348,22 @@ export const makeArc: Action = {
       ...(arc && !noArcYet(window.items.get()) && { others: true }),
     }
     const what = arc ? "Make Arc" : "Turn back into a Task"
-    reached(window, at, what)
-      ?.commandAt("agents.make_arc", ask, at.project, newId(), { once: true })
-      .then(
-        () => arc && toast(`${at.listed.title} is an Arc now`),
-        (error: unknown) => toast.error(problem(error, what))
-      )
+    const engine = reached(window, at, what)
+    if (!engine) return
+    const send = () =>
+      engine
+        .commandAt("agents.make_arc", ask, at.project, newId(), { once: true })
+        .then(
+          () => {
+            if (arc) toast(`${at.listed.title} is an Arc now`)
+            return true
+          },
+          (error: unknown) => {
+            toast.error(problem(error, what))
+            return false
+          }
+        )
+    void (arc ? send() : leaving(window, at, "back", send))
   },
 }
 
@@ -570,16 +581,26 @@ const archive: ItemAction = {
     // was, Panes and all, and a toast says why.
     const engine = reached(window, at, actOf(change))
     if (!engine) return
-    const goes = engine.status.state === "open"
-    const sent = mark(engine, at.project, thread, change)
+    const send = () => {
+      const goes = engine.status.state === "open"
+      const sent = mark(engine, at.project, thread, change)
+      // Its Group goes with it (#4249).
+      if (archived && goes)
+        window.run("pane.put-away", {
+          project: at.project,
+          item: thread,
+          group: true,
+        })
+      return sent
+    }
+    // An Arc hidden for its reader alone goes on as it was, and loses
+    // nothing (#5370).
+    const how = change.scope === "everyone" ? "close" : "archive"
+    const sent =
+      archived && change.scope !== "mine"
+        ? leaving(window, at, how, send)
+        : send()
     report?.(sent)
-    // Its Group goes with it (#4249).
-    if (archived && goes)
-      window.run("pane.put-away", {
-        project: at.project,
-        item: thread,
-        group: true,
-      })
   },
 }
 
@@ -642,11 +663,7 @@ const place: ItemAction = {
     const engine = reached(window, at, actOf({ place }))
     if (!engine) return
     if (at.listed.arc.place === undefined) {
-      const { host } = at.listed
-      const on = window.machines().find((one) => one.host === host)?.named
-      toast.error(
-        `${on?.name ?? host ?? "This machine"} runs an older Banda: update it to put its Arcs in order.`
-      )
+      toast.error(olderBanda(window, at.listed, "put its Arcs in order"))
       return
     }
     const sent = mark(engine, at.project, at.listed.id as ThreadId, { place })
@@ -666,7 +683,9 @@ const place: ItemAction = {
  * Thread closes, as nothing is left there to show; one the host refuses,
  * as a Thread at work, keeps its Panes, and a toast says why. Only the
  * Person runs it or binds a key to it (ADR 0083, decision 3): the engine
- * lets no Agent delete a Thread, and the window deletes as its Person.
+ * lets no Agent delete a Thread, and the window deletes as its Person. An
+ * Arc's work goes `to` the Arc its Person picked first, and it stays where
+ * any of it is refused (ADR 0227, decision 8).
  */
 const remove: ItemAction = {
   id: "agents.delete-task",
@@ -678,6 +697,7 @@ const remove: ItemAction = {
       project: "the Project of the Task it deletes",
       item: "the Task's id in its Project",
       lose: { flag: "true: its Copy goes with the work that is only there" },
+      to: "of an Arc, the Arc its Tasks are handed on to first",
     },
     ["project", "item"]
   ),
@@ -685,15 +705,28 @@ const remove: ItemAction = {
   group: "other",
   does: "delete",
   row: () => null,
-  run: (window, args) => {
+  run: async (window, args) => {
     const at = typeof args?.item === "string" && threadAt(window, args)
     if (!at) return
     const { project } = at
     const thread = at.listed.id as ThreadId
     // Its Copy with what is only there, as its Person said (ADR 0145).
     const ask = { thread, ...(args?.lose === true && { lose: true }) }
-    reached(window, at, "Delete")
-      ?.commandAt("agents.delete", ask, project, newId(), { once: true })
+    const engine = reached(window, at, "Delete")
+    if (!engine) return
+    if (args?.to !== undefined) {
+      const { leaves, others } = workNow(window, at)
+      const to = others.find(({ listed }) => listed.id === args.to)
+      // Never deleted with its work left behind unsaid.
+      const refused = !may(at.listed, "delete")
+        ? `“${at.listed.title}” is in use again: nothing was deleted.`
+        : to
+          ? await handWork(window, at, leaves, to)
+          : "The Arc picked is gone: nothing was deleted."
+      if (refused !== undefined) return void toast.error(refused)
+    }
+    engine
+      .commandAt("agents.delete", ask, project, newId(), { once: true })
       .then(
         () =>
           window.run("pane.put-away", { project, item: thread, group: true }),

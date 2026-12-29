@@ -10,8 +10,21 @@ import { Store, useStore } from "@banda/core/react"
 import { tops } from "../../registry"
 import { type Shell, useWindowApi } from "../actions"
 
-/** A part asked for, and its args; none while the Top layer holds none. */
-export type TopAsked = { part: string; args: Args } | null
+/** A part asked for, its args, and who hears its answer; none while the
+ * Top layer holds none. */
+export type TopAsked = {
+  part: string
+  args: Args
+  answer?: (yes: boolean) => void
+} | null
+
+/** Puts `next` in the Top layer. What it held, if it was not answered yet,
+ * goes with a no. */
+function put(tops: Store<TopAsked>, next: TopAsked) {
+  const before = tops.get()
+  tops.set(next)
+  before?.answer?.(false)
+}
 
 /**
  * What an App's act asks of the Window beyond its Panes (`WindowApi`): a
@@ -26,7 +39,8 @@ export function useTops(
   const [tops] = useState(() => new Store<TopAsked>(null))
   return {
     tops,
-    top: (part, args = {}) => tops.set(part === null ? null : { part, args }),
+    top: (part, args = {}, answer) =>
+      put(tops, part === null ? null : { part, args, answer }),
     machines: () => {
       const named = hosts.hereNamed.get()
       const all = hosts.machines.get()
@@ -49,7 +63,13 @@ export function TopPart({ shell }: { shell: Shell }) {
     <part.Part
       window={window}
       args={asked.args}
-      onClose={() => shell.tops.set(null)}
+      onClose={() => put(shell.tops, null)}
+      onYes={() => {
+        // Another took its place since, and it was answered no.
+        if (shell.tops.get() !== asked) return
+        shell.tops.set(null)
+        asked.answer?.(true)
+      }}
     />
   )
 }

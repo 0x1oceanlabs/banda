@@ -178,8 +178,14 @@ export type WindowApi = {
   machines: () => readonly Machine[]
   /** Shows a part of an App's in the Window's Top layer (`Module.top`),
    * by its id, with `args`: a dialog an action opens, one at a time, as
-   * the Top layer holds one (ADR 0087). `null` takes it away. */
-  top: (part: string | null, args?: Args) => void
+   * the Top layer holds one (ADR 0087). `null` takes it away. One that
+   * asks its Person whether to go on says so to `answer`: its first word
+   * counts, and one that goes away with none said no. */
+  top: (
+    part: string | null,
+    args?: Args,
+    answer?: (yes: boolean) => void
+  ) => void
   /** How the look says to tell and to sound: `[notify]` and `[sound]`. */
   look: () => { notify: Notify; sound: SoundSettings }
   /** Whether Banda's Quiet is on (ADR 0098, decision 21): nothing is told
@@ -625,8 +631,14 @@ export type Widget = {
 export type TopPart = { id: string; Part: ComponentType<TopProps> }
 
 /** What a Top layer part is drawn with: what the Window offers a module,
- * the args it was asked with, and how it goes away. */
-export type TopProps = { window: WindowApi; args: Args; onClose: () => void }
+ * the args it was asked with, how it goes away, and how it says yes to who
+ * asked (`WindowApi.top`). */
+export type TopProps = {
+  window: WindowApi
+  args: Args
+  onClose: () => void
+  onYes: () => void
+}
 
 export type Module = {
   /**

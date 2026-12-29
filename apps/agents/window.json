@@ -1049,6 +1049,10 @@
           "lose": {
             "type": "boolean",
             "description": "true: its Copy goes with the work that is only there"
+          },
+          "to": {
+            "type": "string",
+            "description": "of an Arc, the Arc its Tasks are handed on to first"
           }
         },
         "required": [
