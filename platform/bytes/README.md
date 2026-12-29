@@ -103,18 +103,22 @@ is the whole right: a browser at the door, the desktop through its host
 engine as the bytes come (`@banda/desktop-kit`'s `files.ts`); they land in the Project's data, `received/`, under
 a name the module makes, written to a `.part` and renamed once whole, so
 a body cut short or past the size leaves nothing. The module then takes
-them once, `Bytes::take`, by the same Project, Person and use, within
+them once by the same Project, Person and use, within
 the hour after they landed, and the file goes. What no one takes goes
 then, and so does a file older than an hour that a restart left.
 
 A file the Person drops, on a Thread or on a terminal, is kept in one
 place, whatever it was dropped on (#4600): `bytes.keep {name, data |
-bytes}` copies it into the Project's data, `files/<ID>/<name>`, out of
+bytes}` puts it in the Project's data, `files/<ID>/<name>`, out of
 the Project's folder and so out of git, and answers its absolute path,
 which a message writes as `@path` and a terminal types (`kept.rs`).
-`bytes.upload {size}` gives the window the ticket its bytes go up by, at
-most the 20 MB `keep` takes; an Agent sends base64. A Thread's session
-reads that folder as an extra root, and a move of a Task carries the
+`bytes.upload {size}` gives the window the ticket its bytes go up by, for
+exactly that many bytes. A short upload fails, as does a long one. A
+full disk or quota answers 507. There is no file size ceiling. The
+engine moves the synced file from `received/` without reading it back
+or writing a second copy. A preview or a model can have its own limits.
+Inline base64, as an Agent sends, still has to fit one API message.
+A Thread's session reads that folder as an extra root, and a move of a Task carries the
 kept files its messages name. Nothing removes a kept file but its
 Project's removal (#4604). The page keeps a dropped file by one helper,
 `keepFile` in `@banda/ui/lib/upload`, the Thread's and the terminal's;

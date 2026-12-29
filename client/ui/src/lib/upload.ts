@@ -116,6 +116,8 @@ async function sentUp(
     body: file,
     signal: within(STALLED),
   })
+  if (sent.status === 507)
+    throw new Error("There is not enough space on the receiving machine.")
   if (!sent.ok) throw new Error(`The bytes did not go up: ${sent.status}`)
   return given.token
 }
