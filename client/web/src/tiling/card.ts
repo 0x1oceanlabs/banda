@@ -10,7 +10,6 @@
  */
 import type { Columns } from "@banda/contract/look"
 import type { Closed, Place } from "@banda/contract/workspaces"
-import { magnetOf } from "@banda/ui/lib/borders"
 import type { Args } from "@banda/ui/module"
 import type { PaneState } from "@banda/ui/pane"
 import type { Plan } from "./arrange"
@@ -35,10 +34,8 @@ import {
   share,
   type Width,
 } from "./model"
-import { fitting, widthFor } from "./sizing"
 
-/** The Agent's column at its least, in rem, as `--agent-width` has it
- * (`next/Card.test.ts` holds the two together). */
+/** The Agent's column at its least, in rem (340 px at the usual size). */
 export const AGENT_LEAST = 21.25
 /** The side panel at its least beside the Agent, in rem (row 52). */
 export const PANEL_LEAST = 20
@@ -84,7 +81,7 @@ type InCard = {
    * one's column too, which keeps their heights (#4201). */
   columns?: { thread: string; upper?: string }
   /** The share of the card the Agent's column has, as the Person sized
-   * the Thread's column (`workspaces.size`); none for the look's own, as
+   * the Thread's column (`workspaces.size`); none for the half, as
    * where the two sides are not two columns. */
   width?: number
   /** The share of the split panel's height the upper tile has, as the
@@ -470,7 +467,7 @@ export function threadFirst(
 }
 
 /** What keeps the Agent's `column` a `width` of the card, as the Person
- * sized it (`workspaces.size`); with none, the look's own. */
+ * sized it (`workspaces.size`); with none, half. */
 export function sized(column: string, width?: Width): Plan {
   return {
     command: {
@@ -493,34 +490,29 @@ export function tiled(column: string, height?: Width): Plan {
 
 /** Where a border of the card stands as it is drawn (`tiles.ts`'s
  * `cardRoom` and `tileRoom`): the share the first side has, the Agent's
- * column or the upper tile, the least and the most it can have, how many
- * pixels the whole is, and how far from the card's edge it starts. */
+ * column or the upper tile, the least and the most it can have, and how
+ * many pixels the whole is. */
 export type CardRoom = {
   share: number
   least: number
   most: number
   scale: number
-  start?: number
 }
+
+/** `share` of the room, kept between its two sides' leasts. */
+export const within = ({ least, most }: CardRoom, share: number): number =>
+  Math.max(least, Math.min(most, share))
 
 /** The look's set shares, `steps`, the room has, between its two sides'
- * leasts. */
-export const setWidths = (
+ * leasts: what a key steps through. A drag holds at none (#5717). */
+const setWidths = (
   { least, most }: CardRoom,
   steps: readonly Width[]
-): Width[] => fitting(steps, least, most)
-
-/** The share a border dragged `by` pixels gives, from where the card drew
- * it: held at one of the `steps` when near one. */
-export function pulledBy(
-  { share, least, most, scale }: CardRoom,
-  by: number,
-  steps: readonly Width[],
-  snap: number
-): Width {
-  const held = { steps, snap: magnetOf(snap), scale }
-  return widthFor(share + by / scale, held, least, most)
-}
+): Width[] =>
+  steps.filter((step) => {
+    const at = share(step)
+    return at !== undefined && at >= least && at <= most
+  })
 
 /** The set share one on, or back, of those the room has, from the one
  * `kept`, else the one drawn: what is kept goes before what is drawn, as
@@ -533,7 +525,7 @@ function stepped(
   by: 1 | -1,
   wrap: boolean
 ): Width | undefined {
-  const now = Math.min(room.most, Math.max(room.least, kept ?? room.share))
+  const now = within(room, kept ?? room.share)
   const fit = setWidths(room, steps)
   const at = fit
     .map((step) => share(step) ?? 0)

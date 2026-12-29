@@ -20,6 +20,7 @@ import {
   newId,
   Refused,
   type Engine,
+  type JsonValue,
   type MethodOf,
   type Params,
   type ProjectId,
@@ -103,6 +104,10 @@ export type ThreadArgs = {
   ask?: string
   /** The Person hid the Thread's details card (ADR 0034, decision 4). */
   details?: false
+  /** What its frame gave it to keep of the place its details card has
+   * there, as where its tab stands: the frame's own to read (the kit's
+   * `AsideSwitch`; #5717). */
+  detailsAt?: JsonValue
   /** The folder created by the draft’s first message or attachment. */
   scratch?: ProjectId
   /** Kept with the draft so creation can be replayed after a reload. */

@@ -92,8 +92,6 @@ Every key, with its default:
   Banda's own round look on any system: `theme = "banda"`.
 - "Orange focus": `[colors]` `accent = "orange"`, or a hex.
 - "Columns too narrow in a small window": `[columns]` `min = 36`.
-- "Dragged sizes stick too much", "not at all": `[columns]` `snap = 4`, or
-  `snap = 0`; the presets and heights are where they stick.
 - Set the widths in `tiling.toml` under `[columns]`, the same on every
   device (`banda settings set tiling.toml columns.default 1/3`). With
   Banda's own keys, Alt+R and Alt+Shift+R step the Agent's width forward

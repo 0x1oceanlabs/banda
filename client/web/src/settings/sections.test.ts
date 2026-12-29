@@ -128,7 +128,7 @@ test("the Tiling has a section of its own: the Flow, the widths and the rules (A
     restOf(sectionOf("appearance"))
       .map((row) => row.key)
       .filter((key) => /^columns\b/.test(key))
-  ).toEqual(["columns.center", "columns.min", "columns.snap"])
+  ).toEqual(["columns.center", "columns.min"])
 })
 
 test("Layout leaves Tiling to links and search, which finds the Agent's steps, the tiles' heights and the rules (#2742)", () => {

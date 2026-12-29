@@ -94,14 +94,14 @@ export function cardRoom(): CardRoom | undefined {
 
 /** The split panel's two tiles as the card draws them now (#4201): the
  * upper tile's share of the two tiles' bodies, which the line between
- * them divides, the least and the most it can have, how many pixels the
- * two are, and how far down the card the upper one starts. None where
+ * them divides, the least and the most it can have, and how many pixels
+ * the two are. None where
  * the panel is not in two, or the card has no border to drag. */
 export function tileRoom(): CardRoom | undefined {
   const card = document.querySelector(`${CARD_SIDES}:not([inert])`)
   if (!card) return undefined
   const rows = getComputedStyle(card).gridTemplateRows.split(" ")
-  const [head, upper, , lower] = rows.map(parseFloat)
+  const [, upper, , lower] = rows.map(parseFloat)
   const scale = upper + lower
   if (rows.length !== 4 || !(scale > 0)) return undefined
   const least = (TILE_LEAST * remInPx()) / scale
@@ -112,6 +112,22 @@ export function tileRoom(): CardRoom | undefined {
     least,
     most: 1 - least,
     scale,
-    start: head,
   }
+}
+
+/** What brings back the place beside a Pane a hand closed last in the
+ * card, as the Task details' tab (the kit's `Aside`; #5717): none while
+ * nothing was, or a Pane was closed after it. The card says it as it
+ * draws, and `pane.reopen` runs it before it asks the engine for a Pane. */
+let asideBack: (() => void) | undefined
+
+/** The card closed its place beside a Pane, which `back` brings back; or,
+ * with none, it has none to bring back. */
+export function cardClosedAside(back: (() => void) | undefined): void {
+  asideBack = back
+}
+
+/** What brings back the place the card closed last, if that is next. */
+export function cardAsideBack(): (() => void) | undefined {
+  return asideBack
 }

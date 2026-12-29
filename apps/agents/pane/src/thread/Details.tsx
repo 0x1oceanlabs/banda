@@ -10,9 +10,11 @@
  * (`agents.task.details`).
  *
  * Where the frame gives the Thread a place beside it (`Aside`, the new
- * window's card: the side panel's first tab; #2742, row 44), the same
- * card is drawn there and nowhere else, and its button asks the frame to
- * show it or to put it back (`placeOf`).
+ * window's card: a tab of the side panel; #2742, row 44), the same card
+ * is drawn there and nowhere else (`placeOf`). It has one state wherever
+ * it stands, shown or not, which the Thread's Pane keeps (#5717): its
+ * button, its key and the tab's × all change that one, and the tab is
+ * there while it is shown.
  *
  * Its first section is the Task's Plan (ADR 0163), Threads' own. Where
  * the card is not beside the messages, its button says how far the Plan
@@ -24,7 +26,7 @@
  * composer does and grows down to its bottom line; and what the session
  * read is not in it.
  */
-import { type RefObject, useState } from "react"
+import { type RefObject, useEffect, useRef, useState } from "react"
 import type { JsonValue } from "@banda/contract"
 import { AGENTS_FILE, type TaskStep } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
@@ -33,6 +35,7 @@ import {
   InAside,
   InHeader,
   useAside,
+  useAsideSwitch,
 } from "@banda/ui/components/pane-header"
 import {
   Popover,
@@ -99,15 +102,22 @@ export function placeOf(
 
 /**
  * The card's one switch: whether it shows, and the way to show or hide
- * it, which its button, Ctrl+Shift+B and an App's key all take. Where the
- * Thread takes its frame's place (`placeOf`), the place says whether it
- * is in front, and is asked; else, wide, the Pane keeps it (`kept` and
- * `keep`, its arg `details`), and narrow, it is popped open for a moment.
+ * it, which its button, Ctrl+Shift+B and an App's key all take. The Pane
+ * keeps whether it is shown (`kept` and `keep`, its arg `details`),
+ * beside the messages and in its frame's place alike. In the place
+ * (`placeOf`), it shows while it is kept and the place is in front:
+ * shown, the place is asked in front, and hidden, it leaves the place,
+ * its tab with it. The frame is told this switch, for the tab's × and
+ * what brings it back. With no place and no room beside the messages, it
+ * is popped open for a moment.
  */
 export function useDetailsSwitch(
   wide: boolean,
   kept: boolean,
   keep: (shown: boolean) => void,
+  /** What the frame gave to keep of its place, and the way to keep it:
+   * its own to read (`useAsideSwitch`). */
+  place: { kept: JsonValue | undefined; keep: (kept: JsonValue) => void },
   /** The Task's Plan, which the card is drawn of with its rows; none where
    * the Thread draws no card, as one in no Project. A Thread with no card
    * takes no place, so no key shows an empty one. */
@@ -130,14 +140,43 @@ export function useDetailsSwitch(
   // the popover is the card's place again.
   if (popped && (aside || wide)) setPopped(false)
   const hidden = useFile(AGENTS_FILE).details?.hidden
+  // What was asked last: `kept` and the place's `front` come back a
+  // moment after a press, and a second press before then would read the
+  // old ones.
+  const wanted = useRef(kept)
+  useEffect(() => {
+    wanted.current = kept
+  }, [kept])
+  const front = aside?.front ?? false
+  const inFront = useRef(front)
+  useEffect(() => {
+    inFront.current = front
+  }, [front])
+  // Kept shown or hidden, and in the frame's place brought in front or
+  // put back with it: the tab's × and what brings it back (the frame's,
+  // `useAsideSwitch`).
+  const put = (shown: boolean) => {
+    if (shown !== wanted.current) {
+      wanted.current = shown
+      keep(shown)
+    }
+    inFront.current = (aside?.ask(shown) ?? false) && shown
+  }
+  useAsideSwitch(kept, put, place.kept, place.keep)
+  // Its button and its key: in the place, what is not in front is not
+  // theirs to hide, as a card that draws no row and so came to no front.
+  const show = (shown: boolean) => {
+    if (aside && !shown && !inFront.current) return
+    put(shown)
+  }
   const at = aside
-    ? { where: "aside" as const, shown: aside.front, show: aside.ask }
+    ? { where: "aside" as const, shown: kept && aside.front, show }
     : wide
-      ? { where: "beside" as const, shown: kept, show: keep }
+      ? { where: "beside" as const, shown: kept, show }
       : { where: "popover" as const, shown: popped, show: setPopped }
   const sees = (id: string) =>
     drawn && at.shown && at.where !== "popover" && !hidden?.includes(id)
-  return { rows, drawn, desk, ...at, sees }
+  return { rows, drawn, desk, kept, ...at, sees }
 }
 
 export type DetailsSwitch = {
@@ -151,6 +190,9 @@ export type DetailsSwitch = {
   /** Where the card is: in the place the Thread took of its frame
    * (`placeOf`), beside the messages, or in a popover. */
   where: "aside" | "beside" | "popover"
+  /** Whether its Person keeps it shown: its one state wherever it
+   * stands. In the frame's place it is drawn only while so. */
+  kept: boolean
   shown: boolean
   show: (shown: boolean) => void
   /** Whether the section `id` is in sight now: the card shows where it
@@ -168,7 +210,7 @@ const hasCard = (rows: readonly Filler<"thread.details">[], plan: TaskStep[]) =>
  * the Thread says it, the place's or its own. None where the switch says
  * there is no card to draw (`drawn`). */
 export function ThreadDetails({
-  at: { rows: details, drawn, desk, where, shown, show: onShown, sees },
+  at: { rows: details, drawn, desk, where, kept, shown, show: onShown, sees },
   scope,
   state,
   boxed,
@@ -307,15 +349,17 @@ export function ThreadDetails({
       )}
     </Button>
   )
-  // The one card, in the frame's place alone: the frame says whether it
-  // is in front.
+  // The one card, in the frame's place alone, while it is kept shown:
+  // the frame says whether it is in front.
   if (where === "aside")
     return (
       <>
         <InHeader>{button}</InHeader>
-        <InAside>
-          <div ref={scope}>{card}</div>
-        </InAside>
+        {kept && (
+          <InAside>
+            <div ref={scope}>{card}</div>
+          </InAside>
+        )}
       </>
     )
   if (where === "beside")
@@ -333,12 +377,9 @@ export function ThreadDetails({
               // line under the box where one is drawn (#5707).
               maxHeight: `calc(100% - ${GAP / 2 + 16 + (under ? UNDER_TAKES : 0)}px)`,
             }}
-            className={cn(
-              "absolute z-float flex flex-col not-has-[section:not(:empty),[data-none]]:hidden",
-              // An Arc's desk lies straight on the chat's ground; a Task's
-              // card has its own, and a border.
-              !desk && "rounded-card border bg-block"
-            )}
+            // Plain on the card, a Task's as an Arc's desk: no edge and
+            // no ground of its own (the reference; #5717).
+            className="absolute z-float flex flex-col not-has-[section:not(:empty),[data-none]]:hidden"
           >
             <ScrollArea
               stop={false}

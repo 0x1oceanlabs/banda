@@ -1,8 +1,7 @@
 import { type PointerEvent as Press, useLayoutEffect, useRef } from "react"
 import { THRESHOLD } from "../lib/borders"
 
-/** One hand sizes one border. A click's shake moves nothing, even
- * across a magnet. Only letting go after a drag commits. Losing the
+/** One hand sizes one border. A click's shake moves nothing. Only letting go after a drag commits. Losing the
  * pointer, Esc or removing the border undoes any preview (#5054). */
 export function useBorderDrag() {
   const cancel = useRef<() => void>(undefined)

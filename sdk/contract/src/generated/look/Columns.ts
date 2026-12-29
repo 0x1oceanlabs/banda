@@ -4,4 +4,10 @@ import type { Center } from "./Center";
 /**
  * `look.toml`'s `[columns]` resolved.
  */
-export type Columns = { center: Center, min: number, snap: number, };
+export type Columns = { center: Center, min: number, 
+/**
+ * Always 0, a hold at no step (ADR 0229): kept for a window of a
+ * build before, which reads it still (ADR 0119, decision 6). Nothing
+ * here does.
+ */
+snap: number, };

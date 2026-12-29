@@ -223,16 +223,30 @@ PR.
   `tiling/card.ts` reads them; a field finds by name, the arrows pick,
   ↵ goes there by `pane.pick`, the sidebar row's action. A Thread and a Pane stacked
   in one column have no ⤢ and no ◨: one column cannot say which side
-  has the card. The panel's first tab, pinned and with no ×, is the Task
-  details (row 44): the Agent's Thread owns that card, and the card of
-  the window only gives it a place, the kit's `Aside`, as a header gives
-  a Pane's buttons one (`InHeader`). The Thread draws its details there
-  and its ☰ asks the place; which is in front is the card's to say, and
-  derived (`detailsFront`): the details while they are asked for and the
-  focus is in the Agent, else the Pane in front. The focus gone to a
-  Pane or to another Task puts them back, so coming back shows the Pane.
-  A Task opens on its Pane, and ☰ with the panel hidden and no room
-  beside the messages shows the panel first. A Thread with no card to
+  has the card. One of the panel's tabs is the Task details (row 44;
+  #5717): the Agent's Thread owns that card, and the card of the window
+  only gives it a place, the kit's `Aside`, as a header gives a Pane's
+  buttons one (`InHeader`). The Thread keeps whether its details show,
+  one state wherever they stand: beside its messages while it has room
+  and no panel shows, else in the place, where their tab is a tab as any
+  other (`card/details.ts`). It has its ×, which runs the Thread's own
+  switch (`useAsideSwitch`); it is carried along its row, and stands
+  before the Pane it was put before, which the Thread keeps for the card
+  with its own args (`AsideSwitch`'s `kept`), so a restart finds it
+  there; and the key that brings a Pane back
+  (`pane.reopen`) brings it back first while no Pane was closed after it.
+  The Thread's ☰ and Ctrl+Shift+B show them and hide them, and bring the
+  tab to the front from behind another. Which tab is in front is the
+  card's to say, and derived (`detailsFront`): the details while they
+  are asked for and the focus is in the Agent, else the Pane in front.
+  The focus gone to a Pane or to another Task puts them back, so coming
+  back shows the Pane. A Task opens on its Pane, and ☰ with the panel
+  hidden and no room beside the messages shows the panel first. With no
+  Pane beside the Agent and no room beside its messages, ☰ or the key
+  opens the panel with the details as its one tab, whose × closes it
+  again; it never opens so by itself. With
+  room for one side only, where the Thread is the first tab, the details
+  are the tab after it. A Thread with no card to
   draw takes no place. The panel is one tile or two (row 39): the Group's
   first column beside the Thread's is the upper and every column after it
   the lower, each with its own tabs and + (row 40). What a tab opens stands
@@ -248,22 +262,22 @@ PR.
   drags ask as well), and keeps the one in front in sight. The border
   between the two sides is dragged (`next/Border.tsx`, row 52): the Agent's column is as
   wide as the Thread's column says, the engine's `width` as a share of
-  the card (`workspaces.size`), drawn between the two sides' leasts; a
-  double-click gives the look's back. Within 14 px of a set width, one
-  of `tiling.toml`'s `presets` the card has room for, it holds there, and
-  Alt+R and Alt+Shift+R step it round them (row 53), Ctrl+Alt+Right and
-  Left wider and narrower to the ends (#4222; `agentStep` of
-  `tiling/card.ts`). Dots and
-  a tag show them meanwhile (the kit's `WidthMarks`), as they do for the
-  sidebar's own three on its edge. The three borders use the kit's
+  the card (`workspaces.size`), drawn between the two sides' leasts, and
+  half of the card until its Person sizes it; a double-click gives the
+  half back. It goes as far as the hand and no further (ADR 0229): no
+  set width holds it and nothing is drawn over it, on the sidebar's edge
+  and the line between two tiles too. Alt+R and Alt+Shift+R step it
+  round `tiling.toml`'s `presets` the card has room for (row 53),
+  Ctrl+Alt+Right and Left wider and narrower to the ends (#4222;
+  `agentStep` of `tiling/card.ts`). The three borders use the kit's
   `useBorderDrag` for capture and cancellation (#5054). Each previews
   its own size and saves on release. Losing capture, Esc and removal
   of the handle all restore the previous size.
   The line between the split panel's two
   tiles is the same border down the card (#4201): the upper tile's column
   keeps its share of the panel (`workspaces.tile_height`; halves with
-  none), held at `tiling.toml`'s `heights`, and Ctrl+Alt+Up and Down step
-  the tile in focus (`tileStep`). Every Pane of every workspace stays
+  none), and Ctrl+Alt+Up and Down step the tile in focus through
+  `tiling.toml`'s `heights` (`tileStep`). Every Pane of every workspace stays
   mounted, so coming back to a Task reuses it. Only the Panes in
   sight draw. The card sizes its grid tracks directly. The `tile-focused`,
   `tile-selected` and `tabs-focused` variants in Banda UI target only the

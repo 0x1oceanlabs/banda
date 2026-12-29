@@ -24,7 +24,11 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@banda/ui/components/empty"
-import { Aside, type AsidePlace } from "@banda/ui/components/pane-header"
+import {
+  Aside,
+  type AsidePlace,
+  type AsideSwitch,
+} from "@banda/ui/components/pane-header"
 import { SURFACE } from "@banda/ui/components/surface"
 import { useHoldsMod, useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { cn } from "@banda/ui/lib/utils"
@@ -61,10 +65,18 @@ import {
 } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { type Shows, useShows } from "../tiling/shows"
-import { cardFollowed, drawnCard } from "../tiling/tiles"
+import { cardClosedAside, cardFollowed, drawnCard } from "../tiling/tiles"
 import type { Closing } from "../window/closing"
 import { useNarrow } from "../window/narrow"
 import { useCarry } from "../card/carry"
+import {
+  closedKey,
+  comesBackFirst,
+  type DetailsSpot,
+  detailsAt,
+  spotKept,
+  tabDropped,
+} from "../card/details"
 import { Asks } from "../window/Asks"
 import { Back } from "./Back"
 import { type Before, nextBefore } from "./before"
@@ -95,15 +107,32 @@ async function fill(frame: Frame, entry: string | undefined) {
 
 /**
  * Whether the Task details are in front in the side panel (row 44): while
- * they are asked for and the focus is in the Agent beside the panel, else
- * the Pane in front. Derived, so the focus gone to a Pane shows that
- * Pane, and nothing watches it.
+ * they are asked for, the card has a place for them that the Thread drew
+ * something in, and the focus is in their Agent; else the Pane in front.
+ * Derived, so the focus gone to a Pane shows that Pane, and nothing
+ * watches it.
  */
 export const detailsFront = (
   asked: boolean,
-  beside: boolean,
+  placed: boolean,
   inAgent: boolean
-): boolean => asked && beside && inAgent
+): boolean => asked && placed && inAgent
+
+/** Whether the Thread drew a row in `place`, the card's own element for
+ * its details, kept current: a card that draws none has no tab, and is
+ * never in front of the Pane. */
+function useFilled(place: HTMLElement): boolean {
+  const [filled, setFilled] = useState(false)
+  useEffect(() => {
+    const read = () =>
+      setFilled(place.querySelector("section:not(:empty)") !== null)
+    const watch = new MutationObserver(read)
+    watch.observe(place, { childList: true, subtree: true })
+    read()
+    return () => watch.disconnect()
+  }, [place])
+  return filled
+}
 
 /** A Group's lead that shows no Task, is no draft, and keeps no words
  * its Person did not send: a New Task not started. */
@@ -302,28 +331,6 @@ export const Card = memo(function Card({
   const sides =
     zoom === undefined && thread !== undefined && panes.length > 0 && !left
   const hides = whole === "agent" || left
-  const beside = sides && whole === undefined
-  const tabs = zoom === undefined && !hides && (sides || panes.length > 1)
-  const side = beside ? "col-start-2 border-l" : undefined
-  // The panel split in two (row 39): the lower tile under its own tabs.
-  const [upper, lower] = tabs && sides ? tiles : [{ panes, front }]
-  const { carry, lift } = useCarry(
-    card,
-    (entry) => tabMoved(workspaces, leads, entry, "below") !== undefined,
-    (entry, spot) => {
-      const plan = tabMoved(workspaces, leads, entry, spot)
-      if (plan) void own.arrange(plan)
-    },
-    tiles.map((tile) => tile.panes.map((pane) => pane.id).join()).join(" ")
-  )
-  // With the mod held, a press on a Pane carries its tab, as one on the
-  // tab does; a page lets the mouse through to it (#4415).
-  const holdsMod = useHoldsMod()
-  // The Agent's Thread has a place in the side panel, its first tab, for
-  // its Task details (row 44; the kit's `Aside`): the Thread draws them
-  // there, the card says whether they are in front. They are asked for
-  // by the Thread's own button or the tab, for the Task on screen, and a
-  // Task opens on its Pane.
   // The place is an element of the card's own from its first drawing,
   // hung where the panel's body is: the Thread never draws its card
   // elsewhere for a moment first.
@@ -336,6 +343,47 @@ export const Card = memo(function Card({
     (host: HTMLElement | null) => void host?.append(place),
     [place]
   )
+  const filled = useFilled(place)
+  // The Agent's Thread with no Pane beside it, in a card with room for
+  // two sides: its Task details, asked for where the Thread has no room
+  // for them beside its messages, are the side panel's one tab, which
+  // its × closes (#5717). They never open so by themselves: `opened` is
+  // the Threads whose details were asked in the panel, by their button
+  // or their key, until they are hidden.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(new Set())
+  const alone =
+    zoom === undefined &&
+    thread !== undefined &&
+    panes.length === 0 &&
+    !left &&
+    !one
+  // Asked there, the place hangs out of sight until the Thread drew a row
+  // in it: a card with nothing to say opens no panel.
+  const asksAlone = alone && opened.has(thread.id)
+  const solo = asksAlone && filled
+  const beside = (sides && whole === undefined) || solo
+  const tabs =
+    zoom === undefined && !hides && (sides || solo || panes.length > 1)
+  const side = beside ? "col-start-2 border-l" : undefined
+  // The panel split in two (row 39): the lower tile under its own tabs.
+  const [upper, lower] = tabs && sides ? tiles : [{ panes, front }]
+  // Where the Person carried each Task's details' tab among its Panes'
+  // tabs (#5717): its Thread keeps it, as it keeps whether they show (the
+  // kit's `AsideSwitch`), and here it is said at once, before the Thread
+  // says it back.
+  const [spots, setSpots] = useState<ReadonlyMap<string, DetailsSpot>>(
+    new Map()
+  )
+  // With the mod held, a press on a Pane carries its tab, as one on the
+  // tab does; a page lets the mouse through to it (#4415).
+  const holdsMod = useHoldsMod()
+  // The Agent's Thread has a place in the side panel, a tab among its
+  // Panes', for its Task details (row 44; the kit's `Aside`): the Thread
+  // draws them there while it shows them, the card says whether they are
+  // in front. They are asked for by the Thread's own button or the tab,
+  // for the Task on screen, and a Task opens on its Pane. With room for
+  // one side only, where the Thread is the first tab, they are the tab
+  // after it, under the same row.
   const [detailed, setDetailed] = useState<string>()
   // Asked for, they stay while the focus stays in their Agent: gone to
   // a Pane, by a click or a key, or to another Task, they are put back,
@@ -347,11 +395,22 @@ export const Card = memo(function Card({
     if (focus !== detailed) setDetailed(undefined)
   }
   const agentId = thread?.id
-  const details = detailsFront(
-    agentId !== undefined && detailed === agentId,
-    beside,
-    focus === agentId
-  )
+  const pinned = one && tabs && lead !== undefined
+  // The Thread whose details the card has a place for, and whether that
+  // place is on screen now.
+  const host = thread ?? (pinned ? lead : undefined)
+  const hostId = host?.id
+  const placed = beside || pinned
+  // The place hangs in the card, in sight or not yet.
+  const hung = placed || asksAlone
+  const details =
+    solo ||
+    detailsFront(
+      hostId !== undefined && detailed === hostId,
+      placed && filled,
+      focus === hostId
+    )
+  const inFront = hides ? undefined : upper?.panes[upper.front]?.id
   const places = zoom
     ? new Map([[zoom, "row-span-2"]])
     : new Map([
@@ -360,7 +419,9 @@ export const Card = memo(function Card({
           "col-start-1 row-span-full row-start-1",
         ],
         [
-          hides || details ? undefined : upper?.panes[upper.front]?.id,
+          // Behind the details it is not drawn, but the Thread whose own
+          // they are, which goes on drawing them from out of sight.
+          details && !pinned ? undefined : inFront,
           // Its cell said, as the place below stands there too.
           cn(side ?? "col-start-1", tabs ? "row-start-2" : "row-span-2"),
         ],
@@ -373,7 +434,7 @@ export const Card = memo(function Card({
     if (lost) closing.answer(false)
   }, [lost, asked, closing])
   // The Agent's column as wide as the Person dragged it, which is its
-  // column's width, the engine's to keep; none asks for the look's.
+  // column's width, the engine's to keep; none asks for the half (#5717).
   const agent = columns?.thread
   const size = (width: Width | undefined) =>
     agent !== undefined && void own.arrange(sized(agent, width))
@@ -388,12 +449,66 @@ export const Card = memo(function Card({
     () => closedIn(shownFrom(workspaces), identityOf),
     [workspaces]
   )
+  // The details' tab a hand closed (#5717), by its Thread, and what the
+  // Group had closed before it: the key that brings a Pane back brings
+  // the tab back first, until a Pane is closed after it. The Thread
+  // keeps whether its details show, and gives the card its switch: shown
+  // again by its own button, there is nothing left to bring back.
+  const [detailsSwitch, setDetailsSwitch] = useState<AsideSwitch>()
+  const [shut, setShut] = useState<ReadonlyMap<string, string>>(new Map())
+  const unshut = useCallback(
+    (thread: string | undefined) =>
+      setShut((shut) => {
+        if (thread === undefined || !shut.has(thread)) return shut
+        const left = new Map(shut)
+        left.delete(thread)
+        return left
+      }),
+    []
+  )
+  const switches = useCallback(
+    (own: AsideSwitch | undefined) => {
+      setDetailsSwitch(own)
+      if (own?.shown) unshut(hostId)
+      // Hidden, they leave the panel they were alone in.
+      else if (own && hostId !== undefined)
+        setOpened((opened) => {
+          if (!opened.has(hostId)) return opened
+          const left = new Set(opened)
+          left.delete(hostId)
+          return left
+        })
+    },
+    [hostId, unshut]
+  )
+  const keptKey = useMemo(() => closedKey(kept), [kept])
+  const after = lead && shut.get(lead.id)
+  // No Thread holds the place, as under a Pane over the whole window:
+  // then the key is the Panes' alone.
+  const reopens = detailsSwitch !== undefined && comesBackFirst(after, keptKey)
+  const showDetails = detailsSwitch?.show
+  useEffect(() => {
+    if (!reopens || !showDetails) return
+    cardClosedAside(() => showDetails(true))
+    return () => cardClosedAside(undefined)
+  }, [reopens, showDetails])
+  const closeDetails = () => {
+    if (hostId === undefined) return
+    setShut((shut) => new Map(shut).set(hostId, keptKey))
+    showDetails?.(false)
+  }
   const plus = useMemo(
     () =>
       from && (
-        <Opens modules={modules} from={from} closed={kept} frame={frame} />
+        <Opens
+          modules={modules}
+          from={from}
+          closed={kept}
+          reopens={reopens ? "Task details" : undefined}
+          frame={frame}
+        />
       ),
-    [from, modules, kept, frame]
+    [from, modules, kept, reopens, frame]
   )
   // The lower tile's own + opens in it, from its last Pane (row 40).
   const last = lower?.panes.at(-1)
@@ -406,29 +521,85 @@ export const Card = memo(function Card({
   // second press while the focus is still on its way to the Agent, as
   // while another machine's engine answers, would hide it again. Put
   // back, the Pane in front shows again. A card that draws no row has
-  // no tab, and is not asked in front of the Pane.
+  // no tab, and is not in front of the Pane until it draws one
+  // (`useFilled`): as it comes back, its rows come a moment after. One
+  // its Thread keeps shown and draws no row of has nothing to bring in
+  // front, and the press that asks is refused: the focus stays.
   const filling = useRef(false)
+  const keeps = detailsSwitch?.shown
   const askDetails = useCallback(
     (shown: boolean) => {
-      if (agentId === undefined) return
-      if (shown && beside && !place.querySelector("section:not(:empty)")) return
-      setDetailed(shown ? agentId : undefined)
-      if (!shown) return
-      if (!hides) return void own.focus(agentId)
-      if (filling.current) return
+      if (hostId === undefined) return false
+      if (shown && keeps && hung && !filled) return false
+      setDetailed(shown ? hostId : undefined)
+      if (!shown) return true
+      // Asked while the Agent stands alone, they keep the panel as a
+      // Pane comes beside it and goes; asked among Panes, they go with
+      // the last of them.
+      if (alone)
+        setOpened((opened) =>
+          opened.has(hostId) ? opened : new Set(opened).add(hostId)
+        )
+      if (!hides) return (void own.focus(hostId), true)
+      if (filling.current) return true
       filling.current = true
-      void fill(own, agentId).finally(() => {
+      void fill(own, hostId).finally(() => {
         filling.current = false
       })
+      return true
     },
-    [agentId, beside, place, hides, own]
+    [hostId, hides, own, keeps, hung, alone, filled]
   )
   const aside = useMemo<AsidePlace | null>(
     () =>
-      sides
-        ? { element: beside ? place : null, front: details, ask: askDetails }
+      sides || pinned || alone
+        ? {
+            element: hung ? place : null,
+            front: details,
+            ask: askDetails,
+            switches,
+          }
         : null,
-    [sides, beside, place, details, askDetails]
+    [sides, pinned, alone, hung, place, details, askDetails, switches]
+  )
+  // The details' tab in the upper row, while the Thread drew its details
+  // in the place: where the Person carried it, or after the Thread's own.
+  const among = (upper?.panes ?? []).flatMap((pane) =>
+    pane === besideTask ? [] : [pane.id]
+  )
+  const detailsTab =
+    placed && filled && hostId !== undefined
+      ? {
+          front: details,
+          at: pinned
+            ? 1
+            : detailsAt(
+                spots.get(hostId) ?? spotKept(detailsSwitch?.kept),
+                among
+              ),
+          ask: askDetails,
+          close: pinned ? undefined : closeDetails,
+        }
+      : null
+  // A tab let go: the details' own takes its new place, which its Thread
+  // is given to keep; a Pane's is the engine's move (`tabDropped`).
+  const { carry, lift } = useCarry(
+    card,
+    (entry) => tabMoved(workspaces, leads, entry, "below") !== undefined,
+    (entry, spot) => {
+      const moved =
+        detailsTab && hostId !== undefined
+          ? tabDropped(among, detailsTab.at, entry, spot)
+          : { to: spot }
+      const at = moved.details
+      if (at && hostId !== undefined) {
+        setSpots((spots) => new Map(spots).set(hostId, at))
+        detailsSwitch?.keep(at)
+      }
+      const plan = moved.to && tabMoved(workspaces, leads, entry, moved.to)
+      if (plan) void own.arrange(plan)
+    },
+    tiles.map((tile) => tile.panes.map((pane) => pane.id).join()).join(" ")
   )
   // The Agent alone across the card ends its head with the way to what
   // stands beside it: the panel it hides, or + while it has none.
@@ -458,17 +629,13 @@ export const Card = memo(function Card({
           "absolute inset-x-2 top-0 bottom-2 grid overflow-hidden",
           SURFACE,
           !lower && "grid-rows-[auto_minmax(0,1fr)]",
-          // The place holds a row the Thread drew: the details' tab reads
-          // it (`Tabs.tsx`).
-          beside
-            ? "has-[[data-aside]_section:not(:empty)]:[--details-tab:flex]"
-            : "grid-cols-1"
+          !beside && "grid-cols-1"
         )}
         // A saved size belongs to this grid. Changing an inherited custom
         // property here restyles both Panes down to the last message (#5092).
         style={{
           gridTemplateColumns: beside
-            ? `var(--agent-drag, ${width === undefined ? "var(--agent-width)" : widthOf(width)}) minmax(0,1fr)`
+            ? `var(--agent-drag, ${widthOf(width ?? 0.5)}) minmax(0,1fr)`
             : undefined,
           gridTemplateRows: lower
             ? `auto var(--split-drag, ${rowsOf(height ?? 0.5)})`
@@ -492,7 +659,7 @@ export const Card = memo(function Card({
             <CardTabs
               entries={upper?.panes ?? panes}
               active={details || !upper ? -1 : upper.front}
-              details={beside ? aside : null}
+              details={detailsTab}
               focused={keys && focus === upper?.panes[upper.front]?.id}
               lead={lead?.id}
               beside={besideTask?.id}
@@ -568,14 +735,14 @@ export const Card = memo(function Card({
         )}
         {/* The Thread's place in the panel: under the tabs, where the Pane
           in front stands while the details are not. */}
-        {beside && (
+        {hung && (
           <div
             ref={hang}
             data-aside=""
             role="tabpanel"
             aria-label="Task details"
             className={cn(
-              side,
+              side ?? "col-start-1",
               "row-start-2 min-h-0 overflow-y-auto p-2",
               !details && "hidden"
             )}
@@ -587,14 +754,24 @@ export const Card = memo(function Card({
             <div
               key={entry.id}
               hidden={!place}
-              className={cn("min-h-0 min-w-0 flex-col", place && "flex", place)}
+              className={cn(
+                "min-h-0 min-w-0 flex-col",
+                place && "flex",
+                place,
+                // The Thread under its own details, in a narrow card: out
+                // of sight, and its message box keeps the caret.
+                details &&
+                  pinned &&
+                  entry === host &&
+                  "pointer-events-none opacity-0"
+              )}
               onPointerDownCapture={(event) => {
                 if (!holdsMod(event) || !lift(event, entry.id)) return
                 event.preventDefault()
                 event.stopPropagation()
               }}
             >
-              <Aside value={entry === thread ? aside : null}>
+              <Aside value={entry === host ? aside : null}>
                 <PaneFrame
                   entry={entry}
                   modules={modules}

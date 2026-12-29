@@ -124,6 +124,8 @@ const NAMES = [
   "role",
   "title",
   "data-carries",
+  "data-details",
+  "data-details-tab",
   "data-pane",
   "data-sways",
   "data-widget",
