@@ -453,6 +453,11 @@ test("the Person puts the sections in order and hides them, for every Task: by â
     JSON.stringify({ hidden: PLAN })
   )
   await expect(button).toHaveText("1/2")
+  // A click leaves the focus where it was: the next key, Shift alone too,
+  // draws no ring round the button (#5779).
+  await button.click()
+  await page.keyboard.press("Shift")
+  await expect(button).not.toBeFocused()
 })
 
 test("the Task's details are a tab as any other: Ã— closes it, Ctrl Shift T and the head's button bring it back, it is carried along its row, and hidden it stays hidden beside the messages and after a restart (#5717)", async () => {
