@@ -116,6 +116,13 @@ test("only hidden context needs a disclosure, including a table on its own", asy
   await expect(toggle("When?")).toHaveCount(0)
   ask(task, "Which?", "Both are built. ".repeat(50))
   await expect(toggle("Which?")).toBeVisible()
+  // With the focus on it a number picks nothing and goes nowhere.
+  await toggle("Which?").focus()
+  for (const key of ["1", "2", "3", "4"]) await window.page.keyboard.press(key)
+  await expect(toggle("Which?")).toBeFocused()
+  await expect(
+    question("Which?").getByRole("radio", { name: /^Keep both/ })
+  ).toBeChecked()
   ask(task, "What cost?", "| Way | Costs |\n| --- | --- |\n| A | 2 days |")
   await toggle("What cost?").click()
   await expect(question("What cost?").getByRole("table")).toBeVisible()

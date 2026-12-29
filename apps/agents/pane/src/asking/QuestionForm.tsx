@@ -176,6 +176,12 @@ export function QuestionForm({
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (event.nativeEvent.isComposing) return
     const target = event.target
+    // What it says, a link or a button there, keeps its keys.
+    if (
+      target instanceof Element &&
+      target.closest("[data-slot=question-says], [data-asks]")
+    )
+      return
     const typing =
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLInputElement &&
@@ -235,6 +241,7 @@ export function QuestionForm({
           // A link or a button there keeps its keys: with the focus on it
           // none is the form's, which would send an answer.
           <div
+            data-slot="question-says"
             className="flex flex-col"
             onKeyDown={(event) => {
               const { altKey, ctrlKey, metaKey, key } = event
