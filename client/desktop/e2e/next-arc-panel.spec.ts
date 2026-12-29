@@ -145,6 +145,31 @@ test("a new Arc says that nothing is needed and what it hears, which a menu chan
   await expect(page.getByText(/is an Arc now/)).toHaveCount(0)
 })
 
+test("a Question an Arc asks is a row of For you, with the one sign of what asks, and its head counts it (#5769)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { id } = await arcHere(window)
+  const title = "Short headline, or the long one?"
+  call(window, "agents.ask", {
+    task: id,
+    title,
+    about: "The hero of the page.",
+    choices: [{ name: "Short", pick: true }, { name: "Long" }],
+  })
+  const forYou = (await shown(page)).locator(
+    '[data-section="agents.desk.for-you"]'
+  )
+  await expect(forYou.getByRole("button", { name: /^For you/ })).toHaveText(
+    /1$/
+  )
+  const row = forYou.getByRole("listitem")
+  await expect(row).toHaveCount(1)
+  await expect(row).toContainText(title)
+  await expect(row.locator("[data-look=asking]")).toBeVisible()
+  await leaveSidebar(page)
+  await everyWidth(window, "next-arc-panel-asks")
+})
+
 test("an Arc's details and a Task's have one name, their first heads at one place and what both have in one order; an Arc's Plan says the step now, On it three Tasks (#5769)", async () => {
   test.setTimeout(120_000)
   window = await startWindow()
