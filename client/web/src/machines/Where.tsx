@@ -19,7 +19,6 @@ import {
   type SyntheticEvent,
   useContext,
   useMemo,
-  useRef,
   useState,
 } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
@@ -96,22 +95,24 @@ export function WhereCard({
   children: ReactNode
 }) {
   const [card] = useState(() => createHoverCardHandle<Place>())
-  const signs = useRef<Element>(undefined)
+  // One anchor for each signs the pointer comes to, so the card goes along
+  // from row to row: Base UI reads one that is a function once an opening,
+  // and places the card again at each new one.
+  const [anchor, setAnchor] = useState<ReturnType<typeof beside>>()
   return (
     <Card value={card}>
       {children}
       <HoverCard
         handle={card}
         onOpenChange={(open, { trigger }) => {
-          if (open) signs.current = trigger
+          if (open && trigger && edge) setAnchor(beside(trigger, edge))
         }}
       >
         {({ payload: place }) => (
           <HoverCardContent
             {...(edge
               ? {
-                  anchor: () =>
-                    signs.current ? beside(signs.current, edge) : null,
+                  anchor,
                   side: "right",
                   align: "start",
                   alignOffset: -10,
@@ -187,14 +188,20 @@ function Signs({
         </span>
       )}
       {machine && (
-        <span className={cn("flex shrink-0", why && "opacity-55")}>
+        <span
+          // Its name beside it says it, where drawn.
+          {...(!named && {
+            role: "img",
+            "aria-label": why ? `${machine.name} · ${why}` : machine.name,
+          })}
+          className={cn("flex shrink-0", why && "opacity-55")}
+        >
           <MachineMark
             named={machine}
             form={named ? "compact" : "icon"}
             size={size}
             title=""
           />
-          {why && <span className="sr-only"> · {why}</span>}
         </span>
       )}
     </HoverCardTrigger>

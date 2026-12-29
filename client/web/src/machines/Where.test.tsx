@@ -86,7 +86,7 @@ test("a machine out of reach is dim and says why to a screen reader; a Project n
     />
   )
   expect(html).toContain("opacity-55")
-  expect(html).toMatch(/sr-only">devbox<.*sr-only"> · devbox is away</)
+  expect(html).toContain('aria-label="devbox · devbox is away"')
   expect(html).toContain('aria-label="work, not trusted"')
   expect(html).not.toContain("title=")
 })
@@ -126,10 +126,18 @@ test("the signs of a list share one card, which says the place of those the poin
     )
   )
   const signs = document.querySelectorAll("[data-where]")
+  signs.forEach((sign, i) => {
+    sign.getBoundingClientRect = () => new DOMRect(0, 100 + 50 * i, 14, 14)
+  })
+  const tops: number[] = []
   for (const [i, name] of ["work", "play"].entries()) {
     await rest(signs[i]!)
     const cards = document.querySelectorAll(CARD)
     expect(cards).toHaveLength(1)
     expect(cards[0]!.textContent).toContain(name)
+    const placed = cards[0]!.parentElement!.style
+    tops.push(parseFloat(placed.transform.split(",")[1] ?? placed.top))
   }
+  // It goes along with them.
+  expect(tops[1]! - tops[0]!).toBe(50)
 })
