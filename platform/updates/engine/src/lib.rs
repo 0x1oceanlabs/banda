@@ -27,8 +27,10 @@
 //! again: the choice is kept in `engine/chosen`.
 
 pub mod daemon;
+mod drive;
 pub mod feed;
 pub mod guard;
+mod model;
 mod now;
 pub mod restart;
 pub mod take;
@@ -37,16 +39,17 @@ use banda_kernel::{
     Call, InHand, Kind, Module, ModuleProject, Nothing, Refusal, Right, Scope, Stream, Working,
 };
 use banda_machines::TakeUpdates;
+use drive::{follow, in_place, moved, takeable};
 use feed::{Feed, Notes, Release, Which};
-use restart::{Drained, Facts, Next, Restart, Waits};
-use serde::{Deserialize, Serialize};
+pub use model::{AppPhase, AppUpdate, Banda, Moving, Taking, UpdateState, Updated};
+use model::{RestartNow, TakeVersion};
+use restart::{Facts, Restart};
 use serde_json::Value;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
-use tokio::sync::{mpsc, watch};
-use ts_rs::TS;
+use tokio::sync::watch;
 
 /// Banda's releases, as GitHub's REST API serves them.
 const RELEASES: &str = "https://api.github.com/repos/0x1oceanlabs/banda";
@@ -57,228 +60,10 @@ const EVERY: Duration = Duration::from_secs(60 * 60);
 /// The Devs read at each look: more than are ever above a running one.
 const DEVS: u32 = 30;
 
-/// What this machine's updates are now, as `updates.state` says each
-/// change of it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "updates/")]
-pub struct UpdateState {
-    /// The version this engine runs.
-    pub running: String,
-    /// The newest version its channel has, as the last look found it;
-    /// none before the first look.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub newest: Option<String>,
-    /// When it last looked, in ms since the epoch.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub looked: Option<i64>,
-    /// The engine it downloads now.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub taking: Option<Taking>,
-    /// A copy in place beside this one, which it moves onto: a newer
-    /// one, or the one chosen.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub ready: Option<String>,
-    /// What the copy ready waits for before the engine moves onto it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub waits: Option<Waits>,
-    /// The version the Person chose (`banda update --version`): the looks
-    /// take nothing above it until they take the newest again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub chosen: Option<String>,
-    /// Why the last look or take failed, in words; the next look tries
-    /// again.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub failed: Option<String>,
-    /// Why this machine takes no update by itself, in words: a package
-    /// manager owns Banda here, it is a checkout's build, or the Person
-    /// turned it off. It then looks at nothing.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub off: Option<String>,
-    /// When the newest version's release was published, in ms since the
-    /// epoch, as the last look found it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub published: Option<i64>,
-    /// What the newest version's release says of it, as the last look
-    /// read its notes: the day of its commit and the PRs it holds. None
-    /// for a release that says neither.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub notes: Option<Notes>,
-    /// The day of the commit this engine was built from, in UTC, as
-    /// `2026-12-01`; none for a build by hand.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub built: Option<String>,
-    /// How this engine came to run its version, when it moved onto it
-    /// from another (ADR 0119, decision 3); none for one started so.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub updated: Option<Updated>,
-    /// What `machine.toml`'s `updates` says: `when-idle`, `ask` or `off`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub takes: Option<TakeUpdates>,
-    /// This engine stops and starts with Banda's app, and its Agents with
-    /// it: the window's child, and Windows' (`restart::Moves::Never`). An
-    /// update of the app there asks first while Agents work.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub with_app: bool,
-    /// What the app on this machine does with its own update, as its
-    /// window's main last said it (ADR 0137, decision 2); none where no
-    /// app said anything.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub app: Option<AppUpdate>,
-    /// The Person's Update waits until no Turn runs, as it would stop
-    /// them (ADR 0137, decision 4); `updates.later` drops it.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub held: bool,
-    /// Until when the app is asked to restart into a version it has
-    /// ready, in ms since the epoch: the Person said Update (ADR 0137,
-    /// decision 3). None once the app said it installs, restarted or
-    /// could not; past, it is asked no more.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub wants_app: Option<i64>,
-}
-
-/// What an app does with its own update.
-#[derive(
-    Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS, schemars::JsonSchema,
-)]
-#[serde(rename_all = "lowercase")]
-#[ts(export, export_to = "updates/")]
-pub enum AppPhase {
-    /// Nothing new, as its last look found.
-    #[default]
-    None,
-    /// It takes `version`.
-    Downloading,
-    /// `version` is down: an Update installs it, or its quit.
-    Ready,
-    /// The Person said Update: it installs `version`.
-    Installing,
-    /// And restarts into it.
-    Restarting,
-    /// `version` is out, and nothing here installs it: `command` does.
-    Out,
-    /// It could not, and `why`.
-    Failed,
-    /// It restarted into the version it runs, from `from`.
-    Updated,
-}
-
-/// What the app on a machine does with its own update, as its window's
-/// main says it with `updates.app` (ADR 0137, decision 2).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize, TS, schemars::JsonSchema)]
-#[ts(export, export_to = "updates/")]
-pub struct AppUpdate {
-    /// Its name, `Banda Dev`.
-    pub name: String,
-    /// The version it runs.
-    pub running: String,
-    /// Its widget stays on the bar with nothing to say, as where it updates
-    /// itself: Check now is there.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub always: bool,
-    pub phase: AppPhase,
-    /// The version it takes, has ready, installs, or that is out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub version: Option<String>,
-    /// How far a download is, 0 to 1.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub share: Option<f64>,
-    /// Its bytes down, and of how many, when it knows.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub down: Option<i64>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional, type = "number")]
-    pub size: Option<i64>,
-    /// The command that installs the version out.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub command: Option<String>,
-    /// Why it could not, or why the look the Person asked for found
-    /// nothing, as the program said it.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub why: Option<String>,
-    /// The version it restarted from.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub from: Option<String>,
-}
-
-/// An engine that moved onto the version it runs.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "updates/")]
-pub struct Updated {
-    /// The version it ran before.
-    pub from: String,
-    /// When it moved, in ms since the epoch.
-    #[ts(type = "number")]
-    pub at: i64,
-    /// It moved by itself, once nothing ran; not as the Person said.
-    pub idle: bool,
-}
-
 /// The file in `engine/` that keeps how the engine last moved, for the
 /// copy it moved onto: `{ "to": …, "from": …, "at": …, "idle": … }`,
 /// and `"arrived": true` once that copy ran two minutes (`guard`).
 pub(crate) const MOVED: &str = "moved";
-
-/// How the engine that runs `version` came to it, as `engine/moved`
-/// says, when it moved onto it.
-fn moved(engine: &std::path::Path, version: &str) -> Option<Updated> {
-    #[derive(Deserialize)]
-    struct Moved {
-        to: String,
-        #[serde(flatten)]
-        updated: Updated,
-    }
-    let said: Moved =
-        serde_json::from_str(&std::fs::read_to_string(engine.join(MOVED)).ok()?).ok()?;
-    (said.to == version).then_some(said.updated)
-}
-
-/// An engine on its way.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "updates/")]
-pub struct Taking {
-    pub version: String,
-    /// How much of it came, 0 to 1.
-    pub share: f64,
-    /// Its size, in bytes.
-    #[ts(type = "number")]
-    pub size: u64,
-}
-
-/// What a Banda is, for its updates.
-#[derive(Clone, Debug)]
-pub struct Banda {
-    /// `stable`, `dev` or `local`, as the engine's channel names it.
-    pub channel: &'static str,
-    /// Its folder's name: `banda`, `banda-dev`, `banda-local`.
-    pub folder: &'static str,
-    /// The version it runs.
-    pub version: String,
-    /// The program it runs from.
-    pub program: Option<PathBuf>,
-    /// Where its copies of the engine are: the data folder's `engine/`.
-    pub engine: PathBuf,
-}
 
 /// The updates module.
 #[derive(Clone)]
@@ -786,163 +571,6 @@ impl Updates {
     }
 }
 
-impl Updates {
-    /// Takes what `banda-update` said into the state: what the look and
-    /// the take own, never what the engine does (what the copy waits for,
-    /// how the engine came to its version, machine.toml's word).
-    /// A copy it names ready that did not start (`guard::bad`) is not: a
-    /// look kept from before the engine came back from it says so, and
-    /// does not hide why.
-    fn heard(&self, said: &UpdateState) {
-        if said.running != self.0.banda.version {
-            return;
-        }
-        let bad = guard::bad(&self.0.banda.engine);
-        let stale = (said.ready.as_ref()).is_some_and(|ready| bad.contains(ready));
-        // One chosen that did not start is chosen no more, and one chosen
-        // again after that is to be tried: what it said before is over.
-        let chosen = (said.chosen.clone()).filter(|chosen| !bad.contains(chosen));
-        let again = (self.0.came_back.get()).is_some_and(|(to, _)| chosen.as_ref() == Some(to));
-        let back = self.came_back_words().filter(|_| !again);
-        self.0.state.send_modify(|state| {
-            state.newest.clone_from(&said.newest);
-            state.looked = said.looked;
-            state.taking.clone_from(&said.taking);
-            state.ready = said.ready.clone().filter(|_| !stale);
-            state.chosen = chosen;
-            if !stale {
-                state.failed = match (back, &said.failed) {
-                    (Some(back), Some(failed)) => Some(format!("{back}. {failed}")),
-                    (back, failed) => back.or_else(|| failed.clone()),
-                };
-            }
-            state.off.clone_from(&said.off);
-            state.published = said.published;
-            state.notes.clone_from(&said.notes);
-        });
-    }
-
-    /// Marks the copy this engine moved onto and came back from as one
-    /// that did not start, before anything moves: it crashed, and the
-    /// engine's unit, or job, started this copy again, which else moves
-    /// onto it again, and again (`guard::came_back`). And says where the
-    /// kernel kept what that copy wrote, as it set aside each store it
-    /// stepped: the machine's, in `machine`, and each Project's.
-    fn back_from_a_copy(&self, machine: &Path) {
-        let banda = &self.0.banda;
-        let now = banda_kernel::now_ms();
-        let Some(to) = guard::came_back(&banda.engine, &banda.version, now) else {
-            return;
-        };
-        if guard::moved(&banda.engine).is_some_and(|m| guard::chosen_since(&banda.engine, &m)) {
-            return;
-        }
-        tracing::warn!(%to, running = %banda.version, "the new engine did not start: Banda went back");
-        if let Err(error) = guard::mark_bad(&banda.engine, &to) {
-            tracing::warn!(%error, "the copy that did not start is not marked");
-            // Unmarked, it is still not moved onto while this engine runs.
-        }
-        let ready = in_place(banda).filter(|ready| *ready != to);
-        let _ = self.0.came_back.set((to, machine.to_owned()));
-        let failed = self.came_back_words();
-        let chosen = chosen(&banda.engine);
-        self.0.state.send_modify(|state| {
-            state.chosen = chosen;
-            state.ready = ready;
-            state.failed = failed;
-        });
-    }
-
-    /// What this start says while it runs, when it came back from a copy:
-    /// that the copy did not start, and where the kernel kept what it
-    /// wrote, as it set aside each store that copy stepped. Looked for
-    /// again at most once a minute, as the Projects open after the machine.
-    fn came_back_words(&self) -> Option<String> {
-        let (to, machine) = self.0.came_back.get()?;
-        let now = banda_kernel::now_ms();
-        let mut kept = (self.0.kept_aside.lock()).unwrap_or_else(|poisoned| poisoned.into_inner());
-        if now.saturating_sub(kept.0) >= 60_000 {
-            let projects = (self.0.banda.engine.parent())
-                .and_then(|data| data.join("projects").read_dir().ok());
-            let folders = (projects.into_iter().flatten().flatten()).map(|entry| entry.path());
-            *kept = (
-                now,
-                guard::kept_aside(std::iter::once(machine.clone()).chain(folders), to),
-            );
-        }
-        let kept = &kept.1;
-        let running = &self.0.banda.version;
-        let mut said = format!("{to} did not start: Banda went back to {running}");
-        if !kept.is_empty() {
-            let kept: Vec<_> = kept.iter().map(|path| path.display().to_string()).collect();
-            said.push_str(&format!(
-                ". What {to} wrote before it stopped is kept, not lost: {}. Banda {running} cannot open it; once a newer Banda runs here, an Agent can put it back in its place for you. If you do not need it, delete it",
-                kept.join(", ")
-            ));
-        }
-        Some(said)
-    }
-
-    /// Starts `banda-update run` as its own service, where the engine is
-    /// its machine's service too and takes updates: says whether it runs.
-    async fn service_started(&self) -> bool {
-        let (Some(program), Some(service), Some(restarting)) =
-            (&self.0.program, &self.0.service, &self.0.restarting)
-        else {
-            return false;
-        };
-        if *restarting.restart.moves() != restart::Moves::Itself || self.off().is_some() {
-            return false;
-        }
-        daemon::start(program, &self.0.banda, service).await
-    }
-
-    /// Follows what the service keeps of each look (`engine/state.json`),
-    /// until the service is gone (#1828).
-    async fn follow_service(&self) {
-        let mut seen = None;
-        let mut check = tokio::time::Instant::now() + daemon::CHECK;
-        loop {
-            if let Some((said, when)) = guard::kept_state(&self.0.banda.engine)
-                && seen != Some(when)
-            {
-                seen = Some(when);
-                self.heard(&said);
-            }
-            tokio::time::sleep(Duration::from_secs(10)).await;
-            if tokio::time::Instant::now() < check {
-                continue;
-            }
-            check = tokio::time::Instant::now() + daemon::CHECK;
-            if let Some(service) = &self.0.service
-                && !daemon::runs(service).await
-            {
-                tracing::warn!(service = %service.name, "banda-update's service is gone: it starts again");
-                return;
-            }
-        }
-    }
-}
-
-/// The copy in place `banda` moves onto: the one chosen, when it is not
-/// the one running, else the newest above it.
-fn in_place(banda: &Banda) -> Option<String> {
-    let copies = takeable(&banda.engine);
-    match chosen(&banda.engine) {
-        Some(chosen) => (chosen != banda.version && copies.contains(&chosen)).then_some(chosen),
-        None => (copies.into_iter()).find(|copy| feed::is_above(copy, &banda.version)),
-    }
-}
-
-/// The copies in place that may be moved onto: all but those that did
-/// not start (`guard::bad`).
-fn takeable(engine: &std::path::Path) -> Vec<String> {
-    let bad = guard::bad(engine);
-    (take::copies(engine).into_iter())
-        .filter(|copy| !bad.contains(copy))
-        .collect()
-}
-
 /// The version the Person chose, as `engine/chosen` keeps it.
 fn chosen(engine: &std::path::Path) -> Option<String> {
     let said = std::fs::read_to_string(engine.join(CHOSEN)).ok()?;
@@ -1002,50 +630,6 @@ banda_kernel::methods! {
         /// choice and looks again.
         call take(TakeVersion) -> UpdateState, Administer;
     }
-}
-
-/// What Restart now asks.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "updates/")]
-struct RestartNow {
-    /// Moves while Turns run, which it ends.
-    #[serde(default)]
-    #[ts(optional)]
-    force: Option<bool>,
-    /// While Turns run that it would end, holds the Update until none
-    /// does, in place of refusing.
-    #[serde(default)]
-    #[ts(optional)]
-    wait: Option<bool>,
-    /// Does nothing, and answers what it would do and how many Turns it
-    /// would end (`stops`): what a caller reads before it asks the Person.
-    #[serde(default)]
-    #[ts(optional)]
-    ask: Option<bool>,
-}
-
-/// What `take` asks.
-#[derive(Deserialize, TS, schemars::JsonSchema)]
-#[ts(export_to = "updates/")]
-struct TakeVersion {
-    /// A version of this machine's channel, or `newest`.
-    version: String,
-}
-
-/// The engine is moving: from the version it ran onto the one ready.
-/// Both are one version where the machine runs already what it is to run.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize, TS)]
-#[ts(export, export_to = "updates/")]
-pub struct Moving {
-    pub from: String,
-    pub to: String,
-    /// Not yet: it waits until no Turn runs.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub held: bool,
-    /// Asked only (`ask`): how many Turns this Update would end.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub stops: Option<u32>,
 }
 
 /// What `take` takes `newest` as: the choice dropped.
@@ -1273,123 +857,10 @@ impl Updates {
             stops: None,
         })
     }
-
-    /// Moves onto a copy ready once [`restart::next`] says, and says what
-    /// it waits for meanwhile; until the engine moves.
-    async fn drive(self) {
-        let Some(restarting) = &self.0.restarting else {
-            return;
-        };
-        let mut state = self.watch();
-        let mut turns = restarting.working.count();
-        let mut hands = restarting.hands.clone();
-        let mut take = self.0.take.clone();
-        let mut draining = restart::Draining::default();
-        let mut holds: Option<banda_kernel::Drains> = None;
-        loop {
-            state.borrow_and_update();
-            turns.borrow_and_update();
-            hands.borrow_and_update();
-            take.borrow_and_update();
-            let held = self.0.state.borrow().held;
-            let facts = self.facts(restarting);
-            let next = restart::next(&facts);
-            let drained = draining.step(held, &next, facts.turns, facts.now);
-            // The app's restart asked stops an engine that stops with it:
-            // nothing starts until it comes.
-            let app_stops = self.0.state.borrow().wants_app.is_some()
-                && !matches!(restarting.restart.moves(), restart::Moves::Itself);
-            let drains = matches!(drained, Drained::Open(_)) || app_stops;
-            if drains != holds.is_some() {
-                holds = drains.then(|| restarting.working.drain());
-            }
-            // With nothing left to update, an Update held is over, unless
-            // the app takes a newer version now.
-            if held && !self.has_ready(restarting) {
-                let taking = (self.0.state.borrow().app.as_ref())
-                    .is_some_and(|app| app.phase == AppPhase::Downloading);
-                if !taking {
-                    tracing::info!("the Update held is over: nothing is left to update");
-                    self.0.state.send_modify(|state| state.held = false);
-                    continue;
-                }
-            } else if held && *restarting.working.count().borrow() == 0 {
-                // None works now: no new Turn starts from here on, and one
-                // that started just before is waited for.
-                holds.get_or_insert_with(|| restarting.working.drain());
-                if *restarting.working.count().borrow() > 0 {
-                    continue;
-                }
-                match self.update(false, true) {
-                    // The engine moves: nothing is left to decide.
-                    Ok((_, does)) if does.engine => return,
-                    Ok(_) => {}
-                    Err(refusal) => {
-                        tracing::info!(why = %refusal.message, "the Update held is over");
-                        self.0.state.send_modify(|state| state.held = false);
-                    }
-                }
-            }
-            let waits = match next {
-                Next::Move if self.move_now(restarting, true).is_some() => return,
-                Next::Move | Next::Nothing => None,
-                Next::Wait(waits) => Some(waits),
-            };
-            let waits = draining.says(waits, *restarting.working.count().borrow());
-            // It looks again as a key stops holding it, or the drain
-            // would change.
-            let quiet = [waits.as_ref().and_then(|w| w.typed_until), draining.looks()]
-                .into_iter()
-                .flatten()
-                .min()
-                .map(|until| until - banda_kernel::now_ms());
-            self.0.state.send_if_modified(|state| {
-                let changed = state.waits != waits;
-                state.waits = waits;
-                changed
-            });
-            let quiet = async move {
-                match quiet {
-                    Some(left) => {
-                        let left = u64::try_from(left.max(0)).unwrap_or_default();
-                        tokio::time::sleep(Duration::from_millis(left)).await;
-                    }
-                    None => std::future::pending().await,
-                }
-            };
-            let gone = tokio::select! {
-                changed = state.changed() => changed.is_err(),
-                changed = turns.changed() => changed.is_err(),
-                changed = hands.changed() => changed.is_err(),
-                changed = take.changed() => changed.is_err(),
-                () = quiet => false,
-            };
-            if gone {
-                return;
-            }
-        }
-    }
 }
 
 /// The engine's program in its copy's folder.
 pub(crate) const PROGRAM: &str = if cfg!(windows) { "banda.exe" } else { "banda" };
-
-/// Each value of `changes`, the current one first, as a stream's pieces.
-fn follow(mut changes: watch::Receiver<UpdateState>) -> Stream {
-    let (say, heard) = mpsc::channel(1);
-    tokio::spawn(async move {
-        loop {
-            let now = changes.borrow_and_update().clone();
-            let Ok(said) = serde_json::to_value(&now) else {
-                return;
-            };
-            if say.send(said).await.is_err() || changes.changed().await.is_err() {
-                return;
-            }
-        }
-    });
-    heard
-}
 
 #[async_trait::async_trait]
 impl Module for Updates {
@@ -1473,7 +944,7 @@ impl Module for Updates {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use restart::Moves;
+    use restart::{Moves, Waits};
 
     /// A machine running dev.10 with dev.11 in place, which moves as
     /// `moves` says.
