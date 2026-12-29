@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-28
 ---
 
 # Banda UI has two sizes of words and one set of measures
+
+_Accepted by Roma on 2026-12-29, who saw it built (#5752)._
 
 _It serves [what we build](../what-we-build.md), principle 3 (everything
 is an App: the Window and every App draw with one vocabulary), and is

@@ -1,9 +1,11 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-28
 ---
 
 # The line over the composer shows while a Question is out of sight
+
+_Accepted by Roma on 2026-12-29, who saw it built (#5752)._
 
 This amends [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md),
 decision 2, for [story 1](../what-we-build.md) of what we build. It
