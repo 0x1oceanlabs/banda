@@ -35,6 +35,8 @@
  *   Committed before the next frame begins, a key is drawn in it: so the
  *   time is to the commit, not to the frame, which a key that lands at a
  *   random point of a frame waits for even at its best.
+ *   What read layout meanwhile is named: the window's style and layout
+ *   are worked out for it in the key's own task, before their time.
  * - Where the browser's page stands against its slot. In a phase that
  *   moves, the probe reads it after every tick, with ticks of its own, and
  *   keeps how long each tick came after the last; in a still one, five
@@ -89,8 +91,14 @@ export type Reading = {
   intervals: number[]
   /** Each key pressed: how long after it the Tiling committed what it
    * changed, in ms, and how many frames began meanwhile; `ms` is null for
-   * one that changed nothing within two seconds, or before the next key. */
-  keys: { code: string; ms: number | null; frames: number }[]
+   * one that changed nothing within two seconds, or before the next key;
+   * and what read layout before that commit, as `clientWidth of header`. */
+  keys: {
+    code: string
+    ms: number | null
+    frames: number
+    reads: string[]
+  }[]
   /** For each read that found the browser's slot showing: how far its page
    * stood from it, in px; -1 if the page was put away. */
   trail: number[]
@@ -172,8 +180,18 @@ export function install(): void {
     })
   }
 
-  // Reads of layout, counted only inside a tick, the sidebar's apart.
-  const countRead = (element: Element) => {
+  // Reads of layout, counted only inside a tick, the sidebar's apart. The
+  // last made as a key is heard are kept by name, for that key.
+  const LAST = 100
+  let lastReads: { at: number; what: string }[] = []
+  const countRead = (element: Element, name: string) => {
+    // The key's own, its microtasks' too: not what ran before it was heard.
+    if (window.event?.type === "keydown") {
+      const what = `${name} of ${element.localName}`
+      lastReads.push({ at: performance.now(), what })
+      if (lastReads.length > LAST) lastReads.shift()
+    }
+    if (!inside) return
     state.reads += 1
     if (element.closest("aside[data-sidebar]")) state.sidebarReads += 1
   }
@@ -184,7 +202,7 @@ export function install(): void {
     Object.defineProperty(proto, name, {
       ...own,
       get(this: Element) {
-        if (inside) countRead(this)
+        countRead(this, name)
         return get.call(this)
       },
     })
@@ -205,11 +223,11 @@ export function install(): void {
   const rect = Element.prototype.getBoundingClientRect
   const rects = Element.prototype.getClientRects
   Element.prototype.getBoundingClientRect = function () {
-    if (inside) countRead(this)
+    countRead(this, "getBoundingClientRect")
     return rect.call(this)
   }
   Element.prototype.getClientRects = function () {
-    if (inside) countRead(this)
+    countRead(this, "getClientRects")
     return rects.call(this)
   }
 
@@ -318,11 +336,19 @@ export function install(): void {
   // The Window's own listener may hear a key before the probe's does, and
   // commit before it: the last commit's time tells it then.
   let committed = -1
+  // What is known of a key once it is drawn, or never was.
+  const done = ({ code, at, frames }: Waiting, drawn: number | null) =>
+    state.keys.push({
+      code,
+      ms: drawn === null ? null : drawn - at,
+      frames,
+      reads: lastReads
+        .filter((one) => one.at >= at && one.at <= (drawn ?? Infinity))
+        .map((one) => one.what),
+    })
   const commits = new MutationObserver(() => {
-    const now = performance.now()
-    committed = now
-    for (const key of waiting)
-      state.keys.push({ code: key.code, ms: now - key.at, frames: key.frames })
+    committed = performance.now()
+    for (const key of waiting) done(key, committed)
     waiting = []
   })
   const watchCommits = () => {
@@ -349,7 +375,7 @@ export function install(): void {
     if (key.frames < LONGEST) frame(count(key))
     else {
       waiting = waiting.filter((one) => one !== key)
-      state.keys.push({ code: key.code, ms: null, frames: key.frames })
+      done(key, null)
     }
   }
   window.addEventListener(
@@ -357,17 +383,16 @@ export function install(): void {
     (event) => {
       if (event.repeat || /^(Alt|Control|Shift|Meta)/.test(event.code)) return
       // One not drawn before the next key changed nothing it could see.
-      for (const key of waiting)
-        state.keys.push({ code: key.code, ms: null, frames: key.frames })
+      for (const key of waiting) done(key, null)
       waiting = []
       // Committed already, as the Window heard it first.
       const at = event.timeStamp
       if (commits.takeRecords().length > 0) committed = performance.now()
+      const key = { code: event.code, at, frames: 0 }
       if (committed >= at) {
-        state.keys.push({ code: event.code, ms: committed - at, frames: 0 })
+        done(key, committed)
         return
       }
-      const key = { code: event.code, at, frames: 0 }
       waiting = [key]
       frame(count(key))
     },
@@ -520,6 +545,7 @@ export function install(): void {
     watchMarks()
     watchCommits()
     waiting = []
+    lastReads = []
     hook(document)
     state = fresh()
     for (const terminal of terminals.values()) {

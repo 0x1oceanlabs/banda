@@ -234,6 +234,15 @@ export function Transcript({
     () => factsOf(known, writers, rows, subagentFacts, crews),
     [known, writers, rows, subagentFacts, crews]
   )
+  // Kept while the lines are: a time's words cost more than its row, and a
+  // Thread hidden or shown with its lines as they were asks for none (#5785).
+  const besides = useMemo(
+    () =>
+      lines.map((line, index) =>
+        besideTime(lines[index - 1], line, known, clock)
+      ),
+    [lines, known, clock]
+  )
   // An Arc's fold with little in it, by its place among the lines.
   const brief = (index: number) =>
     arc && isShort(lines[index]!, lines[index - 1], self)
@@ -336,7 +345,7 @@ export function Transcript({
                   line.item.body.kind !== "question" &&
                   !(line.item.body.kind === "message" && line.item.body.draft)
                 }
-                style={besideTime(lines[index - 1], line, known, clock)}
+                style={besides[index]}
                 className={cn(
                   // The row a step of the Plan leads to is marked a moment
                   // (`place.ts`).
@@ -345,7 +354,7 @@ export function Transcript({
                   line.kind === "item" &&
                     isOpenAsk(line.item) &&
                     "data-marked:bg-transparent",
-                  besideTime(lines[index - 1], line, known, clock) &&
+                  besides[index] &&
                     cn(BESIDE_ACTIONS, acts.reply ? LEAVES_ALL : LEAVES_TWO),
                   brief(index) && SHORT,
                   line !== lastRow &&
