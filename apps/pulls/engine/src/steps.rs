@@ -347,6 +347,8 @@ mod tests {
             base: "main".into(),
             checks: None,
             counted: Counted::default(),
+            to_come: false,
+            end_said: None,
             review: None,
             checks_due: None,
             asked_of_you: false,

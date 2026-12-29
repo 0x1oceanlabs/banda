@@ -18,6 +18,18 @@ commit: string, base: string,
  */
 checks?: Checks, counted: Counted, 
 /**
+ * A workflow with a check here has not ended, though none of its
+ * checks may run: GitHub lists a job that waits for another only once
+ * that one ended.
+ */
+to_come?: boolean, 
+/**
+ * How many of its head's checks had passed and failed when Banda last
+ * said that they ended with one red: the same end is not said again,
+ * as after a check that ran again.
+ */
+end_said?: [number, number], 
+/**
  * The checks of its head that failed, by their names.
  */
 failed?: Array<string>, 

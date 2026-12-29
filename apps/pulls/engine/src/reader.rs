@@ -383,6 +383,7 @@ impl Live {
                                 let news = news::news(was_read, snapshot);
                                 let snapshot = &Snapshot {
                                     checks_due: news::due(was_read, snapshot),
+                                    end_said: news::end_said(was_read, snapshot),
                                     ..snapshot.clone()
                                 };
                                 store::keep(tx.sql(), pull, snapshot)?;
@@ -667,6 +668,8 @@ mod tests {
             base: "main".into(),
             checks: Some(Checks::Passing),
             counted: Counted::default(),
+            to_come: false,
+            end_said: None,
             review: None,
             checks_due: None,
             asked_of_you: false,

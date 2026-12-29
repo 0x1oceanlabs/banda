@@ -509,6 +509,7 @@ async fn news(world: &World, url: &str) -> Vec<(String, String)> {
                 "watch.asked",
                 "watch.ended",
                 "checks.failed",
+                "checks.ended",
                 "checks.passed",
                 "conflict.found",
                 "pull.merged",
@@ -615,6 +616,18 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     eventually("it is read with no window", kept).await;
     assert_eq!(news(&world, pull).await.len(), 1, "only the wait it asked");
 
+    // Red at once, by design, while the others run on for a while (#5775).
+    let mut runs = on("bbbbbbb2", "OPEN");
+    let commit = &mut runs["data"]["r0"]["p0"]["commits"]["nodes"][0]["commit"];
+    commit["statusCheckRollup"]["contexts"]["nodes"][1]["status"] = json!("IN_PROGRESS");
+    read_again(&world, runs.clone()).await;
+    read_again(&world, runs).await;
+    // None runs, but its workflow has a job to come: they have not ended.
+    let mut between = on("bbbbbbb2", "OPEN");
+    let commit = &mut between["data"]["r0"]["p0"]["commits"]["nodes"][0]["commit"];
+    let suite = &mut commit["statusCheckRollup"]["contexts"]["nodes"][1]["checkSuite"];
+    suite["status"] = json!("IN_PROGRESS");
+    read_again(&world, between).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "MERGED")).await;
@@ -625,6 +638,10 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
             (
                 "checks.failed".to_owned(),
                 "Update on #7: 1 check failed on bbbbbbb: CI/e2e.".to_owned()
+            ),
+            (
+                "checks.ended".to_owned(),
+                "Update on #7: every check has ended on bbbbbbb; still red: CI/e2e.".to_owned()
             ),
             ("pull.merged".to_owned(), "Update on #7: merged.".to_owned()),
             // Merged, it is waited on no more: after its news.

@@ -289,7 +289,9 @@ when to look again.
 ## A pull request you opened
 
 Banda's words in your Task are as "Update on #595: 1 check failed on
-3e1a9c0: …": Banda's, not your Person's, and no decision to merge. The
+3e1a9c0: …": Banda's, not your Person's, and no decision to merge. A
+failure comes at once, while other checks may still run; as the last one
+ends you are told that too, with what is still red. The
 watch stays on until the merge or the close, so never set it again, and
 never run `gh pr checks --watch`, `gh run watch` or a sleep that polls
 GitHub: it spends your Person's tokens on waiting.

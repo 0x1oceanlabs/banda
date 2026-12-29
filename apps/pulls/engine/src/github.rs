@@ -439,7 +439,7 @@ said: comments(last: 20) { nodes { createdAt author { __typename login } } } \
 reviews(last: 20) { nodes { submittedAt state author { login } } } \
 commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { \
 __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl \
-checkSuite { workflowRun { workflow { name } } } } \
+checkSuite { status workflowRun { workflow { name } } } } \
 ... on StatusContext { context state createdAt targetUrl } } } } } } }";
 
 /// One query for every pull request in `pulls`, and the alias each is
@@ -497,6 +497,12 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
     let contexts = &node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"];
     let contexts = contexts.as_array().map(Vec::as_slice).unwrap_or_default();
     let (checks, counted) = rollup(contexts);
+    // A suite of no workflow may stand open for ever, with nothing to run.
+    let to_come = contexts.iter().any(|context| {
+        let suite = &context["checkSuite"];
+        !suite["workflowRun"].is_null()
+            && suite["status"].as_str().is_some_and(|it| it != "COMPLETED")
+    });
     let failed = self::checks(contexts)
         .into_iter()
         .filter(|check| check.ran == Ran::Failed)
@@ -526,6 +532,8 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         base: text("baseRefName"),
         checks,
         counted,
+        to_come,
+        end_said: None,
         failed,
         review,
         checks_due: None,
