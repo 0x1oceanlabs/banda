@@ -66,7 +66,7 @@ export function NotLetInCard({ notLetIn }: { notLetIn: NotLetIn }) {
         className="flex w-full max-w-md flex-col gap-2 rounded-card border bg-popover p-5 text-popover-foreground shadow-float"
       >
         <BandaMark state="offline" playful={0} className="size-5" />
-        <h1 id={title} className="text-title font-semibold">
+        <h1 id={title} className="text-ui font-medium">
           {text.title}
         </h1>
         <p className="text-ui text-muted-foreground">{text.body}</p>

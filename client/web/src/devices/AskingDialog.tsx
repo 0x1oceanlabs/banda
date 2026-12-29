@@ -124,7 +124,7 @@ function Question({
             <Icon aria-hidden className="size-4" />
           </span>
           <div className="min-w-0">
-            <p aria-label="Code" className="font-mono text-title tracking-wide">
+            <p aria-label="Code" className="font-mono text-ui tracking-wide">
               {ask.code}
             </p>
             <p className="truncate text-meta text-muted-foreground">

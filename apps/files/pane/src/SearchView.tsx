@@ -244,7 +244,7 @@ export function SearchView({
                     ? row.path.slice(0, row.path.lastIndexOf("/"))
                     : ""}
                 </span>
-                <span className="ml-auto shrink-0 rounded-full bg-foreground/8 px-1.5 text-small text-muted-foreground tabular-nums">
+                <span className="ml-auto shrink-0 rounded-full bg-foreground/8 px-1.5 text-meta text-muted-foreground tabular-nums">
                   {row.count}
                   {row.more && "+"}
                 </span>

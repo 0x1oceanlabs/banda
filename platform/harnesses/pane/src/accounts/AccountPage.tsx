@@ -261,14 +261,14 @@ function Hero({
             key={harness.name}
             aria-label="Account name"
             defaultValue={harness.name}
-            className="-ml-2 h-8 border-transparent bg-transparent px-2 text-title font-semibold shadow-none hover:border-input focus-visible:bg-background dark:bg-transparent"
+            className="-ml-2 h-8 border-transparent bg-transparent px-2 text-ui font-medium shadow-none hover:border-input focus-visible:bg-background dark:bg-transparent"
             onBlur={(event) => commit(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") commit(event.currentTarget.value)
             }}
           />
         ) : (
-          <p className="truncate text-title font-semibold">{harness.name}</p>
+          <p className="truncate text-ui font-medium">{harness.name}</p>
         )}
         <p className="text-meta text-muted-foreground">
           {of} · {KIND_WORDS[harness.kind]}
@@ -290,7 +290,7 @@ export function AccountRole({ roles, id }: { roles: Roles; id: string }) {
   return role ? (
     <span
       className={cn(
-        "rounded-control bg-secondary px-1.5 py-0.5 text-small",
+        "rounded-control bg-secondary px-1.5 py-0.5 text-meta",
         role === "Fallback" && "text-muted-foreground"
       )}
     >

@@ -57,7 +57,7 @@ export function DeviceLogin({
         <span>Don’t share this code</span>
       </div>
       <div className="flex items-center gap-2 rounded-control bg-muted p-3">
-        <code className="min-w-0 flex-1 font-mono text-heading font-semibold tracking-wide break-all select-text">
+        <code className="min-w-0 flex-1 font-mono text-ui font-medium tracking-wide break-all select-text">
           {hidden ? "••••-••••" : code}
         </code>
         {!hidden && <CopyButton text={code} label="Copy device code" />}

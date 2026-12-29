@@ -43,7 +43,7 @@ export function FileLine({
   return (
     <p
       data-whose={file}
-      className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 px-1 text-small text-muted-foreground"
+      className="-mt-2 flex min-w-0 flex-wrap items-center gap-x-1.5 px-1 text-meta text-muted-foreground"
     >
       <CutPath path={path ? tilde(path) : file} title={path} />
       <span aria-hidden>·</span>

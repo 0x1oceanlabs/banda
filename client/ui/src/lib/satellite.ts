@@ -231,7 +231,7 @@ export function motionOf(
 }
 
 /** The Agent's tile alone, as a Mark draws it, is this many of its own
- * units across (`viewBox="48 -6 56 56"`). */
+ * units across (`viewBox="48 -5.5 56 56"`). */
 const MARK_UNITS = 56
 
 /** Where a Mark's red satellite stands, in the Mark's units: at the

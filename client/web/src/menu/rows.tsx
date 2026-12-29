@@ -511,7 +511,7 @@ export function PhraseField({
       autoComplete="off"
       spellCheck={false}
       aria-label="Recovery phrase"
-      className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-title outline-none placeholder:text-muted-foreground"
+      className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-ui outline-none placeholder:text-muted-foreground"
     />
   )
 }

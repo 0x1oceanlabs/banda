@@ -31,29 +31,21 @@ pub const SIZES: std::ops::RangeInclusive<f64> = 8.0..=32.0;
 /// The usual text, in pixels, where the root is 16: the UI level's,
 /// `text-ui`, which shadcn calls `text-sm`. The type scale is drawn at it.
 const USUAL: f64 = 14.0;
-/// The type scale (ADR 0113, decision 3): each level's size token and
-/// line height token, and their pixels where the usual text is 14. Each
-/// grows with the theme's size, as the root does: `macos`'s 13 and a
-/// Person's size scale every level together.
+/// The type scale (ADR 0228, decision 1): each level's size token and
+/// line height token, and their pixels where the usual text is 14. Words
+/// have two sizes, 14 and 12, and the figure. Each grows with the theme's
+/// size, as the root does: `macos`'s 13 and a Person's size scale every
+/// level together.
 pub const SCALE: &[(&str, &str, f64, f64)] = &[
-    // A reply's first heading, a page's title.
-    ("heading-size", "heading-leading", 18.0, 26.0),
-    // A reply's second heading, a dialog's title.
-    ("title-size", "title-leading", 16.0, 24.0),
-    // A reply, the Person's message; in a Pane 40rem wide or more, the
-    // wide one (ADR 0058).
+    // What one reads: a reply, the Person's message, at any width.
     ("prose-size", "prose-leading", 14.0, 22.0),
-    ("prose-wide-size", "prose-wide-leading", 15.0, 24.0),
-    // Rows, work lines, menus, controls.
+    // Rows, work lines, menus, controls, a head.
     ("ui-size", "ui-leading", 14.0, 20.0),
     // Code, diffs, commands, paths.
-    ("code-size", "code-leading", 12.5, 20.0),
-    // Times, counts, captions, small buttons.
+    ("code-size", "code-leading", 12.0, 20.0),
+    // What is quiet: times, counts, captions, a key, a tag, a label.
     ("meta-size", "meta-leading", 12.0, 16.0),
-    // Only inside small things: a key, a tag, a count on an icon, a
-    // menu's label (Roma's answer, Q1).
-    ("small-size", "small-leading", 11.0, 14.0),
-    // The one number a Pane is about (Roma's answer, Q3).
+    // The one number a Pane is about.
     ("figure-size", "figure-leading", 28.0, 32.0),
 ];
 const GENERIC: [&str; 5] = ["monospace", "sans-serif", "serif", "system-ui", "cursive"];
@@ -240,13 +232,12 @@ mod tests {
         assert_eq!(level(14.0, "ui-size"), "14px");
         assert_eq!(level(14.0, "meta-size"), "12px");
         assert_eq!(level(14.0, "meta-leading"), "16px");
-        assert_eq!(level(14.0, "small-size"), "11px");
-        assert_eq!(level(14.0, "code-size"), "12.5px");
+        assert_eq!(level(14.0, "code-size"), "12px");
         assert_eq!(level(14.0, "figure-size"), "28px");
-        assert_eq!(level(14.0, "prose-wide-leading"), "24px");
+        assert_eq!(level(14.0, "prose-leading"), "22px");
         // `macos`'s 13: what was 12 in rem is 11.143 there, as it is now.
         assert_eq!(level(13.0, "ui-size"), "13px");
         assert_eq!(level(13.0, "meta-size"), "11.143px");
-        assert_eq!(level(13.0, "heading-leading"), "24.143px");
+        assert_eq!(level(13.0, "prose-leading"), "20.429px");
     }
 }

@@ -49,7 +49,7 @@ const TRIES = [
 
 /** The phrase's line: what starts, and the words that pick. */
 const PHRASE =
-  "flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-heading font-medium text-muted-foreground"
+  "flex flex-wrap items-center justify-center gap-x-1 gap-y-0.5 text-ui font-medium text-muted-foreground"
 
 export function Start({
   now,
@@ -142,7 +142,7 @@ export function Start({
     return gate(
       <div className="flex h-full flex-col items-center justify-center-safe gap-2 overflow-y-auto p-6 text-center">
         <ArcOrb className="size-9" />
-        <p className="text-heading font-semibold">Hi, I'm {FIRST_ARC}</p>
+        <p className="text-ui font-medium">Hi, I'm {FIRST_ARC}</p>
         <p className="text-ui text-muted-foreground">
           Tell me where you want to get to. I'll take care of the way.
         </p>

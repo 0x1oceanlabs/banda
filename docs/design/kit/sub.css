@@ -109,7 +109,7 @@
   padding: 0 6px;
   border-radius: var(--small-radius);
   box-shadow: inset 0 0 0 1px var(--border);
-  font-size: var(--small-size);
+  font-size: var(--meta-size);
   color: var(--muted-foreground);
 }
 .s-wt .b-icon { width: 11px; height: 11px; }

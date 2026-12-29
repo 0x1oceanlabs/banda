@@ -207,14 +207,12 @@ pub const TOKENS: &[Token] = list! {
     // usual text (`text-ui`) the size said. Everything in rem grows with it.
     Font Font ["font-family-sans", "font-family-mono"];
     Font Length ["text-root"];
-    // The type scale (ADR 0113, decision 3): each level's size and line
+    // The type scale (ADR 0228, decision 1): each level's size and line
     // height, worked out from the theme's size as the root is
     // (`fonts::SCALE`).
     Font Length [
-        "heading-size", "heading-leading", "title-size", "title-leading",
-        "prose-size", "prose-leading", "prose-wide-size", "prose-wide-leading",
-        "ui-size", "ui-leading", "code-size", "code-leading", "meta-size",
-        "meta-leading", "small-size", "small-leading", "figure-size",
+        "prose-size", "prose-leading", "ui-size", "ui-leading", "code-size",
+        "code-leading", "meta-size", "meta-leading", "figure-size",
         "figure-leading",
     ];
     // The elevations (ADR 0113, decision 4): what floats, the Top layer and
@@ -234,6 +232,17 @@ pub const RENAMED: &[(&str, &str)] = &[
     // A theme's solid desk (ADR 0075), now the desk, solid or glass (ADR
     // 0100, decision 4).
     ("desk-solid", "desk"),
+    // Words have two sizes (ADR 0228, decision 1): a heading is prose's
+    // size at its own weight, a title the UI's, the wide prose is prose,
+    // and the small is meta.
+    ("heading-size", "prose-size"),
+    ("heading-leading", "prose-leading"),
+    ("title-size", "ui-size"),
+    ("title-leading", "ui-leading"),
+    ("prose-wide-size", "prose-size"),
+    ("prose-wide-leading", "prose-leading"),
+    ("small-size", "meta-size"),
+    ("small-leading", "meta-leading"),
 ];
 
 /// The value `[colors] accent` takes for the system's accent (ADR 0075,
@@ -292,20 +301,21 @@ const FIXED: &[(&str, &str, &str)] = &[
     // An Agent at work, as its Group's plate shows it (ADR 0065).
     ("working", "oklch(0.6 0.15 255)", "oklch(0.72 0.13 255)"),
     // A Project's sign, when the Person picks a colour: a quiet palette
-    // with none of the colours an Agent's state says (ADR 0070).
+    // with none of the colours an Agent's state says (ADR 0070). Light's
+    // read at 4.5 to 1 on each ground (ADR 0228, decision 2).
     (
         "sign-violet",
-        "oklch(0.52 0.14 300)",
+        "oklch(0.45 0.15 300)",
         "oklch(0.72 0.14 300)",
     ),
     (
         "sign-magenta",
-        "oklch(0.52 0.14 340)",
+        "oklch(0.47 0.15 340)",
         "oklch(0.72 0.14 340)",
     ),
-    ("sign-yellow", "oklch(0.55 0.12 95)", "oklch(0.78 0.12 95)"),
-    ("sign-teal", "oklch(0.52 0.1 195)", "oklch(0.74 0.1 195)"),
-    ("sign-sand", "oklch(0.55 0.07 65)", "oklch(0.74 0.07 65)"),
+    ("sign-yellow", "oklch(0.47 0.1 95)", "oklch(0.78 0.12 95)"),
+    ("sign-teal", "oklch(0.46 0.08 195)", "oklch(0.74 0.1 195)"),
+    ("sign-sand", "oklch(0.47 0.07 65)", "oklch(0.74 0.07 65)"),
     // An account's emblem's colour (ADR 0093, decision 3): its Harness's
     // own, Claude's orange behind Claude's icons, then violet, rose,
     // green and graphite. Every two of one Harness stay apart in normal

@@ -317,7 +317,7 @@ export function QuestionCard({
               className={cn(
                 "max-h-64 shrink-0 overflow-y-auto",
                 agentAsk
-                  ? "mt-1 text-title! font-semibold"
+                  ? "mt-1 text-prose! font-semibold"
                   : "mt-0.5 font-[550]"
               )}
             >

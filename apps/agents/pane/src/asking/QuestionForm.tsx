@@ -462,7 +462,7 @@ export function KeyHint({ children }: { children: React.ReactNode }) {
       className={cn(
         // A hint of a key to press: none where a finger is the only
         // pointer, as on a phone, which has none (#4513).
-        "h-4 min-w-4 border-current/30 bg-transparent px-1 font-mono text-small font-normal text-current opacity-70 pointer-coarse:hidden",
+        "h-4 min-w-4 border-current/30 bg-transparent px-1 font-mono text-meta font-normal text-current opacity-70 pointer-coarse:hidden",
         !reach && "invisible"
       )}
     >
@@ -712,7 +712,7 @@ export function Preview({
         className
       )}
     >
-      <span className="text-small font-medium text-muted-foreground">
+      <span className="text-meta font-medium text-muted-foreground">
         {choice.name}
       </span>
       <Words

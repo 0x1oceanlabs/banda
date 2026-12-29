@@ -109,7 +109,7 @@
   --secondary: #f4f4f5;
   --muted: #f4f4f5;
   --accent: #f4f4f5;
-  --muted-foreground: #71717a;
+  --muted-foreground: #5f5f67;
   --border: oklch(0 0 0 / 8%);
   --input: oklch(0 0 0 / 12%);
   --sidebar: #fafafa;
@@ -118,20 +118,20 @@
   --ring: #0b6fe0;
   --selection: #cfe1fb;
   --attention: #e5590a;
-  --destructive: oklch(0.577 0.245 27.325);
-  --added: oklch(0.527 0.137 150.069);
-  --removed: oklch(0.577 0.245 27.325);
+  --destructive: oklch(0.495 0.23 27.3);
+  --added: oklch(0.475 0.13 150);
+  --removed: oklch(0.495 0.23 27.3);
   --woke: #f5c542;
   --warning: #ca8a04;
   --working: oklch(0.6 0.15 255);
   --account-claude: #c96442;
   --effort: color-mix(in oklab, var(--foreground) 70%, transparent);
   --effort-top: #c026d3;
-  --sign-violet: oklch(0.52 0.14 300);
-  --sign-magenta: oklch(0.52 0.14 340);
-  --sign-yellow: oklch(0.55 0.12 95);
-  --sign-teal: oklch(0.52 0.1 195);
-  --sign-sand: oklch(0.55 0.07 65);
+  --sign-violet: oklch(0.45 0.15 300);
+  --sign-magenta: oklch(0.47 0.15 340);
+  --sign-yellow: oklch(0.47 0.1 95);
+  --sign-teal: oklch(0.46 0.08 195);
+  --sign-sand: oklch(0.47 0.07 65);
   --ansi-red: #dc2626;
   --ansi-green: #16a34a;
   --ansi-yellow: #ca8a04;
@@ -140,7 +140,7 @@
   --ansi-cyan: #0891b2;
   --mark-open: color-mix(in oklab, var(--foreground) 80%, transparent);
   --mark-working: color-mix(in oklab, var(--working) 80%, transparent);
-  --row-later-mark: #71717a;
+  --row-later-mark: #5f5f67;
   --row-later-mark-opacity: 0.55;
   /* "Tahoe" from the theme sandbox: bright, blue. */
   --wallpaper:
@@ -181,27 +181,19 @@
 :root {
   --font-sans: "Inter Variable", Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", "Noto Sans", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", "JetBrainsMono Nerd Font", ui-monospace, "SF Mono", "Cascadia Mono", monospace;
-  /* The type scale (ADR 0113 d3), at Banda's 14: the theme's tokens by
+  /* The type scale (ADR 0228 d1), at Banda's 14: the theme's tokens by
      their names, which a test holds to the theme's (client/web/src/look.test.ts).
-     small only inside a key, a tag, a count on an icon, a menu's label;
-     figure only for the one number a Pane is about. */
+     Words have two sizes, 14 and 12; figure only for the one number a
+     Pane is about. */
   --text-root: 16px;
-  --heading-size: 18px;
-  --heading-leading: 26px;
-  --title-size: 16px;
-  --title-leading: 24px;
   --prose-size: 14px;
   --prose-leading: 22px;
-  --prose-wide-size: 15px;
-  --prose-wide-leading: 24px;
   --ui-size: 14px;
   --ui-leading: 20px;
-  --code-size: 12.5px;
+  --code-size: 12px;
   --code-leading: 20px;
   --meta-size: 12px;
   --meta-leading: 16px;
-  --small-size: 11px;
-  --small-leading: 14px;
   --figure-size: 28px;
   --figure-leading: 32px;
   --chat-gutter: 16px;
@@ -543,7 +535,7 @@
   border-radius: 9999px;
   background: var(--attention);
   color: #fff;
-  font-size: var(--small-size);
+  font-size: var(--meta-size);
   font-weight: 600;
   line-height: 1;
 }
@@ -681,7 +673,7 @@
 }
 .b-search:hover { background: var(--hover); color: var(--muted-foreground); }
 .b-search .b-icon { width: 14px; height: 14px; }
-.b-search .b-key { margin-left: auto; font-size: var(--small-size); opacity: 0; transition: opacity var(--dur) var(--ease); }
+.b-search .b-key { margin-left: auto; font-size: var(--meta-size); opacity: 0; transition: opacity var(--dur) var(--ease); }
 .b-search:hover .b-key { opacity: 0.6; }
 /* Tabs under the search: Inbox, Working, Later, and Archive as an icon. */
 .b-tabs {
@@ -730,7 +722,7 @@
   font-weight: 500;
   color: var(--muted-foreground);
 }
-.b-section .b-hint { font-weight: 400; font-size: var(--small-size); opacity: 0.6; }
+.b-section .b-hint { font-weight: 400; font-size: var(--meta-size); opacity: 0.6; }
 .b-proj {
   display: flex;
   align-items: center;
@@ -943,7 +935,7 @@
   line-height: var(--prose-leading);
 }
 @container thread (width >= 40rem) {
-  .b-chat { --prose-size: var(--prose-wide-size); --prose-leading: var(--prose-wide-leading); --chat-gutter: 24px; }
+  .b-chat { --chat-gutter: 24px; }
 }
 /* The Person's message: a flat grey bubble on the right. No avatar. */
 .b-you {
@@ -959,9 +951,7 @@
 /* The Agent's reply: well-set text, no bubble, no avatar. */
 .b-prose { color: var(--foreground); overflow-wrap: anywhere; }
 .b-prose > * + * { margin-top: 10px; }
-.b-prose h1 { font-size: var(--heading-size); line-height: var(--heading-leading); font-weight: 600; letter-spacing: -0.01em; margin-top: 24px; }
-.b-prose h2 { font-size: var(--title-size); line-height: var(--title-leading); font-weight: 600; margin-top: 20px; }
-.b-prose h3 { font-size: inherit; font-weight: 600; margin-top: 16px; }
+.b-prose :is(h1, h2, h3) { font-size: inherit; font-weight: 600; margin-top: 16px; }
 .b-prose ul,
 .b-prose ol { padding-left: 20px; }
 .b-prose li { padding-block: 2px; }
@@ -1006,10 +996,10 @@
 .b-tag {
   display: inline-flex;
   align-items: center;
-  height: 18px;
+  height: 20px;
   padding: 0 6px;
   border-radius: var(--small-radius);
-  font-size: var(--small-size);
+  font-size: var(--meta-size);
   font-weight: 500;
   white-space: nowrap;
   color: var(--muted-foreground);
@@ -1225,9 +1215,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  height: 28px;
-  padding: 0 10px;
+  gap: 8px;
+  height: 32px;
+  padding: 0 12px;
   border-radius: var(--control-radius);
   font-size: var(--ui-size);
   font-weight: 500;
@@ -1235,7 +1225,7 @@
   color: var(--foreground);
   transition: background-color var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease);
 }
-.b-btn .b-icon { width: 14px; height: 14px; }
+.b-btn .b-icon { width: 16px; height: 16px; }
 .b-btn.is-primary { background: var(--primary); color: var(--primary-foreground); }
 .b-btn.is-primary:hover { background: color-mix(in oklab, var(--primary) 90%, transparent); }
 .b-btn.is-outline { box-shadow: inset 0 0 0 1px var(--input); }
@@ -1243,7 +1233,8 @@
 .b-btn.is-ghost:hover { background: var(--hover); }
 .b-btn.is-ghost { color: var(--muted-foreground); }
 .b-btn.is-ghost:hover { color: var(--foreground); }
-.b-btn.is-sm { height: 24px; padding: 0 8px; font-size: var(--meta-size); }
+.b-btn.is-sm { height: 28px; gap: 4px; font-size: var(--meta-size); }
+.b-btn.is-sm .b-icon { width: 14px; height: 14px; }
 .b-btn.is-danger { color: var(--destructive); }
 /* Icon buttons: 24 in headers (xs), 28 in rows (sm). */
 .b-ib {
@@ -1263,8 +1254,8 @@
 .b-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
+  gap: 4px;
+  height: 20px;
   padding: 0 8px;
   border-radius: var(--small-radius);
   background: var(--raised);
@@ -1272,7 +1263,7 @@
   color: var(--foreground);
   white-space: nowrap;
 }
-.b-chip .b-icon { width: 13px; height: 13px; color: var(--muted-foreground); }
+.b-chip .b-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
 .b-chip.is-quiet { background: none; box-shadow: inset 0 0 0 1px var(--border); color: var(--muted-foreground); }
 .b-pill { border-radius: 9999px; }
 .b-kbd {
@@ -1287,7 +1278,7 @@
   box-shadow: inset 0 0 0 1px var(--border);
   background: var(--muted);
   font-family: var(--font-sans);
-  font-size: var(--small-size);
+  font-size: var(--meta-size);
   font-weight: 500;
   color: var(--muted-foreground);
   white-space: nowrap;
@@ -1302,12 +1293,12 @@
   box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent), var(--float-shadow);
   font-size: var(--ui-size);
 }
-.b-menu-label { padding: 6px 8px 2px; font-size: var(--small-size); font-weight: 500; color: var(--muted-foreground); }
+.b-menu-label { padding: 8px 8px 4px; font-size: var(--meta-size); font-weight: 500; color: var(--muted-foreground); }
 .b-menu-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 30px;
+  height: 32px;
   padding: 0 8px;
   border-radius: var(--control-radius);
 }
@@ -1315,7 +1306,7 @@
 .b-menu-item.is-hl { background: color-mix(in oklab, var(--foreground) 8%, var(--floating)); }
 .b-menu-item .b-icon { width: 16px; height: 16px; color: var(--muted-foreground); }
 .b-menu-item .b-key { margin-left: auto; font-size: var(--meta-size); color: var(--muted-foreground); }
-.b-menu-sep { height: 1px; margin: 4px 6px; background: var(--border); }
+.b-menu-sep { height: 1px; margin: 4px 8px; background: var(--border); }
 .b-toast {
   display: flex;
   align-items: center;

@@ -129,7 +129,7 @@ export function ConnectAgent({
       className="flex w-full max-w-md flex-col gap-3"
     >
       <div className="flex flex-col gap-1 text-center">
-        <h2 className="text-heading font-medium">Connect an Agent</h2>
+        <h2 className="text-ui font-medium">Connect an Agent</h2>
         <p className="text-ui text-muted-foreground">
           Choose one on {machine}. Use your own plan.
         </p>

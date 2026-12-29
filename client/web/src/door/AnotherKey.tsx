@@ -34,9 +34,7 @@ export function AnotherKey({
   return (
     <DoorCard machine={machine} stands="another">
       <div role="status" className="flex flex-col gap-1">
-        <p className="text-title font-semibold">
-          Not the machine you paired with
-        </p>
+        <p className="text-ui font-medium">Not the machine you paired with</p>
         <p className="text-pretty text-muted-foreground">
           Banda was installed again on {machine ?? "this machine"}, or another
           machine answers at this address now.

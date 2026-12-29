@@ -47,7 +47,7 @@ function Suggestion({
       aria-selected={selected ?? false}
       data-slot="suggestion"
       className={cn(
-        "flex min-h-7.5 min-w-0 cursor-default items-center gap-2 rounded-control px-2 py-1 outline-none select-none hover:bg-accent/60 aria-disabled:opacity-50 aria-selected:bg-accent aria-selected:text-accent-foreground",
+        "flex min-h-8 min-w-0 cursor-default items-center gap-2 rounded-control px-2 py-1 outline-none select-none hover:bg-foreground/5 aria-disabled:opacity-50 aria-selected:bg-foreground/8",
         className
       )}
       onMouseDown={(event) => {
@@ -91,7 +91,7 @@ function SuggestionsEmpty({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="suggestions-empty"
       className={cn(
-        "flex min-h-7.5 items-center px-2 py-1 text-muted-foreground",
+        "flex min-h-8 items-center px-2 py-1 text-muted-foreground",
         className
       )}
       {...props}

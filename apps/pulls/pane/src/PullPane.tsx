@@ -271,7 +271,7 @@ function Shown({
   return (
     <div className="flex h-full flex-col">
       <header className="grid shrink-0 gap-1.5 px-4 pt-3.5 pb-2.5">
-        <h1 className="text-title font-semibold">
+        <h1 className="text-ui font-medium">
           {pr.title}{" "}
           <span className="font-normal text-muted-foreground">
             #{page.pull.number}

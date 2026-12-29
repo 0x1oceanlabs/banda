@@ -37,7 +37,7 @@ dark_background = { light = "#fafafa", dark = "#202024" }
 darker_background = { light = "#f4f4f5", dark = "#111113" }
 lighter_background = { light = "#ffffff", dark = "#202024" }
 foreground = { light = "#18181b", dark = "#ededef" }
-dark_foreground = { light = "#71717a", dark = "#a1a1aa" }
+dark_foreground = { light = "#5f5f67", dark = "#a1a1aa" }
 light_foreground = { light = "#3f3f46", dark = "#d4d4d8" }
 bright_foreground = { light = "#09090b", dark = "#ffffff" }
 red = { light = "#dc2626", dark = "#f87171" }
@@ -64,10 +64,10 @@ primary-foreground = { light = "#fafafa" }
 secondary = { light = "#f4f4f5", dark = "#27272a" }
 muted = { light = "#f4f4f5", dark = "#27272a" }
 accent = { light = "#f4f4f5", dark = "#27272a" }
-destructive = { light = "oklch(0.577 0.245 27.325)", dark = "oklch(0.704 0.191 22.216)" }
+destructive = { light = "oklch(0.495 0.23 27.3)", dark = "oklch(0.704 0.191 22.216)" }
 attention = { light = "#e5590a", dark = "#ff8a3d" }
-added = { light = "oklch(0.527 0.137 150.069)", dark = "oklch(0.723 0.192 149.579)" }
-removed = { light = "oklch(0.577 0.245 27.325)", dark = "oklch(0.704 0.191 22.216)" }
+added = { light = "oklch(0.475 0.13 150)", dark = "oklch(0.723 0.192 149.579)" }
+removed = { light = "oklch(0.495 0.23 27.3)", dark = "oklch(0.704 0.191 22.216)" }
 border = { light = "oklch(0 0 0 / 8%)", dark = "oklch(1 0 0 / 8%)" }
 input = { light = "oklch(0 0 0 / 12%)", dark = "oklch(1 0 0 / 12%)" }
 sidebar-accent = { light = "#f0f0f2", dark = "#2a2a2e" }

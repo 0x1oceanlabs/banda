@@ -53,8 +53,8 @@ export const Heading = Node.create({
 
 /** How each level of heading looks, the 3rd and below alike. */
 export const HEADING = [
-  "text-heading font-semibold",
-  "text-title font-semibold",
+  "text-prose font-semibold",
+  "text-prose font-semibold",
   "font-semibold",
 ]
 

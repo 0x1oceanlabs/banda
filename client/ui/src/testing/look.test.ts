@@ -15,12 +15,12 @@ test("each case comes with its kind, its rule and what to write instead", () => 
       rule: "design.10",
       what: "text-[11px]",
       instead:
-        "is off the scale: write `text-small` inside a key, a tag, a count on an icon or a menu's label, else `text-meta`, or add a level to the theme",
+        "is off the scale: write `text-meta`, or add a level to the theme",
     },
     expect.objectContaining({ kind: "length", rule: "design.13" }),
   ])
   expect(refusal(look(`<a className="text-[11px]" />`)[0])).toBe(
-    "design.10: text-[11px] is off the scale: write `text-small` inside a key, a tag, a count on an icon or a menu's label, else `text-meta`, or add a level to the theme"
+    "design.10: text-[11px] is off the scale: write `text-meta`, or add a level to the theme"
   )
   expect(
     look(`<a className="z-50 shadow-md bg-white rounded-md" />`).map(
@@ -132,13 +132,13 @@ test("the check sees a size as a number, and not a level, a colour or a size wor
   const instead = (source: string) => look(source)[0].instead
   expect(instead(`"text-[13px]"`)).toContain("`text-ui`")
   expect(instead(`"text-[11.5px]"`)).toContain("`text-meta`")
-  expect(instead(`"text-[10.5px]"`)).toContain("`text-small`")
-  expect(instead(`"text-[20px]"`)).toContain("`text-heading`")
+  expect(instead(`"text-[10.5px]"`)).toContain("`text-meta`")
+  expect(instead(`"text-[18px]"`)).toContain("`text-ui`")
   expect(instead(`"text-[40px]"`)).toContain("`text-figure`")
   expect(instead(`"text-[24px]"`)).toContain(
-    "`text-figure` for the one number a Pane is about, else `text-heading`"
+    "`text-figure` for the one number a Pane is about, else `text-ui`"
   )
-  expect(instead(`"text-[12.5px]"`)).not.toContain("`text-code`")
+  expect(instead(`"text-[12px]"`)).not.toContain("`text-code`")
   expect(instead(`"text-(length:--prose-size)"`)).toContain("`text-prose`")
 })
 
@@ -158,7 +158,7 @@ test("Tailwind's size names are refused, and the refusal names the level", () =>
     "text-sm",
   ])
   expect(look(`"text-base"`)[0].instead).toBe(
-    "is Tailwind's size name: write `text-title`, or add a level to the theme"
+    "is Tailwind's size name: write `text-ui`, or add a level to the theme"
   )
   expect(look(`"text-xs"`)[0].instead).toBe(
     "is Tailwind's size name: write `text-meta`, or add a level to the theme"
@@ -166,7 +166,19 @@ test("Tailwind's size names are refused, and the refusal names the level", () =>
   expect(look(`"text-sm/6"`)[0].instead).toBe(
     "is Tailwind's size name: write `text-ui`, or add a level to the theme"
   )
-  expect(look(`"text-4xl"`)[0].instead).toContain("`text-heading`")
+  expect(look(`"text-4xl"`)[0].instead).toContain("`text-ui`")
+})
+
+test("a level that went is refused by its name (ADR 0228, decision 1)", () => {
+  expect(
+    of("type", `<a className="text-title md:text-heading text-small!" />`)
+  ).toEqual(["text-title", "text-heading", "text-small"])
+  expect(look(`"text-small"`)[0].instead).toBe(
+    "is a level that went: write `text-meta`, or add a level to the theme"
+  )
+  expect(look(`"text-heading"`)[0].instead).toBe(
+    "is a level that went: write `text-prose`, or add a level to the theme"
+  )
 })
 
 test("Banda UI's names are read where they are made, and the refusals name them", () => {

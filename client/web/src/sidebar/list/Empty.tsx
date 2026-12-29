@@ -11,7 +11,6 @@ import {
 } from "@banda/ui/components/empty"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import type { MarkState } from "@banda/ui/lib/mark-state"
-import { cn } from "@banda/ui/lib/utils"
 import { wakes } from "@banda/ui/lib/words"
 import { FolderPlusIcon } from "lucide-react"
 import type { Block, EmptyAt, Zero } from "../model/inbox"
@@ -155,16 +154,7 @@ export function EmptyTab({ tab }: { tab: EmptyAt }) {
   const { big, small } = emptySays(tab, action && keyFor(action.id))
   return (
     <Place
-      mark={
-        <BandaMark
-          variant="agent"
-          state={MARKS[tab]}
-          playful={0}
-          // Done leans, on a pivot left of its middle: back under the
-          // words.
-          className={cn(MARKS[tab] === "done" && "translate-x-0.5")}
-        />
-      }
+      mark={<BandaMark variant="agent" state={MARKS[tab]} playful={0} />}
       big={big}
       small={small}
     />

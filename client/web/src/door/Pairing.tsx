@@ -155,7 +155,7 @@ export function Pairing({
       {asking?.state === "paired" ? (
         <>
           <div>
-            <p className="inline-flex items-center gap-1.5 text-title font-semibold">
+            <p className="inline-flex items-center gap-1.5 text-ui font-medium">
               <CheckIcon aria-hidden className="size-4 text-added" />
               Allowed
             </p>
@@ -166,12 +166,12 @@ export function Pairing({
       ) : ended ? (
         <>
           {ended.old && (
-            <p className="font-mono text-heading font-semibold text-muted-foreground/60 tabular-nums line-through">
+            <p className="font-mono text-ui font-medium text-muted-foreground/60 tabular-nums line-through">
               {ended.old}
             </p>
           )}
           <div role="status">
-            <p className="text-title font-semibold">{ended.title}</p>
+            <p className="text-ui font-medium">{ended.title}</p>
             <p className="text-muted-foreground">{ended.detail}</p>
           </div>
           <Button onClick={() => again()}>{ended.again}</Button>

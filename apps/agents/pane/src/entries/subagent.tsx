@@ -107,7 +107,7 @@ export function SubagentEntry({ item, subagentRow }: EntryProps<"subagent">) {
             </span>
           )}
           {said.failed && (
-            <span className="shrink-0 rounded-control bg-destructive/12 px-1.5 py-0.5 text-small font-medium text-destructive">
+            <span className="shrink-0 rounded-control bg-destructive/12 px-1.5 py-0.5 text-meta font-medium text-destructive">
               Failed
             </span>
           )}
