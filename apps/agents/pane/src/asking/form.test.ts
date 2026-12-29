@@ -228,6 +228,12 @@ test("a card finds the question where each Harness puts it, and hides no field's
       ask({ title: "Which database?", description: "Database" })
     )
   ).toEqual({ question: "Which database?", name: "Database" })
+  // Claude Code's one question: the title asks, and the name says no more.
+  const one = ask({ id: "question_0" })
+  expect(asksOf("Which colour?", one)).toEqual({ name: "Colour", said: true })
+  expect(asksOf("Pick a colour.", one)).toEqual({ name: "Colour" })
+  // Another form's name may say what its title does not.
+  expect(asksOf("Paint now?", ask({}))).toEqual({ name: "Colour" })
   // Another form: a name and its help, which may ask and is help still.
   expect(asksOf("Paint", ask({ description: "Not sure? Pick red." }))).toEqual({
     name: "Colour",

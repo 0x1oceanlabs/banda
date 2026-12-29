@@ -57,7 +57,7 @@ import {
 } from "./asking"
 import type { Values } from "./form"
 import { EDGED, Foot, KeysReach } from "./Foot"
-import { QuestionForm, TITLE, Words } from "./QuestionForm"
+import { AskTitle, QuestionForm, TITLE, Words } from "./QuestionForm"
 import { kept } from "../thread/kept"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
@@ -335,12 +335,7 @@ export function QuestionCard({
         ) : (
           <>
             {form ? (
-              <Words
-                part="title"
-                className={cn(TITLE, "mt-2 max-h-64 shrink-0 overflow-y-auto")}
-              >
-                {title}
-              </Words>
+              <AskTitle>{title}</AskTitle>
             ) : (
               !(asker && detail === words) && (
                 <p className={cn(TITLE, "mt-2")}>{words}</p>
@@ -362,7 +357,7 @@ export function QuestionCard({
                 <Foot
                   {...answers}
                   // Each also takes its number, in the Harness's order.
-                  numberOf={(choice) => String(choices.indexOf(choice) + 1)}
+                  numbered={choices}
                   main={
                     answers.main && {
                       name: plain(answers.main.name),

@@ -48,13 +48,13 @@ import {
   writeOwn,
 } from "./form"
 import { useAnswerDraft, type Discussion } from "../thread/Outcome"
-import { answersOf } from "./asking"
+import { answersOf, isPicture } from "./asking"
 import { Foot, FootButton } from "./Foot"
 
 /** A Question that asks for a form, as shadcn's Questionnaire asks (ADR
- * 0010, decision 5; #1513): one question at a time, its choices as rows
+ * 0010, decision 5; #1513): one question at a time, its choices as plates
  * that keys 1–9 pick, and the words that answer it in the Person's own as
- * the last row. A pick moves on to the next question. One question of one
+ * the last plate. A pick moves on to the next question. One question of one
  * choice is answered by its pick, with no Submit. Choices that say what
  * they look like show it beside them, the one the pointer or the focus is
  * on, else the one picked: there a pick is a look, and Submit answers
@@ -230,14 +230,7 @@ export function QuestionForm({
             onPage={setPage}
           />
         )}
-        {!asks && (
-          <Words
-            part="title"
-            className={cn(TITLE, "mt-2 max-h-64 shrink-0 overflow-y-auto")}
-          >
-            {title}
-          </Words>
-        )}
+        {!asks && <AskTitle>{title}</AskTitle>}
         {children && (
           // A link there opens with Ctrl or ⌘ and Enter: that is not the
           // form's, which would send the answer.
@@ -260,11 +253,7 @@ export function QuestionForm({
             disabled={answering}
             className={asks ? "mt-2" : "mt-3"}
           >
-            <Asking
-              field={at}
-              says={asksOf(title, at)}
-              named={nameless(title, at)}
-            />
+            <Asking field={at} says={asksOf(title, at)} />
             <FormInput
               field={at}
               grows={!!discussion && takesDraft(form, at)}
@@ -381,25 +370,26 @@ function Steps({
 /** The one line a Question's card asks in, whatever its form. */
 export const TITLE = "text-ui font-semibold text-balance wrap-break-word"
 
-/** Whether the Question's title already asks what `field` is of: Claude
- * Code's one question, whose "Colour" then says nothing more than "Which
- * colour?". Another form's field may say what its title does not. */
-const nameless = (title: string, { id, input, description }: FormField) =>
-  id === "question_0" &&
-  /[?？]/.test(title) &&
-  !description &&
-  (input.kind === "choice" || input.kind === "choices")
+/** A form's title over its card, as its Agent wrote it. */
+export function AskTitle({ children }: { children: string }) {
+  return (
+    <Words
+      part="title"
+      className={cn(TITLE, "mt-2 max-h-64 shrink-0 overflow-y-auto")}
+    >
+      {children}
+    </Words>
+  )
+}
 
 /** What a question asks, where the form's own title does not (`asksOf`):
- * the card's title. Else its name, unless the title says it (`named`). */
+ * the card's title. Else its name, unless that title says it. */
 function Asking({
   field,
-  says: { question, name, help },
-  named,
+  says: { question, name, said, help },
 }: {
   field: FormField
   says: Asks
-  named: boolean
 }) {
   const words = (text: string) =>
     text === field.description?.trim() ? (
@@ -418,7 +408,7 @@ function Asking({
           className={
             question
               ? cn(TITLE, "mb-3")
-              : named
+              : said
                 ? "sr-only"
                 : "mb-1 text-meta font-normal text-muted-foreground"
           }
@@ -464,8 +454,7 @@ export function Words({
             // What it is about reads as a reply does, in its own size.
             part === "about"
               ? "space-y-3 [&_img]:border"
-              : "space-y-1.5 text-ui!",
-            part !== "about" && "[&_img]:max-h-44",
+              : "space-y-1.5 text-ui! [&_img]:max-h-44",
             className
           )}
         >
@@ -703,9 +692,6 @@ function FormInput({
   }
 }
 
-/** A preview that is one picture and nothing else, as Markdown has it. */
-const PICTURE = /^!\[[^\]]*\]\([^)]*\)$/
-
 /** What a choice looks like, beside the choices, or under them where the
  * card is narrow, in one edge (#2361). A picture is shown whole in the
  * room there is; words longer than it scroll. The row it is of has a
@@ -721,7 +707,7 @@ export function Preview({
   hidden?: boolean
 }) {
   const preview = choice.preview ?? ""
-  const picture = PICTURE.test(preview.trim())
+  const picture = isPicture(preview)
   return (
     <section
       aria-label={`Preview of ${choice.name}`}

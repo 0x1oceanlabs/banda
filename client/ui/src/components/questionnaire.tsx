@@ -1,6 +1,6 @@
 /**
  * shadcn's Questionnaire (2026-08) in the Banda look: one question at a
- * time, its choices as rows with their keys, the Person's own words as the
+ * time, its choices as plates with their keys, the Person's own words as the
  * last row of the same list (docs/design/README.md, #1513). The headless
  * part, `@shadcn/react/questionnaire`, keeps the keys: 1–9 pick, ↑↓ move
  * between answers, Enter goes on. Who shows it says what Next, Skip and
@@ -90,11 +90,16 @@ function QuestionnaireChoices({
   )
 }
 
+/** What every plate has, the one words are written in too. */
+const EDGE =
+  "w-full rounded-control border border-foreground/12 text-ui transition-colors outline-none hover:bg-foreground/5"
+/** A plate's key. */
+const CAP =
+  "border-foreground/12 bg-transparent font-normal pointer-coarse:hidden"
 /** A plate, what is pressed to answer (Roma, 2026-12-29): an edge, 36 px
  * with one line, 5% under the hand, and the one picked 8% and a stronger
  * edge, with no colour. */
-export const PLATE =
-  "flex min-h-9 w-full cursor-pointer gap-3 rounded-control border border-foreground/12 px-2.75 py-1.75 text-start text-ui transition-colors outline-none select-none hover:bg-foreground/5 data-checked:border-foreground/40 data-checked:bg-foreground/8"
+export const PLATE = `${EDGE} flex min-h-9 cursor-pointer gap-3 px-2.75 py-1.75 text-start select-none data-checked:border-foreground/40 data-checked:bg-foreground/8`
 
 /** A choice: a plate with its mark, its name and its key. */
 function QuestionnaireChoice({
@@ -141,7 +146,12 @@ function QuestionnaireChoice({
       <QuestionnairePrimitive.ChoiceShortcut
         data-slot="questionnaire-choice-shortcut"
         render={
-          <Kbd className="ms-auto hidden border-foreground/12 bg-transparent font-normal group-data-[shortcut]/questionnaire-choice:inline-flex pointer-coarse:hidden" />
+          <Kbd
+            className={cn(
+              CAP,
+              "ms-auto hidden group-data-[shortcut]/questionnaire-choice:inline-flex"
+            )}
+          />
         }
       />
     </QuestionnairePrimitive.Choice>
@@ -188,7 +198,8 @@ function QuestionnaireInput({
         data-slot="questionnaire-input"
         className={cn(
           // Its words start under the choices' names.
-          "block h-9 w-full min-w-0 rounded-control border border-foreground/12 bg-transparent pr-3 pl-9.75 text-ui transition-colors outline-none placeholder:text-muted-foreground hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-filled:border-foreground/40 data-filled:bg-foreground/8",
+          EDGE,
+          "block h-9 min-w-0 bg-transparent pr-3 pl-9.75 placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive data-filled:border-foreground/40 data-filled:bg-foreground/8",
           shortcut && "pr-10 pointer-coarse:pr-3",
           className
         )}
@@ -197,7 +208,10 @@ function QuestionnaireInput({
       {shortcut && (
         <Kbd
           aria-hidden="true"
-          className="absolute top-2 right-3 border-foreground/12 bg-transparent font-normal group-focus-within/questionnaire-input:hidden pointer-coarse:hidden"
+          className={cn(
+            CAP,
+            "absolute top-2 right-3 group-focus-within/questionnaire-input:hidden"
+          )}
         >
           {shortcut}
         </Kbd>

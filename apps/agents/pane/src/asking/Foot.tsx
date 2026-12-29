@@ -17,14 +17,14 @@ import {
 import { Kbd } from "@banda/ui/components/kbd"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronDownIcon, CornerDownLeftIcon } from "lucide-react"
-import { plain } from "./asking"
+import { numberOf, plain } from "./asking"
 
 export function Foot({
   decline,
   others = [],
   kept = [],
   main,
-  numberOf,
+  numbered,
   escStops,
   answering,
   onAnswer,
@@ -41,8 +41,8 @@ export function Foot({
     off?: boolean
     onClick: () => void
   }
-  /** The key of an answer, where 1–9 pick the answers themselves. */
-  numberOf?: (choice: Choice) => string
+  /** The answers 1–9 pick, in their order, where those keys pick answers. */
+  numbered?: Choice[]
   /** Skip stays clickable while Esc belongs to the running turn. */
   escStops?: boolean
   answering: boolean
@@ -54,33 +54,24 @@ export function Foot({
   return (
     <div className="flex flex-wrap items-center gap-2">
       {decline && (
-        <Button
-          type="button"
-          variant="outline"
-          className={cn(CUTS, EDGED, !escStops && CAPPED)}
-          aria-keyshortcuts={escStops ? undefined : keyOf("Escape")}
+        <AnswerButton
+          choice={decline}
+          keys={escStops ? undefined : "Escape"}
+          hint="Esc"
           disabled={answering}
-          onClick={() => onAnswer(decline)}
-        >
-          <Name>{plain(decline.name)}</Name>
-          {!escStops && <KeyHint>Esc</KeyHint>}
-        </Button>
+          onAnswer={onAnswer}
+        />
       )}
       <span className="flex-1" />
       {children}
       {others.map((choice) => (
-        <Button
+        <AnswerButton
           key={choice.id}
-          type="button"
-          variant="outline"
-          className={cn(CUTS, EDGED, numberOf && CAPPED)}
-          aria-keyshortcuts={numberOf && keyOf(numberOf(choice))}
+          choice={choice}
+          keys={numbered && numberOf(numbered, choice)}
           disabled={answering}
-          onClick={() => onAnswer(choice)}
-        >
-          <Name>{plain(choice.name)}</Name>
-          {numberOf && <KeyHint>{numberOf(choice)}</KeyHint>}
-        </Button>
+          onAnswer={onAnswer}
+        />
       ))}
       {kept.length > 0 && (
         <DropdownMenu>
@@ -100,9 +91,9 @@ export function Foot({
                 onClick={() => onAnswer(choice)}
               >
                 {plain(choice.name)}
-                {numberOf && (
+                {numbered && (
                   <DropdownMenuShortcut className="pointer-coarse:hidden">
-                    {numberOf(choice)}
+                    {numberOf(numbered, choice)}
                   </DropdownMenuShortcut>
                 )}
               </DropdownMenuItem>
@@ -123,6 +114,36 @@ export function Foot({
         </Button>
       )}
     </div>
+  )
+}
+
+/** An answer beside the main one, with its key on a cap if it has one. */
+function AnswerButton({
+  choice,
+  keys,
+  hint = keys,
+  disabled,
+  onAnswer,
+}: {
+  choice: Choice
+  keys?: string
+  hint?: string
+  disabled: boolean
+  onAnswer: (choice: Choice) => void
+}) {
+  const keyOf = useKeyOf()
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={cn(CUTS, EDGED, keys && CAPPED)}
+      aria-keyshortcuts={keys && keyOf(keys)}
+      disabled={disabled}
+      onClick={() => onAnswer(choice)}
+    >
+      <Name>{plain(choice.name)}</Name>
+      {keys && <KeyHint>{hint}</KeyHint>}
+    </Button>
   )
 }
 
@@ -158,13 +179,13 @@ export const KeysReach = createContext(true)
 
 /** What a button says of its key, for `aria-keyshortcuts`: nothing where
  * the keys answer another Question. */
-export function useKeyOf(): (keys: string) => string | undefined {
+function useKeyOf(): (keys: string) => string | undefined {
   const reach = useContext(KeysReach)
   return (keys) => (reach ? keys : undefined)
 }
 
 /** The hint of Enter on a card's main button. */
-export function EnterHint() {
+function EnterHint() {
   return (
     <KeyHint>
       <CornerDownLeftIcon data-enter="" className="size-3" />
@@ -176,7 +197,7 @@ export function EnterHint() {
  * button's own colour. Its button says it by {@link useKeyOf}. Where
  * the key would answer another Question it keeps its room and is not
  * seen, so no button moves as the keys go from one to the other. */
-export function KeyHint({ children }: { children: React.ReactNode }) {
+function KeyHint({ children }: { children: React.ReactNode }) {
   const reach = useContext(KeysReach)
   return (
     <Kbd

@@ -11,7 +11,7 @@ import { UsersIcon } from "lucide-react"
 import type { Choice, CrewStart } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { CrewGlyph } from "../entries/crew"
-import { answersOf } from "./asking"
+import { answersOf, numberOf } from "./asking"
 import { Foot } from "./Foot"
 import type { Answer } from "./Questions"
 import { START_NOTE } from "../thread/crew"
@@ -31,7 +31,6 @@ export function CrewStartBody({
   const { title } = start
   const description = start.description?.trim()
   const { decline, main, others, kept } = answersOf(choices)
-  const number = (choice: Choice) => String(choices.indexOf(choice) + 1)
   return (
     <div data-slot="crew-start" className="mt-2 flex min-w-0 flex-col gap-2">
       <div className="flex min-w-0 items-center gap-2 whitespace-nowrap">
@@ -82,11 +81,11 @@ export function CrewStartBody({
           decline={decline}
           others={others}
           kept={kept}
-          numberOf={number}
+          numbered={choices}
           main={
             main && {
               name: "Start",
-              key: number(main),
+              key: numberOf(choices, main),
               onClick: () => onAnswer(main.id),
             }
           }

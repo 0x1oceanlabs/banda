@@ -1001,8 +1001,6 @@ a[data-file][data-kind="text"] {
 /* A picture stands as far from the words round it as they from each other. */
 [data-asks] [data-picture] {
   margin-block: 0;
-}
-[data-asks] [data-picture] {
   position: relative;
 }
 [data-asks] [data-picture-acts] {

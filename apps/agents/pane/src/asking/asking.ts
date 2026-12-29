@@ -24,6 +24,10 @@ export function plain(title: string): string {
 
 /** Every picture in an Agent's words. */
 const PICTURES = new RegExp(PICTURE, "g")
+const ONE_PICTURE = new RegExp(`^${PICTURE.source}$`)
+
+/** Whether an Agent's words are one picture and nothing else. */
+export const isPicture = (words: string) => ONE_PICTURE.test(words.trim())
 
 /** A title in one line, for a row or a line of the Thread: an Agent may
  * ask in more than one, with a picture under its words, and the first
@@ -389,6 +393,12 @@ export function keyAnswer(press: Press): "decline" | "main" | undefined {
 /** The choice key `key` picks, 1–9 in the Harness's order. */
 export function choiceAt(choices: Choice[], key: string): Choice | undefined {
   return /^[1-9]$/.test(key) ? choices[Number(key) - 1] : undefined
+}
+
+/** The key that picks `choice`, if one does: `choiceAt` the other way. */
+export function numberOf(choices: Choice[], choice: Choice) {
+  const at = choices.indexOf(choice) + 1
+  return at >= 1 && at <= 9 ? String(at) : undefined
 }
 
 /** What such an answer says under the Question's title: the answer by its
