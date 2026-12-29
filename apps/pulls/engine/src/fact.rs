@@ -43,6 +43,9 @@ banda_kernel::facts! {
         /// No check came for its head in the time the head before had some.
         #[serde(rename = "checks.missing")]
         ChecksMissing(Changed),
+        /// It left its merge queue, not merged.
+        #[serde(rename = "queue.left")]
+        QueueLeft(Changed),
         /// It conflicts with its base now.
         #[serde(rename = "conflict.found")]
         ConflictFound(Changed),
@@ -115,7 +118,8 @@ pub struct Changed {
     /// Its head's commit.
     pub commit: String,
     /// The checks that failed, for `checks.failed`, and those still red,
-    /// for `checks.ended`.
+    /// for `checks.ended`; those of the merge queue's commit, for
+    /// `queue.left`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub failed: Vec<String>,

@@ -1,15 +1,15 @@
 //! What changed of a pull request between two reads, as facts others hear
 //! (ADR 0159, decision 3): its checks failed, all passed, or ended with
-//! one still red on its head, a new conflict, a comment or a review of
-//! someone else than the Person's account, merged, closed, and no check
-//! 15 minutes after a new head where the one before had some. Each is
-//! said once: the read it came in is kept in the same transaction as its
-//! fact. A pull request's first read is its baseline, and says nothing:
-//! what was red before it was watched wakes no one. A new head starts its
-//! checks again.
+//! one still red on its head, it left its merge queue unmerged, a new
+//! conflict, a comment or a review of someone else than the Person's
+//! account, merged, closed, and no check 15 minutes after a new head where
+//! the one before had some. Each is said once: the read it came in is kept
+//! in the same transaction as its fact. A pull request's first read is its
+//! baseline, and says nothing: what was red before it was watched wakes no
+//! one. A new head starts its checks again.
 
 use crate::fact::{Changed, Fact};
-use crate::model::{Checks, How, PullRef, Snapshot, Spoke, State};
+use crate::model::{Checks, How, LeftQueue, PullRef, Snapshot, Spoke, State};
 
 /// How far this machine's clock may be ahead of GitHub's, in ms.
 const SKEW: i64 = 60_000;
@@ -29,6 +29,8 @@ pub enum News {
     Passed,
     /// No check came for its head in the time the head before had some.
     Missing,
+    /// It left its merge queue, not merged.
+    LeftQueue(LeftQueue),
     /// It conflicts with its base now.
     Conflict,
     /// Someone else than the Person's account commented on it or
@@ -54,6 +56,9 @@ impl News {
             News::Ended(failed) => Fact::ChecksEnded(Changed { failed, ..changed }),
             News::Passed => Fact::ChecksPassed(changed),
             News::Missing => Fact::ChecksMissing(changed),
+            News::LeftQueue(LeftQueue { failed, .. }) => {
+                Fact::QueueLeft(Changed { failed, ..changed })
+            }
             News::Conflict => Fact::ConflictFound(changed),
             News::Spoke(spoke) if spoke.how == How::Commented => Fact::CommentAdded(changed),
             News::Spoke(_) => Fact::ReviewAdded(changed),
@@ -66,10 +71,7 @@ impl News {
     /// 4fb04e1: check (window)."
     fn says(&self, pull: &PullRef, read: &Snapshot) -> String {
         let at = format!("#{}", pull.number);
-        let on = match read.commit.get(..7) {
-            Some(short) => format!(" on {short}"),
-            None => String::new(),
-        };
+        let on = on(&read.commit);
         match self {
             News::Failed(names) => {
                 let checks = match names.len() {
@@ -90,6 +92,7 @@ impl News {
             }
             News::Passed => format!("Update on {at}: every check passed{on}."),
             News::Missing => format!("Update on {at}: no check started{on} in 15 minutes."),
+            News::LeftQueue(left) => left_queue(&at, left, read),
             News::Conflict => format!("Update on {at}: it conflicts with {} now.", read.base),
             News::Spoke(Spoke { by, how, .. }) => {
                 let did = match how {
@@ -104,6 +107,33 @@ impl News {
             News::Closed => format!("Update on {at}: closed without merge."),
         }
     }
+}
+
+/// " on 4fb04e1", or nothing where the commit is not known.
+fn on(commit: &str) -> String {
+    let short = commit.get(..7);
+    short.map(|it| format!(" on {it}")).unwrap_or_default()
+}
+
+/// Why the pull request called `at` left its merge queue, and whether it
+/// still merges by itself, as `read` has it.
+fn left_queue(at: &str, left: &LeftQueue, read: &Snapshot) -> String {
+    let mut why = left.why(&read.base);
+    if left.why == "failed_checks" {
+        why.push_str(&on(&left.commit));
+        if !left.failed.is_empty() {
+            why.push_str(&format!(": {}", left.failed.join(", ")));
+        }
+    }
+    // Before why: a long list of checks is cut at its end.
+    let then = if read.queued {
+        " and is in it again"
+    } else if read.auto_merge {
+        ""
+    } else {
+        " and will not merge by itself now"
+    };
+    format!("Update on {at}: it left the merge queue{then}: {why}.")
 }
 
 /// The checks that failed on `now`'s head and had not before.
@@ -170,16 +200,30 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     {
         news.push(News::Missing);
     }
+    // What GitHub dates is new after the one kept then, or, when none was
+    // kept, after that read, so a read kept before Banda read such a thing
+    // says nothing of what came long ago. That read's time is this
+    // machine's and the other is GitHub's: a minute is left for clocks that
+    // differ, so a first one is not lost.
+    let before = was.synced_at - SKEW;
+    let after = match &was.left_queue {
+        Some(left) => left.at,
+        // In the queue with none kept, it had left none: the first is new,
+        // whatever the clocks say.
+        None if was.queued => i64::MIN,
+        None => before,
+    };
+    // Merged or closed says enough by itself.
+    if let Some(left) = now.left_queue.as_ref().filter(|left| left.at > after)
+        && now.state == State::Open
+    {
+        news.push(News::LeftQueue(left.clone()));
+    }
     if now.conflicts && !was.conflicts {
         news.push(News::Conflict);
     }
-    // What was said since the last read: after the word kept then, or,
-    // when none was kept, after that read, so one kept before Banda read
-    // who spoke says nothing of what was said long ago. That read's time
-    // is this machine's and a word's is GitHub's: a minute is left for
-    // clocks that differ, so a first word is not lost.
-    let since = (was.spoke.as_ref()).map_or(was.synced_at - SKEW, |spoke| spoke.at);
-    if let Some(spoke) = now.spoke.as_ref().filter(|spoke| spoke.at > since) {
+    let after = was.spoke.as_ref().map_or(before, |spoke| spoke.at);
+    if let Some(spoke) = now.spoke.as_ref().filter(|spoke| spoke.at > after) {
         news.push(News::Spoke(spoke.clone()));
     }
     if was.state == State::Open {
@@ -232,6 +276,8 @@ mod tests {
             asked_of_you: false,
             conflicts: false,
             auto_merge: false,
+            queued: false,
+            left_queue: None,
             additions: 0,
             deletions: 0,
             updated_at: 0,
@@ -328,6 +374,90 @@ mod tests {
             ..open.clone()
         };
         assert_eq!(news(Some(&open), &closed), [News::Closed]);
+    }
+
+    fn left(why: &str, at: i64) -> LeftQueue {
+        LeftQueue {
+            at,
+            why: why.into(),
+            by: "octo".into(),
+            commit: "6a6c8a82".into(),
+            failed: names(&["ci/window", "ci/ci"]),
+        }
+    }
+
+    /// Its own checks stay green as it falls out of the merge queue: said
+    /// once each time, by the checks of the queue's commit (#5781).
+    #[test]
+    fn each_leaving_of_the_merge_queue_is_told_once() {
+        let out = |left| Snapshot {
+            left_queue: Some(left),
+            ..counts(3, &[], 0)
+        };
+        let queued = Snapshot {
+            queued: true,
+            ..counts(3, &[], 0)
+        };
+        let first = out(left("failed_checks", 5));
+        assert_eq!(
+            news(Some(&queued), &first),
+            [News::LeftQueue(left("failed_checks", 5))]
+        );
+        assert!(news(Some(&first), &first).is_empty());
+        // This machine's clock is far ahead of GitHub's.
+        let ahead = Snapshot {
+            synced_at: 5 + 10 * SKEW,
+            ..queued.clone()
+        };
+        assert_eq!(news(Some(&ahead), &first).len(), 1);
+        // In again, and out once more.
+        let again = Snapshot {
+            queued: true,
+            ..first.clone()
+        };
+        assert!(news(Some(&first), &again).is_empty());
+        let second = out(left("failed_checks", 9));
+        assert_eq!(news(Some(&again), &second).len(), 1);
+        // One from before a read that kept none is old; one that merged
+        // since says only that.
+        let before = counts(3, &[], 0);
+        assert!(news(Some(&before), &out(left("manual", -SKEW - 5))).is_empty());
+        let merged = Snapshot {
+            state: State::Merged,
+            ..second
+        };
+        assert_eq!(news(Some(&again), &merged), [News::Merged]);
+    }
+
+    #[test]
+    fn a_leaving_says_why_and_whether_it_still_merges() {
+        let first = counts(3, &[], 0);
+        let again = Snapshot {
+            queued: true,
+            ..first.clone()
+        };
+        let says = |why: &str, read: &Snapshot| left_queue("#7", &left(why, 5), read);
+        assert_eq!(
+            says("failed_checks", &first),
+            "Update on #7: it left the merge queue and will not merge by itself now: \
+             checks failed there on 6a6c8a8: ci/window, ci/ci."
+        );
+        assert_eq!(
+            says("manual", &again),
+            "Update on #7: it left the merge queue and is in it again: taken out by octo."
+        );
+        let armed = Snapshot {
+            auto_merge: true,
+            ..first
+        };
+        assert_eq!(
+            says("merge_conflict", &armed),
+            "Update on #7: it left the merge queue: it conflicts with main there."
+        );
+        assert_eq!(
+            says("invalid_merge_commit", &armed),
+            "Update on #7: it left the merge queue: GitHub says invalid merge commit."
+        );
     }
 
     #[test]

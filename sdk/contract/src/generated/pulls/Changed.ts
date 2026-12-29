@@ -12,7 +12,8 @@ export type Changed = { pull: PullRef, url: string,
 commit: string, 
 /**
  * The checks that failed, for `checks.failed`, and those still red,
- * for `checks.ended`.
+ * for `checks.ended`; those of the merge queue's commit, for
+ * `queue.left`.
  */
 failed?: Array<string>, 
 /**

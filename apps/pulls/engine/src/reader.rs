@@ -675,6 +675,8 @@ mod tests {
             asked_of_you: false,
             conflicts: false,
             auto_merge: false,
+            queued: false,
+            left_queue: None,
             additions: 0,
             deletions: 0,
             updated_at,

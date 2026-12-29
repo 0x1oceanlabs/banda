@@ -5,7 +5,8 @@
 //! with the token gh keeps ([`banda_system::gh`]).
 
 use crate::model::{
-    Check, Checks, Counted, How, Page, PullRef, Ran, Review, Said, Snapshot, Spoke, State, Step,
+    Check, Checks, Counted, How, LeftQueue, Page, PullRef, Ran, Review, Said, Snapshot, Spoke,
+    State, Step,
 };
 use crate::steps;
 use serde_json::Value;
@@ -133,8 +134,9 @@ fn page_query(pull: &PullRef) -> Option<String> {
     let (owner, name) = owner_and_name(&pull.repo)?;
     Some(format!(
         "query {{ viewer {{ login }} repository(owner: \"{owner}\", name: \"{name}\") {{ \
-         pullRequest(number: {}) {{ {FIELDS} {PAGE} {COMMENTS} {} }} }} }}",
+         pullRequest(number: {}) {{ {} {PAGE} {COMMENTS} {} }} }} }}",
         pull.number,
+        fields(),
         steps::FIELDS
     ))
 }
@@ -184,12 +186,7 @@ fn parse_page(answer: &Value, pull: &PullRef, now: i64) -> Option<Page> {
     let node = &data["repository"]["pullRequest"];
     let viewer = data["viewer"]["login"].as_str().unwrap_or_default();
     let snapshot = snapshot(node, viewer, now)?;
-    let checks = checks(
-        node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"]
-            .as_array()
-            .map(Vec::as_slice)
-            .unwrap_or_default(),
-    );
+    let checks = checks(contexts(&node["commits"]["nodes"][0]["commit"]));
     let ways = steps::ways(&node["repository"]);
     let url = node["url"]
         .as_str()
@@ -431,16 +428,29 @@ const PAGE: &str = "body createdAt author { login } baseRefOid changedFiles";
 pub(crate) const COMMENTS: &str =
     "comments(last: 50) { nodes { body createdAt author { login } } }";
 
-/// The fields read of each pull request.
-const FIELDS: &str = "number url title state isDraft headRefName headRefOid baseRefName additions deletions \
-updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } \
-reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } } \
-said: comments(last: 20) { nodes { createdAt author { __typename login } } } \
-reviews(last: 20) { nodes { submittedAt state author { login } } } \
-commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes { \
+/// The checks of a commit.
+const CHECKS: &str = "statusCheckRollup { contexts(first: 100) { nodes { \
 __typename ... on CheckRun { name status conclusion startedAt completedAt detailsUrl \
 checkSuite { status workflowRun { workflow { name } } } } \
-... on StatusContext { context state createdAt targetUrl } } } } } } }";
+... on StatusContext { context state createdAt targetUrl } } } }";
+
+/// The fields read of each pull request, besides its checks and those of
+/// the merge queue it last left ([`fields`]).
+const FIELDS: &str = "number url title state isDraft headRefName headRefOid baseRefName additions deletions \
+updatedAt mergedAt closedAt mergeable reviewDecision autoMergeRequest { enabledAt } isInMergeQueue \
+reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } } } } \
+said: comments(last: 20) { nodes { createdAt author { __typename login } } } \
+reviews(last: 20) { nodes { submittedAt state author { login } } }";
+
+/// What is read of each pull request.
+fn fields() -> String {
+    format!(
+        "{FIELDS} commits(last: 1) {{ nodes {{ commit {{ {CHECKS} }} }} }} \
+         left: timelineItems(last: 1, itemTypes: [REMOVED_FROM_MERGE_QUEUE_EVENT]) {{ nodes {{ \
+         ... on RemovedFromMergeQueueEvent {{ createdAt reason actor {{ login }} \
+         beforeCommit {{ oid {CHECKS} }} }} }} }}"
+    )
+}
 
 /// One query for every pull request in `pulls`, and the alias each is
 /// answered under: `r0 { p0 }`. A name GitHub would not take is left out.
@@ -460,14 +470,19 @@ fn query(pulls: &[PullRef]) -> (String, BTreeMap<(String, String), PullRef>) {
         ));
         for (p, pull) in pulls.into_iter().enumerate() {
             query.push_str(&format!(
-                "p{p}: pullRequest(number: {}) {{ {FIELDS} }} ",
+                "p{p}: pullRequest(number: {}) {{ ...Pull }} ",
                 pull.number
             ));
             names.insert((format!("r{r}"), format!("p{p}")), pull.clone());
         }
         query.push_str("} ");
     }
-    query.push('}');
+    // Once, however many there are: gh takes the query as an argument,
+    // and Windows holds a command to 32 767 characters.
+    query.push_str(&format!(
+        "}} fragment Pull on PullRequest {{ {} }}",
+        fields()
+    ));
     (query, names)
 }
 
@@ -494,8 +509,7 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
     };
     let text = |field: &str| node[field].as_str().unwrap_or_default().to_owned();
     let count = |field: &str| u32::try_from(node[field].as_u64().unwrap_or(0)).unwrap_or(u32::MAX);
-    let contexts = &node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]["nodes"];
-    let contexts = contexts.as_array().map(Vec::as_slice).unwrap_or_default();
+    let contexts = contexts(&node["commits"]["nodes"][0]["commit"]);
     let (checks, counted) = rollup(contexts);
     // A suite of no workflow may stand open for ever, with nothing to run.
     let to_come = contexts.iter().any(|context| {
@@ -503,11 +517,7 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         !suite["workflowRun"].is_null()
             && suite["status"].as_str().is_some_and(|it| it != "COMPLETED")
     });
-    let failed = self::checks(contexts)
-        .into_iter()
-        .filter(|check| check.ran == Ran::Failed)
-        .map(|check| check.name)
-        .collect();
+    let failed = failed(contexts);
     let review = match node["reviewDecision"].as_str() {
         Some("APPROVED") => Some(Review::Approved),
         Some("CHANGES_REQUESTED") => Some(Review::ChangesRequested),
@@ -540,12 +550,47 @@ fn snapshot(node: &Value, viewer: &str, now: i64) -> Option<Snapshot> {
         asked_of_you,
         conflicts: node["mergeable"].as_str() == Some("CONFLICTING"),
         auto_merge: !node["autoMergeRequest"].is_null(),
+        queued: node["isInMergeQueue"].as_bool().unwrap_or(false),
+        left_queue: left_queue(&node["left"]["nodes"][0]),
         additions: count("additions"),
         deletions: count("deletions"),
         updated_at: time(&node["updatedAt"]).unwrap_or(now),
         merged_at: time(&node["mergedAt"]),
         closed_at: time(&node["closedAt"]),
         synced_at: now,
+    })
+}
+
+/// The checks of `commit`, as [`CHECKS`] reads them.
+fn contexts(commit: &Value) -> &[Value] {
+    let contexts = commit["statusCheckRollup"]["contexts"]["nodes"].as_array();
+    contexts.map(Vec::as_slice).unwrap_or_default()
+}
+
+/// The checks that failed, by their names.
+fn failed(contexts: &[Value]) -> Vec<String> {
+    let checks = checks(contexts).into_iter();
+    let failed = checks.filter(|check| check.ran == Ran::Failed);
+    failed.map(|check| check.name).collect()
+}
+
+/// How a pull request left its merge queue, of GitHub's event of it: none
+/// where it was merged, which GitHub calls a leaving too.
+fn left_queue(event: &Value) -> Option<LeftQueue> {
+    let why = event["reason"].as_str()?;
+    if matches!(why, "merged" | "already_merged") {
+        return None;
+    }
+    let commit = &event["beforeCommit"];
+    Some(LeftQueue {
+        at: time(&event["createdAt"])?,
+        why: why.to_owned(),
+        by: event["actor"]["login"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned(),
+        commit: commit["oid"].as_str().unwrap_or_default().to_owned(),
+        failed: failed(contexts(commit)),
     })
 }
 
@@ -924,6 +969,7 @@ mod tests {
             "a name GitHub would not take is left out"
         );
         assert_eq!(names.len(), 3);
+        assert_eq!(query.matches("isInMergeQueue").count(), 1);
     }
 
     #[test]
