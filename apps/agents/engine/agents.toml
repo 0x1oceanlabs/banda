@@ -78,6 +78,11 @@
 # order = ["agents.plan", "git.branch", "pulls.linked"]
 # hidden = []
 
+# Where the Agent, its model and what it may do stand: "under" the
+# message box, in a quiet line, the box holding the words alone, or "in"
+# it, beside Send.
+# message-box = "under"
+
 # What Enter does with a message written while the Agent works: "steer",
 # into the turn, so the Agent reads it as it works, or "queue", so it
 # waits until the turn ends. Ctrl+Enter (⌘+Enter on a Mac) does the other.

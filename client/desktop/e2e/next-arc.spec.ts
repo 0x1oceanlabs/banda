@@ -121,7 +121,10 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
 })
 
 test("an Arc's message box is one row at every width: all it runs with and what it hears are under its ⋯, reached and left by keys, and it grows with the text (#5597)", async () => {
-  window = await startWindow()
+  window = await startWindow({
+    // In the box, whose look this holds (#5707).
+    files: { "config/agents.toml": 'message-box = "in"\n' },
+  })
   const { page } = window
   await addWork(window)
   await send(window, "steps lead")
