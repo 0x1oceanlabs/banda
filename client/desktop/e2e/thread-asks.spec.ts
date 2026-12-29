@@ -55,9 +55,17 @@ test("a Person fills in the form an Agent asks with", async () => {
 
   await composer.fill("choose with drinks")
   await composer.press("Enter")
-  const both = thread.getByRole("group", { name: "Which colour?" }).last()
+  const both = thread.getByRole("group", {
+    name: "Please answer the following questions.",
+    exact: true,
+  })
   const steps = both.getByRole("navigation", { name: "Questions" })
   await expect(steps.getByRole("button")).toHaveText(["1Colour", "2Drinks"])
+  // The question is the title: what its Harness says over all says nothing.
+  await expect(both.getByText("Which colour?")).toBeVisible()
+  await expect(
+    both.getByText("Please answer the following questions.")
+  ).toHaveCount(0)
   // The first must be answered: with nothing written in its own words,
   // Enter stays there, as Next does (#4069).
   await both.getByRole("radio", { name: /^Red/ }).focus()
@@ -69,13 +77,17 @@ test("a Person fills in the form an Agent asks with", async () => {
     "aria-current",
     "step"
   )
+  // A step goes to its question, and one that must be answered holds the
+  // Submit of the last.
+  await steps.getByRole("button", { name: /Drinks/ }).click()
+  await expect(both.getByText("What to drink?")).toBeVisible()
+  await expect(both.getByRole("button", { name: "Submit" })).toBeDisabled()
+  await both.getByRole("button", { name: "Previous" }).click()
   // A pick moves on to the next question, and its step is ticked.
   await both.getByRole("radio", { name: /^Red/ }).focus()
   await page.keyboard.press("2")
   await expect(both.getByText("What to drink?")).toBeVisible()
-  await expect(steps.getByRole("button", { name: /Colour/ })).toContainText(
-    "Colour"
-  )
+  await expect(steps.getByLabel("Answered")).toBeVisible()
   await both.getByRole("checkbox", { name: "Tea" }).click()
   await both.getByLabel("In your own words").last().fill("Milk")
   await page.mouse.move(0, 0)

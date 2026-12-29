@@ -152,6 +152,37 @@ export function asked(form: Field[]): Field[] {
   return form.filter((field) => !others.has(field.id))
 }
 
+/** What a form's field says, as its card draws it: the question it asks,
+ * as the card's title, where the form's own does not; its short name; and
+ * a line of help. */
+export type Asks = { question?: string; name?: string; help?: string }
+
+/** What Claude Code's adapter says over several questions, and Codex's
+ * over any. They say nothing the card's head does not, and by them it is
+ * known where each puts its question. */
+const CLAUDE_ASKS = "Please answer the following questions."
+const CODEX_ASKS = "Codex needs your input to continue."
+
+/** Whether a form's own title is no question, and its fields ask. */
+export const saysNothing = (title: string) =>
+  [CLAUDE_ASKS, CODEX_ASKS].includes(title.trim())
+
+/** What `field` asks under the form's own `title`. Claude Code asks one
+ * question in the form's title and several in each field's description,
+ * under a short title, "Colour"; Codex asks in the field's title, the
+ * short one after it. Any other form asks in its own title, and its
+ * fields have names, "Email", and help. A checkbox says its own words. */
+export function asksOf(title: string, field: Field): Asks {
+  const own = field.title.trim()
+  const words = field.description?.trim()
+  if (field.input.kind === "toggle") return { name: own }
+  // The engine names a field its Harness gave no title by its id.
+  const name = field.title === field.id ? undefined : own || undefined
+  if (title.trim() === CLAUDE_ASKS && words) return { question: words, name }
+  if (saysNothing(title)) return { question: own, name: words }
+  return { name: own || undefined, help: words || undefined }
+}
+
 /** Whether field `field` is answered: filled, or its own words are. */
 export function answered(field: Field, values: Values): boolean {
   return (

@@ -129,8 +129,13 @@ test("opening long context at the end of the chat keeps its beginning in sight",
   await card.getByRole("button", { name: /Show full context/ }).click()
   await expect(card.getByText("More to read.").last()).toBeAttached()
   await expect(card.getByText("Start here.")).toBeInViewport()
+  // It is closed at its end, and its card is before the Person still.
+  const hide = card.getByRole("button", { name: "Hide context" })
+  await expect(hide).not.toBeInViewport()
+  await hide.scrollIntoViewIfNeeded()
+  await hide.click()
   await expect(
-    card.getByRole("button", { name: "Hide context" })
+    card.getByRole("button", { name: /Show full context/ })
   ).toBeInViewport()
 })
 

@@ -1,12 +1,13 @@
 import {
   useCallback,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
 } from "react"
 import type { Engine, ProjectId } from "@banda/contract"
-import type { Choice, ItemId, ToolKind } from "@banda/contract/agents"
+import type { ItemId, ToolKind } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { FadeText, isCut } from "@banda/ui/components/fade-text"
 import { stopFollowing } from "@banda/ui/components/message-scroller"
@@ -17,13 +18,6 @@ import { FIELDS } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import { outsideHint } from "@banda/ui/lib/links"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuShortcut,
-  DropdownMenuTrigger,
-} from "@banda/ui/components/dropdown-menu"
 import {
   Trace,
   TraceIcon,
@@ -62,14 +56,8 @@ import {
   wordsOf,
 } from "./asking"
 import type { Values } from "./form"
-import {
-  EnterHint,
-  KeyHint,
-  KeysReach,
-  QuestionForm,
-  useKeyOf,
-  Words,
-} from "./QuestionForm"
+import { EDGED, Foot, KeysReach } from "./Foot"
+import { QuestionForm, TITLE, Words } from "./QuestionForm"
 import { kept } from "../thread/kept"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
@@ -261,37 +249,57 @@ export function QuestionCard({
     question: item.id,
   }
   useQuestionSource(address, item, { who, words, detail, onGo: discussion?.go })
+  // Under the title: what it means, what it decides, what it is about.
+  const says = (
+    <>
+      {note && (
+        <p className="mt-1 text-ui wrap-break-word text-muted-foreground">
+          {note}
+        </p>
+      )}
+      {on && <Decides page={on} />}
+      {before && (
+        <p className="mt-1 truncate text-meta text-muted-foreground">
+          {beforeLine(before)}
+        </p>
+      )}
+      {told && <About>{told}</About>}
+      {detail && (
+        <pre className="mt-3 max-h-32 overflow-auto rounded-control bg-foreground/5 px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">
+          {detail}
+        </pre>
+      )}
+    </>
+  )
   const card = (
     <Docked
       label={headline(title)}
       className={cn(
-        // A block: a plain fill, no edge, 12 px to its words (#5716).
-        "flex flex-col border-0 p-3 *:shrink-0",
+        // Its edge is what waits for the Person, the one colour beside the
+        // sign's (Roma, 2026-12-29): 16 px from it to the words.
+        "flex flex-col rounded-tile [border-color:color-mix(in_srgb,var(--attention)_40%,var(--border))] p-3.75 *:shrink-0",
         // A row of the line over the composer led to it: lit a moment.
         "outline-2 -outline-offset-2 outline-transparent transition-[outline-color] duration-500 in-data-marked:outline-attention motion-reduce:transition-none"
       )}
       onKeyDown={pick}
     >
       <div className="flex h-6 items-center gap-2">
-        {start ? (
-          <span className="shrink-0 text-meta text-muted-foreground">
-            {startHead(shortName)}
+        <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
+          <AskMark />
+          <span className="truncate">
+            {start
+              ? startHead(shortName)
+              : who
+                ? `${who} asks · ${short(item.at, now)}`
+                : "Needs you"}
           </span>
-        ) : (
-          // The colour is the sign's alone (#5714, rule 4).
-          <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
-            <AskMark />
-            <span className="truncate">
-              {who ? `${who} asks · ${short(item.at, now)}` : "Needs you"}
-            </span>
-          </span>
-        )}
+        </span>
         {discussion && (
           <Button
             type="button"
-            className="-mr-2 ml-auto text-muted-foreground"
+            className={cn(EDGED, "ml-auto rounded-small font-normal")}
             size="xs"
-            variant="ghost"
+            variant="outline"
             disabled={answering}
             title="Discuss this question in Side chat"
             onClick={discussion.open}
@@ -309,43 +317,36 @@ export function QuestionCard({
           onAnswer={onAnswer}
         />
       )}
-      {!start && (
-        <>
-          {form ? (
-            <Words
-              part="title"
-              className={cn(
-                "max-h-64 shrink-0 overflow-y-auto",
-                "mt-1 font-medium"
-              )}
-            >
-              {title}
-            </Words>
-          ) : (
-            !(asker && detail === words) && (
-              <p className="mt-1 text-ui font-medium wrap-break-word">
-                {words}
-              </p>
-            )
-          )}
-          {note && (
-            <p className="text-ui wrap-break-word text-muted-foreground">
-              {note}
-            </p>
-          )}
-          {on && <Decides page={on} />}
-          {before && (
-            <p className="mt-1 truncate text-meta text-muted-foreground">
-              {beforeLine(before)}
-            </p>
-          )}
-          {told && <About>{told}</About>}
-          {detail && (
-            <pre className="mt-2 max-h-32 overflow-auto rounded-control bg-raised px-3 py-2 font-mono text-code break-all whitespace-pre-wrap">
-              {detail}
-            </pre>
-          )}
-          <div className="mt-3">
+      {!start &&
+        (form && moves_to === undefined ? (
+          <QuestionForm
+            title={title}
+            form={form}
+            escStops={escStops}
+            choices={choices}
+            agentAsk={agentAsk}
+            discussion={address}
+            answering={answering}
+            onAnswer={onAnswer}
+            enter={formEnter}
+          >
+            {says}
+          </QuestionForm>
+        ) : (
+          <>
+            {form ? (
+              <Words
+                part="title"
+                className={cn(TITLE, "mt-2 max-h-64 shrink-0 overflow-y-auto")}
+              >
+                {title}
+              </Words>
+            ) : (
+              !(asker && detail === words) && (
+                <p className={cn(TITLE, "mt-2")}>{words}</p>
+              )
+            )}
+            {says}
             {moves_to !== undefined ? (
               <SwitchAskBody
                 engine={engine}
@@ -356,27 +357,25 @@ export function QuestionCard({
                 onAnswer={onAnswer}
                 enter={formEnter}
               />
-            ) : form ? (
-              <QuestionForm
-                form={form}
-                escStops={escStops}
-                choices={choices}
-                agentAsk={agentAsk}
-                discussion={address}
-                answering={answering}
-                onAnswer={onAnswer}
-                enter={formEnter}
-              />
             ) : (
-              <Answers
-                choices={choices}
-                answering={answering}
-                onAnswer={onAnswer}
-              />
+              <div className="mt-4">
+                <Foot
+                  {...answers}
+                  // Each also takes its number, in the Harness's order.
+                  numberOf={(choice) => String(choices.indexOf(choice) + 1)}
+                  main={
+                    answers.main && {
+                      name: plain(answers.main.name),
+                      onClick: () => answers.main && onAnswer(answers.main.id),
+                    }
+                  }
+                  answering={answering}
+                  onAnswer={(choice) => onAnswer(choice.id)}
+                />
+              </div>
             )}
-          </div>
-        </>
-      )}
+          </>
+        ))}
     </Docked>
   )
   return <KeysReach value={!!keys}>{card}</KeysReach>
@@ -404,10 +403,12 @@ function Decides({ page }: { page: string }) {
 }
 
 /** A Question's first words (ADR 0191) open its full markdown in place.
- * Only plain text that fits in two lines has nothing more to show. */
+ * Only plain text that fits in two lines has nothing more to show. It has
+ * no box of its own: on this card an edge says "press to answer". */
 function About({ children }: { children: string }) {
   const [open, setOpen] = useState(false)
   const [cut, setCut] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   const [lead, holds] = useMemo(
     () => [leadOf(children), holdsOf(children)] as const,
     [children]
@@ -418,6 +419,14 @@ function About({ children }: { children: string }) {
       watchWidth(element, () => setCut(isCut(element))),
     []
   )
+  // It is closed from its end, which goes up as its words go: the button
+  // stays before the Person.
+  const opened = useRef(false)
+  useLayoutEffect(() => {
+    if (opened.current && !open)
+      button.current?.scrollIntoView({ block: "nearest" })
+    opened.current = open
+  }, [open])
   const preview = lead && (
     <FadeText
       data-wrap=""
@@ -427,12 +436,15 @@ function About({ children }: { children: string }) {
       {lead}
     </FadeText>
   )
-  if (!open && plainText && !cut) return preview
+  if (!open && plainText && !cut)
+    return preview && <div className="mt-1">{preview}</div>
   return (
-    <div className="mt-2 min-w-0 rounded-control border bg-background/50">
+    <div className="mt-1 min-w-0">
+      {open && <Words part="about">{children}</Words>}
       <button
+        ref={button}
         type="button"
-        className="flex w-full min-w-0 flex-col gap-1.5 rounded-control px-3 py-2 text-left outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring"
+        className="group/about flex w-full min-w-0 flex-col gap-1 rounded-small text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
         aria-expanded={open}
         onClick={(event) => {
           // Grow downward even when the chat was following its end.
@@ -441,118 +453,23 @@ function About({ children }: { children: string }) {
         }}
       >
         {!open && preview}
-        <span className="flex w-full flex-wrap items-center gap-x-1.5 gap-y-1 text-meta font-medium">
+        <span className="flex min-h-6 w-full flex-wrap items-center gap-x-1.5 text-meta">
           {open ? (
-            <ChevronUpIcon className="size-4" />
+            <ChevronUpIcon className="size-3.5" />
           ) : (
-            <ChevronDownIcon className="size-4" />
+            <ChevronDownIcon className="size-3.5" />
           )}
-          {open ? "Hide context" : "Show full context"}
+          <span className="underline-offset-2 group-hover/about:underline">
+            {open ? "Hide context" : "Show full context"}
+          </span>
           {!open && holds.length > 0 && (
-            <span className="ml-auto flex items-center gap-1 font-normal text-muted-foreground">
+            <span className="ml-auto flex items-center gap-1.5 text-muted-foreground">
               {holds.includes("Table") && <TableIcon className="size-3.5" />}
               {holds.join(" · ")}
             </span>
           )}
         </span>
       </button>
-      {open && (
-        <Words part="about" className="px-3 pb-3">
-          {children}
-        </Words>
-      )}
-    </div>
-  )
-}
-
-/** A Question's answers as Codex and Claude Code lay a permission out:
- * the one that says no on the left with Esc, the main one last with ⏎, the
- * ones the Harness keeps for next time under More. Each also takes its
- * number, in the Harness's order. */
-function Answers({
-  choices,
-  answering,
-  onAnswer,
-}: {
-  choices: Choice[]
-  answering: boolean
-  onAnswer: Answer
-}) {
-  const keyOf = useKeyOf()
-  const { decline, main, others, kept } = answersOf(choices)
-  const number = (choice: Choice) => String(choices.indexOf(choice) + 1)
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      {decline && (
-        <Button
-          size="sm"
-          variant="outline"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf("Escape")}
-          disabled={answering}
-          onClick={() => onAnswer(decline.id)}
-        >
-          {plain(decline.name)}
-          <KeyHint>Esc</KeyHint>
-        </Button>
-      )}
-      <span className="flex-1" />
-      {others.map((choice) => (
-        <Button
-          key={choice.id}
-          size="sm"
-          variant="outline"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf(number(choice))}
-          disabled={answering}
-          onClick={() => onAnswer(choice.id)}
-        >
-          {plain(choice.name)}
-          <KeyHint>{number(choice)}</KeyHint>
-        </Button>
-      ))}
-      {kept.length > 0 && (
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            disabled={answering}
-            render={
-              <Button
-                size="sm"
-                variant="ghost"
-                className="text-muted-foreground"
-              >
-                More
-                <ChevronDownIcon data-icon="inline-end" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="end">
-            {kept.map((choice) => (
-              <DropdownMenuItem
-                key={choice.id}
-                onClick={() => onAnswer(choice.id)}
-              >
-                {plain(choice.name)}
-                <DropdownMenuShortcut className="pointer-coarse:hidden">
-                  {number(choice)}
-                </DropdownMenuShortcut>
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      )}
-      {main && (
-        <Button
-          size="sm"
-          className="pr-1.5"
-          aria-keyshortcuts={keyOf("Enter")}
-          disabled={answering}
-          onClick={() => onAnswer(main.id)}
-        >
-          {plain(main.name)}
-          <EnterHint />
-        </Button>
-      )}
     </div>
   )
 }
