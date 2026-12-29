@@ -15,7 +15,7 @@ test.afterEach(async () => {
   await window?.close()
 })
 
-test("a Person chooses the model and the mode under the message box", async () => {
+test("a Person chooses the model and the mode in the message box", async () => {
   window = await startWindow()
   const { page } = window
   const { thread, composer } = await draftTask(window)

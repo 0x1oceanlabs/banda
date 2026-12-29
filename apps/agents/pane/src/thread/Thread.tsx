@@ -21,7 +21,6 @@ import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
 import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
-import { ArcFacts } from "./ArcFacts"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
 import { QuoteSelection, selectedReply } from "./Quote"
@@ -876,16 +875,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             })}
             arc={ofArc ? called : args.first ? FIRST_ARC : undefined}
             about={labels}
-            facts={
-              writers.own?.kind === "arc" && (
-                <ArcFacts
-                  arc={writers.own}
-                  project={project}
-                  usage={state?.usage}
-                  folder={folder}
-                />
-              )
-            }
             plan={plan}
             focused={focused && !covered}
             busy={sending}

@@ -126,9 +126,10 @@ export function HowPicker({
               className={cn(
                 "relative min-w-0",
                 FOOTER_CONTROL,
-                // Under the box with the Agent's sign in it, the sign
-                // stands under the + ({@link UNDER}).
-                emblem && "in-data-[slot=composer-under]:pl-1.25",
+                // The account's sign and the model's name stand where a
+                // started Task's two controls have them (#5762); under the
+                // box, the sign under the + ({@link UNDER}).
+                emblem && "pl-1.5 in-data-[slot=composer-under]:pl-1.25",
                 className
               )}
             />
@@ -143,7 +144,7 @@ export function HowPicker({
               <Emblem
                 of={emblem}
                 // Under the box, as the Agent's own control stands there.
-                className="size-3.5 in-data-[slot=composer-under]:mr-2.5 in-data-[slot=composer-under]:size-4"
+                className="mr-3 size-3.5 in-data-[slot=composer-under]:mr-2.5 in-data-[slot=composer-under]:size-4"
               />
             )}
             {/* Over the control, whole however narrow it is. */}

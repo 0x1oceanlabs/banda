@@ -1,5 +1,6 @@
 import { RingMeter } from "@banda/ui/components/ring-meter"
 import type { Usage } from "@banda/contract/agents"
+import { CONTEXT_SHARE } from "./footer"
 import { contextWords, costWords, shareOf } from "./usage"
 
 /** From this share of its context used, how full it is shows. */
@@ -10,8 +11,7 @@ const HALF_FULL = 50
 const NEARLY_FULL = 80
 
 /** How full the Agent's context is, from half full: a ring, and the
- * share, which gives way in a narrow Task as the foot's words do (#4538)
- * while the ring stays; what it cost so far on hover, when the Harness
+ * share, which gives way in a narrow box (#4538) while the ring stays; what it cost so far on hover, when the Harness
  * says. */
 export function ContextUsed({ usage }: { usage: Usage }) {
   const share = shareOf(usage)
@@ -31,7 +31,7 @@ export function ContextUsed({ usage }: { usage: Usage }) {
         aria-label="Context used"
         getAriaValueText={() => words}
       />
-      <span className="hidden @min-[18rem]/thread:inline">{share}%</span>
+      <span className={CONTEXT_SHARE}>{share}%</span>
     </span>
   )
 }

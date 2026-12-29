@@ -11,6 +11,8 @@ import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   agentSays,
   cardTask,
+  FOLDED,
+  footWhole,
   GLASS,
   send,
   startWindow,
@@ -47,9 +49,6 @@ async function shoot(name: string, ...popped: Page[]) {
   }
 }
 
-/** The ⋯ the foot's controls fold into under 15rem (#4538). */
-const FOLDED = "Mode, account and model"
-
 /** How the model shows in the foot of `scope`: its name whole down to
  * three characters' room, or gone with its icon in its place, never a
  * sliver (#4640). */
@@ -65,44 +64,6 @@ async function modelShows(scope: Page | Locator): Promise<string> {
     const room = parseFloat(getComputedStyle(name).fontSize) * 1.5
     return at.width >= room ? "words" : `sliver ${at.width}`
   })
-}
-
-/** The composer's foot in `scope` keeps each part whole: each of its
- * buttons inside the composer's card and on none of the others (#4538). */
-async function footWhole(scope: Page | Locator) {
-  const plus = scope.getByRole("button", { name: "Add files" })
-  // Its controls come with the Thread's settings, or their ⋯ (#4538).
-  await expect(
-    scope
-      .getByRole("button", { name: /^Model: / })
-      .or(scope.getByRole("button", { name: FOLDED }))
-  ).toBeVisible()
-  const form = plus.locator("xpath=ancestor::form[1]")
-  const card = (await form.boundingBox())!
-  // Every button's box at once, by its name.
-  const boxes = await plus
-    .locator("..")
-    .getByRole("button")
-    .evaluateAll((buttons) =>
-      buttons.map((button) => {
-        const { x, width } = button.getBoundingClientRect()
-        const name = button.getAttribute("aria-label") ?? button.textContent
-        return { name, x, width }
-      })
-    )
-  for (const [i, one] of boxes.entries()) {
-    expect(one.x, `${one.name} inside the card`).toBeGreaterThanOrEqual(card.x)
-    expect(
-      one.x + one.width,
-      `${one.name} inside the card`
-    ).toBeLessThanOrEqual(card.x + card.width)
-    for (const other of boxes.slice(i + 1))
-      expect(
-        one.x + one.width <= other.x + 0.5 ||
-          other.x + other.width <= one.x + 0.5,
-        `${one.name} and ${other.name} apart`
-      ).toBe(true)
-  }
 }
 
 test("a Task's Agent in a window of its own takes its tabs along, the card says where it is, Alt+W brings it back and archiving it closes its window (#4263)", async () => {
@@ -432,11 +393,8 @@ test("in a narrow window of its own Files' own buttons fold into one ⋯, whose 
   await expect(more).toHaveCount(0)
 })
 
-test("the composer's foot keeps each part whole at 510 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
-  window = await startWindow({
-    // In the box, whose look this holds (#5707).
-    files: { "config/agents.toml": 'message-box = "in"\n' },
-  })
+test("the composer's foot keeps each part whole at 676 and 728, in a Task in a window of its own and in a New Task's draft: the context's share gives way (#4538)", async () => {
+  window = await startWindow()
   const { app, page } = window
   const { card, composer } = await cardTask(window)
   // Its context three quarters full, so the ring shows (ADR 0031) and is
@@ -455,24 +413,22 @@ test("the composer's foot keeps each part whole at 510 and 728, in a Task in a w
   const popped = await going
   await popped.waitForLoadState()
   const folded = popped.getByRole("button", { name: FOLDED })
-  for (const width of [728, 510]) {
+  for (const width of [728, 676]) {
     await popped.setViewportSize({ width, height: 760 })
     await shoot(`composer-foot-${width}`, popped)
     await footWhole(popped)
     await expect(folded).toBeHidden()
     await expect(popped.getByRole("meter", ring)).toBeVisible()
-    // Its share gives way as the foot's words do, the ring staying.
+    // Its share gives way, the ring staying.
     const share = expect(
       popped
         .getByRole("meter", ring)
         .locator("xpath=following-sibling::span[1]")
     )
     await (width === 728 ? share.toBeVisible() : share.toBeHidden())
-    await expect
-      .poll(() => modelShows(popped))
-      .toBe(width === 728 ? "words" : "icon")
+    await expect.poll(() => modelShows(popped)).toBe("words")
   }
-  // At 420, with Files beside, the Agent's column is under 15rem: Mode,
+  // At 420, with Files beside, the message box is under 17.5rem: Mode,
   // Account and Model fold into one ⋯ beside +, whose rows are those
   // controls, each with what is set now, and open their own menus.
   await popped.setViewportSize({ width: 420, height: 760 })

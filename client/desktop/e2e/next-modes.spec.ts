@@ -32,6 +32,11 @@ test("the mode menu of a Task is the Agent's own modes, by its names and lines, 
   const { composer } = await cardTask(window, "which settings")
   await expect(card.getByText("Mode default, model fast")).toBeVisible()
 
+  // The button is the mode's icon alone, however wide; its tip names it.
+  await expect(mode("Manual")).toHaveText("")
+  await mode("Manual").hover()
+  await expect(page.locator("[data-slot=tip]")).toHaveText("Mode: Manual")
+
   await mode("Manual").click()
   await expect(page.getByRole("menuitemradio")).toHaveText([
     "ManualAlways ask before making changes",

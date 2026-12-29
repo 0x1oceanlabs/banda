@@ -43,6 +43,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { Docked } from "../entries/parts/Card"
 import {
   FOOTER_CONTROL,
+  FOOTER_ICON,
   FoldRow,
   Folded,
   foldSide,
@@ -52,8 +53,8 @@ import { choose, chosen } from "../thread/state"
 import { fullAccessAbout, fullAccessIs, reasonOf, warns } from "./fence"
 
 /** The modes in the order of how freely the Agent acts (ADR 0003,
- * decision 9); `short`, the word the composer's footer shows for a name
- * too long for it. What Full access means follows the fence
+ * decision 9); `short`, the word its control in Settings shows for a
+ * name too long for it. What Full access means follows the fence
  * (`fullAccessAbout`). */
 const MODES: (Choice & {
   id: Mode
@@ -313,10 +314,10 @@ function nameOf(choices: Choice[], value: string, none = value): string {
 
 /**
  * How freely a Thread's Agent acts, as a quiet shield beside the model
- * picker, as Codex shows its permissions (ADR 0031): the mode's icon, its
- * word too once the Thread is wide enough (ADR 0058), and a menu of the
- * modes. The Harness's options the picker does not set are in it too,
- * and Plan, Banda's on every Agent, which Shift+Tab, `/plan` and
+ * picker, as Codex shows its permissions (ADR 0031): the mode's icon
+ * alone, however wide the Thread is, its name in the tooltip (#5762), and
+ * a menu of the modes. The Harness's options the picker does not set are in
+ * it too, and Plan, Banda's on every Agent, which Shift+Tab, `/plan` and
  * `/default` switch too (ADR 0200, decision 7).
  */
 export function ModeMenu({
@@ -337,7 +338,7 @@ export function ModeMenu({
     plans?: boolean
   }
   disabled: boolean
-  /** Its word shows however wide, where it is outside a Thread, and
+  /** Its word shows beside its icon, where it is outside a Thread, and
    * Plan is what a new Task starts with. */
   named?: boolean
   onChange: (settings: Settings) => void
@@ -380,13 +381,16 @@ export function ModeMenu({
           ) : (
             <Button
               variant="ghost"
-              size="sm"
+              size={named ? "sm" : "icon-sm"}
               className={cn(
-                FOOTER_CONTROL,
+                named ? FOOTER_CONTROL : FOOTER_ICON,
                 // Under the box, access stands after the model.
-                "relative px-[7px] in-data-[slot=composer-under]:order-1 @min-[40rem]/thread:px-2"
+                "relative in-data-[slot=composer-under]:order-1",
+                // As far from the account's sign as that is from the
+                // model's name (#5762).
+                !named && "mr-px"
               )}
-              title={mode.name}
+              title={named ? mode.name : label}
               // The trust card stands by the mode; in the ⋯, by the line.
               {...(untrusted && { [PROJECT_CARD]: fence.project })}
             />
@@ -395,13 +399,14 @@ export function ModeMenu({
       >
         {fold ? (
           mode.name
-        ) : (
+        ) : named ? (
           <>
             <mode.icon />
-            <span className={cn(!named && "hidden @min-[40rem]/thread:inline")}>
-              {mode.short ?? mode.name}
-            </span>
+            {mode.short ?? mode.name}
           </>
+        ) : (
+          // Alone, it is drawn at 16, as the + is.
+          <mode.icon className="size-4" />
         )}
         {dot && (
           <span

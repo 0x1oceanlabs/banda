@@ -31,6 +31,7 @@ import {
   FoldRow,
   Folded,
   foldSide,
+  WARNED_SIGN,
   useFoldAlign,
 } from "./footer"
 import { useAccounts } from "../harnesses"
@@ -95,7 +96,9 @@ export function WhoPicker({
                   FOOTER_CONTROL,
                   "px-1.5 in-data-[slot=composer-under]:pr-1 in-data-[slot=composer-under]:pl-1.25"
                 )}
-                title={[name, now.about].filter(Boolean).join(" · ")}
+                title={[name, now.about, now.warns && `${now.used}% used`]
+                  .filter(Boolean)
+                  .join(" · ")}
               />
             )
           }
@@ -108,7 +111,10 @@ export function WhoPicker({
             <>
               <Emblem
                 of={now.move.harness}
-                className="in-data-[slot=composer-under]:size-4"
+                className={cn(
+                  "in-data-[slot=composer-under]:size-4",
+                  used && WARNED_SIGN
+                )}
               />
               {used}
             </>
