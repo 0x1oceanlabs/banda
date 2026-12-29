@@ -23,7 +23,6 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@banda/ui/components/popover"
-import { clock } from "@banda/core/react"
 import { left } from "@banda/ui/lib/words"
 import { cn } from "@banda/ui/lib/utils"
 import {
@@ -81,7 +80,7 @@ export function LimitCard({
   busy: boolean
   now: number
 }) {
-  const { acts } = useThreadAround()
+  const { acts, clock } = useThreadAround()
   const [accounts, all] = useWaysOn(moves)
   const here = moves?.same.find((move) => move.on)
   const account = here?.harness.name ?? "This account"
@@ -521,7 +520,7 @@ function WayOn({
     <Button
       variant="link"
       size="xs"
-      className="px-0 text-foreground"
+      className="h-4 px-0 text-inherit"
       disabled={busy}
       aria-label={words}
       title={words}

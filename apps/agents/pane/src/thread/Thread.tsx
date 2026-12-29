@@ -485,6 +485,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // Files dropped anywhere on the Pane join the message.
     <div
       ref={root}
+      data-arc={ofArc || undefined}
       className="@container/thread relative flex h-full min-h-0 flex-col has-[[data-esc-stops]:focus]:[--stop-hint:block]"
       style={
         {

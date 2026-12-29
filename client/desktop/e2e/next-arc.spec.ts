@@ -94,8 +94,15 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
   await words.hover()
   const answer = card.locator("[data-chat] [data-slot=message]:visible").last()
   const answers = answer.getByRole("button", { name: "Reply", exact: true })
+  // Its words stand 6 px under the reply's (#5698), so by their middles.
+  const middle = async (at: Locator) => {
+    const box = (await at.boundingBox())!
+    return box.y + box.height / 2
+  }
   await expect
-    .poll(async () => Math.abs((await top(answers)) - (await top(worked))))
+    .poll(async () =>
+      Math.abs((await middle(answers)) - (await middle(worked)))
+    )
     .toBeLessThanOrEqual(3)
   await answers.click()
   await card.getByRole("button", { name: "Don't reply" }).click()

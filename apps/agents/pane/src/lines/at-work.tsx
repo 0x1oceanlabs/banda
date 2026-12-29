@@ -6,6 +6,8 @@ import {
   TraceTitle,
 } from "@banda/ui/components/trace"
 import { CrewGlyph } from "../entries/crew"
+import { useThreadAround } from "../thread/context"
+import { Quiet } from "./quiet"
 import type { LineProps } from "./types"
 
 /**
@@ -17,6 +19,8 @@ import type { LineProps } from "./types"
  * ends".
  */
 export function AtWorkLine({ line }: LineProps<"at-work">) {
+  const { arc } = useThreadAround()
+  if (arc) return <Quiet parts={[line.words, line.then]} />
   return (
     <Trace>
       <TraceLine status="running">

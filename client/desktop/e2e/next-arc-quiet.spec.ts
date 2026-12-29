@@ -1,10 +1,10 @@
 /**
  * An Arc's quiet chat (#5644): turns it came by itself in and left its
- * Person nothing are one line in the middle, which opens to each; what
+ * Person nothing are one grey line at the talk's edge (#5698), which opens to each; what
  * another Task wrote is folded under its line, which Find opens. Its
  * pictures are `next-arc-quiet-*.png`.
  */
-import { expect, test } from "@playwright/test"
+import { expect, test, type Locator } from "@playwright/test"
 import {
   addWork,
   call,
@@ -45,27 +45,24 @@ test("an Arc's empty wakes are one line that opens to each, another Task's lette
   says(arc, "agents.wait", { after: "0.1m", to: "say nothing" })
   says(arc, "agents.wait", { after: "0.2m", to: "look first and say nothing" })
   const card = page.locator("[data-next-card]")
-  const row = card.getByRole("button", { name: /looked in/ })
+  const row = card.getByRole("button", { name: /Looked in/ })
   await expect(row).toHaveAccessibleName(
-    /^\d.* · looked in 2 times, nothing for you$/,
+    /^Looked in 2 times · \d.* · nothing for you$/,
     { timeout: 40_000 }
   )
   await expect(card.getByText(/^Came by itself/)).toHaveCount(0)
   await expect(card.getByText("SILENT")).toHaveCount(0)
-  const middle = async () => {
-    const [its, chat] = await Promise.all([
-      row.boundingBox(),
-      card.locator("[data-chat]:visible").first().boundingBox(),
-    ])
-    return Math.abs(its!.x + its!.width / 2 - (chat!.x + chat!.width / 2))
-  }
-  expect(await middle()).toBeLessThan(12)
+  // It stands at the talk's left edge, as a reply does.
+  const edge = async (part: Locator) => (await part.boundingBox())!.x
+  expect(await edge(row)).toBe(
+    await edge(card.locator("[data-chat] [data-quotable]:visible").first())
+  )
 
   // It opens by keys to when each was and why, and one to what it did.
   await row.focus()
   await page.keyboard.press("Enter")
   await expect(row).toHaveAttribute("aria-expanded", "true")
-  const why = card.getByText(/· The time this Agent waited for has come\.$/)
+  const why = card.getByText(/· The time this Agent waited for has come$/)
   await expect(why).toHaveCount(2)
   await expect(card.getByText("I look.")).toHaveCount(0)
   await card
@@ -124,7 +121,7 @@ test("an Arc's empty wakes are one line that opens to each, another Task's lette
     task: arc,
     text: "say nothing of it: Helsinki has twenty seats more, by the lake, beside the station, and each costs what it did before.",
   })
-  const last = card.getByRole("button", { name: /looked in, nothing/ })
+  const last = card.getByRole("button", { name: /^Looked in · .* · nothing/ })
   await expect(last).toBeVisible({ timeout: 30_000 })
   await last.click()
   await card

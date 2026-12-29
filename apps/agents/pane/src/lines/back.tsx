@@ -5,6 +5,8 @@ import {
   TraceLine,
   TraceTitle,
 } from "@banda/ui/components/trace"
+import { useThreadAround } from "../thread/context"
+import { Quiet } from "./quiet"
 import type { LineProps } from "./types"
 
 /**
@@ -13,6 +15,8 @@ import type { LineProps } from "./types"
  * by itself", before what Claude then wrote; or "↩ Reviewer finished".
  */
 export function BackLine({ line }: LineProps<"back">) {
+  const { arc } = useThreadAround()
+  if (arc) return <Quiet parts={[line.words, line.then]} />
   return (
     <Trace data-slot="back">
       <TraceLine>
