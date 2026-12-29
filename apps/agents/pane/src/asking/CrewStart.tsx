@@ -13,7 +13,7 @@ import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 import { CrewGlyph } from "../entries/crew"
 import { answersOf, plain } from "./asking"
-import { KeyHint, useKeyOf } from "./QuestionForm"
+import { EnterHint, KeyHint, useKeyOf } from "./QuestionForm"
 import type { Answer } from "./Questions"
 import { START_NOTE } from "../thread/crew"
 
@@ -48,7 +48,7 @@ export function CrewStartBody({
     >
       <KeyHint>{key}</KeyHint>
       <span className="min-w-0 flex-1 truncate text-left">{name}</span>
-      {enter && <KeyHint>⏎</KeyHint>}
+      {enter && <EnterHint />}
     </Button>
   )
   return (

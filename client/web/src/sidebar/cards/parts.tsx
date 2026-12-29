@@ -25,7 +25,7 @@ import {
 /** Line 1's mark, in a cell of its own. */
 export function MarkCell({ children }: { children: ReactNode }) {
   return (
-    <span className="flex shrink-0 items-center justify-center">
+    <span className="flex size-4 shrink-0 items-center justify-center">
       {children}
     </span>
   )

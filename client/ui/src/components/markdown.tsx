@@ -160,7 +160,8 @@ function Markdown({
     [scope]
   )
   const drawn = cn(
-    "min-w-0 space-y-3 text-prose wrap-break-word *:first:mt-0 *:last:mb-0",
+    // 8 px between a reply's parts, as the mock's prose (#5716).
+    "min-w-0 space-y-2 text-prose wrap-break-word *:first:mt-0 *:last:mb-0",
     className
   )
   return (

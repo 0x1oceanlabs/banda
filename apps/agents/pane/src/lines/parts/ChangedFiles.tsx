@@ -35,7 +35,8 @@ export function ChangedFiles({
         <Button
           size="sm"
           variant="ghost"
-          className="text-muted-foreground"
+          // Its words end at the card's 12, as its files' do.
+          className="-mr-3 text-ui font-normal text-muted-foreground focus-visible:ring-inset"
           onClick={() => onChanges()}
         >
           Review
@@ -48,7 +49,7 @@ export function ChangedFiles({
           const path = fromFolder(file.path, folder)
           const whole = wholeIn(folder, file.path)
           return (
-            <li key={file.path} className="flex items-center border-t pr-1">
+            <li key={file.path} className="flex items-center border-t">
               <button
                 type="button"
                 title={whole ?? file.path}
@@ -67,7 +68,7 @@ export function ChangedFiles({
               <Button
                 size="sm"
                 variant="ghost"
-                className="shrink-0 text-muted-foreground"
+                className="shrink-0 gap-2 font-normal text-muted-foreground focus-visible:ring-inset"
                 onClick={() => onChanges(file.path)}
               >
                 <DiffCounts added={file.added} removed={file.removed} />

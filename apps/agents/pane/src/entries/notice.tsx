@@ -3,14 +3,7 @@
  * it is the grey line, and the one that opened a turn no Person did says
  * that the Arc came by itself, and when, before its own words (#5597,
  * #5698). */
-import {
-  Trace,
-  TraceIcon,
-  TraceLine,
-  TraceTitle,
-} from "@banda/ui/components/trace"
 import { fullDate } from "@banda/ui/lib/words"
-import { InfoIcon } from "lucide-react"
 import { Quiet } from "../lines/quiet"
 import { useThreadAround } from "../thread/context"
 import { NoticeTask } from "./parts/NoticeTask"
@@ -20,34 +13,20 @@ import type { EntryProps } from "./types"
 const NOW_AN_ARC = "Now an Arc, "
 
 export function NoticeEntry({ item, came }: EntryProps<"notice">) {
-  const { arc } = useThreadAround()
   const { text, task } = item.body
-  if (arc) {
-    // What it is, when, and the rest: that it came by itself, or the two
-    // parts of Banda's word that it is an Arc now. Another's words are
-    // whole, before their time.
-    const [what, rest] = came
-      ? ["Came by itself", text]
-      : text.startsWith(NOW_AN_ARC)
-        ? ["Now an Arc", text.slice(NOW_AN_ARC.length)]
-        : [text]
-    return (
-      <Quiet
-        parts={[what, <Time at={item.at} />, rest]}
-        act={task && <NoticeTask thread={task} />}
-      />
-    )
-  }
+  // What it is, when, and the rest: that it came by itself, or the two
+  // parts of Banda's word that it is an Arc now. Another's words are
+  // whole, before their time.
+  const [what, rest] = came
+    ? ["Came by itself", text]
+    : text.startsWith(NOW_AN_ARC)
+      ? ["Now an Arc", text.slice(NOW_AN_ARC.length)]
+      : [text]
   return (
-    <Trace>
-      <TraceLine>
-        <TraceIcon>
-          <InfoIcon />
-        </TraceIcon>
-        <TraceTitle className="whitespace-normal">{text}</TraceTitle>
-        {task && <NoticeTask thread={task} />}
-      </TraceLine>
-    </Trace>
+    <Quiet
+      parts={[what, <Time at={item.at} />, rest]}
+      of={task && <NoticeTask thread={task} />}
+    />
   )
 }
 

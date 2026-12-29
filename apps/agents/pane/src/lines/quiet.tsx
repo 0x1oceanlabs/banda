@@ -12,6 +12,11 @@ import { Trace, TraceCollapsibleContent } from "@banda/ui/components/trace"
 import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 
+/** The full stop a sentence ends with, after a letter, a digit or what
+ * closes a quote: not the dot a path or a command ends with, as in
+ * "git add ." or "cd ..". */
+const STOP = /(?<=[\p{L}\p{N}"')\]”’»])\.$/u
+
 /** In colour only what is its Person's to settle, or came to nothing. */
 export const TONES = {
   attention: "text-attention",
@@ -23,6 +28,9 @@ export function Quiet({
   parts,
   tone,
   cut,
+  short,
+  one,
+  of,
   act,
   opens,
   children,
@@ -31,12 +39,22 @@ export function Quiet({
 }: {
   ref?: Ref<HTMLDivElement>
   /** What, when and the rest, in that order: one that says nothing is
-   * left out, and words lose the full stop they end with. */
+   * left out, and words lose the full stop they end with ({@link STOP}),
+   * but a `cut` line's, which are a call's own. */
   parts: readonly ReactNode[]
   tone?: keyof typeof TONES
   /** Its first words are cut to what one line holds, the rest whole
    * after them: a call's, whose command may be many lines long. */
   cut?: boolean
+  /** Shut, its words are cut at three lines: a Person's own, which may be
+   * a page of them. */
+  short?: boolean
+  /** Its words are one line, cut at its end: what it opens to says them
+   * whole. */
+  one?: boolean
+  /** What its words are of, as a Task's title: it goes on in the same
+   * text after them, with a dot of its own, or says nothing. */
+  of?: ReactNode
   /** What its Person may do from the line, after its words: the chevron
    * alone opens it then. */
   act?: ReactNode
@@ -54,25 +72,30 @@ export function Quiet({
   const words = (
     <span
       data-quiet-words=""
-      className={cn("min-w-0", cut ? "flex" : "text-pretty wrap-anywhere")}
+      className={cn(
+        "min-w-0",
+        cut ? "flex" : one ? "truncate" : "text-pretty wrap-anywhere",
+        short && !open && "line-clamp-3"
+      )}
     >
       {said.map((part, at) => {
-        const one = (
+        const words = (
           <>
             {at > 0 && " · "}
-            {typeof part === "string" ? part.replace(/\.$/, "") : part}
+            {typeof part === "string" && !cut ? part.replace(STOP, "") : part}
           </>
         )
-        if (!cut) return <Fragment key={at}>{one}</Fragment>
+        if (!cut) return <Fragment key={at}>{words}</Fragment>
         return (
           <span
             key={at}
             className={at === 0 ? "truncate" : "shrink-0 whitespace-pre"}
           >
-            {one}
+            {words}
           </span>
         )
       })}
+      {of}
     </span>
   )
   const line = cn(

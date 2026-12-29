@@ -64,16 +64,15 @@ export type HeaderProps = {
       at: "start" | "project" | "pill" | "absent"
     }
   | {
-      /** At the end of the head of a Group's Thread in the card, before
-       * its buttons (#2742, row 36): how it stands, in quiet words. The
+      /** At the end of the head of a Group's Thread in the card, after
+       * its signs and before its buttons (#2742, row 36; #5716). The
        * frame draws this place only there. */
       at: "end"
     }
   | {
-      /** Under the title in that same head: how what it shows stands, in
-       * one line of words, `data-under` on it, which makes the head taller
-       * and leaves its Project's sign out (#5597). */
-      at: "under"
+      /** The sign of a Group's Thread on its tab, in a narrow card whose
+       * row of tabs is its one head (#5716). */
+      at: "tab"
     }
   | {
       /** On the Pane's tile in the Overview, at a size to read. */

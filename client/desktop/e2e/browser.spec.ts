@@ -476,7 +476,7 @@ test("a tab has one page, in the window that draws its Pane, and a lend of it en
   await expect(page.locator("webview")).toHaveCount(0)
   await expect(popped.locator("webview")).toHaveCount(1)
   await expect(
-    popped.getByText("The tab you lent closed. This Task no longer sees it.")
+    popped.getByText("The tab you lent closed. This Task no longer sees it")
   ).toBeVisible()
   expect(await agentAnswers(window, "browser_tabs", {})).toEqual([])
   const refused = await agentCalls(window, "browser_snapshot", { tab: lent })
@@ -1666,7 +1666,7 @@ test("the Person lends a tab of theirs to a Thread, which drives it until the le
     .getByRole("button", { name: "Close Signed in", description: /^Close tab/ })
     .click()
   await expect(
-    task.getByText("The tab you lent closed. This Task no longer sees it.")
+    task.getByText("The tab you lent closed. This Task no longer sees it")
   ).toBeVisible()
   expect(await tabs()).toEqual([])
 })

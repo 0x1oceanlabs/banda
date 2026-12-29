@@ -152,7 +152,7 @@ export function PersonMessage({
             )}
           >
             <BubbleContent
-              {...clamp.box("border-0 px-4 py-2.5 text-pretty wrap-anywhere")}
+              {...clamp.box("border-0 px-3 py-2.25 text-pretty wrap-anywhere")}
             >
               {quote}
               {/* A chip on the bubble's fill stands out from it. */}

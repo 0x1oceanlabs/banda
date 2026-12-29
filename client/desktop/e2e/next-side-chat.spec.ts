@@ -165,7 +165,7 @@ test("a side chat opens as a tab of its Task's card, knows the Task, and leaves 
   await box.fill("Please edit the notes")
   await box.press("Enter")
   await expect(
-    logs.first().getByText('Side chat changed "/work/notes.md".')
+    logs.first().getByText('Side chat changed "/work/notes.md"')
   ).toBeVisible()
   await expect(logs.first().getByText("Please edit the notes")).toHaveCount(0)
 

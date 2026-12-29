@@ -1,8 +1,7 @@
 /**
- * An answered Question, once, as its line (#3439; Roma's A of 2026-12-17):
- * two tiers held by a rule at the left. What was asked is quiet, cut at
- * two lines; what the Person decided is the brightest thing in it, in the
- * text's own colour, their own words in quotes at three lines. A click
+ * An answered Question, once, as one grey line of the talk (#3439;
+ * #5716): what was asked, what its Person decided and when, with no
+ * rule at its left and no sign, since a sign says "asks". A click
  * opens it in place: the Agent's note, every choice with the one taken,
  * a form's answers, and when it was asked and answered. No message says
  * the answer again under it (the timeline leaves that one out).
@@ -16,32 +15,11 @@
 import type { Participant } from "@banda/contract"
 import { useThreadAround } from "../thread/context"
 import { cn } from "@banda/ui/lib/utils"
-import {
-  ArrowRightLeftIcon,
-  CheckIcon,
-  ChevronRightIcon,
-  CircleXIcon,
-  type LucideIcon,
-  MessageCircleQuestionMarkIcon,
-  MinusIcon,
-  PenLineIcon,
-  Undo2Icon,
-  XIcon,
-} from "lucide-react"
+import { CheckIcon } from "lucide-react"
 import { Fragment, useState } from "react"
+import { Quiet, TONES } from "../lines/quiet"
 import type { Answered } from "./asking"
 import { ChoiceName, Preview } from "./QuestionForm"
-
-const MARKS: Record<Answered["kind"], LucideIcon> = {
-  chose: CheckIcon,
-  allowed: CheckIcon,
-  moved: CheckIcon,
-  own: PenLineIcon,
-  declined: XIcon,
-  refused: CircleXIcon,
-  skipped: MinusIcon,
-  closed: Undo2Icon,
-}
 
 export function AnsweredLine({
   answered,
@@ -64,31 +42,15 @@ export function AnsweredLine({
 }) {
   const [open, setOpen] = useState(false)
   const { clock } = useThreadAround()
-  const { kind, asked, decided, sub, move } = answered
-  const Asked = move ? ArrowRightLeftIcon : MessageCircleQuestionMarkIcon
-  const Mark = MARKS[kind]
-  // Skipped, or no longer asked, is no decision of theirs: it is quiet.
-  const quiet = kind === "skipped" || kind === "closed"
+  const { kind, asked, decided, sub } = answered
+  // Skipped, or no longer asked, is no decision of theirs.
   const when = kind === "closed" ? undefined : answeredAt
   return (
-    <div
-      data-answered={kind}
-      data-open={open || undefined}
-      className={cn(
-        "group/answered flex min-w-0 flex-col gap-0.5 border-l-2 pl-3 text-ui",
-        open ? "border-foreground/30" : "border-border"
-      )}
-    >
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen(!open)}
-        className="flex min-w-0 flex-col gap-0.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="flex w-full min-w-0 items-start gap-2 text-muted-foreground">
-          <Asked aria-hidden className="mt-0.5 size-3.5 shrink-0" />
-          <span title={asked} className="line-clamp-2 min-w-0 flex-1">
-            {task && <span className="font-medium">{`${task} · `}</span>}
+    <div data-answered={kind} data-open={open || undefined}>
+      <Quiet
+        parts={[
+          <span key="asked" title={asked}>
+            {task && `${task} · `}
             <span
               className={cn(
                 kind === "closed" &&
@@ -97,52 +59,22 @@ export function AnsweredLine({
             >
               {asked}
             </span>
-          </span>
-        </span>
-        <span
-          className={cn(
-            "flex w-full min-w-0 flex-wrap items-start gap-x-2",
-            quiet ? "text-muted-foreground" : "font-medium text-foreground"
-          )}
-        >
-          <Mark
-            aria-hidden
-            className={cn(
-              "mt-0.5 size-4 shrink-0",
-              kind === "refused" && "text-destructive"
-            )}
-          />
+          </span>,
           <span
-            className={cn(
-              "min-w-0 flex-1",
-              kind === "own" && "line-clamp-3 font-normal"
-            )}
+            key="decided"
+            className={cn(kind === "refused" && TONES.destructive)}
           >
             {decided}
-            {sub && (
-              <span className="font-normal text-muted-foreground">
-                {` · ${sub}`}
-              </span>
-            )}
-          </span>
-          {when !== undefined && (
-            <time
-              dateTime={new Date(when).toISOString()}
-              className="ml-auto text-meta font-normal whitespace-nowrap text-muted-foreground"
-            >
-              {clock(when)}
-            </time>
-          )}
-          <ChevronRightIcon
-            aria-hidden
-            className={cn(
-              "mt-0.5 size-4 shrink-0 text-muted-foreground opacity-0 transition group-focus-within/answered:opacity-100 group-hover/answered:opacity-100",
-              open && "rotate-90 opacity-100"
-            )}
-          />
-        </span>
-      </button>
-      {open && (
+          </span>,
+          sub,
+          when !== undefined && (
+            <time dateTime={new Date(when).toISOString()}>{clock(when)}</time>
+          ),
+        ]}
+        short
+        open={open}
+        onOpenChange={setOpen}
+      >
         <Opened
           answered={answered}
           about={about}
@@ -151,7 +83,7 @@ export function AnsweredLine({
           answeredBy={answeredBy}
           agent={agent}
         />
-      )}
+      </Quiet>
     </div>
   )
 }
@@ -182,7 +114,7 @@ function Opened({
       `${by(answeredBy)}${answered.kind === "skipped" ? "skipped" : "answered"} at ${clock(answeredAt)}, and ${agent ?? "it"} was told`,
   ].filter(Boolean)
   return (
-    <div className="mt-2 ml-6 flex flex-col gap-2">
+    <div className="mt-2 flex flex-col gap-2 text-ui">
       {about && <p className="text-muted-foreground">{about}</p>}
       {choices && choices.length > 0 && (
         <ul className="flex flex-col gap-1">

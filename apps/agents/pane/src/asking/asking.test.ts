@@ -343,7 +343,6 @@ test("an App's question says its own answer, and a hand-off to another Harness i
     kind: "moved",
     asked: "Move to Codex?",
     decided: "Allowed",
-    move: true,
   })
   expect(answeredOf({ ...handoff, answer: "No" })).toMatchObject({
     kind: "refused",
@@ -570,13 +569,11 @@ test("an answered move says how many of its Tasks the Person ticked (#2866)", ()
     asked: "Move 2 Tasks from C1 to C2?",
     decided: "Allowed",
     sub: "1 of 2 Tasks",
-    move: true,
   })
   expect(move("no")).toEqual({
     kind: "refused",
     asked: "Move 2 Tasks from C1 to C2?",
     decided: "Refused",
-    move: true,
   })
 })
 

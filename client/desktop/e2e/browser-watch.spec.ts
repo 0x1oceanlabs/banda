@@ -1134,8 +1134,13 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
   await pageReads(agent, "Got photo.jpg 5")
   await agentSays(agent, "browser_navigate", { tab: 100001, to: `${at}/` })
 
-  // The way back closes the Pane, never the tab: arc still has it.
-  await phone.getByRole("button", { name: "Back", exact: true }).click()
+  // The tab in front has its ×, which closes the Pane, never the tab:
+  // arc still has it.
+  const row = phone.getByRole("tablist")
+  await row
+    .locator("[data-shown=true]")
+    .getByRole("button", { name: /^Close / })
+    .click()
   await expect(watched).toHaveCount(0)
   await expect(docked).toHaveCount(1)
   expect(await tabs()).toContain("100001")
@@ -1166,7 +1171,7 @@ test("on a phone the Task's card opens arc's tab the whole screen, in the one Pa
 
   // The Agent hands the first tab over. Its card opens it, and Done —
   // hand back there hands it back and goes back to the Task by itself.
-  await phone.getByRole("button", { name: "Back", exact: true }).click()
+  await row.getByRole("tab", { name: TITLE, exact: true }).click()
   await agentSays(agent, "browser_handoff", {
     tab: 100001,
     why: "Sign in to GitHub",

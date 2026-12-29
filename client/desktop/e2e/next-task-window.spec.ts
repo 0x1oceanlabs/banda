@@ -47,7 +47,7 @@ async function shoot(name: string, ...popped: Page[]) {
   }
 }
 
-/** The ⋯ the foot's controls fold into under 14rem (#4538). */
+/** The ⋯ the foot's controls fold into under 15rem (#4538). */
 const FOLDED = "Mode, account and model"
 
 /** How the model shows in the foot of `scope`: its name whole down to
@@ -281,12 +281,16 @@ test("a link in a popped Task leaves the unrelated Task in the Window out of the
   const exchange = (where: Page | Locator) =>
     where.getByRole("group", { name: /^Asked / })
   await expect(
-    exchange(card).getByRole("button", { name: /^Open / })
+    exchange(card).getByRole("button", { name: /^Asked / })
   ).toBeVisible()
   await card.getByText("You said: poster").click()
   const going = app.waitForEvent("window")
   window.banda("act", "pane.pop-out")
   const own = await going
+  // Its line opens to the way there.
+  await exchange(own)
+    .getByRole("button", { name: /^Asked / })
+    .click()
   const link = exchange(own).getByRole("button", { name: /^Open / })
   await expect(link).toBeVisible()
 
@@ -428,7 +432,7 @@ test("in a narrow window of its own Files' own buttons fold into one ⋯, whose 
   await expect(more).toHaveCount(0)
 })
 
-test("the composer's foot keeps each part whole at 490 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
+test("the composer's foot keeps each part whole at 510 and 728, in a Task in a window of its own and in a New Task's draft: the words give way (#4538)", async () => {
   window = await startWindow({
     // In the box, whose look this holds (#5707).
     files: { "config/agents.toml": 'message-box = "in"\n' },
@@ -451,7 +455,7 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
   const popped = await going
   await popped.waitForLoadState()
   const folded = popped.getByRole("button", { name: FOLDED })
-  for (const width of [728, 490]) {
+  for (const width of [728, 510]) {
     await popped.setViewportSize({ width, height: 760 })
     await shoot(`composer-foot-${width}`, popped)
     await footWhole(popped)
@@ -468,7 +472,7 @@ test("the composer's foot keeps each part whole at 490 and 728, in a Task in a w
       .poll(() => modelShows(popped))
       .toBe(width === 728 ? "words" : "icon")
   }
-  // At 420, with Files beside, the Agent's column is under 14rem: Mode,
+  // At 420, with Files beside, the Agent's column is under 15rem: Mode,
   // Account and Model fold into one ⋯ beside +, whose rows are those
   // controls, each with what is set now, and open their own menus.
   await popped.setViewportSize({ width: 420, height: 760 })

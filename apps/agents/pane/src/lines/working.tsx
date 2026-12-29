@@ -1,17 +1,10 @@
-import { Spinner } from "@banda/ui/components/spinner"
-import { Trace, TraceIcon, TraceLine } from "@banda/ui/components/trace"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { duration } from "@banda/ui/lib/words"
 import { FADES } from "../entries/parts/RowTrigger"
 import type { Doing, Live } from "../thread/timeline"
-import { useThreadAround } from "../thread/context"
 import { Quiet } from "./quiet"
 import type { LineFacts, LineProps } from "./types"
-
-export function WorkingIcon() {
-  return <Spinner className="motion-reduce:animate-none" />
-}
 
 function step(doing: Doing) {
   switch (doing.kind) {
@@ -67,19 +60,8 @@ export function LiveTitle({
 
 /** A turn without a group to carry its clock. */
 export function WorkingLine({ line, facts }: LineProps<"working">) {
-  const { arc } = useThreadAround()
-  // An Arc's head and its Stop say that it works: its line has no ring.
-  if (arc) return <Quiet parts={[<LiveTitle live={line} facts={facts} />]} />
-  return (
-    <Trace>
-      <TraceLine className="min-h-6">
-        <TraceIcon>
-          <WorkingIcon />
-        </TraceIcon>
-        <LiveTitle live={line} facts={facts} />
-      </TraceLine>
-    </Trace>
-  )
+  // The head and Stop say that it works: its line has no ring.
+  return <Quiet parts={[<LiveTitle live={line} facts={facts} />]} />
 }
 
 /** The focused editor marks when it owns Escape. Show the key only

@@ -109,7 +109,7 @@ export function ViewRows({ sidebar }: { sidebar: Sidebar }) {
  * right. */
 function Line({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-h-7.5 items-center justify-between gap-3 px-2">
+    <div className="flex min-h-8 items-center justify-between gap-3 px-2">
       <span>{label}</span>
       {children}
     </div>

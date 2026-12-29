@@ -489,7 +489,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     // Files dropped anywhere on the Pane join the message.
     <div
       ref={root}
-      data-arc={ofArc || undefined}
       className="@container/thread relative flex h-full min-h-0 flex-col has-[[data-esc-stops]:focus]:[--stop-hint:block]"
       style={
         {
@@ -788,7 +787,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             thread={thread}
             later={writers.own?.later}
             turns={state?.turns ?? []}
-            arc={ofArc}
             onWake={() => run("task.wake", { project, item: thread })}
           />
         )}
@@ -835,7 +833,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             claim={claim}
           />
         )}
-        {asks.line || <TrustLine project={project} fence={fence} />}
+        {/* Not while a Question waits: it would take the place the line
+            over the composer leaves, and hide the answers again. */}
+        {asks.line ||
+          (!asks.open && <TrustLine project={project} fence={fence} />)}
         {handoff && (
           <Handoff
             move={handoff.move}

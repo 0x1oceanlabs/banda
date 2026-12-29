@@ -2,11 +2,9 @@ import { expect, test } from "vitest"
 import { placeholder, whileWaiting } from "./placeholder"
 
 test("while a turn runs the composer steers the Thread", () => {
-  expect(placeholder("Claude Code", true, true)).toBe("Steer this thread…")
-  expect(placeholder("Claude Code", true, false)).toBe("Steer this thread…")
-  expect(placeholder("Claude Code", true, true, "arc")).toBe(
-    "Steer this thread…"
-  )
+  expect(placeholder("Claude Code", true, true)).toBe("Steer this Task…")
+  expect(placeholder("Claude Code", true, false)).toBe("Steer this Task…")
+  expect(placeholder("Claude Code", true, true, "arc")).toBe("Steer this Task…")
 })
 
 test("else it says whom it writes to, and $ only once there are skills", () => {

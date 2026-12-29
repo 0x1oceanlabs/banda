@@ -337,7 +337,7 @@ test("a Mac Control-click on Steer queues one message, an ordinary context menu 
 test("Esc stops the turn that runs and keeps what is written, after a menu's Esc and never a Question's", async () => {
   window = await startWindow()
   const { thread, composer } = await draftTask(window)
-  const stopped = thread.getByText("Stopped.", { exact: true })
+  const stopped = thread.getByText("Stopped", { exact: true })
   await composer.fill("wait here")
   await composer.press("Enter")
   await expect(thread.getByText("Waiting.")).toBeVisible()

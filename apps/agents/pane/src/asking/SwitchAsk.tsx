@@ -15,7 +15,7 @@ import { useHarnesses } from "@banda/ui/hooks/use-harnesses"
 import { cn } from "@banda/ui/lib/utils"
 import { useLimitsNow } from "../thread/starts-on"
 import { answersOf, plain } from "./asking"
-import { KeyHint, useKeyOf } from "./QuestionForm"
+import { EnterHint, KeyHint, useKeyOf } from "./QuestionForm"
 import type { Answer } from "./Questions"
 import {
   accountLine,
@@ -133,7 +133,7 @@ export function SwitchAskBody({
             <span className="min-w-0 flex-1 truncate text-left">
               {moveWords(ticked.length, nameOf(to))}
             </span>
-            <KeyHint>⏎</KeyHint>
+            <EnterHint />
           </Button>
         )}
         {decline && (

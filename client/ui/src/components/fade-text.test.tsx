@@ -41,7 +41,7 @@ test("the mask is only on overflow: in keyframes its own scroll timeline plays, 
   const down = /@keyframes fade-text-down \{([\s\S]*?)\n\}/.exec(css)?.[1]
   expect(down).toContain("mask-image: var(--fade), var(--fade);")
   expect(rule).toMatch(/--fade: linear-gradient\(/)
-  expect(css.match(/1\.75rem\),\s*transparent/g)).toHaveLength(1)
+  expect(css.match(/1rem\),\s*transparent/g)).toHaveLength(1)
   // The sidebar's still rules leave it be: nothing moves in it.
   for (const still of css.matchAll(
     /(?:html\[data-still\] )?:is\(aside\[data-sidebar\], \[data-sonner-toaster\]\)\s*\*([^,{]*)/g

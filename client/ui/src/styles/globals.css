@@ -583,9 +583,9 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
  * measures it, and it plays nothing as time goes.
  */
 [data-slot="fade-text"] {
-  /* Said once: whole, then fading over its last 1.75rem; in degrees, as
+  /* Said once: whole, then fading over its last 1rem; in degrees, as
      the browser says it once computed. */
-  --fade: linear-gradient(90deg, #000 calc(100% - 1.75rem), transparent);
+  --fade: linear-gradient(90deg, #000 calc(100% - 1rem), transparent);
   animation: fade-text 1ms both;
   animation-timeline: scroll(self inline);
 }
@@ -614,7 +614,7 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
     mask-image: var(--fade), var(--fade);
     mask-size:
       100% 1lh,
-      calc(100% + 1.75rem) calc(100% - 1lh);
+      calc(100% + 1rem) calc(100% - 1lh);
     mask-position:
       left bottom,
       left top;
@@ -657,30 +657,26 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
  * has them; so are prose's size and line.
  */
 :root {
-  /* The room beside prose, for a narrow Pane. */
-  --chat-gutter: 1rem;
+  /* The room beside prose: 24 at any width, where the head's Mark
+     stands too (#5716). */
+  --chat-gutter: 1.5rem;
+  /* The talk's column with its room on both sides: 680 of words, a
+     Task's as an Arc's, and its message box's (#5716). */
+  --chat-column: 45.5rem;
   /* What of the page lies under a place's own controls, as the phone's
      bar and box: its bridge says them (#4512); none elsewhere. */
   --under-top: 0px;
   --under-bottom: 0px;
 }
-/* Banda tiles: a Thread is often half a screen or less, beside another.
-   Its room follows the Pane's width, not the window's; its words are one
-   size at any width (ADR 0228, decision 1). */
-@container thread (width >= 40rem) {
-  [data-chat] {
-    --chat-gutter: 1.5rem;
-  }
-}
-/* An Arc's words have every Thread's two sizes (ADR 0228, decision 1),
-   with no size of its own. A line of its work is meta's 12 (#5698). */
-[data-arc] [data-chat="talk"] [data-slot="trace-line"] {
+/* A talk's words have two sizes (ADR 0228, decision 1), a Task's as an
+   Arc's. A line of its work is meta's 12 (#5698, #5716). */
+[data-chat="talk"] [data-slot="trace-line"] {
   --ui-size: var(--meta-size);
   --ui-leading: var(--meta-leading);
 }
 
 /* Markdown as the chat sets it, on the type scale: a heading is prose's
-   size at 600 (ADR 0228, decision 1), lists close, inline code a chip at
+   size at 600 on a line of 20 (ADR 0228, decision 1; #5716), lists close, inline code a chip at
    code's size. */
 [data-streamdown="heading-1"],
 [data-streamdown="heading-2"],
@@ -690,7 +686,7 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
 [data-streamdown="heading-6"] {
   margin: 1rem 0 0.25rem;
   font-size: inherit;
-  line-height: inherit;
+  line-height: var(--ui-leading);
   font-weight: 600;
 }
 [data-streamdown="heading-5"],
@@ -813,17 +809,18 @@ a[data-file][data-kind="text"] {
 }
 
 /* One block for code, tables and diagrams, as for the chat's cards:
-   Streamdown draws a bar and a box inside a box. The label sits in the
-   top-left corner, the actions in the top-right, quiet until the block is
-   hovered. */
+   Streamdown draws a bar and a box inside a box. A block stands on its
+   plain fill with no edge, 12 px to its words; its label sits in the
+   top-left corner, in a head of 44 px, the actions in the top-right,
+   quiet until the block is hovered (#5714, rule 2). */
 [data-streamdown="code-block"],
 [data-streamdown="mermaid-block"] {
   position: relative;
   gap: 0;
-  margin-block: 0.25rem 0.75rem;
+  margin-block: 0.5rem;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--card-radius);
   background: var(--block);
 }
@@ -831,15 +828,15 @@ a[data-file][data-kind="text"] {
   position: absolute;
   top: 0;
   left: 0;
-  height: 2rem;
-  padding-left: 0.875rem;
+  height: 2.75rem;
+  padding-left: 0.75rem;
   pointer-events: none;
 }
 [data-streamdown="code-block-header"] > span {
   margin-left: 0;
 }
 [data-streamdown="code-block-body"] {
-  padding: 2rem 1rem 0.875rem;
+  padding: 2.75rem 0.75rem 0.75rem;
   border: 0;
   border-radius: 0;
   background: transparent;
@@ -848,7 +845,7 @@ a[data-file][data-kind="text"] {
 }
 [data-streamdown="code-block"][data-language=""]
   [data-streamdown="code-block-body"] {
-  padding-top: 0.875rem;
+  padding-top: 0.75rem;
 }
 [data-streamdown="code-block-body"] :is(pre, code) {
   font-size: inherit;
@@ -860,7 +857,7 @@ a[data-file][data-kind="text"] {
    each row a Thread gains (#2448). */
 :is([data-streamdown="code-block"], [data-streamdown="mermaid-block"])
   > .pointer-events-none.absolute {
-  top: 0.25rem;
+  top: 0.5rem;
   right: 0.375rem;
 }
 [data-streamdown="code-block-actions"],
@@ -921,20 +918,21 @@ a[data-file][data-kind="text"] {
   text-indent: -2.5rem;
 }
 
-/* A reply's table (ADR 0193, decision 1; `markdown-table.tsx`): its head
-   on the block, its rows on the ground. Its box shows its head and about
+/* A reply's table (ADR 0193, decision 1; `markdown-table.tsx`): a block,
+   on its plain fill with no edge, its head small and grey, a rule under
+   each row but the last (#5714, rule 2). Its box shows its head and about
    ten rows of one line, and scrolls inside; Expand all rows lifts that.
    The head and the first column stay as it scrolls. */
 [data-table-box] {
   --table-rows: 10;
   overflow: auto;
-  border: 1px solid var(--border);
+  border: 0;
   border-radius: var(--card-radius);
-  background: var(--background);
+  background: var(--block);
 }
 [data-table-box]:not([data-all]) {
   max-height: calc(
-    (var(--table-rows) + 1) * (1rem + var(--ui-leading) + 1px) + 1px
+    (var(--table-rows) + 1) * (0.75rem + var(--ui-leading) + 1px)
   );
 }
 [data-table-box] > table {
@@ -944,7 +942,7 @@ a[data-file][data-kind="text"] {
 }
 [data-streamdown="table-header-cell"],
 [data-streamdown="table-cell"] {
-  padding: 0.5rem 0.875rem;
+  padding: 0.375rem 0.75rem;
   border-bottom: 1px solid var(--border);
   font-size: var(--ui-size);
   line-height: var(--ui-leading);
@@ -958,8 +956,12 @@ a[data-file][data-kind="text"] {
   position: sticky;
   top: 0;
   z-index: var(--z-index-raised);
+  padding-block: 0.5rem;
   background: var(--block);
-  font-weight: 550;
+  color: var(--muted-foreground);
+  font-size: var(--meta-size);
+  line-height: var(--meta-leading);
+  font-weight: 400;
 }
 :is(
   [data-streamdown="table-header-cell"],
@@ -967,7 +969,7 @@ a[data-file][data-kind="text"] {
 ):first-child {
   position: sticky;
   left: 0;
-  background: var(--background);
+  background: var(--block);
 }
 [data-streamdown="table-header-cell"]:first-child {
   z-index: var(--z-index-float);

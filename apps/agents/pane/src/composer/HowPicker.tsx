@@ -123,7 +123,14 @@ export function HowPicker({
             <Button
               variant="ghost"
               size="sm"
-              className={cn("relative min-w-0", FOOTER_CONTROL, className)}
+              className={cn(
+                "relative min-w-0",
+                FOOTER_CONTROL,
+                // Under the box with the Agent's sign in it, the sign
+                // stands under the + ({@link UNDER}).
+                emblem && "in-data-[slot=composer-under]:pl-1.25",
+                className
+              )}
             />
           )
         }
@@ -136,7 +143,7 @@ export function HowPicker({
               <Emblem
                 of={emblem}
                 // Under the box, as the Agent's own control stands there.
-                className="size-3.5 in-data-[slot=composer-under]:mr-3.75"
+                className="size-3.5 in-data-[slot=composer-under]:mr-2.5 in-data-[slot=composer-under]:size-4"
               />
             )}
             {/* Over the control, whole however narrow it is. */}
@@ -430,7 +437,7 @@ function ModelRow({
         type="button"
         role="option"
         aria-selected={on}
-        className="flex min-h-7.5 min-w-0 flex-1 items-center gap-2 py-1 pl-2 text-left outline-none"
+        className="flex min-h-8 min-w-0 flex-1 items-center gap-2 py-1 pl-2 text-left outline-none"
         onClick={() => onPick(value)}
       >
         <span className="flex min-w-0 flex-1 flex-col">

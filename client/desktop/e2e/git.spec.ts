@@ -13,6 +13,7 @@ import {
   call,
   cardTab,
   cardTask,
+  detailsOf,
   draftTask,
   git,
   hold,
@@ -559,14 +560,16 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
   const { page, dir } = window
   const { thread, composer } = await draftTask(window)
   const toggle = thread.getByRole("button", { name: "Task details" })
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
 
   // A folder that is no repository has one row: Initialize Git.
   await toggle.click()
   const init = card.getByRole("button", { name: "Initialize Git" })
   await expect(init).toBeVisible()
   await page.screenshot({ path: "test-results/git-details-init.png" })
-  await page.keyboard.press("Escape")
+  await composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(card).toBeHidden()
 
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
@@ -613,8 +616,11 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
 
   // A Task wide enough to hold it beside the messages has it at its
   // top right, open until the Person hides it.
-  await page.keyboard.press("Escape")
+  await composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(card).toBeHidden()
   await page.setViewportSize({ width: 1900, height: 900 })
+  await toggle.click()
   const aside = thread.getByRole("complementary", { name: "Task details" })
   await expect(aside.getByText("main", { exact: true })).toBeVisible()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
@@ -692,26 +698,17 @@ test("the git button commits every change with the message the Thread's Harness 
   await expect(thread.getByText("You said: hello")).toBeVisible()
   await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
   const button = card.getByRole("button", { name: "Commit & push" })
   await expect(button).toBeVisible()
   await page.screenshot({ path: "test-results/git-button-ready.png" })
 
   // On main it asks first; a feature branch is named for the change.
-  // Its buttons fit a narrow window.
   await button.click()
   const ask = page.getByRole("dialog", { name: "You're on main" })
   await expect(ask).toContainText(
     "Push straight to main, or put this change on a new branch first?"
   )
-  await page.setViewportSize({ width: 420, height: 800 })
-  const edge = (await ask.boundingBox())!
-  for (const name of ["Cancel", "Push to main", "New branch & push"]) {
-    const box = (await ask.getByRole("button", { name }).boundingBox())!
-    expect(box.x + box.width, name).toBeLessThanOrEqual(edge.x + edge.width)
-  }
-  await page.screenshot({ path: "test-results/git-button-main-narrow.png" })
-  await page.setViewportSize({ width: 1280, height: 800 })
   await page.screenshot({ path: "test-results/git-button-main.png" })
   await ask.getByRole("button", { name: "New branch & push" }).click()
   await expect(card).toContainText("to origin/feature/change-app")
@@ -731,15 +728,16 @@ test("the git button commits every change with the message the Thread's Harness 
   // message.
   await expect(
     thread.getByText(
-      /^Made the branch feature\/change-app, and committed 1 file on it: “Change the app” \(\w+\)\.$/
+      /^Made the branch feature\/change-app, and committed 1 file on it: “Change the app” \(\w+\) · \d/
     )
   ).toBeVisible()
   await expect(
     thread.getByText(
-      /^Pushed feature\/change-app to origin\/feature\/change-app, up to \w+ “Change the app”\.$/
+      /^Pushed feature\/change-app to origin\/feature\/change-app, up to \w+ “Change the app” · \d/
     )
   ).toBeVisible()
-  await page.keyboard.press("Escape")
+  await composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(card).toBeHidden()
   await page.screenshot({ path: "test-results/git-notice.png" })
   await composer.fill("what now")
@@ -749,6 +747,37 @@ test("the git button commits every change with the message the Thread's Harness 
       /You said: Since your last turn, Banda told your Person this/
     )
   ).toBeVisible()
+})
+
+test("in a narrow window the question on main has all its buttons in reach", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { card: thread, composer } = await cardTask(window)
+  const folder = join(dir, "root", "Work")
+  const remote = join(dir, "remote.git")
+  git(dir, "init", "-q", "--bare", "--initial-branch=main", remote)
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "app.ts"), "export const a = 1\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  git(folder, "remote", "add", "origin", remote)
+  git(folder, "push", "-q", "-u", "origin", "main")
+  writeFileSync(join(folder, "app.ts"), "export const a = 2\n")
+  await expect(thread.getByText("You said: hello")).toBeVisible()
+  await page.setViewportSize({ width: 420, height: 800 })
+  await composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
+  await detailsOf(page).getByRole("button", { name: "Commit & push" }).click()
+  const ask = page.getByRole("dialog", { name: "You're on main" })
+  await expect(ask).toBeVisible()
+  const edge = (await ask.boundingBox())!
+  for (const name of ["Cancel", "Push to main", "New branch & push"]) {
+    const box = (await ask.getByRole("button", { name }).boundingBox())!
+    expect(box.x + box.width, name).toBeLessThanOrEqual(edge.x + edge.width)
+  }
+  await page.screenshot({ path: "test-results/git-button-main-narrow.png" })
+  await ask.getByRole("button", { name: "Cancel" }).click()
+  await expect(ask).toBeHidden()
 })
 
 test("a commit that ends with the card out of sight says so in a toast", async () => {
@@ -771,7 +800,7 @@ test("a commit that ends with the card out of sight says so in a toast", async (
 
   await thread.composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
   // A Thread begun commits by its Harness's words; ▾ → Commit… takes the
   // Person's.
   await card.getByRole("button", { name: "More git actions" }).click()
@@ -780,7 +809,8 @@ test("a commit that ends with the card out of sight says so in a toast", async (
   await dialog.getByRole("textbox", { name: /^Message/ }).fill("Change a")
   await dialog.getByRole("button", { name: "Commit 1 file" }).click()
   await expect(card).toContainText("Running pre-commit…")
-  await page.keyboard.press("Escape")
+  await thread.composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(card).toBeHidden()
 
   const toast = page
@@ -807,7 +837,7 @@ test("Stop while the Thread's Harness writes the message stops it, and nothing i
   await expect(thread.getByText("You said: hello")).toBeVisible()
   await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
   await card.getByRole("button", { name: "Commit", exact: true }).click()
   const writing = card.getByRole("status").filter({ hasText: "writing" })
   await expect(writing).toContainText("Fake AI is writing the message…")
@@ -849,7 +879,7 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
   await expect(thread.getByText("You said: hello")).toBeVisible()
   await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
 
   // The picker lists the branches here and the remote's in one list, a
   // remote's left out when one here has its name, as T3 Code's.
@@ -899,7 +929,7 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
   expect(git(folder, "branch", "--show-current")).toBe("other\n")
   await expect(
     thread.getByText(
-      "Switched to the branch other; the changes not committed went along."
+      "Switched to the branch other; the changes not committed went along"
     )
   ).toBeVisible()
   // Words no branch has make one of the name they make, the choice Enter
@@ -993,7 +1023,7 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
   git(folder, "commit", "-qm", "First")
   writeFileSync(join(folder, "app.ts"), "export const a = 2\n")
 
-  // The narrow Thread's card is closed: the key opens it, and the picker
+  // The details are closed: the key opens them, and the picker
   // in it, the search ready for the words.
   await thread.composer.click()
   await page.keyboard.press("Alt+Shift+KeyG")
@@ -1007,8 +1037,9 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
 
   // Alt+D: the Project's Diff on its changes, beside the Thread; on the
   // Diff, Alt+D hides it.
-  await page.keyboard.press("Escape")
   await thread.composer.click()
+  await page.keyboard.press("Control+Shift+KeyB")
+  await expect(detailsOf(page)).toBeHidden()
   await page.keyboard.press("Alt+KeyD")
   const diff = page.getByRole("region", { name: "Diff" })
   const scope = diff.getByRole("button", { name: "Scope" })
@@ -1030,10 +1061,8 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
   await page.setViewportSize({ width: 1900, height: 900 })
   const pane = page.getByRole("region", { name: "New Task" })
   const aside = pane.getByRole("complementary", { name: "Task details" })
-  await expect(aside).toBeVisible()
-  await thread.composer.click()
-  await page.keyboard.press("Control+Shift+KeyB")
   await expect(aside).toBeHidden()
+  await thread.composer.click()
   await page.keyboard.press("Alt+Shift+KeyG")
   await expect(aside).toBeVisible()
   await expect(search).toBeFocused()
@@ -1088,7 +1117,7 @@ test("a branch diverged from its upstream neither syncs nor pulls, and says why,
 
   await composer.click()
   await page.keyboard.press("Control+Shift+KeyB")
-  const card = page.getByRole("dialog", { name: "Task details" })
+  const card = detailsOf(page)
   await expect(card.getByText("↑1 ↓1")).toBeVisible()
   const diverged = "Branch has diverged from upstream. Rebase or merge first."
   const sync = card.getByRole("button", { name: "Sync branch" })

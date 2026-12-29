@@ -15,6 +15,7 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
+import { cn } from "@banda/ui/lib/utils"
 import { seenNamed } from "@banda/ui/hooks/use-status"
 import { Button } from "@banda/ui/components/button"
 import { SURFACE } from "@banda/ui/components/surface"
@@ -187,6 +188,15 @@ export function handleOf(
   }
 }
 
+/** The sign of the Item `entry` shows, on its tab where the row of tabs
+ * is the card's one head (#5716). */
+export const TabSign = ({ entry }: { entry: Entry }) => (
+  // The tab is called by its name alone, as every tab.
+  <span aria-hidden className="contents">
+    <PaneSlot project={entry.project} pane={entry.pane} at="tab" />
+  </span>
+)
+
 /** A tile's own layout, with no surface: what the new window's card
  * draws its Panes in, on its one surface (ADR 0188). */
 const FRAME =
@@ -197,28 +207,6 @@ const FRAME =
 export const TILE = `${FRAME} ${SURFACE} after:pointer-events-none after:absolute after:inset-0 after:bg-black after:opacity-(--tile-dim) data-alone:rounded-none data-alone:border-0 data-alone:shadow-none data-alone:outline-none data-away:border-dashed data-away:bg-transparent data-away:shadow-none data-marked:border-attention data-[selected=true]:border-focus data-[selected=true]:outline-[length:calc(var(--tile-border)+var(--focus-ring))] data-[selected=true]:outline-offset-[calc(-1*var(--tile-border))] data-[selected=true]:outline-focus data-[selected=true]:outline-solid data-[selected=true]:[--tile-shadow:var(--focus-shadow)] data-[selected=true]:after:opacity-0`
 
 const notHeld = () => false
-
-/** A Pane's name in its header, with what an App says `under` it in the
- * head of the card's lead. */
-function Titled({
-  under,
-  children,
-}: {
-  under: ReactNode
-  children: ReactNode
-}) {
-  if (!under) return children
-  return (
-    // It takes the free room while the name is written anew (`TitleField`).
-    <div
-      data-slot="pane-titled"
-      className="flex min-w-0 flex-col has-[[data-under]]:[--project-sign:none] has-[input]:flex-1"
-    >
-      <div className="flex min-w-0 items-center gap-2">{children}</div>
-      {under}
-    </div>
-  )
-}
 
 /**
  * One tile: a header with the Pane's icon and title, and its Project when the
@@ -246,6 +234,7 @@ export const PaneFrame = memo(function PaneFrame({
   away = false,
   alone = false,
   noRoom = false,
+  inRow = false,
   card,
   back,
 }: {
@@ -276,6 +265,9 @@ export const PaneFrame = memo(function PaneFrame({
   /** Nothing can be drawn beside it now, as in a narrow window or the
    * drawer: its Pane is told it is alone (`PaneProps.alone`). */
   noRoom?: boolean
+  /** The card's row of tabs is its head, as in a narrow card (#5716): its
+   * own is not drawn, and what fills it stays. */
+  inRow?: boolean
   /** It is a part of the new window's card (ADR 0188), which is the one
    * surface: the tile draws no border, shadow, ring nor veil of its own,
    * so neither the border of one an Agent opened nor a stand-in's. How
@@ -461,43 +453,38 @@ export const PaneFrame = memo(function PaneFrame({
               // draws it at the Slot's start.
               icon={item || mark ? undefined : Icon}
               onClose={close}
-              className={kind?.header === "bare" ? "border-b-0" : undefined}
+              className={cn(
+                kind?.header === "bare" && "border-b-0",
+                inRow && "hidden",
+                // An Arc's head has no Project's sign (#5597, #5716).
+                "has-[[data-head-mark=arc]]:[--project-sign:none]"
+              )}
             >
               {card === "lead" && back}
-              <Titled
-                under={card === "lead" && <PaneSlot {...slot} at="under" />}
-              >
-                {item && (
-                  <>
-                    {summary &&
-                      (card === "lead" ? (
-                        // The card's head names the Task: its Project is
-                        // its sign alone (#2742, row 43), and none beside
-                        // an App's own words (`Titled`).
-                        <span className="[display:var(--project-sign,flex)]">
-                          <ProjectAlone project={summary} />
-                        </span>
-                      ) : (
-                        <ProjectName
-                          project={summary}
-                          className="shrink-0 text-muted-foreground"
-                        />
-                      ))}
-                    <PaneSlot {...slot} at="project" />
-                  </>
-                )}
-                {item && subject && reach.engine ? (
-                  <Title
-                    project={entry.project}
-                    thing={subject}
-                    title={title}
-                    focused={focused}
-                  />
-                ) : (
-                  // A tab's Pane is named by its tab.
-                  card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
-                )}
-              </Titled>
+              {/* The card's head has both as signs at its end (#5716). */}
+              {item && card !== "lead" && (
+                <>
+                  {summary && (
+                    <ProjectName
+                      project={summary}
+                      className="shrink-0 text-muted-foreground"
+                    />
+                  )}
+                  <PaneSlot {...slot} at="project" />
+                </>
+              )}
+              {/* In the row its tab has the title's field. */}
+              {item && subject && reach.engine && !inRow ? (
+                <Title
+                  project={entry.project}
+                  thing={subject}
+                  title={title}
+                  focused={focused}
+                />
+              ) : (
+                // A tab's Pane is named by its tab.
+                card !== "tab" && <h2 className={PLAIN_TITLE}>{title}</h2>
+              )}
               <Edits edits={edits} />
               {/* The detail takes what room the title leaves: a long
                   one, as a folder's path, gives way first. */}
@@ -512,12 +499,18 @@ export const PaneFrame = memo(function PaneFrame({
                   className={badgeVariants({ variant: "quiet" })}
                 />
               )}
-              {!item && <PaneSlot {...slot} at="project" />}
-              {/* How the Group's Thread stands, at its head's end in
-                  the card: it takes the room the title leaves, so the
-                  buttons stand right after it. */}
+              {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
               {card === "lead" && (
-                <span className="flex shrink-0 grow items-center justify-end gap-2 empty:hidden">
+                // It takes the room the title leaves, so the buttons stand
+                // right after it. Its signs are as its row's of the list: its Project's,
+                // then its machine's (`window/named.tsx`), their names
+                // under the pointer. 8 between them, 12 before the buttons.
+                <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
+                  {item && summary && (
+                    <span className="[display:var(--project-sign,flex)]">
+                      <ProjectAlone project={summary} />
+                    </span>
+                  )}
                   <PaneSlot {...slot} at="end" />
                 </span>
               )}

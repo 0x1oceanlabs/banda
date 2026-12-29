@@ -238,6 +238,7 @@ function Piece({
             doing={card.does?.doing}
             held
             current={current}
+            className="size-3.5"
           />
         </MarkCell>
       )
@@ -343,7 +344,7 @@ function Title({
     <CardTitle
       title={thinking ? THINKING : card.title}
       tip={thinking ? undefined : card.title}
-      strong={open || card.place === "turn"}
+      strong={card.place === "turn"}
       quiet={open ? undefined : card.quiet}
       shimmer={thinking}
     />

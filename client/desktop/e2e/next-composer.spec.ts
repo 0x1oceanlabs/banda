@@ -79,7 +79,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await box.fill("wait here")
   await box.press("Enter")
   await expect(card.getByText("Waiting.")).toBeVisible()
-  await says("Steer this thread…")
+  await says("Steer this Task…")
   await expect(button("Stop")).toHaveAttribute("data-tip", "Stop · Esc")
   const esc = card.getByText("Esc to stop")
   const working = card.getByText(/^Working for/)
@@ -127,7 +127,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await says("Write what comes next…")
 
   await box.press("Escape")
-  await expect(card.getByText("Stopped.", { exact: true })).toBeVisible()
+  await expect(card.getByText("Stopped", { exact: true })).toBeVisible()
   await expect(esc).toHaveCount(0)
 
   // A Question's Esc says no, so the last line does not say it stops.

@@ -77,7 +77,7 @@ test("an Arc's message box says under its ⋯ what it hears and what it spent, a
   const more = card.getByRole("button", { name: "Mode, account and model" })
   // The other Arc's, shut, is kept there too.
   const about = page.locator('[aria-label="About this Arc"]:visible')
-  const says = card.locator("header [data-under]:visible")
+  const says = card.locator("header [data-head-mark=arc]:visible")
   const closed = async () => {
     await page.keyboard.press("Escape")
     await expect(about).toBeHidden()
@@ -97,7 +97,7 @@ test("an Arc's message box says under its ⋯ what it hears and what it spent, a
   // A narrower one's are named, with what it spent.
   await sidebar.locator("[data-arc-fold]").click()
   await sidebar.locator(`[data-arc="${lead}"]`).click()
-  await expect(says).toHaveText("Here")
+  await expect(says).toHaveAttribute("title", "Here")
   await more.click()
   await expect(about).toContainText("Hearsbanda, site")
   await expect(about).toContainText("Spent$0.25 this session")
@@ -121,7 +121,7 @@ test("an Arc's message box says under its ⋯ what it hears and what it spent, a
     timeout: 60_000,
   })
   // So does its head, in place of how it stood.
-  await expect(says).toHaveText(/^Away since \d\d:\d\d$/)
+  await expect(says).toHaveAttribute("title", /^Away since \d\d:\d\d$/)
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("back again")
   await box.press("Enter")
@@ -154,7 +154,7 @@ test("an Arc's message box says under its ⋯ what it hears and what it spent, a
   // all it was sent, the note that it is an Arc first.
   arc.blackhole(false)
   await expect(line).toHaveCount(0, { timeout: 90_000 })
-  await expect(says).not.toContainText("Away")
+  await expect(says).not.toHaveAttribute("title", /Away/)
   await expect(card.getByText(/^You said: Since your last turn/)).toBeVisible()
   await expect(card.getByRole("list", { name: "Waiting for arc" })).toHaveCount(
     0

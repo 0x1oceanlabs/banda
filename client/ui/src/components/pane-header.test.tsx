@@ -17,7 +17,7 @@ test("a tile's own header has its icon, a line under it and its close", () => {
   expect(html).toContain('aria-label="Close bash"')
   expect(html).toContain("<svg")
   expect(html).toContain("border-b ")
-  expect(html).not.toContain("data-form")
+  expect(html).not.toContain("data-form=")
 })
 
 test("in a card the header has no close and no line under it: its Agent's head keeps its icon, a tab's quiet line has none", () => {

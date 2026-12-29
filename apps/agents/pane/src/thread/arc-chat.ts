@@ -13,7 +13,7 @@ import {
 } from "./state"
 import { isToSee, type Line, turnOf, type Wake } from "./timeline"
 
-/** Whether the Arc whose Agent is `self` said `item` itself: another Task's
+/** Whether the Thread whose Agent is `self` said `item` itself: another Task's
  * message is one of its chat too, and none of its words. */
 export function isOwn(item: Item, self?: string): boolean {
   return isReply(item) && (self === undefined || item.author.id === self)
@@ -49,14 +49,22 @@ export function staysOf(
  * `lines` with each fold after the words its work led to: its turn's last
  * reply, or the last before its Person wrote into the turn again. One that
  * led to no words stays where it is. The files a turn changed go into its
- * last fold; a turn with none keeps their card. What it made before it said
+ * last fold in an `arc`'s talk, and are a card
+ * before that fold in a Task's (#5716). `self` is the Thread's own Agent; a turn with no fold keeps their
+ * card. What it made before it said
  * a word of it stands right under the first (#5644).
  */
-export function asTalk(lines: readonly Line[], self?: string): Line[] {
+export function asTalk(
+  lines: readonly Line[],
+  self?: string,
+  arc = false
+): Line[] {
   const placed = lines.map((line, at) => ({ line, at }))
   // Each turn's last fold so far, and whether its words may still come.
   const folds = new Map<string, { its: (typeof placed)[0]; open: boolean }>()
   const inside = new Set<number>()
+  // A Task's cards of changed files, each with its turn's last fold.
+  const cards: { card: (typeof placed)[0]; fold: (typeof placed)[0] }[] = []
   // What each turn made with no words of it yet; none once it has them.
   const made = new Map<string, typeof placed | undefined>()
   for (const [at, line] of lines.entries()) {
@@ -76,8 +84,11 @@ export function asTalk(lines: readonly Line[], self?: string): Line[] {
     if (!fold) continue
     const { its } = fold
     if (line.kind === "changes" && its.line.kind === "fold") {
-      its.line = { ...its.line, lines: [...its.line.lines, line] }
-      inside.add(at)
+      if (!arc) cards.push({ card: placed[at]!, fold: its })
+      else {
+        its.line = { ...its.line, lines: [...its.line.lines, line] }
+        inside.add(at)
+      }
     } else if (line.kind === "item" && isPersons(line.item)) fold.open = false
     else if (
       fold.open &&
@@ -86,6 +97,8 @@ export function asTalk(lines: readonly Line[], self?: string): Line[] {
       // Right after it, before the line that followed it.
       its.at = at + 0.5
   }
+  // Under the words, before the line of the work that made them.
+  for (const { card, fold } of cards) card.at = fold.at - 0.125
   return placed
     .filter((_, at) => !inside.has(at))
     .sort((a, b) => a.at - b.at)
@@ -107,7 +120,8 @@ export function unreadOf(
   const turn = running(state)
   const unread = new Set<string>()
   if (!turn) return unread
-  for (const item of state.items.toReversed()) {
+  for (let at = state.items.length - 1; at >= 0; at--) {
+    const item = state.items[at]!
     if (item.turn !== turn.id || isLetter(item, self)) continue
     if (!isPersons(item) || item.id === turn.message) break
     unread.add(item.id)
@@ -141,7 +155,8 @@ export function quiet(
   )
   const wakes = new Map<string, Wake>(
     turns
-      .filter((turn) => turn.silent && !seen.has(turn.id))
+      // One its Person opened keeps their words in sight.
+      .filter((turn) => turn.silent && !turn.by_person && !seen.has(turn.id))
       .map((turn) => [turn.id, { turn, lines: [] }])
   )
   for (const line of lines) {

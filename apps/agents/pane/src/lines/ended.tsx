@@ -16,6 +16,7 @@ import { stoppedOn } from "../thread/moves"
 import { stopWords } from "../thread/starts-on"
 import { LimitCard, LimitPassed } from "./limit"
 import { PausedLine } from "./paused"
+import { Quiet } from "./quiet"
 import type { LineProps } from "./types"
 import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 
@@ -28,7 +29,7 @@ import { CircleAlertIcon, CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 export function EndedLine({ line, facts }: LineProps<"ended">) {
   const { turn } = line
   const { answering: busy, later } = facts
-  const { acts, arc } = useThreadAround()
+  const { acts } = useThreadAround()
   const again = turn.can.retry && !facts.closed
   const onRetry = again ? () => acts.retry(turn) : undefined
   const failure = turn.failure
@@ -60,8 +61,8 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
         </LimitPassed>
       )
     const resets = stop ? undefined : (limit.until ?? here?.out?.until)
-    // An Arc says so in a line, where it is the turn that goes on.
-    const paused = arc ? pausedUntil(turn, later, now) : undefined
+    // Said in a line, where it is the turn that goes on.
+    const paused = pausedUntil(turn, later, now)
     const card = (
       <LimitCard
         turn={turn}
@@ -96,48 +97,58 @@ export function EndedLine({ line, facts }: LineProps<"ended">) {
   const advice = !signsIn && failure && adviceFor(failure)
   // What a failure said, to paste elsewhere: an issue, another Task.
   const said = failed ? turn.reason : undefined
+  const retry = (variant: "ghost" | "outline") =>
+    onRetry && (
+      <Button
+        variant={variant}
+        size="xs"
+        className={variant === "ghost" ? "-my-1" : undefined}
+        disabled={busy}
+        onClick={onRetry}
+      >
+        <RotateCcwIcon data-icon="inline-start" />
+        Try again
+      </Button>
+    )
+  // One that was stopped broke nothing: the talk's grey line, with its way
+  // to go again after its words (#5716).
+  if (!failed && !advice && !signsIn)
+    return <Quiet parts={[turn.reason ?? "Stopped."]} act={retry("ghost")} />
   return (
     <Trace>
-      <TraceLine
-        status={failed ? "error" : undefined}
-        className={failed ? "text-foreground" : undefined}
-      >
-        <TraceIcon>
-          {turn.state === "stopped" || refused ? (
-            <CircleSlashIcon />
-          ) : (
-            <CircleAlertIcon />
-          )}
-        </TraceIcon>
-        <TraceTitle className="whitespace-normal">
-          {turn.reason ?? (failed ? "This turn failed." : "Stopped.")}
-        </TraceTitle>
-      </TraceLine>
-      {(advice || onRetry || said) && (
-        <div className="flex flex-wrap items-center gap-2 pl-6">
-          {advice && (
-            <span className="text-meta text-muted-foreground">{advice}</span>
-          )}
-          {onRetry && (
-            <Button
-              variant="outline"
-              size="xs"
-              disabled={busy}
-              onClick={onRetry}
-            >
-              <RotateCcwIcon data-icon="inline-start" />
-              Try again
-            </Button>
-          )}
-          {said && (
-            <CopyButton
-              text={said}
-              label="Copy what it said"
-              className="text-muted-foreground"
-            />
-          )}
-        </div>
-      )}
+      {/* Its way on stands after its words, on their line (#5716). */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <TraceLine
+          status={failed ? "error" : undefined}
+          className={failed ? "text-foreground" : undefined}
+        >
+          <TraceIcon>
+            {turn.state === "stopped" || refused ? (
+              <CircleSlashIcon />
+            ) : (
+              <CircleAlertIcon />
+            )}
+          </TraceIcon>
+          <TraceTitle className="whitespace-normal">
+            {turn.reason ?? (failed ? "This turn failed." : "Stopped.")}
+          </TraceTitle>
+        </TraceLine>
+        {(advice || onRetry || said) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {advice && (
+              <span className="text-meta text-muted-foreground">{advice}</span>
+            )}
+            {retry("outline")}
+            {said && (
+              <CopyButton
+                text={said}
+                label="Copy what it said"
+                className="text-muted-foreground"
+              />
+            )}
+          </div>
+        )}
+      </div>
       {signsIn && <div className="pl-6">{acts.signIn(turn)}</div>}
     </Trace>
   )

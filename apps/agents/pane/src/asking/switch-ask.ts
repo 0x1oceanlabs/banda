@@ -5,7 +5,7 @@
  */
 import type { Field } from "@banda/contract/agents"
 import type { HarnessView, Limits } from "@banda/contract/harnesses"
-import { clock } from "@banda/core/react"
+import { arcClock as clock } from "../thread/arc-words"
 import { outOf, usedOf } from "../thread/starts-on"
 import { left } from "@banda/ui/lib/words"
 

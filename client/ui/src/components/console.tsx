@@ -8,7 +8,7 @@ function Console({ className, ...props }: React.ComponentProps<"figure">) {
     <figure
       data-slot="console"
       className={cn(
-        "group/console relative flex min-w-0 flex-col overflow-hidden rounded-control border bg-block text-code",
+        "group/console relative flex min-w-0 flex-col overflow-hidden rounded-small bg-block text-code",
         className
       )}
       {...props}
@@ -37,7 +37,7 @@ function ConsoleFooter({
     <figcaption
       data-slot="console-footer"
       className={cn(
-        "flex flex-wrap gap-x-2 border-t px-3 py-1 font-sans text-meta text-muted-foreground",
+        "flex flex-wrap gap-x-2 px-3 pb-2 font-sans text-meta text-muted-foreground",
         className
       )}
       {...props}

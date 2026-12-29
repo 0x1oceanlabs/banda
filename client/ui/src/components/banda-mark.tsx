@@ -202,7 +202,7 @@ export function BandaMark({
       ref={measured}
       viewBox={logo ? "0 0 100 100" : AGENT_BOX}
       data-slot="banda-mark"
-      data-logo={logo ? "" : undefined}
+      data-variant={variant}
       data-look={state}
       role={label ? "img" : undefined}
       aria-label={label}

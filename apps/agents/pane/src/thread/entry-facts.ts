@@ -33,8 +33,8 @@ export type Known = ReturnType<typeof knownOf>
 export const cameOf = ({ firsts }: Pick<Known, "firsts">, item: Item) =>
   item.body.kind === "notice" && firsts.get(item.id)?.by_person === false
 
-/** `arc` as the Thread is an Arc's, whose Agent is `self`. */
-export function knownOf(state: ThreadState, arc?: boolean, self?: string) {
+/** What the Thread whose Agent is `self` knows. */
+export function knownOf(state: ThreadState, self?: string) {
   const turns = new Map(state.turns.map((one) => [one.id, one]))
   // The first turn of each message that opened one.
   const firsts = new Map<string, TurnView>()
@@ -58,7 +58,7 @@ export function knownOf(state: ThreadState, arc?: boolean, self?: string) {
     turns,
     firsts,
     moved: state.moved,
-    unread: arc ? unreadOf(state, self) : undefined,
+    unread: unreadOf(state, self),
     turnState: (id: string | undefined) =>
       id === undefined ? undefined : turns.get(id)?.state,
   }

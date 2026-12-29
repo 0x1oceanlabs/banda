@@ -51,7 +51,7 @@ link if the report is still missing after load. A second miss shows the
 same message as a refused link. A successful page can recover again
 at the next renewal.
 
-On a Task card, `roomAfter` in `thread/Transcript.tsx` adjusts the gap
+In the talk, `talkRoom` in `thread/Transcript.tsx` adjusts the gap
 between two rows on the earlier row alone. The actions under a message
 occupy their own height, including the larger buttons on a phone.
 

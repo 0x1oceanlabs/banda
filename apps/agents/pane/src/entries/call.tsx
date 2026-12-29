@@ -5,7 +5,7 @@ import { useThreadAround } from "../thread/context"
 import type { EntryProps } from "./types"
 
 export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
-  const { reader, acts, arc } = useThreadAround()
+  const { reader, acts } = useThreadAround()
   // A call that failed changed nothing the turn's changes show.
   const changed = item.body.status !== "failed" ? item.turn : undefined
   const readWhole = useCallback(
@@ -19,7 +19,6 @@ export function CallEntry({ item, turn, asks, found }: EntryProps<"tool">) {
       turn={turn}
       asks={asks}
       found={found}
-      quiet={arc}
       onOpen={readWhole}
       onOpenDiff={
         changed === undefined

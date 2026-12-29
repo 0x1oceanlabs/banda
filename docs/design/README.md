@@ -165,8 +165,7 @@ class.
 **An Arc's screen has two sizes** (#5698, Roma 2026-12-28): what someone
 says, the message box and the desk's rows are 14 (words 14/22, rows
 14/20), and all else is `text-meta`, 12/16. Those are every Thread's
-levels since [0228], so an Arc sets no size of its own but one: the mark
-`data-arc` on its Thread puts a trace's line at meta. All that is no one's words there is
+levels since [0228], so an Arc sets no size of its own. All that is no one's words there is
 one grey line, *what · when · detail*: 12/16, muted, at the talk's left
 edge, with no icon and no name in another colour, a 12 px chevron where
 it opens, never in the middle, in a card or on two lines while shut
@@ -348,8 +347,7 @@ One row, 36 px, text at the meta size in muted ([0024], [0098] d20–22):
   there, and nothing else.
 - **Middle**: the sidebar's counts ([0035]), while the sidebar is
   hidden: each count's Mark and number, in its call's colour, the
-  working in grey, after the title of the Agent's Thread in focus; a
-  click opens the small inbox under them, Your turn in the sidebar's
+  working in grey, and no Task's name, which its head has; a click opens the small inbox under them, Your turn in the sidebar's
   cards and "7 at work ›" ([0098] d22).
 - **Right**: widgets that show only with something to say: ports
   `:5173 +1`, the limits' ring ([0043]), an update, the bell ([0048]).
@@ -496,7 +494,7 @@ it the composer):
   the tile's white with Codex's soft shadow ([0031] d1). The kit draws the
   block fill and a 1 px line that goes to the text at 15% on focus.
 - **Its words** name the Harness that is there: "Write to Claude Code. @
-  files, / commands, $ skills"; while a turn runs, "Steer this thread…"
+  files, / commands, $ skills"; while a turn runs, "Steer this Task…"
   (`apps/agents/pane/src/composer/placeholder.ts`).
 - **Its row**: `+` on the left; on the right the shield (the mode) and the
   model picker (the account's Emblem, the model, then the effort: lighter

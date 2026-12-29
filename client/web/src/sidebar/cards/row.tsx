@@ -2,7 +2,7 @@
  * The list's one row (#4325; the inventory's first item, #4085): what a
  * Task's card, a Pane's row, an Arc's line and a New line are drawn on,
  * to the design's look (`docs/design/README.md`, "The sidebar"). A row of
- * one line is 28 px. Under the pointer it takes a 5% fill, which comes at
+ * one line is 32 px, a card of two 48. Under the pointer it takes a 5% fill, which comes at
  * once and goes over 100 ms (`HOVER_FILL`; ADR 0088, decision 2); the open
  * one's is 8%. Its acts stand over its right, in its time's place, at its
  * own inset. `rows.test.ts` holds that no row of the list draws its hover
@@ -18,7 +18,7 @@ export const HOVER_FILL =
   "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
 
 /** A row's surface, spread on the element that is the row: its fill
- * under the pointer, and the open one's; a row of one line is 28 px.
+ * under the pointer, and the open one's; a row of one line is 32 px.
  * `classes` are the row's own, after it. */
 export function rowLook(
   {
@@ -37,7 +37,7 @@ export function rowLook(
     className: cn(
       "relative isolate rounded-control",
       HOVER_FILL,
-      one && "min-h-7",
+      one && "min-h-8",
       current && "bg-foreground/8 before:hidden",
       ...classes
     ),
@@ -47,23 +47,14 @@ export function rowLook(
 /** A row's acts, over its right in its time's place, which show under
  * the pointer (`globals.css`, `[data-acts]`). Hidden from the keys and a
  * screen reader, which have the pick's keys and the menu's rows. */
-export function RowActs({
-  one = true,
-  children,
-}: {
-  /** Over a row of one line, else over a card's first line. */
-  one?: boolean
-  children: ReactNode
-}) {
+export function RowActs({ children }: { children: ReactNode }) {
   return (
     <span
       aria-hidden
       data-acts=""
-      className={cn(
-        "absolute right-2 flex items-center gap-0.5",
-        // By the first line: in the middle of a row of one, 28 px.
-        one ? "top-1" : "top-1.5"
-      )}
+      // By the first line: in the middle of a row of one, 32 px, as of a
+      // card's first line.
+      className="absolute top-1.5 right-2 flex items-center gap-0.5"
     >
       {children}
     </span>

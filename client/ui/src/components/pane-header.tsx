@@ -55,10 +55,15 @@ const TileHeader = createContext<Tile>({})
  * leaves its name out there, and says it once. */
 const useNamedByTab = () => useContext(TileHeader).form === "tab"
 
-/** How high a head of that one card is, the kit's 40 (#4425): its
- * Agent's, with the tabs beside it on one line, and a Pane's quiet line
- * under its tab. An Agent's with words under its title is taller. */
-const CARD_HEAD = "h-10"
+/** How high a head of that one card is, 44 (#5716): its Agent's, a
+ * Task's as an Arc's, with the tabs beside it on one line, and a Pane's
+ * quiet line under its tab. */
+const CARD_HEAD = "h-11"
+
+/** A button of a card's head that is on: a brighter sign and no chip
+ * (#5716), where a ghost button pressed has one. */
+const HEAD_ON =
+  "pressed:bg-transparent pressed:text-foreground pressed:hover:bg-foreground/5"
 
 /** Where a Pane's own buttons go in the header the frame draws for it. */
 const Slot = createContext<{
@@ -95,6 +100,8 @@ type AsidePlace = {
   /** Where to draw; none while the place is not on screen, as a side
    * panel hidden. */
   element: HTMLElement | null
+  /** The panel it is a part of is on screen, whatever is in front there. */
+  panel: boolean
   /** It is in front: what is drawn there shows. */
   front: boolean
   /** Asks the frame to bring the place in front, or to put it back.
@@ -126,9 +133,9 @@ const useAside = () => useContext(Aside)
  * `shown` or what it keeps for the frame changes: the frame closes the
  * place, and brings it back, by the last `show` given, called from a
  * click or a key long after this drew. Nothing where no frame gives a
- * place. */
+ * place, and none told while `shown` says nothing. */
 function useAsideSwitch(
-  shown: boolean,
+  shown: boolean | undefined,
   show: AsideSwitch["show"],
   kept: AsideSwitch["kept"],
   keep: AsideSwitch["keep"]
@@ -147,7 +154,11 @@ function useAsideSwitch(
   }))
   const says = JSON.stringify(kept)
   useEffect(() => {
-    switches?.({ shown, kept: now.current.kept, ...ways })
+    switches?.(
+      shown === undefined
+        ? undefined
+        : { shown, kept: now.current.kept, ...ways }
+    )
   }, [switches, shown, says, ways])
   useEffect(() => () => switches?.(undefined), [switches])
 }
@@ -224,9 +235,11 @@ function PaneHeader({
         "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
         className,
         form && cn(CARD_HEAD, "border-b-0"),
-        // An Arc's, whose face has a line of words beside it (#5597).
+        // The Mark's place of 24 starts at 20 (its own -4), so the Mark stands over
+        // the talk's left edge; with no button at its end, beside the
+        // panel, its signs end at the talk's right edge (#5716).
         form === "lead" &&
-          "px-3 has-data-under:h-16 has-data-under:gap-3 has-data-under:px-4",
+          "pr-3 pl-6 [&:not(:has([data-slot=pane-buttons]_button))]:pr-6",
         form === "tab" && "pl-3"
       )}
       onDoubleClick={(event) => {
@@ -249,7 +262,7 @@ function PaneHeader({
       {children}
       <div
         data-slot="pane-buttons"
-        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground tile-selected:text-muted-foreground"
+        className="relative ml-auto flex shrink-0 items-center gap-px text-muted-foreground/70 transition-colors group-hover/tile:text-muted-foreground in-data-form:gap-1 in-data-[form=lead]:not-has-[button]:hidden tile-selected:text-muted-foreground [[data-form]_&_svg:not([class*=size-])]:size-4"
       >
         {folded && own && <HeaderMore own={own} />}
         <span
@@ -260,7 +273,7 @@ function PaneHeader({
         />
         <span
           aria-hidden
-          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 last:hidden in-data-whole:hidden [[data-own]:empty+&]:hidden"
+          className="mx-0.5 h-3.5 w-px shrink-0 bg-foreground/10 last:hidden in-data-whole:hidden in-data-[form=lead]:hidden [[data-own]:empty+&]:hidden"
         />
         {tile.actions}
         {!form && (
@@ -303,6 +316,7 @@ export {
   type AsidePlace,
   type AsideSwitch,
   CARD_HEAD,
+  HEAD_ON,
   HeaderSlot,
   InAside,
   InHeader,

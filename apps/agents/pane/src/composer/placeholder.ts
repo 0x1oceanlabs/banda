@@ -23,7 +23,7 @@ export function placeholder(
   const who = arc ?? name
   const to = machine === undefined ? who : `${who} on ${machine}`
   if (arc !== undefined) return `Write to ${to}…`
-  if (steering) return queues ? "Write what comes next…" : "Steer this thread…"
+  if (steering) return queues ? "Write what comes next…" : "Steer this Task…"
   return `Write to ${to}. @ files, / commands${skills ? ", $ skills" : ""}`
 }
 

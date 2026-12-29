@@ -59,6 +59,9 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
   expect(sent.isError).toBeFalsy()
   await expect(count).toBeVisible()
   await expect(line.locator("[data-arc-calls]")).toHaveCount(0)
+  // At its head while the side panel is hidden: shown, it has the desk.
+  // By its key: a toast may lie over it.
+  await page.getByRole("button", { name: "Hide the side panel" }).press("Enter")
   await expect
     .poll(
       async () =>
@@ -66,6 +69,7 @@ test("an Arc's desk counts once what waits for its Person, in its line, over For
         (await onLine())
     )
     .toBe(0)
+  await page.getByRole("button", { name: "Show the side panel" }).press("Enter")
   await page.getByRole("tab", { name: "Task details" }).click()
   await expect(led).toHaveCount(1)
   await expect.poll(async () => (await rows.count()) - (await onLine())).toBe(0)

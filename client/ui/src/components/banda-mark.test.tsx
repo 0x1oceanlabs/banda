@@ -222,9 +222,13 @@ test("marks.css turns a mark's loops about the point its drawing turns about", (
   const turn = (variant: "agent" | "logo") =>
     renderToStaticMarkup(<BandaMark variant={variant} state="idle" />)
   expect(origin('[data-slot="banda-mark"]')).toBe("76px 22.5px")
-  expect(origin('[data-slot="banda-mark"][data-logo]')).toBe("54px 45px")
-  expect(turn("agent")).not.toContain("data-logo")
-  expect(turn("logo")).toContain("data-logo")
+  expect(origin('[data-slot="banda-mark"][data-variant="logo"]')).toBe(
+    "54px 45px"
+  )
+  expect(turn("agent")).toContain('data-variant="agent"')
+  expect(turn("logo")).toContain('data-variant="logo"')
+  // The bar's logo alone is marked so: the sidebar slides out from it.
+  expect(turn("logo")).not.toContain("data-logo")
 })
 
 test("each look's still drawing fits its box, the hat about its middle", () => {

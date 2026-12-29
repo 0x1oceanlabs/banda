@@ -225,6 +225,30 @@ test("the open Task and its Panes are one block: a click on its card goes to its
   await expect(row).toHaveCount(0)
 })
 
+test("a row chosen moves no other: each stands where it stood, whichever is open (#5716)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  for (const words of ["read one", "read two", "read three", "read four"])
+    await send(window, words)
+  const sidebar = sidebarOf(page)
+  const names = ["read four", "read three", "read two", "read one"]
+  // What is read takes a Task out of Your turn: each is opened once first.
+  for (const name of names) await cardOf(sidebar, name).click()
+  await expect(sidebar.locator("[data-open-task]")).toContainText("read one")
+  const tops = () =>
+    Promise.all(
+      names.map(async (name) => (await cardOf(sidebar, name).boundingBox())!.y)
+    )
+  const seen = []
+  for (const name of names) {
+    await cardOf(sidebar, name).click()
+    await expect(sidebar.locator("[data-open-task]")).toContainText(name)
+    seen.push(await tops())
+  }
+  for (const one of seen) expect(one).toEqual(seen[0])
+})
+
 test("the Arcs' folder is one card over New, which stays as the list scrolls; its chevron shows the Arcs under the main one (#3793)", async () => {
   window = await startWindow()
   const { page } = window

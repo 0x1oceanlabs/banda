@@ -471,7 +471,7 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   const beside = card.getByRole("complementary", { name: "Task details" })
   await expect(beside.getByRole("button", { name: /^Changes/ })).toBeVisible()
   const row = card.locator("[data-tabs='0']")
-  const names = () => row.getByRole("tab").allInnerTexts()
+  const names = () => row.locator("[data-tab-name]").allInnerTexts()
   const details = cardTab(page, "Task details")
   const panel = card.getByRole("tabpanel", { name: "Task details" })
   const close = card.getByRole("button", { name: "Close Task details" })
@@ -506,17 +506,21 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(panel.getByRole("button", { name: /^Changes/ })).toBeVisible()
   await shoot("tab-front")
 
-  // The head's button closes it while it is in front, and opens it; behind
-  // another tab, it brings it to the front.
-  await button.click()
+  // Beside the panel the head has no button for them (#5716): their
+  // tab's × closes them and + brings them back; behind another tab, their
+  // tab brings them to the front.
+  await expect(button).toHaveCount(0)
+  await details.hover()
+  await close.click()
   await expect.poll(names).toEqual(["Work"])
-  await button.click()
+  await card.getByRole("button", { name: "Open beside the Agent" }).click()
+  await page.getByRole("menuitem", { name: /Reopen Task details/ }).click()
   await expect(details).toHaveAttribute("aria-selected", "true")
   await cardTab(page, "Work").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
-  await button.click()
+  await details.click()
   await expect(details).toHaveAttribute("aria-selected", "true")
-  // So does its key.
+  // Its key closes them, and brings them back.
   await page.keyboard.press("Control+Shift+KeyB")
   await expect.poll(names).toEqual(["Work"])
   await page.keyboard.press("Control+Shift+KeyB")
@@ -594,6 +598,57 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await shoot("tab-narrow")
   await cardTab(page, "hello").click()
   await expect(details).toHaveAttribute("aria-selected", "false")
+
+  // The row is the card's one head there (#5716): the Task's tab has its
+  // Mark and names it, and its own head is not drawn. With no list beside
+  // it, the way back is first, and a tab not in front is its sign alone.
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(card.locator("[data-form=lead]")).toBeHidden()
+  await expect(cardTab(page, "hello").locator("svg").first()).toBeVisible()
+  const wide = () =>
+    row.getByRole("tab").evaluateAll((all) =>
+      all.map((tab) => {
+        const { width } = tab.getBoundingClientRect()
+        return width > 32 ? tab.textContent!.replace(/^z+/, "") : ""
+      })
+    )
+  await expect.poll(wide).toEqual(["hello", "", "", ""])
+  const way = card.getByRole("button", { name: /^Back to the list/ })
+  expect((await way.locator("svg").boundingBox())!.x).toBeCloseTo(16, 0)
+  await cardTab(page, "Work").click()
+  await expect.poll(wide).toEqual(["", "", "", "Work"])
+  await shoot("tab-alone")
+  // Renamed by its key, the Task has the title's field, and the row alone
+  // after.
+  await cardTab(page, "hello").click()
+  await card.getByRole("textbox", { name: "Message to Fake AI" }).click()
+  await page.keyboard.press("F2")
+  const field = row.getByRole("textbox", { name: "Title" })
+  await expect(field).toBeFocused()
+  await expect(card.locator("[data-form=lead]")).toBeHidden()
+  await page.keyboard.press("Escape")
+  await expect(field).toHaveCount(0)
+  await expect(cardTab(page, "hello")).toBeVisible()
+  // The details in front, F2 opens it in the row too; another tab taken
+  // keeps what was typed.
+  await cardTab(page, "Task details").click()
+  await page.keyboard.press("F2")
+  await expect(field).toBeFocused()
+  await field.fill("renamed")
+  await cardTab(page, "Work").click()
+  await expect(field).toHaveCount(0)
+  await cardTab(page, "renamed").click()
+  await expect.poll(wide).toEqual(["renamed", "", "", ""])
+  // Its place moves to the head as the window gets room: what was typed is
+  // kept, and no field is left.
+  await page.keyboard.press("F2")
+  await field.fill("kept")
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await expect(card.locator("[data-form=lead]").getByText("kept")).toBeVisible()
+  await expect(card.getByRole("textbox", { name: "Title" })).toHaveCount(0)
+  await expect(
+    card.getByRole("textbox", { name: "Message to Fake AI" })
+  ).toBeFocused()
   await expect(card.getByRole("log").getByText("hello").first()).toBeVisible()
 })
 
@@ -611,7 +666,7 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await page.setViewportSize({ width: 1100, height: 800 })
   const beside = card.getByRole("complementary", { name: "Task details" })
   const row = card.locator("[data-tabs='0']")
-  const names = () => row.getByRole("tab").allInnerTexts()
+  const names = () => row.locator("[data-tab-name]").allInnerTexts()
   const details = cardTab(page, "Task details")
   const panel = card.getByRole("tabpanel", { name: "Task details" })
   const close = card.getByRole("button", { name: "Close Task details" })
@@ -650,8 +705,10 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   expect(await columns()).toBe(1)
   await page.keyboard.press("Control+Shift+KeyT")
   await expect.poll(names).toEqual(["Task details"])
-  // The button and its key close it too, and open it.
-  await button.click()
+  // Beside the panel the head has no button for them (#5716): their key
+  // closes it too, and opens it.
+  await expect(button).toHaveCount(0)
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
   await page.keyboard.press("Control+Shift+KeyB")
   await expect.poll(names).toEqual(["Task details"])
@@ -670,7 +727,7 @@ test("with no Pane beside the Agent and no room beside its messages, the head's 
   await expect(details).toHaveAttribute("aria-selected", "true")
 
   // With room beside the messages, hidden and shown again they stand there.
-  await button.click()
+  await page.keyboard.press("Control+Shift+KeyB")
   await expect(row).toHaveCount(0)
   await page.setViewportSize({ width: 1500, height: 800 })
   await button.click()

@@ -14,7 +14,7 @@ import { chmodSync } from "node:fs"
 import { join } from "node:path"
 import { expect, type Page, test } from "@playwright/test"
 import { type Arc, newArc, put, SHOTS, shot, withArc } from "./arc"
-import { git, openTask, type Window } from "./window"
+import { detailsOf, git, openTask, type Window } from "./window"
 
 let window: Window | undefined
 let arc: Arc | undefined
@@ -75,12 +75,10 @@ async function onArc() {
   return { page, thread, composer, project, folder, remote }
 }
 
-/** The card, as the Thread draws it beside the messages or in a popover. */
+/** The Task details, opened by their key. */
 async function card(page: Page) {
   await page.keyboard.press("Control+Shift+KeyB")
-  const details = page
-    .getByRole("complementary", { name: "Task details" })
-    .or(page.getByRole("dialog", { name: "Task details" }))
+  const details = detailsOf(page)
   await expect(details).toBeVisible()
   return details
 }

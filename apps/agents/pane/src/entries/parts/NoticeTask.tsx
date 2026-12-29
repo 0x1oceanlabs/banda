@@ -6,8 +6,8 @@
  * has the title another machine lists it by in this window
  * (`useTitleElsewhere`, #4729), and opens nothing, as that title says no
  * Project to open it in. One no other machine lists either, as one gone or
- * archived, shows nothing. Muted, it gives way to the
- * line: the title is cut, never the line's words. It opens the Task as a
+ * archived, shows nothing. Muted, it goes on in the
+ * line's own text, so the two wrap as one. It opens the Task as a
  * Task's link does. A line stays shown while its Task goes: clicked, it
  * reads it again, and one gone since opens nothing and leaves the line
  * alone. A Task renamed since names the line anew (#4750); one moved
@@ -79,15 +79,28 @@ const fromCard = (card: TaskCard): FromTask => ({
 /** The title after the line: a click opens its Task, where `onOpen` does. */
 function Title({ title, onOpen }: { title: string; onOpen?: () => void }) {
   return (
-    <button
-      type="button"
-      disabled={!onOpen}
-      onClick={onOpen}
-      title={title}
-      className="min-w-16 flex-1 truncate text-left text-muted-foreground/70 enabled:hover:text-foreground"
-    >
-      · {title}
-    </button>
+    <span className="text-muted-foreground/70">
+      {" · "}
+      {onOpen ? (
+        // No button: one is a box of its own, and its words would not go
+        // on in the line's.
+        <a
+          role="button"
+          tabIndex={0}
+          onClick={onOpen}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" && event.key !== " ") return
+            event.preventDefault()
+            onOpen()
+          }}
+          className="cursor-pointer rounded-small outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          {title}
+        </a>
+      ) : (
+        title
+      )}
+    </span>
   )
 }
 

@@ -1,15 +1,15 @@
-/** Who asks, as a sign: a sub-agent's satellite, or the dot of what waits
- * for the Person. */
-import { Satellite } from "@banda/ui/components/satellite"
+/** The one sign for "asks you" (#5714, rule 1): the Mark's orange
+ * triangle, 14 px in a place of 16, whoever asks, an Agent or its
+ * sub-agent. */
+import { ThreadMark } from "@banda/ui/components/banda-mark"
 
-export function AskMark({ other = false }: { other?: boolean }) {
+/** A Mark of no Thread: it asks, and keeps one rhythm. */
+const ASKS = { id: "asks", mark: "asking" } as const
+
+export function AskMark() {
   return (
-    <span aria-hidden className="flex shrink-0">
-      {other ? (
-        <Satellite state="asks" size={10} />
-      ) : (
-        <span className="size-1.5 rounded-full bg-attention" />
-      )}
+    <span aria-hidden className="grid size-4 shrink-0 place-items-center">
+      <ThreadMark listed={ASKS} className="size-3.5" />
     </span>
   )
 }

@@ -3,7 +3,7 @@
  * Only the scrolling viewport has to account for a scrollbar. */
 import { DETAILS_SPACE } from "@banda/ui/components/thread-details"
 
-const width = "max-w-3xl"
+const width = "max-w-(--chat-column)"
 const place = "mr-auto ml-(--chat-left,auto)"
 const body = `${width} w-full px-(--chat-gutter)`
 const dock = `${body} flex flex-col gap-1.5`
@@ -16,7 +16,7 @@ export const CHAT = {
   beside: {
     "--details-space": `${DETAILS_SPACE}px`,
     "--chat-left":
-      "max(0px, (100cqw - var(--details-space) - var(--container-3xl)) / 2)",
+      "max(0px, (100cqw - var(--details-space) - var(--chat-column)) / 2)",
   },
   // Under a place's own controls, as the phone's bar, the log scrolls
   // under them and its first line clears them, as the composer's last

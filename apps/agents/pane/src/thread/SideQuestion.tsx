@@ -26,7 +26,7 @@ function Heading({
   last?: string
   jump: () => void
 }) {
-  const { title, who, detail, choices, about, permission, other } = card
+  const { title, who, detail, choices, about, permission } = card
   const more = about || detail || choices.length > 0
   // Start open even in a reused tab. Fold on the first new message,
   // then let the Person keep the details in sight if they wish.
@@ -48,8 +48,8 @@ function Heading({
     <section className={CHAT.question} aria-label="Question under discussion">
       <div className="flex min-h-0 flex-col gap-1 border-b pb-2.5">
         <div className="flex items-center gap-1.5 text-meta text-muted-foreground">
-          <span className="flex shrink-0 items-center gap-1.5 text-attention">
-            <AskMark other={other} />
+          <span className="flex shrink-0 items-center gap-1.5">
+            <AskMark />
             {label}
           </span>
           {who && <span className="truncate">· {who}</span>}

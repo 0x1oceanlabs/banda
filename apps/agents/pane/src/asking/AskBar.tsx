@@ -24,8 +24,6 @@ export type Waits = {
   /** Who asks, "Claude" or a sub-agent's label; none for an App, whose
    * words say it. */
   who?: string
-  /** A sub-agent asks, or a Crew's agent. */
-  other: boolean
   words: string
   /** When it was asked; none for a step of a Plan that waits. */
   at?: number
@@ -39,10 +37,12 @@ type Props = {
   /** An Arc's: all that waits for its Person (`forYou`), led Tasks'
    * Questions and its Plan's steps among them, so it says "For you". */
   forYou?: boolean
+  /** Its box, by which the chat knows the room it takes. */
+  ref?: React.Ref<HTMLDivElement>
 }
 
 export function AskBar(props: Props) {
-  const { waits, onGo, forYou = false } = props
+  const { waits, onGo, forYou = false, ref } = props
   const [first] = waits
   const many = waits.length > 1
   const line = (
@@ -50,24 +50,27 @@ export function AskBar(props: Props) {
       type="button"
       onClick={many ? undefined : () => onGo(first.id)}
       title={first.who ? `${first.who}: ${first.words}` : first.words}
-      className="group flex h-9 w-full min-w-0 items-center gap-2.5 rounded-card border bg-block px-3 text-left outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset data-popup-open:bg-muted @max-md:gap-2"
+      // The box's own height and corner, and its two columns (#5716): the
+      // sign's middle at 22 px from the edge, the words at 46.
+      className="group flex h-11 w-full min-w-0 items-center gap-3 rounded-card bg-block pr-3 pl-3.5 text-left inset-ring inset-ring-foreground/10 outline-none hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset in-data-[dock=tile]:rounded-tile data-popup-open:bg-foreground/5"
     >
-      <span className="flex shrink-0 items-center gap-1.5 text-meta font-semibold text-attention">
-        <AskMark other={!many && first.other} />
-        {many ? (
-          <span>
-            {waits.length}
-            <span className="@max-md:sr-only">
-              {forYou ? " for you" : " questions"}
-            </span>
-          </span>
-        ) : forYou ? (
-          "For you"
-        ) : (
-          "Question"
-        )}
+      <span className="flex shrink-0 items-center gap-4 text-meta text-muted-foreground">
+        <AskMark />
+        <span data-ask-says="">
+          {many ? (
+            <>
+              {waits.length}
+              <span className="@max-md:sr-only">
+                {forYou ? " for you" : " questions"}
+              </span>
+            </>
+          ) : forYou ? (
+            "For you"
+          ) : (
+            "Question"
+          )}
+        </span>
       </span>
-      <span aria-hidden className="h-3.5 w-px shrink-0 bg-input" />
       <span className="min-w-0 flex-1 truncate text-ui">{first.words}</span>
       {many ? (
         <ChevronUpIcon className="size-4 shrink-0 text-muted-foreground transition-transform duration-(--dur-fast) group-data-popup-open:rotate-180 motion-reduce:transition-none" />
@@ -78,6 +81,7 @@ export function AskBar(props: Props) {
   )
   return (
     <div
+      ref={ref}
       role="group"
       aria-label={forYou ? "Waiting for you" : "Questions that wait"}
       className="@container shrink-0"
@@ -169,16 +173,14 @@ function QuestionList({ waits, inView, onGo, forYou }: Props) {
         className="relative max-h-56 overflow-y-auto overscroll-contain"
       >
         <div ref={watch}>
-          {waits.map(({ id, who, other, words, at }) => (
+          {waits.map(({ id, who, words, at }) => (
             <DropdownMenuItem
               key={id}
               label={words}
               onClick={() => onGo(id)}
               className="gap-2.5 px-2.5 py-2"
             >
-              <span className="grid w-3 shrink-0 place-items-center">
-                <AskMark other={other} />
-              </span>
+              <AskMark />
               <span className="min-w-0 flex-1">
                 <span className="block font-medium wrap-anywhere">{words}</span>
                 <span className="mt-0.5 block truncate text-meta text-muted-foreground">

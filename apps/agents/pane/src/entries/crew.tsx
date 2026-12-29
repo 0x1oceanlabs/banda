@@ -46,7 +46,7 @@ export function CrewEntry({ crew }: EntryProps<"crew">) {
       aria-label={`Crew ${crew.title}`}
       data-slot="crew"
       data-state={crew.state}
-      className="flex min-w-0 flex-col gap-2.5 rounded-card border bg-block py-3 pr-2.5 pl-3.5 text-ui"
+      className="flex min-w-0 flex-col gap-2 rounded-card bg-block p-3 text-ui"
       onKeyDown={(event) => {
         // Enter opens it, from the card itself (decision 18).
         if (event.key === "Enter" && event.target === event.currentTarget)

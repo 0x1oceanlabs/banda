@@ -18,7 +18,7 @@ import {
   PopoverTrigger,
 } from "@banda/ui/components/popover"
 import { RingMeter } from "@banda/ui/components/ring-meter"
-import { clock } from "@banda/core/react"
+import { arcClock as clock } from "../thread/arc-words"
 import { MENU_BUTTON, MENU_LABEL, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { useSlot } from "@banda/ui/slots"
@@ -88,10 +88,12 @@ export function WhoPicker({
                 variant="ghost"
                 size="sm"
                 // Under the box, its sign under the +, the model's name under
-                // the words ({@link UNDER}).
+                // the words ({@link UNDER}): 6 with its edge, the sign's 16,
+                // and 16 on to the model's words.
                 className={cn(
-                  "min-w-0 px-1.5 in-data-[slot=composer-under]:mr-px",
-                  FOOTER_CONTROL
+                  "min-w-0",
+                  FOOTER_CONTROL,
+                  "px-1.5 in-data-[slot=composer-under]:pr-1 in-data-[slot=composer-under]:pl-1.25"
                 )}
                 title={[name, now.about].filter(Boolean).join(" · ")}
               />
@@ -104,7 +106,10 @@ export function WhoPicker({
             </>
           ) : (
             <>
-              <Emblem of={now.move.harness} />
+              <Emblem
+                of={now.move.harness}
+                className="in-data-[slot=composer-under]:size-4"
+              />
               {used}
             </>
           )}

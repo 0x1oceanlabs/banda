@@ -104,7 +104,6 @@ export function topicOf(body: QuestionBody, words: string, detail?: string) {
     about: body.about && leadOf(body.about),
     detail: detail !== words ? detail : undefined,
     permission: !body.form && body.plan === undefined && !body.start,
-    other: byOther(body),
     choices,
   }
 }
@@ -208,8 +207,6 @@ export type Answered = {
   decided: string
   /** The choice taken's own line: "Servers are free up to 50". */
   sub?: string
-  /** It asked to move the Task: its mark is the arrows. */
-  move?: true
   /** What opens: every choice, the one taken marked, and the Agent's. */
   choices?: { name: string; sub?: string; taken: boolean; pick?: boolean }[]
   /** A form's answers, by field, where it asked more than one thing. */
@@ -234,13 +231,11 @@ export function answeredOf(question: QuestionBody): Answered {
     const ticked = field && values?.[field.id]
     const moved = Array.isArray(ticked) ? ticked.length : 0
     const of = rowsOf(field).length
-    if (moved === 0)
-      return { kind: "refused", asked, decided: "Refused", move: true }
+    if (moved === 0) return { kind: "refused", asked, decided: "Refused" }
     return {
       kind: "moved",
       asked,
       decided: "Allowed",
-      move: true,
       ...(of > 1 && { sub: `${moved} of ${of} Tasks` }),
     }
   }
@@ -256,7 +251,6 @@ export function answeredOf(question: QuestionBody): Answered {
       kind: chosen.allows ? "moved" : "refused",
       asked,
       decided: chosen.allows ? "Allowed" : "Refused",
-      move: true,
     }
   // What the Person wrote in place of a choice is theirs, in quotes.
   if (!chosen)

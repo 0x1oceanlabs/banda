@@ -34,15 +34,17 @@ export function Card({
       role={region ? "region" : "group"}
       aria-label={label ?? title}
       className={cn(
-        "flex flex-col rounded-card border bg-block text-ui",
+        // A block: a plain fill with no edge, its head 44 px, 12 px to
+        // its words (#5714, rule 2).
+        "flex flex-col rounded-card bg-block text-ui",
         className
       )}
     >
-      <div className="flex min-h-10 items-center gap-2 px-3 py-1.5">
-        <span className="flex shrink-0 text-muted-foreground [&_svg]:size-3.75">
+      <div className="flex min-h-11 items-center gap-2 px-3 py-1.5">
+        <span className="flex shrink-0 text-muted-foreground [&_svg]:size-4">
           {icon}
         </span>
-        <span className="min-w-0 font-[550] wrap-break-word">{title}</span>
+        <span className="min-w-0 font-medium wrap-break-word">{title}</span>
         {detail}
         {action && (
           <span className="ml-auto flex shrink-0 items-center">{action}</span>

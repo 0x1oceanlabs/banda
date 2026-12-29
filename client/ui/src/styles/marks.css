@@ -31,7 +31,7 @@
 [data-slot="banda-mark"] .mark-turn {
   transform-origin: 76px 22.5px;
 }
-[data-slot="banda-mark"][data-logo] .mark-turn {
+[data-slot="banda-mark"][data-variant="logo"] .mark-turn {
   transform-origin: 54px 45px;
 }
 [data-slot="banda-mark"] .mark-size {
