@@ -596,6 +596,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               thread={thread}
               harness={harness ? { id: harness, name: short } : null}
               state={state}
+              boxed={!place && !closed}
               run={run}
               onGo={asks.go}
               open={open}
@@ -871,12 +872,14 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             arc={ofArc ? called : args.first ? FIRST_ARC : undefined}
             about={labels}
             facts={
-              <ArcFacts
-                arc={writers.own}
-                project={project}
-                usage={state?.usage}
-                folder={folder}
-              />
+              writers.own?.kind === "arc" && (
+                <ArcFacts
+                  arc={writers.own}
+                  project={project}
+                  usage={state?.usage}
+                  folder={folder}
+                />
+              )
             }
             plan={plan}
             focused={focused && !covered}
