@@ -68,6 +68,7 @@ import type { Packed } from "./Packed";
 import type { Piece } from "./Piece";
 import type { PieceAsk } from "./PieceAsk";
 import type { PinAsk } from "./PinAsk";
+import type { PlaceArc } from "./PlaceArc";
 import type { PlanAsk } from "./PlanAsk";
 import type { Point } from "./Point";
 import type { Pointed } from "./Pointed";
@@ -604,11 +605,16 @@ react: CommandMethod<React, null>,
 /**
  * Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
  * trusted Project. An Arc is woken unasked, which widens what its
- * Agent does: its Person makes one with `Trust`, and of Agents only
- * that of their main Arc, of a Task of theirs in its own Project
- * (ADR 0187). The main Arc is never turned back.
+ * Agent does: its Person alone makes one, with `Trust` (ADR 0227).
+ * Their first is told of every Task from its start.
  */
 make_arc: CommandMethod<MakeArc, null>, 
+/**
+ * Puts an Arc at its place among its Person's (ADR 0227), as they
+ * drag its line. An Agent of a trusted Project does as they do
+ * (ADR 0162).
+ */
+place_arc: CommandMethod<PlaceArc, null>, 
 /**
  * A title for a Thread, from what it does now, which its Harness's
  * small model writes in a short run no Thread shows, as `write`

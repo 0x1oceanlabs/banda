@@ -322,7 +322,8 @@ pub struct ThreadSummary {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
-    /// Whether it is its Person's main Arc (ADR 0187); left out when not.
+    /// Never said: every Arc is equal (ADR 0227). An engine from before says
+    /// it of its Person's main one.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub main: bool,
@@ -521,7 +522,8 @@ pub struct TaskCard {
     #[ts(optional, as = "Option<TaskKind>")]
     #[serde(default, skip_serializing_if = "TaskKind::is_task")]
     pub kind: TaskKind,
-    /// Whether it is its Person's main Arc (ADR 0187); left out when not.
+    /// Never said: every Arc is equal (ADR 0227). An engine from before says
+    /// it of its Person's main one.
     #[ts(optional, as = "Option<bool>")]
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub main: bool,

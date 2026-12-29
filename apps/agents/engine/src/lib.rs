@@ -211,7 +211,6 @@ pub struct Agents {
     quiet: Duration,
     stuck: Duration,
     grace: Duration,
-    reads_on: Duration,
     pipe: Option<Pipe>,
     /// The count each running turn holds one of: the engine's, which keeps
     /// its machine awake while it is above nothing (ADR 0097).
@@ -359,7 +358,6 @@ impl Agents {
             quiet: between::QUIET,
             stuck: STUCK,
             grace: live::STOP_GRACE,
-            reads_on: arcs::READ_ON,
             pipe: None,
             working,
             bytes: Bytes::new(),
@@ -986,10 +984,13 @@ banda_kernel::methods! {
         command react(reactions::React) -> (), Write;
         /// Makes a Task an Arc, or an ordinary Task again (ADR 0185), in a
         /// trusted Project. An Arc is woken unasked, which widens what its
-        /// Agent does: its Person makes one with `Trust`, and of Agents only
-        /// that of their main Arc, of a Task of theirs in its own Project
-        /// (ADR 0187). The main Arc is never turned back.
+        /// Agent does: its Person alone makes one, with `Trust` (ADR 0227).
+        /// Their first is told of every Task from its start.
         command make_arc(arcs::MakeArc) -> (), Write;
+        /// Puts an Arc at its place among its Person's (ADR 0227), as they
+        /// drag its line. An Agent of a trusted Project does as they do
+        /// (ADR 0162).
+        command place_arc(arcs::PlaceArc) -> (), Manage;
         /// A title for a Thread, from what it does now, which its Harness's
         /// small model writes in a short run no Thread shows, as `write`
         /// runs. It renames nothing: the window renames the Thread with it.
@@ -1974,14 +1975,15 @@ impl Agents {
             steer,
             from: written,
             copy,
-            arc,
+            mut arc,
             replies,
             discusses,
             draft,
             asked,
         } = params;
-        if let Some(arc) = &arc {
+        if let Some(arc) = &mut arc {
             arcs::may_start(&call, thread, arc).await?;
+            arcs::others_here(&call, &mut arc.others).await;
         }
         if let Some(project) = elsewhere.filter(|project| *project != call.project().id()) {
             let (None, false, None, None) = (&settings, steer, copy, replies) else {
@@ -2390,15 +2392,22 @@ impl Agents {
         memory::listed(&call, ask.thread).await
     }
 
-    async fn make_arc(&self, call: Call, ask: arcs::MakeArc) -> Result<(), Refusal> {
-        let (author, trusted, task) = (call.participant(), call.project().trusted(), ask.task);
-        // A Person makes an Arc with `Trust`; an Agent as `arcs::make` says.
+    async fn make_arc(&self, call: Call, mut ask: arcs::MakeArc) -> Result<(), Refusal> {
+        let (author, project, task) = (call.participant(), call.project().clone(), ask.task);
+        // A Person makes an Arc with `Trust`; `arcs::make` refuses an Agent.
         if let Participant::Person(_) = author {
             call.allowed(Right::Trust).await?;
+            if ask.arc {
+                arcs::others_here(&call, &mut ask.others).await;
+            }
         }
-        let data = call.project().data().to_owned();
-        let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, trusted, ask)? {
-            arcs::Changed::Became => memory::became(tx, author, task, &data),
+        let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, &project, ask)? {
+            arcs::Changed::Became { first } => {
+                if first {
+                    waits::tasks::first(tx, author, task)?;
+                }
+                memory::became(tx, author, task, project.data())
+            }
             arcs::Changed::TurnedBack => {
                 waits::tasks::no_arc(tx, author, task)?;
                 memory::turned_back(tx, author, task)
@@ -2409,6 +2418,13 @@ impl Agents {
         // What a fact wakes is read again for the next.
         self.arcs.forget();
         Ok(())
+    }
+
+    async fn place_arc(&self, call: Call, ask: arcs::PlaceArc) -> Result<(), Refusal> {
+        let (author, by) = marks::caller(&call);
+        let project = call.project().clone();
+        call.command(move |tx| arcs::put(tx, author, by, &project, ask))
+            .await
     }
 
     async fn switch(&self, call: Call, Switch { thread, harness }: Switch) -> Result<(), Refusal> {
@@ -2769,7 +2785,7 @@ impl Module for Agents {
             wakes::WAKE | wakes::limits::WARN | wakes::CATCH_UP => {
                 wakes::run(project, &effect, &self.arcs, self.arc(), self.holds()).await
             }
-            arcs::ELECT => arcs::elect(project, waits::tasks::turned_main, &effect).await,
+            arcs::ELECTED => Outcome::Done,
             memory::LOG => memory::carry(project, &effect).await,
             queued::ASK => queued::carry(project, &effect).await,
             leaving::PACKS => leaving::pack(&self.harnesses, &project, &effect).await,
@@ -2848,10 +2864,6 @@ impl Module for Agents {
         // A pointer of another machine hears as its Question moves (#4096).
         let heard = project.listen(points::LISTENER, points::moves());
         tokio::spawn(points::moved(heard.await?));
-        // A Person's main Arc is elected (ADR 0187).
-        if project.trusted() {
-            project.write(|tx| arcs::elect_later(tx, true)).await?;
-        }
         let filter = project.hears(Live::ACCOUNTS)?;
         if let Some(heard) = project.listen_to_machine(Live::ACCOUNTS, filter).await? {
             let live = self.live.clone();
@@ -2860,9 +2872,6 @@ impl Module for Agents {
         effects::ran::say(&project, &self.harnesses);
         // The messages from before the message index join it meanwhile.
         tokio::spawn(search::backfill(project.downgrade()));
-        // A main Arc here meets one another machine elected apart (#3206).
-        let turned = waits::tasks::turned_main;
-        tokio::spawn(arcs::read_on(project.downgrade(), turned, self.reads_on));
         Ok(())
     }
 
@@ -2908,7 +2917,6 @@ impl Module for Agents {
             moving::BACK => Retry::within(moving::BACK_WITHIN)
                 .waiting(Duration::from_secs(1), Duration::from_secs(5 * 60)),
             wakes::CATCH_UP => wakes::CATCH_UP_WAITS,
-            arcs::ELECT => arcs::ELECT_WAITS,
             _ => Retry::default(),
         }
     }

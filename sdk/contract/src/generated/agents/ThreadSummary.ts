@@ -36,6 +36,7 @@ plan?: Array<TaskStep>,
  */
 kind?: TaskKind, 
 /**
- * Whether it is its Person's main Arc (ADR 0187); left out when not.
+ * Never said: every Arc is equal (ADR 0227). An engine from before says
+ * it of its Person's main one.
  */
 main?: boolean, };

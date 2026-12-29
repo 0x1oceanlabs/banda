@@ -63,12 +63,12 @@ pub use reactions::{reacted, reactions_read, set_reactions_read};
 pub use threads::{
     HELD_BY_MOVE, agent_of, archived, arrival, every_arc, every_thread, evidence, fill_harnesses,
     forget_copy, forget_left, forked_from, full_access, held, held_by_move, idle_on, insert_thread,
-    keep_copy, keep_left, keeps_copy, latest_offer, left, offer, parent_of, rename, sessions,
-    set_archived, set_arrival, set_copy, set_evidence, set_forked_from, set_full_access, set_held,
-    set_kind, set_main, set_offer, set_parent, set_sessions, set_settings, set_told, set_told_from,
-    set_usage, settings, settle_title, switch, thread, thread_of, thread_rows, threads_in_copy,
-    title, title_and_agent, title_settled, told, told_from, told_text, touch_thread,
-    unsettled_copies, usage, went_to,
+    keep_copy, keep_left, keeps_copy, latest_offer, left, offer, parent_of, place, rename,
+    sessions, set_archived, set_arrival, set_copy, set_evidence, set_forked_from, set_full_access,
+    set_held, set_kind, set_offer, set_parent, set_place, set_sessions, set_settings, set_told,
+    set_told_from, set_usage, settings, settle_title, switch, thread, thread_of, thread_rows,
+    threads_in_copy, title, title_and_agent, title_settled, told, told_from, told_text,
+    touch_thread, unsettled_copies, usage, went_to,
 };
 pub(crate) use threads::{set_thread_json, thread_json};
 pub use turns::{
@@ -86,9 +86,9 @@ pub use views::{cleared, every_resume, hidden, later, laters, marks_of, seen, un
 pub use waits::{
     Unconfirmed, Wait, asked_tasks, begin_place, begin_watch, begin_watch_series, call_answered,
     call_failed, call_wait, calls_look, every_wait, fact_waits, forget_unconfirmed, forget_watches,
-    given, keep_wait, keep_words, mark_given, move_place, remote_wait, renew_unconfirmed,
-    renew_waits, take_earlier_watch, take_untold, unconfirmed, unread_on, wait_ends, waiting,
-    waiting_on_fact, waits, waits_on, waits_up, watch_agreed,
+    keep_wait, keep_words, move_place, remote_wait, renew_unconfirmed, renew_waits,
+    take_earlier_watch, take_untold, unconfirmed, unread_on, wait_ends, waiting, waiting_on_fact,
+    waits, waits_on, waits_up, watch_agreed,
 };
 
 pub(crate) fn json<T: Serialize>(value: &T) -> Result<String, Error> {
@@ -1380,7 +1380,7 @@ mod tests {
         };
         let arc = summary.id;
         insert_thread(&sql, &summary, agent, by_person, &Settings::default()).unwrap();
-        set_kind(&sql, arc, TaskKind::Arc, None).unwrap();
+        set_kind(&sql, arc, TaskKind::Arc, None, "8").unwrap();
         let turn = |at, opener| {
             let turn = Turn {
                 id: TurnId::new(),
@@ -2445,41 +2445,48 @@ mod tests {
     use banda_kernel::PersonId;
     use serde_json::json;
 
+    /// A store as an engine from before the migration that says `of` left it.
+    fn before(of: &str) -> (Connection, &'static [&'static str]) {
+        let sql = Connection::open_in_memory().unwrap();
+        let at = MIGRATIONS.iter().position(|m| m.contains(of)).unwrap();
+        let (before, from) = MIGRATIONS.split_at(at);
+        for migration in before {
+            sql.execute_batch(migration).unwrap();
+        }
+        (sql, from)
+    }
+
+    /// A Task in `sql` of `kind`, `main` or not, an Arc `since` a moment.
+    fn made_before(sql: &Connection, kind: TaskKind, main: bool, since: Option<i64>) -> ThreadId {
+        let summary = ThreadSummary {
+            kind,
+            main,
+            id: ThreadId::new(),
+            harness: "fake".to_owned(),
+            title: "Hello".to_owned(),
+            updated_at: 0,
+            was: None,
+            copy: None,
+            plan: Vec::new(),
+        };
+        let person = Participant::Person(PersonId::new());
+        insert_thread(sql, &summary, AgentId::new(), person, &Settings::default()).unwrap();
+        let marks = "UPDATE agents_threads SET kind = ?2, main = ?3, arc_since = ?4 WHERE id = ?1";
+        let kind = if kind == TaskKind::Arc { "arc" } else { "task" };
+        let row = params![summary.id, kind, main, since];
+        sql.execute(marks, row).unwrap();
+        summary.id
+    }
+
     /// ADR 0220, decision 4: at the update the main Arc is told of every
     /// Task, since it is one, and every other Arc is to read once that it is
     /// told of none; a plain Task neither.
     #[test]
     fn the_update_asks_every_task_for_the_main_arc_alone() {
-        let sql = Connection::open_in_memory().unwrap();
-        let asks = |m: &&str| m.contains("agents_arcs_untold");
-        let at = MIGRATIONS.iter().position(asks).unwrap();
-        let (before, from) = MIGRATIONS.split_at(at);
-        for migration in before {
-            sql.execute_batch(migration).unwrap();
-        }
-        let person = Participant::Person(PersonId::new());
-        let made = |kind, main| {
-            let summary = ThreadSummary {
-                kind,
-                main,
-                id: ThreadId::new(),
-                harness: "fake".to_owned(),
-                title: "Hello".to_owned(),
-                updated_at: 0,
-                was: None,
-                copy: None,
-                plan: Vec::new(),
-            };
-            insert_thread(&sql, &summary, AgentId::new(), person, &Settings::default()).unwrap();
-            let marks =
-                "UPDATE agents_threads SET kind = ?2, main = ?3, arc_since = 7 WHERE id = ?1";
-            let kind = if kind == TaskKind::Arc { "arc" } else { "task" };
-            sql.execute(marks, params![summary.id, kind, main]).unwrap();
-            summary.id
-        };
-        let main = made(TaskKind::Arc, true);
-        let other = made(TaskKind::Arc, false);
-        let plain = made(TaskKind::Task, false);
+        let (sql, from) = before("agents_arcs_untold");
+        let main = made_before(&sql, TaskKind::Arc, true, Some(7));
+        let other = made_before(&sql, TaskKind::Arc, false, Some(7));
+        let plain = made_before(&sql, TaskKind::Task, false, Some(7));
         for migration in from {
             sql.execute_batch(migration).unwrap();
         }
@@ -2490,13 +2497,66 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(of(main), [("person".to_owned(), 7)]);
-        assert!(given(&sql, main, "person").unwrap(), "Banda's to take");
-        let every = ("agents.tasks", "person");
-        keep_words(&sql, main, every, Some("say so")).unwrap();
-        assert!(!given(&sql, main, "person").unwrap(), "its Agent's own");
         assert!(of(other).is_empty() && of(plain).is_empty());
         assert_eq!(take_untold(&sql).unwrap(), [other]);
         assert!(take_untold(&sql).unwrap().is_empty(), "once");
+    }
+
+    /// ADR 0227, decision 7: at the update the Arcs that were main, two
+    /// where machines had not met, hear every Project as their own setting
+    /// and keep what they asked for, as every other keeps both; and each
+    /// Arc has a place, those that were main first, and none two one.
+    #[test]
+    fn the_update_leaves_every_arc_what_it_had_and_gives_each_its_place() {
+        let (sql, from) = before("ADD COLUMN place TEXT;\nUPDATE");
+        let late = made_before(&sql, TaskKind::Arc, false, Some(9_000));
+        let early = made_before(&sql, TaskKind::Arc, false, Some(8_000));
+        let mains = [7_000, 6_000].map(|at| made_before(&sql, TaskKind::Arc, true, Some(at)));
+        let plain = made_before(&sql, TaskKind::Task, false, None);
+        let named = "UPDATE agents_threads SET hears = '[]' WHERE kind = 'arc'";
+        sql.execute(named, []).unwrap();
+        for (arc, subject) in [
+            (mains[0], "person"),
+            (mains[1], "person"),
+            (late, "started"),
+        ] {
+            keep_wait(
+                &sql,
+                arc,
+                ("agents.tasks", subject, None),
+                Some((0, 9)),
+                None,
+                5,
+            )
+            .unwrap();
+        }
+        for migration in from {
+            sql.execute_batch(migration).unwrap();
+        }
+        let asked = |arc| {
+            let asked = asked_tasks(&sql, arc).unwrap().into_iter();
+            asked.map(|one| one.subject).collect::<Vec<_>>()
+        };
+        for main in mains {
+            assert_eq!(asked(main), ["person"]);
+            assert_eq!(crate::starters::kept_hears(&sql, main).unwrap(), None);
+        }
+        assert_eq!(asked(late), ["started"]);
+        assert!(asked(early).is_empty());
+        let kept = crate::starters::kept_hears(&sql, late).unwrap();
+        assert_eq!(kept.as_deref(), Some("[]"));
+        let marked = "SELECT count(*) FROM agents_threads WHERE main";
+        let marked: i64 = sql.query_row(marked, [], |row| row.get(0)).unwrap();
+        assert_eq!(marked, 0);
+
+        assert_eq!(place(&sql, plain).unwrap(), None);
+        let place = |arc: ThreadId| place(&sql, arc).unwrap().unwrap();
+        let first = mains.map(place);
+        assert_ne!(first[0], first[1]);
+        assert!(first.iter().all(|main| *main < place(early)));
+        assert!(place(early) < place(late));
+        let ends = late.to_string();
+        assert_eq!(place(late), format!("{:012x}{}8", 9_000, &ends[24..]));
     }
 
     #[test]

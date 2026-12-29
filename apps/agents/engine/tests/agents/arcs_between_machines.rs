@@ -8,20 +8,19 @@ async fn an_arc_on_another_machine_is_woken_and_none_speaks_for_it_while_it_is_a
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (on_arc, on_mac, Switches { away, .. }) = two_machines(arc.path(), mac.path()).await;
     let (home, _) = on_arc.beside("Home").await;
-    // The main Arc is told of every Task: the oldest, it is elected.
+    // The first Arc is told of every Task.
     let (all, _) = home.finish(None, "all of it").await;
     let (naming, _) = on_mac.finish(None, "arc's work").await;
     make_arc(&home, &all, None).await;
     make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
-    home.until(&all, |v| v.thread.main).await;
 
-    // A Task on arc wakes both: the main one, and the Mac's that asked for
+    // A Task on arc wakes both: the first one, and the Mac's that asked for
     // its Project's.
     let (first, _) = on_arc.finish(None, "first").await;
     on_mac.until(&naming, |v| woken_for(v, &first) == 1).await;
     home.until(&all, |v| woken_for(v, &first) == 1).await;
 
-    // With the Mac away, the main one is told as before, and the other as
+    // With the Mac away, the first one is told as before, and the other as
     // it is back.
     away.store(true, SeqCst);
     let (second, _) = on_arc.finish(None, "second").await;
@@ -128,12 +127,11 @@ async fn an_arc_changed_on_one_machine_is_read_so_on_the_others_at_once() {
     let (arc, mac) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
     let (home, _) = on_arc.beside("Home").await;
-    // As in the test above: the main Arc hears all, and is read again.
+    // As in the test above: the first Arc hears all, and is read again.
     let (all, _) = home.finish(None, "all of it").await;
     let (naming, _) = on_mac.finish(None, "arc's work").await;
     make_arc(&home, &all, None).await;
     make_arc(&on_mac, &naming, Some(vec![on_arc.project])).await;
-    home.until(&all, |v| v.thread.main).await;
     make_arc(&home, &all, None).await;
     let names = |hears: ProjectId| make_arc(&on_mac, &naming, Some(vec![hears]));
     let (to_all, to_naming) = ((&home, &all), (&on_mac, &naming));
@@ -210,7 +208,6 @@ async fn an_arc_catches_up_once_as_a_machine_is_met_again_under_its_running_engi
     let to = json!({ "tasks": "person", "to": "say what came" });
     asks(&home, &arc_task, to).await;
     // What it asked for is read once more as it becomes main.
-    home.until(&arc_task, |v| v.thread.main).await;
     tokio::time::sleep(Duration::from_millis(500)).await;
     // The road to the Mac is away as a Task of arc comes to its turn: no
     // wake reaches the Arc, and none comes as the road is back.
@@ -298,9 +295,6 @@ async fn an_arc_takes_what_it_asked_for_to_another_machine() {
     let (on_arc, on_mac, _) = two_machines(arc.path(), mac.path()).await;
     let (task, _) = on_arc.finish(None, "keep it all in view").await;
     make_arc(&on_arc, &task, None).await;
-    // The election writes in it too, and a Task that changes as it moves
-    // stays.
-    on_arc.until(&task, |v| v.thread.main).await;
     asks(&on_arc, &task, json!({ "tasks": "project" })).await;
     let (stands, _) = on_arc.finish(None, "beside it").await;
     on_arc.until(&task, |v| woken_for(v, &stands) == 1).await;
@@ -436,7 +430,7 @@ fn a_catch_up_an_older_start_left_tells_nothing_after_the_next() {
     });
 }
 
-/// #5302: on machines the owner shares with Ann, each has one main Arc over
+/// #5302: on machines the owner shares with Ann, each has an Arc on
 /// both, woken by their Tasks on either and by no other's; and as one starts
 /// again, each Arc is told of its own Person's Task that came to its turn on
 /// the other meanwhile. Ann removed from one, her Arc there is told of
@@ -475,7 +469,6 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
             let newer = ended(&on_mac, who, "newer").await;
             for (world, task) in [(&on_arc, &older), (&on_mac, &newer)] {
                 arc_by(world, who, world.project, task, true).await.unwrap();
-                on_arc.until(&older, |v| v.thread.main).await;
             }
             asks(&on_mac, &newer, json!({ "tasks": "person" })).await;
             arcs.push((older, newer));
@@ -489,10 +482,6 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
                 assert_eq!(woken_for(&on_arc.thread(&others.0).await, &task), 0);
                 assert_eq!(woken_for(&on_mac.thread(&others.1).await, &task), 0);
             }
-        }
-        for (older, newer) in &arcs {
-            assert!(main_arc(&on_arc, older).await);
-            assert!(!main_arc(&on_mac, newer).await, "one main over both");
         }
         arcs
     });
@@ -516,15 +505,8 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
         );
         told.len()
     };
-    // Alone for so long, the Mac elects its own Arcs main, till it meets the
-    // others: what their Agents asked for is theirs still (#5511).
     let third = runtime();
-    third.block_on(async {
-        let on_mac = apart().await;
-        for (_, newer) in &arcs {
-            on_mac.until(newer, |v| v.thread.main).await;
-        }
-    });
+    drop(third.block_on(apart()));
     restart(third);
     let fourth = runtime();
     fourth.block_on(async {
@@ -532,7 +514,6 @@ fn each_persons_arcs_are_theirs_over_machines_of_more_members() {
         for (_, newer) in &arcs {
             on_mac.until(newer, |v| !caught_up(v).is_empty()).await;
             assert_eq!(told(&on_mac, newer).await, 1);
-            on_mac.until(newer, |v| !v.thread.main).await;
         }
 
         // Her Arc on the Mac, which hears arc's Project alone now, is told

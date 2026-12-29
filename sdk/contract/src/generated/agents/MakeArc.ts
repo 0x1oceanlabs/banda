@@ -10,4 +10,12 @@ export type MakeArc = { task: ThreadId, arc: boolean,
 /**
  * The Projects it may read and be told of; none for every Project.
  */
-hears?: Array<ProjectId>, };
+hears?: Array<ProjectId>, 
+/**
+ * Whether its Person has an Arc listed that this engine does not count
+ * itself, as far as who asks knows: on another machine, or in a Project
+ * not trusted. Those of this machine's trusted Projects always count,
+ * said or not. An Arc made while its Person has none is told of every
+ * Task from its start (ADR 0227, decision 4); left out, none is known.
+ */
+others?: boolean, };

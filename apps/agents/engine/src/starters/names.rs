@@ -6,7 +6,7 @@
 
 use super::{begins_anew, owns};
 use crate::model::Fact;
-use crate::{arcs, effects, emit_in_project, marks};
+use crate::{effects, emit_in_project, marks};
 use banda_kernel::{Error, EventFilter, ModuleProject, Participant, PersonId, Tx};
 use rusqlite::{Connection, OptionalExtension, params};
 use std::collections::BTreeSet;
@@ -90,8 +90,7 @@ async fn learn(project: &ModuleProject) -> Result<Vec<(PersonId, bool)>, Error> 
 /// Each Person the rows of `project` name but the owner by their ID here,
 /// and whether that is the owner too, as the kernel says. Those that are, are
 /// kept, and the marks under them join the owner's; where that changes,
-/// every list is read anew, and an Arc here may be of a Person who has
-/// their main one elsewhere. A Task that called the other ID is said to no
+/// every list is read anew. A Task that called the other ID is said to no
 /// one again: the lists show it, and an Arc's next catch-up tells it. One
 /// they wrote in here, which called no one, calls them now.
 pub(crate) fn learned(
@@ -113,7 +112,6 @@ pub(crate) fn learned(
     let renamed = names != kept(tx.sql())?;
     if renamed {
         keep(tx.sql(), &names)?;
-        arcs::elect_later(tx, true)?;
     }
     if (!names.is_empty() && marks::joined(tx.sql())?) || renamed {
         emit_in_project(tx, Participant::Person(owner), &Fact::MarksMoved {})?;

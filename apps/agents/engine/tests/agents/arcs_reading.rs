@@ -55,11 +55,10 @@ async fn only_an_arc_reads_another_projects_task_heard_trusted_and_not_named_out
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
     let (third, _) = work.beside("Third").await;
-    // The main Arc hears every Project (ADR 0187, decision 3): this one,
+    // The first Arc is told of every Project (ADR 0227, decision 4): this one,
     // beside it, hears Work's alone.
     let (all, _) = third.finish(None, "all of it").await;
     make_arc(&third, &all, None).await;
-    third.until(&all, |v| v.thread.main).await;
     let (arc, view) = home.finish(None, "work's").await;
     make_arc(&home, &arc, Some(vec![work.project])).await;
     let reads = agent_of(&view);
@@ -317,11 +316,10 @@ async fn a_copy_of_an_arcs_conversation_is_in_no_other_projects_cards() {
     let root = tempfile::tempdir().unwrap();
     let work = World::new(root.path()).await;
     let (home, _) = work.beside("Home").await;
-    // The main Arc, never turned back, is another Project's.
+    // The first Arc is another Project's.
     let (other, _) = work.beside("Other").await;
     let (main, _) = other.finish(None, "all of it").await;
     make_arc(&other, &main, None).await;
-    other.until(&main, |v| v.thread.main).await;
     let (_, va) = work.finish(None, "hello").await;
     let (plain, _) = home.finish(None, "good day").await;
     let (theirs, first) = home.finish(None, "remember secrets").await;

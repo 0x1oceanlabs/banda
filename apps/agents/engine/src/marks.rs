@@ -415,8 +415,8 @@ pub struct ArchiveAsk {
 
 /// Archives `thread` for everyone in it, now, or with `mine` for the
 /// caller's Person alone, and wakes each Later of it that sleeps that the
-/// archive puts away (ADR 0074, decision 4). A Thread at work, one that
-/// asks, or the Person's main Arc (ADR 0187), is refused. One archived
+/// archive puts away (ADR 0074, decision 4). A Thread at work, or one that
+/// asks, is refused. One archived
 /// already, with nothing new since, writes nothing. Archived, it loses
 /// the pins it puts away, as what is put away is not kept at hand
 /// (#3205). An Agent the kernel let through archives any Task but one a
@@ -453,9 +453,9 @@ pub fn archive(
         // Person is asked to let in: so all its list says it asks counts.
         true => {
             let asks = !crate::listing::asking(tx.sql(), thread)?.is_empty();
-            may_close(summary.main, works, asks, shared)?
+            may_close(works, asks, shared)?
         }
-        false => may_archive(summary.main, works, asks)?,
+        false => may_archive(works, asks)?,
     }
     let who = (mine || close)
         .then(|| whose(tx.sql(), by, thread))
@@ -753,18 +753,13 @@ fn import(
 }
 
 /// Whether `thread` takes a window's archive from `at`: the host knows
-/// it, it is not its Person's main Arc (ADR 0187), it has none on it, and,
-/// as the archive is everyone's (#3425), no Person took a mark off it nor
+/// it, it has none on it, and, as the archive is everyone's (#3425), no Person took a mark off it nor
 /// has it asleep under their Later (ADR 0074, decision 4); and the
 /// archive holds, so it neither works nor asks.
 fn takes(sql: &Connection, thread: ThreadId, at: i64) -> Result<bool, Error> {
     let Some(summary) = store::thread(sql, thread)? else {
         return Ok(false);
     };
-    // The main Arc is never archived (ADR 0187, decision 2).
-    if summary.main {
-        return Ok(false);
-    }
     if store::archived(sql, thread)?.is_some() || store::cleared(sql, thread, None)? {
         return Ok(false);
     }

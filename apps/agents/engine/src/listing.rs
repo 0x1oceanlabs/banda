@@ -135,6 +135,10 @@ pub fn listed(
                     (TaskKind::Arc | TaskKind::Task, _) => 0,
                 },
                 hears: starters::hears(sql, &thread, by.person)?,
+                place: match thread.kind {
+                    TaskKind::Arc => store::place(sql, thread.id)?,
+                    TaskKind::Task => None,
+                },
                 of: None,
                 archived,
                 hidden,

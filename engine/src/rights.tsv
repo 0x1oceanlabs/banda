@@ -48,6 +48,7 @@ agents.notify	write	act	command	notify	-	-	-
 agents.pack_task	write	act	command	-	-	-	-
 agents.packed	write	read	call	-	-	-	-
 agents.pin	manage	act	command	-	-	-	-
+agents.place_arc	manage	act	command	-	-	-	-
 agents.plan	write	act	command	plan	-	-	-
 agents.point	write	act	command	point	-	-	-
 agents.pointed	read	read	call	-	-	-	-

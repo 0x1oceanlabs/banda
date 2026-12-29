@@ -483,7 +483,7 @@ fn moved(
             row: Some(Box::new(listed.shared())),
         };
         // What may be done with it moves as it does, and where it stands
-        // not always (their main Arc, a Question that rings no one); one
+        // not always (a Question that rings no one); one
         // kept before it was is not said again for it.
         let was = said(sql, thread)?;
         let can = was.as_ref().and_then(|was| was.can);

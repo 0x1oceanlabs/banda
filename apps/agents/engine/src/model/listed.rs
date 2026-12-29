@@ -85,6 +85,12 @@ pub struct ListedThread {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hears: Option<Hears>,
+    /// Of an Arc, its place among its Person's, compared as text, the lowest
+    /// first (ADR 0227; `agents.place_arc`). Left out for any other Task,
+    /// and by an engine from before.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub place: Option<String>,
     /// Of an Arc of another Person than the one who calls, whose it is
     /// (#5370): a window keeps it apart from the caller's own and names
     /// them by `members.list`. Left out for the caller's own, for the
@@ -196,6 +202,7 @@ impl ListedThread {
             rung: _,
             unread: _,
             hears: _,
+            place,
             of: _,
             archived,
             hidden: _,
@@ -224,6 +231,7 @@ impl ListedThread {
             rung: Ring::default(),
             unread: 0,
             hears: None,
+            place,
             of: None,
             archived,
             hidden: None,
@@ -261,7 +269,7 @@ mod tests {
             "message": "Hello",
             "waits": [{ "source": "github", "subject": "#1", "label": "PR #1", "since": 1 }],
             "later": { "at": 1, "by": { "kind": "agent", "id": id }, "until": 5 },
-            "seen": id, "rung": "unread", "unread": 2, "hears": "every", "of": id,
+            "seen": id, "rung": "unread", "unread": 2, "hears": "every", "place": "18", "of": id,
             "archived": { "at": 3 }, "hidden": { "at": 4 }, "pinned": 6,
             "doing": { "what": "think", "since": 1 }, "stepped": 2, "compacting": true,
             "limit_until": 7, "shows": "doing",

@@ -255,7 +255,7 @@ pub fn keep_words(
     words: Option<&str>,
 ) -> Result<(), Error> {
     sql.execute(
-        "UPDATE agents_waits SET words = ?4, given = 0
+        "UPDATE agents_waits SET words = ?4
          WHERE thread = ?1 AND source = ?2 AND subject = ?3",
         params![thread, source, subject, words],
     )?;
@@ -286,27 +286,8 @@ pub fn asked_tasks(sql: &Connection, arc: ThreadId) -> Result<Vec<WaitsOn>, Erro
     Ok(asked)
 }
 
-/// Marks that Banda gave Arc `arc` the news of `subject`, as it does the main
-/// Arc: its Agent's own once it asks for it, or says what it will do at each
-/// ([`keep_words`]).
-pub fn mark_given(sql: &Connection, arc: ThreadId, subject: &str) -> Result<(), Error> {
-    sql.execute(
-        "UPDATE agents_waits SET given = 1 WHERE thread = ?1 AND source = ?2 AND subject = ?3",
-        params![arc, crate::waits::TASKS, subject],
-    )?;
-    Ok(())
-}
-
-/// Whether Arc `arc` is told of `subject` because Banda gave it.
-pub fn given(sql: &Connection, arc: ThreadId, subject: &str) -> Result<bool, Error> {
-    let given = "SELECT EXISTS(SELECT 1 FROM agents_waits
-        WHERE thread = ?1 AND source = ?2 AND subject = ?3 AND given)";
-    let row = params![arc, crate::waits::TASKS, subject];
-    Ok(sql.query_row(given, row, |row| row.get(0))?)
-}
-
 /// Takes the Arcs there were as this engine learned that an Arc asks to be
-/// told of other Tasks, but the main one: each once.
+/// told of other Tasks, but the one main then: each once.
 pub fn take_untold(sql: &Connection) -> Result<Vec<ThreadId>, Error> {
     let mut statement = sql.prepare("DELETE FROM agents_arcs_untold RETURNING arc")?;
     let arcs = statement.query_map([], |row| row.get(0))?;

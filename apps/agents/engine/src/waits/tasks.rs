@@ -8,11 +8,10 @@
 //! takes it off or its Person stops the Task waiting. No turn's end waits
 //! for it, so the Arc that has it alone stands Open (`store::waits_on`).
 //!
-//! Banda gives the main Arc every Task's as it becomes main, marked `given`,
-//! and takes that from one that is main no more: what its Agent asked for
-//! itself stays (#5511). Every other Arc begins with none.
+//! A Person's first Arc has every Task's from its start (ADR 0227), which the
+//! core asks for with [`first`]. Every other begins with none.
 
-use super::{FOR_GOOD, TASKS, keep, meant, off, own, wait};
+use super::{FOR_GOOD, TASKS, keep, meant, off, own};
 use crate::model::{TaskKind, ThreadId, WaitsOn};
 use crate::notices::put;
 use crate::rules::message::own_thread;
@@ -131,8 +130,7 @@ pub async fn ask(
     let waits = call.command(move |tx| {
         let arc = own_thread(store::thread_of(tx.sql(), agent)?)?;
         may_ask(tx.sql(), arc, (asks.1, home))?;
-        // Asked already, only what it means to do then may be new; and what
-        // Banda gave is its own from now.
+        // Asked already, only what it means to do then may be new.
         let asked = store::asked_tasks(tx.sql(), arc)?;
         if !asked.iter().any(|on| on.subject == subject) {
             give(tx, by, arc, (&subject, label))?;
@@ -201,37 +199,11 @@ fn give(
     keep(tx, by, arc, on, Some((0, FOR_GOOD)), None).map(drop)
 }
 
-/// `arc`, whose Agent is `agent`, becomes its Person's main Arc, and is told
-/// of every Task from now; or, not `main`, is it no more, as another is: it
-/// is told of every Task no more, and its Agent reads so. Where its Agent
-/// asked for them itself, it is told of them either way: an Arc whose machine
-/// is alone for a while is main meanwhile.
-pub fn turned_main(
-    tx: &mut Tx<'_>,
-    agent: AgentId,
-    arc: ThreadId,
-    main: bool,
-) -> Result<(), Error> {
-    let by = Participant::Agent(agent);
-    if main {
-        let asked = store::asked_tasks(tx.sql(), arc)?;
-        // Said again where it asked too: it hears every Project from now, and
-        // catches up with them.
-        give(tx, by, arc, (PERSON, EVERY))?;
-        if !asked.iter().any(|on| on.subject == PERSON) {
-            store::mark_given(tx.sql(), arc, PERSON)?;
-        }
-        return Ok(());
-    }
-    if !store::given(tx.sql(), arc, PERSON)? {
-        return Ok(());
-    }
-    wait(tx, by, arc, (TASKS, PERSON, None), None)?;
-    let says = "Another Arc is your main one now: this one is told of your other Tasks no more \
-                by itself.";
-    let reads = "Your Person's main Arc is another one now, and this one is told of every Task \
-                 no more.";
-    ask_for_it(tx, by, arc, (says, reads))
+/// `arc`, its Person's first, is told of every Task from its start, as `by`,
+/// that Person, starts it (ADR 0227, decision 4). From then on it is as if
+/// its Agent had asked: it takes it off, and Banda never gives it again.
+pub fn first(tx: &mut Tx<'_>, by: Participant, arc: ThreadId) -> Result<(), Error> {
+    give(tx, by, arc, (PERSON, EVERY))
 }
 
 /// `task` is an Arc no more: it is told of no other Task, so nothing of it
@@ -240,7 +212,7 @@ pub fn no_arc(tx: &mut Tx<'_>, by: Participant, task: ThreadId) -> Result<(), Er
     off(tx, by, task, |on| !on.holds()).map(drop)
 }
 
-/// Tells each Arc there was before an Arc asked for this, but the main one,
+/// Tells each Arc there was before an Arc asked for this, but the one main then,
 /// that it is told no more by itself: once, as the engine starts.
 pub fn untold(tx: &mut Tx<'_>) -> Result<(), Error> {
     for arc in store::take_untold(tx.sql())? {
@@ -249,24 +221,19 @@ pub fn untold(tx: &mut Tx<'_>) -> Result<(), Error> {
         };
         let says = "This Arc is told of your other Tasks no more by itself: only of those its \
                     Agent asks for.";
-        let reads = "From now on other Tasks open no turn of this Arc by themselves.";
-        ask_for_it(tx, Participant::Agent(agent), arc, (says, reads))?;
+        let reads = "From now on other Tasks open no turn of this Arc by themselves. Ask for the \
+                     news your work needs: `wait` with `tasks`, `started` for the Tasks you \
+                     started, `project` for one Project's, `person` for every Task.";
+        put(
+            tx,
+            Participant::Agent(agent),
+            arc,
+            says,
+            Some(reads.into()),
+            None,
+        )?;
     }
     Ok(())
-}
-
-/// A quiet line of `arc`'s, which its Agent reads with how to ask.
-fn ask_for_it(
-    tx: &mut Tx<'_>,
-    by: Participant,
-    arc: ThreadId,
-    (says, reads): (&str, &str),
-) -> Result<(), Error> {
-    let reads = format!(
-        "{reads} Ask for the news your work needs: `wait` with `tasks`, `started` for the Tasks \
-         you started, `project` for one Project's, `person` for every Task."
-    );
-    put(tx, by, arc, says, Some(reads), None)
 }
 
 #[cfg(test)]
