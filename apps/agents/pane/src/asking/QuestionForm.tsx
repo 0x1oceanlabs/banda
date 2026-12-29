@@ -729,6 +729,9 @@ export function Preview({
       )}
     >
       <div
+        // It scrolls by its own keys, which pick no choice.
+        data-slot="question-says"
+        onKeyDown={(event) => event.stopPropagation()}
         data-one-picture={picture || undefined}
         className={cn(
           "overflow-y-auto p-3",
