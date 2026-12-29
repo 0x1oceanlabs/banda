@@ -294,7 +294,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   "Plan", any Task's; "Goals", what `agents.goals` answers, asked as the
   desk opens and as a turn of the Arc's starts or ends, a row opening its
   document with `show.file@1`; "Keeping an eye on", its row's `waits`,
-  each by its label with its words under it. A section with nothing is
+  each by what is watched, with how often and when under it (#5698). A section with nothing is
   not drawn, but "For you", which says "Nothing needed."; an Arc with
   nothing on its desk, no Plan and no Task it leads has no card at all,
   whatever a module would say under it. What a Task put off asks is not counted until it
@@ -1490,6 +1490,23 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Projects it hears (`ListedThread.hears`, #3912) and its last changes
   (`thread/ArcFacts.tsx`). The rest, its entries, menus and lines, is a
   Task's. `ThreadAround.arc` says it, from the row's `kind`.
+- **An Arc's screen has one rule** (#5698): two sizes, one grey line, one
+  clock. The sizes are set once, by the mark `data-arc` on its Thread
+  (`client/ui`'s `globals.css`): what someone says, its message box and
+  its desk's rows are 14, all else 12, a reply's heading its size in
+  bold, code its own. All that is no one's words is `Quiet`
+  (`lines/quiet.tsx`), *what · when · detail* at the talk's left edge
+  with no sign, a small chevron where it opens, and colour only for a
+  message held, refused or not delivered: a notice, a wake, the turns it
+  looked in, a letter, what it asked or told another Task, its pause and
+  what a turn did are drawn with it, and none has classes of its own. A
+  line of Banda's loses its full stop there. `ThreadAround.clock` is the
+  chat's clock, by 24 hours in an Arc's, as its desk's is. `arcRoom`
+  (`thread/Transcript.tsx`) keeps its two gaps: 6 px between a grey line
+  and the reply it belongs to, 28 between turns. On the desk a row of
+  "Keeping an eye on" begins with what is watched, a time's too, and says
+  under it how often and when (`lineOf`, `thread/eye.ts`). Any other Task
+  keeps its sizes, its signs and its cards.
 - **While an Arc's machine is away or stopped** its head says since when,
   and one line under its chat how many messages wait for it (#3889;
   `thread/ArcAway.tsx`).

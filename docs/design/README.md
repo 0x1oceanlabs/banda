@@ -165,6 +165,23 @@ Roma's answers ([0113], 2026-11-11):
 - **18 is the ceiling,** a page's title too; a figure is `text-figure`,
   and only for the one number a Pane is about (Q3).
 
+**An Arc's screen has two sizes** (#5698, Roma 2026-12-28): what someone
+says, the message box and the desk's rows are 14 (words 14/22, rows
+14/20), and all else is `text-meta`, 12/16. Its talk is never the wide
+level, a heading of its reply is 14 at 600, and code keeps `text-code`.
+The mark `data-arc` on its Thread sets it once, on the levels' tokens,
+so no entry writes a size for an Arc. All that is no one's words there is
+one grey line, *what · when · detail*: 12/16, muted, at the talk's left
+edge, with no icon and no name in another colour, a 12 px chevron where
+it opens, never in the middle, in a card or on two lines while shut
+(`Now an Arc · 03:58 · with a Memory of its own`,
+`Asked Compare providers · 10:14 · delivered ›`). Colour only for a
+message held, refused or not delivered. It stands 6 px from the reply it
+belongs to, and turns 28 px apart. Its clock is by 24 hours, in the talk
+and on the desk. On the desk: 8 px from a section's name to its first
+row, 10 between rows, 24 between sections. Any other Task keeps the
+levels as the table has them.
+
 A line height changes only by Tailwind's names (`leading-none` in a
 badge), never by a number. Tailwind's own size names land on the levels,
 for what comes as it is (streamdown, shadcn as published): `xs` meta, `sm`

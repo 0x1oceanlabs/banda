@@ -32,8 +32,11 @@ export function headWords(
   return look === "failed" ? "Failed" : "Here"
 }
 
-/** A moment by the clock, the day too where that is not today's. */
-const hour = (at: number, now: number) => clock(at, now, { hours: 24 })
+/** A moment by an Arc's one clock, of 24 hours (#5698): the day too
+ * where that is not today's. */
+export const arcClock = (at: number, now?: number): string =>
+  clock(at, now, { hours: 24 })
+const hour = arcClock
 
 /** "devbox arc away since 14:02 · 3 waiting": since when it was last
  * heard, the day too where that is not today's, and how many messages

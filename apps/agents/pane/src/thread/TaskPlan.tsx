@@ -60,7 +60,8 @@ export function TaskPlan({
           aria-expanded={all}
           title={all ? "Hide the steps" : "Show the steps"}
           className={cn(
-            "flex w-full flex-col gap-1.5 rounded-control px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            // A section of the desk ends 24 px over the next one's name (#5698).
+            "mb-2.5 flex w-full flex-col gap-2 rounded-control px-2 py-1 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring",
             ROW_HOVER
           )}
           onClick={() => setAll(!all)}

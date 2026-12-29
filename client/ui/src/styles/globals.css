@@ -669,10 +669,29 @@ html[data-still] :is([data-slot="satellite"], [data-sat-motion]) {
    larger: there prose is the wide level. */
 @container thread (width >= 40rem) {
   [data-chat] {
-    --prose-size: var(--prose-wide-size);
-    --prose-leading: var(--prose-wide-leading);
     --chat-gutter: 1.5rem;
   }
+  [data-chat]:not([data-arc] *) {
+    --prose-size: var(--prose-wide-size);
+    --prose-leading: var(--prose-wide-leading);
+  }
+}
+/* An Arc's screen has two sizes (#5698): what someone says, its message
+   box and its desk's rows at the narrow prose's and the UI's 14, all else
+   at meta's 12. So its talk is never the wide level, a heading of a reply
+   is its size in bold, and a line of its work and its small marks are meta.
+   Code keeps its own. Set here once, for every part of its Thread. */
+[data-arc] [data-chat] {
+  --heading-size: var(--prose-size);
+  --heading-leading: var(--prose-leading);
+  --title-size: var(--prose-size);
+  --title-leading: var(--prose-leading);
+  --small-size: var(--meta-size);
+  --small-leading: var(--meta-leading);
+}
+[data-arc] [data-chat="talk"] [data-slot="trace-line"] {
+  --ui-size: var(--meta-size);
+  --ui-leading: var(--meta-leading);
 }
 
 /* Markdown as the chat sets it, on the type scale: headings the heading

@@ -14,17 +14,29 @@ import { type Line, workDetails } from "../thread/timeline"
 import type { LineFacts, LineProps } from "./types"
 import { key, LineOf } from "./index"
 import { useOpens } from "./opens"
+import { Quiet } from "./quiet"
 
 type FoldProps = LineProps<"work" | "fold">
 
-export function Folded({ line, facts, ...summary }: FoldProps & WorkSummary) {
-  const { quiet = false } = summary
-  const [row, opens] = useOpens(holds(line, facts.finding, facts.lanes), quiet)
-  return (
-    <Trace ref={row} className="scroll-my-16">
-      <WorkFold {...summary} {...opens}>
-        {/* What a quiet line leaves out, first in its list. */}
-        {quiet && summary.did && summary.did !== "live" && (
+export function Folded({
+  line,
+  facts,
+  quiet,
+  ...summary
+}: FoldProps &
+  WorkSummary & {
+    /** An Arc's, under its words: the grey line's parts, and what it
+     * leaves out first in its list. */
+    quiet?: readonly React.ReactNode[]
+  }) {
+  const [row, opens] = useOpens(
+    holds(line, facts.finding, facts.lanes),
+    quiet !== undefined
+  )
+  if (quiet)
+    return (
+      <Quiet ref={row} parts={quiet} {...opens}>
+        {summary.did && summary.did !== "live" && (
           <p className="flex flex-wrap items-center gap-2 pt-0.5 pb-2 text-meta empty:hidden">
             {summary.did.kinds.length > 0 && (
               <span>
@@ -34,6 +46,12 @@ export function Folded({ line, facts, ...summary }: FoldProps & WorkSummary) {
             <Counts did={summary.did} />
           </p>
         )}
+        <Details line={line} facts={facts} />
+      </Quiet>
+    )
+  return (
+    <Trace ref={row} className="scroll-my-16">
+      <WorkFold {...summary} {...opens}>
         <Details line={line} facts={facts} />
       </WorkFold>
     </Trace>

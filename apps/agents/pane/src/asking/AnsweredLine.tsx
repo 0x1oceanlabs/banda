@@ -14,7 +14,7 @@
  *   holds  whether it is open, as a click left it
  */
 import type { Participant } from "@banda/contract"
-import { clock } from "@banda/core/react"
+import { useThreadAround } from "../thread/context"
 import { cn } from "@banda/ui/lib/utils"
 import {
   ArrowRightLeftIcon,
@@ -63,6 +63,7 @@ export function AnsweredLine({
   task?: string
 }) {
   const [open, setOpen] = useState(false)
+  const { clock } = useThreadAround()
   const { kind, asked, decided, sub, move } = answered
   const Asked = move ? ArrowRightLeftIcon : MessageCircleQuestionMarkIcon
   const Mark = MARKS[kind]
@@ -173,6 +174,7 @@ function Opened({
   agent?: string
 }) {
   const { choices, values, chosen } = answered
+  const { clock } = useThreadAround()
   const foot = [
     askedAt !== undefined &&
       `${agent ? `${agent} asked` : "Asked"} at ${clock(askedAt)}`,

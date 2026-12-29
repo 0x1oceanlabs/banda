@@ -26,11 +26,13 @@ import type {
 } from "@banda/contract/agents"
 import type { ImageReader } from "../entries/parts/MessageImages"
 import type { Opens } from "./screens"
+import { arcClock } from "./arc-words"
 import type { OtherModel } from "./moves"
 import { useShownBeside } from "./shown-beside"
 import type { NoHistoryOf } from "@banda/ui/components/no-history"
 import { toast } from "@banda/ui/components/sonner"
 import { problem } from "@banda/ui/lib/words"
+import { clock } from "@banda/core/react"
 import type { VisualArgs } from "../visual/Frame"
 
 /** What a part of the Thread may ask, named for what it asks, not for who
@@ -112,6 +114,9 @@ export type ThreadAround = {
   /** It is an Arc's chat there: a talk with an assistant (#5597;
    * `arc-chat.ts`). */
   arc: boolean
+  /** When `at` was, as its lines say it: by 24 hours in an Arc's chat,
+   * whose screen has one clock (#5698), else by the system's. */
+  clock: Clock
   engine: Engine
   project: ProjectId
   thread: string
@@ -157,6 +162,12 @@ function openedRows(): OpenedRows {
     },
   }
 }
+
+/** When a moment was, in a line's words (`clock`). */
+export type Clock = (at: number, now?: number) => string
+
+/** The clock of a chat: an Arc's by 24 hours. */
+export const clockFor = (arc: boolean): Clock => (arc ? arcClock : clock)
 
 const Around = createContext<ThreadAround | null>(null)
 
@@ -205,7 +216,7 @@ export function ThreadAroundProvider({
   opens,
   arc = false,
   children,
-}: Omit<ThreadAround, "opened" | "arc"> & {
+}: Omit<ThreadAround, "opened" | "arc" | "clock"> & {
   arc?: boolean
   opens: Opens | undefined
   children: React.ReactNode
@@ -285,6 +296,7 @@ export function ThreadAroundProvider({
   const around = useMemo(
     () => ({
       arc,
+      clock: clockFor(arc),
       engine,
       project,
       thread,
