@@ -129,6 +129,18 @@ pub struct Snapshot {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub checks: Option<Checks>,
     pub counted: Counted,
+    /// A workflow with a check here has not ended, though none of its
+    /// checks may run: GitHub lists a job that waits for another only once
+    /// that one ended.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub to_come: bool,
+    /// How many of its head's checks had passed and failed when Banda last
+    /// said that they ended with one red: the same end is not said again,
+    /// as after a check that ran again.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end_said: Option<(u32, u32)>,
     /// The checks of its head that failed, by their names.
     #[ts(optional, as = "Option<Vec<String>>")]
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -169,6 +181,13 @@ pub struct Snapshot {
     /// When Banda read it.
     #[ts(type = "number")]
     pub synced_at: i64,
+}
+
+impl Snapshot {
+    /// None of its head's checks runs, and none is still to come.
+    pub(crate) fn ended(&self) -> bool {
+        self.counted.running == 0 && !self.to_come
+    }
 }
 
 /// What a pull request needs, the most urgent first (ADR 0076, decision 3).

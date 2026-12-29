@@ -34,6 +34,9 @@ banda_kernel::facts! {
         /// Checks of its head failed that had not.
         #[serde(rename = "checks.failed")]
         ChecksFailed(Changed),
+        /// The rest of its head's checks ended, with one red that was said.
+        #[serde(rename = "checks.ended")]
+        ChecksEnded(Changed),
         /// Every check of its head settled, and none failed.
         #[serde(rename = "checks.passed")]
         ChecksPassed(Changed),
@@ -111,7 +114,8 @@ pub struct Changed {
     pub url: String,
     /// Its head's commit.
     pub commit: String,
-    /// The checks that failed, for `checks.failed`.
+    /// The checks that failed, for `checks.failed`, and those still red,
+    /// for `checks.ended`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[ts(as = "Option<Vec<String>>", optional)]
     pub failed: Vec<String>,

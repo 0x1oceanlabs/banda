@@ -1,11 +1,12 @@
 //! What changed of a pull request between two reads, as facts others hear
-//! (ADR 0159, decision 3): its checks failed or all passed on its head, a
-//! new conflict, a comment or a review of someone else than the Person's
-//! account, merged, closed, and no check 15 minutes after a new head
-//! where the one before had some. Each is said once: the read it came in
-//! is kept in the same transaction as its fact. A pull request's first
-//! read is its baseline, and says nothing: what was red before it was
-//! watched wakes no one. A new head starts its checks again.
+//! (ADR 0159, decision 3): its checks failed, all passed, or ended with
+//! one still red on its head, a new conflict, a comment or a review of
+//! someone else than the Person's account, merged, closed, and no check
+//! 15 minutes after a new head where the one before had some. Each is
+//! said once: the read it came in is kept in the same transaction as its
+//! fact. A pull request's first read is its baseline, and says nothing:
+//! what was red before it was watched wakes no one. A new head starts its
+//! checks again.
 
 use crate::fact::{Changed, Fact};
 use crate::model::{Checks, How, PullRef, Snapshot, Spoke, State};
@@ -21,6 +22,9 @@ const DUE: i64 = 15 * 60_000;
 pub enum News {
     /// Checks of its head failed that had not, by their names.
     Failed(Vec<String>),
+    /// The rest of its head's checks ended, and none failed that had not
+    /// before: those still red, by their names.
+    Ended(Vec<String>),
     /// Every check of its head settled, and none failed.
     Passed,
     /// No check came for its head in the time the head before had some.
@@ -47,6 +51,7 @@ impl News {
         };
         match self {
             News::Failed(failed) => Fact::ChecksFailed(Changed { failed, ..changed }),
+            News::Ended(failed) => Fact::ChecksEnded(Changed { failed, ..changed }),
             News::Passed => Fact::ChecksPassed(changed),
             News::Missing => Fact::ChecksMissing(changed),
             News::Conflict => Fact::ConflictFound(changed),
@@ -71,7 +76,17 @@ impl News {
                     1 => "1 check".to_owned(),
                     n => format!("{n} checks"),
                 };
-                format!("Update on {at}: {checks} failed{on}: {}.", names.join(", "))
+                let ended = if read.ended() {
+                    ", and every check has ended"
+                } else {
+                    ""
+                };
+                let names = names.join(", ");
+                format!("Update on {at}: {checks} failed{on}{ended}: {names}.")
+            }
+            News::Ended(red) => {
+                let red = red.join(", ");
+                format!("Update on {at}: every check has ended{on}; still red: {red}.")
             }
             News::Passed => format!("Update on {at}: every check passed{on}."),
             News::Missing => format!("Update on {at}: no check started{on} in 15 minutes."),
@@ -91,6 +106,37 @@ impl News {
     }
 }
 
+/// The checks that failed on `now`'s head and had not before.
+fn fresh(was: &Snapshot, now: &Snapshot) -> Vec<String> {
+    let said = |name: &String| was.commit == now.commit && was.failed.contains(name);
+    now.failed
+        .iter()
+        .filter(|name| !said(name))
+        .cloned()
+        .collect()
+}
+
+/// The end `read`'s checks came to with one red, by how many passed and
+/// failed; none while they go on, or where none failed.
+fn end(read: &Snapshot) -> Option<(u32, u32)> {
+    let red = read.checks == Some(Checks::Failing) && read.ended();
+    red.then_some((read.counted.passed, read.counted.failed))
+}
+
+/// The end that was said of `was`'s head: one that had come before Banda
+/// kept this was its baseline.
+fn said(was: &Snapshot) -> Option<(u32, u32)> {
+    was.end_said.or(end(was))
+}
+
+/// The end of `now`'s checks that is said by now, to keep with it: this
+/// read's; else the one said before on the same head, until another
+/// check of it fails, whose end is said in its turn.
+pub fn end_said(was: Option<&Snapshot>, now: &Snapshot) -> Option<(u32, u32)> {
+    let before = |was: &&Snapshot| was.commit == now.commit && fresh(was, now).is_empty();
+    end(now).or_else(|| said(was.filter(before)?))
+}
+
 /// What changed from `was` to `now`; nothing on a first read.
 pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     let Some(was) = was else {
@@ -102,20 +148,20 @@ pub fn news(was: Option<&Snapshot>, now: &Snapshot) -> Vec<News> {
     let known = !was.commit.is_empty();
     let same_head = was.commit == now.commit;
     // What failed before on this head was said before.
-    let fresh: Vec<String> = now
-        .failed
-        .iter()
-        .filter(|name| !same_head || !was.failed.contains(name))
-        .cloned()
-        .collect();
-    if known && now.checks == Some(Checks::Failing) && !fresh.is_empty() {
-        news.push(News::Failed(fresh));
-    }
-    if known
-        && now.checks == Some(Checks::Passing)
-        && (!same_head || was.checks != Some(Checks::Passing))
-    {
-        news.push(News::Passed);
+    let fresh = fresh(was, now);
+    match now.checks {
+        _ if !known => {}
+        Some(Checks::Failing) if !fresh.is_empty() => news.push(News::Failed(fresh)),
+        Some(Checks::Failing) if now.ended() && said(was) != end(now) => {
+            news.push(News::Ended(now.failed.clone()));
+        }
+        Some(Checks::Passing)
+            if now.ended()
+                && (!same_head || was.checks != Some(Checks::Passing) || !was.ended()) =>
+        {
+            news.push(News::Passed);
+        }
+        _ => {}
     }
     let due = was.checks_due.filter(|_| same_head);
     if now.checks.is_none()
@@ -178,6 +224,8 @@ mod tests {
             base: "main".into(),
             checks,
             counted: Counted::default(),
+            to_come: false,
+            end_said: None,
             failed: failed.iter().map(|&name| name.to_owned()).collect(),
             review: None,
             checks_due: None,
@@ -191,6 +239,33 @@ mod tests {
             closed_at: None,
             synced_at: 0,
         }
+    }
+
+    /// A read of one head with `red` checks failed, `passed` and `running`
+    /// others.
+    fn counts(passed: u32, red: &[&str], running: u32) -> Snapshot {
+        let failed = red.len() as u32;
+        Snapshot {
+            counted: Counted {
+                passed,
+                failed,
+                running,
+                total: passed + failed + running,
+            },
+            ..read("548c734a", if red.is_empty() { PASSES } else { FAILS }, red)
+        }
+    }
+
+    fn names(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    fn failed(red: &[&str]) -> News {
+        News::Failed(names(red))
+    }
+
+    fn ended(red: &[&str]) -> News {
+        News::Ended(names(red))
     }
 
     const RUNS: Option<Checks> = Some(Checks::Running);
@@ -217,25 +292,16 @@ mod tests {
     #[test]
     fn checks_are_told_once_a_head() {
         let running = read("a", RUNS, &[]);
-        let failed = read("a", FAILS, &["ci/test"]);
-        assert_eq!(
-            news(Some(&running), &failed),
-            [News::Failed(vec!["ci/test".into()])]
-        );
+        let red = read("a", FAILS, &["ci/test"]);
+        assert_eq!(news(Some(&running), &red), [failed(&["ci/test"])]);
         // Read again, the same failure says nothing.
-        assert!(news(Some(&failed), &failed).is_empty());
+        assert!(news(Some(&red), &red).is_empty());
         // Another check fails on the same head: only it is new.
         let more = read("a", FAILS, &["ci/test", "ci/lint"]);
-        assert_eq!(
-            news(Some(&failed), &more),
-            [News::Failed(vec!["ci/lint".into()])]
-        );
+        assert_eq!(news(Some(&red), &more), [failed(&["ci/lint"])]);
         // A new head starts again: the same name failing is news.
         let again = read("b", FAILS, &["ci/test"]);
-        assert_eq!(
-            news(Some(&more), &again),
-            [News::Failed(vec!["ci/test".into()])]
-        );
+        assert_eq!(news(Some(&more), &again), [failed(&["ci/test"])]);
         let passed = read("c", PASSES, &[]);
         assert_eq!(news(Some(&again), &passed), [News::Passed]);
         assert!(news(Some(&passed), &passed).is_empty());
@@ -316,15 +382,96 @@ mod tests {
             repo: "o/r".into(),
             number: 2245,
         };
-        let failed = read("4fb04e1aa", FAILS, &["check (window)"]);
+        let says = |news: News, read: &Snapshot| news.says(&pull, read);
         assert_eq!(
-            News::Failed(vec!["check (window)".into()]).says(&pull, &failed),
-            "Update on #2245: 1 check failed on 4fb04e1: check (window)."
+            says(
+                failed(&["check (window)"]),
+                &counts(3, &["check (window)"], 1)
+            ),
+            "Update on #2245: 1 check failed on 548c734: check (window)."
+        );
+        // The last to end is the one that failed: one word, which says so.
+        assert_eq!(
+            says(failed(&["ci"]), &counts(3, &["ci", "waits"], 0)),
+            "Update on #2245: 1 check failed on 548c734, and every check has ended: ci."
+        );
+        assert_eq!(
+            says(ended(&["waits"]), &counts(3, &["waits"], 0)),
+            "Update on #2245: every check has ended on 548c734; still red: waits."
         );
         assert_eq!(
             News::Closed.says(&pull, &read("", None, &[])),
             "Update on #2245: closed without merge."
         );
+    }
+
+    /// A check that is red from the start by design hides from no one that
+    /// the others have ended (#5775).
+    #[test]
+    fn the_checks_end_is_told_where_one_stays_red() {
+        let red = counts(0, &["waits"], 2);
+        let running = counts(1, &["waits"], 1);
+        let done = counts(2, &["waits"], 0);
+        assert!(news(Some(&red), &running).is_empty());
+        assert_eq!(news(Some(&running), &done), [ended(&["waits"])]);
+        assert!(news(Some(&done), &done).is_empty());
+        // The red one was alone as it was read, and the others came and
+        // ended before the next read.
+        let alone = counts(0, &["waits"], 0);
+        assert_eq!(news(Some(&alone), &done), [ended(&["waits"])]);
+        // The last to end failed: no second word.
+        let last = counts(1, &["waits", "ci"], 0);
+        assert_eq!(news(Some(&running), &last), [failed(&["ci"])]);
+        // The red one run again and passed: every check passed.
+        assert_eq!(news(Some(&done), &counts(3, &[], 0)), [News::Passed]);
+    }
+
+    #[test]
+    fn an_end_is_said_once_though_a_check_runs_again() {
+        let done = counts(2, &["waits"], 0);
+        let mut again = counts(1, &["waits"], 1);
+        again.end_said = end_said(Some(&done), &again);
+        assert!(news(Some(&done), &again).is_empty());
+        assert!(news(Some(&again), &done).is_empty());
+        // With one more that passed, it is another end.
+        assert_eq!(
+            news(Some(&again), &counts(3, &["waits"], 0)),
+            [ended(&["waits"])]
+        );
+        // So it is with one red fewer, as many having passed.
+        let two = counts(2, &["waits", "deploy"], 0);
+        again.end_said = end_said(Some(&two), &again);
+        assert_eq!(news(Some(&again), &done), [ended(&["waits"])]);
+        // All run again, and one failed first: the same end is news.
+        let mut all = counts(0, &[], 3);
+        all.checks = RUNS;
+        all.end_said = end_said(Some(&done), &all);
+        let mut first = counts(0, &["waits"], 2);
+        first.end_said = end_said(Some(&all), &first);
+        assert_eq!(news(Some(&all), &first), [failed(&["waits"])]);
+        assert_eq!(news(Some(&first), &done), [ended(&["waits"])]);
+        // A new head has said none.
+        let mut pushed = counts(0, &["waits"], 2);
+        pushed.commit = "c0ffee00".into();
+        assert_eq!(end_said(Some(&done), &pushed), None);
+    }
+
+    /// Between two jobs of a workflow nothing runs, and it goes on.
+    #[test]
+    fn checks_have_not_ended_while_one_is_to_come() {
+        let to_come = |read| Snapshot {
+            to_come: true,
+            ..read
+        };
+        let (red, green) = (counts(1, &["waits"], 0), counts(1, &[], 0));
+        let running = counts(0, &["waits"], 1);
+        let between = to_come(red.clone());
+        assert!(news(Some(&running), &between).is_empty());
+        assert_eq!(news(Some(&between), &red), [ended(&["waits"])]);
+        let begun = read("548c734a", RUNS, &[]);
+        let between = to_come(green.clone());
+        assert!(news(Some(&begun), &between).is_empty());
+        assert_eq!(news(Some(&between), &green), [News::Passed]);
     }
 
     /// No check 15 minutes after a new head, where the head before had
