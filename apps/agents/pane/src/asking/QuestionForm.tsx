@@ -238,7 +238,19 @@ export function QuestionForm({
             {title}
           </Words>
         )}
-        {children}
+        {children && (
+          // A link there opens with Ctrl or ⌘ and Enter: that is not the
+          // form's, which would send the answer.
+          <div
+            className="flex flex-col"
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+                event.stopPropagation()
+            }}
+          >
+            {children}
+          </div>
+        )}
         {shown.map((at) => (
           <QuestionnaireItem
             key={at.id}
@@ -251,7 +263,7 @@ export function QuestionForm({
             <Asking
               field={at}
               says={asksOf(title, at)}
-              named={pages > 1 || nameless(title, at)}
+              named={nameless(title, at)}
             />
             <FormInput
               field={at}
@@ -369,17 +381,17 @@ function Steps({
 /** The one line a Question's card asks in, whatever its form. */
 export const TITLE = "text-ui font-semibold text-balance wrap-break-word"
 
-/** Whether the Question's title already asks what `field` is of: it is the
- * only one, of choices with no help, as Claude Code's, whose "Colour"
- * then says nothing more than "Which colour?". */
-const nameless = (title: string, { input, description }: FormField) =>
+/** Whether the Question's title already asks what `field` is of: Claude
+ * Code's one question, whose "Colour" then says nothing more than "Which
+ * colour?". Another form's field may say what its title does not. */
+const nameless = (title: string, { id, input, description }: FormField) =>
+  id === "question_0" &&
   /[?？]/.test(title) &&
   !description &&
   (input.kind === "choice" || input.kind === "choices")
 
 /** What a question asks, where the form's own title does not (`asksOf`):
- * the card's title. Else its name, if nothing else says it: of several
- * its step does (`named`). */
+ * the card's title. Else its name, unless the title says it (`named`). */
 function Asking({
   field,
   says: { question, name, help },
@@ -661,7 +673,7 @@ function FormInput({
                       key={choice.value}
                       choice={choice}
                       hidden={choice !== preview}
-                      className="@md:min-h-54"
+                      beside
                     />
                   )
               )}
@@ -700,26 +712,32 @@ const PICTURE = /^!\[[^\]]*\]\([^)]*\)$/
  * fill, so it says no name again. */
 export function Preview({
   choice,
+  beside,
   hidden,
-  className,
 }: {
   choice: OptionChoice
+  /** Beside the choices: as high as they are. Else as high as it needs. */
+  beside?: boolean
   hidden?: boolean
-  className?: string
 }) {
   const preview = choice.preview ?? ""
+  const picture = PICTURE.test(preview.trim())
   return (
     <section
       aria-label={`Preview of ${choice.name}`}
       hidden={hidden}
       className={cn(
-        "relative min-h-46 min-w-0 overflow-hidden rounded-control border border-foreground/12",
-        className
+        "relative min-w-0 overflow-hidden rounded-control border border-foreground/12",
+        (beside || picture) && "min-h-46",
+        beside && "@md:min-h-54"
       )}
     >
       <div
-        data-one-picture={PICTURE.test(preview.trim()) || undefined}
-        className="absolute inset-0 overflow-y-auto p-3"
+        data-one-picture={picture || undefined}
+        className={cn(
+          "overflow-y-auto p-3",
+          beside || picture ? "absolute inset-0" : "max-h-80"
+        )}
       >
         <Words part="preview" owner={choice}>
           {preview}
