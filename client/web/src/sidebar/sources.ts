@@ -23,12 +23,7 @@ import { useHere } from "@banda/core/react"
 import type { MarkState } from "@banda/ui/lib/mark-state"
 import type { PaneState } from "@banda/ui/pane"
 import { useCallback, useContext, useDeferredValue, useMemo } from "react"
-import {
-  StoresContext,
-  useArcs,
-  useLaterClock,
-  useLists,
-} from "../calls/stores"
+import { StoresContext, useLaterClock, useLists } from "../calls/stores"
 import {
   type Named,
   type Naming,
@@ -46,7 +41,6 @@ import type { Open, Opened, PaneRow } from "./model/panes"
 export function useSources() {
   return {
     lists: useLists(),
-    arcs: useArcs(),
     now: useLaterClock(),
     elsewhere: useElsewhere(),
   }

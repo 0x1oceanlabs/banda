@@ -101,13 +101,7 @@ export const Watches = memo(function Watches({
       else taken.current.delete(key)
       setReports((reports) => {
         const before = reports[key]
-        if (
-          before &&
-          heard &&
-          before.listed === heard.listed &&
-          before.arcs === heard.arcs
-        )
-          return reports
+        if (before && heard && before.listed === heard.listed) return reports
         if (!before && !heard) return reports
         const next = { ...reports }
         if (heard) next[key] = heard
@@ -118,17 +112,12 @@ export const Watches = memo(function Watches({
     [stores]
   )
 
-  // Each Project's list, and its Arcs' sum where a Watch said one: the
-  // stores add the sums as they join the lists (ADR 0187, decision 8).
-  const { lists, sums } = useMemo(() => {
+  const lists = useMemo(() => {
     const lists: Record<ProjectId, readonly Listed[]> = {}
-    const sums: Record<ProjectId, number> = {}
-    for (const { project, listed, arcs } of Object.values(reports)) {
+    for (const { project, listed } of Object.values(reports))
       lists[project] = [...(lists[project] ?? []), ...listed]
-      if (arcs !== undefined) sums[project] = (sums[project] ?? 0) + arcs
-    }
     for (const project in lists) lists[project] = folded(lists[project]!)
-    return { lists, sums }
+    return lists
   }, [reports])
   const ran = useCallback(
     (module: Module) =>
@@ -204,10 +193,10 @@ export const Watches = memo(function Watches({
     const silent = new Set(
       asked.map(({ key }) => key).filter((key) => !reports[key])
     )
-    takeLists(stores, lists, host, sums, (project, { pane }) =>
+    takeLists(stores, lists, host, (project, { pane }) =>
       silent.has(viewKey(moduleOf(pane.kind), project))
     )
-  }, [stores, asked, reports, lists, sums, host, says])
+  }, [stores, asked, reports, lists, host, says])
 
   return (
     <>

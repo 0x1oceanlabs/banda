@@ -91,6 +91,13 @@ test("New Arc's page names the Arc by the Project it hears, its line says draft 
   await draft.click()
   await expect(card.getByText("New Arc that hears")).toBeVisible()
   await expect(draft).toHaveCount(1)
+  // So does "+" at the head, with words in the draft too.
+  await box.fill("watch the")
+  await task.click()
+  await expect(card.getByText("You said: read one")).toBeVisible()
+  await sidebar.getByRole("option", { name: "New Arc", exact: true }).click()
+  await expect(card.getByText("New Arc that hears")).toBeVisible()
+  await expect(rows.filter({ hasText: "New Arc" })).toHaveCount(0)
 
   await box.fill("watch the pulls")
   await box.press("Enter")

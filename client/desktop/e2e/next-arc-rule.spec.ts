@@ -252,7 +252,11 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   })
   await done()
   await does("send", { harness: "fake", text: "ask" })
-  await expect(sidebar.locator("[data-arc] [data-arc-count]")).toBeVisible()
+  await expect(
+    sidebar
+      .getByRole("option", { name: /^ask/ })
+      .getByRole("img", { name: "Asks you" })
+  ).toBeVisible()
   await page.waitForTimeout(3000)
   await done()
 

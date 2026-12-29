@@ -96,6 +96,16 @@ because it subscribed, and no rule picks one among them. What is left of
    With no Arc there is no section: "New" makes the first. The phone's list
    opens the same way.
 
+   _What a line says was settled on 2026-12-29: Roma saw it built with a
+   number and a dot, didn't see what they mean, and chose **«А. Только лицо
+   и жирное имя, вливать»** (only the face and a bold name, merge it). A
+   line speaks as a Task's row does. Its face says the state, and its name
+   is at 500 while the Arc calls the Person: something waits for them, or
+   its Agent wrote what they haven't seen. There is no number and no dot.
+   Folded, the head shows the face of the loudest Arc that calls. A Task the
+   Arc leads calls from its own row, and only where the list hides it does
+   the Arc's line call for it._
+
 7. **At the update** the Arc that was main keeps its name, its chat and its
    subscriptions, and goes on hearing every Project, now as its own setting.
    It loses only the mark. Nothing is told to anyone: nothing they do

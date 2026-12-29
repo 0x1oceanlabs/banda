@@ -103,18 +103,8 @@ async function arcLive(stores = newStores()) {
   return {
     stores,
     draw,
-    say: (
-      app: string,
-      project: ProjectId,
-      listed: Report["listed"],
-      arcs?: number
-    ) =>
-      act(() =>
-        says.get(`${app} ${project}`)!({
-          listed,
-          ...(arcs !== undefined && { arcs }),
-        })
-      ),
+    say: (app: string, project: ProjectId, listed: Report["listed"]) =>
+      act(() => says.get(`${app} ${project}`)!({ listed })),
     /** Its link broke: its Watches go, and its rows stand as last heard. */
     breaks: async () => {
       await act(() => root.unmount())
@@ -138,12 +128,9 @@ test("another host's Watches tell each Watch the host's name", async () => {
 
 test("a machine that is back keeps each App's rows as last heard until that App's own Watch said them again, so a link that breaks before it did loses none", async () => {
   const first = await arcLive()
-  const main = { ...task("a"), arc: {} }
-  await first.say("agents", p, [main], 5)
-  await first.say("agents", q, [task("b")], 0)
+  await first.say("agents", p, [task("a")])
+  await first.say("agents", q, [task("b")])
   expect(first.rows()).toEqual(["a", "b"])
-  const arcs = () => first.stores.arcs.get()
-  expect(arcs()).toEqual({ unread: 5, partial: false })
   await first.breaks()
   expect(first.rows()).toEqual(["~a", "~b"])
 
@@ -152,11 +139,8 @@ test("a machine that is back keeps each App's rows as last heard until that App'
   await again.say("terminal", p, [])
   await again.say("terminal", q, [])
   expect(again.rows()).toEqual(["~a", "~b"])
-  // Its Arcs' sum stands with them, and may be more by now.
-  expect(arcs()).toEqual({ unread: 5, partial: true })
-  await again.say("agents", p, [main, task("c")], 6)
+  await again.say("agents", p, [task("a"), task("c")])
   expect(again.rows()).toEqual(["a", "c", "~b"])
-  expect(arcs()).toEqual({ unread: 6, partial: false })
   await again.breaks()
   expect(again.rows()).toEqual(["~a", "~b", "~c"])
 

@@ -5,8 +5,8 @@
  * says it already, draws none. Its pictures are `next-arc-orb-*.png`, wide
  * and narrow, in the dark and the light. With "Show Arc's Tasks in the
  * sidebar" off (row 17), they leave the list: `next-arc-tasks-setting-*`;
- * the Arc's line then has no second mark for one that is done, which the
- * Arc speaks of itself (#5598).
+ * the Arc's line then calls for one that is done and not seen, as the bar
+ * counts it (ADR 0227, decision 6).
  */
 import { expect, test } from "@playwright/test"
 import {
@@ -126,10 +126,17 @@ test("Show Arc's Tasks in the sidebar, off in the settings, takes the Tasks an A
   await expect(task(/^Fix the build/)).toHaveCount(0)
   await expect(task(/^Read the docs/)).toHaveCount(1)
 
-  // The Arc's line has one number, of what waits for its Person, and no
-  // mark of its own for a led Task that is done: nothing waits here.
-  await expect(sidebar.locator("[data-arc-calls]")).toHaveCount(0)
-  await expect(sidebar.locator("[data-arc-count]")).toHaveCount(0)
+  // The one that is done calls, and nothing else in the list says it: its
+  // Arc does, by its face, folded too.
+  await expect(
+    sidebar.locator("[data-arc]").getByRole("img", { name: "Done" })
+  ).toBeVisible()
+  const arcs = sidebar.locator('[data-group="section:arcs"]')
+  await arcs.click()
+  await expect(
+    arcs.locator("[data-arc-calls]").getByRole("img", { name: "Done" })
+  ).toBeVisible()
+  await arcs.click()
   await page.keyboard.press("Escape")
   await expect(settings).toBeHidden()
   await leaveSidebar(page)

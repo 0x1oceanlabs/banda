@@ -1,4 +1,4 @@
-import type { PersonId, ProjectId } from "@banda/contract"
+import type { ProjectId } from "@banda/contract"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { emptyIn, type HostState, shownOf } from "@banda/core"
 import { afterEach, expect, test, vi } from "vitest"
@@ -398,64 +398,4 @@ test("a Pane that calls and is no Task calls as one, shows on the bar's Mark, an
   expect(stores.panes.get()[q]).toBeUndefined()
   expect(stores.calls.get().attention).toEqual({ mark: "done", waiting: 1 })
   stop()
-})
-
-test("the Arcs' sum is the lists' sums added as the lists are joined, the engines' count and never the window's (ADR 0187, decision 8)", () => {
-  const stores = newStores(0)
-  const heard = vi.fn()
-  stores.arcs.subscribe(heard)
-  const arc = (id: string, unread?: number) =>
-    thread(id, { arc: { ...(unread ? { unread } : {}) } })
-  // The cards' counts add to 1, and the list said 5: an Arc the listing
-  // does not keep counts too. The window adds no card.
-  takeLists(stores, { [p]: [arc("a", 1)], [q]: [thread("b")] }, "this", {
-    [p]: 5,
-    [q]: 0,
-  })
-  expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
-  // Another machine's list is added; a Project two hosts list is this
-  // machine's, as its rows are.
-  const r = "r" as ProjectId
-  takeLists(stores, { [r]: [arc("c", 2)], [p]: [arc("a", 9)] }, "arc", {
-    [r]: 2,
-    [p]: 9,
-  })
-  expect(stores.arcs.get()).toEqual({ unread: 7, partial: false })
-  // Said again the same, its readers hear nothing.
-  heard.mockClear()
-  takeLists(stores, { [r]: [arc("c", 2)], [p]: [arc("a", 9)] }, "arc", {
-    [r]: 2,
-    [p]: 9,
-  })
-  expect(heard).not.toHaveBeenCalled()
-  // Out of reach with an Arc in its list, it may have more by now: at
-  // least what it said last. Heard again, the sum is whole.
-  markAway(stores, ["arc"])
-  expect(stores.arcs.get()).toEqual({ unread: 7, partial: true })
-  takeLists(stores, { [r]: [arc("c")] }, "arc", { [r]: 0 })
-  expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
-  // A host away whose list holds no Arc, but another member's, leaves the
-  // sum whole.
-  const theirs = thread("e", { arc: { of: "ann" as PersonId } })
-  takeLists(stores, { [r]: [thread("d"), theirs] }, "arc", { [r]: 0 })
-  markAway(stores, ["arc"])
-  expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
-  // Let go of, its sum goes with its rows.
-  dropHost(stores, "arc")
-  expect(stores.arcs.get()).toEqual({ unread: 5, partial: false })
-})
-
-test("a list of an engine from before says no Arcs' sum, which is not known and never 0", () => {
-  // As Banda 0.2697 lists: Tasks, and no word of Arcs.
-  const stores = newStores(0)
-  takeLists(stores, { [p]: [thread("a")] })
-  expect(stores.arcs.get()).toEqual({ unread: 0, partial: true })
-  // Beside a machine that says its sum, the whole is at least that.
-  takeLists(stores, { [q]: [thread("b")] }, "arc", { [q]: 3 })
-  expect(stores.arcs.get()).toEqual({ unread: 3, partial: true })
-  // A Project with no Task listed yet, as before its Tasks are read or
-  // where only a Pane is listed, has no Arc to miss: the sum is whole.
-  const early = newStores(0)
-  takeLists(early, { [p]: [], [q]: [{ ...thread("t"), task: false }] })
-  expect(early.arcs.get()).toEqual({ unread: 0, partial: false })
 })

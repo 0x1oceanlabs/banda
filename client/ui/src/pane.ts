@@ -815,11 +815,6 @@ export function listedOf(
  * reads what calls the Person (`status.ts`). */
 export type Report = {
   listed: readonly Listed[]
-  /** Its Arcs' unread messages together, as its engine added them (ADR
-   * 0187, decision 8): the Window adds the lists' sums as it joins the
-   * lists. None of a Watch that lists no Tasks, and of an engine from
-   * before, whose sum is not known. */
-  arcs?: number
   /** What left the Project for another since the Watch read its list,
    * each once: the Window puts the Panes that showed it again where it
    * went (ADR 0150, decision 7). */

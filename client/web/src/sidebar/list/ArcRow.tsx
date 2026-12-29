@@ -1,16 +1,14 @@
 import { useMachineOf, useReach } from "@banda/core/react"
-import { BandaMark, ThreadMark } from "@banda/ui/components/banda-mark"
-import { Badge } from "@banda/ui/components/badge"
+import { ThreadMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
-import { FadeText } from "@banda/ui/components/fade-text"
 import { HeadingCount } from "@banda/ui/components/heading"
 import { calledOf, useMember } from "@banda/ui/lib/members"
 import { cn } from "@banda/ui/lib/utils"
-import { lookOf } from "@banda/ui/status"
 import { ChevronDownIcon, PlusIcon, UsersIcon } from "lucide-react"
 import { useContext } from "react"
+import { CardTitle } from "../cards/parts"
 import { rowLook } from "../cards/row"
-import type { ArcBlock, ArcCalls, ArcsSay } from "../model/arcs"
+import { type ArcBlock, type ArcCalls, callSaid } from "../model/arcs"
 import type { Row } from "../model/rows"
 import { useInFocus } from "../sources"
 import { CardMenu } from "./CardMenu"
@@ -20,9 +18,10 @@ import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
 
 /**
- * An Arc's line in the section "Arcs" (ADR 0227, decision 6): its orb,
- * its name, and what of it waits for the Person (`ArcSays`). An Arc whose
- * machine is out of reach is dim. A click, or Enter on the pick, opens it
+ * An Arc's line in the section "Arcs" (ADR 0227, decision 6): its face
+ * and its name, which speak as a Task's row does: the face by its look,
+ * the name at 500 where the Arc calls the Person. An Arc whose machine is
+ * out of reach is dim, as a card. A click, or Enter on the pick, opens it
  * as a Task's card opens its Task (`pane.pick`); a right click opens its
  * menu, the cards' own (`CardMenu`, #3924), whose Rename… opens the field
  * in the line. The Person drags it to its place (`useArcDrag.ts`). Another
@@ -30,13 +29,11 @@ import { ViewContext } from "./view"
  */
 export function ArcRow({
   arc,
-  now,
   stop,
   picked,
   current,
 }: {
   arc: Extract<ArcBlock, { kind: "arc" }>
-  now: number
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -44,9 +41,9 @@ export function ArcRow({
   current: boolean
 }) {
   const open = useOpen()
-  const { row, count, unread } = arc
+  const { row, look, calls } = arc
   const { listed } = row
-  const away = listed.away === true
+  const said = calls ? callSaid(arc) : undefined
   const whose = useWhose(row)
   const field = useNameField(row, "-ml-1.5 h-6 min-w-0 flex-1 text-ui")
   const stopProps = {
@@ -61,31 +58,25 @@ export function ArcRow({
       // In the hand it is lifted alone (`lifted.ts`): as wide as the
       // sidebar, one tilted or grown would run past the window's edge.
       "flex w-full min-w-0 items-center gap-2 px-2 text-left text-ui outline-none data-carried:scale-100 data-carried:rotate-0",
-      away && "text-muted-foreground"
+      listed.away && "opacity-55"
     ),
   }
   const held = (
     <>
-      <ThreadMark
-        listed={listed}
-        {...lookOf(listed, now)}
-        current={current}
-        className={away ? "opacity-40" : undefined}
-      />
+      <span title={said} className="flex shrink-0">
+        <ThreadMark listed={listed} {...look} current={current} />
+      </span>
       {field ?? (
-        <FadeText tip={listed.title} className="min-w-0 flex-1">
-          {listed.title}
-        </FadeText>
+        <CardTitle title={listed.title} tip={listed.title} strong={calls} />
       )}
       {whose && (
         <span
           data-arc-of=""
-          className="max-w-1/2 shrink-0 truncate text-meta text-muted-foreground"
+          className="ml-auto max-w-1/2 shrink-0 truncate text-meta text-muted-foreground"
         >
           {whose}
         </span>
       )}
-      <ArcSays count={count} unread={unread} />
     </>
   )
   // Named in place, it is no button: a field stands in none.
@@ -95,6 +86,7 @@ export function ArcRow({
       <button
         type="button"
         {...stopProps}
+        aria-description={said}
         // The focus stays where it was: on the list, or in a Pane.
         onMouseDown={(event) => event.preventDefault()}
         onClick={() =>
@@ -107,28 +99,6 @@ export function ArcRow({
   )
 }
 
-/** The one thing a line says of its Arc, and the folded head of them all:
- * how much waits for the Person, its desk's count; with nothing waiting, a
- * dot for what it wrote them unseen. */
-export function ArcSays({ count, unread }: Omit<ArcsSay, "calls">) {
-  if (count !== undefined)
-    return (
-      <Badge data-arc-count="" aria-label={`${count} for you`} variant="count">
-        {count}
-      </Badge>
-    )
-  return (
-    unread && (
-      <span
-        data-arc-unread=""
-        role="img"
-        aria-label="Unread"
-        className="mx-1 size-1.5 shrink-0 rounded-full bg-muted-foreground"
-      />
-    )
-  )
-}
-
 /** Whose the Arc of `row` is, where it is another member's (#5370), as its
  * machine's members see them (`calledOf`). None until it is read, and for
  * one who left. */
@@ -138,12 +108,12 @@ function useWhose({ project, listed }: Row): string | undefined {
   return member && calledOf(member, machine ?? "this machine")
 }
 
-/** The mark of other members' Arcs that call the Person, on the folded
- * line over them: a click on it opens the one that asks, and unfolds
+/** The face of the loudest of the Arcs that call the Person from under a
+ * folded line, on that line: a click on it opens that Arc, and unfolds
  * nothing. */
 export function CallsMark({ calls }: { calls: ArcCalls }) {
   const open = useOpen()
-  const { project, listed } = calls.first
+  const { row, look } = calls[0]
   return (
     <span
       data-arc-calls=""
@@ -151,22 +121,18 @@ export function CallsMark({ calls }: { calls: ArcCalls }) {
       className="flex"
       onClick={(event) => {
         event.stopPropagation()
-        open("pane.pick", { project: project.id, pane: listed.pane })
+        open("pane.pick", { project: row.project.id, pane: row.listed.pane })
       }}
     >
-      <BandaMark
-        variant="agent"
-        state={calls.mark}
-        playful={0}
-        className="size-3.5"
-      />
+      <ThreadMark listed={row.listed} {...look} className="size-3.5" />
     </span>
   )
 }
 
-/** What the calls' mark says, in its tip and to a screen reader. */
-export const callsSaid = ({ count, first }: ArcCalls): string =>
-  count === 1 ? `${first.listed.title} asks you` : `${count} Arcs ask you`
+/** What the calls' face says, in its tip and to a screen reader: each Arc
+ * that calls, the loudest first. */
+export const callsSaid = (calls: ArcCalls): string =>
+  calls.map((line) => `${line.row.listed.title}: ${callSaid(line)}`).join(", ")
 
 /**
  * "Other members'", the last line of the section "Arcs" (#5370): how many
@@ -261,13 +227,17 @@ export function NewArcRow({
 
 /**
  * "+" at the end of the Arcs' head, "New Arc" (ADR 0227, decision 6): it
- * asks for one by its verb, whose page the agents' App opens. A stop of
- * the pick after the head, which Enter clicks.
+ * asks for one by its verb, whose page the agents' App opens; while a
+ * draft is open it goes back to that one. A stop of the pick after the
+ * head, which Enter clicks.
  */
 export function NewArcButton({
+  draft,
   stop,
   picked,
 }: {
+  /** The Pane that holds the open draft, by its id. */
+  draft: string | undefined
   /** Its key among the list's stops. */
   stop: string
   picked: boolean
@@ -285,7 +255,9 @@ export function NewArcButton({
       // On the line of the head's word.
       className="absolute right-1 bottom-0.5 text-muted-foreground"
       onMouseDown={(event) => event.preventDefault()}
-      onClick={() => open("new.arc@1")}
+      onClick={() =>
+        draft ? open("pane.pick", { entry: draft }) : open("new.arc@1")
+      }
     >
       <PlusIcon />
     </Button>

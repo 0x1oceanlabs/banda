@@ -4,7 +4,7 @@ import { HOUR, MINUTE } from "@banda/ui/lib/words"
 import type { Listed, Lists } from "@banda/ui/pane"
 import type { Stand } from "@banda/ui/status"
 import { expect, test } from "vitest"
-import type { ArcsSay } from "./arcs"
+import type { ArcCalls, ArcLine } from "./arcs"
 import { type Drawn, sidebarOf } from "./drawn"
 import type { Piece } from "./flat"
 import type { Open } from "./panes"
@@ -154,15 +154,20 @@ function shape({ items }: Pick<Drawn, "items">): string[] {
   }
   return lines
 }
-/** What an Arc's line, or the folded head of them all, says is there. */
-const says = ({ count, unread }: ArcsSay = {}) =>
-  `${count === undefined ? "" : ` ${count}`}${unread ? " •" : ""}`
+/** What an Arc's line says: its look, with ! where it calls, nothing for
+ * one at rest; and a folded line, of those under it that call. */
+const says = ({ look: { look }, calls }: ArcLine) =>
+  look === "idle" && !calls ? "" : ` ${look}${calls ? "!" : ""}`
+const callsSay = (calls: ArcCalls | undefined) =>
+  calls
+    ? ` ${calls.map((one) => one.row.listed.id + says(one)).join(", ")}`
+    : ""
 function line(block: Piece): string {
   switch (block.kind) {
     case "head":
       return `# ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}`
     case "section":
-      return `## ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}${says(block.arcs)}${block.folded ? ", folded" : ""}`
+      return `## ${block.label}${block.count === undefined ? "" : ` · ${block.count}`}${callsSay(block.arcs?.calls)}${block.folded ? ", folded" : ""}`
     case "group":
       return `[${block.key}] ${block.waiting} wait, ${block.working} work${block.folded ? ", folded" : ""}`
     case "divider":
@@ -170,7 +175,7 @@ function line(block: Piece): string {
     case "arc":
       return `arc: ${block.row.listed.id}${says(block)}`
     case "arc-others":
-      return `others: ${block.count}${block.folded ? " ▸" : " ▾"}`
+      return `others: ${block.count}${callsSay(block.calls)}${block.folded ? " ▸" : " ▾"}`
     case "new-arc":
       return `new arc: ${block.draft}`
     case "pane":
@@ -1197,41 +1202,55 @@ const withArcs = (
     ...more,
   })
 
-test("in sections the Arcs stand first, a line each in the order of their places, on whatever machine, and in no other section; folded, the head says by the lists' sum that something is unread, and never by the cards' (ADR 0187, decision 8; ADR 0227, decision 6; #5598)", () => {
-  // Open as it first shows, each says its own, and one on a machine away
-  // nothing. The head says nothing of them.
-  const sum = { unread: 9, partial: false }
-  const open = withArcs(SECTIONS, { arcs: sum })
+test("in sections the Arcs stand first, a line each in the order of their places, on whatever machine, and in no other section; one calls while what its Agent wrote is unseen, at work again too, and the folded head has those that call (ADR 0227, decision 6)", () => {
+  // Open as it first shows, each says its own, and the head nothing.
+  const open = withArcs(SECTIONS)
   expect(shape(open)).toEqual([
     "## Arcs",
-    "arc: chief •",
-    "arc: away",
-    "arc: ops •",
+    "arc: chief done!",
+    "arc: away done!",
+    "arc: ops done!",
     "## Your turn · 1",
     "turn: asks",
     "## Archive, folded",
   ])
-  // Folded, nothing stands under it. Nothing waits at any, and the lists
-  // said 9 unread: the head has a dot and no number.
-  const folded = (arcs: { unread: number; partial: boolean }) =>
-    shape(withArcs(turned("arcs"), { arcs })).slice(0, 2)
-  expect(folded(sum)).toEqual(["## Arcs •, folded", "## Your turn · 1"])
-  // A sum not known whole is no 0 that reads as nothing missed.
-  expect(folded({ unread: 0, partial: true })[0]).toBe("## Arcs •, folded")
-  expect(folded({ unread: 0, partial: false })[0]).toBe("## Arcs, folded")
-  // Of one Arc alone it says its own, never the sum.
-  // With none but another member's it says nothing.
-  const alone = (one: Listed) =>
-    shape(
-      withArcs(turned("arcs"), {
-        lists: { p1: [one] },
-        arcs: { unread: 9, partial: true },
-      })
-    )[0]
-  expect(alone(arc("chief", 1))).toBe("## Arcs •, folded")
-  expect(alone(arc("chief"))).toBe("## Arcs, folded")
-  const anns = arc("anns", 1, { arc: { of: "ann" as PersonId } })
-  expect(alone(anns)).toBe("## Arcs, folded")
+  // Folded, nothing stands under it: the loudest that calls is first, and
+  // one at work that calls no one is not there.
+  const folded = (...p1: Listed[]) =>
+    shape(withArcs(turned("arcs"), { lists: { p1 } }))[0]
+  expect(
+    folded(
+      arc("quiet"),
+      arc("busy", 0, { mark: "working" }),
+      arc("wrote", 2, { mark: "working" }),
+      arc("late", 0, { mark: "asking", changed: ago(MINUTE) }),
+      arc("done", 1, { mark: "done" }),
+      arc("early", 0, { mark: "asking", changed: ago(2 * MINUTE) })
+    )
+  ).toBe(
+    "## Arcs early asking!, done done!, wrote working!, late asking!, folded"
+  )
+  expect(folded(arc("quiet"), arc("busy", 0, { mark: "working" }))).toBe(
+    "## Arcs, folded"
+  )
+  // One asleep on a machine out of reach is not louder than a call.
+  const asleep = arc("asleep", 1, {
+    mark: "working",
+    away: true,
+    changed: ago(2 * HOUR),
+  })
+  expect(folded(asleep, arc("asks", 0, { mark: "asking" }))).toBe(
+    "## Arcs asks asking!, asleep offline!, folded"
+  )
+  // One put off calls no one, whatever it wrote.
+  const later = { at: NOW, someday: true as const }
+  expect(folded(arc("later", 1, { mark: "rest", later }))).toBe(
+    "## Arcs, folded"
+  )
+  // What another member's Arc wrote its own Person is not unread here.
+  expect(
+    folded(arc("anns", 1, { mark: "rest", arc: { of: "ann" as PersonId } }))
+  ).toBe("## Arcs, folded")
   // No Arc is a card of a section, calls in Your turn, or is walked by
   // Alt+U; one archived is put away as a Task is.
   expect(cards(open).map(({ row }) => row.listed.id)).toEqual(["asks"])
@@ -1263,9 +1282,9 @@ test("an Arc of an engine from before stands by when its Task was made, among th
   ])
 })
 
-test("another member's Arcs are no part of the count: they stand after the Person's own under one line, folded at first, each member's together, with no count (#5370)", () => {
+test("another member's Arcs stand after the Person's own under one line, folded at first, each member's together (#5370)", () => {
   const of = (person: string, id: string, place: string) =>
-    arc(id, 7, { arc: { of: person as PersonId, place } })
+    arc(id, 7, { mark: "rest", arc: { of: person as PersonId, place } })
   const theirs = [
     of("bob", "releases", "28"),
     of("ann", "garden", "28"),
@@ -1280,7 +1299,12 @@ test("another member's Arcs are no part of the count: they stand after the Perso
     shape(withArcs(view, { lists, ...more })).filter((line) =>
       /[aA]rc(:|s)|^others/.test(line)
     )
-  const own = ["## Arcs", "arc: chief •", "arc: away", "arc: ops •"]
+  const own = [
+    "## Arcs",
+    "arc: chief done!",
+    "arc: away done!",
+    "arc: ops done!",
+  ]
   expect(lines(SECTIONS)).toEqual([...own, "others: 4 ▸"])
   expect(lines(turned("others"))).toEqual([
     ...own,
@@ -1290,29 +1314,24 @@ test("another member's Arcs are no part of the count: they stand after the Perso
     "arc: bobs",
     "arc: releases",
   ])
-  expect(lines(turned("arcs"))).toEqual(["## Arcs, folded"])
-  // One that calls the Person, who wrote in it, has its look on the folded
-  // line, and on the folded head; opened, on its own line alone.
+  expect(lines(turned("arcs"))).toEqual([
+    "## Arcs chief done!, away done!, ops done!, folded",
+  ])
+  // One that calls the Person, who wrote in it, is on the folded line, and
+  // on the folded head among the rest, one face for them all; opened, on
+  // its own line alone.
   const asks = listed("anns", "asking", ago(MINUTE), {
     arc: { of: "ann" as PersonId },
   })
-  const called = (view: InboxView) =>
-    pieces(withArcs(view, { lists: { p1: [asks, ...WITH_ARCS.p1] } })).flatMap(
-      (one) => {
-        const calls =
-          one.kind === "section"
-            ? one.arcs?.calls
-            : one.kind === "arc-others"
-              ? one.calls
-              : undefined
-        return calls
-          ? [`${one.kind}: ${calls.mark} ${calls.first.listed.id}`]
-          : []
-      }
-    )
-  expect(called(turned("arcs"))).toEqual(["section: asking anns"])
-  expect(called(SECTIONS)).toEqual(["arc-others: asking anns"])
-  expect(called(turned("others"))).toEqual([])
+  const called = { lists: { p1: [asks, ...WITH_ARCS.p1] } }
+  expect(lines(turned("arcs"), called)).toEqual([
+    "## Arcs anns asking!, chief done!, ops done!, folded",
+  ])
+  expect(lines(SECTIONS, called).at(-1)).toBe("others: 1 anns asking! ▸")
+  expect(lines(turned("others"), called).slice(-2)).toEqual([
+    "others: 1 ▾",
+    "arc: anns asking!",
+  ])
   // With none of their own, the section stands with that one line.
   expect(lines(SECTIONS, { lists: { p1: theirs } })).toEqual([
     "## Arcs",
@@ -1348,7 +1367,12 @@ test("a new Arc's draft stands last of the Person's own lines, and not among the
     shape(withArcs(view, { open, lists })).filter(
       (line) => !/turn|Archive/.test(line)
     )
-  const own = ["## Arcs", "arc: chief •", "arc: away", "arc: ops •"]
+  const own = [
+    "## Arcs",
+    "arc: chief done!",
+    "arc: away done!",
+    "arc: ops done!",
+  ]
   expect(lines(SECTIONS, [])).toEqual(own)
   expect(lines(SECTIONS, [draft("d1")])).toEqual([...own, "new arc: d1"])
   expect(lines(SECTIONS, [draft("d1"), draft("d2")])).toEqual([
@@ -1357,7 +1381,9 @@ test("a new Arc's draft stands last of the Person's own lines, and not among the
     "## Panes · 1",
     "pane: d2",
   ])
-  expect(lines(turned("arcs"), [draft("d1")])).toEqual(["## Arcs, folded"])
+  expect(lines(turned("arcs"), [draft("d1")])).toEqual([
+    "## Arcs chief done!, away done!, ops done!, folded",
+  ])
   expect(lines(SECTIONS, [draft("d1")], { p1: [] })).toEqual([
     "## Arcs",
     "new arc: d1",
@@ -1370,7 +1396,7 @@ test("a new Arc's draft stands last of the Person's own lines, and not among the
   ])
 })
 
-test("the list of tabs, the window the Person knows, has no such section: an Arc stands there as the Task it is, whatever the sum", () => {
+test("the list of tabs, the window the Person knows, has no such section: an Arc stands there as the Task it is", () => {
   const plain: Lists = Object.fromEntries(
     Object.entries(WITH_ARCS).map(([project, all]) => [
       project,
@@ -1383,7 +1409,7 @@ test("the list of tabs, the window the Person knows, has no such section: an Arc
   )
   const tabs = { tab: "inbox" } as const
   const was = of(plain, tabs)
-  const now = withArcs(tabs, { arcs: { unread: 9, partial: true } })
+  const now = withArcs(tabs)
   expect(shape(now)).toEqual(shape(was))
   expect(now.tabs).toEqual(was.tabs)
   expect(now.keys).toEqual(was.keys)
@@ -1429,7 +1455,7 @@ test("in sections, with `[arcs] tasks` off, a Task an Arc leads leaves the list 
   // started stands as any Task.
   expect(drawn(false)).toEqual([
     "## Arcs",
-    "arc: ops",
+    "arc: ops asking!",
     "## Pinned",
     "turn: kept",
     "## Your turn · 2",
@@ -1462,73 +1488,57 @@ test("with `[arcs] tasks` off, a hidden Task that asks keeps inbox zero away, an
     view: SECTIONS,
   })
   expect(drawn.zero).toBeUndefined()
-  expect(shape(drawn)).toEqual(["## Arcs", "arc: ops", "## Archive, folded"])
+  expect(shape(drawn)).toEqual([
+    "## Arcs",
+    "arc: ops asking!",
+    "## Archive, folded",
+  ])
   expect(drawn.tabs.archive.count).toBe(1)
 })
 
-test("an Arc's line says one number, how much waits for its Person: its own Questions, those of the Tasks it leads, hidden or not, and its Plan's steps that wait; with none, a dot for what is unread; the folded head says the sum (#5598)", () => {
-  const ask = (id: string) => ({ id, item: id, words: "Which?", at: 1 })
-  const lists: Lists = {
-    p1: [
-      arc("chief", 2, { arc: { place: "18" } }),
-      arc("ops", 5, {
-        arc: { place: "28" },
-        needs: [
-          ask("q0"),
-          { id: "step:1", words: "Sign it", step: true as const },
+test("the Tasks an Arc leads call from their own rows, and only where the list hides them does the Arc's line, by the loudest of them; so all the bar counts and goes to calls in the list too (ADR 0227, decision 6)", () => {
+  const drawn = (tasks: boolean, mark: MarkState, ...folded: string[]) =>
+    sidebarOf({
+      lists: {
+        p1: [
+          arc("chief", 0, { arc: { place: "18" } }),
+          arc("ops", 0, { mark: "working", arc: { place: "28" } }),
+          listed("led", mark, ago(MINUTE), { parent: "ops" }),
+          // A second one, that calls no one.
+          listed("busy", "working", ago(MINUTE), { parent: "chief" }),
         ],
-      }),
-      listed("led", "asking", ago(MINUTE), {
-        parent: "ops",
-        needs: [ask("q1")],
-      }),
-      listed("told", "done", ago(2 * MINUTE), { parent: "ops" }),
-      listed("kept", "working", ago(3 * MINUTE), {
-        parent: "ops",
-        pinned: 1,
-        needs: [ask("q2")],
-      }),
-      // One its Person archived is led no more, as its Tasks tab has it.
-      listed("old", "asking", ago(MINUTE), {
-        parent: "ops",
-        archived: true,
-        needs: [ask("q3")],
-      }),
-      listed("filed", "done", ago(MINUTE), { parent: "chief" }),
-    ],
+      },
+      now: NOW,
+      projects: HERE,
+      elsewhere: [MAC],
+      settings: {
+        group: "project",
+        projects: { origin: true, rollup: true, order: "name" },
+        inbox: { order: "oldest", open: true, working: true },
+        arcs: { tasks },
+      },
+      view: turned(...folded),
+    })
+  const arcs = (...of: Parameters<typeof drawn>) =>
+    shape(drawn(...of)).filter((line) => /^arc|Arcs/.test(line))
+  for (const mark of ["asking", "failed", "done"] as const) {
+    // Shown, it asks for itself, and the bar goes to it.
+    expect(arcs(true, mark)).toEqual([
+      "## Arcs",
+      "arc: chief",
+      "arc: ops working",
+    ])
+    expect(drawn(true, mark).jumps?.inbox?.key).toContain("led")
+    // Hidden, its Arc says it, folded too, and the bar goes to the Arc.
+    expect(arcs(false, mark)).toEqual([
+      "## Arcs",
+      "arc: chief",
+      `arc: ops ${mark}!`,
+    ])
+    expect(arcs(false, mark, "arcs")).toEqual([`## Arcs ops ${mark}!, folded`])
+    expect(drawn(false, mark).jumps?.inbox?.key).toContain("ops")
+    expect(drawn(false, mark).counts.waiting).toEqual({ count: 1, mark })
   }
-  const lines = (tasks: boolean, folded: string[] = []) =>
-    pieces(
-      sidebarOf({
-        lists,
-        now: NOW,
-        projects: HERE,
-        elsewhere: [MAC],
-        settings: {
-          group: "none",
-          inbox: { order: "oldest", open: true, working: true },
-          arcs: { tasks },
-        },
-        view: turned(...folded),
-        arcs: { unread: 7, partial: false },
-      })
-    ).flatMap((piece) =>
-      piece.kind === "arc"
-        ? [[piece.row.listed.title, piece.count, piece.unread]]
-        : piece.kind === "section" && piece.arcs && piece.folded
-          ? [[piece.label, piece.arcs.count, piece.arcs.unread]]
-          : []
-    )
-  // Unfolded, each its own: a number wins over the dot, and no second
-  // mark says that a led Task asks.
-  const each = [
-    ["chief", undefined, true],
-    ["ops", 4, undefined],
-  ]
-  expect(lines(false)).toEqual(each)
-  expect(lines(true)).toEqual(each)
-  // Folded, the head says what waits in all of them.
-  expect(lines(false, ["arcs"])).toEqual([["Arcs", 4, undefined]])
 })
 
 test("Projects joins common sources across machines while preserving the original row and action keys", () => {

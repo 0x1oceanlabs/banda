@@ -13,7 +13,7 @@
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc, STAND_WORDS, type Stand } from "@banda/ui/status"
-import { type ArcBlock, type ArcsHeard, arcsOf, type ArcsSay } from "./arcs"
+import { type ArcBlock, arcsOf, type ArcsSay } from "./arcs"
 import type { Drawn, SidebarInput } from "./drawn"
 import { itemKey, keyOf, liveWork, pieceKey, type Row, rowKey } from "./rows"
 import {
@@ -256,16 +256,17 @@ const newest = (a: Entry, b: Entry) => b.at - a.at
  * which each row stands where it does, and of what it `heard` of this
  * machine's Projects: those that wait for the Person go first in Your
  * turn, and with no Project and no Thread at all, inbox zero is the first
- * run. In sections, the Arcs are the first one's lines, as `arcs` has it,
- * and stand in no other; a Task the Person pinned is drawn in Pinned
- * alone, whatever it does, and is counted and called as it stands.
+ * run. In sections, the Arcs are the first one's lines, with the `draft`
+ * of a new one, by its Pane's id, and stand in no other; a Task the Person
+ * pinned is drawn in Pinned alone, whatever it does, and is counted and
+ * called as it stands.
  */
 export function inboxOf(
   rows: readonly Row[],
   view: InboxView,
   now: number,
   heard: ProjectsHeard = {},
-  arcs: ArcsHeard = {}
+  draft?: string
 ): Inbox {
   const by: Record<Stand, Row[]> = {
     turn: [],
@@ -309,26 +310,11 @@ export function inboxOf(
       return arc && ownArc(arc.listed) ? arc : undefined
     }
   }
-  // The Tasks each Arc leads, hidden or not, by the Arc's ID alone,
-  // whatever machine has the Task, as its desk and its Tasks tab find
-  // them (`startedBy`, `ledOf`): its line counts what waits for the
-  // Person in them (#5598).
-  const arcsById = new Map(
-    rows
-      .filter((row) => row.listed.arc && row.stand !== "archived")
-      .map((row) => [row.listed.id, row])
-  )
-  const led: Record<string, Row[]> = {}
-  // Only the Arcs' section reads it.
-  for (const row of view.sections ? rows : []) {
-    const { parent, archived, on } = row.listed
-    const arc = parent && !archived && on === undefined && arcsById.get(parent)
-    if (arc) (led[itemKey(arc)] ??= []).push(row)
-  }
-  // One hidden that asks the Person still asks: the bar counts it, and
-  // the list says no inbox zero over it. One that is done or failed its
-  // Arc speaks of itself.
+  // One hidden that calls the Person still calls: the bar counts it, its
+  // Arc's line says it (`hidden`, by the Arc's key), and the list says no
+  // inbox zero over it.
   let away = 0
+  const hidden: Record<string, Row[]> = {}
   const viaArc: Jumps = {}
   for (const row of rows) {
     const arc = arcOf(row)
@@ -344,7 +330,9 @@ export function inboxOf(
         group: sectionKey("arcs"),
         key: pieceKey(undefined, itemKey(arc)),
       }
-    if (row !== arc && (row.stand === "turn" || row.stand === "open")) away++
+    if (row === arc) continue
+    if (tab === "inbox") (hidden[itemKey(arc)] ??= []).push(row)
+    if (row.stand === "turn" || row.stand === "open") away++
   }
   // Another member's Arc only where none of the Person's own has it: its
   // line stands under one more fold (#5370).
@@ -476,7 +464,7 @@ export function inboxOf(
       const calls = turn.length - turns.length
       const sleeps = by.later.filter((row) => !isPinned(row)).length
       return [
-        ...arcsOf(rows.filter(inArcs), folded, arcs, led, now),
+        ...arcsOf(rows.filter(inArcs), folded, draft, hidden, now),
         // No inbox zero: a place with nothing in it is not drawn, and the
         // first run is the first Arc's draft alone (#3892; Roma,
         // 2026-12-19, #4393).
