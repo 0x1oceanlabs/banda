@@ -520,10 +520,10 @@ pub async fn alone(call: &Call) -> Result<PersonId, Refusal> {
 /// with the Person it acts for and its Agent (ADR 0185): what `wakes.rs`
 /// and `arcs.rs` read alike.
 pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId, ArcOf)>, Error> {
-    let mut read = sql.prepare(&format!(
-        "SELECT id, agent, {HEARS}, main
+    let mut read = sql.prepare(
+        "SELECT id, agent, hears
          FROM agents_threads WHERE kind = 'arc' AND archived IS NULL",
-    ))?;
+    )?;
     let rows = read.query_map(params![], |row| {
         let arc = ArcOf {
             task: row.get(0)?,
@@ -533,8 +533,9 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
                 Some(Hears::Every) | None => None,
             },
             asked: None,
-            main: row.get(3)?,
+            main: false,
             asleep: false,
+            archived: false,
         };
         Ok((row.get::<_, AgentId>(1)?, arc))
     })?;
@@ -544,20 +545,22 @@ pub fn arcs(sql: &Connection, here: ProjectId) -> Result<Vec<(PersonId, AgentId,
         if let Some(person) = acts_for(sql, arc.task)? {
             let asked = store::asked_tasks(sql, arc.task)?.into_iter();
             arc.asked = Some(asked.map(|one| one.subject).collect());
+            arc.archived = store::hidden(sql, arc.task, person)?.is_some();
             arcs.push((person, agent, arc));
         }
     }
     Ok(arcs)
 }
 
-/// The Arcs of the Person `agent`'s Task acts for, in every other Project
-/// of this machine and of the other machines of its network, whoever else
-/// wrote in the Task, as [`gathered`] says them. The kernel names that
-/// Person to each machine, which answers for them alone (#5302).
-pub async fn arcs_elsewhere(project: &ModuleProject, agent: AgentId) -> (Vec<ArcOf>, bool, bool) {
-    let author = Participant::Agent(agent);
+/// The Arcs of the Person `author` is, or whom an Agent's Task acts for, in
+/// every other Project of this machine and, for an Agent, of the other
+/// machines of its network, whoever else wrote in the Task, and whether all
+/// answered, as [`gathered`] says them. The kernel names that Person to
+/// each machine, which answers for them alone (#5302).
+pub async fn arcs_elsewhere(project: &ModuleProject, author: Participant) -> (Vec<ArcOf>, bool) {
     let read = project.read_everywhere("arcs", author, serde_json::json!({}));
-    gathered(read.await)
+    let (arcs, answered, _) = gathered(read.await);
+    (arcs, answered)
 }
 
 /// Whether `person` is the owner, by any name of theirs.
@@ -876,28 +879,16 @@ pub fn say_whose(
     Ok(())
 }
 
-/// What an Arc hears, of its row: the main one every Project, whatever its
-/// Person named before it was main (ADR 0187, decision 3).
-const HEARS: &str = "iif(main, NULL, hears)";
-
 /// What Arc `arc` hears as its row keeps it, as JSON; none for every
 /// Project.
 pub fn kept_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {
-    Ok(sql
-        .prepare_cached(&format!("SELECT {HEARS} FROM agents_threads WHERE id = ?1"))?
-        .query_row(params![arc], |row| row.get(0))?)
-}
-
-/// The Projects its Person named for Arc `arc`, as JSON, kept while it is
-/// main and hears every one.
-pub fn named_hears(sql: &Connection, arc: ThreadId) -> Result<Option<String>, Error> {
     Ok(sql
         .prepare_cached("SELECT hears FROM agents_threads WHERE id = ?1")?
         .query_row(params![arc], |row| row.get(0))?)
 }
 
 /// Whether Arc `arc` hears `project`, as its row keeps it now: every one
-/// with none kept, as the main Arc; none where a newer engine wrote it in
+/// with none kept; none where a newer engine wrote it in
 /// another shape, so a read it opens stays shut (ADR 0207).
 pub fn hears_project(sql: &Connection, arc: ThreadId, project: ProjectId) -> Result<bool, Error> {
     Ok(match read_hears(kept_hears(sql, arc)?) {
@@ -1405,7 +1396,7 @@ pub(crate) mod tests {
         let (person, other) = (PersonId::new(), PersonId::new());
         let arc = task(&sql, Participant::Person(person), AgentId::new());
         let kept = |hears: Option<&str>| {
-            store::set_kind(&sql, arc, TaskKind::Arc, hears).unwrap();
+            store::set_kind(&sql, arc, TaskKind::Arc, hears, "8").unwrap();
         };
         let said = |caller| {
             let arc = store::thread(&sql, arc).unwrap().unwrap();
@@ -1415,14 +1406,7 @@ pub(crate) mod tests {
         assert_eq!(said(Some(person)), Some(Hears::Every));
         let heard = vec![ProjectId::new()];
         kept(Some(&store::json(&heard).unwrap()));
-        let named = Some(Hears::Projects(heard));
-        assert_eq!(said(Some(person)), named);
-        // Main for a while, as its machine was alone, it hears every one, and
-        // then those named again (#5511).
-        store::set_main(&sql, arc, true).unwrap();
-        assert_eq!(said(Some(person)), Some(Hears::Every));
-        store::set_main(&sql, arc, false).unwrap();
-        assert_eq!(said(Some(person)), named);
+        assert_eq!(said(Some(person)), Some(Hears::Projects(heard)));
         assert_eq!(said(Some(other)), None);
         assert_eq!(said(None), None);
         kept(Some(r#"{"newer":1}"#));

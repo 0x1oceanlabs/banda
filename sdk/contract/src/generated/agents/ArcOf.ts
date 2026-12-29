@@ -14,11 +14,17 @@ export type ArcOf = { task: ThreadId, project: ProjectId, hears?: Array<ProjectI
  */
 asked?: Array<string>, 
 /**
- * Whether it is its Person's main Arc (ADR 0187).
+ * Never said: every Arc is equal (ADR 0227). An engine from before
+ * says it of its Person's main one, and nothing here reads it.
  */
 main?: boolean, 
 /**
- * Whether its Project is not trusted, so nothing wakes it: only the
- * main Arc is said so, as no other is elected main while it is.
+ * Never said, as an engine from before says it of a main Arc whose
+ * Project is not trusted, so nothing wakes it.
  */
-asleep?: boolean, };
+asleep?: boolean, 
+/**
+ * Its Person put it in the Archive for themselves alone (#3425): it
+ * is woken as before, and is none of those they have listed.
+ */
+archived?: boolean, };

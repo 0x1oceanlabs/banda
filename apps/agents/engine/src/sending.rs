@@ -793,8 +793,10 @@ pub(crate) fn send(
             let (thread, agent) = start_new(tx, author, (harness, &start), of, settings, fence)?;
             if let Some(arc) = arc {
                 let (arc, project) = *arc;
-                // Trusted now, not as its Copy began to be made.
-                arcs::start(tx, author, project.trusted(), thread, arc)?;
+                let made = arcs::start(tx, author, &project, thread, arc)?;
+                if made == (arcs::Changed::Became { first: true }) {
+                    crate::waits::tasks::first(tx, author, thread)?;
+                }
                 if named {
                     store::settle_title(tx.sql(), thread)?;
                 }

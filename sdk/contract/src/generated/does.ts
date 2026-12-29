@@ -117,6 +117,7 @@ export const DOES = {
   "agents.rename": "act",
   "agents.react": "act",
   "agents.make_arc": "act",
+  "agents.place_arc": "act",
   "agents.suggest_title": "act",
   "agents.switch": "act",
   "agents.ask_switch": "act",

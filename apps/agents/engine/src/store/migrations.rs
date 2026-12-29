@@ -828,4 +828,17 @@ ALTER TABLE agents_waits ADD COLUMN looked INTEGER;
 ALTER TABLE agents_waits ADD COLUMN changed INTEGER;
 ALTER TABLE agents_waits ADD COLUMN failed INTEGER NOT NULL DEFAULT 0;
 "#,
+    r#"
+-- Every Arc is equal (ADR 0227; `arcs.rs`). The one that was main hears every
+-- Project as its own setting now, and what it asked to be told of stays; no
+-- code reads `main`, nor `given` of `agents_waits`, from here on. And each
+-- has its place among its Person's: as they became Arcs, where that is
+-- known, the one that was main before all.
+ALTER TABLE agents_threads ADD COLUMN place TEXT;
+UPDATE agents_threads
+    SET place = printf('%012x', iif(main, 0, COALESCE(arc_since, created_at)))
+        || substr(id, -12) || '8'
+    WHERE kind = 'arc';
+UPDATE agents_threads SET hears = NULL, main = 0 WHERE main;
+"#,
 ];

@@ -138,11 +138,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   keeps its Person's work in view (`TaskKind`, `agents_threads.kind`, on
   `ThreadSummary` and `TaskCard`, said by `thread.kind`). Only `arcs.rs`
   writes it, for `agents.make_arc`, in a trusted Project. Since an
-  Arc is woken unasked, which widens what its Agent does, a Person makes
-  one with `Trust`, as `projects.trust` asks, and of Agents only that of
-  their main Arc does, of a Task of their own Person in its own Project,
-  as its call says who it is; none turns one back. A Person starts a new
-  one with `agents.send { arc: { hears?, title? } }`, in one write
+  Arc is woken unasked, which widens what its Agent does, its Person
+  alone makes one, with `Trust`, as `projects.trust` asks; an Agent offers
+  it (ADR 0227, decision 3). No other member changes it or turns it back.
+  A Person starts a new
+  one with `agents.send { arc: { hears?, title?, others? } }`, in one write
   (`arcs::start`): it is an Arc from its first message, and a `title` is
   its Person's, which no turn takes over. An Arc hears every
   Project, or those `hears` names (none named is every one).
@@ -154,7 +154,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   in its latest turn that began when none is seen, but a turn another
   Task asked (`store::unread`, for Arcs alone in `listing::listed`).
   `tasks` says the sum of the reader's own Arcs in the Project not
-  archived, whatever its limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the Arcs' folder
+  archived, whatever its limit, as `arcs` `{unread, of}` (`model::ArcsUnread`): the section Arcs
   adds every list's, of each Project and machine, and counts nothing.
   Beside it, `arcs.waiting` counts the messages the Project's Tasks sent
   that wait in its outbox for another machine, by the Task they wait for
@@ -169,44 +169,32 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   only for marks moved, a Task that came, a new title others wait on and
   an Arc deleted.
 
-- **A Person has one main Arc** (ADR 0187; `arcs.rs`), the others under
-  it: `agents_threads.main`, `main` on the card and `agents.arcs`. It is
-  elected, never asked (effect `arc-main`, as an Arc is made and as the
-  engine opens a trusted Project, after a second for the network): where
-  each machine of the Person's answered `agents.arcs` and no Arc there
-  is main, the oldest of theirs, its ID the lowest, becomes main,
-  written by its own Project alone, so two machines elect the same one.
-  While one does not answer, an election elects among those that did,
-  within seconds of a start and at once otherwise (`arcs::ELECT_EARLY`):
-  a machine away, as a laptop closed, holds nothing (#3206). A write
-  that failed reads again that hour, then at the next start. A read
-  waits for every Project of its machine to open first (#3186). Where
-  two elections made two, at once or apart while a machine was away, the
-  next one that sees both keeps the lower ID, and the other is turned
-  back to an Arc under it by its own Project; so is a second main one a
-  move brought into a Project. A Project reads once more after it
-  elected, an election that did not hear every machine reads again its
-  hour long while one is main there, and after that a trusted Project
-  that holds an Arc reads on every ten minutes while it is open
-  (`arcs::read_on`): so two main ones meet within ten minutes of their
-  machines meeting, and the higher's Project turns it back (#3206).
-  Where every machine answered twice running and none is main any more,
-  as once its Person was removed from the machine theirs is on, it
-  elects one (#5412); while a machine is away or a Project does not
-  open, which may hold it, it elects none, and a Project on its way to
-  another machine, which answers on neither, has until the second read.
-  Each Person's election, the owner's or a member's, reads the machines
-  of the network for them alone, whoever wrote in their Arc since: the
-  kernel names who began it (#5302), and a machine they are no member of
-  has none to say. One whose Banda names no Persons
-  (`devices::NAMES_PERSONS`) is not asked for a member's, and reads as
-  one that did not answer. A member who was removed has none elected
-  anew, and nothing of this machine wakes an Arc of theirs elsewhere
-  (`starters::left`). Of a Project not trusted,
-  `agents.arcs` says the main Arc alone, `asleep`: woken by nothing, but
-  no other is elected beside it. The main Arc is never turned back,
-  archived, by the Person or a window's marks, nor deleted
-  (`rules/archive.rs`); put off, it may be.
+- **Every Arc is equal** (ADR 0227; `arcs.rs`): a Person has as many as
+  they make, none above another, and any is archived, deleted or turned
+  back into a Task as any, the last too. None is made in its place. The
+  word `main` stays in the contract for an engine from before, which
+  elects one of its own; no code here says it or reads it, and an
+  `arc-main` effect such an engine left ends with nothing done. The
+  update made hearing every Project the setting of the Arc that was main.
+  `agents.arcs` says none of a Project not trusted.
+- **A Person's first Arc is told of every Task from its start** (ADR 0227,
+  decision 4): in the write that makes it, the core asks for `person`
+  (`tasks::first`) where they have no other listed. The engine lists this
+  machine's itself, those not archived of trusted Projects
+  (`arcs::others_here`, and its own Project's in the write); of the other
+  machines it knows by `others`, a hint of who asks, as the window has every
+  machine's list. Left out, there is none: two first Arcs on machines apart
+  are both told, which is better than none.
+- **The Arcs stand in their Person's order** (ADR 0227, decision 6):
+  `agents_threads.place`, on the Arc's row (`ListedThread::place`), a text
+  of hex digits compared as text, so every window sorts the Arcs of all
+  machines alike and one drag writes one row, the dragged Arc's, with
+  `agents.place_arc`, as a pin is written. An Arc gets its place as it
+  becomes one (`arcs::made_at`): the moment, in 12 digits, then the last 12
+  of its ID, then `8`. So it comes last, no two are equal, and as none ends
+  in `0` another always fits between two. It keeps it through an archive
+  and a move, and loses it turned back into a Task. A new place is said as
+  `thread.kind`, at which a list reads the row again.
 
 - **An Arc's Agent is told what an Arc is** (#4293): the Banda skill's
   topic `arc` (`skill/arc.md`) is the one text of it, in the glossary's
@@ -314,12 +302,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Arc's own Person's, whoever's turn asked (#5369). It is no end
   a turn waits for, so the Arc that has it alone stands Open
   (`store::waits_on`), and "Stop waiting" ends it with the rest. Banda
-  gives `person` to an Arc as it becomes main (`agents_waits.given`) and
-  takes it, with a quiet line, from one that is main no more
-  (`tasks::turned_main`). One its Agent asked for stays, and so do the
-  Projects its Person named for it, as when its machine was alone and
-  elected it for a while (#5511). Every other Arc begins with none. The update gave it to the main Arc there was, and
-  told the others so once (`tasks::untold`). The listener `arc-wakes` hears `thread.stands`;
+  asks for `person` for a Person's first Arc as it starts, and for no other
+  (`tasks::first`): from then on it is as its Agent's own. The update to ADR
+  0220 told the Arcs there were, but the main one then, that they are told
+  of nothing by themselves, once (`tasks::untold`). The listener `arc-wakes` hears `thread.stands`;
   where `counts::for_person` holds, it queues the effect `wake-arcs` in
   the same transaction, marked with the Task's latest turn and why it
   calls (`Calls`): a turn that ended well with a step of its Plan
@@ -537,7 +523,6 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Task calling its owner again. One that called the other ID is said to no
   one again, so many old Tasks ring for none; one they wrote in here, which
   called no one, rings now, and what comes next rings and wakes their Arcs.
-  Their main Arc is elected again, as at a start.
 - **A message answers another, and carries its Person's reactions**
   (#4146, rows 68 and 81 of #2742). `agents.send`'s `replies` names a
   message of the same Task, and the engine refuses any other. The message

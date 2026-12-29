@@ -317,8 +317,7 @@ async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
         let can = world.listed(thread).await.can;
         let can = can.expect("a Person reads what they may do");
         // What the engine said last of it comes to the list: where it
-        // stands, and its `can`, which a main Arc changes alone, said a
-        // moment after the change (#4287).
+        // stands, and its `can`, said a moment after the change (#4287).
         stands_said(&world, thread).await;
         let said_can = async || {
             let said = world.facts("thread.stands").await;
@@ -369,13 +368,12 @@ async fn a_task_s_can_in_the_list_says_what_its_commands_do() {
     let (away, _) = world.finish(None, "put it away").await;
     world.archive(person, &away, true).await.unwrap();
     assert_eq!(held(&away).await, all(true, true, false));
-    // Their main Arc is neither archived nor deleted.
+    // An Arc as any Task, their only one too (ADR 0227, decision 2).
     let (main, _) = world.finish(None, "keep it all in view").await;
     arc_by(&world, person, world.project, &main, true)
         .await
         .unwrap();
-    world.until(&main, |v| v.thread.main).await;
-    assert_eq!(held(&main).await, all(false, false, true));
+    assert_eq!(held(&main).await, all(true, false, true));
     // One that asks, and one at work, are put away by neither.
     let asks = world.send(None, "please ask first").await;
     world.until(&asks["task"], asking).await;

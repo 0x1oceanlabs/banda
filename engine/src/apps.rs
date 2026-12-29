@@ -1667,8 +1667,8 @@ mod tests {
                 &["agents.react"],
             ),
             (
-                Called,
-                "a Person makes an Arc with Trust, and of Agents only their main Arc's, seldom, with `banda call` (ADR 0185, 0187)",
+                Persons,
+                "a Person alone makes an Arc; an Agent offers it to them (ADR 0227, decision 3)",
                 &["agents.make_arc"],
             ),
             (
@@ -1776,7 +1776,7 @@ mod tests {
             ),
             (
                 Called,
-                "a Task's turns, where it runs, its name and whether it is archived or pinned are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
+                "a Task's turns, where it runs, its name, whether it is archived or pinned and where an Arc stands are its Person's to steer from the window; an Agent that manages Tasks as they do calls it (ADR 0162)",
                 &[
                     "agents.stop",
                     "agents.retry",
@@ -1793,6 +1793,7 @@ mod tests {
                     "agents.unarchive",
                     "agents.stop_waiting",
                     "agents.pin",
+                    "agents.place_arc",
                     "agents.rename",
                 ],
             ),

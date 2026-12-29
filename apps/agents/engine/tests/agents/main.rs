@@ -48,13 +48,13 @@ mod crews;
 mod decisions;
 mod doing;
 mod entries;
+mod equal_arcs;
 mod forks;
 mod held;
 mod images;
 mod lanes;
 mod later;
 mod limited;
-mod main_arcs;
 mod messages;
 mod moved_projects;
 mod moves;
@@ -1442,6 +1442,13 @@ impl World {
     }
 }
 
+/// What `arc` asked to be told of other Tasks, as its list says it.
+async fn told_of(world: &World, arc: &Value) -> Vec<String> {
+    let waits = world.listed(arc).await.waits.into_iter();
+    let asked = waits.filter(|on| on.source == "agents.tasks");
+    asked.map(|on| on.subject).collect()
+}
+
 /// `who` makes `task` of `world` an Arc, or turns it back, called in
 /// `project`.
 async fn arc_by(
@@ -1471,11 +1478,6 @@ async fn arc_asked(
         .kernel
         .call(passed, "agents.make_arc", Some(project), command, params);
     made.await
-}
-
-/// Whether `task` of `world` is its Person's main Arc, as its card says.
-async fn main_arc(world: &World, task: &Value) -> bool {
-    world.thread(task).await.thread.main
 }
 
 /// The next piece `heard` says, in time.

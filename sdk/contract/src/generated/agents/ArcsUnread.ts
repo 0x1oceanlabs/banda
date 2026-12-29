@@ -6,7 +6,7 @@ import type { WaitsFor } from "./WaitsFor";
  * The unread messages of a Project's Arcs not archived, added, but those
  * of another Person's Arcs than the reader (`ListedThread::of`), and what
  * waits in its outbox for another machine's Tasks (ADR 0187, decision 8,
- * which says how the Arcs' folder adds every list's).
+ * which says how the Arcs' section adds every list's).
  */
 export type ArcsUnread = { 
 /**

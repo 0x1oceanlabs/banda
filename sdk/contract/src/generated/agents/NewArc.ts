@@ -7,13 +7,15 @@ import type { ProjectId } from "../ProjectId";
  */
 export type NewArc = { 
 /**
- * The Projects it may read and be told of; none for every one. Where it
- * is elected its Person's main Arc, as their first one is, it hears
- * every Project all the same (ADR 0187, decision 3).
+ * The Projects it may read and be told of; none for every one.
  */
 hears?: Array<ProjectId>, 
 /**
  * Its name, as its Person gave it, so no turn names it; none to name
  * it after its first turn, as any Task.
  */
-title?: string, };
+title?: string, 
+/**
+ * As [`MakeArc::others`].
+ */
+others?: boolean, };

@@ -259,7 +259,7 @@ pub fn evidence<T: DeserializeOwned>(
 
 /// A Thread's summary, then its Agent.
 const THREAD: &str = "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent,
-    copy, plan, kind, main FROM agents_threads";
+    copy, plan, kind FROM agents_threads";
 
 fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
     Ok(ThreadSummary {
@@ -276,7 +276,7 @@ fn read_thread(row: &Row<'_>) -> rusqlite::Result<ThreadSummary> {
             "arc" => TaskKind::Arc,
             _ => TaskKind::Task,
         },
-        main: row.get("main")?,
+        main: false,
     })
 }
 
@@ -483,7 +483,7 @@ pub fn thread_rows(
     // The Person's marks come with each row, not by a query of their own.
     let mut statement = sql.prepare(
         "SELECT id, COALESCE(harness, ''), title, updated_at, was_title, agent, parent,
-                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind, main,
+                archived, v.later, v.seen, v.pinned, v.hidden, copy, plan, kind,
                 COALESCE(json_extract(settings, '$.plan'), 0)
          FROM agents_threads LEFT JOIN agents_views v ON v.thread = id AND v.person = ?3
          WHERE side_of IS NULL AND (?1 IS NULL OR id = ?1)
@@ -497,7 +497,7 @@ pub fn thread_rows(
     let rows = statement.query_map(params![only, limit, person], |row| {
         let agent_and_parent = (row.get(5)?, row.get(6)?);
         let marks = (maybe_column(row, 7)?, marks_at(row, 8)?);
-        let plan_mode = row.get(16)?;
+        let plan_mode = row.get(15)?;
         Ok((read_thread(row)?, agent_and_parent, plan_mode, marks))
     })?;
     Ok(rows.collect::<rusqlite::Result<Vec<_>>>()?)
@@ -636,28 +636,38 @@ pub fn switch(sql: &Connection, thread: ThreadId, harness: &str) -> Result<(), E
     Ok(())
 }
 
-/// Writes that Arc `arc` is its Person's main one, or is it no more. The
-/// Projects its Person named for it stay kept, and are what it hears once it
-/// is main no more (`starters::kept_hears`).
-pub fn set_main(sql: &Connection, arc: ThreadId, main: bool) -> Result<(), Error> {
-    let set = "UPDATE agents_threads SET main = ?2 WHERE id = ?1";
-    sql.execute(set, params![arc, main])?;
+/// The place of `thread` among its Person's Arcs; none for one that is no
+/// Arc.
+pub fn place(sql: &Connection, thread: ThreadId) -> Result<Option<String>, Error> {
+    Ok(sql
+        .prepare_cached("SELECT place FROM agents_threads WHERE id = ?1")?
+        .query_row(params![thread], |row| row.get(0))?)
+}
+
+/// Writes that `arc` stands at `place` among its Person's Arcs.
+pub fn set_place(sql: &Connection, arc: ThreadId, place: &str) -> Result<(), Error> {
+    let set = "UPDATE agents_threads SET place = ?2 WHERE id = ?1";
+    sql.execute(set, params![arc, place])?;
     Ok(())
 }
 
 /// Makes a Thread of `kind` (ADR 0185), hearing the Projects in `hears`, as
-/// JSON, or every one.
+/// JSON, or every one. An Arc keeps the place it has, or stands at `place`;
+/// a Task has none.
 pub fn set_kind(
     sql: &Connection,
     thread: ThreadId,
     kind: TaskKind,
     hears: Option<&str>,
+    place: &str,
 ) -> Result<(), Error> {
+    let arc = kind == TaskKind::Arc;
     sql.execute(
-        "UPDATE agents_threads SET kind = ?2, hears = ?3 WHERE id = ?1",
-        params![thread, word(kind), hears],
+        "UPDATE agents_threads
+         SET kind = ?2, hears = ?3, place = iif(?4, COALESCE(place, ?5), NULL) WHERE id = ?1",
+        params![thread, word(kind), hears, arc, place],
     )?;
-    if kind == TaskKind::Arc {
+    if arc {
         arc_talk::mark(sql, thread)?;
     }
     Ok(())

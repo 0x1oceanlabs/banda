@@ -520,9 +520,8 @@ fn cause_of(
 }
 
 /// This Project's Arcs of its caller's Person, as `agents.arcs` answers:
-/// in a Project not trusted, whose Arcs wake for nothing, the main one
-/// alone, asleep, and none to a caller whose Person this machine does not
-/// know. Each machine names its Persons its own way
+/// none in a Project not trusted, whose Arcs wake for nothing, nor to a
+/// caller whose Person this machine does not know. Each machine names its Persons its own way
 /// (ADR 0179, decision 19), so the one that answers sorts them.
 pub async fn answer(call: &Call) -> Result<Vec<ArcOf>, Refusal> {
     match call.own(Right::Read).await {
@@ -531,18 +530,19 @@ pub async fn answer(call: &Call) -> Result<Vec<ArcOf>, Refusal> {
     }
 }
 
-/// `person`'s Arcs of `project`, but those in the Archive, `asleep` where it
-/// is not trusted: then the main one alone, so none is elected beside it, as
-/// an engine that knows no `asleep` would wake the rest.
+/// `person`'s Arcs of `project`, but those in the Archive; none where it is
+/// not trusted.
 async fn arcs(project: &ModuleProject, person: PersonId) -> Result<Vec<ArcOf>, Refusal> {
-    let (here, asleep) = (project.id(), !project.trusted());
+    if !project.trusted() {
+        return Ok(Vec::new());
+    }
+    let here = project.id();
     let read = move |sql: &Connection| {
         // As they go by now ([`live`]).
         let person = starters::names::of(sql, person)?;
         let arcs = starters::arcs(sql, here)?.into_iter();
-        let theirs = arcs.filter(|(whose, _, arc)| *whose == person && (arc.main || !asleep));
-        let theirs = theirs.map(|(_, _, arc)| ArcOf { asleep, ..arc });
-        Ok(theirs.collect())
+        let theirs = arcs.filter(|(whose, ..)| *whose == person);
+        Ok(theirs.map(|(.., arc)| arc).collect())
     };
     Ok(project.read(read).await?)
 }
@@ -597,8 +597,10 @@ impl Known {
         let here = arcs(project, person).await;
         let whole = here.is_ok();
         let mut all = here.unwrap_or_default();
-        let (elsewhere, answered, _) = starters::arcs_elsewhere(project, agent).await;
+        let agent = Participant::Agent(agent);
+        let (elsewhere, answered) = starters::arcs_elsewhere(project, agent).await;
         all.extend(elsewhere);
+        // An engine from before says a main one in a Project not trusted.
         all.retain(|arc| !arc.asleep);
         let stands = if whole && answered { FRESH } else { AGAIN };
         let mut known = self.0.lock().unwrap();
@@ -947,6 +949,7 @@ mod tests {
             asked: asked.map(|asked| asked.iter().map(|one| (*one).to_owned()).collect()),
             main: false,
             asleep: false,
+            archived: false,
         };
         let news = News::Task {
             started: Some(false),

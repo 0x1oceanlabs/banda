@@ -98,6 +98,12 @@ unread?: number,
  */
 hears?: Hears, 
 /**
+ * Of an Arc, its place among its Person's, compared as text, the lowest
+ * first (ADR 0227; `agents.place_arc`). Left out for any other Task,
+ * and by an engine from before.
+ */
+place?: string, 
+/**
  * Of an Arc of another Person than the one who calls, whose it is
  * (#5370): a window keeps it apart from the caller's own and names
  * them by `members.list`. Left out for the caller's own, for the
@@ -199,7 +205,8 @@ plan?: Array<TaskStep>,
  */
 kind?: TaskKind, 
 /**
- * Whether it is its Person's main Arc (ADR 0187); left out when not.
+ * Never said: every Arc is equal (ADR 0227). An engine from before says
+ * it of its Person's main one.
  */
 main?: boolean, 
 /**

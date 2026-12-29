@@ -264,9 +264,9 @@ fn only_questions_and_asks_write_a_question() {
 }
 
 /// A Task's kind has one writer (ADR 0185): the store writes it in
-/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc`, a new
-/// Arc's `agents.send` and the election of a Person's main Arc (ADR 0187),
-/// calls it.
+/// `set_kind` alone, and only `arcs.rs`, behind `agents.make_arc` and a new
+/// Arc's `agents.send`, calls it. So with an Arc's place, behind
+/// `agents.place_arc`. And no Arc is main (ADR 0227): nothing writes that.
 #[test]
 fn only_make_arc_writes_a_tasks_kind() {
     for (path, code) in code() {
@@ -274,18 +274,21 @@ fn only_make_arc_writes_a_tasks_kind() {
         let code = shipped(&code);
         if file != TASK_ROW {
             assert!(
-                !code.contains("SET kind")
-                    && !code.contains("SET main")
-                    && !code.contains("main = ?"),
-                "{} writes a Task's kind or whether it is its Person's main Arc; only \
-                 store::set_kind does",
+                !code.contains("SET kind") && !code.contains("agents_threads SET place"),
+                "{} writes a Task's kind or an Arc's place; only the store's `set_kind` \
+                 and `set_place` do",
                 path.display()
             );
         }
+        assert!(
+            !code.contains("SET main") && !code.contains("main = ?"),
+            "{} says that an Arc is main; none is",
+            path.display()
+        );
         if file != "arcs.rs" && file != TASK_ROW {
             assert!(
-                !code.contains("set_kind("),
-                "{} sets a Task's kind; only arcs.rs does",
+                !code.contains("set_kind(") && !code.contains("set_place("),
+                "{} sets a Task's kind or an Arc's place; only arcs.rs does",
                 path.display()
             );
         }

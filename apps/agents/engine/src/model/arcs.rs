@@ -1,5 +1,5 @@
 //! The model's words of an Arc as each Project answers for it (ADR 0185,
-//! ADR 0187), and how what Projects answered everywhere reads. Kept apart
+//! ADR 0227), and how what Projects answered everywhere reads. Kept apart
 //! from `model.rs` for its size; the model's, as the rest.
 
 use super::{ItemId, ThreadId};
@@ -11,8 +11,7 @@ use ts_rs::TS;
 
 /// What kind a Task is (ADR 0185): an ordinary one, or an Arc, which keeps
 /// its Person's work in view. Only `arcs.rs` writes it: for
-/// `agents.make_arc`, a new Arc's `agents.send` and the election of the
-/// main Arc (ADR 0187).
+/// `agents.make_arc` and a new Arc's `agents.send`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "lowercase")]
 #[ts(export, export_to = "agents/")]
@@ -46,15 +45,21 @@ pub struct ArcOf {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub asked: Option<Vec<String>>,
-    /// Whether it is its Person's main Arc (ADR 0187).
+    /// Never said: every Arc is equal (ADR 0227). An engine from before
+    /// says it of its Person's main one, and nothing here reads it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub main: bool,
-    /// Whether its Project is not trusted, so nothing wakes it: only the
-    /// main Arc is said so, as no other is elected main while it is.
+    /// Never said, as an engine from before says it of a main Arc whose
+    /// Project is not trusted, so nothing wakes it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     #[ts(optional, as = "Option<bool>")]
     pub asleep: bool,
+    /// Its Person put it in the Archive for themselves alone (#3425): it
+    /// is woken as before, and is none of those they have listed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[ts(optional, as = "Option<bool>")]
+    pub archived: bool,
 }
 
 /// What an Arc is set to hear, as its list says it (#3912). That none of it
