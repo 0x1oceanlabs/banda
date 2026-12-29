@@ -114,13 +114,12 @@ export function PaneRow({
                   </span>
                 )
               )}
-              {/* The × takes its place under the pointer, so it has no card,
-                  and its name is for a screen reader. */}
+              {/* The × takes its place under the pointer, so it has no card.
+                  Its name is a title, which is no part of the row's name. */}
               {summary && !under && (
-                <>
+                <span className="flex shrink-0" title={projectLabel(summary)}>
                   <ProjectSign project={summary} size={14} />
-                  <span className="sr-only">{projectLabel(summary)}</span>
-                </>
+                </span>
               )}
             </span>
             <span data-acts-room="" className="[grid-area:1/1]" />
