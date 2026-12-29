@@ -35,15 +35,10 @@ import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
 import type { WindowApi } from "@banda/ui/module"
 import { doesOf, lookOf, standOf } from "@banda/ui/status"
-import {
-  ChevronRightIcon,
-  CircleDotIcon,
-  EyeIcon,
-  EyeOffIcon,
-  FlagIcon,
-} from "lucide-react"
+import { ChevronRightIcon, EyeIcon, EyeOffIcon, FlagIcon } from "lucide-react"
 import type { ReactNode } from "react"
 import { toast } from "@banda/ui/components/sonner"
+import { AskMark } from "../asking/AskMark"
 import { isNews, needsOf } from "../list/rows"
 import { eyeFacts, keyOf, lineOf, type Watched } from "./eye"
 import { grouped } from "./led"
@@ -282,7 +277,7 @@ export function ForYouSection({
           {list.map((one) => (
             <Line
               key={one.id}
-              sign={<CircleDotIcon className="text-attention" />}
+              sign={<AskMark />}
               under={
                 one.task?.listed.title ??
                 one.under ??
