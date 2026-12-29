@@ -51,20 +51,22 @@ const ask = (
     ],
   })
 
-/** Scrolls the chat so the Question `card` is out of sight, its title
- * above the view: the line over the composer shows only then (ADR 0230). */
+/** Scrolls the chat so the Question `card` is above the view, or as far
+ * up as the chat goes: the line over the composer shows only while one is
+ * out of sight (ADR 0230). Its title alone is not enough: a card taller
+ * than the view is in sight by its answers. */
 const away = (card: Locator) =>
   card.evaluate((card) => {
     const view = card.closest("[data-slot=message-scroller-viewport]")!
     view.scrollTop +=
-      card.getBoundingClientRect().top - view.getBoundingClientRect().top + 72
+      card.getBoundingClientRect().bottom - view.getBoundingClientRect().top
   })
 
-/** Sends a message after the Questions asked so far: it stands at the
- * view's top and they are above it, out of sight. */
+/** Sends a message after the Questions asked so far, long enough that they
+ * are above the view, out of sight. */
 async function past(card: Locator, box: Locator) {
-  await box.fill("and on")
-  await box.press("Enter")
+  await box.fill(`and on\n\n${"A line of it.\n\n".repeat(12)}`)
+  await box.press("ControlOrMeta+Enter")
   await expect(card.getByText("You said: and on")).toBeVisible()
 }
 
