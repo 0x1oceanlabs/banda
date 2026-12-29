@@ -1317,7 +1317,7 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `pulls`, whose facts others read, and come back with each news of it
   until its watch ends.
 - **A Thread has settings: a mode, Plan, and the Harness's options.** The
-  modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, under the message box
+  modes are Supervised, Auto-accept edits, Auto and Full access. Only a Person changes them, in the message box
   (`agents.configure`, which needs the Decide right): how freely an Agent
   acts decides what it asks. Claude Code's, Codex's and Antigravity's own
   modes are offered too (`offer.modes`, ADR 0200), by their own names,
@@ -1486,12 +1486,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   its first words after a message its Person wrote into a running turn
   stay out of that line. A turn no Person opened (`TurnView.by_person`)
   says "Came by itself" and when, on the notice that opened it. Its
-  message box is one row at every width (`Composer.tsx`). In the box
-  (below), all it runs with is under ⋯, with its context, its session's
-  cost, its folder, the Projects it hears (`ListedThread.hears`, #3912)
-  and its last changes (`thread/ArcFacts.tsx`); under the box, its
-  controls stand in the line and the ⋯ at its end holds those facts. The rest, its entries, menus and lines, is a
-  Task's. `ThreadAround.arc` says it, from the row's `kind`.
+  message box is a Task's (`Composer.tsx`, below). The window doesn't say
+  yet which Projects it hears (`ListedThread.hears`; #5769). The rest,
+  its entries, menus and lines, is a Task's. `ThreadAround.arc` says it,
+  from the row's `kind`.
 - **A Thread's screen has one rule** (#5698 for an Arc, #5716 for every
   Task): two sizes, one grey line, one set of gaps, one clock by 24
   hours (`talkClock`). The sizes are the type scale's
@@ -1521,24 +1519,27 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   Question's card) stands on the plain fill with no edge, its head 44 px;
   one sign says "asks you", the orange triangle (`asking/AskMark.tsx`),
   and a Question's card has no orange edge and no coloured words. The
-  message box is 44 px, and its line, the line under it and the
-  Question's line over it share two columns: a sign's middle at 22 px,
-  the words at 46. The Question's line shows only while an open Question
+  message box's + and the Question's line over it share a column: a
+  sign's middle at 22 px. The Question's line shows only while an open Question
   is out of sight (ADR 0230). On the desk a row of
   "Keeping an eye on" begins with what is watched, a time's too, and says
   under it how often and when (`lineOf`, `thread/eye.ts`). A short turn's
   fold shows only under the pointer in an Arc's talk alone (#5644).
-- **The message box has two looks, and `agents.toml`'s `message-box`
-  picks one** (#5707; Settings, Agents, "Message box"; `MessageBox` in
-  `engine/src/sending.rs`). Under the box, the default: the box is one
+- **The message box is one** in a Task, an Arc and a New Task (#5762):
+  the words over the whole width, then a row of controls at the box's
+  foot: +, Plan when on, and at the right access (its icon alone, its
+  name in the tooltip and the menu), the account, the model with its
+  effort, the context and Send. What gives way in a narrow box asks its
+  own width (`@container/box`), never whom it writes to; under 17.5rem
+  the controls fold into the one ⋯ (#4538).
+- **`agents.toml`'s `message-box` has another look** (#5707; Settings,
+  Agents, "Message box"; `MessageBox` in `engine/src/sending.rs`). Under
+  the box: the box is one
   row (+, the words, Send) that grows down with the words, and a quiet
   line under it holds Plan when on, the Agent, the model with its
   effort, access, and at its end the context: 4 px under the box, 24
   high, 6 over the dock's edge, the Agent's sign under the + and the
-  model's name under the words (`UNDER` in `composer/footer.tsx`). In the box:
-  the same controls in the box's second row, beside Send. They are the
-  same controls and menus either way, and under 14rem they fold into
-  the one ⋯ (#4538). The key is read with the look (`useUnderBox`), so every open box
+  model's name under the words (`UNDER` in `composer/footer.tsx`). The key is read with the look (`useUnderBox`), so every open box
   follows it at once, and the details card beside the chat ends at the
   box's bottom in either look.
 - **While an Arc's machine is away or stopped** its head says since when,

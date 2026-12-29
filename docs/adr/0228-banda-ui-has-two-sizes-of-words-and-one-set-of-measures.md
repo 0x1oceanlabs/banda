@@ -7,6 +7,9 @@ date: 2026-12-28
 
 _Accepted by Roma on 2026-12-29, who saw it built (#5752)._
 
+_Amended 2026-12-29 (#5762): the message box has two rows, the words and
+under them the controls, so 44 is no longer its height._
+
 _It serves [what we build](../what-we-build.md), principle 3 (everything
 is an App: the Window and every App draw with one vocabulary), and is
 step 1 of the plan #5714. It amends
@@ -84,7 +87,7 @@ that set. The plan #5714 carries it into the Window, step by step.
    | | |
    |---|---|
    | Signs | 16 beside words of 14, 14 beside words of 12, an arrow 12 |
-   | Heights | 32 a row, a button, a field; 28 a small button; 24 a control of 12; 44 a head, the message box, a line over it; 48 a row of two lines; 20 a tag, 16 a count |
+   | Heights | 32 a row, a button, a field; 28 a small button; 24 a control of 12; 44 a head, a line over the message box; 48 a row of two lines; 20 a tag, 16 a count |
    | Gaps | 4, 8, 12, 16, 24; 1 between rows. A sign and its words: 8 at 14, 4 at 12 |
    | Inside | 12 to words, 8 to a sign |
    | Corners | 28, 20, 14, 11, 8, 4 and round (ADR 0080, decision 6, which stands) |

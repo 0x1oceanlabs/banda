@@ -2,12 +2,13 @@
  * An Arc's chat in the new window (#5597; ADR 0187, decision 6): a talk
  * with an assistant. Its face and one line of words are its head, it
  * speaks in plain text with one line of work after its words, and its
- * message box is one row. A Task's chat stays as it is. Its pictures are
+ * message box is a Task's. A Task's chat stays as it is. Its pictures are
  * `next-arc-*.png`, wide and narrow, in the dark and the light.
  */
 import { expect, type Locator, test } from "@playwright/test"
 import {
   addWork,
+  arcOf,
   call,
   leaveSidebar,
   pictures,
@@ -127,63 +128,41 @@ test("an Arc's head is its face with one line of words, it speaks with no bubble
   await pictures(window, "next-arc-open")
 })
 
-test("an Arc's message box is one row at every width: all it runs with and what it hears are under its ⋯, reached and left by keys, and it grows with the text (#5597)", async () => {
-  window = await startWindow({
-    // In the box, whose look this holds (#5707).
-    files: { "config/agents.toml": 'message-box = "in"\n' },
-  })
-  const { page } = window
+test("an Arc's message box is a Task's, with nothing of its own, and it grows with the text (#5762)", async () => {
+  window = await startWindow()
   await addWork(window)
   await send(window, "steps lead")
-  call(window, "agents.make_arc", {
-    task: threadNamed(window, "steps lead")!.id,
-    arc: true,
-  })
-  const card = page.locator("[data-next-card]")
-  await sidebarOf(page).locator("[data-arc]").click()
-  await leaveSidebar(page)
+  const card = await arcOf(window, "steps lead")
   const box = card.getByRole("textbox", { name: "Message to Fake AI" })
   const row = box.locator("xpath=ancestor::form[1]")
-  const more = card.getByRole("button", { name: "Mode, account and model" })
   const button = (name: string) =>
     card.getByRole("button", { name, exact: true })
   const middle = async (at: Locator) => {
     const { y, height } = (await at.boundingBox())!
     return y + height / 2
   }
-  for (const width of [1440, 728, 390]) {
-    await page.setViewportSize({ width, height: 900 })
-    await expect(more).toBeVisible()
-    await expect(card.getByRole("button", { name: /^Model: / })).toHaveCount(0)
-    const line = await middle(box)
-    for (const one of [button("Add files"), more, button("Send")])
-      expect(Math.abs((await middle(one)) - line)).toBeLessThanOrEqual(1)
-  }
-  await page.setViewportSize({ width: 1440, height: 900 })
+  // + is a Task's, and no ⋯ of its own stands beside it.
+  const signs = row.locator("[data-slot=composer-box] button:visible")
+  await expect(signs).toHaveCount(5)
+  for (const name of [
+    /^Add files/,
+    /^Mode: /,
+    /^Account: /,
+    /^Model: /,
+    /^Send/,
+  ])
+    await expect(row.getByRole("button", { name })).toBeVisible()
 
-  // By keys: ⋯ opens, says what it is, and Esc gives the focus back.
-  await more.focus()
-  await page.keyboard.press("Enter")
-  const about = page.getByLabel("About this Arc")
-  await expect(about).toContainText("Context26% used")
-  await expect(about).toContainText("Spent$0.25 this session")
-  await expect(about).toContainText("Works inWork")
-  await expect(about).toContainText("HearsEvery Project")
-  await expect(page.getByRole("button", { name: /^Model: / })).toBeVisible()
-  await pictures(window, "next-arc-more")
-  await page.keyboard.press("Escape")
-  await expect(about).toBeHidden()
-  await expect(more).toBeFocused()
-
-  // More lines grow it, and its buttons stay at the last one.
+  // More lines grow it, and its buttons stay where they were.
   const low = (await row.boundingBox())!.height
+  const foot = await middle(button("Send"))
   await box.fill("one")
   await box.press("Shift+Enter")
   await box.pressSequentially("two")
   await expect
     .poll(async () => (await row.boundingBox())!.height)
     .toBeGreaterThan(low)
-  expect(await middle(button("Send"))).toBeGreaterThan(await middle(box))
+  expect(await middle(button("Send"))).toBe(foot)
   await pictures(window, "next-arc-lines")
 })
 

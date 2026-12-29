@@ -229,8 +229,8 @@ Five levels ([0080] d6), each inside the one above it:
 - **A tile's surface** is `SURFACE` of `@banda/ui`, written once: the
   card, a Task's own window and the old tile draw on it (#4425).
 - **Heights** ([0228] d3): a row, a button and a field 32; a small
-  button 28; a control of 12 is 24; a head, the message box and a line
-  over it 44; a row of two lines 48; a tag 20, a count 16. `@banda/ui`'s
+  button 28; a control of 12 is 24; a head and a line over the message
+  box 44; a row of two lines 48; a tag 20, a count 16. `@banda/ui`'s
   button, field, badge and menu's row have them. Not yet on the set: the
   bar 36 (macOS 38), a Pane header 40, an icon button 20 inside a row or
   a tab (`icon-row`), a sidebar row about 28, a card three lines (#5714,
@@ -269,8 +269,8 @@ sidebar's panel (`sidebar-shadow` 0.45), the focused tile's soft lift
 moved and a Peek. The message box stands apart by its line, light or
 dark, as the window draws it: the haze [0031] d1 copied from Codex is
 gone. What it runs with (the Agent, the model, access, the context)
-stands in a quiet `text-meta` line under it, 24 high with the small
-corner, or in the box itself, as the Person set it (#5707). There is no
+stands in the box's own row, or in a quiet `text-meta` line under it, 24
+high with the small corner, as the Person set it (#5707). There is no
 shadow under the current card ([0098] d8), under a
 picked segment, a label or a pill, no glow and no coloured ring.
 
@@ -498,13 +498,19 @@ it the composer):
 - **Its words** name the Harness that is there: "Write to Claude Code. @
   files, / commands, $ skills"; while a turn runs, "Steer this Task…"
   (`apps/agents/pane/src/composer/placeholder.ts`).
-- **Its row**: `+` on the left; on the right the shield (the mode) and the
-  model picker (the account's Emblem, the model, then the effort: lighter
-  text in the window, blue in the kit, its top level magenta: "Opus 5.5
-  Ultracode"), then the round send button
+- **It is one box** in a Task, an Arc and New (#5762): pictures and files
+  on top, the words over the whole width, and a row of controls at its
+  foot, which stays put as the words grow. What stands in the row is by
+  the box's width, never by whom it writes to.
+- **Its row**: `+` on the left, its middle 22 from the box's edge and its
+  drawn left edge on the words', then Plan when it is on; on the right
+  the shield (the mode, its icon alone), who, and the model picker (the
+  account's Emblem, the model, then the effort: lighter text in the
+  window, blue in the kit, its top level magenta: "Opus 5.5 Ultracode"),
+  then the round send button
   (the text's colour; the text at 10% while empty). **Stop** is round and
-  neutral with a rounded square inside, never red. Controls are 28 px
-  ([0031] d2–3, [0058] d8).
+  neutral with a rounded square inside, never red, 8 from the box's right
+  edge and from its bottom. Controls are 28 px ([0031] d2–3, [0058] d8).
 - **It never says the Agent works**, and there is no Plan button (`/plan`
   is) ([0031] d4–5).
 - **Decisions dock on it** ([0058] d6), in a block of the same shape just

@@ -1,7 +1,6 @@
-import type { ProjectId } from "@banda/contract"
 import { expect, test } from "vitest"
 import type { Listed } from "@banda/ui/pane"
-import { awayWords, headWords, heardBy } from "./arc-words"
+import { awayWords, headWords } from "./arc-words"
 
 const now = new Date(2026, 11, 17, 18, 0).getTime()
 
@@ -17,15 +16,6 @@ test("an Arc away says since when, and how many messages wait for it, if any", (
   expect(awayWords("devbox arc", undefined, 1, now)).toBe(
     "devbox arc is away · 1 waiting"
   )
-})
-
-test("an Arc hears the Projects it names, every one, or none while its own is not trusted; where the window does not know that, no one knows (#3912)", () => {
-  const projects = ["p", "q"] as ProjectId[]
-  expect(heardBy({ projects }, true)).toEqual(projects)
-  expect(heardBy("every", true)).toBeNull()
-  expect(heardBy("every", false)).toEqual([])
-  expect(heardBy({ projects }, false)).toEqual([])
-  expect(heardBy("every", undefined)).toBeUndefined()
 })
 
 test("an Arc's head says in one line how it stands: what it does, that it waits for its Person, that it is away, else that it is here (#5597)", () => {

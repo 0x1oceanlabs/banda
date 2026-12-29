@@ -47,7 +47,17 @@ export const UNDER_TAKES = 18
 export const FOOTER_ICON =
   "rounded-control text-muted-foreground hover:bg-raised hover:text-foreground aria-expanded:bg-raised aria-expanded:text-foreground dark:hover:bg-raised [&_svg:not([class*='size-'])]:size-3.5 in-data-[slot=composer-under]:h-6 in-data-[slot=composer-under]:rounded-small"
 
-/** Where the Agent's column is under 15rem, its foot folds Mode, Account
+/** What gives way as the message box narrows, in this order, by the box's
+ * own width (`@container/box`, #5762), so the fullest row still fits: the
+ * sign of an account near its limit, whose share stays, as it calls; the
+ * context's share, whose ring stays; then all fold into the one ⋯
+ * ({@link Folded}), as {@link FOLD_PROBE} goes. A control more in the row
+ * moves all of them. */
+export const WARNED_SIGN = "hidden @min-[22rem]/box:block"
+export const CONTEXT_SHARE = "hidden @min-[19rem]/box:inline"
+export const FOLD_PROBE = "@min-[17.5rem]/box:hidden"
+
+/** Where the message box is narrowest, its foot folds Mode, Account
  * and Model into one ⋯ (#4538, Roma's pick). Inside that ⋯ each control
  * draws its own trigger as a row ({@link FoldRow}), opens its own menu
  * beside it, and calls this once a pick in that menu is made, so the ⋯

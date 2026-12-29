@@ -78,10 +78,10 @@
 # order = ["agents.plan", "git.branch", "pulls.linked"]
 # hidden = []
 
-# Where the Agent, its model and what it may do stand: "under" the
-# message box, in a quiet line, the box holding the words alone, or "in"
-# it, beside Send.
-# message-box = "under"
+# Where the Agent, its model and what it may do stand: "in" the message
+# box, beside Send, or "under" it, in a quiet line, the box holding the
+# words alone.
+# message-box = "in"
 
 # What Enter does with a message written while the Agent works: "steer",
 # into the turn, so the Agent reads it as it works, or "queue", so it

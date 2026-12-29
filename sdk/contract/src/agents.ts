@@ -423,7 +423,7 @@ export function knownItem(item: Item): boolean {
  * for before the first look. */
 export const DEFAULT_AGENTS: Agents = {
   enter: "steer",
-  message_box: "under",
+  message_box: "in",
   seen_after: 2.5,
   waits_in_inbox: true,
   details: { order: [], hidden: [] },

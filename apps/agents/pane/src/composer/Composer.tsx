@@ -43,6 +43,7 @@ import { useDraft, useDraftComments } from "./drafts"
 import { steers, useEnterKey } from "./enter-key"
 import type { FindFiles } from "./FileMenu"
 import {
+  FOLD_PROBE,
   FOOTER_CONTROL,
   FOOTER_ICON,
   Folded,
@@ -80,8 +81,7 @@ const FOLDED = "Mode, account and model"
  * cannot reach it, Send waits and says why; what is written stays (ADR
  * 0095, decision 7). In a started Thread, Send then reads "Send when
  * back" instead, and the message waits for that machine (ADR 0105, Q2).
- * To an Arc it is one row (#5597): +, the text, ⋯ with all it runs with
- * and its `facts`, and the button; it grows with the text as any.
+ * To an Arc it is the same box (#5762).
  * In the new window the row says none of it (#2742, row 60): the button is
  * ↑ or ■, the empty field says why a message waits, and the chat's last
  * line that Esc stops.
@@ -93,7 +93,6 @@ export function Composer({
   placeholder,
   machine,
   arc,
-  facts,
   held,
   discussion,
   whenBack,
@@ -137,11 +136,8 @@ export function Composer({
    * Thread; none for this machine's. */
   machine?: string
   /** The Arc it writes to, by its name, which the new window's empty box
-   * says in place of its Agent's. Its box is one row, with all it runs
-   * with under its ⋯. */
+   * says in place of its Agent's. */
   arc?: string
-  /** What an Arc's ⋯ says of it, after what it runs with. */
-  facts?: React.ReactNode
   /** Why Send waits, while the machine cannot be reached: Enter and the
    * button send nothing, and what is written stays. */
   held?: string
@@ -227,16 +223,13 @@ export function Composer({
   const example = useRef<string>(undefined)
   const files = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  // Under 15rem of the Task, as the foot's other widths, a probe shows
-  // and the foot folds what the Task runs with into one ⋯ (#4538).
+  // In a narrow box a probe shows, and the foot folds what the
+  // Task runs with into one ⋯ (#4538), whatever chat it is (#5762).
   const under = useRef<HTMLSpanElement>(null)
-  const narrow = useWiderThan(under, 1)
+  const folds = useWiderThan(under, 1)
   // Where what it runs with stands, as the Person set it (#5707): in the
   // box, or in a line under it, the box one row.
   const below = useUnderBox()
-  // An Arc's is one row at every width, and in the box it always folds.
-  const row = arc !== undefined || below
-  const folds = narrow || (arc !== undefined && !below)
   useEffect(() => {
     if (focused && !tookFocus(form.current)) field.current?.focus()
   }, [focused])
@@ -437,23 +430,20 @@ export function Composer({
   const add = (
     <Button
       variant="ghost"
-      // In the box's one row it is a button's 32, its sign 16 (#5716).
-      size={row ? "icon" : "icon-sm"}
+      // In a box of one row it is a button's 32 (#5716).
+      size={below ? "icon" : "icon-sm"}
       className={FOOTER_ICON}
       aria-label="Add files"
       title="Add images and files"
       onClick={() => files.current?.click()}
     >
-      <PlusIcon className={row ? "size-4" : undefined} />
+      <PlusIcon className="size-4" />
     </Button>
   )
-  // In a narrow Task the controls fold into one ⋯ beside + (#4538): its
+  // In a narrow box the controls fold into one ⋯ beside + (#4538): its
   // rows are the same controls, each drawn as a row, kept while it is shut,
   // so what one opened outlives it.
-  // An Arc's facts are known while its machine is away, before its controls.
-  // Under the box an Arc's ⋯ holds its facts alone, at the line's end.
-  // Before an Arc is listed it has none, and no ⋯ for them.
-  const folded = ((folds && children) || (below ? arc && facts : arc)) && (
+  const folded = folds && children && (
     <Popover open={more} onOpenChange={setMore}>
       <PopoverTrigger
         render={
@@ -468,14 +458,8 @@ export function Composer({
       >
         <EllipsisIcon />
       </PopoverTrigger>
-      <PopoverContent
-        variant="menu"
-        side="top"
-        align={(below ? !folds : row) ? "end" : "start"}
-        keepMounted
-      >
-        {folds && <Folded.Provider value={shut}>{children}</Folded.Provider>}
-        {facts}
+      <PopoverContent variant="menu" side="top" align="start" keepMounted>
+        <Folded.Provider value={shut}>{children}</Folded.Provider>
       </PopoverContent>
     </Popover>
   )
@@ -484,7 +468,7 @@ export function Composer({
     <form
       ref={form}
       data-box={below ? "under" : "in"}
-      className="relative flex flex-col gap-1.5"
+      className="@container/box relative flex flex-col gap-1.5"
       onSubmit={(event) => {
         event.preventDefault()
         void send(steers(enter, false))
@@ -493,7 +477,7 @@ export function Composer({
       <span
         ref={under}
         aria-hidden
-        className="pointer-events-none absolute inset-x-0 top-0 h-0 @min-[15rem]/thread:hidden"
+        className={`pointer-events-none absolute inset-x-0 top-0 h-0 ${FOLD_PROBE}`}
       />
       {early && (
         <p
@@ -549,7 +533,7 @@ export function Composer({
         className="flex flex-col rounded-card border bg-block transition-colors focus-within:border-foreground/15 in-data-[dock=tile]:rounded-tile data-dropping:border-primary data-dropping:bg-accent/45"
       >
         {images.adding.length > 0 && (
-          <div className="px-3.5 pt-3">
+          <div className="px-3.75 pt-3">
             <AttachmentList images={images} />
           </div>
         )}
@@ -561,15 +545,15 @@ export function Composer({
             }
           />
         )}
-        {/* As one row, the text stands between the foot's + and the rest,
-            which stay at its last line as it grows. */}
-        {/* One row: 44 high with one line, the +'s middle at 22 from the
-            box's edge and the words at 46 (#5716). */}
+        {/* The words over the whole width, and the controls in a row at
+            the foot (#5762). With a line under the box, one row: 44 high
+            with one line, the +'s middle at 22 from the box's edge and the
+            words at 46 (#5716). */}
         <div
-          data-slot={row ? "composer-row" : undefined}
-          className={row ? "flex items-end gap-2 p-1.25" : "contents"}
+          data-slot={below ? "composer-row" : undefined}
+          className={below ? "flex items-end gap-2 p-1.25" : "contents"}
         >
-          {row && add}
+          {below && add}
           <ContextMenu>
             <ContextMenuTrigger render={<div className="contents" />}>
               <div ref={scope} className="contents">
@@ -595,9 +579,9 @@ export function Composer({
                     ...suggestions.field,
                   }}
                   className={
-                    row
+                    below
                       ? "my-auto max-h-48 min-w-0 flex-1 px-0 py-0.5"
-                      : "max-h-48 px-3.5 pt-3 pb-1.5"
+                      : "max-h-48 px-3.75 pt-3 pb-2"
                   }
                   onTyping={suggestions.onTyping}
                   onChange={(value) => {
@@ -623,25 +607,26 @@ export function Composer({
               }
             />
           </ContextMenu>
-          {/* One row: + on the left, what is on beside it; what the Thread
-            runs with and the button on the right (ADR 0031), every one
-            28px (ADR 0058, decision 8). */}
+          {/* The foot, the same in a Task, an Arc and a new one: + on the
+            left, what is on beside it; what the Thread runs
+            with and the button on the right (ADR 0031), every one 28px
+            (ADR 0058, decision 8). The +'s middle is at 22 from the box's
+            edge, its drawn left edge on the words', and the button is as
+            far from the box's right edge as from its bottom: 8. */}
           <div
-            className={cn(
-              "flex items-center gap-0.5",
-              !row &&
-                "px-2 pt-1 pb-2 in-data-[dock=tile]:px-1.5 in-data-[dock=tile]:pb-1.5"
-            )}
+            className={cn("flex items-center gap-0.5", !below && "p-1.75 pt-0")}
           >
-            {!row && add}
-            {!below && planOn}
-            {!below && folded}
-            {!row && (
-              <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
-                {!folds && children}
-              </div>
+            {!below && (
+              <>
+                {add}
+                {folded}
+                {planOn}
+                <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+                  {!folds && children}
+                </div>
+                {usage && <ContextUsed usage={usage} />}
+              </>
             )}
-            {!row && usage && <ContextUsed usage={usage} />}
             <SendButton
               name={name}
               enter={enter}
@@ -679,12 +664,11 @@ export function Composer({
       {below && (
         <div data-slot="composer-under" className={UNDER}>
           {planOn}
-          {folds && folded}
+          {folded}
           <div className="flex min-w-0 flex-1 items-center gap-0.5">
             <InUnder.Provider value>{!folds && children}</InUnder.Provider>
           </div>
           {usage && <ContextUsed usage={usage} />}
-          {!folds && folded}
         </div>
       )}
     </form>

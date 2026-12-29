@@ -1,10 +1,8 @@
 /**
- * What an Arc's head, chat and message box say of it in the new window
- * (#3889, #5597; #2742, row 67): how it stands, since when it is away, and
- * what it hears. Pure, so plain tests cover it.
+ * What an Arc's head and chat say of it in the new window (#3889, #5597;
+ * #2742, row 67): how it stands, and since when it is away. Pure, so plain
+ * tests cover it.
  */
-import type { ProjectId } from "@banda/contract"
-import type { Hears } from "@banda/contract/agents"
 import { clock } from "@banda/core/react"
 import { subagentsSaid, worksWords } from "@banda/ui/lib/stand-words"
 import type { Listed } from "@banda/ui/pane"
@@ -52,16 +50,4 @@ export function awayWords(
       ? `${name} is away`
       : `${name} away since ${hour(since, now)}`
   return waiting > 0 ? `${away} · ${waiting} waiting` : away
-}
-
-/** The Projects an Arc set to hear `hears` does hear: `null` for every
- * one, and `[]` while its own Project is not `trusted`, as it sleeps. None
- * where the window does not know that. */
-export function heardBy(
-  hears: Hears,
-  trusted: boolean | undefined
-): readonly ProjectId[] | null | undefined {
-  if (trusted === undefined) return undefined
-  if (!trusted) return []
-  return hears === "every" ? null : hears.projects
 }

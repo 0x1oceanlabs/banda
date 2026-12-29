@@ -50,10 +50,7 @@ function composerOf(card: Locator) {
 }
 
 test("one round button sends, steers, queues and stops; the field and the chat's last line say the rest (#3808)", async () => {
-  window = await startWindow({
-    // In the box, whose look this holds (#5707).
-    files: { "config/agents.toml": 'message-box = "in"\n' },
-  })
+  window = await startWindow()
   const { page } = window
   const { card } = await cardTask(window)
   const { box, button, says } = composerOf(card)
@@ -62,7 +59,7 @@ test("one round button sends, steers, queues and stops; the field and the chat's
   await expect(button("Send")).toHaveAttribute("data-tip", "Send · Return")
   const arrow = await button("Send").innerHTML()
 
-  // Its corner is the card's, and the button stands 6 px from it.
+  // Its corner is the card's, and the button stands 8 px from it.
   const radius = (at: Locator) =>
     at.evaluate((element) => getComputedStyle(element).borderTopLeftRadius)
   const tile = card.locator("[data-dock=tile] [data-slot=composer-box]")
@@ -71,9 +68,8 @@ test("one round button sends, steers, queues and stops; the field and the chat's
     tile.boundingBox(),
     button("Send").boundingBox(),
   ])
-  const line = 1
-  expect(outer!.x + outer!.width - inner!.x - inner!.width).toBe(6 + line)
-  expect(outer!.y + outer!.height - inner!.y - inner!.height).toBe(6 + line)
+  expect(outer!.x + outer!.width - inner!.x - inner!.width).toBe(8)
+  expect(outer!.y + outer!.height - inner!.y - inner!.height).toBe(8)
 
   // At work with nothing written: ■, and Esc is said in the last line.
   await box.fill("wait here")

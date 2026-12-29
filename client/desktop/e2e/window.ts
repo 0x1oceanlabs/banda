@@ -1113,6 +1113,52 @@ export async function cardTask(
   return { card, composer }
 }
 
+/** Makes the Task of `title` an Arc and opens it. */
+export async function arcOf(window: Window, title: string) {
+  const task = threadNamed(window, title)!.id
+  call(window, "agents.make_arc", { task, arc: true })
+  await sidebarOf(window.page).locator("[data-arc]").click()
+  await leaveSidebar(window.page)
+  return nextCard(window.page)
+}
+
+/** The ⋯ the message box's controls fold into in a narrow box (#4538). */
+export const FOLDED = "Mode, account and model"
+
+/** The message box's foot in `scope` keeps each part whole: in the box, on
+ * none of the others, and cut by nothing but the model's own words
+ * (#4538). */
+export async function footWhole(scope: Page | Locator) {
+  // Its controls come with the Thread's settings, or their ⋯.
+  await expect(
+    scope
+      .getByRole("button", { name: /^Model: / })
+      .or(scope.getByRole("button", { name: FOLDED }))
+  ).toBeVisible()
+  const add = scope.getByRole("button", { name: "Add files" })
+  const cut = await add.evaluate((add) => {
+    const box = add.closest("[data-slot=composer-box]")!.getBoundingClientRect()
+    const parts = [
+      ...add.parentElement!.querySelectorAll("button, [role=meter]"),
+    ]
+      .map((one) => ({
+        name: one.getAttribute("aria-label"),
+        at: one.getBoundingClientRect(),
+        over: one.scrollWidth - one.clientWidth,
+      }))
+      .filter(({ at }) => at.width > 0)
+    return parts.flatMap(({ name, at, over }, i) => [
+      ...(at.left < box.left || at.right > box.right ? [`${name} out`] : []),
+      ...(over > 1 && !name?.startsWith("Model: ") ? [`${name} cut`] : []),
+      ...parts
+        .slice(i + 1)
+        .filter((o) => at.right > o.at.left + 0.5 && o.at.right > at.left + 0.5)
+        .map((o) => `${name} on ${o.name}`),
+    ])
+  })
+  expect(cut).toEqual([])
+}
+
 /** A New Task of Work in the new window's card, before its first
  * message, and its Message box (#4373, #2742). Work is added first, if it
  * is not yet. Its tile by its own id, the same once its first message

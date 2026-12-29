@@ -54,10 +54,10 @@ pub enum Enter {
 #[ts(export, export_to = "agents/")]
 pub enum MessageBox {
     /// In a quiet line under the box, which holds the words alone.
-    #[default]
     #[schemars(title = "Under the box")]
     Under,
     /// In the box's own row, beside Send.
+    #[default]
     #[schemars(title = "In the box")]
     In,
 }
@@ -1018,16 +1018,16 @@ mod tests {
     }
 
     #[test]
-    fn the_model_stands_under_the_message_box_unless_the_file_says_in() {
+    fn the_model_stands_in_the_message_box_unless_the_file_says_under() {
         let (agents, keyed, problems) = resolved(None);
-        assert_eq!(agents.message_box, MessageBox::Under);
+        assert_eq!(agents.message_box, MessageBox::In);
         assert_eq!(keyed["message-box"].from.layer, "defaults");
         assert!(problems.is_empty());
         let (agents, _, problems) = resolved(Some(TEMPLATE));
-        assert_eq!(agents.message_box, MessageBox::Under);
-        assert!(problems.is_empty());
-        let (agents, keyed, _) = resolved(Some("\nmessage-box = \"in\"\n"));
         assert_eq!(agents.message_box, MessageBox::In);
+        assert!(problems.is_empty());
+        let (agents, keyed, _) = resolved(Some("\nmessage-box = \"under\"\n"));
+        assert_eq!(agents.message_box, MessageBox::Under);
         assert_eq!(keyed["message-box"].from.line, Some(2));
     }
 
