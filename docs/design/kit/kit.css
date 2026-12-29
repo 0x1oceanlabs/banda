@@ -223,6 +223,7 @@
   --r-card: var(--card-radius);
   --r-control: var(--control-radius);
   --r-small: var(--small-radius);
+  --radius-mark: min(var(--small-radius) / 2, 4px);
   --r-row: var(--control-radius);
   --r-item: var(--control-radius);
   --r-round: 9999px;
@@ -1274,7 +1275,7 @@
   height: 20px;
   min-width: 20px;
   padding: 0 4px;
-  border-radius: var(--small-radius);
+  border-radius: var(--radius-mark);
   box-shadow: inset 0 0 0 1px var(--border);
   background: var(--muted);
   font-family: var(--font-sans);

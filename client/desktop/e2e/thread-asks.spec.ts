@@ -135,10 +135,17 @@ test("a Person fills in the form an Agent asks with", async () => {
   await expect(whose).toHaveCount(0)
   await previews.getByLabel("In your own words").fill("Green")
   await expect(whose).toBeVisible()
+  // The card is as high whichever preview shows: Submit stays put.
+  const top = async () =>
+    (await previews.getByRole("button", { name: "Submit" }).boundingBox())!.y -
+    (await previews.boundingBox())!.y
+  await previews.getByRole("radio", { name: /^Red/ }).click()
+  const atRed = await top()
   await previews.getByRole("radio", { name: /^Blue/ }).click()
   const blue = previews.getByRole("region", { name: "Preview of Blue" })
   await expect(blue.getByRole("table")).toBeVisible()
   await expect(blue.locator("code", { hasText: "--sea" })).toBeVisible()
+  expect(await top()).toBe(atRed)
   await page.screenshot({ path: "test-results/9-previews.png" })
   const chose = thread.getByText("You chose Blue.", { exact: true })
   await expect(chose).toHaveCount(1)

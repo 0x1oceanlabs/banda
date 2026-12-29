@@ -269,9 +269,12 @@ function call(code: string, at: number): string {
 const LEVELS = Object.entries(TOKENS)
   .filter(([, { group }]) => group === "radius")
   .map(([name]) => name.replace(/-radius$/, ""))
-const ROUNDING = new Set([...LEVELS, "full", "none", "[inherit]"])
+/** And a mark's, half the small one, which `@banda/ui` works out (ADR
+ * 0228, decision 3). */
+const CORNERS = [...LEVELS, "mark", "full", "none"]
+const ROUNDING = new Set([...CORNERS, "[inherit]"])
 const CORNER = new RegExp(
-  `^(?:var\\(--(?:${LEVELS.join("|")})-radius\\)|0|9999px|50%|inherit)$`
+  `^(?:var\\(--(?:${LEVELS.join("|")})-radius\\)|var\\(--radius-mark\\)|0|9999px|50%|inherit)$`
 )
 
 /**
@@ -575,7 +578,7 @@ function lengthsIn(code: string): string[] {
 const INSTEAD: Record<Kind, string> = {
   colour:
     "is a colour literal: write a token's class (`bg-muted`, `text-muted-foreground`), a token thinned (`bg-foreground/10`) or tokens mixed (`color-mix()` over `var(--…)`), or add a token to the theme",
-  corner: `is on no corner level: write ${classes("rounded-", [...LEVELS, "full", "none"])}`,
+  corner: `is on no corner level: write ${classes("rounded-", CORNERS)}`,
   type: `is off the scale: write a level's name (${classes(
     "text-",
     TYPE.map(([name]) => name)
