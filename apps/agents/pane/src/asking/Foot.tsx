@@ -93,7 +93,7 @@ export function Foot({
               if (!choice || !kept.includes(choice)) return
               event.preventDefault()
               event.stopPropagation()
-              onAnswer(choice)
+              if (!answering && !event.repeat) onAnswer(choice)
             }}
           >
             {kept.map((choice) => (

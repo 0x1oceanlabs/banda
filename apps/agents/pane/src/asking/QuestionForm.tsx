@@ -578,6 +578,13 @@ function FormInput({
         input.choices.find(checked),
         ...input.choices,
       ].find((choice) => choice?.preview)
+      // The one shown is of another answer than the Person is at.
+      const elsewhere =
+        !!words ||
+        (preview !== undefined &&
+          !checked(preview) &&
+          preview.value !== looked &&
+          (looked !== undefined || input.choices.some(checked)))
       const choices = (
         <QuestionnaireChoices className={preview && "content-start"}>
           {input.choices.map((choice) => (
@@ -672,6 +679,7 @@ function FormInput({
                       choice={choice}
                       hidden={choice !== preview}
                       beside
+                      named={elsewhere}
                     />
                   )
               )}
@@ -704,15 +712,18 @@ function FormInput({
 /** What a choice looks like, beside the choices, or under them where the
  * card is narrow, in one edge (#2361). A picture is shown whole in the
  * room there is; words longer than it scroll. The row it is of has a
- * fill, so it says no name again. */
+ * fill, so it says its name only where another is picked. */
 export function Preview({
   choice,
   beside,
+  named,
   hidden,
 }: {
   choice: OptionChoice
   /** Beside the choices: as high as they are. Else as high as it needs. */
   beside?: boolean
+  /** Says whose it is, where the Person is at another answer. */
+  named?: boolean
   hidden?: boolean
 }) {
   const preview = choice.preview ?? ""
@@ -742,6 +753,11 @@ export function Preview({
           {preview}
         </Words>
       </div>
+      {named && (
+        <span className="pointer-events-none absolute bottom-2 left-2 z-float max-w-[calc(100%-1rem)] truncate rounded-small bg-popover px-2 py-1 text-meta">
+          {choice.name}
+        </span>
+      )}
     </section>
   )
 }

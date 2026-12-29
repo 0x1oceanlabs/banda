@@ -130,6 +130,11 @@ test("a Person fills in the form an Agent asks with", async () => {
   const previews = thread.getByRole("group", { name: "Which colour?" }).last()
   const red = previews.getByRole("region", { name: "Preview of Red" })
   await expect(red.getByRole("img", { name: "Red" })).toBeVisible()
+  // It says whose it is only where the Person is at another answer.
+  const whose = red.getByText("Red", { exact: true })
+  await expect(whose).toHaveCount(0)
+  await previews.getByLabel("In your own words").fill("Green")
+  await expect(whose).toBeVisible()
   await previews.getByRole("radio", { name: /^Blue/ }).click()
   const blue = previews.getByRole("region", { name: "Preview of Blue" })
   await expect(blue.getByRole("table")).toBeVisible()
