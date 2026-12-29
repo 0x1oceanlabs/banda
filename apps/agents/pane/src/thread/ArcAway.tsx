@@ -25,7 +25,7 @@ export function awayOf(
     : undefined
 }
 /** How the window shows a machine, as `useMachineOf` says it. */
-type MachineShown = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
+export type MachineShown = NonNullable<ReturnType<typeof useMachineOf>>["shown"]
 
 /** {@link awayOf} `host`, the machine of `project`. */
 export const useAway = (project: ProjectId, host: string | undefined) =>

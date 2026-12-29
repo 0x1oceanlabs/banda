@@ -40,6 +40,7 @@ import type { ReactNode } from "react"
 import { toast } from "@banda/ui/components/sonner"
 import { AskMark } from "../asking/AskMark"
 import { isNews, needsOf } from "../list/rows"
+import { awayOf, type MachineShown } from "./ArcAway"
 import { eyeFacts, keyOf, lineOf, type Watched } from "./eye"
 import { grouped } from "./led"
 import { ledOpens, useAllLed, useLed } from "./LedPane"
@@ -82,9 +83,8 @@ export type DeskOf = {
   run: WindowApi["run"] | undefined
   own: ListedThread | undefined
   turn: { id: string; state: string } | undefined
-  /** Its machine is away, and since when, where the window knows
-   * (`awayOf`). */
-  away: { since: number | undefined } | undefined
+  /** How the window shows its machine: whether it is away (`awayOf`). */
+  shown: MachineShown
 }
 
 const NO_GOALS: readonly Goal[] = []
@@ -125,7 +125,7 @@ export function useDesk({
   run,
   own,
   turn,
-  away,
+  shown,
 }: DeskOf): Desk | null {
   // Another member's Arc waits for them, not for its reader: it has the
   // card of any Task (#5370).
@@ -136,7 +136,7 @@ export function useDesk({
     project,
     arc?.id ?? null,
     turn && `${turn.id}:${turn.state}`,
-    away !== undefined
+    awayOf(shown) !== undefined
   )
   // Only an Arc's Thread looks again each minute.
   const now = useNow(60_000, arc !== undefined)

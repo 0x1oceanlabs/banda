@@ -23,7 +23,6 @@ import type { PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
-import { awayOf } from "./ArcAway"
 import { QuoteSelection, selectedReply } from "./Quote"
 import { type MenuAt, menuAt, ThreadMenu } from "./ThreadMenu"
 import { useThreadFiles } from "./ThreadFiles"
@@ -253,7 +252,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     unplaced || thread === null || state?.sideOf !== undefined
       ? null
       : (state?.plan ?? []),
-    { engine, project, run, own: writers.own, turn, away: awayOf(at?.shown) }
+    { engine, project, run, own: writers.own, turn, shown: at?.shown }
   )
   const asks = useThreadAsks({
     details,

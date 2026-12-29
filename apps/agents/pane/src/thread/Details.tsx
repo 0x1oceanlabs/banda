@@ -70,6 +70,7 @@ import {
   OnItSection,
   useDesk,
 } from "./Desk"
+import { awayOf } from "./ArcAway"
 import { asItWas } from "./arc-words"
 import { HearsLine } from "./HearsLine"
 import { DetailsSections } from "./sections"
@@ -134,7 +135,7 @@ export function useDetailsSwitch(
   arc: DeskOf
 ): DetailsSwitch {
   const desk = useDesk(arc)
-  const gone = desk ? arc.away : undefined
+  const gone = desk ? awayOf(arc.shown) : undefined
   const [popped, setPopped] = useState(false)
   const given = useAside()
   const rows = useSlot("thread.details")
@@ -205,7 +206,7 @@ export type DetailsSwitch = {
   desk: Desk | null
   /** An Arc's machine is away, `since` when, where the window knows: its
    * details are what was last heard. */
-  gone: DeskOf["away"]
+  gone: ReturnType<typeof awayOf>
   /** Where the card is: in the place the Thread took of its frame
    * (`placeOf`), beside the messages, or in a popover. */
   where: "aside" | "beside" | "popover"
