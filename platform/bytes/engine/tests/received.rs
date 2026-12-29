@@ -402,3 +402,22 @@ async fn a_file_a_restart_left_goes_after_the_hour_and_a_removed_project_takes_n
     );
     assert!(!world.data.exists());
 }
+
+#[tokio::test]
+async fn large_drops_are_refused_before_the_first_byte() {
+    let world = World::new().await;
+    for size in [60_775_296usize, 94_433_671] {
+        let refusal = world
+            .kernel
+            .call(
+                world.person(),
+                "bytes.upload",
+                Some(world.project),
+                None,
+                json!({"size": size}),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refusal.message, "A file can be at most 20 MB.");
+    }
+}
