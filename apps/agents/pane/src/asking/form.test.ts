@@ -228,6 +228,13 @@ test("a card finds the question where each Harness puts it, and hides no field's
       ask({ title: "Which database?", description: "Database" })
     )
   ).toEqual({ question: "Which database?", name: "Database" })
+  // One with no title of its own asks in what it has.
+  expect(
+    asksOf(
+      "Codex needs your input to continue.",
+      ask({ title: "colour", description: "Which database?" })
+    )
+  ).toEqual({ question: "Which database?" })
   // Claude Code's one question: the title asks, and the name says no more.
   const one = ask({ id: "question_0" })
   expect(asksOf("Which colour?", one)).toEqual({ name: "Colour", said: true })

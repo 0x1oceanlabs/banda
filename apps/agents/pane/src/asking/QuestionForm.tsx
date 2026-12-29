@@ -232,12 +232,14 @@ export function QuestionForm({
         )}
         {!asks && <AskTitle>{title}</AskTitle>}
         {children && (
-          // A link there opens with Ctrl or ⌘ and Enter: that is not the
-          // form's, which would send the answer.
+          // A link or a button there keeps its keys: with the focus on it
+          // none is the form's, which would send an answer.
           <div
             className="flex flex-col"
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.ctrlKey || event.metaKey))
+              const { altKey, ctrlKey, metaKey, key } = event
+              const bare = !altKey && !ctrlKey && !metaKey
+              if (key === "Enter" || (bare && /^([1-9]|Arrow.*)$/.test(key)))
                 event.stopPropagation()
             }}
           >
@@ -713,7 +715,8 @@ export function Preview({
       aria-label={`Preview of ${choice.name}`}
       hidden={hidden}
       className={cn(
-        "relative min-w-0 overflow-hidden rounded-control border border-foreground/12",
+        // The card's fill, on the chat too: a table's head has it.
+        "relative min-w-0 overflow-hidden rounded-control border border-foreground/12 bg-block",
         (beside || picture) && "min-h-46",
         beside && "@md:min-h-54"
       )}

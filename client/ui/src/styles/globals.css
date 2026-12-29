@@ -1006,7 +1006,8 @@ a[data-file][data-kind="text"] {
 [data-asks] [data-picture-acts] {
   position: absolute;
   top: 0.5rem;
-  right: 0.5rem;
+  /* Beside a picture they would cover, one narrower than 10rem. */
+  right: clamp(-3.625rem, (100% - 10rem) * 999, 0.5rem);
   z-index: var(--z-index-float);
   border-radius: var(--control-radius);
   padding: 0.25rem;

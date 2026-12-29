@@ -187,7 +187,8 @@ export function asksOf(title: string, field: Field): Asks {
   // The engine names a field its Harness gave no title by its id.
   const name = field.title === field.id ? undefined : own || undefined
   if (title.trim() === CLAUDE_ASKS && words) return { question: words, name }
-  if (saysNothing(title)) return { question: own, name: words }
+  if (saysNothing(title))
+    return name ? { question: name, name: words } : { question: words || own }
   const said =
     field.id === "question_0" &&
     /[?？]/.test(title) &&
