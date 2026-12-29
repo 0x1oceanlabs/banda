@@ -292,7 +292,7 @@ export function QuestionForm({
  * several, "1 of 2" (`asksOf`). Its label is for a screen reader alone. */
 function Asking({
   field,
-  says: { question, label, help },
+  says: { question, name, label, help },
   place,
 }: {
   field: FormField
@@ -307,10 +307,28 @@ function Asking({
     ) : (
       text
     )
+  const under = help && (
+    <QuestionnaireDescription className="mt-0" render={<div />}>
+      {words(help)}
+    </QuestionnaireDescription>
+  )
   if (!question && !place)
-    return label ? (
-      <QuestionnaireTitle className="sr-only">{label}</QuestionnaireTitle>
-    ) : null
+    return (
+      <>
+        {(name || label) && (
+          <QuestionnaireTitle
+            className={
+              name
+                ? "mb-2 text-meta font-normal text-muted-foreground"
+                : "sr-only"
+            }
+          >
+            {name || label}
+          </QuestionnaireTitle>
+        )}
+        {under}
+      </>
+    )
   return (
     <>
       <QuestionnaireTitle
@@ -330,11 +348,7 @@ function Asking({
           </span>
         )}
       </QuestionnaireTitle>
-      {help && (
-        <QuestionnaireDescription className="mt-0" render={<div />}>
-          {words(help)}
-        </QuestionnaireDescription>
-      )}
+      {under}
     </>
   )
 }

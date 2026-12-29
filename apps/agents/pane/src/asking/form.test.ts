@@ -235,15 +235,18 @@ test("a card draws the question, wherever its Harness puts it, and hides only a 
     input: { kind: "text" } as Field["input"],
   })
   expect(asksOf("A few details", email, true)).toEqual({
-    question: "Email",
+    name: "Email",
     help: "Only used for receipts",
   })
-  expect(asksOf("One more thing", ask({}), true)).toEqual({
-    question: "Colour",
-  })
+  // One asked with no question mark: its label stays, under it.
+  expect(asksOf("Pick a colour.", ask({}), true)).toEqual({ name: "Colour" })
   // Banda's own `ask` gives no label, and the engine none its Harness did.
   expect(asksOf("Pick one", ask({ title: "" }), true)).toEqual({})
   expect(asksOf("Pick one", ask({ title: "colour" }), true)).toEqual({})
+  // Among several nothing else names it.
+  expect(asksOf("Pick one", ask({ title: "colour" }), false)).toEqual({
+    question: "colour",
+  })
 })
 
 test("a form's own title is the card's, or a quiet line, or nothing", () => {

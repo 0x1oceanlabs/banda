@@ -1022,6 +1022,10 @@ a[data-file][data-kind="text"] {
     opacity: 0;
     transition: opacity var(--dur-fast) var(--ease);
   }
+  /* Under them, in a choice's words too, whose buttons stand over its row. */
+  [data-asks] [data-picture-acts] ~ button {
+    z-index: var(--z-index-raised);
+  }
   [data-asks] [data-picture]:hover [data-picture-acts],
   [data-asks] [data-picture-acts]:focus-within {
     opacity: 1;
