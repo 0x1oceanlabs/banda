@@ -53,6 +53,7 @@ test("a Thread's item actions are Threads', then the sidebar list's Archive", ()
     "agents.task.stop-waiting",
     "agents.archive-task",
     "agents.pin-task",
+    "agents.place-arc",
     "agents.delete-task",
     "agents.move-task",
     "agents.stop-task",

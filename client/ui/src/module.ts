@@ -424,6 +424,7 @@ export type ItemAction<Context = WindowApi> = Action<Context> & {
     | "stop-waiting"
     | "archive"
     | "pin"
+    | "place"
     | "delete"
     | "move"
     | "stop"

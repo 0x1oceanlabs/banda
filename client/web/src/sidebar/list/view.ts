@@ -144,8 +144,7 @@ export class SidebarView implements Readable<ViewState> {
    * road. Let the list draw its current order before picking the card. */
   readonly reveal = (target: Target) => {
     const folded = new Set(this.get().folded)
-    if (target.group === sectionKey("arcs")) folded.add(target.group)
-    else folded.delete(target.group)
+    folded.delete(target.group)
     if (target.parent) folded.add(target.parent)
     this.#target = target
     this.#change({ folded })
@@ -159,9 +158,7 @@ export class SidebarView implements Readable<ViewState> {
     this.#target = undefined
     if (target && this.#list) {
       // The card may have left since the pointer stopped over its group.
-      // Arcs are above the scroll area, in the same listbox.
-      const list = this.#list.closest('[role="listbox"]') ?? this.#list
-      const stops = [...list.querySelectorAll<HTMLElement>(`[${PICK}]`)]
+      const stops = [...this.#list.querySelectorAll<HTMLElement>(`[${PICK}]`)]
       const at =
         stops.find((stop) => stop.getAttribute(PICK) === target.key) ??
         stops.find((stop) => stop.getAttribute("data-group") === target.group)

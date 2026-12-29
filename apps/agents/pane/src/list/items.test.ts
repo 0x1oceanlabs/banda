@@ -1059,3 +1059,23 @@ test("the archive action reports the reply to Undo, including a refused stale Cl
   ])
   await expect(done.mock.calls[1]![0]).resolves.toBe(true)
 })
+
+test("an Arc's place goes to its host; one of an older Banda, whose Arcs say none, is sent nothing, and a toast says what to do (ADR 0227)", async () => {
+  const put = action("agents.place-arc")
+  const at = { project: "s1", item: "t1", place: "08" }
+  const arc = fake(listed({ host: "arc", arc: { place: "18" } }))
+  put.run(arc.window, at)
+  expect(arc.sent).toEqual([["agents.place_arc", { task: "t1", place: "08" }]])
+  expect(said.errors).toEqual([])
+
+  const older = fake(listed({ host: "arc", arc: {} }))
+  put.run(older.window, at)
+  expect(older.sent).toEqual([])
+  expect(said.errors).toEqual([
+    "arc runs an older Banda: update it to put its Arcs in order.",
+  ])
+  // A Task has none.
+  const task = fake(listed())
+  put.run(task.window, at)
+  expect(task.sent).toEqual([])
+})

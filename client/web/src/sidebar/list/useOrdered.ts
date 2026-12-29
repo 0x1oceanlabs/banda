@@ -49,7 +49,7 @@ export function useDrawn(
   // standing is read (ADR 0074); the other machines of `hosts.toml` the
   // order places, as Alt+U places them (ADR 0081).
   const { lists, now, elsewhere, arcs: sum } = useSources()
-  // The Arcs' folder is the list in sections' alone: no other reads the
+  // The Arcs' section is the list in sections' alone: no other reads the
   // sum, nor makes its order again as it changes.
   const arcs = sections ? sum : undefined
   const drawn = useMemo(

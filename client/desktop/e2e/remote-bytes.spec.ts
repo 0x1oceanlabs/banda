@@ -78,7 +78,7 @@ async function openedHere() {
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   // This machine's engine runs once the window's list is drawn: no Project
   // of its own yet, the first run, its first Arc's draft (#3892).
-  await expect(sidebar.locator("[data-new-arc=first]")).toBeVisible()
+  await expect(sidebar.locator("[data-new-arc=draft]")).toBeVisible()
   const project = JSON.parse(window.banda("project", "add", here)).ok
     .id as string
   window.banda(

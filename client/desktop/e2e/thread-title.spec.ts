@@ -101,6 +101,7 @@ test("the Person renames a Thread in place: a double click on its title, F2, and
     /Suggest a title\s*Shift\+F2/,
     /Previous title/,
     /Mark as unread\s*Alt\+Shift\+U/,
+    "Make this Arc…",
     /Later…\s*Alt\+Z/,
     /Move to Project…/,
     "Side chat",

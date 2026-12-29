@@ -9,8 +9,10 @@
  * names no module: the Window hands it the kinds it knows.
  */
 import type { JsonValue } from "@banda/contract"
-import { unreached, useReach } from "@banda/core/react"
+import { unreached, useReach, useRun } from "@banda/core/react"
+import { ArcOrb } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
+import { useNoArcYet } from "@banda/ui/hooks/use-item"
 import { useModules, useStatus } from "@banda/ui/hooks/use-status"
 import type { AnyPaneKind } from "@banda/ui/module"
 import {
@@ -22,6 +24,9 @@ import {
 import { createContext, type ReactNode } from "react"
 
 type Args = { [key: string]: JsonValue }
+
+/** The verb that asks for a new Arc, whichever App answers. */
+const NEW_ARC = "new.arc@1"
 
 /** The kinds of Pane the Window knows, in the order it offers them, and
  * whether a kind's module runs on an engine that runs `modules`: the
@@ -92,14 +97,15 @@ export const atStart = (kind: AnyPaneKind, pane: PaneState) =>
 /**
  * What the Window gives the Pane a new tile opens as, while it shows its
  * start (`PaneProps.instead`; ADR 0143, decision 2): "or open", and a
- * button for each other Pane a tile can become, which takes its place.
- * None for any other Pane.
+ * button for each other Pane a tile can become, which takes its place;
+ * for a Person with no Arc, first of them their first one's (ADR 0227,
+ * decision 6). None for any other Pane.
  */
 export function insteadOf(
   kinds: Kinds,
   kind: AnyPaneKind,
   pane: PaneState,
-  props: Pick<PaneProps<Args>, "engine" | "open" | "runs" | "project">
+  props: Pick<PaneProps<Args>, "engine" | "open" | "close" | "runs" | "project">
 ): ReactNode {
   if (kind.kind !== firstOf(kinds)?.kind || !atStart(kind, pane))
     return undefined
@@ -111,12 +117,13 @@ function Instead({
   host: named,
   engine,
   open,
+  close,
   runs,
   project,
 }: {
   kinds: Kinds
   host: string | undefined
-} & Pick<PaneProps<Args>, "engine" | "open" | "runs" | "project">) {
+} & Pick<PaneProps<Args>, "engine" | "open" | "close" | "runs" | "project">) {
   const modules = useModules(engine)
   // Another machine's is reached while the Window says it is live, as the
   // card's + has it, not while a socket to it stays open: a tab's stays
@@ -124,7 +131,9 @@ function Instead({
   const away = unreached(useReach(project, named))
   const reached = useStatus(engine).state === "open" && !away
   const choices = othersOf(kinds, modules, runs)
-  if (choices.length === 0) return null
+  const run = useRun()
+  const first = useNoArcYet() && runs?.(NEW_ARC).runs !== false
+  if (choices.length === 0 && !first) return null
   return (
     <div
       role="group"
@@ -136,7 +145,20 @@ function Instead({
         choices={choices}
         off={!reached}
         onPick={(pane) => open(pane, "instead")}
-      />
+      >
+        {first && (
+          <Button
+            variant="outline"
+            // Its App opens the draft, which takes this one's place.
+            onClick={() =>
+              run(NEW_ARC, undefined, (opened) => opened && close())
+            }
+          >
+            <ArcOrb />
+            Arc
+          </Button>
+        )}
+      </Choices>
     </div>
   )
 }
@@ -144,16 +166,18 @@ function Instead({
 /**
  * A button for each Pane the Person can start (`choicesOf`); those that
  * do not open from here under them, dimmed, with why (call 6 A). With
- * `off`, none is picked.
+ * `off`, none is picked. `children` stand before them.
  */
 export function Choices({
   choices,
   off = false,
   onPick,
+  children,
 }: {
   choices: readonly Choice[]
   off?: boolean
   onPick: (pane: PaneState) => void
+  children?: ReactNode
 }) {
   const live = choices.filter((one) => one.why === undefined)
   const dimmed = choices.filter((one) => one.why !== undefined)
@@ -176,6 +200,7 @@ export function Choices({
   return (
     <>
       <div className="flex flex-wrap justify-center gap-2">
+        {children}
         {live.map(button)}
       </div>
       {dimmed.length > 0 && (

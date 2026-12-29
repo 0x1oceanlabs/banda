@@ -201,21 +201,14 @@ test("Make this Arc… where the menu offers it, after Make a Project, on anothe
   ])
 })
 
-test("an Arc's line: what fits a chat its folder keeps, and the main one is never archived; an archived one, and a list with no folder, have a Task's (#3924)", () => {
+test("an Arc's line: what fits a chat its section keeps; an archived one, and a list with no sections, have a Task's (#3924)", () => {
   const folder = { moves: true, scratch: true, pins: true, arc: true }
   const rest = { mark: "done", seen: true } as const
   const arc = { ...rest, arc: {} }
-  const main = { ...rest, arc: { main: true } } as const
   expect(entriesOf("open", arc, folder)).toEqual([
     ["open", "beside", "side"],
     ["archive", "unread"],
     ["rename", "arc"],
-    ["copy", "folder"],
-  ])
-  expect(entriesOf("open", main, { ...folder, arc: false })).toEqual([
-    ["open", "beside", "side"],
-    ["unread"],
-    ["rename"],
     ["copy", "folder"],
   ])
   expect(entriesOf("working", { ...arc, mark: "working" }, folder)[1]).toEqual([

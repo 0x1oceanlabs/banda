@@ -1,9 +1,10 @@
 /**
  * A new Arc's draft (#3842; #2742, row 73): what its first message asks
  * of the engine besides. The page gives it its name and shows it before
- * it goes; the engine owns the rest: who may start one, where, and which
- * is the main Arc (ADR 0187). And the folder of any draft in No Project
- * (`draftsFolder`, #3497), which the first Arc's is one of.
+ * it goes; the engine owns the rest: who may start one, where, and what
+ * it is told of from its start (ADR 0227, decision 4). And the folder of
+ * any draft in No Project (`draftsFolder`, #3497), which the first Arc's
+ * is one of.
  */
 import { type RefObject, useEffect, useRef } from "react"
 import {
@@ -14,6 +15,7 @@ import {
   type ProjectSummary,
   Refused,
 } from "@banda/contract"
+import { useNoArcYet } from "@banda/ui/hooks/use-item"
 import { useProjects } from "@banda/ui/hooks/use-projects"
 import type { PaneProps } from "@banda/ui/pane"
 import type { ThreadArgs } from "./session"
@@ -62,8 +64,9 @@ export const arcNamed = ({ name }: Pick<ProjectSummary, "name">) =>
 /** What the draft of `args` in `project` asks for: an Arc that hears that
  * Project, by its name once its machine said it. Nothing to hear while it
  * is in none (`unplaced`), so it does not go; none where the draft is a
- * Task's, or it was sent. The `first` Arc names none: it is its Person's
- * main one, and hears every Project (ADR 0187, decision 3). */
+ * Task's, or it was sent. The `first` Arc names none, so it hears every
+ * Project. An Arc of the Person's listed already is said (`others`), as
+ * the window alone lists every one. */
 export function useNewArc(
   engine: Engine,
   project: ProjectId,
@@ -71,14 +74,20 @@ export function useNewArc(
   unplaced: boolean
 ): NewArc | undefined {
   const { listed } = useProjects(engine)
-  if (!arc || thread !== null) return undefined
-  if (first) return { title: FIRST_ARC }
+  const drafts = arc === true && thread === null
+  const others = useNoArcYet(drafts) === false ? { others: true } : {}
+  if (!drafts) return undefined
+  if (first) return { title: FIRST_ARC, ...others }
   if (unplaced) return {}
   const heard =
     listed.state === "ready"
       ? listed.value.find((one) => one.id === project)
       : undefined
-  return { hears: [project], ...(heard && { title: arcNamed(heard) }) }
+  return {
+    hears: [project],
+    ...(heard && { title: arcNamed(heard) }),
+    ...others,
+  }
 }
 
 /** The Project a No Project draft makes (`draftsFolder`): the first Arc's

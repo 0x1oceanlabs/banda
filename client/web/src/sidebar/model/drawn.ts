@@ -63,7 +63,7 @@ export type SidebarInput = {
    * are rows under its card. */
   focus?: string
   /** The Arcs' unread messages together, as the stores added the lists'
-   * sums (ADR 0187, decision 8): the folded folder's count. */
+   * sums (ADR 0187, decision 8): what the folded section says. */
   arcs?: ArcsHeard["sum"]
   /** How the Person has the list in view. */
   view: {
@@ -141,9 +141,11 @@ export function sidebarOf({
     ...elsewhere.flatMap((host) => rowsOf(lists, host.projects, now, host)),
   ]
   const calls = projectCallsOf(projects)
-  // A new Arc's draft stands in the Arcs' folder, where it is drawn: one,
-  // the first, and not among the open Panes.
-  const draft = open.find((one) => one.draft === "arc")?.id
+  // In sections a new Arc's draft stands in the Arcs': one, the first,
+  // and not among the open Panes.
+  const draft = view.sections
+    ? open.find((one) => one.draft === "arc")?.id
+    : undefined
   const { blocks, ...inbox } = inboxOf(
     rows,
     {
@@ -159,7 +161,7 @@ export function sidebarOf({
       catalog: { projects, elsewhere },
       none: projects.every((project) => project.scratch),
     },
-    { sum: arcs, focus, draft }
+    { sum: arcs, draft }
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
   // A Project's card in Your turn it counts as a Task's there (#3287).
@@ -188,14 +190,13 @@ export function sidebarOf({
   // (ADR 0143, decision 3).
   // In sections, "Panes" stands where the Inbox left its head, before
   // Later and the Archive, whose cards have their Groups' Panes too.
-  const inFolder = blocks.some((one) => one.kind === "new-arc" && one.draft)
   const listed = (items: Item[]): Item[] => {
     const panes = view.tab === "inbox" && open.length > 0
     const placed = panes
       ? withPanes(
           items,
           panesOf(
-            inFolder ? open.filter((one) => one.id !== draft) : open,
+            open.filter((one) => one.id !== draft),
             lists,
             projects
           ),

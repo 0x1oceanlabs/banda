@@ -29,6 +29,7 @@ import { SectionHead } from "./SectionHead"
 import type { Settings } from "../model/settings"
 import { ThreadRow } from "./ThreadRow"
 import { useActs } from "./useActs"
+import { useArcDrag } from "./useArcDrag"
 import { PickActions, pickProps } from "./usePick"
 import { inSections, pickedOf, useView, ViewContext } from "./view"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
@@ -169,6 +170,7 @@ export function SectionView({
 }) {
   const sidebar = useContext(ViewContext)
   const picked = useView(pickedOf)
+  const { list, items: drawn, held, press } = useArcDrag(items)
   const picking = useContext(PickActions)
   // Its items are one machine's, whose stops' keys say it.
   const host = items[0]?.host
@@ -241,12 +243,7 @@ export function SectionView({
       case "new-arc": {
         const stop = pieceKey(host, item.key)
         return (
-          <NewArcRow
-            draft={block.draft}
-            first={block.first}
-            stop={stop}
-            picked={stop === picked}
-          />
+          <NewArcRow draft={block.draft} stop={stop} picked={stop === picked} />
         )
       }
       case "more": {
@@ -303,9 +300,7 @@ export function SectionView({
       }
       case "section": {
         const stop = pieceKey(host, item.key)
-        return (
-          <SectionHead section={block} stop={stop} picked={stop === picked} />
-        )
+        return <SectionHead section={block} stop={stop} picked={picked} />
       }
       case "group": {
         const { project } = block
@@ -336,8 +331,8 @@ export function SectionView({
   }
 
   const shown = (
-    <div className="flex flex-col">
-      {items.map((item, i) => {
+    <div ref={list} className="flex flex-col" onPointerDown={press}>
+      {drawn.map((item, i, items) => {
         const gap = gapAbove(items[i - 1], item)
         // The scroller keeps what is read in place as rows come above
         // it, by a card, never by a head.
@@ -357,6 +352,8 @@ export function SectionView({
             className={cn(
               "relative flow-root transition-opacity duration-(--dur) ease-(--ease) starting:opacity-0",
               head && "[overflow-anchor:none]",
+              // Its place is left to it while it is in the hand.
+              item.key === held && "opacity-0",
               // The open Task and its Panes are one card, drawn by its
               // lines: each its part of the fill, the first and the last
               // its corners (#2742, row 8).

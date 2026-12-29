@@ -62,7 +62,7 @@ Here (`useCurrent` in `sources.ts`), and `sidebar.toml`'s look comes in
 as data. `next/Side.tsx` places it.
 
 What the Person pinned stands in Pinned, above Your turn and under the
-Arcs' folder (#3773): drawn while something is pinned, the first pinned
+Arcs (#3773): drawn while something is pinned, the first pinned
 first, with no number at its head but, folded, how many in it call. A
 pinned Task is drawn there alone,
 even while it calls, with the look of the place it stands in, and the
@@ -101,43 +101,52 @@ A closed Task opens from Archive for reading. Only Reopen in its Thread
 brings it back, so its row offers no Unarchive. Move to Project is
 available again after Reopen.
 
-The Arcs' folder stands above every place there (ADR 0187, decision 6;
-#2742, rows 78, 90 and 91): a line an Arc, an `arc` block each, the main
-one first and bold, with its orb, its name and its count of unread
-messages (`list/ArcRow.tsx`), and the lines together one card of glass
-(`Sections.tsx`). The card does not scroll: between it and the list
-stands what its place gives, the new window's New and Search (rows 31
-and 77), and the pick walks both as one list. It first
-shows folded, as the main Arc's line with the whole folder's count, and
-under it only the Arc that is open; its chevron unfolds it, kept where a
-section's fold is. A right click on a line, or Shift+F10 on the pick, opens
-the cards' menu with what fits an Arc (#3924; `entriesOf` of
-`list/CardMenu.tsx`): no Pin, Later, Fork nor Move, and no Archive for the
-main one; Rename… opens the field in the line. The last of the Person's own lines is "New Arc" (row 73, #3842), which asks
-for one by its verb, `new.arc@1`. A Pane that says it is a new Arc's
-draft (`PaneKind.draft`) is that line and no row of "Panes": the line says
-"draft", stands in the folded folder too, and goes to it. With no main
-Arc listed there is no such line, as a Person's first Arc is their main
-one and hears every Project (#3892). One Arc alone says its own count,
-and is no folder where it is not the main one. A line is a stop of the pick, and Enter opens it as a click does.
-Another member's Arc is no part of all this (#5370; `ownArc`): the head,
-its count and "New Arc" are of the Person's own. The others stand after
-them under one more line, "Other members' · 6", folded at first (its fold
-is a section's, `others`), each with its member's name, as its machine's
-`members.list` has it, and with no count. Where one calls the Person, who
-wrote in it, the folded line has its mark, and so has the folded folder's
-head. With Projects grouped, the bar's count goes to it through both
-folds. While the list hides what Arcs
-lead (`[arcs] tasks`), it keeps what another's leads, as no line of the
-Person's own would show that it asks. With one member there is no such
-line.
-An Arc is in the folder and in no section: Your turn's count and Alt+U
-hold Tasks alone, an Arc archived is put away as a Task is, and an
-Arc's open Panes stand in "Panes", as the lines hold no row under them.
-The sidebar counts no message: a line says its card's `arc.unread`, its
+The section "Arcs" stands first there (ADR 0227, decision 6), under New
+and Search, which do not scroll: a line an Arc, an `arc` block each, none
+above another, with its orb, its name and what of it waits for the Person
+(`model/arcs.ts`, `list/ArcRow.tsx`): a count, or with nothing waiting a
+dot for what its Agent wrote them unseen. An Arc whose machine is away is
+dim and says nothing. The head folds the section as any does, open at
+first; folded, it says the sum, or the dot, and nothing stands under it.
+"+" at its end is "New Arc", which asks for one by its verb, `new.arc@1`:
+a stop of the pick after the head. With no Arc there is no section, and
+New's page makes the first (`launcher.tsx`).
+
+The Arcs stand in the order the Person gave them. Each Arc's row has its
+place, a text its own engine keeps (`agents.place_arc`), and they stand by
+it on every machine; one of an engine from before by when its Task was
+made. The Person drags a line to its place (`list/useArcDrag.ts`, with the
+hand of a tab, `@banda/ui/lib/lifted`, but straight and at its own size),
+and the window works out a text between the two it was dropped between
+(`model/place.ts`), so no other Arc's changes. Under the pointer the list keeps its order, but the Arcs'
+(`model/still.ts`). One of an older Banda, which keeps no place, goes back,
+and a toast says to update it. A finger scrolls, and no key moves one (#5761).
+
+A right click on a line, or Shift+F10 on the pick, opens the cards' menu
+with what fits an Arc (#3924; `entriesOf` of `list/CardMenu.tsx`): no Pin,
+Later, Fork nor Move; Rename… opens the field in the line. A line is a
+stop of the pick, and Enter opens it as a click does. A Pane that says it
+is a new Arc's draft (`PaneKind.draft`) has a line, "New Arc, draft", last
+of the Person's own, and no row of "Panes"; while it is the only one, the
+section stands for it.
+
+Another member's Arc is no part of the count (#5370; `ownArc`). The others
+stand after the Person's own under one more line, "Other members' · 6",
+folded at first (its fold is a section's, `others`), each with its
+member's name, as its machine's `members.list` has it, and with no count.
+Where one calls the Person, who wrote in it, the folded line has its mark,
+and so has the folded head. The bar's count goes to it through both folds.
+While the list hides what Arcs lead (`[arcs] tasks`), it keeps what
+another's leads, as no line of the Person's own would show that it asks.
+With one member there is no such line.
+
+An Arc is in this section and in no other: Your turn's count and Alt+U
+hold Tasks alone, an Arc archived is put away as a Task is, and an Arc's
+open Panes stand in "Panes", as the lines hold no row under them. The
+sidebar counts no message: a line reads its card's `arc.unread`, its
 engine's count, and the folded head the lists' sums as the stores added
-them (`useArcs`), with a plus, "5+", where a sum is not known. The list
-of tabs has no folder, and an Arc stands there as the Task it is.
+them (`useArcs`), a dot too where a sum is not known. The list of tabs has
+no such section, and an Arc stands there as the Task it is.
 
 The View menu switches between Inbox and Projects. Projects folds Your
 turn, Open and Working into groups by name, No Project last. Pinned,

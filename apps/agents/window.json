@@ -1002,6 +1002,34 @@
       }
     },
     {
+      "id": "agents.place-arc",
+      "title": "Put an Arc at its place among the Arcs",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "project": {
+            "type": "string",
+            "description": "the Project of the Item it acts on"
+          },
+          "item": {
+            "type": "string",
+            "description": "the Item's id in its Project, as a Task's; none for the one in focus"
+          },
+          "place": {
+            "type": "string",
+            "description": "its place, as text the Arcs stand in order by"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "place"
+        ]
+      }
+    },
+    {
       "id": "agents.delete-task",
       "title": "Delete a Task on its host, for good",
       "section": "Tasks",

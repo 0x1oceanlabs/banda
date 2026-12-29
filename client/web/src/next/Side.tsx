@@ -1,6 +1,6 @@
 /**
  * The new window's sidebar: the main navigation, on the glass at the
- * Window's left (#2742). Top down: the Arcs' card, the list's own; "+
+ * Window's left (#2742). Top down: "+
  * New" across its row and Search at its right, each an action there is
  * (row 31); the list in its sections, which is the sidebar's own
  * (`Sections`) and only placed here, with that row in it; and the

@@ -200,6 +200,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
     /^Pin\s*P$/,
     /^Rename…\s*F2$/,
     "Fork",
+    "Make this Arc…",
     "Copy as Markdown",
     ...folder,
   ])
@@ -240,6 +241,7 @@ test("a card's menu in the sidebar: its rows by where it stands, each with its k
     "Stop",
     /^Pin/,
     /^Rename…/,
+    "Make this Arc…",
     "Copy as Markdown",
     ...folder,
   ])

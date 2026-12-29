@@ -3,6 +3,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ChevronRightIcon } from "lucide-react"
 import { useContext } from "react"
 import type { Block } from "../model/inbox"
+import { ArcSays, CallsMark, callsSaid, NewArcButton } from "./ArcRow"
 import { pickProps } from "./usePick"
 import { ViewContext } from "./view"
 
@@ -13,28 +14,32 @@ import { ViewContext } from "./view"
  * a group's header is, which ← folds and → or Enter unfolds. It is the
  * list's one heading (#4358), its chevron after its count: it shows under
  * the pointer, or picked by a key, while the section is open, and always
- * while it is folded, so what is hidden is seen (#2742, row 20).
+ * while it is folded, so what is hidden is seen (#2742, row 20). The
+ * Arcs' says, folded, what waits in all of them, and has "+" at its end,
+ * "New Arc" (ADR 0227, decision 6).
  */
 export function SectionHead({
   section,
   stop,
-  picked,
+  picked: at,
 }: {
   section: Extract<Block, { kind: "section" }>
   /** Its key as a stop of the pick. */
   stop: string
-  /** The list's keys act on it. */
-  picked: boolean
+  /** The stop the list's keys act on. */
+  picked: string | undefined
 }) {
   const view = useContext(ViewContext)
-  const { key, label, count, folded } = section
-  return (
+  const { key, label, count, arcs, folded } = section
+  const add = `${stop}:new`
+  const head = (
     <button
       type="button"
       aria-expanded={!folded}
       data-group={key}
       data-block={key}
-      {...pickProps(stop, picked)}
+      {...pickProps(stop, stop === at)}
+      aria-description={arcs?.calls && callsSaid(arcs.calls)}
       tabIndex={-1}
       className={cn(
         HEADING,
@@ -54,6 +59,20 @@ export function SectionHead({
             "rotate-90 opacity-0 group-hover/section:opacity-100 group-data-picked/section:opacity-100"
         )}
       />
+      {arcs && (
+        // At the end, before "+".
+        <span className="mr-6 ml-auto flex items-center gap-1 self-center">
+          {arcs.calls && <CallsMark calls={arcs.calls} />}
+          <ArcSays count={arcs.count} unread={arcs.unread} />
+        </span>
+      )}
     </button>
+  )
+  if (!arcs) return head
+  return (
+    <div className="relative">
+      {head}
+      <NewArcButton stop={add} picked={add === at} />
+    </div>
   )
 }
