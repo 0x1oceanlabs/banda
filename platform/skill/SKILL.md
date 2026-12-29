@@ -277,11 +277,11 @@ trusted. What a Task asks is still in its row.
 ## Waiting
 
 Banda watches a pull request you open in your Task, and starts your
-turn when its checks end, it conflicts, someone else comments on or
-reviews it, or it is merged or closed: end your turn, and never poll
-GitHub or wait in a loop, even in the background. To watch a page, a
-price or the like, write an App that reads it and `wait` on its call.
-For anything else slow, as a long build, put off your Task with the
+turn when its checks end, it conflicts, it leaves the merge queue,
+someone else comments on or reviews it, or it is merged or closed: end
+your turn, and never poll GitHub or loop, even in the background. To
+watch a page or a price, write an App that reads it and `wait` on its
+call. For anything else slow, as a long build, put off your Task with the
 `later` tool (`after`: `30m`, `2h`, `1d`): what needs your Person wakes
 it early, and `wake` brings it back sooner. It starts no turn, so say
 when to look again.

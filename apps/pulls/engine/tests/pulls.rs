@@ -511,6 +511,7 @@ async fn news(world: &World, url: &str) -> Vec<(String, String)> {
                 "checks.failed",
                 "checks.ended",
                 "checks.passed",
+                "queue.left",
                 "conflict.found",
                 "pull.merged",
                 "pull.closed",
@@ -630,7 +631,21 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
     read_again(&world, between).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
     read_again(&world, on("bbbbbbb2", "OPEN")).await;
-    read_again(&world, on("bbbbbbb2", "MERGED")).await;
+    // It fell out of the merge queue, as the queue's own commit failed; and
+    // as it merges GitHub says that it left once more.
+    let out = |reason: &str, state: &str| {
+        let mut answer = on("bbbbbbb2", state);
+        let pull = &mut answer["data"]["r0"]["p0"];
+        let commit = pull["commits"]["nodes"][0]["commit"].clone();
+        pull["left"] = json!({"nodes": [{"createdAt": "2100-01-01T00:00:00Z",
+            "reason": reason, "actor": {"login": "github-merge-queue"},
+            "beforeCommit": {"oid": "ccccccc3",
+                             "statusCheckRollup": commit["statusCheckRollup"]}}]});
+        answer
+    };
+    read_again(&world, out("failed_checks", "OPEN")).await;
+    read_again(&world, out("failed_checks", "OPEN")).await;
+    read_again(&world, out("merged", "MERGED")).await;
     assert_eq!(
         news(&world, pull).await,
         [
@@ -642,6 +657,12 @@ async fn a_watched_pull_request_says_what_changed_once_to_its_task() {
             (
                 "checks.ended".to_owned(),
                 "Update on #7: every check has ended on bbbbbbb; still red: CI/e2e.".to_owned()
+            ),
+            (
+                "queue.left".to_owned(),
+                "Update on #7: it left the merge queue and will not merge by itself now: \
+                 checks failed there on ccccccc: CI/e2e."
+                    .to_owned()
             ),
             ("pull.merged".to_owned(), "Update on #7: merged.".to_owned()),
             // Merged, it is waited on no more: after its news.

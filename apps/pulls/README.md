@@ -67,7 +67,7 @@ the head and each row their words. A folded section builds only its head.
 
 As it keeps a read it says what changed since the last, once, as its
 facts (ADR 0159, decision 3; `engine/src/news.rs`): `checks.failed`,
-`checks.ended`, `checks.passed`, `checks.missing`, `conflict.found`, `comment.added`, `review.added`,
+`checks.ended`, `checks.passed`, `checks.missing`, `queue.left`, `conflict.found`, `comment.added`, `review.added`,
 `pull.merged`, `pull.closed`, each
 with its words in `notice`, about the pull request: the fact's subject
 is its URL, and it names no Task. Where a check is red from the start, as
@@ -76,7 +76,11 @@ ended, and what is still red (#5775); where the last to end is one that
 failed, `checks.failed` says so in its own words. The same end is said
 once a head, though a check runs again (`Snapshot.end_said`).
 The checks have ended once none runs and no workflow of theirs goes on
-(`Snapshot.to_come`), which `checks.passed` waits for too. A comment or a review is news when
+(`Snapshot.to_come`), which `checks.passed` waits for too. `queue.left` says that it fell out of
+the merge queue or was taken out, why, and which checks failed on the
+queue's own commit, which its head never shows (`Snapshot.left_queue`,
+#5781); GitHub calls a merge a leaving too, which is none here. Of two between two reads the last is
+said. A comment or a review is news when
 someone else than the Person's account wrote it, whose own Agents write
 as it, and a bot's comment is none: the last of what is new, by whom and how (`Snapshot.spoke`). No check is
 missed 15 minutes after Banda first read a new head, where the head

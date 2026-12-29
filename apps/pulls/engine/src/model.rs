@@ -112,6 +112,36 @@ pub struct Spoke {
     pub at: i64,
 }
 
+/// The last time a pull request left its merge queue unmerged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(export, export_to = "pulls/")]
+pub struct LeftQueue {
+    /// In ms since the epoch, by GitHub's clock.
+    #[ts(type = "number")]
+    pub at: i64,
+    /// GitHub's word for why, as `failed_checks` or `manual`.
+    pub why: String,
+    /// Who took it out: the queue itself, or a person by hand.
+    pub by: String,
+    /// The queue's own commit, on which its checks ran; empty where it
+    /// had none.
+    pub commit: String,
+    /// The checks that failed on that commit, by their names.
+    pub failed: Vec<String>,
+}
+
+impl LeftQueue {
+    /// Why it left the queue of `base`, in a few words.
+    pub(crate) fn why(&self, base: &str) -> String {
+        match self.why.as_str() {
+            "failed_checks" => "checks failed there".into(),
+            "merge_conflict" => format!("it conflicts with {base} there"),
+            "manual" => format!("taken out by {}", self.by),
+            why => format!("GitHub says {}", why.replace('_', " ")),
+        }
+    }
+}
+
 /// What GitHub said of a pull request, the last time it was read.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(export, export_to = "pulls/")]
@@ -167,6 +197,15 @@ pub struct Snapshot {
     pub conflicts: bool,
     /// GitHub merges it once it may.
     pub auto_merge: bool,
+    /// It is in its base's merge queue.
+    #[ts(optional, as = "Option<bool>")]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub queued: bool,
+    /// None where it never left one unmerged, and in a read kept before
+    /// Banda read it.
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_queue: Option<LeftQueue>,
     pub additions: u32,
     pub deletions: u32,
     /// When it last changed on GitHub, in ms since the epoch.

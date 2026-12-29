@@ -3,9 +3,9 @@
 // session spends one token of Roma's, and a loop of `gh run watch` or
 // `gh api …/actions/…` cut every other session off from GitHub's Actions
 // API on 2026-12-14. The road is Banda's: it wakes a Task as its pull
-// request's checks end, it conflicts, someone comments or reviews, or it
-// is merged or closed; for anything else slow, the Task is put off with
-// `later`.
+// request's checks end, it conflicts, it leaves the merge queue, someone
+// comments or reviews, or it is merged or closed; for anything else slow,
+// the Task is put off with `later`.
 //
 // In Claude Code the repository's `.claude/settings.json` runs this
 // before each Bash call (`--hook`). It refuses the call (exit 2) and
@@ -46,7 +46,7 @@ const ASKS = new RegExp(
 
 /** The road, as the refusal says it. */
 const ROAD =
-  "Banda wakes your Task when its pull request's checks end, it conflicts, someone comments or reviews, or it is merged or closed: end your turn. For anything else slow, put the Task off with `later`. Asking GitHub again and again spends the one token every session shares (#3457)."
+  "Banda wakes your Task when its pull request's checks end, it conflicts, it leaves the merge queue, someone comments or reviews, or it is merged or closed: end your turn. For anything else slow, put the Task off with `later`. Asking GitHub again and again spends the one token every session shares (#3457)."
 
 /** Why `said` waits on GitHub by asking it again and again, or null. */
 export function polls(said) {

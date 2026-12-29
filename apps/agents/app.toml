@@ -47,7 +47,7 @@ kinds = ["browser.asked", "browser.heard", "browser.unasked"]
 # its news, the App asks for a Task's wait on one and for its end.
 [needs.listens.told]
 from = "pulls"
-kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.ended", "checks.passed", "checks.missing", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
+kinds = ["watch.asked", "watch.ended", "checks.failed", "checks.ended", "checks.passed", "checks.missing", "queue.left", "conflict.found", "comment.added", "review.added", "pull.merged", "pull.closed"]
 
 # What an App installed from a folder publishes, whichever it is, while it
 # is on (ADR 0217): a Task may wait on it (apps/agents/engine/src/waits/facts.rs).
