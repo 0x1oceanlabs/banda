@@ -216,8 +216,14 @@ const ask = (over: Partial<Field>): Field => ({
 test("a card draws the question, wherever its Harness puts it, and hides only a label", () => {
   // Claude Code: one asks in the form's title, several in descriptions.
   expect(asksOf("Which colour?", ask({}), true)).toEqual({ label: "Colour" })
-  expect(asksOf("", ask({ description: "Which colour?" }), false)).toEqual({
-    question: "Which colour?",
+  expect(
+    asksOf(
+      "Please answer the following questions.",
+      ask({ description: "Pick a colour." }),
+      false
+    )
+  ).toEqual({
+    question: "Pick a colour.",
     label: "Colour",
   })
   // Codex: in the field's title, its label after it.
@@ -237,6 +243,12 @@ test("a card draws the question, wherever its Harness puts it, and hides only a 
   expect(asksOf("A few details", email, true)).toEqual({
     name: "Email",
     help: "Only used for receipts",
+  })
+  // Its help may ask, and is help still.
+  const unsure = "Not sure? Pick red."
+  expect(asksOf("Paint", ask({ description: unsure }), false)).toEqual({
+    question: "Colour",
+    help: unsure,
   })
   // A box to write in keeps its name, whatever its help or its lack of one.
   const help = "Where is it? See https://x.dev/keys?tab=api"
@@ -271,5 +283,4 @@ test("a form's own title is the card's, or a quiet line, or nothing", () => {
   expect(
     headOf("Please answer the following questions.", [colour, drinks])
   ).toEqual({ inForm: true, says: false })
-  expect(headOf("Which colour?", [colour, drinks]).says).toBe(false)
 })

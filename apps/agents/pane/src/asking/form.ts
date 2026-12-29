@@ -162,16 +162,13 @@ export type Asks = {
   help?: string
 }
 
-/** A question mark that ends a sentence, and not one in an address. */
-const isQuestion = (words: string) => /[?？](\s|$)/.test(words)
-
-/** What Claude Code's adapter and Codex's say over questions that say it
- * all themselves: the card's head says already that they ask. */
-const SAYS_NOTHING = [
-  "Please answer the following questions.",
-  "Codex needs your input to continue.",
-]
-const saysNothing = (title: string) => SAYS_NOTHING.includes(title.trim())
+/** What Claude Code's adapter says over several questions, and Codex's
+ * over any. They say nothing the card's head does not, and by the first
+ * the fields are known for Claude Code's: each asks in its description. */
+const CLAUDE_ASKS = "Please answer the following questions."
+const CODEX_ASKS = "Codex needs your input to continue."
+const saysNothing = (title: string) =>
+  [CLAUDE_ASKS, CODEX_ASKS].includes(title.trim())
 
 /** What `field` asks under the form's own `title`; `alone` where the form
  * has no other. Harnesses put it in three places: Claude Code asks one
@@ -187,11 +184,11 @@ export function asksOf(title: string, field: Field, alone: boolean): Asks {
   const label = choice && field.title === field.id ? "" : field.title.trim()
   const words = field.description?.trim() ?? ""
   const help = words ? { help: words } : {}
-  if (choice && isQuestion(words) && !isQuestion(label))
+  if (words && title.trim() === CLAUDE_ASKS)
     return { question: words, ...(label && { label }) }
   if (alone && !saysNothing(title)) {
     if (!label) return help
-    if (choice && !words && isQuestion(title)) return { label }
+    if (choice && !words && /[?？]/.test(title)) return { label }
     return { name: label, ...help }
   }
   if (!label && words) return { question: words }
