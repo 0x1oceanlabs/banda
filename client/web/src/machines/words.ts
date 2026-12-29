@@ -178,11 +178,12 @@ export function whyOf({
   }
 }
 
-/** Why it is, on that card: away, since when it is silent, as what its
- * link says changes with each try. */
+/** What that card says of it beyond how it stands: another machine that
+ * is away only stopped answering, which "away · 40 min" says already. */
 export const whereWhy = (shown: Shown): string | undefined =>
-  shown.state.state === "away" && shown.name !== HERE
-    ? notAnswered(shown.named, shown.asOf)
+  shown.name !== HERE &&
+  (shown.state.state === "away" || shown.state.state === "stopped")
+    ? undefined
     : whyOf(shown)
 
 /** The two Bandas of a live machine whose engine said what this window

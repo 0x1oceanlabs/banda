@@ -223,15 +223,19 @@ test("where a Task works: how its machine stands, and why it is out of reach (#5
   // Never heard, or within its first minute, it says no time.
   expect(whereWords(away)).toBe("away")
   expect(whyOf(away)).toBe("ssh ended")
-  // On the card, since when it is silent, not what its link says.
-  expect(whereWhy(away)).toBe("devbox does not answer")
-  expect(whereWhy({ ...away, asOf: 0 })).toMatch(
-    /^devbox has not answered since /
-  )
+  // The card says it once, by how it stands.
+  expect(whereWhy(away)).toBeUndefined()
   expect(whyOf({ ...away, stale: true })).toMatch(/^devbox (does not|has not)/)
   const stopped = at({ name: "arc", ssh: "arc", state: "stopped" })
   expect(whereWords(stopped)).toBe("stopped")
   expect(whyOf(stopped)).toBe("Banda is stopped on devbox")
+  expect(whereWhy(stopped)).toBeUndefined()
+  const refused = at({
+    ...{ name: "arc", ssh: "arc" },
+    state: "refused",
+    why: "an older window",
+  })
+  expect(whereWhy(refused)).toBe("an older window")
   // This machine, its engine up and as it restarts.
   const here = { name: HERE, ssh: "" }
   const none = { build: null, version: null }
