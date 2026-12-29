@@ -21,11 +21,15 @@ export type SignSize = 14 | 16 | 40
 export function ProjectSign({
   project,
   size = 16,
+  tip = true,
   className,
 }: {
   /** None, or a scratch one, is No Project. */
   project: ProjectSummary | undefined
   size?: SignSize
+  /** The corner of one not trusted says so in a tooltip; off where a card
+   * under the pointer says it (`machines/Where.tsx`). */
+  tip?: boolean
   className?: string
 }) {
   const side: CSSProperties = {
@@ -70,7 +74,7 @@ export function ProjectSign({
   return (
     <span
       data-untrusted=""
-      title={UNTRUSTED}
+      title={tip ? UNTRUSTED : undefined}
       style={{ marginRight: corner.out }}
       className={cn("relative inline-flex shrink-0", className)}
     >
@@ -123,17 +127,6 @@ export function ProjectName({
     <span className={cn("flex min-w-0 items-center gap-1.5", className)}>
       <ProjectSign project={project} size={14} />
       <span className="min-w-0 truncate">{projectLabel(project)}</span>
-    </span>
-  )
-}
-
-/** A Project's sign alone, where its name has no room: the name is its
- * tooltip and what a screen reader hears. */
-export function ProjectAlone({ project }: { project: ProjectSummary }) {
-  const name = projectLabel(project)
-  return (
-    <span role="img" aria-label={name} title={name} className="flex shrink-0">
-      <ProjectSign project={project} size={14} />
     </span>
   )
 }

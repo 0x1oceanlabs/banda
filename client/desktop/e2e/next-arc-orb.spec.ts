@@ -63,20 +63,28 @@ test("a Task an Arc leads names the Arc on its Project Sign without an extra orb
   const orbOf = (name: RegExp) =>
     sidebar.getByRole("option", { name }).locator('[data-slot="arc-orb"]')
 
-  // Both card sizes keep the lead in the Sign's tip and spoken description.
+  // The card of where a Task works, by its Project's sign (#5779).
+  const saysOf = async (name: RegExp) => {
+    await sidebar
+      .getByRole("option", { name })
+      .locator("[data-where]")
+      .first()
+      .hover()
+    return page.locator('[data-slot="hover-card-content"]').last()
+  }
+
+  // Both card sizes keep the lead in the Sign's card and spoken description.
   for (const name of [/^Fix the build/, /^Write the release notes/]) {
     const row = sidebar.getByRole("option", { name })
     await expect(orbOf(name)).toHaveCount(0)
-    await expect(row.locator('[title$="banda arc leads it"]')).toBeVisible()
+    await expect(await saysOf(name)).toContainText("banda arc leads it")
     await expect(row).toHaveAccessibleDescription(/Led by banda arc/)
   }
   // One an ordinary Task started names no leader.
   await expect(orbOf(/^Read the docs/)).toHaveCount(0)
-  await expect(
-    sidebar
-      .getByRole("option", { name: /^Read the docs/ })
-      .locator('[title$="leads it"]')
-  ).toHaveCount(0)
+  const alone = await saysOf(/^Read the docs/)
+  await expect(alone).toBeVisible()
+  await expect(alone).not.toContainText("leads it")
 
   // The Arc's own Tasks tab says it leads them, and draws no orb.
   await sidebar.locator("[data-arc]").click()
@@ -88,14 +96,13 @@ test("a Task an Arc leads names the Arc on its Project Sign without an extra orb
   await pictures(shown, "next-arc-orb")
 
   // Narrow, the list stands across the window in the card's place, with
-  // the same tip as wide. A wide window would put the card back.
+  // the same card as wide. A wide window would put the card back.
   await page.setViewportSize({ width: 728, height: 900 })
   await page.getByRole("button", { name: /^Back to the list/ }).click()
-  await expect(
-    sidebar
-      .getByRole("option", { name: /^Write the release notes/ })
-      .locator('[title$="banda arc leads it"]')
-  ).toBeVisible()
+  await expect(await saysOf(/^Write the release notes/)).toContainText(
+    "banda arc leads it"
+  )
+  await page.mouse.move(700, 850)
   // The card under it is not drawn: on glass it would show through.
   await expect(page.locator("[data-next-card]")).toBeHidden()
   await pictures(shown, "next-arc-orb-side", [728])

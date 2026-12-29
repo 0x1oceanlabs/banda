@@ -23,47 +23,21 @@ import {
   type Shown,
   useAwayFor,
   useMachineOf,
-  useNamedOf,
   useSaidWaiting,
-  useThisNamed,
   useWaitingFor,
 } from "@banda/core/react"
 import { useUpdateThere } from "../bar/update/heard"
+import { useHeaderNamed } from "../machines/Where"
 import { showsOf } from "../registry"
-import { useLookSidebar } from "../look"
 
 /** A pill over the top of a Pane, and its one button. */
 const PILL = "max-w-full min-w-0 shrink gap-1.5"
 const PILL_BUTTON =
   "-mx-1 -my-0.5 inline-flex shrink-0 items-center gap-1 rounded-full px-1 py-0.5 font-medium text-foreground outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 dark:hover:bg-muted/50"
 
-/** The machine a Pane's header names: `there`, another; else this one,
- * where the Person asked for it (ADR 0095, decision 4). */
-function useHeaderNamed(project: ProjectId, pane: PaneState) {
-  const there = useNamedOf(project, paneHost(pane))
-  const here = useThisNamed(useLookSidebar().machines.thisToo)
-  return { there, named: there ?? here }
-}
-
 function Named({ project, pane }: { project: ProjectId; pane: PaneState }) {
-  const { named } = useHeaderNamed(project, pane)
+  const { named } = useHeaderNamed(project, paneHost(pane))
   return named ? <MachineMark named={named} form="full" /> : null
-}
-
-/** The same machine as its sign alone, at the end of the card's head
- * (#5716): its name under the pointer, and why it is out of reach where
- * it is. */
-function Sign({ project, pane }: { project: ProjectId; pane: PaneState }) {
-  const { there, named } = useHeaderNamed(project, pane)
-  const shown = useMachineOf(project, paneHost(pane))?.shown
-  if (!named) return null
-  const why = there && shown && reachWords(shown.name, shown, seenNamed)
-  const says = why ? `${named.name} · ${why}` : named.name
-  return (
-    <span role="img" aria-label={says} title={says} className="flex shrink-0">
-      <MachineIcon icon={named.icon} size={16} />
-    </span>
-  )
 }
 
 /**
@@ -202,8 +176,6 @@ function MachineHeader({ at, project, pane }: HeaderProps) {
   switch (at) {
     case "project":
       return <Named project={project} pane={pane} />
-    case "end":
-      return <Sign project={project} pane={pane} />
     case "pill":
       return <Pill project={project} pane={pane} />
     case "absent":

@@ -7,13 +7,14 @@
  * matter, as a Mac shut for the night: its tooltip and the list say it,
  * the dot does not. A screen reader hears them all. A click lists them,
  * each with how it stands, its battery and whether it stays awake (ADR
- * 0097), as its card says them (`MachineCard`), Start where Banda is
+ * 0097), Start where Banda is
  * stopped there, and Machines…, which opens their settings. Only with
  * another machine in `hosts.toml`: one alone has nothing to tell apart.
  * The dot stands apart from the buttons on the left (#4299).
  */
 import { type ReactNode, useCallback, useContext } from "react"
-import type { Named } from "@banda/contract/machines"
+import type { Battery, Named } from "@banda/contract/machines"
+import { BatteryIcon } from "@banda/ui/components/battery-icon"
 import { Button } from "@banda/ui/components/button"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import {
@@ -27,8 +28,8 @@ import { MENU_BUTTON, MENU_SEPARATOR } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import {
   awakeWords,
+  batteryWords,
   HostsContext,
-  notAnswered,
   otherBuild,
   type Shown,
   useHereNamed,
@@ -43,8 +44,8 @@ import {
   type Standing,
   standingOf,
   THIS_MACHINE,
+  whyOf,
 } from "../../machines/words"
-import { BatteryFact } from "./MachineCard"
 import { useOpen } from "./open"
 
 /** Each dot's colour, by how its machine stands: out of reach it greys,
@@ -197,7 +198,7 @@ function HostRow({ host, words }: { host: Shown; words: string }) {
           words
         )
       }
-      why={whyOf(host)}
+      why={tipOf(host)}
       start={state.state === "stopped" ? host : undefined}
     >
       {/* Its battery and why it is awake, while it is live: away, the last
@@ -212,24 +213,21 @@ function HostRow({ host, words }: { host: Shown; words: string }) {
   )
 }
 
-/** Why a machine stands as it does, in its words' tooltip: its builds
- * beside this window's, the link ended, it has not answered since 14:02,
- * or why Banda there refused. */
-function whyOf({ state, stale, named, asOf }: Shown): string | undefined {
-  switch (state.state) {
-    case "live": {
-      const other = otherBuild(state)
-      return other && `${other}: ${named.name}'s updates`
-    }
-    case "away":
-      return stale ? notAnswered(named, asOf) : state.why
-    case "refused":
-      return state.why
-    case "stopped":
-      return `Banda is stopped on ${named.name}`
-    default:
-      return undefined
-  }
+/** Why a machine stands as it does, in its words' tooltip: another
+ * build's beside this window's, or why it is out of reach (`whyOf`). */
+function tipOf(host: Shown): string | undefined {
+  const other = otherBuild(host.state)
+  return other ? `${other}: ${host.named.name}'s updates` : whyOf(host)
+}
+
+/** A machine's battery, its icon and its words (ADR 0097, decision 7). */
+function BatteryFact({ battery }: { battery: Battery }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <BatteryIcon battery={battery} />
+      {batteryWords(battery)}
+    </span>
+  )
 }
 
 /** A machine in the popover: its dot, its icon and name, how it stands,

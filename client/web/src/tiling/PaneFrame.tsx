@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { ProjectAlone, ProjectName } from "@banda/ui/components/project-sign"
+import { ProjectName } from "@banda/ui/components/project-sign"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
@@ -48,6 +48,7 @@ import {
   SquareArrowOutUpRightIcon,
 } from "lucide-react"
 import {
+  copyOf,
   hearLabels,
   kindOf,
   nameOf,
@@ -65,6 +66,7 @@ import {
   useReach,
   useWaitingFor,
 } from "@banda/core/react"
+import { HeadWhere } from "../machines/Where"
 import { sayComposer } from "../window/attach"
 import type { Change, Plan } from "./arrange"
 import { type Entry, focusEntry } from "./model"
@@ -502,15 +504,18 @@ export const PaneFrame = memo(function PaneFrame({
               {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
               {card === "lead" && (
                 // It takes the room the title leaves, so the buttons stand
-                // right after it. Its signs are as its row's of the list: its Project's,
-                // then its machine's (`window/named.tsx`), their names
-                // under the pointer. 8 between them, 12 before the buttons.
+                // right after it. Its signs are as its row's of the list, its
+                // Project's then its machine's, with their one card
+                // (`machines/Where.tsx`). 8 between them, 12 before the buttons.
                 <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
-                  {item && summary && (
-                    <span className="[display:var(--project-sign,flex)]">
-                      <ProjectAlone project={summary} />
-                    </span>
-                  )}
+                  <HeadWhere
+                    place={{
+                      project: entry.project,
+                      summary: item ? summary : undefined,
+                      host: paneHost(entry.pane),
+                      copy: copyOf(entry.pane) ?? undefined,
+                    }}
+                  />
                   <PaneSlot {...slot} at="end" />
                 </span>
               )}

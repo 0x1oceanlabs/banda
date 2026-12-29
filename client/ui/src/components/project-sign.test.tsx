@@ -39,6 +39,12 @@ test("a Project not trusted wears a grey dashed circle at its sign's corner, nev
   // the place gave the sign.
   expect(html).toContain("mask-image:radial-gradient")
   expect(html).toMatch(/data-untrusted=""[^>]*class="[^"]*mine/)
+  // Where a card says it, no tooltip stands over that card.
+  expect(
+    renderToStaticMarkup(
+      <ProjectSign project={{ ...project, trusted: false }} tip={false} />
+    )
+  ).not.toContain("title=")
 })
 
 test("No Project's dashed tile wears no corner", () => {

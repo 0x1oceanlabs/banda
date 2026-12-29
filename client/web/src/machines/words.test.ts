@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type HostState, shownOf } from "@banda/core"
+import { HERE, type HostState, shownOf } from "@banda/core"
 import {
   awayShort,
   buildWords,
@@ -12,6 +12,9 @@ import {
   unfitSaid,
   unfitShort,
   unfitTip,
+  whereWhy,
+  whereWords,
+  whyOf,
 } from "./words"
 
 const live = (version: string | null, build = "abc1234ff"): HostState => ({
@@ -205,4 +208,37 @@ test("a machine whose Banda this window cannot read: which is older, and which t
   })
   // Nothing known of it: where to look.
   expect(unfitSaid(undefined, "devbox")).toEqual(ours)
+})
+
+test("where a Task works: how its machine stands, and why it is out of reach (#5779)", () => {
+  const at = (state: HostState) => ({
+    ...shownOf(undefined, state, 0),
+    named: { name: "devbox", icon: "server" as const },
+  })
+  const away = at({ name: "arc", ssh: "arc", state: "away", why: "ssh ended" })
+  expect(whereWords(at(live("0.1.0-dev.421")))).toBe("live")
+  expect(whyOf(at(live("0.1.0-dev.421")))).toBeUndefined()
+  expect(whereWords(at(live("0.1.0-dev.418", "def")))).toBe("other build")
+  expect(whereWords(away, "40 min")).toBe("away · 40 min")
+  // Never heard, or within its first minute, it says no time.
+  expect(whereWords(away)).toBe("away")
+  expect(whyOf(away)).toBe("ssh ended")
+  // On the card, since when it is silent, not what its link says.
+  expect(whereWhy(away)).toBe("devbox does not answer")
+  expect(whereWhy({ ...away, asOf: 0 })).toMatch(
+    /^devbox has not answered since /
+  )
+  expect(whyOf({ ...away, stale: true })).toMatch(/^devbox (does not|has not)/)
+  const stopped = at({ name: "arc", ssh: "arc", state: "stopped" })
+  expect(whereWords(stopped)).toBe("stopped")
+  expect(whyOf(stopped)).toBe("Banda is stopped on devbox")
+  // This machine, its engine up and as it restarts.
+  const here = { name: HERE, ssh: "" }
+  const none = { build: null, version: null }
+  expect(whereWords(at({ ...here, state: "live", ...none, own: none }))).toBe(
+    "this machine"
+  )
+  const back = at({ ...here, state: "away", why: "Banda is restarting" })
+  expect(whyOf({ ...back, stale: true })).toBe("Banda is restarting")
+  expect(whereWhy(back)).toBe("Banda is restarting")
 })

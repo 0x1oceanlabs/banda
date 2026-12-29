@@ -328,7 +328,8 @@ test("a machine the window does not reach: a card says how long ago as of when i
   expect(said()).toMatch(/data-time=""[^>]*>15m</)
 })
 
-/** Another machine's mark, which opens its card (`MachineCard`). */
+/** Another machine's sign, which opens the card of where the Task works
+ * (`Where`). */
 const CARD = 'data-machine-card="arc"'
 
 test("with its icon alone, a card draws the machine by its icon, its name said to a screen reader", () => {
@@ -343,17 +344,15 @@ test("with its icon alone, a card draws the machine by its icon, its name said t
   expect(named).toMatch(/max-w-16[^"]*">arc<\/span>/)
 })
 
-test("this machine named too has no card, as it is here; alone, its name is the icon's tooltip", () => {
+test("this machine named too opens the same card, and no sign has a browser's tooltip", () => {
   const mac: Named = { name: "mac", icon: "laptop" }
-  const html = drawn(rowOf("turn"), { machine: mac })
+  const html = drawn(rowOf("open", { mark: "rest" }), {
+    machine: { ...mac, alone: true },
+  })
+  // `data-machine-card` marks another machine's.
   expect(html).not.toContain("data-machine-card")
-  expect(html).toContain('data-machine-icon="laptop"')
-  expect(html).toMatch(/max-w-16[^"]*">mac<\/span>/)
-  expect(
-    drawn(rowOf("open", { mark: "rest" }), {
-      machine: { ...mac, alone: true },
-    })
-  ).toContain('title="mac"')
+  expect(html).toMatch(/data-where=""[^>]*>.*data-machine-icon="laptop"/)
+  expect(html).not.toContain('title="mac"')
 })
 
 test('a card\'s text fades where it does not fit, never with "…"; the title is only as wide as its words, and inside the cut tooltip each text names itself whole (spec S6b)', () => {

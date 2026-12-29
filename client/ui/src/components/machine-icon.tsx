@@ -100,25 +100,28 @@ export function MachineIcon({
 export function MachineMark({
   named,
   form,
+  size = form === "full" ? 14 : 12,
   title,
   className,
 }: {
   named: Named
   form: "compact" | "full" | "icon"
+  /** The icon's, where it is not its form's. */
+  size?: 12 | 14 | 16
   /** The tooltip; the name, where the icon draws alone. */
   title?: string
   className?: string
 }) {
   return (
     <span
-      title={title ?? (form === "icon" ? named.name : undefined)}
+      title={(title ?? (form === "icon" ? named.name : "")) || undefined}
       className={cn(
         "inline-flex min-w-0 shrink-0 items-center text-muted-foreground",
         form === "full" ? "gap-1.5" : "gap-1 text-meta",
         className
       )}
     >
-      <MachineIcon icon={named.icon} size={form === "full" ? 14 : 12} />
+      <MachineIcon icon={named.icon} size={size} />
       {form === "icon" ? (
         <span className="sr-only">{named.name}</span>
       ) : (

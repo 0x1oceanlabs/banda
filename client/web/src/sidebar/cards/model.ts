@@ -114,8 +114,8 @@ export type Slot =
   | { kind: "planMode" }
   /** The machine it runs on: its icon, and on line 3 its name unless the
    * Person asked for its icon alone; on line 1 of a card of fewer lines,
-   * its icon alone. Another machine's by its `host`. */
-  | { kind: "machine"; host?: string; machine: Named; named: boolean }
+   * its icon alone. */
+  | { kind: "machine"; machine: Named; named: boolean }
   /** Its Harness's emblem. */
   | { kind: "harness"; id: string; name: string }
   /** The open Panes of its Group, each by its kind's icon (ADR 0143,
@@ -267,7 +267,7 @@ export function cardOf(input: CardOf): CardModel {
         ...(input.panes?.length
           ? [{ kind: "panes" as const, panes: input.panes }]
           : []),
-        ...(machine ? [machineSlot(row, machine)] : []),
+        ...(machine ? [machineSlot(machine)] : []),
         ...(away === undefined && !input.unfit
           ? []
           : [{ kind: "away" as const, dot: !!machine }]),
@@ -385,15 +385,11 @@ function sectionLines(
   return { lines, section: { hidden: planMode ? plan : [] } }
 }
 
-/** `machine`'s slot on `row`'s card: by its name too, unless it shows by
+/** `machine`'s slot on a card: by its name too, unless it shows by
  * its icon `alone`. */
-function machineSlot(
-  { host }: Pick<Row, "host">,
-  { alone, ...machine }: OnRow
-): Slot {
+function machineSlot({ alone, ...machine }: OnRow): Slot {
   return {
     kind: "machine",
-    ...(host === undefined ? {} : { host }),
     machine,
     named: !alone,
   }

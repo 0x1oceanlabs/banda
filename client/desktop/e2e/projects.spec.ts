@@ -39,7 +39,7 @@ test("a Project added, renamed and removed from a terminal shows in the open win
   })
   // Its Task's line in the list, and the Project's name on its sign.
   const line = lineOf(page, "Facts first")
-  const sign = (name: string) => line.getByTitle(name, { exact: true })
+  const sign = (name: string) => line.getByRole("img", { name, exact: true })
 
   // Added from a terminal, with a Task started there too: its line shows,
   // with the Project's sign.

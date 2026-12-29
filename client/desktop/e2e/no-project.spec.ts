@@ -39,7 +39,7 @@ test("No Project creates a folder only on the first message", async () => {
   expect(existsSync(join(dir, "root", "scratch"))).toBe(true)
   // Its line says it is of no Project.
   await expect(
-    lineOf(page, "scratch hello").getByTitle("No Project")
+    lineOf(page, "scratch hello").getByRole("img", { name: "No Project" })
   ).toBeVisible()
 })
 

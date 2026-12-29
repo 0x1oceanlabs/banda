@@ -187,24 +187,6 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
   )
 }
 
-/** A Project's sign alone, its name in its tooltip,
- * with the Arc that leads the Task, and whether that Arc is away. */
-export function ProjectBadge({
-  project,
-  leader,
-}: {
-  project: ProjectSummary
-  leader?: { name: string; away: boolean }
-}) {
-  const name = projectLabel(project)
-  const led = leader && `${leader.name} leads it${leader.away ? ", away" : ""}`
-  return (
-    <span className="flex shrink-0" title={led ? `${name} · ${led}` : name}>
-      <ProjectSign project={project} size={14} />
-    </span>
-  )
-}
-
 /** In the Project's place, a child's parent: ↳ and its title (decision
  * 24). */
 export function Parent({ title }: { title: string }) {
@@ -291,3 +273,6 @@ export function PaneIcons({ panes }: { panes: readonly PaneRow[] }) {
 
 /** How many of a Group's Panes a card shows by their icons. */
 const PANE_ICONS = 4
+
+/** What a row's popups stand beside: the sidebar, or the small inbox. */
+export const EDGE = "aside[data-sidebar], [data-small-inbox]"
