@@ -39,7 +39,7 @@ import {
   waitsFor,
   wordsOf,
 } from "./asking"
-import { asked, isFirsts, type Values } from "./form"
+import { asked, headOf, type Values } from "./form"
 import { Foot, KeysReach } from "./Foot"
 import { QuestionForm, Words } from "./QuestionForm"
 import { kept } from "../thread/kept"
@@ -201,14 +201,14 @@ export function QuestionCard({
   const before = first?.state === "answered" ? first : undefined
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
-  const fields = useMemo(() => asked(form ?? []), [form])
-  const several = moves_to === undefined && fields.length > 1
-  // A Harness that asks several puts the first's question in the title,
-  // and leaves the first itself with its label alone.
-  const firstAsks = several && isFirsts(title, fields) ? title : undefined
-  const says =
-    !firstAsks &&
-    !fields.some((field) => field.description?.trim() === title.trim())
+  // A form draws what it asks now as the card's title; a move has none.
+  const { inForm, says } = useMemo(
+    () =>
+      form && moves_to === undefined
+        ? headOf(title, asked(form))
+        : { inForm: false, says: true },
+    [form, moves_to, title]
+  )
   // A form's Enter goes to its field shown: Next, or Submit on the last.
   const formEnter = useRef<() => boolean>(null)
   useImperativeHandle(keys, () => (answer) => {
@@ -291,9 +291,8 @@ export function QuestionCard({
       )}
       {!start && (
         <>
-          {several ? (
-            // The question asked now is the title, in the form: what the
-            // form says over all of them, if more, is the quiet line.
+          {inForm ? (
+            // What the form says over what it asks is the quiet line.
             says && (
               <Words
                 part="title"
@@ -333,7 +332,7 @@ export function QuestionCard({
               {detail}
             </pre>
           )}
-          <div className={several ? "mt-1" : "mt-3"}>
+          <div className={inForm ? "mt-1" : "mt-3"}>
             {moves_to !== undefined ? (
               <SwitchAskBody
                 engine={engine}
@@ -347,7 +346,7 @@ export function QuestionCard({
             ) : form ? (
               <QuestionForm
                 form={form}
-                first={firstAsks}
+                title={title}
                 escStops={escStops}
                 choices={choices}
                 agentAsk={agentAsk}

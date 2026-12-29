@@ -35,6 +35,8 @@ import type { Owner, Part } from "../table/parts"
 import {
   answered,
   asked,
+  type Asks,
+  asksOf,
   type Draft,
   draftOf,
   filled,
@@ -62,7 +64,7 @@ import { Foot, FootButton } from "./Foot"
  * filled in; any other skips it. A choice that comes picked is a look
  * too. Only the Agent's own Question marks it as recommended (ADR 0191). */
 export function QuestionForm({
-  first,
+  title,
   discussion,
   form,
   choices,
@@ -73,8 +75,8 @@ export function QuestionForm({
   enter,
 }: {
   form: FormField[]
-  /** What the first of several asks, where the Question's title says it. */
-  first?: string
+  /** The Question's own title, over the form. */
+  title: string
   choices: Choice[]
   discussion?: Discussion
   /** A Question asked with Banda's ask (ADR 0191). */
@@ -220,10 +222,10 @@ export function QuestionForm({
             disabled={answering}
             className="gap-3"
           >
-            <Asks
+            <Asking
               field={at}
+              says={asksOf(title, at, pages === 1)}
               place={pages > 1 ? `${n + 1} of ${pages}` : undefined}
-              asks={n === 0 ? first : undefined}
             />
             <FormInput
               field={at}
@@ -286,69 +288,51 @@ export function QuestionForm({
   )
 }
 
-/** What a question asks. Of several it is the card's title, with where it
- * stands, "1 of 2"; of one, the Question's own title asks already. Either
- * way a choice's name from the Harness, "Colour", is for a screen reader
- * alone; a field to write in, with no other words, keeps it in sight. */
-function Asks({
+/** What a question asks, as the card's title, with where it stands among
+ * several, "1 of 2" (`asksOf`). Its label is for a screen reader alone. */
+function Asking({
   field,
+  says: { question, label, help },
   place,
-  asks,
 }: {
   field: FormField
+  says: Asks
   place?: string
-  /** The Question's title, where it is this one's question. */
-  asks?: string
 }) {
-  const { title, description } = field
-  const writes = field.input.kind === "text" || field.input.kind === "number"
-  // A checkbox says its own words.
-  const words = field.input.kind === "toggle" ? undefined : description
-  if (place) {
-    return (
-      <QuestionnaireTitle className="mb-3 flex w-full items-baseline justify-between gap-4 font-medium">
-        <span className="min-w-0">
-          {asks || words ? (
-            <>
-              <span className="sr-only">{title}</span>
-              {asks ? (
-                <Words part="title">{asks}</Words>
-              ) : (
-                <Words part="description" owner={field}>
-                  {words ?? ""}
-                </Words>
-              )}
-            </>
-          ) : (
-            field.input.kind !== "toggle" && title
-          )}
-        </span>
-        <span className="shrink-0 text-meta font-normal text-muted-foreground tabular-nums">
-          {place}
-        </span>
-      </QuestionnaireTitle>
+  const words = (text: string) =>
+    text === field.description?.trim() ? (
+      <Words part="description" owner={field}>
+        {text}
+      </Words>
+    ) : (
+      text
     )
-  }
-  if (!words && !(title && field.input.kind !== "toggle")) return null
+  if (!question && !place)
+    return label ? (
+      <QuestionnaireTitle className="sr-only">{label}</QuestionnaireTitle>
+    ) : null
   return (
     <>
       <QuestionnaireTitle
-        className={
-          words || !writes
-            ? "sr-only"
-            : "mb-2 text-meta font-normal text-muted-foreground"
-        }
+        // A legend takes none of its box's gap: its room is its own.
+        className={cn(
+          "flex w-full items-baseline justify-between gap-4 font-medium",
+          !help && "mb-3"
+        )}
       >
-        {title}
+        <span className="min-w-0">
+          {label && <span className="sr-only">{label}</span>}
+          {question && words(question)}
+        </span>
+        {place && (
+          <span className="shrink-0 text-meta font-normal text-muted-foreground tabular-nums">
+            {place}
+          </span>
+        )}
       </QuestionnaireTitle>
-      {words && (
-        <QuestionnaireDescription
-          className="mt-0 text-foreground"
-          render={<div />}
-        >
-          <Words part="description" owner={field}>
-            {words}
-          </Words>
+      {help && (
+        <QuestionnaireDescription className="mt-0" render={<div />}>
+          {words(help)}
         </QuestionnaireDescription>
       )}
     </>

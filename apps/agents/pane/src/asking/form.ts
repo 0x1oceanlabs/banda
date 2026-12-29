@@ -152,17 +152,50 @@ export function asked(form: Field[]): Field[] {
   return form.filter((field) => !others.has(field.id))
 }
 
-/** Whether a Question's title is what the first of its several `fields`
- * asks, as Claude Code puts it: the title is a question, and the first
- * alone says none, only its label. */
-export function isFirsts(title: string, fields: Field[]): boolean {
-  const [first, ...rest] = fields
-  return (
-    title.trim().endsWith("?") &&
-    (first?.input.kind === "choice" || first?.input.kind === "choices") &&
-    !first.description &&
-    rest.every((field) => field.description || field.input.kind === "toggle")
-  )
+/** What a form's field says, as its card draws it: the question it asks,
+ * its label, which is for a screen reader alone, and a line of help. */
+export type Asks = { question?: string; label?: string; help?: string }
+
+/** What `field` asks under the form's own `title`; `alone` where the form
+ * has no other. Harnesses put it in three places: Claude Code asks one
+ * question in the form's title and several in each field's description,
+ * under a label, "Colour"; Codex asks in the field's title, its label
+ * after it. So of the two the one that is a question is drawn, and where
+ * neither is, as an App's "Email", both. A checkbox says its own words. */
+export function asksOf(title: string, field: Field, alone: boolean): Asks {
+  if (field.input.kind === "toggle") return {}
+  // The engine names a field the Harness gave no title by its id.
+  const label = field.title === field.id ? "" : field.title.trim()
+  const words = field.description?.trim() ?? ""
+  if (words && (!label || (words.includes("?") && !label.includes("?"))))
+    return { question: words, ...(label && { label }) }
+  if (!label) return {}
+  const choice = field.input.kind === "choice" || field.input.kind === "choices"
+  if (alone && !words && choice && title.includes("?")) return { label }
+  return { question: label, ...(words && { help: words }) }
+}
+
+/** What Claude Code's adapter and Codex's say over questions that say it
+ * all themselves: the card's head says already that they ask. */
+const SAYS_NOTHING = [
+  "Please answer the following questions.",
+  "Codex needs your input to continue.",
+]
+
+/** How the card of a form titled `title` asks `fields`: whether its title
+ * is the question asked now, which the form draws, and whether its own
+ * says more than that, as a quiet line over it. */
+export function headOf(
+  title: string,
+  fields: Field[]
+): { inForm: boolean; says: boolean } {
+  const alone = fields.length === 1
+  const asks = fields.map((field) => asksOf(title, field, alone).question)
+  const own = title.trim()
+  return {
+    inForm: fields.length > 1 || asks[0] !== undefined,
+    says: !SAYS_NOTHING.includes(own) && !asks.includes(own),
+  }
 }
 
 /** Whether field `field` is answered: filled, or its own words are. */

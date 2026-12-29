@@ -1799,12 +1799,23 @@ async fn choose(
     }
     let red = format!("![Red]({})", red.display());
     let blue = "| Part | Colour |\n|---|---|\n| Sea | blue |\n\n```css\n--sea: blue;\n```";
-    let colour = StringPropertySchema::new().title("Colour").one_of(vec![
+    // Several are asked each in its own field, as Claude Code's adapter does.
+    let (asks, own) = match drinks {
+        true => (
+            "Please answer the following questions.".to_owned(),
+            Some(asks),
+        ),
+        false => (asks, None),
+    };
+    let mut colour = StringPropertySchema::new().title("Colour").one_of(vec![
         EnumOption::new("Red", "Red").meta(preview(red)),
         EnumOption::new("Blue", "Blue")
             .description(sea)
             .meta(preview(blue.to_owned())),
     ]);
+    if let Some(own) = own {
+        colour = colour.description(own);
+    }
     let other = StringPropertySchema::new().title("Other");
     let mut schema = ElicitationSchema::new()
         .property("question_0", colour, drinks)

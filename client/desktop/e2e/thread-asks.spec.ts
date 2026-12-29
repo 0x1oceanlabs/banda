@@ -55,12 +55,16 @@ test("a Person fills in the form an Agent asks with", async () => {
 
   await composer.fill("choose with drinks")
   await composer.press("Enter")
-  const both = thread
-    .getByRole("group", { name: "Which colour?", exact: true })
-    .last()
+  const both = thread.getByRole("group", {
+    name: "Please answer the following questions.",
+    exact: true,
+  })
   // The question asked now is the title, with where it stands.
   await expect(both.getByText("1 of 2")).toBeVisible()
-  await expect(both.getByText("Which colour?")).toHaveCount(1)
+  await expect(both.getByText("Which colour?")).toBeVisible()
+  await expect(
+    both.getByText("Please answer the following questions.")
+  ).toHaveCount(0)
   // The first must be answered: with nothing written in its own words,
   // Enter stays there, as Next does (#4069).
   await both.getByRole("radio", { name: /^Red/ }).focus()

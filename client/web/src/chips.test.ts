@@ -45,8 +45,6 @@ function drawsChip(tag: string): boolean {
 
 // list: chips-own-look
 const ALLOWED = [
-  // An App's steps to pick from: the "pick one" item (#2742, 6th).
-  "apps/agents/pane/src/asking/QuestionForm.tsx",
   // The Apps' own, each its track's to move (#4368).
   "apps/agents/pane/src/list/MoveThread.tsx",
   "apps/agents/pane/src/thread/CrewPane.tsx",

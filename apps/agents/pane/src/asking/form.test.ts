@@ -2,9 +2,10 @@ import type { Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import {
   asked,
+  asksOf,
   draftOf,
   filled,
-  isFirsts,
+  headOf,
   problem,
   ready,
   summary,
@@ -207,17 +208,57 @@ test("a draft goes only to plain words, including a choice's paired field", () =
   ).toBe(false)
 })
 
-test("a title that is a question is the first's, where the first alone says none", () => {
-  const [colour, note] = FORM as [Field, Field]
-  const drinks: Field = {
-    ...colour,
-    id: "drinks",
-    title: "Drinks",
-    description: "What to drink?",
-  }
-  expect(isFirsts("Which colour?", [colour, drinks])).toBe(true)
-  // Over all of them, or one with words of its own, or another without.
-  expect(isFirsts("Set up the party", [colour, drinks])).toBe(false)
-  expect(isFirsts("Which colour?", [drinks, colour])).toBe(false)
-  expect(isFirsts("Ready?", [colour, note])).toBe(false)
+const ask = (over: Partial<Field>): Field => ({
+  ...(FORM[0] as Field),
+  ...over,
+})
+
+test("a card draws the question, wherever its Harness puts it, and hides only a label", () => {
+  // Claude Code: one asks in the form's title, several in descriptions.
+  expect(asksOf("Which colour?", ask({}), true)).toEqual({ label: "Colour" })
+  expect(asksOf("", ask({ description: "Which colour?" }), false)).toEqual({
+    question: "Which colour?",
+    label: "Colour",
+  })
+  // Codex: in the field's title, its label after it.
+  expect(
+    asksOf(
+      "Codex needs your input to continue.",
+      ask({ title: "Which database?", description: "Database" }),
+      true
+    )
+  ).toEqual({ question: "Which database?", help: "Database" })
+  // Another form: neither asks, and both stay in sight.
+  const email = ask({
+    title: "Email",
+    description: "Only used for receipts",
+    input: { kind: "text" } as Field["input"],
+  })
+  expect(asksOf("A few details", email, true)).toEqual({
+    question: "Email",
+    help: "Only used for receipts",
+  })
+  expect(asksOf("One more thing", ask({}), true)).toEqual({
+    question: "Colour",
+  })
+  // Banda's own `ask` gives no label, and the engine none its Harness did.
+  expect(asksOf("Pick one", ask({ title: "" }), true)).toEqual({})
+  expect(asksOf("Pick one", ask({ title: "colour" }), true)).toEqual({})
+})
+
+test("a form's own title is the card's, or a quiet line, or nothing", () => {
+  const colour = ask({ description: "Which colour?" })
+  const drinks = ask({ id: "drinks", title: "Drinks" })
+  expect(headOf("Which colour?", [ask({})])).toEqual({
+    inForm: false,
+    says: true,
+  })
+  expect(headOf("Set up the party", [colour, drinks])).toEqual({
+    inForm: true,
+    says: true,
+  })
+  expect(
+    headOf("Please answer the following questions.", [colour, drinks])
+  ).toEqual({ inForm: true, says: false })
+  expect(headOf("Which colour?", [colour, drinks]).says).toBe(false)
 })
