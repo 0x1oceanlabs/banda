@@ -82,7 +82,7 @@ function QuestionnaireChoices({
     <QuestionnairePrimitive.Choices
       data-slot="questionnaire-choices"
       className={cn(
-        "group/questionnaire-choices grid min-w-0 gap-2",
+        "group/questionnaire-choices grid min-w-0 grid-cols-1 gap-2",
         className
       )}
       {...props}
@@ -139,7 +139,7 @@ function QuestionnaireChoice({
       </span>
       <QuestionnairePrimitive.ChoiceLabel
         data-slot="questionnaire-choice-label"
-        className="flex min-w-0 flex-1 flex-col wrap-break-word"
+        className="flex min-w-0 flex-1 flex-col wrap-anywhere"
       >
         {children}
       </QuestionnairePrimitive.ChoiceLabel>
