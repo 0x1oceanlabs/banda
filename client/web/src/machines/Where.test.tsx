@@ -5,7 +5,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { type Place, Where } from "./Where"
+import { type Place, Where, WhereCard } from "./Where"
 
 const summary: ProjectSummary = {
   id: "p1",
@@ -48,14 +48,18 @@ async function card(of: Place, size: 14 | 16 = 16) {
       </div>
     )
   )
-  const signs = document.querySelector("[data-where]")!
-  await act(async () => {
+  await rest(document.querySelector("[data-where]")!)
+  return document.querySelector(CARD)
+}
+const CARD = '[data-slot="hover-card-content"]'
+
+/** The pointer rests on `signs`. */
+const rest = (signs: Element) =>
+  act(async () => {
     for (const type of ["pointerenter", "mouseenter", "mouseover", "mousemove"])
       signs.dispatchEvent(new MouseEvent(type, { bubbles: true }))
     await vi.advanceTimersByTimeAsync(500)
   })
-  return document.querySelector('[data-slot="hover-card-content"]')
-}
 
 test("the two signs are of the size asked, as one target with no tooltip of the browser's", () => {
   for (const size of [14, 16] as const) {
@@ -106,4 +110,26 @@ test("the card names the Project and its folder, and a Copy, a missing trust and
   expect(more?.querySelector("button, a")).toBeNull()
   act(() => (more as HTMLElement).click())
   expect(pressed).not.toHaveBeenCalled()
+})
+
+test("the signs of a list share one card, which says the place of those the pointer rests on", async () => {
+  const other = {
+    project: "p2",
+    summary: { ...summary, id: "p2", name: "play" },
+  }
+  act(() =>
+    root.render(
+      <WhereCard edge="aside">
+        <Where place={place} size={14} project />
+        <Where place={other} size={14} project />
+      </WhereCard>
+    )
+  )
+  const signs = document.querySelectorAll("[data-where]")
+  for (const [i, name] of ["work", "play"].entries()) {
+    await rest(signs[i]!)
+    const cards = document.querySelectorAll(CARD)
+    expect(cards).toHaveLength(1)
+    expect(cards[0]!.textContent).toContain(name)
+  }
 })

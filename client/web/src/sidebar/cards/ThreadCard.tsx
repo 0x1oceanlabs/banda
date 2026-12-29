@@ -21,7 +21,7 @@ import {
 } from "react"
 import type { Act } from "../model/acts"
 import { awayShort, unfitShort, unfitTip } from "../../machines/words"
-import { type Place, Where } from "../../machines/Where"
+import { type Place, Where, WhereCard } from "../../machines/Where"
 import { keyOf, type Row } from "../model/rows"
 import { Card, type CardLine, type Drawn, type ShownAct } from "./Card"
 import {
@@ -73,6 +73,12 @@ export const SignMenu = createContext<
     ) => ReactElement)
   | undefined
 >(undefined)
+
+/** Holds the cards of a list: one card, beside the sidebar, says where
+ * the Task of any of them works. */
+export function CardsShare({ children }: { children: ReactNode }) {
+  return <WhereCard edge={EDGE}>{children}</WhereCard>
+}
 
 /** Each act's icon and name (ADR 0098, decision 10), on the card and in
  * its menu. */
@@ -286,7 +292,7 @@ function Piece({
       return <PullChip pull={slot} />
     case "project": {
       const sign = slot.alone ? (
-        <Where place={place} size={14} project edge={EDGE} />
+        <Where place={place} size={14} project />
       ) : (
         <ProjectName project={slot.project} />
       )
@@ -310,7 +316,6 @@ function Piece({
           size={14}
           machine={slot.machine}
           named={slot.named}
-          edge={EDGE}
         />
       )
     case "panes":

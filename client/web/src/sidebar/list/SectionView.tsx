@@ -9,7 +9,7 @@ import { cn } from "@banda/ui/lib/utils"
 import type { PaneState } from "@banda/ui/pane"
 import { actsOf } from "../model/acts"
 import { type CardView, LATER_BY_AGENT } from "../cards/model"
-import { type CardAct, SignMenu } from "../cards/ThreadCard"
+import { type CardAct, CardsShare, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow, EDGE } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
 import { gapAbove, inBlock, type Item } from "../model/flat"
@@ -366,7 +366,9 @@ export function SectionView({
     // One tooltip shows any cut text whole, beside the sidebar; a card's
     // Project sign has the Project's menu.
     <CutTips edge={EDGE}>
-      <SignMenu value={signMenu}>{shown}</SignMenu>
+      <CardsShare>
+        <SignMenu value={signMenu}>{shown}</SignMenu>
+      </CardsShare>
     </CutTips>
   )
 }
