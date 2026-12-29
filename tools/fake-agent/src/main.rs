@@ -1751,6 +1751,11 @@ async fn run(
 /// it none.
 const PIXEL: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
+/// Puts a file of the session's folder there, for what a reply names.
+fn put(file: &std::path::Path, holds: impl AsRef<[u8]>) {
+    let _ = std::fs::write(file, holds);
+}
+
 /// The file that says its Person signed in, when it has an account.
 fn account() -> Option<std::path::PathBuf> {
     std::env::var_os("FAKE_AGENT_HOME").map(|home| std::path::Path::new(&home).join("signed-in"))

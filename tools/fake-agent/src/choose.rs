@@ -1,7 +1,7 @@
 //! `choose …`: the Agent asks with a form, as Claude Code's adapter does:
 //! one question in the form's title, or several, each in its own field.
 
-use crate::PIXEL;
+use crate::{PIXEL, put};
 use agent_client_protocol::schema::v1::{
     CreateElicitationRequest, ElicitationAction, ElicitationContentValue, ElicitationFormMode,
     ElicitationSchema, ElicitationSessionScope, EnumOption, MultiSelectPropertySchema, SessionId,
@@ -27,7 +27,7 @@ pub(crate) async fn a_colour(
         true => {
             // The file its choice names is there, so its path is a link.
             let sea = folder.join("sea.css");
-            let _ = std::fs::write(&sea, ":root { --sea: #2a6; }\n");
+            put(&sea, ":root { --sea: #2a6; }\n");
             (
                 format!(
                     "Which colour?\n\n![the mock]({})",
@@ -53,7 +53,7 @@ pub(crate) async fn a_colour(
             base64::engine::general_purpose::STANDARD.decode(PIXEL)
         }
     {
-        let _ = std::fs::write(&red, pixel);
+        put(&red, pixel);
     }
     let red = format!("![Red]({})", red.display());
     let blue = "| Part | Colour |\n|---|---|\n| Sea | blue |\n\n```css\n--sea: blue;\n```";
