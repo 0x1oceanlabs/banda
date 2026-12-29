@@ -35,7 +35,6 @@ const ALLOWED = [
   "apps/agents/pane/src/entries/parts/Reactions.tsx",
   "apps/agents/pane/src/lines/limit.tsx",
   "apps/agents/pane/src/thread/Details.tsx",
-  "apps/agents/pane/src/thread/Start.tsx",
   "apps/browser/pane/src/Lend.tsx",
   "apps/clock/pane/src/Clock.tsx",
   "apps/git/pane/src/BranchPicker.tsx",

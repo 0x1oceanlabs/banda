@@ -114,7 +114,7 @@ the section as any does, open at first; folded, it shows the face of the
 loudest of all under it that call, and a click on it opens that Arc.
 "+" at its end is "New Arc", which asks for one by its verb, `new.arc@1`:
 a stop of the pick after the head. With no Arc there is no section, and
-New's page makes the first (`launcher.tsx`).
+New's switch makes the first (ADR 0231).
 
 The Arcs stand in the order the Person gave them. Each Arc's row has its
 place, a text its own engine keeps (`agents.place_arc`), and they stand by
@@ -131,10 +131,8 @@ with what fits an Arc (#3924; `entriesOf` of `list/CardMenu.tsx`): no Pin,
 Later, Fork nor Move; Rename… opens the field in the line. As one goes, its
 App, or for Delete… `DeleteDialog`, asks what becomes of its work
 (`useLeaves`; the agents' README). A line is a
-stop of the pick, and Enter opens it as a click does. A Pane that says it
-is a new Arc's draft (`PaneKind.draft`) has a line, "New Arc, draft", last
-of the Person's own, and no row of "Panes"; while it is the only one, the
-section stands for it.
+stop of the pick, and Enter opens it as a click does. A new Arc's draft is
+a row of "Panes", as a new Task's is, and has its line once it is sent.
 
 Another member's Arcs (#5370; `ownArc`) stand after the Person's own
 under one more line, "Other members' · 6", folded at first (its fold is a

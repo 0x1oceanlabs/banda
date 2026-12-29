@@ -3,7 +3,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu"
 import { createContext, useContext, useRef, useState } from "react"
 import { cn } from "../lib/utils"
-import { keepsKeys } from "./keeps-keys"
+import { ClosesContext, keepsKeys } from "./keeps-keys"
 
 type Later = (act: () => void) => void
 type Menu = {
@@ -30,6 +30,7 @@ function ContextMenu({
   onOpenChangeComplete,
   ...props
 }: ContextMenuPrimitive.Root.Props) {
+  const actions = useRef<ContextMenuPrimitive.Root.Actions>(null)
   const pressed = useRef<Element | null>(null)
   const before = useRef<HTMLElement | null>(null)
   const back = useRef(false)
@@ -57,37 +58,41 @@ function ContextMenu({
   }
   return (
     <After value={menu}>
-      <ContextMenuPrimitive.Root
-        data-slot="context-menu"
-        onOpenChange={(open, details) => {
-          if (open) {
-            // Open again before the last one had gone: its act is due.
-            const due = next.current
-            next.current = undefined
-            due?.()
-            const focused = pressed.current ?? document.activeElement
-            before.current = focused instanceof HTMLElement ? focused : null
-          } else {
-            back.current =
-              details.reason === "item-press" || details.reason === "escape-key"
-            // At once, so a key pressed as the menu fades goes there.
-            focusBack()
-          }
-          pressed.current = null
-          onOpenChange?.(open, details)
-        }}
-        onOpenChangeComplete={(open) => {
-          if (!open) {
-            focusLost()
-            const act = next.current
-            next.current = undefined
-            before.current = null
-            act?.()
-          }
-          onOpenChangeComplete?.(open)
-        }}
-        {...props}
-      />
+      <ClosesContext value={actions}>
+        <ContextMenuPrimitive.Root
+          actionsRef={actions}
+          data-slot="context-menu"
+          onOpenChange={(open, details) => {
+            if (open) {
+              // Open again before the last one had gone: its act is due.
+              const due = next.current
+              next.current = undefined
+              due?.()
+              const focused = pressed.current ?? document.activeElement
+              before.current = focused instanceof HTMLElement ? focused : null
+            } else {
+              back.current =
+                details.reason === "item-press" ||
+                details.reason === "escape-key"
+              // At once, so a key pressed as the menu fades goes there.
+              focusBack()
+            }
+            pressed.current = null
+            onOpenChange?.(open, details)
+          }}
+          onOpenChangeComplete={(open) => {
+            if (!open) {
+              focusLost()
+              const act = next.current
+              next.current = undefined
+              before.current = null
+              act?.()
+            }
+            onOpenChangeComplete?.(open)
+          }}
+          {...props}
+        />
+      </ClosesContext>
     </After>
   )
 }

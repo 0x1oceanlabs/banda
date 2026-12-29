@@ -37,6 +37,8 @@ const edges = async (at: Locator) => {
   return { top: box.y, bottom: box.y + box.height, height: box.height }
 }
 
+type Places = Awaited<ReturnType<typeof places>>
+
 /** Where each part of the message box in `card` stands, from the box's
  * left and bottom edges, as it is drawn: the words by their text, the +
  * by its sign's line. */
@@ -48,11 +50,13 @@ const places = (card: Locator) =>
     const at = (one: Element | null) => {
       if (!one) throw new Error("a part of the message box is missing")
       const { left, right, top, bottom } = one.getBoundingClientRect()
+      // To a hundredth: a draft's box stands at a part of a pixel.
+      const off = (by: number) => Math.round(by * 100) / 100
       return {
-        left: left - box.left,
-        right: box.right - right,
-        top: box.bottom - top,
-        bottom: box.bottom - bottom,
+        left: off(left - box.left),
+        right: off(box.right - right),
+        top: off(box.bottom - top),
+        bottom: off(box.bottom - bottom),
       }
     }
     const button = (name: string) =>
@@ -122,14 +126,26 @@ test("a Task's, an Arc's and a New Task's message box have the same places, to t
   }
 
   await page.keyboard.press("Alt+Enter")
-  const draft = nextCard(page).getByRole("region", { name: "New Task" })
+  const draft = nextCard(page).getByRole("region", { name: "New", exact: true })
   await expect(boxOf(draft).model).toBeVisible()
   const fresh = await seen(draft)
   await send(window, "banda arc")
   const arc = await arcOf(window, "banda arc")
   await expect(boxOf(arc).model).toBeVisible()
   const talk = await seen(arc)
-  expect(fresh).toEqual(task)
+  // A New Task's row lets the effort's word go sooner, as it says where it
+  // starts too (ADR 0231): in the narrowest what is left of it stands
+  // further right.
+  const still = ({ width, height, words, add, sign, button }: Places) => ({
+    width,
+    height,
+    words,
+    add,
+    sign,
+    button,
+  })
+  expect(fresh.slice(0, 2)).toEqual(task.slice(0, 2))
+  expect(still(fresh[2]!)).toEqual(still(task[2]!))
   expect(talk).toEqual(task)
 })
 

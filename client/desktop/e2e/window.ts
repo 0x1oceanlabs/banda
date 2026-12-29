@@ -1075,8 +1075,8 @@ async function byId(tile: Locator): Promise<Locator> {
 /** The first Project, Work. The first run's draft Arc has to be in
  * front before the Project is added or it would never open (#3892). */
 export async function addWork(window: Window): Promise<void> {
-  const first = sidebarOf(window.page).locator("[data-new-arc=draft]")
-  await expect(first).toHaveAttribute("data-current", "true")
+  const first = window.page.locator("[data-draft]")
+  await expect(first).toBeVisible()
   const folder = join(window.dir, "root", "Work")
   mkdirSync(folder, { recursive: true })
   const added = JSON.parse(window.banda("project", "add", folder))
@@ -1169,11 +1169,30 @@ export async function draftTask(
   const { page } = window
   if (!works.has(window)) await addWork(window)
   await page.keyboard.press("Alt+Enter")
-  const draft = nextCard(page).getByRole("region", { name: "New Task" })
+  const draft = nextCard(page).getByRole("region", { name: "New", exact: true })
   await expect(draft.getByRole("textbox")).toBeFocused()
   const thread = await byId(draft)
   const composer = thread.getByRole("textbox", { name: "Message to Fake AI" })
   return { thread, composer }
+}
+
+/** Has the new Task or Arc `draft` start in the Project `name`, or on the
+ * machine `on`, as the Person picks it in its message box's row (#5770). */
+export async function startsIn(
+  draft: Locator,
+  { name, on }: { name?: string; on?: string }
+): Promise<void> {
+  const pick = async (control: RegExp, line: string) => {
+    await draft.getByRole("button", { name: control }).click()
+    await draft
+      .page()
+      .getByRole("menu")
+      .getByRole("menuitemradio", { name: new RegExp(`^${line}`) })
+      .first()
+      .click()
+  }
+  if (name !== undefined) await pick(/^(Project|Hears): /, name)
+  if (on !== undefined) await pick(/^Machine: /, on)
 }
 
 /** A New Task of no Project, as the Person picks it on the draft, and its
@@ -1184,13 +1203,8 @@ export async function scratchTask(
   const { page } = window
   await draftTask(window)
   // By its name: moved to another Project, a draft is another Pane.
-  const thread = page.getByRole("region", { name: "New Task" })
-  await thread.getByRole("button", { name: "Project: Work" }).click()
-  await page
-    .getByRole("menu")
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .first()
-    .click()
+  const thread = page.getByRole("region", { name: "New", exact: true })
+  await startsIn(thread, { name: "No Project" })
   await expect(
     thread.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
@@ -1256,7 +1270,7 @@ export const unfoldWork = (thread: Locator) =>
 export async function startAgent(page: Page, text: string): Promise<Locator> {
   await page.keyboard.press("Alt+Enter")
   const box = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .getByRole("textbox", { name: "Message to Fake AI" })
   await expect(box).toBeFocused()
   await box.fill(text)
@@ -1477,9 +1491,11 @@ export async function sendAndLeave(
   // The first message must have started it, so the new one is the only
   // New Thread.
   const thread = composer.locator("xpath=ancestor::section[@data-tile][1]")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   await page.keyboard.press("Alt+Enter")
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "New", exact: true })
+  ).toBeVisible()
 }
 
 /** What the recorded desktop was asked to show (platform/notifications/desktop/src/notices.ts). */
@@ -1572,7 +1588,7 @@ export async function asItIs(page: Page): Promise<void> {
 }
 
 /** In the new window, a new shell in Project Work, opened as the Person
- * does from a New Task's "or open", and its screen once it runs and its
+ * does under a New Task, and its screen once it runs and its
  * header says where it is. It takes the draft's place on the card. */
 export async function terminalIn(window: Window): Promise<Locator> {
   const { thread } = await draftTask(window)
@@ -1603,7 +1619,7 @@ async function tileInFocus(page: Page): Promise<string | null> {
 
 /**
  * A new tile, by Alt+N (ADR 0143, decision 2): it opens as a new Task,
- * whose start offers the other Panes under "or open". Given by its own
+ * which offers the other Panes under it. Given by its own
  * id, as other new Tasks may stand beside it.
  */
 export async function newTile(page: Page): Promise<Locator> {
@@ -1620,11 +1636,11 @@ export async function newTile(page: Page): Promise<Locator> {
   return tile
 }
 
-/** The button of Pane `name` in a new tile's "or open". */
+/** The button of Pane `name` offered under a new tile's. */
 export const offered = (tile: Locator, name: string | RegExp): Locator =>
   tile.getByRole("group", { name: "Or open" }).getByRole("button", { name })
 
-/** A new tile that becomes Pane `name`, picked in its "or open". */
+/** A new tile that becomes Pane `name`, picked under it. */
 export async function openNew(page: Page, name: string): Promise<void> {
   await offered(await newTile(page), name).click()
 }

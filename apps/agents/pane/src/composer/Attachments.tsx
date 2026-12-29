@@ -11,6 +11,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { problem as words } from "@banda/ui/lib/words"
 import { ImageOffIcon } from "lucide-react"
 import {
+  type Attaching,
   dataUrl,
   fitted,
   kindProblem,
@@ -21,10 +22,6 @@ import {
 import { type ImageReader, useUrl } from "../entries/parts/MessageImages"
 import { useImageButton } from "../image/look"
 import { imageGone, useDraftImages } from "./drafts"
-
-/** One image a Person added, for `agents.attach`: its kind, its name and
- * its bytes, which go up beside the API or in base64 (`bytesOf`). */
-export type Attaching = { mime: string; name?: string; file: Blob }
 
 /** An image a Person added, shown at once: `image` once the engine keeps
  * it, `url` while it is on its way. */

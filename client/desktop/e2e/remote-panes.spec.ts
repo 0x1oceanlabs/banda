@@ -30,6 +30,7 @@ import {
   offered,
   openTask,
   pictures,
+  startsIn,
   type Window,
 } from "./window"
 
@@ -127,7 +128,7 @@ test("a new tile on arc's Project offers what opens on arc and dims the rest, no
   const launcher = await newTile(page)
   await expect(
     launcher.getByRole("textbox", { name: "Message to Fake AI" })
-  ).toHaveAttribute("aria-placeholder", /^Write to Fake AI on arc\./)
+  ).toHaveAttribute("aria-placeholder", "What do you need?")
   // What opens on arc is live; the rest stays in view, dimmed, with why.
   const button = (name: string) => offered(launcher, name)
   for (const name of ["Terminal", "Files"])
@@ -140,7 +141,7 @@ test("a new tile on arc's Project offers what opens on arc and dims the rest, no
   await shot(page, "new-pane-arc")
   // Its start stands once arc said the Agent it starts on is ready: past
   // its first second unanswered, what sets an Agent up stands in its
-  // place, "or open" with it (ADR 0140, decision 6), and stays while arc
+  // place, the other Panes with it (ADR 0140, decision 6), and stays while arc
   // is away and cannot answer (#5094).
   await page.waitForTimeout(1_500)
   await expect(
@@ -375,13 +376,13 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
   await composer.focus()
   await newTile(page)
   const draft = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
   const message = (to: string) =>
     draft.getByRole("textbox", { name: `Message to ${to}` })
   await expect(message("Work")).toHaveAttribute(
     "aria-placeholder",
-    /^Write to Work on arc\./
+    "What do you need?"
   )
   await shot(page, "new-thread-arc-account")
 
@@ -420,25 +421,24 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
 
   // Moved to this machine it starts on this machine's own: a Harness of
   // one machine may not be on another, so moving there leaves it to choose.
-  const menu = () => page.getByRole("menu")
-  const onArcMenu = () =>
-    menu().getByRole("group", { name: "arc", exact: true })
-  await draft.getByRole("button", { name: "Project: banda on arc" }).click()
-  await menu()
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .first()
+  const none = draft.getByRole("button", { name: "Project: No Project" })
+  const onArcNow = draft.getByRole("button", { name: "Machine: arc" })
+  await startsIn(draft, { name: "No Project" })
+  await expect(none).toBeVisible()
+  await expect(onArcNow).toBeVisible()
+  await draft.getByRole("button", { name: "Machine: arc" }).click()
+  await page
+    .getByRole("menuitemradio")
+    .filter({ hasText: /This machine$/ })
     .click()
+  await expect(onArcNow).toHaveCount(0)
   await expect(message("Fake AI")).toBeVisible()
 
   // In arc's No Project it has no Project to ask, and starts by arc's
   // file all the same, and follows it.
-  await draft.getByRole("button", { name: "Project: No Project" }).click()
-  await onArcMenu()
-    .getByRole("menuitemradio", { name: /^No Project/ })
-    .click()
-  await expect(
-    draft.getByRole("button", { name: "Project: No Project on arc" })
-  ).toBeVisible()
+  await startsIn(draft, { on: "arc" })
+  await expect(onArcNow).toBeVisible()
+  await expect(none).toBeVisible()
   await expect(message("Work")).toBeVisible()
   // The draft reads arc's file as it moves there. That read done, the
   // next change comes only as arc tells it: one read by the draft itself,
@@ -449,12 +449,10 @@ test("a new Thread on arc starts on arc's account, by arc's agents.toml, in a Pr
   await expect(message("Fake AI")).toBeVisible()
   startsOnArc(arc!, "work")
   await expect(message("Work")).toBeVisible()
-  await draft
-    .getByRole("button", { name: "Project: No Project on arc" })
-    .click()
-  await onArcMenu()
-    .getByRole("menuitemradio", { name: /^banda/ })
-    .click()
+  await startsIn(draft, { name: "banda" })
+  await expect(
+    draft.getByRole("button", { name: "Project: banda" })
+  ).toBeVisible()
   await expect(message("Work")).toBeVisible()
 
   // It starts there, on arc's engine.

@@ -28,7 +28,7 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   const panes = sidebar.locator("[data-pane]")
   // A Task not started is a Pane still, with its kind's name.
   await expect(panes).toHaveCount(1)
-  await expect(panes).toHaveText(/New Task/)
+  await expect(panes).toHaveText(/New/)
 
   // Started, it is a Task's row, and a Pane's no more.
   await composer.fill("hello")
@@ -107,7 +107,7 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
   // A Pane that says nothing here is called as the engine keeps it, in
   // the list and on its tile; with none kept, by its kind again.
   const row = sidebar.locator(`[data-pane="${task}"]`)
-  await expect(row).toHaveText(/New Task/)
+  await expect(row).toHaveText(/New/)
   const named = { title: "Said elsewhere", detail: "by another client" }
   await namePane(window, task, named)
   await expect(row).toContainText("Said elsewhere")
@@ -117,7 +117,7 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
     "Said elsewhere"
   )
   await namePane(window, task, null)
-  await expect(row).toHaveText(/New Task/)
+  await expect(row).toHaveText(/New/)
   expect(await keptName(window, task)).toBeNull()
 })
 

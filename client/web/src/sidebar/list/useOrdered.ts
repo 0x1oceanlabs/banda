@@ -1,5 +1,6 @@
 import {
   type KeyboardEvent,
+  type PointerEvent,
   type UIEvent,
   useEffect,
   useMemo,
@@ -124,6 +125,19 @@ export function useOrdered(
       document.removeEventListener("visibilitychange", hidden)
     }
   }, [])
+  // A row that went from under the pointer takes its leave with it: the
+  // next move that is not over the list says it (#5770). React's handler
+  // runs first, and knows the list's own menus, drawn elsewhere, as its.
+  const moved = useRef<Event>(undefined)
+  const holds = under !== undefined
+  useEffect(() => {
+    if (!holds) return
+    const elsewhere = (event: Event) => {
+      if (event !== moved.current) setUnder(undefined)
+    }
+    addEventListener("pointermove", elsewhere)
+    return () => removeEventListener("pointermove", elsewhere)
+  }, [holds])
   const items = useMemo(
     () => (under ? stillOf(under, fresh.items) : fresh.items),
     [under, fresh]
@@ -148,7 +162,10 @@ export function useOrdered(
     list: {
       "data-sidebar-list": "",
       onPointerEnter: over,
-      onPointerMove: over,
+      onPointerMove: (event: PointerEvent) => {
+        moved.current = event.nativeEvent
+        over()
+      },
       onPointerLeave: () => setUnder(undefined),
       onWheel: (event: WheelEvent) => settle(event.currentTarget),
       onScrollCapture: (event: UIEvent) => settle(event.currentTarget),

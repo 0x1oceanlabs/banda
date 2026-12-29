@@ -136,11 +136,6 @@ export function sidebarOf({
     ...elsewhere.flatMap((host) => rowsOf(lists, host.projects, now, host)),
   ]
   const calls = projectCallsOf(projects)
-  // In sections a new Arc's draft stands in the Arcs': one, the first,
-  // and not among the open Panes.
-  const draft = view.sections
-    ? open.find((one) => one.draft === "arc")?.id
-    : undefined
   const { blocks, ...inbox } = inboxOf(
     rows,
     {
@@ -155,8 +150,7 @@ export function sidebarOf({
       calls,
       catalog: { projects, elsewhere },
       none: projects.every((project) => project.scratch),
-    },
-    draft
+    }
   )
   // What is put away, Later or archived, the bar counts not, nor looks at.
   // A Project's card in Your turn it counts as a Task's there (#3287).
@@ -190,11 +184,7 @@ export function sidebarOf({
     const placed = panes
       ? withPanes(
           items,
-          panesOf(
-            open.filter((one) => one.id !== draft),
-            lists,
-            projects
-          ),
+          panesOf(open, lists, projects),
           focus,
           view.sections ? (view.folded ?? NONE) : undefined
         )

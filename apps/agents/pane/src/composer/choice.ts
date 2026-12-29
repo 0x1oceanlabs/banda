@@ -9,7 +9,6 @@
 import { useMemo, useState } from "react"
 import type { Engine } from "@banda/contract"
 import type { Offer, Settings } from "@banda/contract/agents"
-import type { HarnessView } from "@banda/contract/harnesses"
 import { toast } from "@banda/ui/components/sonner"
 import { harnessTitle } from "@banda/ui/hooks/use-harnesses"
 import { problem } from "@banda/ui/lib/words"
@@ -21,7 +20,7 @@ import { startsOnWords, useLimitsNow, type StartsOn } from "../thread/starts-on"
 import { changed, type How, howOf, starred } from "./how"
 import type { HowActs } from "./HowPicker"
 import { modelName, pickedOf, type Picked } from "./picker"
-import { startGroupsOf, type Who, type WhoGroup, whoOf } from "./who"
+import { startsWho, type Who, whoOf } from "./who"
 
 export type Choice = {
   /** The Harness the Task's entry is an account of: `claude`. */
@@ -32,20 +31,21 @@ export type Choice = {
   picked: Picked
   /** A started Task's moves, for the limit's card and the account keys. */
   moves?: Moves
-  /** A started Task's "who" (ADR 0114, decision 4). */
+  /** Its "who" (ADR 0114, decision 4): a started Task's moves, or the
+   * accounts a new one may start on (ADR 0231, decision 2). */
   who?: Who
-  /** A new Task's "who", in its phrase (decision 2): each Harness's
-   * accounts; the account it starts on; why there, when that needs
+  /** Why a new Task starts on the account it does, when that needs
    * saying. */
-  start: { groups: WhoGroup[]; now?: HarnessView; why?: string }
+  why?: string
   /** Its "how" (decisions 5 to 7), and what a pick there does. */
   how?: How
   howActs?: HowActs
   /** The window of all models, while it is open. */
   allModels: boolean
   closeAllModels: () => void
-  /** An account picked in "who": one of its Harness's at once, another
-   * Harness's after the handoff's question, until its first handoff. */
+  /** An account picked in "who": a new Task starts on it. A started one
+   * goes to one of its Harness's at once, to another Harness's after the
+   * handoff's question, until its first handoff. */
   pickWho: (move: Move) => void
   /** The handoff that asks, above the Message box, and its answers. */
   handoff?: { move: Move; stay: () => void; handOff: () => void }
@@ -63,6 +63,7 @@ export function useChoice({
   configure,
   pickAgain,
   moveTo,
+  startOn,
 }: {
   engine: Engine
   /** None while the Task is not started. */
@@ -83,6 +84,7 @@ export function useChoice({
    * that says nothing. */
   pickAgain?: () => unknown
   moveTo: (harness: string) => unknown
+  startOn: (harness: string) => unknown
 }): Choice {
   const accounts = useAccounts(engine)
   const harnesses = useHarnesses(engine)
@@ -132,24 +134,20 @@ export function useChoice({
       models: modelsLeft(offered, harness, runs, limits),
     }
   }, [thread, state, harness, harnesses, limits, now, title, picked, model])
-  const who = useMemo(
-    () => moves && whoOf(moves, accounts, limits, warn),
-    [moves, accounts, limits, warn]
-  )
   const [handoff, setHandoff] = useState<Move>()
 
-  const groups = useMemo(
+  const who = useMemo(
     () =>
       thread === null
-        ? startGroupsOf(
+        ? startsWho(
             movesOf(harnesses, harness, [], limits, now),
             (of) => harnessTitle(accounts, of),
             accounts,
             limits,
             warn
           )
-        : [],
-    [thread, harnesses, harness, limits, now, accounts, warn]
+        : moves && whoOf(moves, accounts, limits, warn),
+    [thread, moves, harnesses, harness, limits, now, accounts, warn]
   )
   return {
     kind,
@@ -157,20 +155,15 @@ export function useChoice({
     picked,
     moves,
     who,
-    start: {
-      groups,
-      now: harnesses.find((one) => one.id === harness),
-      why:
-        startsOn?.id === harness
-          ? startsOnWords(startsOn, harnesses)
-          : undefined,
-    },
+    why:
+      startsOn?.id === harness ? startsOnWords(startsOn, harnesses) : undefined,
     how,
     howActs,
     allModels,
     closeAllModels,
     pickWho: (move) => {
-      if (move.same || !who?.confirm) moveTo(move.harness.id)
+      if (thread === null) startOn(move.harness.id)
+      else if (move.same || !who?.confirm) moveTo(move.harness.id)
       else setHandoff(move)
     },
     handoff: handoff && {

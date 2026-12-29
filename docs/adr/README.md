@@ -221,7 +221,7 @@ The Thread's Pane and the Message box, as the Person sees them.
 | [0199](0199-in-the-new-window-a-question-stands-in-the-chat-and-a-line-over-the-composer-counts-them.md) | In the new window a Question stands in the chat, and a line over the composer counts them | **standing** | replaces 0058 (6), first point, for the new window; the docked place goes with the old one (#2742); #3805; 0210 amends decision 2; 0230 amends it again |
 | [0210](0210-the-line-goes-straight-to-a-question-that-waits-alone.md) | The line goes straight to a Question that waits alone | **standing** | amends 0199 (2) in the new window |
 | [0230](0230-the-line-over-the-composer-shows-while-a-question-is-out-of-sight.md) | The line over the composer shows while a Question is out of sight | **standing** | amends 0199 (2); built in #5716 with the main screen |
-| [0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md) | New is one page: a Task or an Arc, in which Project, on which machine | **standing** | accepted by Roma 2026-12-29; replaces 0114 (1 to 3), amends 0143 (2), 0145 (1), 0095 (4, 7) and 0227 (9); #5770, not built yet |
+| [0231](0231-new-is-one-page-and-says-what-starts-in-which-project-and-on-which-machine.md) | New is one page: a Task or an Arc, in which Project, on which machine | **standing** | accepted by Roma 2026-12-29; replaces 0114 (1 to 3), amends 0143 (2), 0145 (1), 0095 (4, 7) and 0227 (9); #5770 |
 
 ### The window
 

@@ -367,7 +367,6 @@ export function PaneMount({
               instead={insteadOf(KINDS, kind, pane, {
                 engine,
                 open,
-                close: handle.close,
                 runs: handles.runs,
                 project,
               })}

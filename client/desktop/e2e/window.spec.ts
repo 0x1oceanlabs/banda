@@ -31,7 +31,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     ])
   ).toEqual(["Banda Local", join(window.dir, "state", "window")])
 
-  await expect(page.getByRole("region", { name: "Arc" })).toBeVisible()
+  await expect(page.locator("[data-draft]")).toBeVisible()
   // Its window is titled as the app is named, though its page signs
   // "Banda" (ADR 0141, decision 5).
   expect(await page.title()).toBe("Banda")
@@ -44,7 +44,9 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
     .toBe("Banda Local")
   await page.screenshot({ path: "test-results/0-welcome.png" })
   const { thread, composer } = await draftTask(window)
-  await expect(page.getByRole("region", { name: "New Task" })).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "New", exact: true })
+  ).toBeVisible()
   await expect(composer).toBeFocused()
   await expect(
     thread.getByRole("button", { name: "Project: Work" })
@@ -106,7 +108,7 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
 
   // Alt+Enter opens another New Task over the first, whose line leads back.
   await page.keyboard.press("Alt+Enter")
-  const second = page.getByRole("region", { name: "New Task" })
+  const second = page.getByRole("region", { name: "New", exact: true })
   await expect(second).toBeVisible()
   await expect(
     second.getByRole("textbox", { name: "Message to Fake AI" })
@@ -140,7 +142,7 @@ test("a page whose process is killed loads again, as it was (#343)", async () =>
   const shown = () =>
     app.evaluate(({ BrowserWindow }) =>
       BrowserWindow.getAllWindows()[0]!.webContents.executeJavaScript(
-        `document.querySelectorAll('section[data-tile][aria-label="New Task"]').length`
+        `document.querySelectorAll('section[data-tile][aria-label="New"]').length`
       )
     )
   await expect.poll(shown).toBe(2)

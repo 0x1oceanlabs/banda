@@ -117,16 +117,16 @@ export function useOpenPanes(): Opened {
   const lists = useLists()
   const columns = useDeferredValue(useTiled(columnsOf, same))
   const focus = useDeferredValue(useTiled(focusOf))
-  const { shows, draft, tasks } = useContext(NamingContext)
+  const { shows, tasks } = useContext(NamingContext)
   const all = useMemo(
     () =>
       openOf(
         columns,
         (project, thing) =>
           lists[project]?.some((one) => one.id === thing) ?? false,
-        { shows, draft, tasks }
+        { shows, tasks }
       ),
-    [columns, lists, shows, draft, tasks]
+    [columns, lists, shows, tasks]
   )
   const open = useMemo(() => all.map((one) => one.open), [all])
   const task = taskIn(all, focus)
@@ -161,14 +161,13 @@ export function inFrontOf(
 function openOf(
   columns: readonly (readonly Column[])[],
   listed: (project: ProjectId, thing: string) => boolean,
-  { shows, draft, tasks }: Pick<Naming, "shows" | "draft" | "tasks">
+  { shows, tasks }: Pick<Naming, "shows" | "tasks">
 ): { open: Open; own: string | undefined }[] {
   return columns.flatMap((workspace) => {
     const owned = tasks(workspace)
     return workspace.flatMap(({ entries, group }) =>
       entries.map(({ id, project, pane }) => {
         const thing = shows(pane)
-        const makes = draft(pane)
         const of = group === undefined ? undefined : owned.get(group)
         // Its own Task, where it shows one an App lists.
         const own =
@@ -181,7 +180,6 @@ function openOf(
           pane,
           shows: thing,
           ...(of ? { task: of } : {}),
-          ...(makes ? { draft: makes } : {}),
         }
         return { open, own }
       })

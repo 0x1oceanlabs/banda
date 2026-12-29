@@ -31,6 +31,7 @@ import {
 } from "@banda/ui/components/pane-header"
 import { SURFACE } from "@banda/ui/components/surface"
 import { useHoldsMod, useKeyLabel } from "@banda/ui/hooks/use-key-of"
+import { BehindContext } from "@banda/ui/components/keeps-keys"
 import { cn } from "@banda/ui/lib/utils"
 import { noArcEver } from "@banda/ui/status"
 import {
@@ -817,42 +818,49 @@ export const Card = memo(function Card({
                 event.stopPropagation()
               }}
             >
-              <Aside value={entry === host ? aside : null}>
-                <PaneFrame
-                  entry={entry}
-                  modules={modules}
-                  focused={keys && focus === entry.id}
-                  // Covered, it keeps the frame of the one the focus comes
-                  // back to, as a Strip's.
-                  selected={focus === entry.id}
-                  marked={marked(entry)}
-                  away={away.has(entry.id)}
-                  item={item(entry)}
-                  project={projectOf(entry.project)}
-                  // A Pane alone names its Project: nothing stands beside
-                  // it. A tab's is its Task's. A hidden one is told nothing of
-                  // the card shown, so going between Tasks draws it no more.
-                  mixed={place !== undefined && !tabs}
-                  frame={own}
-                  // The tab's own buttons stay with it behind other tabs.
-                  // Moving between Tasks need not redraw their side Panes.
-                  actions={
-                    entry === lead && !zoom
-                      ? tabs
-                        ? undefined
-                        : head
-                      : away.has(entry.id)
-                        ? undefined
-                        : doors(entry, entry.id === zoomed)
-                  }
-                  noRoom={one}
-                  inRow={pinned && entry === lead}
-                  back={entry === lead ? back : undefined}
-                  card={
-                    entry === lead ? "lead" : !place || tabs ? "tab" : "whole"
-                  }
-                />
-              </Aside>
+              <BehindContext value={!place}>
+                <Aside value={entry === host ? aside : null}>
+                  <PaneFrame
+                    entry={entry}
+                    modules={modules}
+                    focused={keys && focus === entry.id}
+                    // Covered, it keeps the frame of the one the focus comes
+                    // back to, as a Strip's.
+                    selected={focus === entry.id}
+                    marked={marked(entry)}
+                    away={away.has(entry.id)}
+                    item={item(entry)}
+                    project={projectOf(entry.project)}
+                    // A Pane alone names its Project: nothing stands beside
+                    // it. A tab's is its Task's. A hidden one is told nothing of
+                    // the card shown, so going between Tasks draws it no more.
+                    // Nor does New, whose box says where it starts (ADR 0231).
+                    mixed={
+                      place !== undefined &&
+                      !tabs &&
+                      !(leads(entry) && showsOf(entry.pane) === null)
+                    }
+                    frame={own}
+                    // The tab's own buttons stay with it behind other tabs.
+                    // Moving between Tasks need not redraw their side Panes.
+                    actions={
+                      entry === lead && !zoom
+                        ? tabs
+                          ? undefined
+                          : head
+                        : away.has(entry.id)
+                          ? undefined
+                          : doors(entry, entry.id === zoomed)
+                    }
+                    noRoom={one}
+                    inRow={pinned && entry === lead}
+                    back={entry === lead ? back : undefined}
+                    card={
+                      entry === lead ? "lead" : !place || tabs ? "tab" : "whole"
+                    }
+                  />
+                </Aside>
+              </BehindContext>
             </div>
           )
         })}

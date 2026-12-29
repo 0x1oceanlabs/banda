@@ -107,15 +107,17 @@ test("an App's widget draws on the page's React, under the Window's", () => {
 test("a new Thread's picker lists the machines the Window gives, by the path its package takes to them", async () => {
   // As `App.tsx` gives them, from the page's `@banda/core/react`; the
   // picker reads them from the Threads package's.
-  const { NewThreadBar } = (await import(
+  const { StartsWhere } = (await import(
     join(root, "apps/agents/pane/src/composer/NewThread.tsx")
   )) as {
-    NewThreadBar: (props: {
+    StartsWhere: (props: {
       engine: Engine
       project: ProjectId
       host: string | undefined
       disabled: boolean
-      onProject: () => void
+      none: boolean
+      arc: boolean
+      onMove: () => void
     }) => ReactNode
   }
   const project = (id: string): ProjectSummary => ({
@@ -144,16 +146,18 @@ test("a new Thread's picker lists the machines the Window gives, by the path its
   // the machine as the Window does, not by its key.
   const drawn = renderToStaticMarkup(
     <MachinesContext value={machines}>
-      <NewThreadBar
+      <StartsWhere
         engine={{} as Engine}
         project={"r1" as ProjectId}
         host="arc"
         disabled={false}
-        onProject={() => undefined}
+        none={false}
+        arc={false}
+        onMove={() => undefined}
       />
     </MachinesContext>
   )
-  expect(drawn).toContain("on Studio")
+  expect(drawn).toContain("runs on Studio")
   expect(drawn).not.toContain("on arc")
 })
 

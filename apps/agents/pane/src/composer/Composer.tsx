@@ -25,6 +25,7 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useWiderThan } from "@banda/ui/hooks/use-wider-than"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { quoted } from "@banda/ui/lib/prompt"
+import { cn } from "@banda/ui/lib/utils"
 import {
   CircleAlertIcon,
   ClockIcon,
@@ -109,6 +110,7 @@ export function Composer({
   onStop,
   escStops,
   paste,
+  starts,
   children,
   ref,
 }: {
@@ -198,6 +200,10 @@ export function Composer({
   /** Pastes what the clipboard holds into the focused field, or its text
    * alone; none where no window does. */
   paste?: (plain: boolean) => void
+  /** Where a new Task or Arc starts, after the + (ADR 0231, decision 3);
+   * none for a started one. Its Project's name gives way before what the
+   * Thread runs with does. */
+  starts?: React.ReactNode
   /** What the Thread runs with, beside the send button. */
   children?: React.ReactNode
   ref?: React.Ref<ComposerHandle>
@@ -587,9 +593,15 @@ export function Composer({
             the box's right edge as from its bottom: 8. */}
         <div className="flex items-center gap-0.5 p-1.75 pt-0">
           {add}
+          {starts}
           {folded}
           {planOn}
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-0.5">
+          <div
+            className={cn(
+              "flex min-w-0 items-center justify-end gap-0.5",
+              starts ? "flex-auto" : "flex-1"
+            )}
+          >
             {!folds && children}
           </div>
           {usage && <ContextUsed usage={usage} />}

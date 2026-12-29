@@ -441,7 +441,7 @@ test("an Agent's Diff and file join its Task in the background without moving th
   writeFileSync(join(project, "notes.md"), "one\n2\nthree\nfour\n")
   // The Person starts writing in a different Task.
   await page.keyboard.press("Alt+Enter")
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = page.getByRole("region", { name: "New", exact: true })
   const box = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await box.fill("still writing")
   await expect(thread).toBeHidden()

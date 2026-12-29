@@ -81,7 +81,7 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   const hello = await ownTile(page, thread)
 
   // Its key opens it, and Esc closes it.
@@ -151,7 +151,7 @@ test("the Banda menu goes into a Project, and Tab shows what a row can do", asyn
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
 
@@ -196,7 +196,7 @@ test("banda menu opens the Banda menu at a route, from outside the window", asyn
   const { thread, composer } = await draftTask(window)
   await composer.fill("hello")
   await composer.press("Enter")
-  await expect(thread).not.toHaveAccessibleName("New Task")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
   // At its Actions: the key sheet.

@@ -294,6 +294,16 @@ test("a Pane whose args its kind cannot read is named plainly, and the window go
   expect(labelOf({ kind: "nobody.knows", args: {} }).title).toBe("Unknown Pane")
 })
 
+test("New has a plus for its sign till its Task starts (ADR 0231)", () => {
+  const sign = (thread: string | null) =>
+    labelOf({ kind: "agents.task", args: { thread } }).Icon
+  const kind = modules
+    .flatMap((m) => m.panes)
+    .find((p) => p.kind === "agents.task")
+  expect(sign("t1")).toBe(kind!.icon)
+  expect(sign(null)).not.toBe(kind!.icon)
+})
+
 test("what a Pane says it shows now names it over its kind and over what the engine keeps, which names it where it says nothing (ADR 0143, decision 5)", () => {
   const pane = {
     kind: "terminal.terminal",

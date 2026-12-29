@@ -2,9 +2,9 @@
 
 import { Popover as PopoverPrimitive } from "@base-ui/react/popover"
 import { cva } from "class-variance-authority"
-import type { ComponentProps } from "react"
+import { type ComponentProps, useRef } from "react"
 import { cn } from "../lib/utils"
-import { keepsKeys } from "./keeps-keys"
+import { ClosesContext, keepsKeys } from "./keeps-keys"
 
 /**
  * A popover's look, one of two kinds (#4350; the Banda look, "The Top
@@ -33,7 +33,16 @@ const popoverVariants = cva(
 )
 
 function Popover({ ...props }: PopoverPrimitive.Root.Props) {
-  return <PopoverPrimitive.Root data-slot="popover" {...props} />
+  const actions = useRef<PopoverPrimitive.Root.Actions>(null)
+  return (
+    <ClosesContext value={actions}>
+      <PopoverPrimitive.Root
+        data-slot="popover"
+        actionsRef={actions}
+        {...props}
+      />
+    </ClosesContext>
+  )
 }
 
 function PopoverTrigger({ ...props }: PopoverPrimitive.Trigger.Props) {

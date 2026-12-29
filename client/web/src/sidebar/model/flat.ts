@@ -156,7 +156,6 @@ export function itemsOf(blocks: readonly Block[]): Item[] {
       }
       case "arc":
       case "arc-others":
-      case "new-arc":
       case "more":
         put(block)
         break

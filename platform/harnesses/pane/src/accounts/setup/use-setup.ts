@@ -96,7 +96,7 @@ export function connectRows(list: AccountList, all: Setups, open?: string) {
 }
 
 /**
- * The rows a new Thread shows in place of its phrase (ADR 0140, decision
+ * The rows a new Thread shows under its message box (ADR 0140, decision
  * 6): one for each Harness Banda can set up, while no entry on the machine
  * is ready, and while a row's sheet is open, so the one that made its
  * Harness ready can say so. None otherwise. Only the entry the Thread

@@ -1,6 +1,6 @@
 import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import { expect, test, vi } from "vitest"
-import { arcNamed, draftsFolder } from "./new-arc"
+import { arcNamed, asArc, draftsFolder } from "./new-arc"
 import { threadArgs } from "./session"
 
 const draft = threadArgs({})
@@ -153,11 +153,22 @@ test("a draft that is no first Arc's makes a scratch Project by its command (ADR
   expect(await draftsFolder(engine, again)).toEqual(kept("s2", "s1"))
 })
 
-test("no folder is made for an Arc whose Person has not said which Project it hears", async () => {
-  const command = vi.fn()
+test("an Arc in no Project, not its Person's first, lives in a folder of its own, as a Task", async () => {
+  const command = vi.fn(() => Promise.resolve({ id: "s1" }))
   const engine = { command } as unknown as Engine
-  await expect(
-    draftsFolder(engine, { ...draft, arc: true as const })
-  ).rejects.toThrow()
-  expect(command).not.toHaveBeenCalled()
+  const args = { ...draft, scratchCommand: "c1" }
+  expect(await draftsFolder(engine, { ...args, arc: true })).toEqual(
+    kept("s1", "c1")
+  )
+  // First, but a Task since: no Project "Arc" either.
+  expect(await draftsFolder(engine, { ...args, first: true })).toEqual(
+    kept("s1", "c1")
+  )
+})
+
+test("the switch changes which it is, and nothing else", () => {
+  const args = { ...draft, draft: "d1", copy: true, harness: "claude" }
+  expect(asArc(args, true)).toEqual({ ...args, arc: true })
+  expect(asArc(args, true, true)).toEqual({ ...args, arc: true, first: true })
+  expect(asArc(asArc(args, true, true), false)).toEqual(args)
 })

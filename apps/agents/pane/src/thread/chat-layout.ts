@@ -26,5 +26,7 @@ export const CHAT = {
   waits: `${column} pt-4`,
   end: `${place} ${width} absolute inset-x-0 bottom-0`,
   composer: `${place} ${dock} min-h-0 pb-[calc(--spacing(4)+var(--under-bottom))]`,
+  // What stands over and under the box in New (ADR 0231).
+  start: `mx-auto shrink-0 ${body}`,
   subagent: `mx-auto ${dock} pb-4`,
 }

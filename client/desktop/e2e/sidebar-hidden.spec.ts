@@ -241,7 +241,9 @@ test("a New Task asked for by its key in a small inbox opened before the card is
   await openEarly()
   await window.page.keyboard.press("Alt+KeyN")
   await expect(
-    window.page.getByRole("region", { name: "New Task" }).getByRole("textbox")
+    window.page
+      .getByRole("region", { name: "New", exact: true })
+      .getByRole("textbox")
   ).toBeFocused()
 })
 

@@ -19,7 +19,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { problem as wordsOfProblem } from "@banda/ui/lib/words"
 import { carries, droppedFiles } from "@banda/ui/lib/file-drag"
 import { copyAsMarkdown } from "@banda/ui/lib/markdown-copy"
-import { paneOf, type PaneProps } from "@banda/ui/pane"
+import type { PaneProps } from "@banda/ui/pane"
 import { useOffered } from "../composer/slash"
 import { Composer, type ComposerHandle } from "../composer/Composer"
 import { whileWaiting } from "../composer/placeholder"
@@ -42,7 +42,7 @@ import { CrewScreen, crewOpening, OPEN_CREW, opensCrew } from "./CrewPane"
 import { useCrewOpens } from "./crew-opens"
 import { keyOf } from "./crew-pane"
 import { drafted } from "../composer/drafts"
-import { FOOTER_GIVES } from "../composer/footer"
+import { EFFORT_WORD, FOOTER_GIVES } from "../composer/footer"
 import { ThreadDetails, useDetailsSwitch, useWide } from "./Details"
 import { useGoing, useThreadZoom } from "./place"
 import { DockedSlot, useClaims } from "./Docked"
@@ -54,10 +54,12 @@ import { AllModels, HowPicker } from "../composer/HowPicker"
 import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
 import { holdsOf } from "./holds"
-import { FIRST_ARC } from "./new-arc"
-import { Start } from "./Start"
+import { ARC_ASKS, TASK_ASKS } from "./new-arc"
+import { Lacks, Over, Under } from "./Start"
+import { useStarting } from "./starting"
+import { useToFoot } from "./to-foot"
 import { stepped } from "./moves"
-import { ModeMenu, modeAsks, TrustLine } from "../settings/ThreadSettings"
+import { ModeMenu, TrustLine } from "../settings/ThreadSettings"
 import { SignIn, Warning } from "./signs-in"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
@@ -65,7 +67,6 @@ import { useReplying } from "./Reply"
 import { SupervisedLine, useHeardSupervised } from "./Supervised"
 import { FENCE_LINK } from "../settings/fence"
 import {
-  holdsWhole,
   seenNamed,
   useFence,
   useMachine,
@@ -74,12 +75,10 @@ import {
 } from "@banda/ui/hooks/use-status"
 import { unreachedWords, useMachineOf, waitedName } from "@banda/core/react"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
-import { movedArgs } from "../composer/NewThread"
-import { WorksIn } from "../composer/WorksIn"
+import { StartsWhere } from "../composer/NewThread"
 import { type ThreadArgs, useThreadSession, zoomKey } from "./session"
 import { Outcome } from "./Outcome"
 import { askInSide, useSide } from "./side"
-import { threadPane } from "../ThreadPane"
 import { taskDoors } from "./doors"
 import { Transcript } from "./Transcript"
 import { CHAT } from "./chat-layout"
@@ -126,7 +125,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const session = useThreadSession(props)
   const {
     live,
-    works,
     state,
     turn,
     harness,
@@ -145,12 +143,12 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     plan,
     setPlan,
     modeShown,
+    canPick,
     draft,
     history,
     takesOver,
     images,
     findFiles,
-    keep,
     waits,
     asking,
     planned,
@@ -175,12 +173,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     waitsHere,
     whenBackActions,
     newArc,
+    none,
+    lacks,
   } = session
   const writers = useWriters(engine, project, thread, live)
   const { ofArc, called } = calledOf(state ?? writers.own, short)
   const closed = writers.closed !== undefined
   const { held, holds } = holdsOf(at, status, {
-    noProject: newArc !== undefined && !newArc.hears && !args.first,
     closed,
     waits: whenBack !== undefined,
   })
@@ -197,6 +196,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     configure,
     pickAgain,
     moveTo,
+    startOn,
   })
   const { moves, who, how, howActs, handoff } = choice
   const side = useSide(props, state, alone && focused)
@@ -216,6 +216,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   const { links } = usePaneLinks({ run, runs, engine }, project)
   const root = useRef<HTMLDivElement>(null)
   const composer = useRef<ComposerHandle>(null)
+  useToFoot(root, thread)
+  const starting = useStarting(props, session)
   // The Banda menu's words that did not go wait in the composer.
   useEffect(() => {
     if (unsent) composer.current?.putBack(unsent.text, [])
@@ -247,7 +249,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
       keep: (detailsAt) => update({ ...args, detailsAt }),
     },
     // A side chat's rows are its Task's, beside it.
-    unplaced || state?.sideOf !== undefined ? null : (state?.plan ?? []),
+    unplaced || thread === null || state?.sideOf !== undefined
+      ? null
+      : (state?.plan ?? []),
     { engine, project, run, own: writers.own, turn }
   )
   const asks = useThreadAsks({
@@ -359,7 +363,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         const part = typeof args?.part === "string" ? args.part : null
         if (part === null) detailsWanted.current = !detailsWanted.current
         // A part to open shows the card, where this Thread draws one.
-        else if (unplaced) return false
+        else if (unplaced || thread === null) return false
         else {
           detailsWanted.current = true
           setOpening(part)
@@ -484,10 +488,58 @@ export function Thread(props: PaneProps<ThreadArgs>) {
     </MarkdownFiles>
   )
 
+  const account = who && (
+    <WhoPicker
+      who={who}
+      engine={engine}
+      on={on ?? at?.key ?? THIS_COMPUTER}
+      there={on}
+      disabled={acting}
+      onPick={choice.pickWho}
+    />
+  )
+  const where = thread === null && (
+    <StartsWhere
+      engine={engine}
+      project={project}
+      none={none}
+      host={host}
+      arc={newArc !== undefined}
+      {...starting.where}
+    />
+  )
+  // What is said over its box, of a new one as of a started one.
+  const lines = (
+    <>
+      {offer.outdated && (
+        <div className="px-1">
+          <Warning>{offer.outdated}</Warning>
+        </div>
+      )}
+      {(problem ?? starting.problem) && (
+        <p role="alert" className="px-1 text-meta text-destructive">
+          {problem ?? starting.problem}
+        </p>
+      )}
+      {thread === null && (
+        <>
+          <Lacks
+            account={lacks}
+            on={at?.shown?.named.name ?? THIS_COMPUTER}
+            starts={who?.now.move.harness.name}
+            why={choice.why}
+          />
+          <TrustLine project={project} fence={fence} />
+        </>
+      )}
+    </>
+  )
+
   return (
     // Files dropped anywhere on the Pane join the message.
     <div
       ref={root}
+      data-draft={thread === null ? draft : undefined}
       className="@container/thread relative flex h-full min-h-0 flex-col has-[[data-esc-stops]:focus]:[--stop-hint:block]"
       style={
         {
@@ -571,8 +623,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               inert={covered}
               className={cn(
                 "relative min-h-0 flex-1",
-                // The start screen centres its own contents.
-                thread === null && "pr-(--details-space,0px)",
+                // New's box stands under it, its top where it is however
+                // the words grow it or a line comes over it (ADR 0231).
+                thread === null &&
+                  "flex min-h-fit flex-[0_1_38%] flex-col justify-end",
                 // The first hit cannot scroll out from under the Find bar.
                 find.bar && "pt-12",
                 covered && "invisible"
@@ -590,7 +644,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
               onSide={side.onQuote}
             />
           )}
-          {!unplaced && (
+          {!unplaced && thread !== null && (
             <ThreadDetails
               // In its Copy, its card reads the Copy (ADR 0145).
               engine={engine.in(state?.copy)}
@@ -609,55 +663,24 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           )}
           {find.bar}
           {thread === null ? (
-            <Start
-              instead={props.instead}
-              arc={newArc}
-              first={args.first === true}
-              onTry={(words) => composer.current?.example(words)}
-              now={choice.start.now}
-              groups={choice.start.groups}
-              engine={engine}
-              host={host}
-              // Another machine's Project opens it there, on its engine
-              // (ADR 0095, decision 7).
-              onProject={(other, same) =>
-                open(
-                  paneOf(threadPane, movedArgs(args, same)),
-                  "instead",
-                  other
+            <Over
+              arc={newArc !== undefined}
+              disabled={sending || starting.moving}
+              row={
+                place && (
+                  <>
+                    {where}
+                    {account}
+                  </>
                 )
               }
-              // On its Project's machine: the menu asks no more (ADR
-              // 0120, decision 1).
-              onAddProject={
-                run ? () => run("project.add", { project }) : undefined
-              }
-              works={
-                works && (
-                  <WorksIn
-                    engine={engine}
-                    project={project}
-                    copy={works.copy}
-                    disabled={sending}
-                    onChange={works.choose}
-                    run={run}
-                    harness={harness}
-                  />
-                )
-              }
-              why={choice.start.why}
-              // Full access never asks, nor where the fence holds whole the
-              // mode the engine gives a No Space draft unshown (ADR 0083).
-              asks={
-                settings && (modeShown || !holdsWhole(fence))
-                  ? modeAsks(settings, offer.modes, offer.own)
-                  : undefined
-              }
-              project={project}
-              disabled={sending}
-              onWho={(account) => startOn(account)}
-              onOpen={(pane) => open(pane, "instead")}
-            />
+              onArc={(arc, pointed) => {
+                starting.setArc(arc)
+                if (pointed) composer.current?.focus()
+              }}
+            >
+              {lines}
+            </Over>
           ) : live.state !== "ready" && waitsHere.length > 0 && waited ? (
             // What waits for its machine shows before the Thread can (ADR
             // 0105).
@@ -773,11 +796,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             state={state}
           />
         )}
-        {offer.outdated && (
-          <div className="px-1">
-            <Warning>{offer.outdated}</Warning>
-          </div>
-        )}
+        {thread && lines}
         {thread && run && (
           <LaterLine
             engine={engine}
@@ -811,11 +830,6 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onLearn={learn}
           />
         )}
-        {problem && (
-          <p role="alert" className="px-1 text-meta text-destructive">
-            {problem}
-          </p>
-        )}
         {planned && (
           <PlanReady
             title={planTitle(planned.body.text)}
@@ -834,7 +848,9 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         {/* Not while a Question waits: it would take the place the line
             over the composer leaves, and hide the answers again. */}
         {asks.line ||
-          (!asks.open && <TrustLine project={project} fence={fence} />)}
+          (!asks.open && thread !== null && (
+            <TrustLine project={project} fence={fence} />
+          ))}
         {handoff && (
           <Handoff
             move={handoff.move}
@@ -869,14 +885,14 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 asking &&
                 (byOther(asking.body) || byApp(asking.body) ? "other" : "own"),
               planned: planned !== undefined,
-              // The first Arc's says whom it writes to, as one made does.
-              arc: newArc !== undefined && !args.first,
+              asks:
+                thread === null ? (newArc ? ARC_ASKS : TASK_ASKS) : undefined,
             })}
-            arc={ofArc ? called : args.first ? FIRST_ARC : undefined}
+            arc={ofArc ? called : undefined}
             about={labels}
             plan={plan}
             focused={focused && !covered}
-            busy={sending}
+            busy={sending || starting.moving}
             working={turn}
             steering={session.steering}
             takesOver={takesOver}
@@ -888,7 +904,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
             onPlanMode={setPlan}
             onEditLast={editLast}
             findFiles={findFiles}
-            keep={keep}
+            keep={starting.keep}
             onSend={replies.send}
             onStop={stop}
             escStops={asks.escStops}
@@ -900,10 +916,11 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                 ? (plain) => run(plain ? "edit.paste-plain" : "edit.paste")
                 : undefined
             }
+            starts={where}
           >
-            {settings && (
+            {(settings || canPick) && (
               <>
-                {modeShown && (
+                {settings && modeShown && (
                   <ModeMenu
                     settings={settings}
                     offer={{ ...offer, options: choice.picked.rest }}
@@ -912,22 +929,13 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                     fence={{ fence, onLearn: learn, project }}
                   />
                 )}
-                {thread !== null && who && (
-                  <WhoPicker
-                    who={who}
-                    engine={engine}
-                    on={on ?? at?.key ?? THIS_COMPUTER}
-                    there={on}
-                    disabled={acting}
-                    onPick={choice.pickWho}
-                  />
-                )}
-                {how && howActs && (
+                {account}
+                {settings && how && howActs && (
                   <HowPicker
                     how={how}
                     disabled={acting}
-                    emblem={thread === null ? choice.start.now : undefined}
                     className={FOOTER_GIVES}
+                    effortClass={thread ? undefined : EFFORT_WORD}
                     {...howActs}
                   />
                 )}
@@ -936,6 +944,17 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           </Composer>
         )}
       </MessageDock>
+      {thread === null && (
+        <Under
+          engine={engine}
+          account={harness || undefined}
+          first={newArc !== undefined && args.first === true}
+          disabled={sending}
+          onAccount={startOn}
+          onTry={(words) => composer.current?.example(words)}
+          instead={props.instead}
+        />
+      )}
       {/* After the dock: as they go, the row they went from takes the
           focus after its composer did. */}
       {thread !== null && (

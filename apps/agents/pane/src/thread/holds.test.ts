@@ -18,7 +18,7 @@ const at = {
     projects: [],
   },
 }
-const now = { noProject: false, closed: false, waits: true }
+const now = { closed: false, waits: true }
 
 test("Send is not held where the message waits for its machine, and is where nothing waits, as a new Thread's or a place's (#5363)", () => {
   expect(holdsOf(at, "connecting", now).holds).toBeUndefined()
@@ -27,13 +27,10 @@ test("Send is not held where the message waits for its machine, and is where not
   expect(holds).toBe(held)
 })
 
-test("a closed Task holds it whatever its machine does, and a new Arc till it hears a Project", () => {
+test("a closed Task holds it whatever its machine does", () => {
   const free = { ...now, waits: false }
   expect(holdsOf(at, "connecting", { ...now, closed: true }).holds).toBe(
     "Reopen this Task to write in it."
-  )
-  expect(holdsOf(undefined, "open", { ...free, noProject: true }).holds).toBe(
-    "Choose the Project it hears first"
   )
   expect(holdsOf(at, "open", free)).toEqual({})
 })

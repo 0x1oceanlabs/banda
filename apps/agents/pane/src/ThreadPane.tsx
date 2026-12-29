@@ -9,23 +9,23 @@ import { MarkdownShell } from "@banda/ui/components/markdown-code"
 import { PaneLinks } from "@banda/ui/components/pane-links"
 import { useMemo } from "react"
 import { definePane, type PaneProps } from "@banda/ui/pane"
-import { MessageSquareIcon } from "lucide-react"
+import { MessageSquareIcon, PlusIcon } from "lucide-react"
 import { runLineOf } from "./thread/run-line"
-import { draftsFolder, FIRST_ARC, NEW_ARC } from "./thread/new-arc"
+import { draftsFolder, NEW } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
 export const threadPane = definePane<ThreadArgs>({
   kind: "agents.task",
   name: "Task",
-  title: (args) =>
-    args.title || (args.first ? FIRST_ARC : args.arc ? NEW_ARC : "New Task"),
+  // A Task's by its ID alone, named before it reads its own.
+  title: (args) => args.title || (args.thread ? "New Task" : NEW),
   // The Copy it works in, after its title (ADR 0145, decision 10).
   detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
   // A Task that is there, by its ID alone, as a link names it (ADR 0202).
   named: (thread) => threadArgs({ thread }),
-  // A new Arc's draft stands in the Arcs' section (#3842).
+  // The first run draws an Arc's draft once (#3892).
   draft: (args) => (args.arc && !args.thread ? "arc" : null),
   // A started Task is the same Pane whatever its header says now, as a
   // Show or an App's draft finds it; a new one is its args.
@@ -39,6 +39,8 @@ export const threadPane = definePane<ThreadArgs>({
   // where a terminal, the Diff or Files opens beside it.
   folder: (args, engine) => draftsFolder(engine, args),
   icon: MessageSquareIcon,
+  // New's own, a Task's and an Arc's.
+  iconOf: (args) => (args.thread ? undefined : PlusIcon),
   // No line under it: the messages fade out under it (ADR 0031).
   header: "bare",
   start: NEW_THREAD,

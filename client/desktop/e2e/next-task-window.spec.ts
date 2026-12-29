@@ -463,7 +463,7 @@ test("the composer's foot keeps each part whole at 676 and 728, in a Task in a w
   // A New Task's draft has the same foot.
   await page.setViewportSize({ width: 490, height: 760 })
   await page.keyboard.press("Alt+Enter")
-  const draft = page.getByRole("region", { name: "New Task" })
+  const draft = page.getByRole("region", { name: "New", exact: true })
   await expect(draft.getByRole("textbox")).toBeFocused()
   await footWhole(draft)
   await shoot("composer-foot-draft-490")

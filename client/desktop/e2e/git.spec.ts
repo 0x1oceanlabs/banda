@@ -16,7 +16,6 @@ import {
   detailsOf,
   draftTask,
   git,
-  hold,
   newTile,
   nextCard,
   offered,
@@ -223,14 +222,14 @@ function copyOfWork(): { name: string; folder: string } {
   return copy!
 }
 
-/** Starts the Task of `thread` in a Copy of its own, as its start's line
- * chooses, by a first message; the Copy. */
+/** Starts the Task of `thread` in a Copy of its own, as the line of its
+ * Project's menu chooses, by a first message; the Copy. */
 async function worksInACopy(page: Page, thread: Locator, composer: Locator) {
-  await thread.getByRole("button", { name: "Works in Work's folder" }).click()
+  const project = thread.getByRole("button", { name: "Project: Work" })
+  await project.click()
+  await page.getByRole("menuitem", { name: /^Works in/ }).click()
   await page.getByRole("menuitemradio", { name: /^A copy of its own/ }).click()
-  await expect(
-    thread.getByRole("button", { name: "Works in a copy of its own" })
-  ).toBeVisible()
+  await expect(project.locator("[data-copy]")).toBeVisible()
   await composer.fill("remember apples")
   await composer.press("Enter")
   await expect(thread.getByText("I will remember apples.")).toBeVisible()
@@ -558,7 +557,7 @@ test("the Diff stages, unstages and reverts a hunk, a file and all, as the Codex
 test("a Task's details show the branch and its changes, as T3 Code's, and open the Diff on them", async () => {
   window = await startWindow()
   const { page, dir } = window
-  const { thread, composer } = await draftTask(window)
+  const { card: thread, composer } = await cardTask(window)
   const toggle = thread.getByRole("button", { name: "Task details" })
   const card = detailsOf(page)
 
@@ -593,9 +592,9 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
   await expect(card.getByRole("button", { name: /^2 files/ })).toBeVisible()
   await page.screenshot({ path: "test-results/git-details-changes.png" })
 
-  // A new Task's changes are none of its making: Commit… asks first,
-  // and the Harness it starts on writes the message.
-  await card.getByRole("button", { name: "Commit…" }).click()
+  // Commit… asks first, and the Task's Harness writes the message.
+  await card.getByRole("button", { name: "More git actions" }).click()
+  await page.getByRole("menuitem", { name: "Commit…" }).click()
   const commit = page.getByRole("dialog", { name: "Commit to main" })
   await expect(
     commit.getByRole("textbox", {
@@ -654,21 +653,19 @@ test("a Task's details show the branch and its changes, as T3 Code's, and open t
   await expect(row).toHaveCount(0)
 })
 
-test("a details card hidden while a new Task's first message goes stays hidden as the Task starts and gets its title (#4064)", async () => {
+test("a new Task has its details from its first message on, and hidden at once they stay hidden as it gets its title (#4064; ADR 0231)", async () => {
   window = await startWindow()
   const { page } = window
   await page.setViewportSize({ width: 1900, height: 900 })
   const { composer } = await draftTask(window)
   const card = nextCard(page)
   const aside = card.getByRole("complementary", { name: "Task details" })
-  await expect(aside).toBeVisible()
-  const release = await hold(page, "agents.send")
   await composer.fill("hello")
+  await expect(aside).toHaveCount(0)
   await composer.press("Enter")
-  await expect(card.getByRole("button", { name: "Send" })).toBeDisabled()
+  await expect(aside).toBeVisible()
   await page.keyboard.press("Control+Shift+KeyB")
   await expect(aside).toBeHidden()
-  expect(await release()).toBe(1)
   await expect(card.getByText("You said: hello")).toBeVisible()
   await expect(card.getByRole("region", { name: "hello" })).toBeVisible()
   await expect(aside).toBeHidden()
@@ -1014,7 +1011,7 @@ test("the branch picker makes and switches branches, and ▾ commits chosen file
 test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens the branch picker, as T3 Code's Mod+D and Mod+Shift+G", async () => {
   window = await startWindow()
   const { page, dir } = window
-  const thread = await draftTask(window)
+  const thread = await cardTask(window)
   await expect(thread.composer).toBeVisible()
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
@@ -1059,7 +1056,7 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
 
   // A wide Thread's card hidden by the Person shows again for the key.
   await page.setViewportSize({ width: 1900, height: 900 })
-  const pane = page.getByRole("region", { name: "New Task" })
+  const pane = thread.card
   const aside = pane.getByRole("complementary", { name: "Task details" })
   await expect(aside).toBeHidden()
   await thread.composer.click()

@@ -89,24 +89,25 @@ export function whoOf(
   return { now, groups, confirm: moves.confirm }
 }
 
-/** A new Thread's "who" (ADR 0114, decision 2): every account on, under
+/** A new Thread's "who" (ADR 0231, decision 2): every account on, under
  * its Harness's title, each where its Harness's first one stands; the one
  * it starts on ticked. Unlike a move, an out account can be chosen: its
- * first turn meets its limit's card. */
-export function startGroupsOf(
+ * first turn meets its limit's card. None while it starts on none. */
+export function startsWho(
   moves: Pick<Moves, "same" | "others">,
   titleOf: (harness: string) => string,
   roles: Pick<AccountList, "default" | "fallback"> | undefined,
   limits: readonly Limits[],
   warn: number
-): WhoGroup[] {
+): Who | undefined {
   const who = whoOf(
     { ...moves, confirm: false, title: "" },
     roles,
     limits,
     warn
   )
-  const rows = who?.groups.flatMap((group) => group.rows) ?? []
+  if (!who) return undefined
+  const rows = who.groups.flatMap((group) => group.rows)
   const groups = new Map<string, WhoRow[]>()
   for (const row of rows) {
     const harness = row.move.harness.harness
@@ -115,8 +116,11 @@ export function startGroupsOf(
       { ...row, idle: row.move.on },
     ])
   }
-  return [...groups].map(([harness, rows]) => ({
-    title: titleOf(harness),
-    rows,
-  }))
+  return {
+    ...who,
+    groups: [...groups].map(([harness, rows]) => ({
+      title: titleOf(harness),
+      rows,
+    })),
+  }
 }

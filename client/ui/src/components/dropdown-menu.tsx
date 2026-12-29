@@ -3,12 +3,21 @@
 import * as React from "react"
 import { Menu as MenuPrimitive } from "@base-ui/react/menu"
 import { cn } from "../lib/utils"
-import { keepsKeys } from "./keeps-keys"
+import { ClosesContext, keepsKeys } from "./keeps-keys"
 import { ChevronRightIcon, CheckIcon } from "lucide-react"
 import { MENU_KEY, MENU_LABEL, MENU_ROW, MENU_SEPARATOR } from "../lib/menu-row"
 
 function DropdownMenu({ ...props }: MenuPrimitive.Root.Props) {
-  return <MenuPrimitive.Root data-slot="dropdown-menu" {...props} />
+  const actions = React.useRef<MenuPrimitive.Root.Actions>(null)
+  return (
+    <ClosesContext value={actions}>
+      <MenuPrimitive.Root
+        data-slot="dropdown-menu"
+        actionsRef={actions}
+        {...props}
+      />
+    </ClosesContext>
+  )
 }
 
 function DropdownMenuPortal({ ...props }: MenuPrimitive.Portal.Props) {
@@ -42,6 +51,8 @@ function DropdownMenuContent({
         side={side}
         sideOffset={sideOffset}
         anchor={anchor}
+        // As far from the window's edge as its card stands (ADR 0231).
+        collisionPadding={8}
       >
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"

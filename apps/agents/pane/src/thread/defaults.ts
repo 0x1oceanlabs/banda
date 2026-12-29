@@ -4,7 +4,7 @@
  * the Harness's own commands and skills, no Project's (#2289).
  */
 import { useMemo } from "react"
-import type { Engine, ProjectId } from "@banda/contract"
+import { type Engine, type ProjectId, Refused } from "@banda/contract"
 import type { Defaults, Offer, OwnCommands } from "@banda/contract/agents"
 import type { HarnessView } from "@banda/contract/harnesses"
 import { READ_AGAIN, type Source, useLive } from "@banda/ui/hooks/use-live"
@@ -35,7 +35,8 @@ const OFFERED = {
  * What a new Thread on each of `harnesses` starts with: the mode the
  * fence allows, or agents.toml's, what the Harness last offered, such as
  * its models, and the accounts its machine starts one on. Read again as
- * that machine's agents.toml is `told` to read otherwise.
+ * that machine's agents.toml is `told` to read otherwise. One its engine
+ * refuses is left out, and hides none of the others.
  */
 export function useHarnessDefaults(
   engine: Engine,
@@ -53,17 +54,25 @@ export function useHarnessDefaults(
       ? null
       : {
           read: async () => {
-            const each = await Promise.all(
+            let refused: unknown
+            const read = await Promise.all(
               harnesses.map((harness) =>
-                engine.call("agents.defaults", { harness }, { project })
+                engine.call("agents.defaults", { harness }, { project }).then(
+                  (defaults) => [[harness, defaults] as const],
+                  (error: unknown) => {
+                    if (!(error instanceof Refused)) throw error
+                    refused = error
+                    return []
+                  }
+                )
               )
             )
+            const each = read.flat()
+            if (each.length === 0) throw refused
             return {
               // The earliest, so nothing offered since any read is missed.
-              at: Math.min(...each.map((d) => d.at)),
-              each: Object.fromEntries(
-                harnesses.map((harness, i) => [harness, each[i]])
-              ),
+              at: Math.min(...each.map(([, { at }]) => at)),
+              each: Object.fromEntries(each),
             }
           },
           filter: OFFERED,

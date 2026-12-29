@@ -498,7 +498,7 @@ export function labelOf(
   now?: Label
 ): Label & { Icon: LucideIcon | undefined } {
   const kind = kindOf(pane.kind)
-  const Icon = kind?.icon
+  const Icon = told(() => kind?.iconOf?.(pane.args), undefined) ?? kind?.icon
   if (!kind) return { title: "Unknown Pane", detail: null, Icon }
   if (now) return { ...now, Icon }
   return told(

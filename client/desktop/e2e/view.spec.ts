@@ -163,7 +163,7 @@ test("a browser at the door has an arrangement of its own: what it opens is not 
   await tab.setViewportSize({ width: 1280, height: 800 })
   const tabs = (of: Page) => nextCard(of).locator("[data-carries]")
   await expect(
-    nextCard(tab).getByRole("region", { name: "New Task" })
+    nextCard(tab).getByRole("region", { name: "New", exact: true })
   ).toBeVisible({ timeout: 30_000 })
   await expect(tab.getByText("You said: hello")).toHaveCount(0)
   expect(kept(window).flat()).toEqual(["agents.task"])

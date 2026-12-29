@@ -113,7 +113,7 @@ _Avoid_: thread, chat.
 **Arc**:
 The kind of Task that keeps a Person's work in view: one is made with
 their first machine in a Project "Arc", and the Person makes more with
-"New Arc" or "Make this Arc". Every Arc is equal, and they stand in their
+"New", set to Arc, or "Make this Arc". Every Arc is equal, and they stand in their
 Person's order in the section "Arcs" (ADR 0227). It may do what an Agent of its Project may,
 and other Tasks wake it only while its Agent asked to be told of them
 (ADR 0185, ADR 0220); the first one is told of every Task from its

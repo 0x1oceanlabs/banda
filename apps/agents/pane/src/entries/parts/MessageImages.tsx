@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { Refused, type Engine, type ProjectId } from "@banda/contract"
-import type { Image, ImageId } from "@banda/contract/agents"
+import type { Image, ImageData, ImageId } from "@banda/contract/agents"
 import { Spinner } from "@banda/ui/components/spinner"
 import {
   Thumbnail,
@@ -38,6 +38,39 @@ export function useImageReader(
   return reader
 }
 
+/** An image as its engine gives it: its bytes, by a token, or the base64
+ * of an engine or device that takes none. `noTokens`, the engine is one
+ * that is not to be asked for a token again. */
+export async function readImage(
+  engine: Engine,
+  project: ProjectId,
+  image: ImageId,
+  tokens = readsTokensOf(engine)
+): Promise<
+  | { bytes: Blob; noTokens?: undefined }
+  | { bytes?: undefined; data: ImageData; noTokens?: boolean }
+> {
+  const base64 = async (noTokens = false) => ({
+    data: await engine.call("agents.image", { image }, { project }),
+    noTokens,
+  })
+  if (!tokens) return base64()
+  const answer = await engine
+    .call("agents.image", { image, token: true }, { project })
+    // An engine before `token` (#3213) refuses it as a parameter it does
+    // not take, `invalid`: a refusal `agents.image` gives nothing else.
+    .catch((error: unknown) => {
+      if (!(error instanceof Refused) || error.refusal.code !== "invalid")
+        throw error
+      return null
+    })
+  if (!answer) return base64(true)
+  if (!answer.token) return { data: answer }
+  const at = tokenUrl(engine, answer.token.token, "media")
+  const bytes = at ? await blobAt(at) : null
+  return bytes ? { bytes } : base64()
+}
+
 /** The images of Project `project` as `engine`, a Pane's session, gives
  * them, each read once. A token's bytes are read whole as it is given,
  * so the URL lasts while the Pane does, past the token's hour and the
@@ -53,28 +86,12 @@ export function imageReader(
   const made = new Set<string>()
   let era = 0
   let tokens = readsTokensOf(engine)
-  const base64 = (image: ImageId) =>
-    engine.call("agents.image", { image }, { project }).then(urlOf)
   const ask = async (image: ImageId) => {
     const started = era
-    if (!tokens) return base64(image)
-    const answer = await engine
-      .call("agents.image", { image, token: true }, { project })
-      // An engine before `token` (#3213) refuses it as a parameter it
-      // does not take, `invalid`: a refusal `agents.image` gives nothing
-      // else. It is not asked for one again.
-      .catch((error: unknown) => {
-        if (!(error instanceof Refused) || error.refusal.code !== "invalid")
-          throw error
-        tokens = false
-        return null
-      })
-    if (!answer) return base64(image)
-    if (!answer.token) return urlOf(answer)
-    const at = tokenUrl(engine, answer.token.token, "media")
-    const bytes = at ? await blobAt(at) : null
-    if (!bytes) return base64(image)
-    const url = URL.createObjectURL(bytes)
+    const got = await readImage(engine, project, image, tokens)
+    if (got.noTokens) tokens = false
+    if (!got.bytes) return urlOf(got.data)
+    const url = URL.createObjectURL(got.bytes)
     if (started !== era) {
       URL.revokeObjectURL(url)
       throw new Error("The Pane closed while its image was read.")
@@ -118,9 +135,9 @@ export function imageReader(
 const SLOW = 30_000
 
 /** The bytes the byte host serves at `url`, or none where it refuses or
- * is slow. */
-const blobAt = (url: string): Promise<Blob | null> =>
-  fetch(url, { signal: within(SLOW) }).then(
+ * is slow; a file of `anySize` takes the time it takes. */
+export const blobAt = (url: string, anySize = false): Promise<Blob | null> =>
+  fetch(url, anySize ? {} : { signal: within(SLOW) }).then(
     (read) => (read.ok ? read.blob() : null),
     () => null
   )

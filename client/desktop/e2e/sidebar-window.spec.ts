@@ -110,7 +110,7 @@ test("the sidebar marks the row in focus, and after a row's click Alt+Enter star
   const { page } = window
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const focused = page
-    .getByRole("region", { name: "New Task" })
+    .getByRole("region", { name: "New", exact: true })
     .and(page.locator('[data-focused="true"]'))
   // A new Thread in its Project, in focus; then the pointer
   // leaves the sidebar, whose rows held still under it (ADR 0065,

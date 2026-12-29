@@ -182,8 +182,8 @@ function AwayGroup({
   )
 }
 
-/** The menu of accounts, in groups: a started Task's, and a new one's in
- * its phrase (ADR 0114, decisions 2 and 4). */
+/** The menu of accounts, in groups: a started Task's, and a new one's
+ * (ADR 0114, decision 4). */
 export function WhoMenu({
   groups,
   onPick,

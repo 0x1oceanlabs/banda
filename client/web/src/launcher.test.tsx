@@ -25,7 +25,6 @@ const kinds: Kinds = { all: [list, task, shell], runs: () => true }
 const props = {
   engine: {} as Engine,
   open: () => {},
-  close: () => {},
   project: "p" as ProjectId,
 }
 

@@ -98,7 +98,7 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
   // no row's × reaches into the row beside it.
   for (const [rows, name, wide] of [
     ["[data-row]", "read one", 70],
-    ["[data-pane-row]", "New Task", 35],
+    ["[data-pane-row]", "New", 35],
   ] as const) {
     const row = list.locator(rows).filter({ hasText: name })
     const stands = await row.evaluate((row) => {

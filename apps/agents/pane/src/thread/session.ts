@@ -51,7 +51,8 @@ import { keepZoom, zoomOf } from "@banda/ui/lib/zoom"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import type { PaneProps, PaneState } from "@banda/ui/pane"
-import { type Attaching, useAttachments } from "../composer/Attachments"
+import { useAttachments } from "../composer/Attachments"
+import { attachImage } from "../composer/images"
 import type { Values } from "../asking/form"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useDefaultsProject, useHarnessDefaults, useOwnOffer } from "./defaults"
@@ -59,10 +60,11 @@ import { choseOn, type Drafted, draftedOn, modelsOf } from "./drafted"
 import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
-import { bytesOf, keepFile } from "@banda/ui/lib/upload"
+import { keepFile } from "@banda/ui/lib/upload"
 import { useDraftsProject, useNewArc } from "./new-arc"
 import { useThreadQueue } from "./queued"
 import type { OtherModel } from "./moves"
+import { leavesFrom } from "./to-foot"
 import { stopTurn } from "./turns"
 import { mark, type PersonMark } from "../list/sent"
 import { type WhenPresent, whenPresent } from "./presence"
@@ -126,12 +128,15 @@ export type ThreadArgs = {
    * the draft, so a reload does not take the choice back. None while
    * they chose neither: it starts as its Project's settings say. */
   copy?: boolean
+  /** The account its Person chose on the machine it was on, by its name
+   * and its Harness, as the one it goes to may have it by another ID: it
+   * starts on it there, or says that it cannot (ADR 0231, decision 4). */
+  wanted?: { name: string; harness: string }
   /** A Task not yet started will be an Arc from its first message, which
-   * hears the Project it starts in (#3842). */
+   * hears the Project it starts in, or every one in none (#3842). */
   arc?: true
-  /** That Arc is its Person's first: its first message
-   * makes the Project "Arc" it lives in, and it hears every Project
-   * (#3892). */
+  /** That Arc is its Person's first: in no Project, its first message
+   * makes the Project "Arc" it lives in (#3892). */
   first?: true
   /** The Copy a started Thread works in, by its name: what its header
    * says after its title, kept so it reads at once after a restart. */
@@ -306,8 +311,9 @@ export function useThreadSession({
     update({ ...args, draft: id })
   )
   const machine = useMachine(engine)
-  const unplaced = project === machine && !args.scratch
-  const newArc = useNewArc(engine, project, args, unplaced)
+  const none = project === machine || !!args.scratch
+  const unplaced = none && !args.scratch
+  const newArc = useNewArc(engine, project, args, none)
   const ensureProject = useDraftsProject(
     { engine, project, args, update },
     unplaced,
@@ -324,6 +330,18 @@ export function useThreadSession({
   // it on, else the default, or the fallback while the default is out
   // (ADR 0093, decision 7).
   const offered = useMemo(() => harnesses.filter((h) => h.enabled), [harnesses])
+  // The account chosen on another machine, found on this one.
+  const { wanted } = args
+  const same =
+    thread === null && wanted
+      ? offered.find(
+          (one) => one.name === wanted.name && one.harness === wanted.harness
+        )?.id
+      : undefined
+  useEffect(() => {
+    if (same !== undefined)
+      update({ ...args, harness: same, wanted: undefined })
+  }, [same, args, update])
   // Where it starts is its machine's to say, through that machine's
   // engine (ADR 0106, step 5a; ADR 0108, decision 4); its model and mode
   // follow that machine's agents.toml.
@@ -418,7 +436,7 @@ export function useThreadSession({
   // folder (ADR 0145): chosen at its start, said with its first message.
   // Kept in the Pane's args, as its draft is: a reload does not take it
   // back. None of it in No Project, whose folder is the Task's own.
-  const placed = Boolean(machine) && project !== machine && !args.scratch
+  const placed = Boolean(machine) && !none
   // What its Person chose for it; none, and its Project's settings say.
   const copy = thread === null && placed ? args.copy : undefined
   // Chosen as its Project's settings say, it is no choice of its own:
@@ -449,7 +467,7 @@ export function useThreadSession({
   const ownOffer = useOwnOffer(
     engine,
     readIn,
-    thread === null && (unplaced || !!args.scratch) ? harness : null,
+    thread === null && none ? harness : null,
     defaults?.offer
   )
   const offer: Offer =
@@ -489,18 +507,8 @@ export function useThreadSession({
 
   const images = useAttachments({
     thread: draft,
-    attach: ({ mime, name, file }: Attaching) =>
-      holdFor(async () => {
-        const target = await ensureProject()
-        const bytes = await bytesOf(
-          engine,
-          target,
-          { method: "agents.upload", use: "attach" },
-          file
-        )
-        const asked = { mime, ...(name && { name }), ...bytes }
-        return engine.command("agents.attach", asked, target)
-      }),
+    attach: (image) =>
+      holdFor(async () => attachImage(engine, await ensureProject(), image)),
     reader,
     closed: offer.no_images ? `${name} does not take images.` : undefined,
   })
@@ -623,6 +631,7 @@ export function useThreadSession({
       discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {
       went?.()
+      leavesFrom(draft, sent.task)
       starts(draft, sent.task)
       // Its words keep the size they were given before it was made.
       keepZoom(zoomKey(sent.task), zoomOf(zoomKey(null)))
@@ -786,6 +795,8 @@ export function useThreadSession({
   const worksIn = state?.copy
   return {
     live,
+    /** A Thread not yet started is in no Project. */
+    none,
     /** Where a Thread not yet started will work (ADR 0145), as its Person
      * chose: in a Copy of its own, or its Project's folder; neither, and
      * its Project's settings say; and how to choose. None of it for one
@@ -820,7 +831,13 @@ export function useThreadSession({
     pickAgain:
       thread === null && settings ? () => chose(settings, true) : undefined,
     /** Starts the new Thread on `next` instead. */
-    startOn: (next: string) => update({ ...args, harness: next }),
+    startOn: (next: string) =>
+      update({ ...args, harness: next, wanted: undefined }),
+    /** The account chosen that this machine has not, by its name. */
+    lacks:
+      thread === null && offered.length > 0 && same === undefined
+        ? wanted?.name
+        : undefined,
     /** What a new Arc is asked to be; none for a Task. */
     newArc,
     /** The account a new Thread starts on, as its machine says. */
@@ -829,6 +846,9 @@ export function useThreadSession({
     waitingForAccount: machineChooses && first.waiting,
     /** Whether its mode shows: in No Project, once another Project read
      * it; before, the engine gives it (`drafted`). */
+    /** What each account starts with was read, though the one it starts on
+     * may have refused: its Person can pick another. */
+    canPick: everyDefaults !== undefined,
     modeShown: !unplaced || everyDefaults?.[harness] !== undefined,
     /** Whether the Thread plans first, when its Harness offers plans. */
     plan: offer.plans ? settings?.plan : undefined,

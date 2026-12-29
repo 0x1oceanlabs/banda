@@ -20,6 +20,17 @@ test("a tile's own header has its icon, a line under it and its close", () => {
   expect(html).not.toContain("data-form=")
 })
 
+test("what stands first in a header, as the way back to the list, is before the Pane's sign (#5770)", () => {
+  const html = renderToStaticMarkup(
+    <TileHeader value={{ form: "lead", start: <i>back</i> }}>
+      <PaneHeader title="bash" icon={TerminalIcon} onClose={() => {}}>
+        <h2>bash</h2>
+      </PaneHeader>
+    </TileHeader>
+  )
+  expect(html.indexOf("back")).toBeLessThan(html.indexOf("lucide-terminal"))
+})
+
 test("in a card the header has no close and no line under it: its Agent's head keeps its icon, a tab's quiet line has none", () => {
   const lead = drawn("lead")
   expect(lead).toContain('data-form="lead"')
