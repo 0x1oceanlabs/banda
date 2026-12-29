@@ -122,19 +122,43 @@ export const detailsFront = (
 ): boolean => asked && placed && inAgent
 
 /** Whether the Thread drew a row in `place`, the card's own element for
- * its details, kept current: a card that draws none has no tab, and is
- * never in front of the Pane. */
-function useFilled(place: HTMLElement): boolean {
+ * its details, and the ref that hangs it: a card that draws none has no
+ * tab, and is never in front of the Pane. Out of the page, as while the
+ * panel is hidden, the Thread draws nothing there, which says nothing of
+ * its rows: what was read last stands till the place hangs again. Else
+ * each key that hides or shows the panel drew the card and its Thread a
+ * second time (#5785). */
+function useFilled(
+  place: HTMLElement
+): [boolean, (host: HTMLElement | null) => void] {
   const [filled, setFilled] = useState(false)
+  // React draws the card anew to find that a value it is given again is
+  // the one it has.
+  const last = useRef(false)
+  const read = useCallback(() => {
+    if (!place.isConnected) return
+    const now = place.querySelector("section:not(:empty)") !== null
+    if (now === last.current) return
+    last.current = now
+    setFilled(now)
+  }, [place])
   useEffect(() => {
-    const read = () =>
-      setFilled(place.querySelector("section:not(:empty)") !== null)
     const watch = new MutationObserver(read)
     watch.observe(place, { childList: true, subtree: true })
     read()
     return () => watch.disconnect()
-  }, [place])
-  return filled
+  }, [place, read])
+  // Hung again, it is read before it is painted: a Thread that draws no
+  // row there now changes nothing in it to hear.
+  const hang = useCallback(
+    (host: HTMLElement | null) => {
+      if (!host) return
+      host.append(place)
+      read()
+    },
+    [place, read]
+  )
+  return [filled, hang]
 }
 
 /** A Group's lead that shows no Task, is no draft, and keeps no words
@@ -342,11 +366,7 @@ export const Card = memo(function Card({
     element.className = "contents"
     return element
   })
-  const hang = useCallback(
-    (host: HTMLElement | null) => void host?.append(place),
-    [place]
-  )
-  const filled = useFilled(place)
+  const [filled, hang] = useFilled(place)
   // The Agent's Thread with no Pane beside it, in a card with room for
   // two sides: its Task details, asked for where the Thread has no room
   // for them beside its messages, are the side panel's one tab, which

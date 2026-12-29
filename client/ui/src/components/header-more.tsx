@@ -7,6 +7,7 @@
  */
 import { CheckIcon, EllipsisIcon } from "lucide-react"
 import { Fragment, useCallback, useEffect, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { watchWidth } from "../hooks/use-wider-than"
 import { type Fold, foldOf, UNFOLDED } from "../lib/header-fold"
 import { Button } from "./button"
@@ -29,25 +30,34 @@ export function useHeaderFold(
   const [fold, setFold] = useState<Fold>(UNFOLDED)
   useEffect(() => {
     if (!header || !own) return
-    const measure = () =>
-      setFold((was) =>
-        foldOf(was, {
-          width: header.clientWidth,
-          holds: header.scrollWidth,
-          own: own.scrollWidth,
-        })
-      )
-    const unwatch = [watchWidth(header, measure), watchWidth(own, measure)]
+    const measure = () => {
+      const widths = {
+        width: header.clientWidth,
+        holds: header.scrollWidth,
+        own: own.scrollWidth,
+      }
+      // Before the frame that shows the change is painted.
+      flushSync(() => setFold((was) => foldOf(was, widths)))
+    }
+    const unwatchOwn = watchWidth(own, measure)
+    let unwatch = watchWidth(header, measure)
     // What changes no size, as a button added while folded or a longer
-    // title in a header that holds no more, is heard as it changes.
-    const changes = new MutationObserver(measure)
+    // title in a header that holds no more, is heard as it changes, and
+    // measured once the frame has laid it out, as a watch begun anew
+    // hears: read here, in the task of the key that changed it, it would
+    // lay the whole window out before its time (#5785).
+    const changes = new MutationObserver(() => {
+      unwatch()
+      unwatch = watchWidth(header, measure)
+    })
     changes.observe(header, {
       childList: true,
       subtree: true,
       characterData: true,
     })
     return () => {
-      for (const one of unwatch) one()
+      unwatchOwn()
+      unwatch()
       changes.disconnect()
     }
   }, [header, own])

@@ -379,6 +379,16 @@ for (const latency of [0, 150]) {
       expect(each("maximize").tiles, "maximize: Tiles drawn").toBe(0)
       expect(each("task").tiles, "task: Tiles drawn").toBe(2 * steps("task"))
       expect(each("cycle").tiles, "cycle: Tiles drawn").toBe(0)
+      // A maximize draws the card once and works out no layout in the
+      // key's own task: a second drawing takes the whole Thread with it,
+      // and each took as long as the key had (#5785).
+      expect(each("maximize").card, "maximize: the card drawn").toBe(
+        steps("maximize")
+      )
+      expect(
+        measured.maximize.keys.flatMap((key) => key.reads),
+        "maximize: layout read before the commit"
+      ).toEqual([])
       // Each key is drawn without waiting for the host, near or far
       // (decision 11): no frame begins between a key and its commit, a
       // count however busy the machine is. It bounds no ms: a slow commit
