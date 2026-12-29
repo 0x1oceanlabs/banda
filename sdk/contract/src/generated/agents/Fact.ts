@@ -204,7 +204,7 @@ person?: PersonId, } } | { "kind": "thread.archived", "payload": { thread: Threa
 /**
  * Whose mark it is (#3425); none in a fact from before.
  */
-person?: PersonId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.kind", "payload": { thread: ThreadId, kind: TaskKind, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, 
+person?: PersonId, } } | { "kind": "marks.moved", "payload": Record<symbol, never> } | { "kind": "thread.rewound", "payload": { thread: ThreadId, turn: TurnId, } } | { "kind": "thread.deleted", "payload": { thread: ThreadId, } } | { "kind": "thread.kind", "payload": { thread: ThreadId, kind: TaskKind, } } | { "kind": "thread.led", "payload": { thread: ThreadId, lead: ThreadId, } } | { "kind": "thread.renamed", "payload": { thread: ThreadId, title: string, was: string, } } | { "kind": "thread.stands", "payload": { thread: ThreadId, stands: Stands, 
 /**
  * Whose marks it was worked out with (#3425): a window of
  * another Person's reads its own row again. None in a fact from

@@ -71,6 +71,7 @@ impl Wake for ArcWarning {
             task: String::new(),
             cause: LIMIT.to_owned(),
             mark: self.warned.id.to_string(),
+            led: None,
         }
     }
 

@@ -8,15 +8,14 @@
 //! their Arcs again at once (#4606).
 
 use super::{
-    ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, Known, LIMIT_KEPT, WOKEN_KEPT, asked_of,
-    at_turn::at_turn_in, by_turn, limits, live, named_out, told, woken,
+    ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, Known, Once, asked_of,
+    at_turn::at_turn_in, by_turn, live, named_out, told, told::forget_old, woken,
 };
 use crate::model::{ThreadId, WaitsOn, gathered};
 use crate::sending::ArcSettings;
 use crate::waits::tasks::{self, News};
 use crate::{starters, store, waits};
 use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
-use rusqlite::params;
 use serde::{Deserialize, Serialize};
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
@@ -47,7 +46,7 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
         .sql()
         .prepare("SELECT id, agent FROM agents_threads WHERE kind = 'arc' AND archived IS NULL")?;
     let arcs = read
-        .query_map(params![], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
         .collect::<rusqlite::Result<Vec<(ThreadId, AgentId)>>>()?;
     drop(read);
     // A key of this start's own: one a start before left waiting for a
@@ -195,26 +194,25 @@ pub(super) async fn catch_up(
                     mark: one.mark,
                     told: None,
                     started,
+                    led: one.led,
                 };
                 woken(tx, (here, one.project), true, person, &wake, rule)?;
                 continue;
             }
-            let first = told(tx, arc, by_turn(one.task, one.cause, one.mark))?;
+            let once = Once {
+                led: one.led,
+                ..by_turn(one.task, one.cause, one.mark)
+            };
+            let first = told(tx, arc, once)?;
             if !quiet && came != Some(false) && first && tells.lets(Some(one.cause)) {
                 fresh.push(one.task);
                 asked_for.extend(asked);
             }
         }
         let new = fresh.len();
-        // What stands no more is let go after a week, a limit after a
-        // month: a whole read kept what still stands just now.
+        // A whole read kept what still stands just now.
         if whole {
-            let now = tx.now();
-            tx.sql().execute(
-                "DELETE FROM agents_woken
-                 WHERE arc = ?1 AND at < CASE cause WHEN ?2 THEN ?3 ELSE ?4 END",
-                params![arc, limits::LIMIT, now - LIMIT_KEPT, now - WOKEN_KEPT],
-            )?;
+            forget_old(tx, arc)?;
         }
         if new == 0 {
             return Ok(());
@@ -282,6 +280,7 @@ mod tests {
                 since,
                 stood,
                 started: None,
+                led: None,
                 home: false,
             };
             came_since(&one, asked, 1_500)

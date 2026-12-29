@@ -36,23 +36,26 @@
 mod at_turn;
 mod catch_up;
 pub mod limits;
+mod told;
 
 pub use at_turn::{AtTurn, AtTurnFor, at_turn};
 use catch_up::{again_elsewhere, catch_up, catch_ups};
+pub(crate) use told::first_of_answer;
+use told::{Once, by_turn, told};
+pub use told::{reading, shown};
 
 use crate::counts;
 use crate::model::{
-    ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadList, ThreadSummary, TurnId,
-    WaitsOn,
+    ArcOf, Calls, Fact, Stands, TaskKind, TaskStep, ThreadId, ThreadSummary, TurnId, WaitsOn,
 };
 use crate::sending::{self, ArcSettings};
 use crate::waits::tasks::{self, News, Of};
-use crate::{elsewhere, plans, starters, store, waits};
+use crate::{elsewhere, plans, standing, starters, store, waits};
 use banda_kernel::{
     AgentId, Call, CommandId, Effect, Error, EventFilter, Listener, ModuleProject, Outcome,
     Participant, PersonId, ProjectId, Refusal, Retry, Right, Tx, Undelivered,
 };
-use rusqlite::{Connection, params};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -93,14 +96,6 @@ const FRESH: Duration = Duration::from_secs(10 * 60);
 /// is back.
 const AGAIN: Duration = Duration::from_secs(60);
 
-/// How long an Arc keeps that it was told of a Task that stands so no
-/// more: a week.
-const WOKEN_KEPT: i64 = 7 * waits::LASTS;
-
-/// How long it keeps that it was told of a limit: as long as the longest
-/// window lasts, a month.
-const LIMIT_KEPT: i64 = 31 * waits::LASTS;
-
 /// The facts that change which Arcs are here, whose they are
 /// (`starters::names`), or what one hears, beside where Tasks stand and
 /// what one asks to be told ([`asks`]).
@@ -111,6 +106,11 @@ const MOVE_ARCS: [&str; 5] = [
     "thread.deleted",
     "marks.moved",
 ];
+
+/// The fact that another Arc leads a Task now (`handing`): it is told of the
+/// Task where that one is at its Person's turn already, and one away as it
+/// catches up: the Task is news to it since it leads it ([`AtTurn::since`]).
+const LED: &str = "thread.led";
 
 /// What `agents.wake_arc` takes: `task`, of the Project it is carried from,
 /// came to its Person's turn for `cause`, by its turn `mark`
@@ -135,14 +135,12 @@ pub struct ArcWake {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub started: Option<bool>,
-}
-
-/// What an Arc is told once by, as `agents_woken` keeps it.
-pub struct Once {
-    task: String,
-    cause: String,
-    /// What tells this time from the one before: a turn, a limit's window.
-    mark: String,
+    /// When the Task was handed on to the Arc, in ms since the epoch of the
+    /// Task's machine, where it stood so before: news to that Arc, though it
+    /// knew how the Task stood.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional, type = "number")]
+    pub led: Option<i64>,
 }
 
 /// What wakes an Arc, carried to its engine by a command of its own.
@@ -180,7 +178,10 @@ impl Wake for ArcWake {
     }
 
     fn once(&self) -> Once {
-        by_turn(self.task, self.cause, self.mark)
+        Once {
+            led: self.led,
+            ..by_turn(self.task, self.cause, self.mark)
+        }
     }
 
     fn cause(&self) -> Option<Calls> {
@@ -225,14 +226,16 @@ impl Wake for ArcWake {
     }
 }
 
-/// What an Arc is told once by of `task`: why it calls, by its turn `mark`
-/// ([`mark_of`]).
-fn by_turn(task: ThreadId, cause: Calls, mark: Option<TurnId>) -> Once {
-    Once {
-        task: task.to_string(),
-        cause: store::word(cause),
-        mark: mark.map(|mark| mark.to_string()).unwrap_or_default(),
-    }
+/// When a Task that stands so since `since` was handed on to `arc`, of its
+/// `lead` as [`store::led_since`] says it, where that came after: how it
+/// stands is news to the Arc from then.
+fn led_later(
+    arc: ThreadId,
+    lead: Option<(ThreadId, Option<i64>)>,
+    since: Option<i64>,
+) -> Option<i64> {
+    let (_, at) = lead.filter(|(lead, _)| *lead == arc)?;
+    at.filter(|at| since.is_some_and(|since| since < *at))
 }
 
 /// The [`WAKE`] effect: `task`, whose Agent is `agent`, wakes Arcs.
@@ -243,6 +246,9 @@ struct Woke {
     cause: Calls,
     mark: Option<TurnId>,
     told: Option<String>,
+    /// Since when it stands so.
+    #[serde(default)]
+    since: Option<i64>,
 }
 
 /// What `thread.stands` says.
@@ -323,7 +329,7 @@ pub async fn run(
 
 /// The facts [`watch`] hears.
 fn heard() -> EventFilter {
-    let mut kinds = vec!["thread.stands".to_string()];
+    let mut kinds = vec!["thread.stands".to_string(), LED.to_string()];
     kinds.extend(MOVE_ARCS.map(String::from));
     kinds.extend(["wait.set", "wait.ended"].map(String::from));
     EventFilter {
@@ -425,11 +431,26 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
             through = None;
             continue;
         }
+        if let Some(Fact::ThreadLed { thread, .. }) = Fact::read(&event) {
+            let holds = config.as_deref().is_none_or(sending::waits_in_inbox);
+            let write = heard.react(event, move |tx, _| {
+                let stands = standing::kept(tx.sql(), thread)?;
+                match calling(stands) {
+                    Some(now) => queue(tx, thread, now, holds),
+                    None => Ok(()),
+                }
+            });
+            if let Err(error) = write.await {
+                tracing::warn!(%error, "the Arc a Task was handed on to was not told of it");
+                return;
+            }
+            through = None;
+            continue;
+        }
         let turn = Said::deserialize(&event.payload)
             .ok()
-            .filter(|said| counts::for_person(Some(said.stands)))
-            .and_then(|said| Some((said.thread, said.stands, said.stands.calls?)));
-        let Some((thread, stands, calls)) = turn else {
+            .and_then(|said| Some((said.thread, calling(Some(said.stands))?)));
+        let Some((thread, (stands, calls))) = turn else {
             through = Some(event.seq);
             continue;
         };
@@ -444,6 +465,12 @@ async fn watch(mut heard: Listener, known: Arc<Known>, config: Option<PathBuf>) 
         }
         through = None;
     }
+}
+
+/// How a Task stands and why it calls, where it calls its Person.
+fn calling(stands: Option<Stands>) -> Option<(Stands, Calls)> {
+    let stands = stands.filter(|stands| counts::for_person(Some(*stands)))?;
+    Some((stands, stands.calls?))
 }
 
 /// Queues the wake of `thread`'s Arcs for `calls`, as it `stands`, marked
@@ -483,6 +510,7 @@ fn queue(
         cause,
         mark,
         told,
+        since: stands.since,
     };
     tx.enqueue(WAKE, &format!("wake:{thread}"), &woke)
 }
@@ -547,8 +575,8 @@ async fn arcs(project: &ModuleProject, person: PersonId) -> Result<Vec<ArcOf>, R
     Ok(project.read(read).await?)
 }
 
-/// The Arcs of this engine's Persons, as last read, until when they
-/// stand, and how many times it forgot them: a read begun before is not
+/// The Arcs of this engine's Persons, as last read, when, and for how long
+/// they stand, and how many times it forgot them: a read begun before is not
 /// kept. And when each Project opened last, by which a start's catch-ups
 /// take the place of those the starts before left ([`catch_ups`]).
 #[derive(Default)]
@@ -557,8 +585,8 @@ pub struct Known(
     Mutex<HashMap<ProjectId, i64>>,
 );
 
-/// A Person's Arcs as read, and until when they stand.
-type Read = (Instant, Vec<ArcOf>);
+/// A Person's Arcs, when they were read, and how long they stand.
+type Read = (Instant, Duration, Vec<ArcOf>);
 
 impl Known {
     /// `project` opened at `opened`.
@@ -581,14 +609,20 @@ impl Known {
     }
 
     /// `person`'s Arcs, read from `project` as `agent` once those read
-    /// stand no more: this Project's, and those of every other open
+    /// stand no more, or were read longer than `within` ago: this Project's, and those of every other open
     /// Project, here and on the network's other machines, each answering
     /// for that Person ([`starters::arcs_elsewhere`]).
-    async fn of(&self, project: &ModuleProject, agent: AgentId, person: PersonId) -> Vec<ArcOf> {
+    pub async fn of(
+        &self,
+        project: &ModuleProject,
+        agent: AgentId,
+        person: PersonId,
+        within: Duration,
+    ) -> Vec<ArcOf> {
         let began = {
             let known = self.0.lock().unwrap();
-            if let Some((until, arcs)) = known.1.get(&person)
-                && Instant::now() < *until
+            if let Some((read, stands, arcs)) = known.1.get(&person)
+                && read.elapsed() < within.min(*stands)
             {
                 return arcs.clone();
             }
@@ -607,7 +641,7 @@ impl Known {
         if known.0 == began {
             known
                 .1
-                .insert(person, (Instant::now() + stands, all.clone()));
+                .insert(person, (Instant::now(), stands, all.clone()));
         }
         all
     }
@@ -627,6 +661,7 @@ async fn carry(
         cause,
         mark,
         told,
+        since,
     }) = Woke::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a wake of Arcs that reads amiss".into());
@@ -639,10 +674,10 @@ async fn carry(
             return Ok(None);
         }
         let home = store::arc_talk::carries(sql, task)?;
-        let parent = store::parent_of(sql, task)?;
-        Ok(starters::acts_for(sql, task)?.map(|person| (person, home, parent)))
+        let lead = store::led_since(sql, task)?;
+        Ok(starters::acts_for(sql, task)?.map(|person| (person, home, lead)))
     });
-    let Ok(Some((person, home, parent))) = person.await else {
+    let Ok(Some((person, home, lead))) = person.await else {
         return Outcome::Done;
     };
     let wake = |arc| ArcWake {
@@ -653,7 +688,8 @@ async fn carry(
         // A Project not trusted says nothing of its own, its Apps' words
         // too.
         told: told.clone().filter(|_| project.trusted()),
-        started: Some(parent == Some(arc)),
+        started: Some(lead.is_some_and(|(lead, _)| lead == arc)),
+        led: led_later(arc, lead, since),
     };
     let whose = (agent, person);
     to_arcs(&project, known, whose, (Some(task), home), wake, rule).await
@@ -677,7 +713,7 @@ async fn to_arcs<W: Wake>(
     if starters::left(project, person) {
         return Outcome::Done;
     }
-    let mut arcs = known.of(project, agent, person).await;
+    let mut arcs = known.of(project, agent, person, FRESH).await;
     // An Arc of a Project whose words this one holds or refuses by name
     // hears none of its facts (#3518).
     let out = match named_out(project).await {
@@ -706,6 +742,12 @@ fn asked_for(arc: &ArcOf, of: ProjectId, news: News) -> bool {
         Some(asked) => asked.iter().any(|one| tasks::covers(one, from, news)),
         None => hears,
     }
+}
+
+/// Whether `arc` is told of a Task it leads in the Project `of`.
+pub fn hears_what_it_leads(arc: &ArcOf, of: ProjectId) -> bool {
+    let started = Some(true);
+    asked_for(arc, of, News::Task { started })
 }
 
 /// Wakes `wake`'s Arc, of Project `to`: one of this Project here, for
@@ -825,116 +867,6 @@ fn open_arc(sql: &Connection, arc: ThreadId) -> Result<bool, Error> {
     Ok(arc_here && store::archived(sql, arc)?.is_none())
 }
 
-/// The Arc whose Agent is `agent`, if it is one here, not in the
-/// Archive: one whose reading of `tasks` is a telling ([`shown`]).
-pub fn reading(sql: &Connection, agent: Option<AgentId>) -> Result<Option<ThreadId>, Error> {
-    let Some(arc) = agent
-        .map(|agent| store::thread_of(sql, agent))
-        .transpose()?
-        .flatten()
-    else {
-        return Ok(None);
-    };
-    Ok(open_arc(sql, arc)?.then_some(arc))
-}
-
-/// Whether `arc` hears now first that `task`'s turn `turn`, which took
-/// the answer to a Question it pointed at, ended (#4673): kept as told, a
-/// week as a wake is, so its news carried again tells it no more. A wake
-/// for that turn's end that comes after it is the same news, and opens no
-/// turn: kept as told too. One that came before, from another machine,
-/// may have told it already. One that is no open Arc here hears nothing.
-pub(crate) fn first_of_answer(
-    tx: &mut Tx<'_>,
-    arc: ThreadId,
-    task: ThreadId,
-    turn: TurnId,
-) -> Result<bool, Error> {
-    if !open_arc(tx.sql(), arc)? {
-        return Ok(false);
-    }
-    let answered = Once {
-        task: task.to_string(),
-        cause: "answered".to_owned(),
-        mark: turn.to_string(),
-    };
-    let first = told(tx, arc, answered)?;
-    if first {
-        for cause in [Calls::Done, Calls::Failed, Calls::Held] {
-            told(tx, arc, by_turn(task, cause, Some(turn)))?;
-        }
-    }
-    Ok(first)
-}
-
-/// Keeps that `arc` was told by `once`, or that it still stands so:
-/// whether it was not told yet.
-fn told(tx: &mut Tx<'_>, arc: ThreadId, once: Once) -> Result<bool, Error> {
-    let Once { task, cause, mark } = once;
-    let now = tx.now();
-    let stands = tx.sql().execute(
-        "UPDATE agents_woken SET at = ?5
-         WHERE arc = ?1 AND task = ?2 AND cause = ?3 AND mark = ?4",
-        params![arc, task, cause, mark, now],
-    )?;
-    if stands > 0 {
-        return Ok(false);
-    }
-    tx.sql().execute(
-        "INSERT INTO agents_woken (arc, task, cause, mark, at) VALUES (?1, ?2, ?3, ?4, ?5)",
-        params![arc, task, cause, mark, now],
-    )?;
-    Ok(true)
-}
-
-/// What `arc`, the Arc whose Agent read `list` (`tasks`, [`reading`]),
-/// read is told it, as a wake tells it (#4583): each Task there at its
-/// Person's turn, by why and the turn that calls, so a wake for it that comes
-/// after opens no turn of the Arc. As a wake, only in a trusted Project.
-/// A card from an engine before `turn` keeps nothing. Nor does a list read
-/// for no one (`starters::Reader::NoOne`), by an Arc whose Task another
-/// Person wrote in: no row there stands at a reader's turn, and what its own
-/// Person's marks say is not that Agent's to act by. A wake may then open one
-/// more turn for a Task it read, and no more than one (#4953).
-pub async fn shown(call: &Call, arc: Option<ThreadId>, list: &ThreadList) {
-    let Some(arc) = arc.filter(|_| call.project().trusted()) else {
-        return;
-    };
-    let rows = (list.threads.iter()).map(|row| {
-        (
-            row.thread.id,
-            row.stands,
-            row.latest.as_ref().map(|at| at.turn),
-        )
-    });
-    let cards =
-        (list.cards.iter().chain(&list.elsewhere)).map(|card| (card.task, card.stands, card.turn));
-    let seen: Vec<Once> = (rows.chain(cards))
-        .filter_map(|(task, stands, latest)| {
-            let stands = stands.filter(|stands| counts::for_person(Some(*stands)))?;
-            Some((task, stands.calls?, mark_of(stands, Some(latest?))?))
-        })
-        // A turn read as ended well is read as its step that waits too,
-        // which its wake may say instead ([`cause_of`]).
-        .flat_map(|(task, cause, mark)| {
-            let held = (cause == Calls::Done).then_some(Calls::Held);
-            std::iter::once(cause)
-                .chain(held)
-                .map(move |cause| by_turn(task, cause, Some(mark)))
-        })
-        .collect();
-    if seen.is_empty() {
-        return;
-    }
-    let keep = move |tx: &mut Tx<'_>| {
-        seen.into_iter()
-            .try_for_each(|once| told(tx, arc, once).map(drop))
-    };
-    if let Err(error) = call.project().write(keep).await {
-        tracing::warn!(%error, "what an Arc read was not kept as told");
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -950,6 +882,8 @@ mod tests {
             main: false,
             asleep: false,
             archived: false,
+            title: None,
+            agent: None,
         };
         let news = News::Task {
             started: Some(false),

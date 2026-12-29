@@ -842,4 +842,12 @@ UPDATE agents_threads
 UPDATE agents_threads SET hears = NULL, main = 0 WHERE main;
 "#,
     "ALTER TABLE agents_waits ADD COLUMN stands TEXT;", // how its subject stands, in its App's words, for a card; NULL where it said none (#5776; `waits.rs`)
+    r#"
+-- The Arc that leads the Task since it was handed on (ADR 0227, decision 8;
+-- `handing.rs`). None while it is led by whose Agent started it, `parent`.
+-- `lead_at` is since when: a Task that stood at its Person's turn before is
+-- news to that Arc from then.
+ALTER TABLE agents_threads ADD COLUMN lead TEXT;
+ALTER TABLE agents_threads ADD COLUMN lead_at INTEGER;
+"#,
 ];

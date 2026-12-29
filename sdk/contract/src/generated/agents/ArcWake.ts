@@ -19,4 +19,10 @@ told?: string,
  * Whether the Arc's own Agent started it; not said by an older engine
  * (ADR 0220).
  */
-started?: boolean, };
+started?: boolean, 
+/**
+ * When the Task was handed on to the Arc, in ms since the epoch of the
+ * Task's machine, where it stood so before: news to that Arc, though it
+ * knew how the Task stood.
+ */
+led?: number, };

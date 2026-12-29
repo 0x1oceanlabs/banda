@@ -30,6 +30,8 @@ agents.fork	write	act	command	-	-	-	-
 agents.give_back	write	act	command	-	-	yes	-
 agents.go_on	write	act	command	-	-	-	-
 agents.goals	read	read	call	-	-	-	-
+agents.hand_on	write	act	command	-	-	-	-
+agents.hear	write	act	command	-	-	-	-
 agents.image	read	read	call	-	-	-	-
 agents.import_marks	write	act	command	-	-	-	-
 agents.inbound	read	read	call	-	-	-	-

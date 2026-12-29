@@ -443,7 +443,7 @@ mod tests {
         }
         let mut goes = Some(above);
         while let Some(of) = goes {
-            goes = store::parent_of(&sql, of).unwrap();
+            goes = store::lead_of(&sql, of).unwrap();
             keep_writers(&sql, of).unwrap();
             store::delete_thread(&sql, of).unwrap();
         }

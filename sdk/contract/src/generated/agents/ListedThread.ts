@@ -36,9 +36,10 @@ plan_mode?: boolean,
  */
 agent: AgentId, 
 /**
- * The Thread whose Agent started it through Banda (ADR 0019): it is
- * that Thread's child (ADR 0098, decision 24). None for one its
- * Person started, and for a fork; it never changes.
+ * The Thread that leads it: whose Agent started it through Banda (ADR
+ * 0019), as whose child it stands (ADR 0098, decision 24), or the Arc
+ * it was handed on to since (ADR 0227, decision 8). None for one its
+ * Person started and handed to none, and for a fork.
  */
 parent?: ThreadId, 
 /**

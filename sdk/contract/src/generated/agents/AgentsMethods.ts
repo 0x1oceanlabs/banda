@@ -38,6 +38,8 @@ import type { Forked } from "./Forked";
 import type { Found } from "./Found";
 import type { GoOn } from "./GoOn";
 import type { Goal } from "./Goal";
+import type { HandOn } from "./HandOn";
+import type { Hear } from "./Hear";
 import type { Image } from "./Image";
 import type { ImageData } from "./ImageData";
 import type { ImportMarks } from "./ImportMarks";
@@ -615,6 +617,15 @@ make_arc: CommandMethod<MakeArc, null>,
  * (ADR 0162).
  */
 place_arc: CommandMethod<PlaceArc, null>, 
+/**
+ * Hands a Task on to another Arc of its Person's, which leads it from
+ * now (ADR 0227). An Agent hands on only what its own Arc leads.
+ */
+hand_on: CommandMethod<HandOn, null>, 
+/**
+ * Has an Arc told of every Task from now, as its Person hands it that.
+ */
+hear: CommandMethod<Hear, null>, 
 /**
  * A title for a Thread, from what it does now, which its Harness's
  * small model writes in a short run no Thread shows, as `write`

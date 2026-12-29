@@ -192,7 +192,7 @@ fn caught_up_back(view: &ThreadView) -> Vec<String> {
 
 /// The network of `world`'s machine says it met another again, as its
 /// round does once one it did not meet answers.
-async fn met_again(world: &World) {
+pub(super) async fn met_again(world: &World) {
     let said = json!({ "subject": "a machine of the network" });
     let answer = world.call_in(None, world.person(), "network.say", said);
     answer.await.unwrap();

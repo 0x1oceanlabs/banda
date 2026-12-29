@@ -68,7 +68,8 @@ because it subscribed, and no rule picks one among them. What is left of
    told what goes with it: the Tasks it leads, what it waits on, its goals.
    They hand its Tasks to another Arc (decision 8) or leave them led by
    none. No Task is deleted with it, and its goals and its Memory stay as
-   files.
+   files. Archived or turned back, they are asked the same where anything is
+   lost (decision 8).
 
 3. **The Person alone makes an Arc**, by "New Arc" or "Make this Arc…". No
    Agent does, an Arc's neither: it may offer it, by a Question or in words.
@@ -77,7 +78,8 @@ because it subscribed, and no rule picks one among them. What is left of
    with no subscription.** An Arc started while its Person has none listed
    starts with `person` (ADR 0220, decision 1), asked for in the same write
    as its first message. From then on it is a subscription as any: its Agent
-   takes it off, "Stop waiting" ends it, and Banda never gives it again.
+   takes it off, "Stop waiting" ends it, and Banda never gives it again: only
+   the Person does, as an Arc that has it goes (decision 8).
    Two first Arcs, made on two machines that could not see each other, are
    both told. Where several Arcs know of one Task, every one that
    subscribed is told and may write to the Person; who speaks is theirs to
@@ -117,6 +119,16 @@ because it subscribed, and no rule picks one among them. What is left of
    `started` covers it. The Task goes on as it was, and a line in it says
    who leads it now. An Agent hands on only what its own Arc leads, and
    takes none.
+
+   _What is handed on as an Arc goes was settled on 2026-12-29. Asked
+   «Спрашивать, кому передать Задачи, когда убираешь Arc?» (Do we ask whom
+   to hand the Tasks to, when you put an Arc away?), with a picture of the
+   question, Roma chose **«Берём, передавать всё»** (we take it, hand on
+   everything). An Arc's work is the Tasks it leads and being told of every
+   Task, as one choice: the Arc picked leads the ones and is told of the
+   others, of the Projects it hears. The question says what is lost, opens
+   on "No one", and stands before an archive and a turning back only where
+   something is, before a delete always._
 
 9. **An Arc runs where its Person puts it.** "New Arc" asks its Project and
    its machine, and says where the machine sleeps that the Arc sleeps with

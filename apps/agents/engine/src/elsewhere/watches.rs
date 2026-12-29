@@ -151,10 +151,16 @@ fn may_watch(sql: &Connection, project: ProjectId, trusted: bool) -> Result<bool
     Ok(door(sql, Some(project), Some(trusted))? == Door::In && trusted)
 }
 
+impl crate::Agents {
+    pub(crate) async fn watched(&self, call: Call, ask: Watched) -> Result<Watching, Refusal> {
+        watched(call, ask).await
+    }
+}
+
 /// Keeps that a Task of another Project waits for a turn of one of this
 /// Project's to end, and says whether one goes on now. One that comes
 /// late hears at once of a turn that ended since it was asked (#4952).
-pub async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> {
+async fn watched(call: Call, watched: Watched) -> Result<Watching, Refusal> {
     let Watched {
         thread,
         watcher,

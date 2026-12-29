@@ -189,6 +189,7 @@ const KINDS: ReadonlySet<string> = new Set(
     "thread.deleted": true,
     "thread.renamed": true,
     "thread.kind": true,
+    "thread.led": true,
     "thread.planned": true,
     "thread.listed": true,
     "thread.told": true,

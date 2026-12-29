@@ -795,7 +795,12 @@ pub(crate) fn send(
                 let (arc, project) = *arc;
                 let made = arcs::start(tx, author, &project, thread, arc)?;
                 if made == (arcs::Changed::Became { first: true }) {
-                    crate::waits::tasks::first(tx, author, thread)?;
+                    crate::waits::tasks::given(
+                        tx,
+                        author,
+                        thread,
+                        crate::waits::tasks::TasksOf::Person,
+                    )?;
                 }
                 if named {
                     store::settle_title(tx.sql(), thread)?;
