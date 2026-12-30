@@ -335,6 +335,10 @@ neither (borders.5, device.5).
 - **design.14 A value the vocabulary lacks becomes a named step,** never
   a number: a token in the theme if a theme may change it, else a name in
   `@banda/ui` (ADR 0113 d2). *Check:* review; the check finds the number.
+- **design.15 In Banda's own repository, a gap, a height, a sign's size, a
+  weight and a time are of one set** (ADR 0228 d3). An App from elsewhere
+  is refused nothing by it: the set is advice there, for an App that is to
+  look as Banda does. *Check:* today, over Banda's own files.
 
 ---
 
@@ -521,10 +525,10 @@ stay memoized (decision 7), only the listed files configure a Tile, and
 a Pane's props carry no state of its Tile (decision 4); motion.spec's
 budget for a hidden Tile's draws, 0, blocks in record mode too.
 The look check (`client/web/src/look.test.ts`, ADR 0113) holds §5's
-`design.4` and `design.9` to `design.13` over every file the Window and
-the Panes draw with, stylesheets too: what is off Banda UI is listed by
-group, each with its rule and why it stays or the step that moves it, a
-list that only falls.
+`design.4`, `design.9` to `design.13` and `design.15` over every file the
+Window and the Panes draw with, stylesheets too: what is off Banda UI is
+listed by group, each with its rule and why it stays or the step that
+moves it, a list that only falls. It reads this repository alone.
 
 **Planned,** each an allowlist whose count only falls:
 
@@ -689,7 +693,7 @@ code:
 
 - **These bind now:** borders.2 to borders.7, borders.9 to borders.11,
   give.1 to give.3, give.6 and give.7, here.1 to here.6, data.1 to
-  data.4, data.6 and data.8, design.1 and design.3 to design.14, motion.1
+  data.4, data.6 and data.8, design.1 and design.3 to design.15, motion.1
   to motion.8, device.2 to device.5, trust.1, trust.3 to trust.8, and the
   words.
 - **These bind after their step:** give.4 (B7); give.5 (B4i); motion.4's

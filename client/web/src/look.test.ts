@@ -3,10 +3,13 @@
  * and `design.9` to `design.13`): whatever the Window and the Panes draw
  * takes its colour, corner, type size, shadow, layer and lengths from
  * Banda UI, the theme's tokens and the names `@banda/ui` makes on them.
+ * And its gaps, heights, signs, weights and times are of one set (ADR
+ * 0228, decision 3; `design.15`).
  *
  * `look` (`@banda/ui/testing/look`) finds each case in the files that
  * draw, the same the architecture test reads (`drawingFiles`). What is off
- * the vocabulary today is listed below, in groups, each with its rule and
+ * the vocabulary today is listed below, and what is off the set in
+ * `@banda/ui/testing/look-measures`, in groups, each with its rule and
  * its reason: why it stays, or the step of ADR 0113 that moves it. Two
  * tests hold the list: nothing more is off the vocabulary than it holds,
  * and a case that came onto the vocabulary leaves it. So the list only
@@ -24,7 +27,9 @@ import {
   makesNames,
   refusal,
   type Rule,
+  RULES,
 } from "@banda/ui/testing/look"
+import { MEASURES, type Outside } from "@banda/ui/testing/look-measures"
 import { READS_EVERY_FILE } from "@banda/ui/testing/reads-every-file"
 import { expect, test, vi } from "vitest"
 
@@ -32,14 +37,10 @@ vi.setConfig({ testTimeout: READS_EVERY_FILE })
 
 const root = join(import.meta.dirname, "../../..")
 
-/** Cases that are off the vocabulary today, of one rule, for one
- * reason. */
-interface Listed {
+/** Cases that are off the vocabulary today, of one rule, for one reason:
+ * why they stay, or the step that moves them (ADR 0113, "Steps"). */
+interface Listed extends Outside {
   rule: Rule
-  /** Why they stay, or the step that moves them (ADR 0113, "Steps"). */
-  why: string
-  /** Each case as `file: what`, once for each place. */
-  cases: string[]
 }
 
 // list: look-listed
@@ -287,7 +288,11 @@ const pairs = [...drawingFiles(root), ...kitSheets()].flatMap((file) => {
 })
 const found = new Map<string, string>(pairs)
 const keys = pairs.map(([key]) => key)
-const listed = LISTED.flatMap(({ rule, cases }) =>
+const groups: Listed[] = [
+  ...LISTED,
+  ...MEASURES.map((group) => ({ rule: RULES.measure, ...group })),
+]
+const listed = groups.flatMap(({ rule, cases }) =>
   cases.map((each) => `${rule} ${each}`)
 )
 
@@ -300,7 +305,7 @@ test("a case that came onto Banda UI leaves the list", () => {
 })
 
 test("each group of the list says why, and holds a case", () => {
-  for (const { why, cases } of LISTED) {
+  for (const { why, cases } of groups) {
     expect(why).toMatch(/^(?:Stays|Step [1-5])/)
     expect(cases.length).toBeGreaterThan(0)
   }

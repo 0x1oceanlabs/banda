@@ -281,3 +281,85 @@ test("the check sees a length in a class's brackets off the 4 px grid, and not a
     "w-[1.5px]",
   ])
 })
+
+test("the check sees a gap, a height and a square off the set, and not one of it, a line, a dot, a room or a picture", () => {
+  expect(
+    of(
+      "measure",
+      `<a className="gap-1.5 gap-x-2.5 space-y-1.5 hover:gap-5 !gap-3.5 gap-[20px] h-9 min-h-7.5 size-3.75 [&_svg]:size-4.5" />` +
+        `<Sign size={18} />`
+    )
+  ).toEqual([
+    "gap-1.5",
+    "gap-x-2.5",
+    "space-y-1.5",
+    "gap-5",
+    "!gap-3.5",
+    "gap-[20px]",
+    "h-9",
+    "min-h-7.5",
+    "size-3.75",
+    "size-4.5",
+    "size={18}",
+  ])
+  expect(
+    of(
+      "measure",
+      `<a className="gap-0 gap-px gap-0.5 gap-2 gap-6 gap-[2ch] gap-(--gap-outer) h-4 h-8 min-h-12 h-px h-1.5 h-52 h-full min-h-0 h-[260px] size-3 size-5 size-1.5 size-9 size-full px-2.5 p-1.75 w-7.5 max-h-9 -ml-1.5" />` +
+        `<Sign size={14} /><Dot size={10} /><Emblem size={40} />`
+    )
+  ).toEqual([])
+  // One off the 4 px grid is a length's case, and no second one.
+  expect(look(`"gap-[7px] h-[30px]"`).map(({ kind }) => kind)).toEqual([
+    "length",
+    "length",
+  ])
+})
+
+test("the check sees a weight and a time off the set, and not a font file's range or a time no move takes", () => {
+  expect(
+    of(
+      "measure",
+      `<a className="font-[550] font-bold font-light duration-150 duration-[0.25s]" style={{ fontWeight: 700 }} />\n` +
+        `.b { font-weight: 650; transition: opacity 150ms, color 200ms; transition-duration: 0.1s }\n` +
+        `<a style={{ transition: "opacity 160ms", transitionDuration: "170ms" }} className="[transition:opacity_180ms]" />`
+    )
+  ).toEqual([
+    "font-[550]",
+    "font-bold",
+    "font-light",
+    "fontWeight: 700",
+    "font-weight: 650",
+    "duration-150",
+    "duration-[0.25s]",
+    "transition: opacity 150ms, color 200ms",
+    "transition-duration: 0.1s",
+    'transition: "opacity 160ms',
+    'transitionDuration: "170ms',
+    "transition:opacity_180ms",
+  ])
+  expect(
+    of(
+      "measure",
+      `<a className="font-normal font-medium font-semibold font-mono duration-0 duration-120 duration-(--dur) duration-500 duration-[4.4s] delay-150" />\n` +
+        `@font-face { font-weight: 100 900 }\n` +
+        `.b { font-weight: 500; font-weight: inherit; transition: none; transition: opacity var(--dur) var(--ease); transition: width 0.5s, opacity 0.2s; transition: opacity var(--dur-fast) var(--ease) 50ms, color 120ms cubic-bezier(0.2, 0, 0, 1) 30ms; animation: spin 1s }`
+    )
+  ).toEqual([])
+})
+
+test("a measure's refusal names the values next to it and what each is for", () => {
+  const says = (source: string) => refusal(look(source)[0])
+  expect(says(`"gap-x-1.5"`)).toBe(
+    "design.15: gap-x-1.5 is 6 px, not of the set: write `gap-x-1` (4, a sign and words of 12) or `gap-x-2` (8, a sign and words of 14)"
+  )
+  expect(says(`"h-9"`)).toContain("`h-8` (32, a row, a button, a field)")
+  expect(says(`"gap-7"`)).toMatch(/write `gap-6` \(24, between sections\)$/)
+  expect(says(`"font-[550]"`)).toContain("`font-medium` (500, a head)")
+  expect(says(`"duration-150"`)).toContain(
+    "`duration-(--dur-fast)` (120, a touch)"
+  )
+  expect(says(`.a { transition: opacity 150ms }`)).toContain(
+    "`var(--dur-fast)` (120, a touch)"
+  )
+})

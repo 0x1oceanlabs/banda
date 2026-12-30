@@ -12,6 +12,7 @@
  * | shadow | `design.11` | Tailwind's sizes (`shadow-md`, `drop-shadow-sm`), a shadow drawn by hand, `box-shadow`, `text-shadow`, `drop-shadow()` |
  * | layer | `design.12` | `z-10`, `z-[100]`, `z-index: 4`, `zIndex: 1` |
  * | length | `design.13` | a length in a spacing or size class's brackets off the 4 px grid: `pb-[5px]`, `gap-[7px]` |
+ * | measure | `design.15` | a gap, a height, a sign's size, a weight or a time that is not of the set (ADR 0228, decision 3): `gap-1.5`, `h-9`, `size-3.75`, `font-[550]`, `duration-150` |
  *
  * Banda UI's names are read where they are made: the corner levels from
  * the theme's tokens, the type levels and the layers from `@banda/ui`'s
@@ -34,7 +35,8 @@ import { fileURLToPath } from "node:url"
 import { BANDA, RENAMED, TOKENS } from "@banda/contract/look"
 
 /** What a case draws with. */
-export type Kind = "colour" | "corner" | "type" | "shadow" | "layer" | "length"
+export type Kind =
+  "colour" | "corner" | "type" | "shadow" | "layer" | "length" | "measure"
 
 /** The rule of the guidelines' §5 each kind breaks (docs/sdk/guidelines.md). */
 export const RULES = {
@@ -44,6 +46,7 @@ export const RULES = {
   shadow: "design.11",
   layer: "design.12",
   length: "design.13",
+  measure: "design.15",
 } as const satisfies Record<Kind, string>
 
 export type Rule = (typeof RULES)[Kind]
@@ -109,11 +112,9 @@ export function defines(sheet: string, selector: string): Map<string, string> {
   )
 }
 
+const THEME_SHEET = readFileSync(new URL("theme.css", STYLES), "utf8")
 /** The names `@banda/ui`'s `@theme` makes, each with its value. */
-const THEME = defines(
-  readFileSync(new URL("theme.css", STYLES), "utf8"),
-  "@theme inline"
-)
+const THEME = defines(THEME_SHEET, "@theme inline")
 if (THEME.size === 0) throw new Error("theme.css has no @theme inline block")
 
 /** The names `@theme` makes of one namespace (`text`, `z-index`), each
@@ -142,6 +143,7 @@ export function look(source: string, { names = false } = {}): Case[] {
     ...shadows.map(({ what }) => found("shadow", what)),
     ...layersIn(code).map((what) => found("layer", what)),
     ...lengthsIn(code).map((what) => found("length", what)),
+    ...measuresIn(code),
   ]
 }
 
@@ -566,11 +568,248 @@ const LENGTH_CLASS = new RegExp(
   "g"
 )
 
+const offGrid = (pixels: number) => pixels % 4 !== 0
+
 /** The lengths `code` writes in a class's brackets off the 4 px grid. */
 function lengthsIn(code: string): string[] {
   return [...code.matchAll(LENGTH_CLASS)]
-    .filter(([, number, unit]) => px(number, unit) % 4 !== 0)
+    .filter(([, number, unit]) => offGrid(px(number, unit)))
     .map(([match]) => match)
+}
+
+// Measures (ADR 0228, decision 3): the set, each value with what it is for.
+// A number outside a measure's range is none of the look: a line, a dot or
+// a bar below it, a room or a picture above. What the source cannot tell
+// is not looked at, and is review's: a padding's words or sign, which words
+// a sign stands beside, a height a padding makes, a stylesheet's lengths.
+
+/** A measure's values, from the least, each with what it is for and, where
+ * a class says it by one, its name. */
+type Step = readonly [value: number, use: string, name?: string]
+type Scale = readonly Step[]
+
+const GAPS: Scale = [
+  [0, "none"],
+  [1, "between rows"],
+  [2, "between small buttons, or a name and its line"],
+  [4, "a sign and words of 12"],
+  [8, "a sign and words of 14"],
+  [12, "between parts"],
+  [16, "between parts"],
+  [24, "between sections"],
+]
+const HEIGHTS: Scale = [
+  [16, "a count"],
+  [20, "a tag"],
+  [24, "a control of 12"],
+  [28, "a small button"],
+  [32, "a row, a button, a field"],
+  [44, "a head"],
+  [48, "a row of two lines"],
+]
+/** A square's: a sign, or what holds one alone. */
+const SQUARES: Scale = [
+  [12, "an arrow"],
+  [14, "a sign beside words of 12"],
+  [16, "a sign beside words of 14"],
+  [20, "an act in a row"],
+  [24, "a control of 12"],
+  [28, "a small button"],
+  [32, "a button"],
+]
+const WEIGHTS: Scale = [
+  [400, "a row", "normal"],
+  [500, "a head", "medium"],
+  [600, "a heading in a reply", "semibold"],
+]
+const ROOT = defines(THEME_SHEET, ":root")
+/** The theme's times, the quickest first. */
+const TIMES: Scale = [
+  [0, "at once"],
+  time("dur-out", "what goes"),
+  time("dur-fast", "a touch"),
+  time("dur", "what comes"),
+  time("dur-slow", "what moves"),
+]
+
+function time(name: string, use: string): Step {
+  const [, number, unit] = /^([\d.]+)(m?s)$/.exec(ROOT.get(name) ?? "") ?? []
+  if (!number) throw new Error(`theme.css has no --${name}`)
+  return [ms(number, unit), use, name]
+}
+
+function ms(number: string, unit: string): number {
+  return Number(number) * (unit === "s" ? 1000 : 1)
+}
+
+const has = (scale: Scale, value: number) =>
+  scale.some(([each]) => each === value)
+
+/** Whether `value` is a measure of `scale`'s kind and not of the set. One
+ * past its ends is something else: a longer time is a mark that fades, a
+ * progress or a loop. */
+const off = (scale: Scale, value: number) =>
+  value >= scale[0][0] && value <= scale.at(-1)![0] && !has(scale, value)
+
+/** The case of `what`, whose `value`, said as `said`, is not of `scale`:
+ * its refusal has the steps next to it, each as `write` writes it and with
+ * what it is for. */
+function offTheSet(
+  what: string,
+  scale: Scale,
+  value: number,
+  said: string,
+  write: (step: Step) => string
+): Case {
+  const under = scale.findLast(([each]) => each < value && each > 0)
+  const over = scale.find(([each]) => each > value)
+  const near = [under, over].flatMap((step) =>
+    step ? [`\`${write(step)}\` (${step[0]}, ${step[1]})`] : []
+  )
+  return found(
+    "measure",
+    what.replace(/\s+/g, " "),
+    `is ${said}, not of the set: write ${near.join(" or ")}`
+  )
+}
+
+/** The measures `code` draws with that are not of the set. */
+function measuresIn(code: string): Case[] {
+  return [...stepsIn(code), ...weightsIn(code), ...timesIn(code)]
+}
+
+/** A step of Tailwind's or a length in brackets, as a class ends in it. */
+const STEP = String.raw`(px|[\d.]+|\[[\d.]+(?:px|rem)\])(?![\w./%-])`
+const stepPx = (step: string) => {
+  if (step === "px") return 1
+  const [, number, unit] = /^\[([\d.]+)(px|rem)\]$/.exec(step) ?? []
+  return number ? px(number, unit) : Number(step) * 4
+}
+
+/** The classes that take a step, with the scale each is held to. */
+const STEPPED = [
+  { names: "gap(?:-[xy])?|space-[xy]", scale: GAPS },
+  { names: "(?:min-)?h", scale: HEIGHTS },
+  { names: "size", scale: SQUARES },
+].map(({ names, scale }) => ({
+  at: new RegExp(`${START}!?(${names})-${STEP}`, "g"),
+  scale,
+}))
+
+function stepsIn(code: string): Case[] {
+  const cases: Case[] = []
+  for (const { at, scale } of STEPPED)
+    for (const [match, name, step] of code.matchAll(at)) {
+      const value = stepPx(step)
+      // No gap is too wide to be one: no room or picture is written so.
+      if (!off(scale, value) && !(scale === GAPS && value > 24)) continue
+      // One in brackets off the grid is a length's case already.
+      if (step.startsWith("[") && offGrid(value)) continue
+      cases.push(
+        offTheSet(
+          match,
+          scale,
+          value,
+          `${value} px`,
+          ([px]) => `${name}-${px === 1 ? "px" : px / 4}`
+        )
+      )
+    }
+  // A sign's own prop: `<ProjectSign size={14} />`.
+  for (const [match, number] of code.matchAll(/\bsize=\{(\d+)\}/g))
+    if (off(SQUARES, Number(number)))
+      cases.push(
+        offTheSet(
+          match,
+          SQUARES,
+          Number(number),
+          `${number} px`,
+          ([px]) => `size={${px}}`
+        )
+      )
+  return cases
+}
+
+/** Tailwind's weights. */
+const WEIGHT_NAMES: Readonly<Record<string, number>> = {
+  thin: 100,
+  extralight: 200,
+  light: 300,
+  normal: 400,
+  medium: 500,
+  semibold: 600,
+  bold: 700,
+  extrabold: 800,
+  black: 900,
+}
+const WEIGHT_CLASS = new RegExp(
+  `${START}font-(?:(${Object.keys(WEIGHT_NAMES).join("|")})|\\[(\\d+)\\])(?![\\w-])`,
+  "g"
+)
+// Two numbers are a font file's range, not a weight drawn.
+const WEIGHT_SAID =
+  /(?<![\w-])(?:font-weight|fontWeight)\s*:\s*["']?(\w+)(?!\w|\s+\d)/g
+
+function weightsIn(code: string): Case[] {
+  const weigh = (
+    match: string,
+    said: string,
+    write: (step: Step) => string
+  ) => {
+    const value = WEIGHT_NAMES[said] ?? Number(said)
+    return Number.isNaN(value) || has(WEIGHTS, value)
+      ? []
+      : [offTheSet(match, WEIGHTS, value, `a weight of ${value}`, write)]
+  }
+  return [
+    ...[...code.matchAll(WEIGHT_CLASS)].flatMap(([match, name, number]) =>
+      weigh(match, name ?? number, ([, , name]) => `font-${name}`)
+    ),
+    ...[...code.matchAll(WEIGHT_SAID)].flatMap(([match, said]) =>
+      weigh(match, said, ([weight]) => `font-weight: ${weight}`)
+    ),
+  ]
+}
+
+const TIME_CLASS = new RegExp(
+  `${START}duration-(?:(\\d+)|\\[([^\\]\\s]*)\\])(?![\\w-])`,
+  "g"
+)
+const TIME_SAID =
+  /(?<![\w-])transition(?:-duration|Duration)?\s*:\s*["'`]?([^;{}"'`\]]+)/g
+
+function timesIn(code: string): Case[] {
+  const timed = (
+    match: string,
+    value: string,
+    write: (step: Step) => string
+  ) => {
+    const each = split(value, ",")
+      // The first time of each part: a second one is its delay.
+      .map((part) => /(?<![\w.-])([\d.]+)(ms|s)\b|var\(--dur/.exec(part))
+      .flatMap((time) => (time?.[1] ? [ms(time[1], time[2])] : []))
+      .find((time) => off(TIMES, time))
+    return each === undefined
+      ? []
+      : [offTheSet(match, TIMES, each, `${each} ms`, write)]
+  }
+  return [
+    ...[...code.matchAll(TIME_CLASS)].flatMap(([match, number, value]) =>
+      timed(
+        match,
+        number ? `${number}ms` : value,
+        ([, , name]) => `duration-(--${name})`
+      )
+    ),
+    ...[...code.matchAll(TIME_SAID)].flatMap(([match, value]) =>
+      // A class writes a space as `_`: `[transition:opacity_150ms]`.
+      timed(
+        match.trim(),
+        value.replaceAll("_", " "),
+        ([, , name]) => `var(--${name})`
+      )
+    ),
+  ]
 }
 
 /** Why each kind is refused, and what to write instead, by Banda UI's
@@ -587,5 +826,7 @@ const INSTEAD: Record<Kind, string> = {
     "is no elevation: write `shadow-float` for what floats, `shadow-lift` for what the Person carries, or none: most things stand apart by a line and a fill",
   layer: `is no named layer: write ${classes("z-", LAYERS)}: \`z-raised\` and \`z-float\` inside a Pane, the others the Window's`,
   length:
-    "is off the 4 px grid: write Tailwind's step (`p-1`, `gap-1.5`) or a token",
+    "is off the 4 px grid: write Tailwind's step (`p-1`, `gap-2`) or a token",
+  // Each measure says its own, with the steps next to it (`offTheSet`).
+  measure: "is not of the set of measures (ADR 0228, decision 3)",
 }
