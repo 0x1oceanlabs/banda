@@ -338,7 +338,7 @@ test("with its icon alone, a card draws the machine by its icon, its name said t
   })
   expect(html).toContain(CARD)
   expect(html).toContain('data-machine-icon="server"')
-  expect(html).toContain('<span class="sr-only">arc</span>')
+  expect(html).toContain('aria-label="arc"')
   expect(html).not.toContain("max-w-16")
   const named = drawn(rowOf("turn", {}, "arc"), { machine: arc })
   expect(named).toMatch(/max-w-16[^"]*">arc<\/span>/)

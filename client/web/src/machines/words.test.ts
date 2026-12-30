@@ -14,7 +14,6 @@ import {
   unfitTip,
   whereWhy,
   whereWords,
-  whyOf,
 } from "./words"
 
 const live = (version: string | null, build = "abc1234ff"): HostState => ({
@@ -217,18 +216,15 @@ test("where a Task works: how its machine stands, and why it is out of reach (#5
   })
   const away = at({ name: "arc", ssh: "arc", state: "away", why: "ssh ended" })
   expect(whereWords(at(live("0.1.0-dev.421")))).toBe("live")
-  expect(whyOf(at(live("0.1.0-dev.421")))).toBeUndefined()
+  expect(whereWhy(at(live("0.1.0-dev.421")))).toBeUndefined()
   expect(whereWords(at(live("0.1.0-dev.418", "def")))).toBe("other build")
   expect(whereWords(away, "40 min")).toBe("away · 40 min")
   // Never heard, or within its first minute, it says no time.
   expect(whereWords(away)).toBe("away")
-  expect(whyOf(away)).toBe("ssh ended")
   // The card says it once, by how it stands.
   expect(whereWhy(away)).toBeUndefined()
-  expect(whyOf({ ...away, stale: true })).toMatch(/^devbox (does not|has not)/)
   const stopped = at({ name: "arc", ssh: "arc", state: "stopped" })
   expect(whereWords(stopped)).toBe("stopped")
-  expect(whyOf(stopped)).toBe("Banda is stopped on devbox")
   expect(whereWhy(stopped)).toBeUndefined()
   const refused = at({
     ...{ name: "arc", ssh: "arc" },
@@ -243,6 +239,5 @@ test("where a Task works: how its machine stands, and why it is out of reach (#5
     "this machine"
   )
   const back = at({ ...here, state: "away", why: "Banda is restarting" })
-  expect(whyOf({ ...back, stale: true })).toBe("Banda is restarting")
   expect(whereWhy(back)).toBe("Banda is restarting")
 })

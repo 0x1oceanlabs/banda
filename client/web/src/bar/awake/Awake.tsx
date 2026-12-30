@@ -18,8 +18,8 @@
  *   runs  `keys.settings_set` and `keys.settings_reset` of machine.toml
  *         on this machine's engine, as the Person
  *
- * It holds this machine alone: the window's own. Another machine's card
- * says why that one is awake.
+ * It holds this machine alone: the window's own. Why another is awake,
+ * the foot's machines and Settings → Machines say.
  */
 import { useHereNamed } from "@banda/core/react"
 import {
