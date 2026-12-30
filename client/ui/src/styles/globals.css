@@ -356,7 +356,7 @@ html[data-sidebar="desk"] [data-sidebar-shown] {
 /*
  * A sidebar row under the pointer, a card's, a Pane's, an Arc's or a New
  * line's (`data-row-fill`, `sidebar/cards/row.tsx`; ADR 0098, decision 10;
- * spec S7a; #4325). Its fill comes at once and goes over 80 ms (ADR
+ * spec S7a; #4325). Its fill comes at once and goes over --dur-out (ADR
  * 0088, decision 2).
  * Its acts stand over line 1's right, whose cell keeps their room while
  * they show, so the hover moves nothing but the title's fade, which ends
