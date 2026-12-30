@@ -478,14 +478,14 @@ const SHORT =
   "opacity-0 transition-opacity focus-within:opacity-100 hover:opacity-100 has-[[aria-expanded=true]]:opacity-100 pointer-coarse:opacity-100 motion-reduce:transition-none [:focus-within+&]:opacity-100 [:hover+&]:opacity-100"
 
 /** The room after a line of the talk, which keeps two gaps (#5698):
- * 6 px between the lines of one turn, so a grey line stands close to the
+ * 8 px between the lines of one turn, so a grey line stands close to the
  * reply it belongs to, above it as what opened its turn and below it as
- * its fold ({@link asTalk}); and 28 px between turns, whoever speaks, a
+ * its fold ({@link asTalk}); and 24 px between turns, whoever speaks, a
  * message of its Person's being a turn of their own; and 12 px under a
  * card, whatever of its turn comes next. A message's row ends
  * with the room of its actions, 24 px, which counts in its gap. A `short`
  * fold shows only under the pointer and takes no room: it appears inside
- * the 28 px after its words. */
+ * the 24 px after its words. */
 function talkRoom(
   line: Line,
   next: Line | undefined,
@@ -496,27 +496,29 @@ function talkRoom(
   const close = arcClose(line, next, known)
   if (line.kind === "item" && line.item.body.kind === "message") {
     // Under a reply still written, its turn's line stands where its fold
-    // will, 6 px under the words: nothing moves as the turn ends.
-    if (line.item === live && close && next && grey(next)) return "-mb-3.5"
-    // A Question's own words have no actions, and a reply still written
-    // keeps the room of its own.
-    const asked = persons(next)
-    if (pointsAt(line.item)) return asked ? "mb-2" : undefined
-    if (line.item === live) return asked ? "mb-3" : "mb-1"
+    // will, 8 px under the words: nothing moves as the turn ends.
+    if (line.item === live && close && next && grey(next)) return "-mb-4"
+    // A Question's own words have no actions, nor has a reply still
+    // written; what follows a Question's in its turn stands 16 px off.
+    if (pointsAt(line.item)) return persons(next) ? undefined : "-mb-2"
+    if (line.item === live) return undefined
+    // Asking for a draft answer is a line with no actions, over its reply.
+    if (line.item.body.draft) return "-mb-4"
     // A grey line that closes on it stands in its actions' row, at the
-    // row's start, the actions at its end ({@link besideActions}). What
-    // else follows it in its turn, as more words or a card, keeps that
-    // row clear.
+    // row's start, the actions at its end, drawn 4 px down so that their
+    // middles are one ({@link besideActions}): in the layout they end with
+    // the line, so nothing moves as the turn ends. What else follows it in
+    // its turn, as more words or a card, keeps that row clear.
     return close && next && grey(next)
-      ? "-mb-9.5 [&_[data-slot=message-meta]]:self-end"
-      : "-mb-4"
+      ? "-mb-10 [&_[data-slot=message-meta]]:translate-y-1 [&_[data-slot=message-meta]]:self-end"
+      : "-mb-6"
   }
   // A Question's card is no line of its fold: it stands a turn's gap off.
   const asksNext =
     line.kind === "fold" && next?.kind === "item" && isOpenAsk(next.item)
-  if (short) return "-mb-3.5"
-  if (!close || asksNext) return "mb-2"
-  return isCard(line) ? "-mb-2" : "-mb-3.5"
+  if (short) return "-mb-6"
+  if (!close || asksNext) return undefined
+  return isCard(line) ? "-mb-3" : "-mb-4"
 }
 
 /** Whether `line`, no message, is a card: a thing in the talk with a fill
@@ -538,7 +540,7 @@ const said = (line: Line | undefined): line is Said =>
 const persons = (line: Line | undefined) => said(line) && isPersons(line.item)
 
 /** Whether `line` and `next` are lines of one turn, which
- * stand 6 px apart: what opened a turn and its first words, or two
+ * stand 8 px apart: what opened a turn and its first words, or two
  * lines of the turn; never across a message of its Person's. */
 function arcClose(line: Line, next: Line | undefined, known: KnownFacts) {
   const turn = turnOf(line)
@@ -566,7 +568,7 @@ const grey = (line: Line) =>
     (isWorkKind(line.item.body.kind) || line.item.body.kind === "sent"))
 
 /** Whether `line` stands in the row of the actions of `before`, a
- * finished reply of its turn ({@link talkRoom} draws it 6 px under the
+ * finished reply of its turn ({@link talkRoom} draws it 8 px under the
  * reply's words). */
 function besideActions(before: Said, line: Line, known: KnownFacts) {
   return (
@@ -640,7 +642,7 @@ function ScrollToEnd({ queued, forYou }: { queued: number; forYou: boolean }) {
   return (
     <MessageScrollerButton
       size={says ? "sm" : "icon-sm"}
-      className="gap-1.5 rounded-full border-transparent bg-popover bg-clip-border px-3 text-meta text-popover-foreground shadow-float ring-1 ring-foreground/10 hover:bg-accent data-[size=icon-sm]:px-0"
+      className="gap-1 rounded-full border-transparent bg-popover bg-clip-border px-3 text-meta text-popover-foreground shadow-float ring-1 ring-foreground/10 hover:bg-accent data-[size=icon-sm]:px-0"
     >
       <ArrowDownIcon />
       <span className="sr-only">Scroll to end{says && " · "}</span>

@@ -9,7 +9,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { ago } from "@banda/ui/lib/words"
 import { CircleSlashIcon, RotateCcwIcon } from "lucide-react"
 import { StopButton } from "../composer/SendButton"
-import { Docked } from "../entries/parts/Card"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { CHAT } from "./chat-layout"
 
@@ -74,11 +74,8 @@ function Closed({ engine, project, listed, onStop }: Task) {
     ? "you"
     : member?.name || (member?.owner && "the owner")
   return (
-    <Docked
-      label="Closed"
-      className="flex items-center gap-2 py-1.5 pr-1.5 pl-4"
-    >
-      <CircleSlashIcon className="size-3.75 shrink-0 text-muted-foreground" />
+    <Docked label="Closed" className={DOCK_LINE}>
+      <CircleSlashIcon className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">
         {who ? `Closed by ${who}` : "Closed for everyone"}
         <span className="text-muted-foreground">

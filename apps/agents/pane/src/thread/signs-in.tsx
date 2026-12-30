@@ -31,7 +31,7 @@ export function Warning({ children }: { children: React.ReactNode }) {
   return (
     <p
       role="status"
-      className="flex items-start gap-1.5 text-meta text-muted-foreground"
+      className="flex items-start gap-1 text-meta text-muted-foreground"
     >
       <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
       <span>{children}</span>

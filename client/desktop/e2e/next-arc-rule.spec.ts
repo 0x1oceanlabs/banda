@@ -286,7 +286,7 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   await expect(card.getByText(/^Paused until /)).toBeVisible()
 
   // A short turn's "Worked for" shows only under the pointer and takes
-  // no room: the next turn stands 28 px under its words, as any does.
+  // no room: the next turn stands 24 px under its words, as any does.
   const gaps = await page.evaluate(() => {
     const rows = [
       ...document.querySelector("[data-chat=talk]")!.children,
@@ -304,7 +304,7 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
     })
   })
   expect(gaps.length).toBeGreaterThan(0)
-  expect(new Set(gaps), JSON.stringify(gaps)).toEqual(new Set([28]))
+  expect(new Set(gaps), JSON.stringify(gaps)).toEqual(new Set([24]))
 
   const lines = await holds(window)
   for (const words of [
@@ -373,7 +373,7 @@ test("a Task's talk has the same two sizes, the one grey line with no sign, and 
   await say("edit")
   await done()
 
-  // A fold stands 6 px under its turn's words, and the next turn 28 px
+  // A fold stands 8 px under its turn's words, and the next turn 24 px
   // under the fold, as in an Arc's talk.
   const gaps = await page.evaluate(() => {
     const rows = [
@@ -391,7 +391,7 @@ test("a Task's talk has the same two sizes, the one grey line with no sign, and 
       return [
         [
           Math.round(over),
-          next ? Math.round(box(next).top - box(fold).bottom) : 28,
+          next ? Math.round(box(next).top - box(fold).bottom) : 24,
         ],
       ]
     })
@@ -399,7 +399,7 @@ test("a Task's talk has the same two sizes, the one grey line with no sign, and 
   // A turn that changed files has their card between the two.
   expect(gaps.length).toBeGreaterThan(0)
   expect(new Set(gaps.map(String)), JSON.stringify(gaps)).toEqual(
-    new Set(["6,28"])
+    new Set(["8,24"])
   )
 
   // It asks: its card's words are the talk's two sizes too.

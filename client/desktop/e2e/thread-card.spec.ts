@@ -69,12 +69,14 @@ test("the Task card reveals actions on hover or focus and keeps each writer with
       )
       return rects.slice(1).map((rect, i) => rect.top - rects[i].bottom)
     })
-  // Bubble → actions → reply → actions: a turn with no work has no fold.
-  // The actions' row counts in the 28 px between turns (#5716). The
+  // Bubble → actions → reply → actions. The reply's actions stand 4 px
+  // down, their middle on the middle of the fold beside them, so 20 of
+  // the 24 px are left under them.
+  // The actions' row counts in the 24 px between turns (#5716). The
   // touch buttons are taller, so measure from the edges of the actions
   // themselves.
-  const turn = [0, 4, 0]
-  const expected = [...turn, 26, ...turn]
+  const turn = [0, 0, 4]
+  const expected = [...turn, 20, ...turn]
   await expect.poll(gaps).toEqual(expected)
   const copy = actions.first().getByRole("button", { name: "Copy the message" })
   await copy.focus()

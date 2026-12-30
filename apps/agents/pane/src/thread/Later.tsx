@@ -14,7 +14,7 @@ import { useNow } from "@banda/ui/hooks/use-now"
 import { left } from "@banda/ui/lib/words"
 import { sleeps, wokeOf } from "@banda/ui/lib/later"
 import { AlarmClockIcon } from "lucide-react"
-import { Docked } from "../entries/parts/Card"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { mark, useSending } from "../list/sent"
 import { markWhenPresent } from "./session"
 import { arcClock as clock } from "./arc-words"
@@ -151,11 +151,8 @@ function Line({
   onAction: () => void
 }) {
   return (
-    <Docked
-      label="Later"
-      className="flex items-center gap-2 py-1.5 pr-1.5 pl-4"
-    >
-      <AlarmClockIcon className="size-3.75 shrink-0 text-muted-foreground" />
+    <Docked label="Later" className={DOCK_LINE}>
+      <AlarmClockIcon className="text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
         {words}
       </span>

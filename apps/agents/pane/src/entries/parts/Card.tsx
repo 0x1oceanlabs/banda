@@ -65,6 +65,11 @@ export function CardBody({ className, ...props }: React.ComponentProps<"div">) {
   )
 }
 
+/** A line docked on the message box: its height, and its two columns, the
+ * sign's middle at 22 px from the edge and the words at 46, what follows them 8 apart. */
+export const DOCK_LINE =
+  "flex min-h-11 items-center gap-2 py-1.5 pr-2 pl-3.25 [&>svg]:mr-2 [&>svg]:size-4 [&>svg]:shrink-0"
+
 /**
  * What docks on the composer, the same shape as it (ADR 0058, decisions 6
  * and 8): a Question that waits for the Person, a plan ready to carry out.

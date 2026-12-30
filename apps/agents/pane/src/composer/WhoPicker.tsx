@@ -243,7 +243,7 @@ function Row({ row, onPick }: { row: WhoRow; onPick: (row: WhoRow) => void }) {
       </span>
       <span
         className={cn(
-          "flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground tabular-nums",
+          "flex shrink-0 items-center gap-1 text-meta text-muted-foreground tabular-nums",
           warns && "text-warning"
         )}
       >
@@ -288,7 +288,7 @@ export function Handoff({
         if (event.key === "Escape") onStay()
       }}
     >
-      <div className="flex items-center gap-1.5 text-meta font-semibold">
+      <div className="flex items-center gap-1 text-meta font-semibold">
         <Emblem of={move.harness} />
         Hand this Task to {to}?
       </div>
@@ -297,7 +297,7 @@ export function Handoff({
           ? `${to} goes on with its own session of this Task, and reads only what came after it.`
           : `${to} reads this Task's history and goes on from here, in a session of its own.`}
       </p>
-      <div className="flex justify-end gap-1.5">
+      <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" onClick={onStay}>
           Stay
         </Button>

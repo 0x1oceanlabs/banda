@@ -48,7 +48,7 @@ export function ArcAway({
   return (
     <p
       data-arc-away=""
-      className="flex items-center gap-2.5 text-meta text-muted-foreground"
+      className="flex items-center gap-3 text-meta text-muted-foreground"
     >
       <span aria-hidden className={RULE} />
       {awayWords(name, since, waiting, now)}

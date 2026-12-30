@@ -12,7 +12,7 @@ export function CommentList({
   onRemove: (id: string) => void
 }) {
   return (
-    <ul aria-label="Comments" className="flex flex-wrap gap-1.5 px-3.75 pt-3">
+    <ul aria-label="Comments" className="flex flex-wrap gap-1 px-3.75 pt-3">
       {comments.map((one) => {
         const start = commentStart(one.comment)
         return (

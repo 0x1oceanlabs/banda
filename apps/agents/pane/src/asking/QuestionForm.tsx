@@ -278,7 +278,7 @@ export function QuestionForm({
           </QuestionnaireItem>
         ))}
         {added && (
-          <div className="mt-2 flex items-center gap-1.5 text-meta text-muted-foreground">
+          <div className="mt-2 flex items-center gap-1 text-meta text-muted-foreground">
             <CheckIcon className="size-3.5" />
             <span role="status">Draft added</span>
             <Button
@@ -359,7 +359,7 @@ function Steps({
             aria-current={at === page ? "step" : undefined}
             onClick={() => onPage(at)}
             className={cn(
-              "inline-flex h-6 items-center gap-1.5 rounded-small px-2 text-meta whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+              "inline-flex h-6 items-center gap-1 rounded-small px-2 text-meta whitespace-nowrap text-muted-foreground transition-colors outline-none hover:bg-foreground/5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
               at === page && "bg-foreground/8 text-foreground"
             )}
           >
@@ -463,7 +463,7 @@ export function Words({
             // What it is about reads as a reply does, in its own size.
             part === "about"
               ? "space-y-3 [&_img]:border"
-              : "space-y-1.5 text-ui! [&_img]:max-h-44",
+              : "space-y-2 text-ui! [&_img]:max-h-44",
             className
           )}
         >

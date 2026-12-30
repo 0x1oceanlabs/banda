@@ -214,7 +214,7 @@ export function StartsWhere({
           {inCopy && (
             <span
               data-copy
-              className="hidden shrink-0 items-center gap-1 text-muted-foreground @min-[20rem]/box:flex"
+              className="ml-1 hidden shrink-0 items-center gap-1 text-muted-foreground @min-[20rem]/box:flex"
             >
               <CopyIcon />
               <span className={COPY_WORD}>copy</span>

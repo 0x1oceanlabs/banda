@@ -145,7 +145,7 @@ export function LimitCard({
           <p>{about}</p>
         )}
       </div>
-      <div className="mt-2.5 flex flex-wrap items-center gap-1.5 pl-6">
+      <div className="mt-2.5 flex flex-wrap items-center gap-2 pl-6">
         {here && models.length > 0 && (
           <ModelWay
             models={models}

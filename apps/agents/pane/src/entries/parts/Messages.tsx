@@ -606,7 +606,7 @@ function Meta(
         data-slot="message-meta"
         className={cn(
           "flex h-6 items-center gap-1 text-meta text-muted-foreground [&_button_svg:not([class*='size-'])]:size-3.5",
-          "-mt-2.5 h-auto min-h-6 max-w-full flex-wrap",
+          "-mt-2 h-auto min-h-6 max-w-full flex-wrap",
           align === "end" ? "-mr-1" : "-ml-1",
           align === "end"
             ? "end-0 flex-row-reverse self-end"

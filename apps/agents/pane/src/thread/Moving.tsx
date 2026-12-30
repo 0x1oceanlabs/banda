@@ -12,7 +12,8 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { Moving, ThreadId } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { FolderInputIcon } from "lucide-react"
-import { Docked } from "../entries/parts/Card"
+import { cn } from "@banda/ui/lib/utils"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { sized } from "../list/moving"
 
 /** The move `thread` waits for or is in, as its engine says it now; none
@@ -62,17 +63,15 @@ export function MovingLine({
   const where = <span className="text-foreground">{whereOf(moving)}</span>
   const part = of > 0 ? Math.min(1, done / of) : 0
   return (
-    <Docked
-      label="Move"
-      className="flex flex-wrap items-center gap-x-2 py-1.5 pr-1.5 pl-4"
-    >
+    <Docked label="Move" className={cn(DOCK_LINE, "flex-wrap gap-y-0")}>
       {/* Where the line is too narrow for both, as on a phone, the words
-          keep the first row whole and what acts takes the next. */}
+          keep the first row whole and what acts takes the next. The sign
+          and the words stand on `DOCK_LINE`'s columns. */}
       <span
         aria-live="polite"
-        className="flex min-w-56 flex-1 items-center gap-2 py-1 text-muted-foreground"
+        className="flex min-w-56 flex-1 items-center gap-4 py-1 text-muted-foreground"
       >
-        <FolderInputIcon className="size-3.75 shrink-0" />
+        <FolderInputIcon className="size-4 shrink-0" />
         <span className="min-w-0">
           {step === "arriving" ? (
             `Arriving on ${machine ?? "its Project"}…`

@@ -6,7 +6,7 @@ import { DETAILS_SPACE } from "@banda/ui/components/thread-details"
 const width = "max-w-(--chat-column)"
 const place = "mr-auto ml-(--chat-left,auto)"
 const body = `${width} w-full px-(--chat-gutter)`
-const dock = `${body} flex flex-col gap-1.5`
+const dock = `${body} flex flex-col gap-2`
 const column = `${place} ${body} pb-6`
 
 export const CHAT = {
@@ -21,7 +21,7 @@ export const CHAT = {
   // Under a place's own controls, as the phone's bar, the log scrolls
   // under them and its first line clears them, as the composer's last
   // does below (#4512).
-  log: `${column} gap-5 pt-[calc(--spacing(4)+var(--under-top))]`,
+  log: `${column} gap-6 pt-[calc(--spacing(4)+var(--under-top))]`,
   // What waits below, under no controls (`WhenBack`).
   waits: `${column} pt-4`,
   end: `${place} ${width} absolute inset-x-0 bottom-0`,

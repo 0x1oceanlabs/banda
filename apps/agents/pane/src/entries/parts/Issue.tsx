@@ -122,7 +122,7 @@ function Draft({ engine, project, item, issue, openLink }: Props) {
             />
           </div>
         ) : (
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             {comment_on === undefined && (
               <span className="font-medium">{title}</span>
             )}

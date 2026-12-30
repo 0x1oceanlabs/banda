@@ -12,7 +12,8 @@ import { Button } from "@banda/ui/components/button"
 import { Segment, Segments } from "@banda/ui/components/segments"
 import { useSlot } from "@banda/ui/slots"
 import { CircleAlertIcon, MessageSquareIcon } from "lucide-react"
-import { Docked } from "../entries/parts/Card"
+import { cn } from "@banda/ui/lib/utils"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { CHAT } from "./chat-layout"
 
 /** What a Person may ask of their first Arc (#5597). */
@@ -95,9 +96,9 @@ function Said({ children }: { children: React.ReactNode }) {
     <Docked
       label="Before it starts"
       role="status"
-      className="flex items-center gap-2 px-4 py-2 text-meta text-muted-foreground"
+      className={cn(DOCK_LINE, "text-meta text-muted-foreground")}
     >
-      <CircleAlertIcon className="size-3.5 shrink-0" />
+      <CircleAlertIcon />
       <span className="min-w-0 flex-1">{children}</span>
     </Docked>
   )

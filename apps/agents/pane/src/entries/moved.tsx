@@ -110,7 +110,7 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
             type="button"
             aria-expanded={open}
             onClick={() => setOpen(!open)}
-            className="-mx-2 inline-flex items-center gap-1.5 rounded-control px-2 py-0.5 whitespace-nowrap hover:bg-foreground/5 hover:text-foreground"
+            className="-mx-2 inline-flex items-center gap-1 rounded-control px-2 py-0.5 whitespace-nowrap hover:bg-foreground/5 hover:text-foreground"
           >
             {line}
           </button>
@@ -125,7 +125,7 @@ export function MovedEntry({ item }: EntryProps<"moved">) {
                     ? `${now.name} started a session of its own: there was nothing before to hand it.`
                     : `${was.name} went on with its own session, and read only what it missed.`
             }
-            className="inline-flex items-center gap-1.5 py-0.5 whitespace-nowrap"
+            className="inline-flex items-center gap-1 py-0.5 whitespace-nowrap"
           >
             {line}
           </span>

@@ -1541,8 +1541,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the steps so far (`working`, `thread/timeline.ts`): its fold takes the
   line's place and key as it ends, so nothing over the last words moves
   and one opened stays open. `talkRoom`
-  (`thread/Transcript.tsx`) keeps the two gaps: 6 px between a grey line
-  and the reply it belongs to, 28 between turns, a Question's card a
+  (`thread/Transcript.tsx`) keeps the two gaps: 8 px between a grey line
+  and the reply it belongs to, 24 between turns, a Question's card a
   turn's gap off its fold. A block (code, a table, steps, a console, a
   Question's card) stands on the plain fill with no edge, its head 44 px;
   one sign says "asks you", the orange triangle (`asking/AskMark.tsx`),
