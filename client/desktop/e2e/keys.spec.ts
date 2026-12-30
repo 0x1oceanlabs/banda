@@ -9,7 +9,8 @@
  * (motion-probe.ts): a key committed before the next frame begins is
  * drawn in it. It counts React's drawings of the Tiles and the widgets
  * for each key too, as motion.spec.ts does, so a reconcile that draws
- * again shows. Once each phase is over, the card draws the
+ * again shows; and the card's and the sidebar's, and what read layout
+ * before the commit (`COUNTED`). Once each phase is over, the card draws the
  * engine's arrangement: no prediction is left behind.
  *
  * The numbers go to test-results/keys.json and keys.md.
@@ -22,6 +23,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import { install, read, reset, type Reading, STILL_BAR } from "./motion-probe"
 import { keysOf } from "./motion-report"
+import { round } from "./motion-trace"
 import {
   busy,
   openBeside,
@@ -219,6 +221,76 @@ const MIDDLE = {
   open: 50,
 }
 
+/** The two Tiles the focus moves between, and the card that says so. */
+const FOCUS = { tiles: 2, card: 1, reads: [] }
+
+/**
+ * What each key of a phase draws, and why that much: a count is the same
+ * on every runner, where a time is not (#5777). No tiling key draws the
+ * sidebar whole, or a widget (ADR 0088, decision 7). The Tiles' counts are
+ * motion-budget.json's too, for motion.spec.ts's own arrangement.
+ */
+const COUNTED: Record<
+  string,
+  { tiles: number; card: number; reads: string[] } | null
+> = {
+  // The width is the card's grid. The step is from the width on screen,
+  // which a hand may have left between two (`cardRoom`), and nothing was
+  // written before it is read.
+  width: { tiles: 0, card: 1, reads: ["clientWidth of div"] },
+  cycle: { tiles: 0, card: 1, reads: ["clientWidth of div"] },
+  // A second drawing of the card takes the whole Thread with it, and that
+  // and an early layout each took as long as the key had (#5785).
+  maximize: { tiles: 0, card: 1, reads: [] },
+  focus: FOCUS,
+  [HIDDEN]: FOCUS,
+  // The two Agents' Tiles; the card, then the card again as the Thread
+  // come to hands it the switch of its details (#5798).
+  task: { tiles: 2, card: 2, reads: [] },
+  // Each draws every Task's Tiles, which nobody needs: told, not held,
+  // till that is mended (#5798).
+  "open and close": null,
+}
+
+/**
+ * Each key against the other keys of its run (`shareOfRun`), the middle of
+ * 24 tables of CI, 2026-12-30 (#5777), and how much one may grow. A runner
+ * twice as slow is so for each key, and a share stays: `maximize` was 0.34
+ * to 0.51 in them, and 0.75 to 0.83 while it was twice as slow (#5785),
+ * which no ceiling in ms saw. It holds what no count sees, the same drawing
+ * grown dearer; what makes every key slower is `MIDDLE`'s. A key made
+ * faster raises the others' shares: a PR that changes these numbers shows
+ * the old table and the new. `width` and `cycle` take 2 to 4 ms, and their
+ * shares jump: their counts hold them.
+ */
+const SHARE = { maximize: 0.44, focus: 0.71, task: 1.7, open: 1.27 }
+const GROWTH = 1.5
+
+/** The keys a share is taken against: the slow ones, whose time jumps
+ * least. */
+const AGAINST = ["focus", "task", "open", "close", HIDDEN]
+
+/** A phase's middle key over the geometric mean of the others' of
+ * `AGAINST`; none where one of them was not drawn. */
+function shareOfRun(phase: string, numbers: Record<string, Row>) {
+  const others = AGAINST.filter((other) => other !== phase)
+  const product = others.reduce(
+    (ms, other) => ms * (numbers[other].keys?.p50 ?? 0),
+    1
+  )
+  const own = numbers[phase].keys?.p50
+  return own && product
+    ? round(own / product ** (1 / others.length), 2)
+    : undefined
+}
+
+/** A phase's numbers, as keys.json has them. */
+type Row = {
+  keys: ReturnType<typeof keysOf>
+  renders?: { tiles: number; card: number; widgets: number }
+  share?: number
+}
+
 /** What a phase measured: each key, React's drawings and the steps. */
 type Measured = {
   keys: Reading["keys"]
@@ -227,13 +299,14 @@ type Measured = {
 }
 
 /** The numbers each phase's keys came to, by phase, `open and close` split
- * by its keys. */
+ * by its keys, each with its share of the run. */
 function numbersOf(measured: Record<string, Measured>) {
-  const numbers: Record<string, unknown> = {}
+  const numbers: Record<string, Row> = {}
   for (const [name, { keys, renders, steps }] of Object.entries(measured)) {
-    const perStep = (count: number) => Math.round((count / steps) * 100) / 100
+    const perStep = (count: number) => round(count / steps, 2)
     const drawings = {
       tiles: perStep(renders.tiles),
+      card: perStep(renders.card),
       widgets: perStep(renders.widgets),
     }
     if (name === "open and close") {
@@ -241,36 +314,34 @@ function numbersOf(measured: Record<string, Measured>) {
       numbers.close = { keys: keysOf(keys.filter((k) => k.code === "KeyW")) }
     } else numbers[name] = { keys: keysOf(keys), renders: drawings }
   }
+  for (const phase of Object.keys(numbers))
+    numbers[phase].share = shareOfRun(phase, numbers)
   return numbers
 }
 
 /** Keeps `numbers` in test-results/keys.json under `latency`, and the
  * whole as a table in keys.md. */
-function report(latency: number, numbers: Record<string, unknown>) {
+function report(latency: number, numbers: Record<string, Row>) {
   const out = test.info().project.outputDir
   const json = join(out, "keys.json")
-  const all: Record<string, Record<string, unknown>> = existsSync(json)
+  const all: Record<string, Record<string, Row>> = existsSync(json)
     ? JSON.parse(readFileSync(json, "utf8"))
     : {}
   all[String(latency)] = numbers
   writeFileSync(json, `${JSON.stringify(all, null, 2)}\n`)
-  type Row = {
-    keys: ReturnType<typeof keysOf>
-    renders?: { tiles: number; widgets: number }
-  }
   const lines = Object.entries(all).flatMap(([ms, phases]) =>
-    Object.entries(phases as Record<string, Row>).map(
-      ([phase, { keys, renders }]) =>
-        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders?.tiles ?? "–"} | ${renders?.widgets ?? "–"} |`
+    Object.entries(phases).map(
+      ([phase, { keys, renders, share }]) =>
+        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders?.tiles ?? "–"} | ${renders?.widgets ?? "–"} | ${renders?.card ?? "–"} | ${share ?? "–"} |`
     )
   )
   const text = [
     "## Key to drawn",
     "",
-    "From each key to the Tiling's commit of what it changed, in ms, and the frames that began meanwhile; React's drawings of the Tiles and widgets for each key.",
+    "From each key to the Tiling's commit of what it changed, in ms, and the frames that began meanwhile; React's drawings of the Tiles, the widgets and the card for each key; and the middle key's share, its ms over the other keys', which a slow runner does not move.",
     "",
-    "| Engine late ms | Phase | Keys | Missed | ms p50 · p95 | Frames late p95 | Tiles a key | Widgets a key |",
-    "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Engine late ms | Phase | Keys | Missed | ms p50 · p95 | Frames late p95 | Tiles a key | Widgets a key | Card a key | Share |",
+    "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...lines,
     "",
   ].join("\n")
@@ -363,32 +434,22 @@ for (const latency of [0, 150]) {
       const numbers = numbersOf(measured)
       report(latency, numbers)
 
-      // Each key drew again the two Tiles the focus moved between and no
-      // other, including when a Task left or came back, none
-      // for a width, and no widget (ADR 0088, decision 7): a reconcile
-      // draws nothing again.
-      const each = (phase: string) => measured[phase].renders
-      const steps = (phase: string) => measured[phase].steps
-      expect(each("focus").tiles, "focus: Tiles drawn").toBe(2 * steps("focus"))
-      expect(each("focus").widgets, "focus: widgets drawn").toBe(0)
-      expect(each(HIDDEN).tiles, `${HIDDEN}: Tiles drawn`).toBe(
-        2 * steps(HIDDEN)
-      )
-      expect(each(HIDDEN).widgets, `${HIDDEN}: widgets drawn`).toBe(0)
-      expect(each("width").tiles, "width: Tiles drawn").toBe(0)
-      expect(each("maximize").tiles, "maximize: Tiles drawn").toBe(0)
-      expect(each("task").tiles, "task: Tiles drawn").toBe(2 * steps("task"))
-      expect(each("cycle").tiles, "cycle: Tiles drawn").toBe(0)
-      // A maximize draws the card once and works out no layout in the
-      // key's own task: a second drawing takes the whole Thread with it,
-      // and each took as long as the key had (#5785).
-      expect(each("maximize").card, "maximize: the card drawn").toBe(
-        steps("maximize")
-      )
-      expect(
-        measured.maximize.keys.flatMap((key) => key.reads),
-        "maximize: layout read before the commit"
-      ).toEqual([])
+      // Each key draws what it changes and no more, and works out no layout
+      // in its own task but what it needs (`COUNTED`).
+      for (const [phase, { keys, renders, steps }] of Object.entries(
+        measured
+      )) {
+        expect(renders.widgets, `${phase}: widgets drawn`).toBe(0)
+        expect(renders.sidebar, `${phase}: the sidebar drawn`).toBe(0)
+        const each = COUNTED[phase]
+        if (each === null) continue
+        expect(renders.tiles, `${phase}: Tiles drawn`).toBe(each.tiles * steps)
+        expect(renders.card, `${phase}: the card drawn`).toBe(each.card * steps)
+        for (const { code, reads } of keys)
+          expect(reads, `${phase}, ${code}: layout read first`).toEqual(
+            each.reads
+          )
+      }
       // Each key is drawn without waiting for the host, near or far
       // (decision 11): no frame begins between a key and its commit, a
       // count however busy the machine is. It bounds no ms: a slow commit
@@ -438,12 +499,18 @@ for (const latency of [0, 150]) {
         expect(all.p95, "tiling keys: key to drawn p95").toBeLessThanOrEqual(16)
         expect(open.p95, "open: key to drawn p95").toBeLessThanOrEqual(50)
       }
-      if (runner)
+      if (runner) {
         for (const [phase, ms] of Object.entries(MIDDLE))
           expect(
-            counted.find((one) => one.phase === phase)!.keys.p50,
+            numbers[phase].keys!.p50,
             `${phase}: key to drawn, the middle key`
           ).toBeLessThanOrEqual(ms)
+        for (const [phase, share] of Object.entries(SHARE))
+          expect(
+            numbers[phase].share,
+            `${phase}: the middle key against the other keys of this run`
+          ).toBeLessThanOrEqual(share * GROWTH)
+      }
       test.info().annotations.push({
         type: "close",
         description: `close p95 ${close.p95} ms, not gated in ms`,

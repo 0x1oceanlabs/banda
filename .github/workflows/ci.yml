@@ -498,16 +498,20 @@ jobs:
           path: |
             client/desktop/test-results/
             !client/desktop/test-results/motion.*
+            !client/desktop/test-results/keys.*
           retention-days: 7
       # How the Tiling moved, for a PR's numbers before and after (ADR 0088,
-      # decision 13); the job's summary has them as tables.
+      # decision 13); the job's summary has them as tables. And how soon each
+      # key was drawn, to search where one grew slower (#5777).
       - name: The motion numbers
         if: always() && matrix.parts == 'window'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         continue-on-error: true
         with:
-          name: motion-${{ strategy.job-index }}
-          path: client/desktop/test-results/motion.*
+          name: motion-${{ strategy.job-index }}-${{ github.run_attempt }}
+          path: |
+            client/desktop/test-results/motion.*
+            client/desktop/test-results/keys.*
           if-no-files-found: ignore
           retention-days: 30
       - name: The tests that failed or were flaky
