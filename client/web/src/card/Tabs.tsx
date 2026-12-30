@@ -6,9 +6,9 @@
  * close it, as the key does, but the Group's Thread where it is a tab:
  * a Task has no close. A tab whose Thread calls the Person carries its
  * mark in its icon's place, so no call hides behind another tab, and one
- * an Agent opened its dot. Tabs get narrower together down to a few
- * letters of their names; more than the row holds so scroll in it, the
- * one in front always in sight.
+ * an Agent opened its dot. Tabs but the Thread's are of one width and get
+ * narrower together; more than the row holds so scroll in it, the one in front
+ * always in sight.
  *
  * Among them the Details' tab (row 44; #5717): the Thread's own
  * card, which it draws in the panel (the kit's `Aside`). It is a tab as
@@ -36,33 +36,34 @@ import { type Carry, slidesOf } from "./carry"
 import { DETAILS_TAB, type DetailsTab } from "./details"
 
 /** A tab's shell, and its button's: a Pane's and the details'. Its sign,
- * then its name, which never moves: its × stands in the sign's place,
- * under the pointer and under the keys' focus, and on a touch screen in
- * the tab in front (#5717). It is as wide as its name, to a most, and
- * the row scrolls before a name is cut. Carried, the others slide apart
- * for it. */
+ * its name, and its × at its right (#5842), in room of its own, so nothing
+ * moves as a tab is hovered or comes to the front. Carried, the others
+ * slide apart for it. */
 const TAB =
-  "group/tab relative flex h-8 max-w-50 shrink-0 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground tabs-focused:data-[shown=true]:bg-muted"
+  "group/tab relative flex h-8 items-center rounded-control text-muted-foreground hover:text-foreground data-[shown=true]:bg-muted/60 data-[shown=true]:text-foreground tabs-focused:data-[shown=true]:bg-muted"
 const SLIDES =
   "group-data-carrying/tabs:transition-[translate] group-data-carrying/tabs:duration-(--dur) group-data-carrying/tabs:ease-(--ease) in-data-still:transition-none motion-reduce:transition-none"
 const TAB_BUTTON =
-  "peer/name group/name flex h-full min-w-0 grow items-center gap-2 pr-3 pl-2 outline-none focus-visible:underline"
-/** A tab's sign, and what shows its × in the sign's place. */
-const SIGN =
-  "grid size-4 shrink-0 place-items-center transition-opacity duration-(--dur-fast) ease-(--ease)"
-// Under a finger nothing hovers: there the × takes a press only in the
-// tab in front, which shows it, and a tap on another tab's sign is the
-// tab's.
-const CLOSES =
-  "opacity-0 group-hover/tab:opacity-100 peer-focus-visible/name:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-data-[shown=true]/tab:pointer-events-auto pointer-coarse:group-data-[shown=true]/tab:opacity-100"
-const GIVES_WAY =
-  "group-hover/tab:opacity-0 group-focus-visible/name:opacity-0 pointer-coarse:group-data-[shown=true]/tab:opacity-0"
+  "peer/name flex h-full min-w-0 grow items-center gap-2 pr-3 pl-2 outline-none focus-visible:underline"
+/** The room of a tab's ×: 6 from its edge, 20, and 6 to the name. */
+const CROSSED = "pr-8"
+// The tab in front shows its ×; another does under the pointer and under
+// the keys' focus. Under a finger nothing hovers: there a press on
+// another tab's end is the tab's.
+const CLOSE =
+  "absolute right-1.5 text-muted-foreground opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/tab:opacity-100 group-data-[shown=true]/tab:opacity-100 peer-focus-visible/name:opacity-100 pointer-coarse:not-group-data-[shown=true]/tab:pointer-events-none"
 
+/** How wide a tab is: 160, and with less room all narrow together to 112;
+ * then the row scrolls. */
+const EVEN = "w-40 min-w-28"
+/** The Task's own among them, where the row is the card's one head: as wide
+ * as its name, to a most, with room for the title's field. */
+const HEAD = "max-w-50 shrink-0 has-[input]:min-w-40"
 /** A narrow card's row is its one head (#5716): the tab in front takes the
  * room there is, its name cut only past it, and the row scrolls before no
  * name is left; any other is its sign alone, its name for a screen reader and under the pointer. */
-const IN_FRONT = "max-w-none min-w-24 shrink has-[input]:min-w-40"
-const ALONE = "[&_[data-tab-name]]:sr-only [&>button]:px-2"
+const IN_FRONT = "min-w-24 has-[input]:min-w-40"
+const ALONE = "shrink-0 [&_[data-tab-name]]:sr-only [&>button]:px-2"
 
 /** The tab in front's ref: its row scrolls it into sight as it comes there. */
 const inSight = (tab: Element | null) =>
@@ -135,10 +136,12 @@ export function CardTabs({
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
   // A tab's shell while one is carried: the copy under the pointer stands
   // for the one lifted, and the others slide.
-  const shell = (id: string, narrow: string | false) => ({
-    className: cn(SLIDES, TAB, narrow, carry?.entry === id && "opacity-0"),
+  const shell = (id: string, width: string) => ({
+    className: cn(SLIDES, TAB, width, carry?.entry === id && "opacity-0"),
     style: by?.get(id) ? { translate: `${by.get(id)}px 0` } : undefined,
   })
+  const widthOf = ({ id, shown }: { id: string; shown: boolean }) =>
+    signs ? (shown ? IN_FRONT : ALONE) : id === lead ? HEAD : EVEN
   // A tab as the row draws it, a Pane's or the details': one shape, and
   // one set of rules for the mouse.
   const tab = (drawn: {
@@ -169,7 +172,7 @@ export function CardTabs({
         aria-selected={drawn.shown}
         {...drawn.button}
         title={drawn.tip}
-        className={TAB_BUTTON}
+        className={cn(TAB_BUTTON, crossed && CROSSED)}
         // The focus stays in the tile, as a Deck's names take none.
         onMouseDown={(event) => event.preventDefault()}
         // Linux pastes on mouseup. Closing the tab would paste
@@ -183,7 +186,9 @@ export function CardTabs({
           if (event.button === 1) drawn.close?.()
         }}
       >
-        <span className={cn(SIGN, crossed && GIVES_WAY)}>{drawn.icon}</span>
+        <span className="grid size-4 shrink-0 place-items-center">
+          {drawn.icon}
+        </span>
         <span data-tab-name="" className="min-w-0 truncate">
           {drawn.title}
         </span>
@@ -197,7 +202,7 @@ export function CardTabs({
         role="presentation"
         data-shown={drawn.shown}
         {...drawn.names}
-        {...shell(drawn.id, signs && (drawn.shown ? IN_FRONT : ALONE))}
+        {...shell(drawn.id, widthOf(drawn))}
       >
         {drawn.draw ? drawn.draw(button) : button}
         {crossed && (
@@ -207,10 +212,7 @@ export function CardTabs({
             tabIndex={-1}
             aria-label={drawn.closes[0]}
             title={drawn.closes[1]}
-            className={cn(
-              "absolute left-1.5 text-muted-foreground transition-opacity duration-(--dur-fast) ease-(--ease)",
-              CLOSES
-            )}
+            className={CLOSE}
             onMouseDown={(event) => event.preventDefault()}
             onClick={drawn.close}
           >

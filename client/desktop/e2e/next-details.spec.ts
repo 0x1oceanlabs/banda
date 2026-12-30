@@ -595,6 +595,12 @@ test("the Task's details are a tab as any other: × closes it, Ctrl Shift T and 
   await expect(beside).toHaveCount(0)
   await expect.poll(tabs).toEqual(["hello", "Details", term, "Work"])
   await expect(close).toHaveCount(0)
+  // The Thread's is as wide as its name, the others of one width (#5842).
+  const [own, ...others] = await row
+    .getByRole("tab")
+    .evaluateAll((all) => all.map((tab) => tab.parentElement!.offsetWidth))
+  expect(own).toBeLessThan(112)
+  expect(others).toEqual([160, 160, 160])
   // No tab is carried there: none can be dropped among them.
   await expect(row.locator("[data-carries], [data-details]")).toHaveCount(0)
   await details.click()

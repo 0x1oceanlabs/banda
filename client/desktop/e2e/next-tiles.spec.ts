@@ -14,6 +14,7 @@ import {
   cardTask,
   GLASS,
   lineOf,
+  openBeside,
   passOf,
   send,
   startWindow,
@@ -44,6 +45,74 @@ async function shoot(name: string) {
   }
 }
 
+/** How wide each tab of `row` is. */
+const tabWidths = (row: Locator) =>
+  row
+    .getByRole("tab")
+    .evaluateAll((all) =>
+      all.map((tab) => Math.round(tab.parentElement!.offsetWidth))
+    )
+
+test("tabs are of one width, each with its × at its right in room of its own: shown in front, and on another under the pointer or the keys' focus, and nothing moves (#5842)", async () => {
+  window = await startWindow()
+  const { page, dir } = window
+  const { card } = await cardTask(window)
+  const long = "a-name-far-too-long-for-any-tab-to-show-whole.txt"
+  writeFileSync(join(dir, "root", "Work", long), "long\n")
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await openBeside(page, "Files")
+  await openBeside(page, "Terminal")
+  const row = card.locator("[data-tabs='0']")
+  const tabs = row.getByRole("tab")
+  await expect(tabs).toHaveCount(3)
+  const front = row.locator("[data-shown=true]")
+  const other = row.locator("[data-carries][data-shown=false]")
+  const x = (tab: Locator) => tab.getByRole("button", { name: /^Close/ })
+  // Where each tab, its sign and its × stand.
+  const places = () =>
+    row.evaluate((element) =>
+      [...element.querySelectorAll("[data-shown], button, svg")].map((part) => {
+        const { x, y, width, height } = part.getBoundingClientRect()
+        return [x, y, width, height].map(Math.round).join()
+      })
+    )
+  expect(await tabWidths(row)).toEqual([160, 160, 160])
+  await page.mouse.move(700, 700)
+  await expect(x(front)).toHaveCSS("opacity", "1")
+  await expect(x(other)).toHaveCSS("opacity", "0")
+  const still = await places()
+  // Headless Electron moves a pointer without hover CSS.
+  const hover = await page.evaluate(() => matchMedia("(hover: hover)").matches)
+  await other.hover()
+  await expect(x(other)).toHaveCSS("opacity", hover ? "1" : "0")
+  expect(await places()).toEqual(still)
+  await page.mouse.move(700, 700)
+  await front.getByRole("tab").focus()
+  await page.keyboard.press("Shift+Tab")
+  await expect(other.getByRole("tab")).toBeFocused()
+  await expect(x(other)).toHaveCSS("opacity", "1")
+  expect(await places()).toEqual(still)
+  const tab = (await other.boundingBox())!
+  const close = (await x(other).boundingBox())!
+  expect(tab.x + tab.width - close.x - close.width).toBeCloseTo(6, 0)
+  // It comes to the front, and still nothing moves.
+  const came = await other.getAttribute("data-carries")
+  await other.getByRole("tab").click()
+  await expect(front).toHaveAttribute("data-carries", came!)
+  expect(await places()).toEqual(still)
+  // A long name ends before the ×.
+  await front.locator("[data-tab-name]").evaluate((name, long) => {
+    name.textContent = long
+  }, long)
+  const name = (await front.locator("[data-tab-name]").boundingBox())!
+  const its = (await x(front).boundingBox())!
+  expect(name.x + name.width).toBeLessThanOrEqual(its.x)
+  expect(await tabWidths(row)).toEqual([160, 160, 160])
+  await shoot("widths")
+  await page.setViewportSize({ width: 1000, height: 900 })
+  await shoot("widths-narrow")
+})
+
 test("a tab held at the end of a row that holds more than it shows scrolls the row, and goes past the tabs that did not show (#3883)", async () => {
   window = await startWindow()
   const { page } = window
@@ -66,16 +135,9 @@ test("a tab held at the end of a row that holds more than it shows scrolls the r
   }
   await shoot("many")
   const scrolled = () => row.evaluate((element) => element.scrollLeft)
-  // Each keeps its name whole, as wide as it is and no wider (#5717), and
-  // the one in front is in sight.
-  expect(
-    await tabs.evaluateAll((all) =>
-      all.every((tab) => {
-        const name = tab.querySelector("[data-tab-name]")!
-        return name.scrollWidth <= name.clientWidth
-      })
-    )
-  ).toBe(true)
+  // They narrowed together, as far as they do, and the one in front is in
+  // sight.
+  expect(await tabWidths(row)).toEqual(Array(10).fill(112))
   await expect(tabs.last()).toBeInViewport({ ratio: 0.9 })
   expect(await scrolled()).toBeGreaterThan(0)
   // And as the panel gets narrower under it.

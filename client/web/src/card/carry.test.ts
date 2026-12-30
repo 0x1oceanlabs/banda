@@ -57,21 +57,21 @@ test("a Thread beside makes room and stays the last", () => {
   ]
   expect(placeIn(rows[0], "d", 999)).toBe(1)
   expect(drawn({ ...carried("d", { tile: 0, at: 1 }), rows }, 0)).toEqual({
-    by: { a: 0, u: 94 },
-    cell: { left: 112, width: 90 },
+    by: { a: 0, u: 104 },
+    cell: { left: 112, width: 100 },
   })
 })
 
-test("over the other row its own closes up and that one makes room; below and past the panel only its own closes", () => {
+test("over the other row its own closes up and that one makes room as wide as its tabs; below and past the panel only its own closes", () => {
   const over = carried("b", { tile: 1, at: 0 })
   expect(drawn(over, 0)).toEqual({ by: { a: 0, c: -64 }, cell: undefined })
   expect(drawn(over, 1)).toEqual({
-    by: { d: 64 },
-    cell: { left: 8, width: 60 },
+    by: { d: 94 },
+    cell: { left: 8, width: 90 },
   })
   expect(drawn(carried("b", { tile: 1, at: 1 }), 1).cell).toEqual({
     left: 102,
-    width: 60,
+    width: 90,
   })
   for (const spot of ["below", undefined] as const)
     expect(drawn(carried("b", spot), 0)).toEqual({
