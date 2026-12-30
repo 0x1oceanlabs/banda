@@ -317,11 +317,24 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     expect(rowOf(moved({ newest: "0.6283.0" }), now)).toEqual(row)
     const updated: AppUpdate = { ...old, phase: "updated", from: "0.6260.0" }
     expect(rowOf(moved({}, updated), now)).toEqual(row)
+    expect(
+      headOf(
+        [{ machine: moved({}, updated), row: rowOf(moved({}, updated), now) }],
+        updated,
+        now
+      )
+    ).toMatchObject({ look: "quiet", say: "This window runs 6261" })
+    // One held to a version takes no app along, and says so all the same.
+    const chosen = { chosen: "0.6282.0" }
+    const inPlace: AppUpdate = { ...old, phase: "ready", version: "0.6283.0" }
+    expect(rowOf(moved(chosen, inPlace), now)).toEqual(row)
     // A browser at its door runs its engine's page, not the app's.
     expect(rowOf({ ...moved(), inApp: false }, now)).toMatchObject({
       kind: "ok",
       from: "6282",
     })
+    const door = { ...moved({}, updated), inApp: false }
+    expect(rowOf(door, now)).toMatchObject({ why: "Updated just now." })
     // What its engine alone moves to is not where the window goes.
     const ready = { ready: "0.6283.0", waits: { ...waits, turns: 2 } }
     expect(rowOf(moved(ready), now)).toMatchObject({
@@ -331,6 +344,17 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       why: "Updates by itself once 2 Agents finish. This window runs 6261.",
       act: "stop",
     })
+    // Nor does it hide what the engine waits for, once its Person said
+    // Update, or as the app has just updated.
+    for (const machine of [
+      moved({ ...ready, held: true }),
+      moved(ready, updated),
+    ])
+      expect(rowOf(machine, now)).toMatchObject({
+        kind: "waits",
+        why: "Updates by itself once 2 Agents finish. This window runs 6261.",
+        act: "stop",
+      })
     const failed: AppUpdate = { ...old, phase: "failed", why: "no space left" }
     const broke = rowOf(moved({ ready: "0.6283.0", waits }, failed), now)
     expect(broke).toMatchObject({ kind: "failed", from: "6261" })
