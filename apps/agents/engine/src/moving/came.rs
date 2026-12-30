@@ -47,18 +47,22 @@ pub fn may_land(sql: &Connection, id: Uuid) -> Result<(), Error> {
 
 /// Keeps that `thread` lands as move `id`, as `came`; with none, from
 /// another Project of this machine, it is given back no more. How it came
-/// by an earlier move goes: that one's give-back, come late, is not its.
+/// by an earlier move goes: that one's give-back, come late, is not its. One
+/// that landed so already, as a move taken up again, landed then.
 pub fn keep(tx: &mut Tx<'_>, id: Uuid, thread: ThreadId, came: Option<&Came>) -> Result<(), Error> {
     may_land(tx.sql(), id)?;
     let (sql, now, id) = (tx.sql(), tx.now(), id.to_string());
     expire(tx)?;
+    let before = "SELECT at FROM agents_landed WHERE id = ?1 AND thread = ?2";
+    let before = sql.query_row(before, params![id, thread], |row| row.get(0));
+    let at = before.optional()?.unwrap_or(now);
     sql.execute(
         "DELETE FROM agents_landed WHERE thread = ?1",
         params![thread],
     )?;
     sql.execute(
         "INSERT INTO agents_landed (id, thread, came, at) VALUES (?1, ?2, ?3, ?4)",
-        params![id, thread, came.map(store::json).transpose()?, now],
+        params![id, thread, came.map(store::json).transpose()?, at],
     )?;
     Ok(())
 }

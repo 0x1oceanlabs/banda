@@ -185,6 +185,13 @@ pub fn latest_offer(sql: &Connection, harness: &str) -> Result<Option<Offer>, Er
     Ok(text.map(|text| serde_json::from_str(&text)).transpose()?)
 }
 
+/// When `thread` last landed here by a move, while that is kept
+/// (`moving::came`).
+pub fn landed_at(sql: &Connection, thread: ThreadId) -> Result<Option<i64>, Error> {
+    let landed = "SELECT MAX(at) FROM agents_landed WHERE thread = ?1";
+    Ok(sql.query_row(landed, params![thread], |row| row.get(0))?)
+}
+
 /// What a Thread's `held` is where nothing but its move holds its queue,
 /// until it left where it was: let go by the move's last word
 /// ([`crate::writer::arrived`]), and a Person's hold by them alone (#3718).
