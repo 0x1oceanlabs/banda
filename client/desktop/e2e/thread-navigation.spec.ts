@@ -226,8 +226,12 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   await expect(marks).toHaveCSS("opacity", "0")
   await expect(handle).toHaveCSS("opacity", "0")
   await view.hover()
-  await page.mouse.wheel(0, 200)
-  await expect(handle).toHaveCSS("opacity", "1")
+  // The handle is whole only between its fade in and half a second
+  // after the last scroll: keep scrolling until it is seen so.
+  await expect(async () => {
+    await page.mouse.wheel(0, 40)
+    await expect(handle).toHaveCSS("opacity", "1", { timeout: 400 })
+  }).toPass()
   await expect(marks).toHaveCSS("opacity", "0")
   await expect(handle).toHaveCSS("opacity", "0")
   await rail.hover()
