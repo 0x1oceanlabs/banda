@@ -155,18 +155,16 @@ function useAsideSwitch(
     keep: (to: JsonValue) => now.current.keep(to),
   }))
   const says = JSON.stringify(kept)
+  // The frame that was told last, for when the Pane goes.
+  const told = useRef(switches)
   useEffect(() => {
+    if (switches) told.current = switches
     switches?.(
       shown === undefined
         ? undefined
         : { shown, kept: now.current.kept, ...ways }
     )
   }, [switches, shown, says, ways])
-  // Taken back from the frame that had it last, as the Pane goes.
-  const told = useRef(switches)
-  useEffect(() => {
-    if (switches) told.current = switches
-  }, [switches])
   useEffect(() => () => told.current?.(undefined), [])
 }
 
