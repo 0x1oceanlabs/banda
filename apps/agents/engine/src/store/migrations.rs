@@ -850,4 +850,10 @@ UPDATE agents_threads SET hears = NULL, main = 0 WHERE main;
 ALTER TABLE agents_threads ADD COLUMN lead TEXT;
 ALTER TABLE agents_threads ADD COLUMN lead_at INTEGER;
 "#,
+    r#"
+-- What a line kept for an Arc its Person put off is about, by its App and the
+-- App's subject: of one, its Agent reads the last few (#5817;
+-- `store::notices_of`). NULL for any other line.
+ALTER TABLE agents_notices ADD COLUMN about TEXT;
+"#,
 ];
