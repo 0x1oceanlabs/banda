@@ -34,11 +34,10 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * the right, for the Person's scroll and for a jump as a sent message's,
  * though not while the Thread follows a reply by itself, and the
  * pointer at that edge or keyboard focus unfolds the marks. Under a
- * finger, as on the phone, no
- * marks show, as they are a pointer's to hover and aim at, and a screen
- * reader still finds them (#4535). The keys go the same
- * way, in a Thread of any length: to the message before, or to the one
- * after and, past the last, to the Thread's end.
+ * finger, as on the phone, no marks show, as they are a pointer's to
+ * hover and aim at, and a screen reader still finds them (#4535). The
+ * keys go the same way, in a Thread of any length: to the message
+ * before, or to the one after and, past the last, to the Thread's end.
  */
 export function Minimap({
   messages,
@@ -89,7 +88,7 @@ export function Minimap({
     >
       <div
         data-slot="marks"
-        className="flex h-full origin-left scale-y-30 flex-col opacity-0 transition-[opacity,scale] duration-(--dur-fast) group-focus-within/marks:scale-y-100 group-focus-within/marks:opacity-100 group-[:hover]/marks:scale-y-100 group-[:hover]/marks:opacity-100 motion-reduce:transition-none @min-[40rem]/thread:scale-y-100 @min-[40rem]/thread:opacity-100"
+        className="flex h-full origin-left flex-col transition-[opacity,scale] duration-(--dur-fast) motion-reduce:transition-none @max-[40rem]/thread:group-[:not(:hover,:focus-within)]/marks:scale-y-30 @max-[40rem]/thread:group-[:not(:hover,:focus-within)]/marks:opacity-0"
       >
         {messages.map(({ id, text }) => {
           const said = text.length > SAYS ? `${text.slice(0, SAYS)}…` : text
@@ -114,15 +113,10 @@ export function Minimap({
           )
         })}
       </div>
-      {/* The scroller's root says when it scrolls, as its scrollbar
-          hears it, and when it follows a reply by itself: then the
-          handle keeps still, also with the pointer moving over the
-          chat, which the scrollbar takes for the Person's scroll. It
-          goes by another property than the one that shows it, so
-          neither rule has to win over the other. The root is named by
-          its slot, with the handle's class on the right: a
-          `group-data-` variant would restyle the whole Thread each time
-          the root's state turns (#5092). */}
+      {/* Not while the Thread follows a reply: the scrollbar takes a
+          pointer moving over the chat for the Person's scroll. The root
+          is named by its slot, not by `group-data-`, which would restyle
+          the whole Thread each time its state turns (#5092). */}
       <span
         aria-hidden
         data-slot="marks-handle"
