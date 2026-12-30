@@ -43,6 +43,11 @@ pub struct Later {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub woke_seen: Option<WokeSeen>,
+    /// Whether news that would have opened a turn of an Arc waits for it to
+    /// wake (`wakes::put_off`): the engine's own, which the contract does not name.
+    #[ts(skip)]
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub news: bool,
 }
 
 /// When a [`Later`] ends.
@@ -57,6 +62,15 @@ pub enum Until {
 }
 
 impl Later {
+    /// Whether an Arc under it is stopped: its Person put it off themselves,
+    /// and not until the turn that runs is done, which is no stop; nothing
+    /// woke it.
+    pub fn stops(&self) -> bool {
+        matches!(self.by, Participant::Person(_))
+            && self.woke.is_none()
+            && self.ends() != Until::Done
+    }
+
     /// When it ends.
     pub fn ends(&self) -> Until {
         match (self.until, self.someday) {

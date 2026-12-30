@@ -531,7 +531,7 @@ pub fn withdraw(tx: &mut Tx<'_>, author: Participant, turn: TurnId) -> Result<()
     // Once taken back before any turn ran it, the message shows nowhere in
     // its Thread, so it is found nowhere either (ADR 0098, decision 17).
     search::index(tx.sql(), found.message)?;
-    Ok(())
+    crate::laters::left_waiting(tx, found.thread)
 }
 
 /// Sends a waiting message now: into the turn that runs, whose Harness

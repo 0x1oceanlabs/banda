@@ -9,19 +9,23 @@
 
 use super::{
     ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, Known, Once, asked_of,
-    at_turn::at_turn_in, by_turn, live, named_out, open_arc, told, told::forget_old, woken,
+    at_turn::at_turn_in, by_turn, live, named_out, open_arc, put_off::stopped, told,
+    told::forget_old, woken,
 };
 use crate::model::{ThreadId, WaitsOn, gathered};
 use crate::sending::ArcSettings;
 use crate::waits::tasks::{self, News};
 use crate::{starters, store, waits};
 use banda_kernel::{AgentId, Effect, Error, ModuleProject, Outcome, Participant, Tx, now_ms};
+use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
 /// was not told; `quiet`, as an Arc asked now to be told, keeps what stood
 /// before as told and says no line of its own; `back`, as a machine is met
-/// again, or `moved`, as its move here is through, says so to it;
+/// again, `moved`, as its move here is through, or `awake`, as its Person's
+/// Later of it ends, says so to it, and tells it of the news that waits as
+/// lines too;
 /// `only_read` reads alone, so the other machines
 /// read their Arcs again ([`again_elsewhere`]).
 #[derive(Deserialize, Serialize)]
@@ -33,6 +37,8 @@ struct CatchUp {
     back: bool,
     #[serde(default)]
     moved: bool,
+    #[serde(default)]
+    awake: bool,
     #[serde(default)]
     only_read: bool,
     /// The start it is of; none where it is of no start, or was queued by a
@@ -50,6 +56,7 @@ impl CatchUp {
             quiet: false,
             back: false,
             moved: false,
+            awake: false,
             only_read: false,
             opened: None,
         }
@@ -90,6 +97,13 @@ pub fn moved(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
         return Ok(());
     }
     queue(tx, task, |up| CatchUp { moved: true, ..up })
+}
+
+/// Queues the catch-up of `task`, an Arc its Person put off till now
+/// ([`super::put_off`]), of what came meanwhile, in one turn: which opens
+/// for the lines that wait alone too.
+pub fn awake(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    queue(tx, task, |up| CatchUp { awake: true, ..up })
 }
 
 /// Makes the other machines read their Arcs again at once, not after
@@ -139,13 +153,16 @@ pub(super) async fn catch_up(
         quiet,
         back,
         moved,
+        awake,
         only_read,
         opened,
     }) = CatchUp::deserialize(&effect.payload)
     else {
         return Outcome::Fail("a catch-up of an Arc that reads amiss".into());
     };
-    if !project.trusted() {
+    // Its own waits open its turn there too, as before it was put off.
+    let trusted = project.trusted();
+    if !trusted && !(awake || moved) {
         return Outcome::Done;
     }
     if moved && effect.attempts == 0 {
@@ -161,19 +178,48 @@ pub(super) async fn catch_up(
     if starters::left(&project, person) {
         return Outcome::Done;
     }
+    // Its Person's archive of it alone ends their Later, and calls none.
+    let hears = move |sql: &Connection| {
+        let away = awake && store::hidden(sql, arc, person)?.is_some();
+        // Put off anew since, it is told as it wakes from that.
+        Ok::<_, Error>(!away && live(sql, arc, person)? && (quiet || !stopped(sql, arc)?))
+    };
+    if !trusted {
+        let told = project.write(move |tx| {
+            if hears(tx.sql())? && waits::takes_waiting(tx, arc)? {
+                waits::tell_awake(tx, arc)?;
+            }
+            Ok(())
+        });
+        return match told.await {
+            Ok(()) => Outcome::Done,
+            Err(error) => Outcome::Retry(error.to_string()),
+        };
+    }
     let author = Participant::Agent(agent);
     if only_read {
         let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
         read.await;
         return Outcome::Done;
     }
-    // One that asked for no other Task reads none, on any machine.
-    let told_of = project
-        .read(move |sql| Ok(live(sql, arc, person)? && !store::asked_tasks(sql, arc)?.is_empty()));
-    if !matches!(told_of.await, Ok(true)) {
+    // One that asked for no other Task reads none, on any machine, but as it
+    // wakes with other news; and one put off reads as it wakes.
+    let told_of = project.read(move |sql| {
+        Ok(hears(sql)? && (awake || moved || !store::asked_tasks(sql, arc)?.is_empty()))
+    });
+    let told_of = match told_of.await {
+        Ok(told_of) => told_of,
+        Err(error) => return Outcome::Retry(error.to_string()),
+    };
+    if !told_of {
+        if moved {
+            // Put off, it is told nothing yet; the others learn where it is.
+            let read = project.read_everywhere("at_turn", author, serde_json::json!({}));
+            read.await;
+        }
         return Outcome::Done;
     }
-    if !quiet && effect.attempts == 0 {
+    if !quiet && !awake && effect.attempts == 0 {
         return Outcome::Retry("the network joins first".into());
     }
     let here = project.id();
@@ -191,8 +237,12 @@ pub(super) async fn catch_up(
     let whole = mine.is_ok() && answered && reached;
     // One made now reads once: a machine it does not reach is caught up
     // with as it is met.
-    if !whole && !quiet && effect.attempts + 1 < CATCH_UP_TRIES {
-        return Outcome::Retry("a machine of the Person's did not answer".into());
+    let again = !whole && !quiet && effect.attempts + 1 < CATCH_UP_TRIES;
+    let unanswered = || Outcome::Retry("a machine of the Person's did not answer".into());
+    // One that wakes is told at once what is known, and of the rest as its
+    // machine answers.
+    if again && !awake {
+        return unanswered();
     }
     found.extend(mine.unwrap_or_default());
     // None of a Project whose words this one holds or refuses by name, as
@@ -208,9 +258,11 @@ pub(super) async fn catch_up(
     // tells` lets it in, as a wake (ADR 0207, decision 2).
     let tells = rule.tells();
     let caught = move |tx: &mut Tx<'_>| {
-        if !live(tx.sql(), arc, person)? {
+        if !hears(tx.sql())? {
             return Ok(());
         }
+        // One that moved as it woke brought its news along.
+        let lines = (awake || moved) && waits::takes_waiting(tx, arc)?;
         // What covers this Project as the Arc's own alone does since it landed.
         let landed = store::landed_at(tx.sql(), arc)?;
         let hears_here = starters::hears_project(tx.sql(), arc, here)?;
@@ -262,7 +314,10 @@ pub(super) async fn catch_up(
             forget_old(tx, arc)?;
         }
         if new == 0 {
-            return Ok(());
+            return match lines {
+                true => waits::tell_awake(tx, arc),
+                false => Ok(()),
+            };
         }
         let (when, yours, came) = if back {
             (
@@ -273,6 +328,12 @@ pub(super) async fn catch_up(
         } else if moved {
             // One from another machine left behind what it was told there.
             ("As you moved here", "As this Arc moved here", "stood at")
+        } else if awake {
+            (
+                "While you were put off",
+                "While this Arc was put off",
+                "came to",
+            )
         } else {
             (
                 "While Banda was off here",
@@ -294,9 +355,12 @@ pub(super) async fn catch_up(
             _ => None,
         };
         let meant = tasks::meant_by(&asked_for);
-        waits::tell_within(tx, arc, (&says, &agent), task, &meant, rule.turns_a_day)
+        // The news of its own waits is held by no bound.
+        let bound = rule.turns_a_day.filter(|_| !lines);
+        waits::tell_within(tx, arc, (&says, &agent), task, &meant, bound)
     };
     match project.write(caught).await {
+        Ok(()) if again => unanswered(),
         Ok(()) => Outcome::Done,
         Err(error) => Outcome::Retry(error.to_string()),
     }

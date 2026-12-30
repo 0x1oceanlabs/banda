@@ -2399,21 +2399,23 @@ impl Agents {
                 arcs::others_here(&call, &mut ask.others).await;
             }
         }
-        let make = move |tx: &mut Tx<'_>| match arcs::make(tx, author, &project, ask)? {
-            arcs::Changed::Became { first } => {
-                if first {
-                    waits::tasks::given(tx, author, task, waits::tasks::TasksOf::Person)?;
+        let make = move |tx: &mut Tx<'_>| {
+            waits::turns_back(tx, task, ask.arc)?;
+            match arcs::make(tx, author, &project, ask)? {
+                arcs::Changed::Became { first } => {
+                    if first {
+                        waits::tasks::given(tx, author, task, waits::tasks::TasksOf::Person)?;
+                    }
+                    memory::became(tx, author, task, project.data())
                 }
-                memory::became(tx, author, task, project.data())
+                arcs::Changed::TurnedBack => {
+                    waits::turned_back(tx, author, task)?;
+                    memory::turned_back(tx, author, task)
+                }
+                arcs::Changed::Not => Ok(()),
             }
-            arcs::Changed::TurnedBack => {
-                waits::tasks::no_arc(tx, author, task)?;
-                memory::turned_back(tx, author, task)
-            }
-            arcs::Changed::Not => Ok(()),
         };
         call.command(make).await?;
-        // What a fact wakes is read again for the next.
         self.arcs.forget();
         Ok(())
     }

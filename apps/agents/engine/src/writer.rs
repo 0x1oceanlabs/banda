@@ -323,6 +323,8 @@ fn end(
         let why = reason.as_ref().map(|why| format!("{why}{goes_on}"));
         crate::waits::turn_ended(tx, author, turn, state, why.as_deref())?;
     }
+    // One that was to take an Arc's news along may have taken none.
+    crate::laters::left_waiting(tx, turn.thread)?;
     // The answer goes back by itself to the Task whose Agent asked.
     crate::talk::answer_back(tx, turn, state, reason.as_deref())
 }

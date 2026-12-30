@@ -414,7 +414,13 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   As its move is through (`writer::arrived`) it catches up either way
   (`wakes::moved`), so what ended meanwhile is told, and every machine reads
   its Arcs again then, not as its copy lands, while two of it stand. What it
-  is told of only as its own Project's is so since it landed there. The network coming back under a running
+  is told of only as its own Project's is so since it landed there. One its
+  Person put off is stopped (ADR 0227, decision 9;
+  `wakes::put_off`): no news opens its turn, a message does, and a turn that
+  waited in its queue by then still runs. News of a Task is
+  not kept as told, a time stays due, and other news is a line for its next
+  message; as the Later ends, a catch-up tells it all in one turn. The
+  network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not
   reach the other, which listener `arc-met` hears, and the Arc's line says

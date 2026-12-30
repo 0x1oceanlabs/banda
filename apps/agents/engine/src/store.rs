@@ -192,6 +192,16 @@ pub fn untaken_notices(sql: &Connection, thread: ThreadId) -> Result<usize, Erro
     Ok(usize::try_from(count).unwrap_or(usize::MAX))
 }
 
+/// Whether each notice of `thread` that no message took yet came before the
+/// message `item`.
+pub fn notices_before(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<bool, Error> {
+    let after = "SELECT EXISTS(SELECT 1 FROM agents_notices n JOIN agents_items i ON i.id = n.item
+         WHERE n.thread = ?1 AND n.taken_by IS NULL
+           AND i.rowid > (SELECT rowid FROM agents_items WHERE id = ?2))";
+    let after: bool = sql.query_row(after, params![thread, item], |row| row.get(0))?;
+    Ok(!after)
+}
+
 /// The notices of `thread` the message `by` sends before it, in the order
 /// they came: those it took already, as a turn of it tried again; and,
 /// when it `takes`, those no message took yet, now its.
@@ -845,6 +855,7 @@ mod tests {
             woke: None,
             resume: None,
             woke_seen: None,
+            news: false,
         };
         crate::marks::set_later(sql, child("Put off"), *PERSON, &later).unwrap();
         child("Never looked at");
