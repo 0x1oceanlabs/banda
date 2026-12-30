@@ -129,31 +129,26 @@ export function rowOf(
   const said = machine.said
   // What one away last said is not what it does now.
   if (machine.away || !said) return engine
-  const app = machine.host === undefined && machine.inApp ? said.app : undefined
-  const old = app && olderWindow(app, said.running)
-  const row = takingRow(machine, said, engine, now, turns, old !== undefined)
+  // Another machine's app is its own window's to show.
+  const app = machine.host === undefined ? said.app : undefined
+  const old = app && machine.inApp ? olderWindow(app, said.running) : undefined
+  // That a window older than its engine just updated is no news.
+  const shown = old && app?.phase === "updated" ? undefined : app
+  const row = takingRow(engine, said, shown, now, turns)
   return old ? ofWindow(row, old, numberOf(said.running)) : row
 }
 
-/** `engine`, with this window's app and the Person's Update in it. `old`,
- * where the window is older than its engine: that it just updated is then
- * no news. */
+/** `engine`, with this window's `app` and the Person's Update in it. */
 function takingRow(
-  machine: MachineUpdates,
-  said: UpdateState,
   engine: Row,
+  said: UpdateState,
+  app: AppUpdate | undefined,
   now: number,
-  turns: number | undefined,
-  old: boolean
+  turns: number | undefined
 ): Row {
-  // Another machine's app is its own window's to show.
   // One held to a version its Person chose takes no app along.
-  const held = said.chosen !== undefined && said.app?.phase === "ready"
-  const app = machine.host === undefined && !held ? said.app : undefined
-  const row =
-    app && !(old && app.phase === "updated")
-      ? withApp(engine, app, said.with_app)
-      : engine
+  const held = said.chosen !== undefined && app?.phase === "ready"
+  const row = app && !held ? withApp(engine, app, said.with_app) : engine
   if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
   if (said.held)
