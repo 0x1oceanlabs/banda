@@ -30,6 +30,7 @@ import {
   awakeWords,
   batteryWords,
   HostsContext,
+  notAnswered,
   otherBuild,
   type Shown,
   useHereNamed,
@@ -44,7 +45,6 @@ import {
   type Standing,
   standingOf,
   THIS_MACHINE,
-  whyOf,
 } from "../../machines/words"
 import { useOpen } from "./open"
 
@@ -198,7 +198,7 @@ function HostRow({ host, words }: { host: Shown; words: string }) {
           words
         )
       }
-      why={tipOf(host)}
+      why={whyOf(host)}
       start={state.state === "stopped" ? host : undefined}
     >
       {/* Its battery and why it is awake, while it is live: away, the last
@@ -213,11 +213,24 @@ function HostRow({ host, words }: { host: Shown; words: string }) {
   )
 }
 
-/** Why a machine stands as it does, in its words' tooltip: another
- * build's beside this window's, or why it is out of reach (`whyOf`). */
-function tipOf(host: Shown): string | undefined {
-  const other = otherBuild(host.state)
-  return other ? `${other}: ${host.named.name}'s updates` : whyOf(host)
+/** Why a machine stands as it does, in its words' tooltip: its builds
+ * beside this window's, the link ended, it has not answered since 14:02,
+ * or why Banda there refused. */
+function whyOf({ state, stale, named, asOf }: Shown): string | undefined {
+  switch (state.state) {
+    case "live": {
+      const other = otherBuild(state)
+      return other && `${other}: ${named.name}'s updates`
+    }
+    case "away":
+      return stale ? notAnswered(named, asOf) : state.why
+    case "refused":
+      return state.why
+    case "stopped":
+      return `Banda is stopped on ${named.name}`
+    default:
+      return undefined
+  }
 }
 
 /** A machine's battery, its icon and its words (ADR 0097, decision 7). */

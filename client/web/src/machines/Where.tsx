@@ -196,12 +196,15 @@ function Signs({
           })}
           className={cn("flex shrink-0", why && "opacity-55")}
         >
-          <MachineMark
-            named={machine}
-            form={named ? "compact" : "icon"}
-            size={size}
-            title=""
-          />
+          {named ? (
+            <MachineMark named={machine} form="compact" size={size} />
+          ) : (
+            <MachineIcon
+              icon={machine.icon}
+              size={size}
+              className="text-muted-foreground"
+            />
+          )}
         </span>
       )}
     </HoverCardTrigger>

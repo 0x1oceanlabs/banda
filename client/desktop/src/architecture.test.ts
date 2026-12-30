@@ -446,8 +446,8 @@ const REACH_JUDGED_IN_WINDOW: Record<string, readonly string[]> = {
     "joinedOf",
     "nameFrom",
   ],
-  "client/web/src/machines/words.ts": ["notAnswered"],
   "client/web/src/settings/machines.ts": ["numbered"],
+  "client/web/src/sidebar/list/MachinesPopover.tsx": ["notAnswered"],
 }
 
 /** The module `specifier`, imported by `file`, as a path from the root:

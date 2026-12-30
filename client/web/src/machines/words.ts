@@ -14,7 +14,6 @@ import {
   HERE,
   type HostState,
   isKnown,
-  notAnswered,
   otherBuild,
   type Shown,
 } from "@banda/core"
@@ -125,6 +124,10 @@ export function standingOf({ state }: HostState): Standing {
   }
 }
 
+/** How a live machine stands: "live", or "other build". */
+const liveWords = (state: Shown["state"]) =>
+  otherBuild(state) ? "other build" : "live"
+
 /**
  * What the foot's machines say of host `shown` at `now`, after its name
  * (ADR 0098, decision 18): "live", or "other build"; "connecting"; out of
@@ -135,7 +138,7 @@ export function footWords(shown: Shown, now: number): string {
   const { state } = shown
   switch (state.state) {
     case "live":
-      return otherBuild(state) ? "other build" : "live"
+      return liveWords(state)
     case "away":
     case "stopped": {
       const since = awaySince(shown) ?? now
@@ -152,39 +155,16 @@ export function footWords(shown: Shown, now: number): string {
 export function whereWords({ name, state }: Shown, away?: string): string {
   if (state.state !== "live") return away ? `away · ${away}` : stateWords(state)
   if (name === HERE) return "this machine"
-  return otherBuild(state) ? "other build" : "live"
+  return liveWords(state)
 }
 
-/** Why a machine is out of reach: the link ended, it has not answered
- * since 14:02, or why Banda there refused; none while it is live, or on
- * its way. */
-export function whyOf({
-  state,
-  stale,
-  name,
-  named,
-  asOf,
-}: Shown): string | undefined {
-  switch (state.state) {
-    case "away":
-      // This machine's own says it restarts.
-      return stale && name !== HERE ? notAnswered(named, asOf) : state.why
-    case "refused":
-      return state.why
-    case "stopped":
-      return `Banda is stopped on ${named.name}`
-    default:
-      return undefined
-  }
-}
-
-/** What that card says of it beyond how it stands: another machine that
- * is away only stopped answering, which "away · 40 min" says already. */
-export const whereWhy = (shown: Shown): string | undefined =>
-  shown.name !== HERE &&
-  (shown.state.state === "away" || shown.state.state === "stopped")
-    ? undefined
-    : whyOf(shown)
+/** What that card says of it beyond how it stands: why Banda there
+ * refused, or that this machine's own restarts. Another that is away only
+ * stopped answering, which "away · 40 min" says already. */
+export const whereWhy = ({ name, state }: Shown): string | undefined =>
+  state.state === "refused" || (state.state === "away" && name === HERE)
+    ? state.why
+    : undefined
 
 /** The two Bandas of a live machine whose engine said what this window
  * cannot read (#2026): its build and version, and this window's. */
