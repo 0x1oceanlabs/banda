@@ -168,7 +168,8 @@ const missed = (page: Page) =>
  * which are its machine's (ADR 0132, slice 4): an Agent drives a tab
  * there only while the Person lends it one. The first is a browser
  * beside the Task, the next a tab of that browser; the Person's focus
- * goes back to the Task.
+ * goes back to the Task. It is at its address then: an Agent's call on a
+ * tab that shows no web page yet is refused (#5818).
  */
 async function lentTab(
   window: Window,
@@ -176,11 +177,9 @@ async function lentTab(
   task: RegExp = /hello/
 ): Promise<number> {
   const { page } = window
-  const listed = async (): Promise<number[]> =>
-    (await agentAnswers(window, "browser_tabs", {})).map(
-      (tab: { id: number }) => tab.id
-    )
-  const before = await listed()
+  const listed = (): Promise<{ id: number; url: string }[]> =>
+    agentAnswers(window, "browser_tabs", {})
+  const before = (await listed()).map((tab) => tab.id)
   let bar = addressBar(page)
   if (await bar.count()) {
     await page.getByRole("button", { name: "New tab", exact: true }).click()
@@ -190,15 +189,15 @@ async function lentTab(
   await bar.press("Enter")
   await page.getByRole("button", { name: "Lend this tab to a Task" }).click()
   await page.getByRole("menu").getByRole("menuitem", { name: task }).click()
-  let lent: number | undefined
+  let lent: { id: number; url: string } | undefined
   await expect
     .poll(async () => {
-      lent = (await listed()).find((id) => !before.includes(id))
-      return lent
+      lent = (await listed()).find((tab) => !before.includes(tab.id))
+      return lent?.url
     })
-    .toBeDefined()
+    .toMatch(/^https?:/)
   await page.getByRole("textbox", { name: "Message to Fake AI" }).click()
-  return lent!
+  return lent!.id
 }
 
 test("a Person browses in a Pane that keeps its page wherever it moves", async () => {
