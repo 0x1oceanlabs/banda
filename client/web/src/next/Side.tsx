@@ -202,7 +202,7 @@ const List = memo(function List({
               "group/new flex min-w-0 flex-1 items-center gap-2 px-2 text-ui text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 in-data-phone:min-h-(--touch-row)"
             )}
           >
-            <PlusIcon className="size-3.5 shrink-0" />
+            <PlusIcon className="size-4 shrink-0" />
             New
             {key && (
               <span className="ml-auto shrink-0 text-meta opacity-0 transition-opacity duration-(--dur-fast) ease-(--ease) group-hover/new:opacity-60">
