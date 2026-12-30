@@ -348,7 +348,7 @@ function withApp(engine: Row, app: AppUpdate, stops = false): Row {
     case "failed":
       return {
         kind: "failed",
-        from: have ?? engine.from,
+        from: engine.from ?? have,
         status: "Couldn't update",
         why: plainOf(app.why ?? ""),
         details: app.why,

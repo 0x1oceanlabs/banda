@@ -357,7 +357,11 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       })
     const failed: AppUpdate = { ...old, phase: "failed", why: "no space left" }
     const broke = rowOf(moved({ ready: "0.6283.0", waits }, failed), now)
-    expect(broke).toMatchObject({ kind: "failed", from: "6261" })
+    expect(broke).toMatchObject({
+      kind: "failed",
+      from: "6282",
+      why: "Not enough disk space. This window runs 6261.",
+    })
     expect(broke.to).toBeUndefined()
     // Nothing holds the engine: it still says it moves by itself.
     const machine = moved({ ready: "0.6283.0", waits })
