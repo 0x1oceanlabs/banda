@@ -532,3 +532,52 @@ fn an_arc_put_off_for_long_reads_the_last_lines_of_each_pull_request() {
         },
     );
 }
+
+/// Turned back while a message waits that was to take what came, and that
+/// message then taken back: the Task is told all the same.
+#[tokio::test]
+async fn an_arc_turned_back_behind_a_message_taken_back_reads_what_waited() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::told_all(root.path()).await;
+    let me = world.person();
+    let (arc, _) = arc_that_waits(&world).await;
+    a_while().await;
+    world.waiting(Some(&arc)).await;
+    let sent = world.send(Some(&arc), "and this").await;
+    world.later(me, &arc, Some(in_an_hour())).await.unwrap();
+    pull_says(&world, "Update on #7: merged.").await;
+    let back = json!({ "task": arc, "arc": false });
+    world.call(me, "agents.make_arc", back).await.unwrap();
+    a_while().await;
+    assert_eq!(reads(&world, &arc, "you are no Arc now").await, 0);
+    let taken = world.on_turn("agents.withdraw", &sent["turn"]);
+    taken.await.unwrap();
+    let told = |v: &ThreadView| says(v, "This Task is stopped no more") == 1;
+    world.until(&arc, told).await;
+}
+
+/// Sent now into the turn that runs, a message that waited takes along what
+/// came: no turn opens for that.
+#[tokio::test]
+async fn a_message_sent_now_takes_what_waited_for_an_arc_turned_back() {
+    let root = tempfile::tempdir().unwrap();
+    let world = World::told_all(root.path()).await;
+    let me = world.person();
+    let (arc, _) = arc_that_waits(&world).await;
+    a_while().await;
+    world.waiting(Some(&arc)).await;
+    let sent = world.send(Some(&arc), "and this").await;
+    world.later(me, &arc, Some(in_an_hour())).await.unwrap();
+    pull_says(&world, "Update on #7: merged.").await;
+    let back = json!({ "task": arc, "arc": false });
+    world.call(me, "agents.make_arc", back).await.unwrap();
+    let now = world.on_turn("agents.steer", &sent["turn"]);
+    now.await.unwrap();
+    let read = |v: &ThreadView| {
+        let mut said = texts(v).into_iter();
+        said.any(|line| line.contains("Steered: ") && line.contains("#7: merged"))
+    };
+    world.until(&arc, read).await;
+    a_while().await;
+    assert_eq!(reads(&world, &arc, "you are no Arc now").await, 0);
+}

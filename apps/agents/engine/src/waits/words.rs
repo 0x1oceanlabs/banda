@@ -134,3 +134,10 @@ pub(super) fn meant(label: Option<&str>, to: Option<&str>) -> String {
 pub fn prompt(says: &str) -> String {
     format!("{says}\n\n{AFTER}")
 }
+
+/// What its Agent reads for `says`: `reads` in its place, and after it what it
+/// `meant` to do; none where that is `says` alone.
+pub(super) fn read_with(says: &str, reads: Option<&str>, meant: &str) -> Option<String> {
+    let own = reads.is_some() || !meant.is_empty();
+    own.then(|| format!("{}{meant}", short(reads.unwrap_or(says))))
+}

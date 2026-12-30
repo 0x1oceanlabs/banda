@@ -3,6 +3,7 @@
 use super::{LASTS, short, tell_both};
 use crate::model::ThreadId;
 use crate::notices::put;
+use crate::wakes::put_off::stopped;
 use crate::{store, times};
 use banda_kernel::{Error, Participant, Tx};
 
@@ -12,9 +13,10 @@ use banda_kernel::{Error, Participant, Tx};
 /// machine's midnight, those of the Arc's own waits among them, the line
 /// is only posted, for the Agent's next turn. News the Arc waits on
 /// asked for its turn, as its Person's message does: it counts, and is
-/// not held. With no bound, as [`super::tell`]. The Person reads `says`, the
-/// Agent `reads` (#4581), and after it what it `meant` to do; a line of
-/// one Task says which, `task` (#4613).
+/// not held. With no bound, or put off, when no turn opens at all, as
+/// [`super::tell`]. The Person reads `says`, the Agent `reads` (#4581), and
+/// after it what it `meant` to do; a line of one Task says which, `task`
+/// (#4613).
 pub(crate) fn tell_within(
     tx: &mut Tx<'_>,
     thread: ThreadId,
@@ -24,7 +26,12 @@ pub(crate) fn tell_within(
     bound: Option<u32>,
 ) -> Result<(), Error> {
     let most = match bound {
-        Some(most) if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most => most,
+        Some(most)
+            if store::told_since(tx.sql(), thread, midnight(tx.now()))? >= most
+                && !stopped(tx.sql(), thread)? =>
+        {
+            most
+        }
         _ => return tell_both(tx, (thread, None), says, Some(reads), task, meant, None),
     };
     let Some((_, by)) = store::title_and_agent(tx.sql(), thread)? else {
