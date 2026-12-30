@@ -89,7 +89,7 @@ pub mod tasks;
 mod within;
 mod words;
 
-pub(crate) use awake::{due, takes_waiting, tell_awake, turned_back, turns_back};
+pub(crate) use awake::{due, takes_waiting, tell_awake, tell_left, turned_back, turns_back};
 pub use calls::Looking;
 pub use facts::listen;
 use facts::{off_fact, on_fact};
@@ -98,8 +98,8 @@ pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, wa
 pub use stop::{StopWaiting, stop_waiting, stopped};
 pub(crate) use within::tell_within;
 use words::{
-    ASLEEP, called, came_to_person, meant, meant_each, of_task, prompt, several, short, titled,
-    watch_ended,
+    ASLEEP, called, came_to_person, meant, meant_each, of_task, prompt, read_with, several, short,
+    titled, watch_ended,
 };
 
 use crate::elsewhere::{Place, RemoteWatch};
@@ -493,7 +493,9 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
             store::renew_waits(tx.sql(), source, subject, tx.now())?;
             for (thread, label, to, person) in store::waiting(tx.sql(), source, subject)? {
                 let meant = meant(None, to.as_deref());
-                if awake::keeps(tx, thread, news, &meant, (source, subject))? {
+                let (says, reads) = (short(news), read_with(news, None, &meant));
+                let line = (says.as_str(), reads.as_deref());
+                if awake::keeps(tx, thread, line, None, Some((source, subject)))? {
                     continue;
                 }
                 // An App's word is bounded here.
@@ -805,8 +807,7 @@ fn tell_both(
     meant: &str,
     news: Option<(&str, Vec<String>)>,
 ) -> Result<(), Error> {
-    let reads = (reads.is_some() || !meant.is_empty())
-        .then(|| format!("{}{meant}", short(reads.unwrap_or(says))));
+    let reads = read_with(says, reads, meant);
     let says = &short(says);
     let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
         return Ok(());
@@ -819,13 +820,12 @@ fn tell_both(
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
     // An Arc its Person put off runs nothing: this opens its turn as it wakes.
-    let stopped = wakes::put_off::stopped(tx.sql(), thread)?;
-    if stopped {
-        laters::news_waits(tx, thread)?;
+    if awake::keeps(tx, thread, (says, reads.as_deref()), task, None)? {
+        return Ok(());
     }
     // Nor does a closed Task (#3425), nor a side chat of it (#5077): its
     // Agent reads the line once it is reopened.
-    if stopped || crate::marks::shut(tx.sql(), thread)? || told_waits(tx.sql(), thread, person)? {
+    if crate::marks::shut(tx.sql(), thread)? || told_waits(tx.sql(), thread, person)? {
         return put(tx, by, thread, says, reads, task);
     }
     if stays(&openers, tx.now()) {

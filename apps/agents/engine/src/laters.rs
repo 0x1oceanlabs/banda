@@ -12,7 +12,7 @@ use crate::model::{Body, Fact, Later, ThreadId, TurnId, Until, Wake, Woke, WokeS
 use crate::rules::later::{asleep, may_end, may_put_off, sees, wake_of, wakes};
 use crate::starters::whose;
 use crate::wakes::put_off;
-use crate::{emit, rules, store};
+use crate::{emit, rules, store, waits};
 use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
 use rusqlite::Connection;
 use schemars::JsonSchema;
@@ -188,7 +188,7 @@ pub(crate) fn left_waiting(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Erro
         && !put_off::stopped(tx.sql(), thread)?
         && !takes_lines(tx.sql(), thread)?
     {
-        put_off::awake(tx, thread)?;
+        waits::tell_left(tx, thread)?;
     }
     Ok(())
 }

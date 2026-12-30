@@ -609,6 +609,20 @@ lines.on("line", (line) => {
 })
 "#;
 
+/// The fake agent on an account near its end, whose program is in `bin`.
+#[cfg(unix)]
+fn near_its_end(bin: &Path) -> Harness {
+    let codex = bin.join("codex");
+    install_program(&codex, NEAR_ITS_END);
+    let mut account = harnesses().find("fake").unwrap();
+    account.cli = Some(Cli {
+        program: codex.display().to_string(),
+        variable: "CODEX_PATH".to_owned(),
+        minimum: None,
+    });
+    account
+}
+
 /// An account passes `[limits] warn` (#3449): each Project with a Task on
 /// it wakes the Arc, which is told once, in a turn of its own, by Banda's
 /// line, which names neither the account nor anything of a Task.
@@ -616,15 +630,8 @@ lines.on("line", (line) => {
 #[tokio::test]
 async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_on_it() {
     let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
-    let codex = bin.path().join("codex");
-    install_program(&codex, NEAR_ITS_END);
-    let mut account = harnesses().find("fake").unwrap();
+    let mut account = near_its_end(bin.path());
     account.name = "Work account".into();
-    account.cli = Some(Cli {
-        program: codex.display().to_string(),
-        variable: "CODEX_PATH".to_owned(),
-        minimum: None,
-    });
     let agents = Agents::new(Harnesses::new(vec![account])).config_in(tells_all(root.path()));
     let work = World::new_with(root.path(), agents).await;
     let (third, _) = work.beside("Third").await;
@@ -667,6 +674,46 @@ async fn an_account_near_its_end_wakes_an_arc_once_though_several_projects_run_o
     assert_eq!(warned(&view).len(), 1, "{a} {b}");
     let view = home.until(&some, |v| woken_for(v, &c) == 1).await;
     assert!(warned(&view).is_empty(), "{:?}", warned(&view));
+}
+
+/// Put off past its turns of the day, an Arc is told of an account near its
+/// end as it wakes: its Later holds it, not that day's bound.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_account_near_its_end_waits_for_an_arc_put_off_past_its_bound() {
+    let (root, bin) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let config = tempfile::tempdir().unwrap();
+    let bound = "[arc]\nturns-a-day = 1\ntells = \"all\"\n";
+    std::fs::write(config.path().join("agents.toml"), bound).unwrap();
+    let account = near_its_end(bin.path());
+    let agents = Agents::new(Harnesses::new(vec![account])).config_in(config.path().to_owned());
+    let world = World::new_with(root.path(), agents).await;
+    let me = world.person();
+    let (arc, _) = world.finish(None, "keep it all in view").await;
+    make_arc(&world, &arc, None).await;
+    let (first, _) = world.finish(None, "its one turn").await;
+    let ended = |v: &ThreadView| v.turns.iter().all(|t| t.state == TurnState::Done);
+    (world.until(&arc, |v| woken_for(v, &first) == 1 && ended(v))).await;
+    let soon = Some(in_an_hour());
+    world.later(me, &arc, soon).await.unwrap();
+
+    let read = json!({ "read": true });
+    world.on_machine(me, "limits", read).await.unwrap();
+    let warned = |v: &ThreadView| -> Vec<String> {
+        (agent_reads(v).into_iter())
+            .filter(|said| said.contains("of its weekly limit, which"))
+            .collect()
+    };
+    let view = world.until(&arc, |v| !warned(v).is_empty()).await;
+    assert!(
+        !warned(&view)[0].contains("It waits: "),
+        "{:?}",
+        warned(&view)
+    );
+    let had = view.turns.len();
+    let wake = json!({ "task": arc });
+    world.call(me, "agents.wake", wake).await.unwrap();
+    world.until(&arc, |v| v.turns.len() == had + 1).await;
 }
 
 /// A Project that holds another's words by name wakes none of that one's

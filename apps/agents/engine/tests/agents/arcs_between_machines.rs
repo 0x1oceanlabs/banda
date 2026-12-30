@@ -315,6 +315,38 @@ async fn an_arc_moved_to_another_project_is_told_there_at_once() {
     assert_eq!((told(&before), told(&after)), (1, 1));
 }
 
+/// One its Person archived for themselves alone brings what waited for it to
+/// the Project it moves to, and opens no turn there.
+#[tokio::test]
+async fn an_arc_its_person_hid_moves_with_what_waited_and_opens_no_turn() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::told_all(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let me = work.person();
+    let (arc, _) = work.finish(None, "keep it all in view").await;
+    make_arc(&work, &arc, None).await;
+    let pull = "https://github.com/acme/app/pull/7";
+    let wait = json!({ "subject": pull, "thread": arc, "waits": true });
+    work.call(me, "pulls.say", wait).await.unwrap();
+    let soon = Some(in_an_hour());
+    work.later(me, &arc, soon).await.unwrap();
+    let news = json!({ "subject": pull, "notice": "Update on #7: merged." });
+    work.call(me, "pulls.say", news).await.unwrap();
+    work.until(&arc, |v| says(v, "Update on #7") == 1).await;
+    let mine = json!({ "thread": arc, "mine": true });
+    work.call(me, "agents.archive", mine).await.unwrap();
+    let had = work.thread(&arc).await.turns.len();
+
+    work.move_to(me, &arc, home.project).await.unwrap();
+    through(root.path(), &home).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let view = home.thread(&arc).await;
+    assert_eq!(
+        (view.turns.len(), says(&view, "This Arc is awake")),
+        (had, 0)
+    );
+}
+
 /// Says the last word of move `id` into `world`, as its job does.
 async fn moved_on(world: &World, id: &Value) {
     let says = world.call(world.person(), "agents.moved_on", json!({ "move": id }));

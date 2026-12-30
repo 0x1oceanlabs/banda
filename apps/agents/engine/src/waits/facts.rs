@@ -274,6 +274,9 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
             || stopped
             || stays(&openers, tx.now())
             || told_waits(tx.sql(), thread, wait.person)?;
+        if stopped {
+            laters::news_waits(tx, thread)?;
+        }
         // Told once that there is more, it reads the rest in the log.
         let more = format!("{name} was said again, and maybe more after it.");
         if (lie || archived) && store::unread_on(tx.sql(), thread, &more)? > 0 {
@@ -283,9 +286,6 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         if archived || lie && store::unread_on(tx.sql(), thread, &name)? >= LINES - 1 {
             // After what was told last.
             if let Some(agent) = agent {
-                if stopped {
-                    laters::news_waits(tx, thread)?;
-                }
                 let reads = format!(
                     "{more} Banda tells you no more of it before you read this: `follow` has the \
                      rest, after place {}.",

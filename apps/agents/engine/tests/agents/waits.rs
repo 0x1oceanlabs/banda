@@ -1870,3 +1870,38 @@ async fn the_engine_says_what_a_message_sent_now_does_as_the_turns_move() {
     );
     assert_eq!(after.last().unwrap()["now"], "starts");
 }
+
+/// What an App said while an Arc was put off opens its turn as it wakes, though a
+/// line that more was said stood there from before, as in the Archive.
+#[tokio::test]
+async fn an_arc_is_told_of_a_fact_whose_quiet_line_stood_before_it_was_put_off() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, registry) = (PersonId::new(), banda_kernel::Registry::new());
+    let kernel = Basket(Basket::WANTED).open((root.path(), owner), &registry);
+    let world = World::in_a_project(kernel.await, owner, "fake").await;
+    let me = world.person();
+    let (arc, view) = world.finish(None, "keep it all in view").await;
+    make_arc(&world, &arc, None).await;
+    let wait = json!({ "fact": "basket.wanted" });
+    let wait = world.call(agent_of(&view), "agents.wait", wait);
+    wait.await.unwrap();
+    let had = view.turns.len();
+    let of = json!({ "task": arc });
+    world.call(me, "agents.archive", of.clone()).await.unwrap();
+    let said = json!({ "subject": "item-1" });
+    world.call(me, "basket.say", said.clone()).await.unwrap();
+    let quiet = |v: &ThreadView| {
+        agent_reads(v)
+            .iter()
+            .any(|l| l.contains("maybe more after it"))
+    };
+    world.until(&arc, quiet).await;
+    world.later(me, &arc, Some(in_an_hour())).await.unwrap();
+    world.call(me, "basket.say", said).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(world.thread(&arc).await.turns.len(), had);
+    world.call(me, "agents.wake", of).await.unwrap();
+    world
+        .until(&arc, |v| says(v, "This Arc is awake") == 1)
+        .await;
+}

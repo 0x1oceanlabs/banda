@@ -356,7 +356,7 @@ fn line(alone: bool, what: &str, to: Option<&str>) -> String {
 }
 
 /// Whether `thread` is an Arc.
-fn is_arc(tx: &Tx<'_>, thread: ThreadId) -> Result<bool, Error> {
+pub(super) fn is_arc(tx: &Tx<'_>, thread: ThreadId) -> Result<bool, Error> {
     Ok(store::thread(tx.sql(), thread)?.is_some_and(|thread| thread.kind == TaskKind::Arc))
 }
 
