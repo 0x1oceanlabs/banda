@@ -35,6 +35,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { noArcEver } from "@banda/ui/status"
 import {
   memo,
+  type ReactNode,
   useCallback,
   useContext,
   useEffect,
@@ -276,23 +277,8 @@ export const Card = memo(function Card({
     }),
     [frame]
   )
-  // Each Pane's doors (rows 97 and 98), made again only as the Panes,
-  // the zoom or the Panes away change, so a tile's memo holds.
-  const ids = every.map((entry) => entry.id).join(" ")
-  const doors = useMemo(
-    () =>
-      new Map(
-        ids
-          .split(" ")
-          .map((id) => [
-            id,
-            away.has(id) ? undefined : (
-              <Doors entry={id} zoomed={id === zoomed} frame={own} />
-            ),
-          ])
-      ),
-    [ids, zoomed, away, own]
-  )
+  // Each Pane's doors (rows 97 and 98).
+  const doors = useMemo(() => doorsOf(own), [own])
   const asked = useSelected(closing.subscribe, closing.get)
   // Each tile is told whether it shows, as the Strip tells its own (ADR
   // 0088, decision 4): a Pane behind another tab draws nothing.
@@ -855,7 +841,9 @@ export const Card = memo(function Card({
                       ? tabs
                         ? undefined
                         : head
-                      : doors.get(entry.id)
+                      : away.has(entry.id)
+                        ? undefined
+                        : doors(entry, entry.id === zoomed)
                   }
                   noRoom={one}
                   inRow={pinned && entry === lead}
@@ -872,6 +860,24 @@ export const Card = memo(function Card({
     </>
   )
 })
+
+/** Each Pane's `Doors`: the same element while the Pane and its zoom are
+ * the same, so that its tile's memo holds as others open and close
+ * (#5798). Kept by the Pane itself, and let go with it. */
+function doorsOf(frame: Frame) {
+  const kept = [
+    new WeakMap<Entry, ReactNode>(),
+    new WeakMap<Entry, ReactNode>(),
+  ]
+  return (entry: Entry, zoomed: boolean): ReactNode => {
+    const at = kept[zoomed ? 1 : 0]
+    const made = at.get(entry) ?? (
+      <Doors entry={entry.id} zoomed={zoomed} frame={frame} />
+    )
+    at.set(entry, made)
+    return made
+  }
+}
 
 /** The card with no Pane in focus. */
 function Nothing() {

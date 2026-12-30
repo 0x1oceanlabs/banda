@@ -232,7 +232,7 @@ const FOCUS = { tiles: 2, card: 1, reads: [] }
  */
 const COUNTED: Record<
   string,
-  { tiles: number; card: number; reads: string[] } | null
+  { tiles: number; card: number; reads: string[] }
 > = {
   // The width is the card's grid. The step is from the width on screen,
   // which a hand may have left between two (`cardRoom`), and nothing was
@@ -245,11 +245,15 @@ const COUNTED: Record<
   focus: FOCUS,
   [HIDDEN]: FOCUS,
   // The two Agents' Tiles; the card, then the card again as the Thread
-  // come to hands it the switch of its details (#5798).
+  // come to hands it the switch of its details (#5812).
   task: { tiles: 2, card: 2, reads: [] },
-  // Each draws every Task's Tiles, which nobody needs: told, not held,
-  // till that is mended (#5798).
-  "open and close": null,
+  // The Pane closed goes, and the Agent's Tile has the focus. No other
+  // Pane's is drawn, in this Task or another (#5798).
+  close: { tiles: 1, card: 1, reads: [] },
+  // The Agent's Tile, and the new one twice: Files starts with no folder
+  // and keeps the one it listed (`useTop`), which its tab names, so the
+  // card is drawn again too.
+  open: { tiles: 3, card: 2, reads: [] },
 }
 
 /**
@@ -287,32 +291,38 @@ function shareOfRun(phase: string, numbers: Record<string, Row>) {
 /** A phase's numbers, as keys.json has them. */
 type Row = {
   keys: ReturnType<typeof keysOf>
-  renders?: { tiles: number; card: number; widgets: number }
+  renders: { tiles: number; card: number; widgets: number }
   share?: number
 }
 
-/** What a phase measured: each key, React's drawings and the steps. */
-type Measured = {
-  keys: Reading["keys"]
-  renders: Reading["renders"]
-  steps: number
-}
+/** What a phase measured: what each of its keys was, and drew. */
+type Measured = Pick<Reading, "keys" | "renders">[]
 
-/** The numbers each phase's keys came to, by phase, `open and close` split
- * by its keys, each with its share of the run. */
+/** What a key's numbers stand under: its phase, or for the one that opens
+ * and closes a Pane in turn, which of the two it does. */
+const phaseOf = (name: string, key: string) =>
+  name !== "open and close" ? name : key === "Alt+KeyE" ? "open" : "close"
+
+/** A phase's keys as the probe read them. */
+const pressed = (measured: Measured) => measured.flatMap((one) => one.keys)
+
+/** The numbers each phase's keys came to, each with its share of the run. */
 function numbersOf(measured: Record<string, Measured>) {
   const numbers: Record<string, Row> = {}
-  for (const [name, { keys, renders, steps }] of Object.entries(measured)) {
-    const perStep = (count: number) => round(count / steps, 2)
-    const drawings = {
-      tiles: perStep(renders.tiles),
-      card: perStep(renders.card),
-      widgets: perStep(renders.widgets),
+  for (const [phase, each] of Object.entries(measured)) {
+    const perKey = (what: "tiles" | "card" | "widgets") =>
+      round(
+        each.reduce((sum, { renders }) => sum + renders[what], 0) / each.length,
+        2
+      )
+    numbers[phase] = {
+      keys: keysOf(pressed(each)),
+      renders: {
+        tiles: perKey("tiles"),
+        card: perKey("card"),
+        widgets: perKey("widgets"),
+      },
     }
-    if (name === "open and close") {
-      numbers.open = { keys: keysOf(keys.filter((k) => k.code === "KeyE")) }
-      numbers.close = { keys: keysOf(keys.filter((k) => k.code === "KeyW")) }
-    } else numbers[name] = { keys: keysOf(keys), renders: drawings }
   }
   for (const phase of Object.keys(numbers))
     numbers[phase].share = shareOfRun(phase, numbers)
@@ -332,7 +342,7 @@ function report(latency: number, numbers: Record<string, Row>) {
   const lines = Object.entries(all).flatMap(([ms, phases]) =>
     Object.entries(phases).map(
       ([phase, { keys, renders, share }]) =>
-        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders?.tiles ?? "–"} | ${renders?.widgets ?? "–"} | ${renders?.card ?? "–"} | ${share ?? "–"} |`
+        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders.tiles} | ${renders.widgets} | ${renders.card} | ${share ?? "–"} |`
     )
   )
   const text = [
@@ -388,8 +398,8 @@ for (const latency of [0, 150]) {
           await expect(agent).toHaveAttribute("data-focused", "false")
           await page.waitForTimeout(700)
         }
-        await page.evaluate(reset, false)
         for (const [step, key] of keys.entries()) {
+          await page.evaluate(reset, false)
           await page.keyboard.press(key)
           if (key === "Alt+Minus") {
             const to = step % 2 === 0 ? "earlier" : "hello"
@@ -415,16 +425,12 @@ for (const latency of [0, 150]) {
               "data-focused",
               String(step % 2 === 0)
             )
-        }
-        const counted = await page.evaluate(read)
-        expect(
-          counted.keys.map((one) => one.code),
-          name
-        ).toEqual(keys.map((key) => key.split("+").at(-1)))
-        measured[name] = {
-          keys: counted.keys,
-          renders: counted.renders,
-          steps: keys.length,
+          const { keys: own, renders } = await page.evaluate(read)
+          expect(
+            own.map((one) => one.code),
+            `${name}, key ${step + 1}`
+          ).toEqual([key.split("+").at(-1)])
+          ;(measured[phaseOf(name, key)] ??= []).push({ keys: own, renders })
         }
         // No prediction is left behind.
         await expect
@@ -436,37 +442,28 @@ for (const latency of [0, 150]) {
 
       // Each key draws what it changes and no more, and works out no layout
       // in its own task but what it needs (`COUNTED`).
-      for (const [phase, { keys, renders, steps }] of Object.entries(
-        measured
-      )) {
-        expect(renders.widgets, `${phase}: widgets drawn`).toBe(0)
-        expect(renders.sidebar, `${phase}: the sidebar drawn`).toBe(0)
-        const each = COUNTED[phase]
-        if (each === null) continue
-        expect(renders.tiles, `${phase}: Tiles drawn`).toBe(each.tiles * steps)
-        expect(renders.card, `${phase}: the card drawn`).toBe(each.card * steps)
-        for (const { code, reads } of keys)
-          expect(reads, `${phase}, ${code}: layout read first`).toEqual(
-            each.reads
-          )
+      for (const [phase, each] of Object.entries(measured)) {
+        const { tiles, card, reads } = COUNTED[phase]
+        for (const { keys, renders } of each) {
+          const drawn = { ...renders, reads: keys.flatMap((k) => k.reads) }
+          expect(drawn, `${phase}: what a key drew and read`).toEqual({
+            tiles,
+            card,
+            widgets: 0,
+            sidebar: 0,
+            reads,
+          })
+        }
       }
       // Each key is drawn without waiting for the host, near or far
       // (decision 11): no frame begins between a key and its commit, a
       // count however busy the machine is. It bounds no ms: a slow commit
       // in the key's own task counts none.
       const tiling = ["width", "maximize", "focus", "task", "cycle"]
-      const opening = measured["open and close"].keys
-      const open = keysOf(opening.filter((k) => k.code === "KeyE"))!
-      const close = keysOf(opening.filter((k) => k.code === "KeyW"))!
-      const counted = [
-        ...[...tiling, HIDDEN].map((phase) => ({
-          phase,
-          keys: keysOf(measured[phase].keys)!,
-        })),
-        { phase: "open", keys: open },
-        { phase: "close", keys: close },
-      ]
-      for (const { phase, keys } of counted) {
+      const open = keysOf(pressed(measured.open))!
+      const close = keysOf(pressed(measured.close))!
+      for (const [phase, each] of Object.entries(measured)) {
+        const keys = keysOf(pressed(each))!
         expect(keys.missed, `${phase}: keys not drawn`).toBe(0)
         expect(keys.framesLate.max, `${phase}: frames late`).toBe(0)
       }
@@ -485,7 +482,7 @@ for (const latency of [0, 150]) {
       // GitHub's runners are neither at rest nor alike, and their slowest
       // keys say so, but each phase's middle key does not (#2640): that
       // one is held there, at any load, and the slowest only told.
-      const all = keysOf(tiling.flatMap((phase) => measured[phase].keys))!
+      const all = keysOf(tiling.flatMap((phase) => pressed(measured[phase])))!
       const runner = process.env.CI
         ? `a runner at load ${loadACore().toFixed(2)} a core`
         : undefined
