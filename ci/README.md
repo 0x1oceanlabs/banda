@@ -225,15 +225,20 @@ works, as the fence's tests do; `BANDA_SAME_PATH=off` runs it as
 four, light and dark, solid and over glass, and compares each shot with
 the one kept in `client/desktop/e2e/shots/` (ADR 0100, decision 4). The
 glass is made of `e2e/backdrop.png`, white, mid grey and black side by
-side, not a real wallpaper. Fonts and their rendering differ machine to
-machine, so the shots are the window shards' own: only in CI does the
-spec compare, and elsewhere it puts each look in `test-results/themes/`
-for eyes.
+side, not a real wallpaper. In Banda's own theme, solid, light and dark,
+it shoots two pages more: `@banda/ui`'s elements in rows
+(`client/ui/src/testing/elements.tsx`, drawn for this picture alone and
+in no Banda), and the window at work: a Task that asks, one that works,
+a Question and the details beside it. Fonts and their rendering differ
+machine to machine, so the shots are the window shards' own: only in CI
+does the spec compare, and elsewhere it puts each look in
+`test-results/themes/` for eyes.
 
 A change that means to show fails the spec, and its shard uploads what
 it shot. `scripts/bless-shots.sh <run id>` keeps those shots in
-`e2e/shots/`; look at them before you commit them. A new look, with no
-shot yet, goes the same way.
+`e2e/shots/`; look at them before you commit them. The pull request then
+shows each picture before and after under *Files changed*. A new look,
+with no shot yet, goes the same way.
 
 ## macOS
 
