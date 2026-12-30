@@ -110,7 +110,6 @@ export const MEASURES: Outside[] = [
       "client/ui/src/components/emblem.tsx: gap-1.5",
       "client/ui/src/components/empty.tsx: gap-1.5",
       "client/ui/src/components/field.tsx: gap-5",
-      "client/ui/src/components/find-bar.tsx: h-9",
       "client/ui/src/components/hover-card.tsx: duration-100",
       "client/ui/src/components/icon-picker.tsx: size={18}",
       "client/ui/src/components/item.tsx: duration-100",

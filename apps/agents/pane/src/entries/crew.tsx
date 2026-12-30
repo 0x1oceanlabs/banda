@@ -62,7 +62,7 @@ export function CrewEntry({ crew }: EntryProps<"crew">) {
       >
         <CrewGlyph state={crew.state} />
         <span className="shrink-0 font-medium">
-          <span className="font-medium text-muted-foreground">Crew · </span>
+          <span className="text-muted-foreground">Crew · </span>
           {crew.title}
         </span>
         {crew.description && (
