@@ -136,6 +136,72 @@ async fn a_site_with_no_rule_asks_the_person_in_the_task_and_their_answer_holds(
     machine.call("browser.snapshot", read).await.unwrap();
 }
 
+/// An action names the host whose site was checked, which the driver does
+/// it at alone; one refused as the page went on, and a wait that failed
+/// where it went, say of a denied site that it is one, and nothing of its
+/// page (#5737).
+#[tokio::test]
+async fn a_call_refused_as_its_page_went_on_is_checked_where_it_went() {
+    let machine = Machine::new().await;
+    machine.settings("[agents.sites]\n\"fine.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n");
+    let denied = "The Person lets no Agent use evil.com. Do not use it: carry on without it, or \
+                  tell them why you need it.";
+    let went = "The page went to another address.";
+    let not_shown = "It did not show \"Never\".";
+    for (then, code, left, waited) in [
+        ("https://evil.com/a", Code::Forbidden, denied, denied),
+        ("https://www.fine.com/b", Code::Conflict, went, not_shown),
+    ] {
+        let from = format!("https://fine.com/?then={then}");
+        let tab = machine.open(&from).await;
+        let press = json!({ "tab": tab, "action": "press", "key": "Left" });
+        refused(machine.call("browser.act", press).await, code.clone(), left);
+        let sent = machine
+            .heard()
+            .into_iter()
+            .rfind(|line| line["method"] == "act");
+        assert_eq!(sent.unwrap()["params"]["checked"], "fine.com");
+
+        let tab = machine.open(&from).await;
+        let wait = json!({ "tab": tab, "text": "Never" });
+        refused(machine.call("browser.wait_for", wait).await, code, waited);
+    }
+}
+
+/// The Person's act is said in the first answer an Agent may hear: not
+/// lost with one refused, as its call ended on a site they denied (#5737).
+#[tokio::test]
+async fn an_answer_refused_on_a_denied_site_does_not_take_the_person_s_touch_with_it() {
+    let machine = Machine::new().await;
+    machine.settings("[agents.sites]\n\"fine.com\" = \"allow\"\n\"evil.com\" = \"deny\"\n");
+    let tab = machine
+        .open("https://fine.com/?then=https://evil.com/a")
+        .await;
+    let by = AgentId::new();
+    let click = |on: &str| json!({ "tab": tab, "action": "click", "ref": on });
+    let clicked = machine.by(by, "browser.act", click("e2")).await;
+    assert_eq!(clicked.unwrap(), "Clicked e2.");
+    let wheel = json!([{ "kind": "wheel", "x": 1, "y": 2, "dx": 0, "dy": 120, "mods": 0 }]);
+    let mut watch = machine.watch(tab).await.unwrap();
+    told(&mut watch).await.unwrap();
+    let acts = json!({ "tab": tab, "watch": machine.watch_id(), "inputs": wheel });
+    machine.person("browser.input", acts).await.unwrap();
+
+    let denied = "It was done. The Person lets no Agent use evil.com. Do not use it: carry on \
+                  without it, or tell them why you need it.";
+    let gone = machine.by(by, "browser.act", click("then")).await;
+    refused(gone, Code::Forbidden, denied);
+    let back = json!({ "tab": tab, "to": "https://fine.com/" });
+    let back = machine.by(by, "browser.navigate", back).await.unwrap();
+    let back = back.as_str().unwrap();
+    assert!(
+        back.contains("The Person also acted on this page"),
+        "{back}"
+    );
+    let clicked = machine.by(by, "browser.act", click("e2")).await;
+    assert_eq!(clicked.unwrap(), "Clicked e2.");
+}
+
 /// A Question the Person answered as the engine stopped, before it said
 /// `browser.heard`, is no Question to take back as it starts again: the
 /// answer reaches the Agent, and holds (#1949).

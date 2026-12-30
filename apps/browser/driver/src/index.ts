@@ -33,10 +33,11 @@ export {
   go,
   HISTORY,
   type History,
+  hostAt,
   LOADING,
   read,
   SETTLING,
   shown,
 } from "./page"
-export { noTab, Refusal } from "./refusal"
+export { noTab, Refusal, wentElsewhere } from "./refusal"
 export { goingTo, opening, POINTING, READING, stepOf } from "./steps"

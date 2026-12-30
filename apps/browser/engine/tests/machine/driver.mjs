@@ -249,6 +249,12 @@ createInterface({ input: process.stdin }).on("line", (line) => {
         for (const id of [...tabs.keys()]) closes(id)
         return none()
       }
+      // A key whose page goes on, to where `?then=` says, before the call
+      // comes, as the driver refuses it then.
+      if (params.key === "Left") {
+        tab.url = redirected(tab.url, "then")
+        return refuses("conflict", "The page went to another address.")
+      }
       // A key that closes its tab under the call.
       if (params.key === "Gone") {
         closes(params.tab)
@@ -291,9 +297,16 @@ createInterface({ input: process.stdin }).on("line", (line) => {
           })
         )
       }
+      // A link that takes its tab on, to where `?then=` says.
+      if (params.ref === "then") tab.url = redirected(tab.url, "then")
       return ok(shown(params.tab))
     }
     case "wait_for":
+      // A text that never comes, on a page that goes on meanwhile.
+      if (params.text === "Never") {
+        tab.url = redirected(tab.url, "then")
+        return refuses("conflict", 'It did not show "Never".')
+      }
       return ok(shown(params.tab))
     default:
       return say({

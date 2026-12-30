@@ -56,22 +56,20 @@ impl Machine {
     /// Person denied, or one they have not said of yet, which its Thread
     /// then asks them (ADR 0132, decision 5). `browser.toml` says first,
     /// then what they answered this Agent since the engine started. The
-    /// page is where the driver says the tab is now. Its own computer's
-    /// pages never ask.
+    /// page is where the driver says the tab is now, at the host it
+    /// answers. Its own computer's pages never ask.
     pub(super) async fn gated(
         &self,
         driver: &Driver,
         call: &Call,
         (agent, tab): (AgentId, u32),
-    ) -> Result<(), Refusal> {
+    ) -> Result<String, Refusal> {
         let one = json!({ "tab": tab });
         let project = Some(call.project());
         let at: Where = self
             .asked(project, driver, tab, "where", one, LISTING, false)
             .await?;
-        self.gate_at(call, (agent, tab), &at.url, false)
-            .await
-            .map(drop)
+        self.gate_at(call, (agent, tab), &at.url, false).await
     }
 
     /// Asks the window `what` of its tab `tab`, for at most `within`. An
@@ -147,8 +145,31 @@ impl Machine {
             if let Some(opened) = answer.get_mut("opened") {
                 *opened = json!(self.listed(call, decoded(opened.take())?));
             }
+            // Of a tab of the Person's window, the window said it.
+            if !yours {
+                self.say_touched(agent, tab, &mut answer);
+            }
         }
         decoded(answer)
+    }
+
+    /// What `call`'s caller hears of its `work` in the machine's tab `tab`,
+    /// which was `refused`: a conflict may be that the page went to another
+    /// host than the one checked, or say what the page lacks. It is checked
+    /// again where it is by now, so that a site the Agent may not use says
+    /// so and nothing of its page, and one with no rule asks (#5737).
+    pub(crate) async fn unlanded(
+        &self,
+        driver: &Driver,
+        call: &Call,
+        (tab, work): (u32, Work),
+        refused: Refusal,
+    ) -> Refusal {
+        if refused.code != Code::Conflict {
+            return refused;
+        }
+        let again = self.may(driver, call, tab, work).await;
+        again.err().unwrap_or(refused)
     }
 
     /// `tabs`, the window's and the machine's, as `call`'s caller hears of

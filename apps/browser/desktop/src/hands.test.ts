@@ -1,16 +1,5 @@
-import { readFileSync } from "node:fs"
 import { expect, test } from "vitest"
-import { hostAt, onWeb, pressOf } from "./hands"
-
-/** The cases the engine's `site.rs` runs too, which has the sites and
- * their rules. */
-const { sites } = JSON.parse(
-  readFileSync(new URL("../../cases/sites.json", import.meta.url), "utf8")
-) as { sites: { url: string; host: string | null }[] }
-
-test("a page's host is the engine's, and this computer's own pages have none", () => {
-  for (const { url, host } of sites) expect(hostAt(url), url).toBe(host ?? "")
-})
+import { onWeb, pressOf } from "./hands"
 
 test("a page on the web is at an http or https address, or blank", () => {
   expect(onWeb("https://mail.example.com/inbox")).toBe(true)
