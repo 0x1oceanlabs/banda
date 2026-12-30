@@ -10,6 +10,10 @@ _Accepted by Roma on 2026-12-29, who saw it built (#5752)._
 _Amended 2026-12-29 (#5762): the message box has two rows, the words and
 under them the controls, so 44 is no longer its height._
 
+_Amended 2026-12-30 (#5777): the set names a gap of 2 and the 80 ms of
+what goes, as the look Roma accepted has both. 36 is no height of the
+set. The check of decision 6 is there, and holds weights and times too._
+
 _It serves [what we build](../what-we-build.md), principle 3 (everything
 is an App: the Window and every App draw with one vocabulary), and is
 step 1 of the plan #5714. It amends
@@ -88,10 +92,10 @@ that set. The plan #5714 carries it into the Window, step by step.
    |---|---|
    | Signs | 16 beside words of 14, 14 beside words of 12, an arrow 12 |
    | Heights | 32 a row, a button, a field; 28 a small button; 24 a control of 12; 44 a head, a line over the message box; 48 a row of two lines; 20 a tag, 16 a count |
-   | Gaps | 4, 8, 12, 16, 24; 1 between rows. A sign and its words: 8 at 14, 4 at 12 |
+   | Gaps | 4, 8, 12, 16, 24; 1 between rows; 2 between small buttons side by side, and between a name and its line. A sign and its words: 8 at 14, 4 at 12 |
    | Inside | 12 to words, 8 to a sign |
    | Corners | 28, 20, 14, 11, 8, 4 and round (ADR 0080, decision 6, which stands) |
-   | Motion | 120, 200, 320 ms, and only where it says something |
+   | Motion | 120, 200, 320 ms, 80 for what goes, and only where it says something |
 
    The corner of 4 is a mark's, a box to tick or a key's cap: half the
    small corner and never above 4, worked out by `@banda/ui`
@@ -123,8 +127,10 @@ that set. The plan #5714 carries it into the Window, step by step.
      its grounds (`platform/look/engine/tests/themes.rs`).
    - A test on the Mark: each state's drawn middle is its box's, within
      half a pixel of a mark 16 across (`banda-mark.test.tsx`).
-   - The check that refuses a height, a gap or a sign's size off the set
-     is the plan's step 3, with a list that only falls.
+   - The look check refuses a height, a gap, a sign's size, a weight or
+     a time off the set, with a list that only falls (`look-measures`,
+     the plan's step 3). It does not see the room inside a thing, nor
+     which sign stands beside which words.
 
 ## Changes
 
@@ -143,6 +149,5 @@ that set. The plan #5714 carries it into the Window, step by step.
 
 - How the list, the talk and the message box are drawn with the set:
   the plan's step 2. The rest of the Window: step 4.
-- The lock for lengths: step 3.
 - The looks of the button's kinds (which is quiet, how Delete stands)
   and its words' weight: with step 2, on the main screen.

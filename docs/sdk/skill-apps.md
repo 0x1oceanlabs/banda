@@ -144,6 +144,10 @@ act reads `window.here.get()` as it runs.
   4 px grid.
 - `design.14` A value the vocabulary lacks becomes a named step, never a
   number.
+- `design.15` is a rule of Banda's own repository; for your App it is
+  advice, to look as Banda does: gaps of 4, 8, 12, 16 and 24, 1 between
+  rows and 2 between small buttons; a row, a button and a field 32 high; signs of 16 beside words of 14; weights
+  400, 500 and 600.
 
 ## Motion
 

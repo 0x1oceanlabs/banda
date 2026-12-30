@@ -650,9 +650,11 @@ and that Pane reads only its top folder there.
   (`@banda/ui/testing/architecture`), which fails when it finds none. The
   look check (`client/web/src/look.test.ts`) reads the same files that draw,
   stylesheets too, with `look` (`@banda/ui/testing/look`): a colour, corner,
-  type size, shadow, layer or length off Banda UI is refused, but for the
-  cases its list holds by group, each with its rule and its reason, a list
-  that only falls (ADR 0113). The `:has` check
+  type size, shadow, layer or length off Banda UI is refused, and a gap,
+  height, sign's size, weight or time off the set (ADR 0228, decision 3),
+  but for the cases its lists hold by group, each with its reason, here
+  and in `@banda/ui/testing/look-measures`, lists that only fall (ADR
+  0113). The `:has` check
   (`client/web/src/has.test.ts`) reads them too: a rule with `:has` styles
   the element that has and no other, as a rule that styles another by it
   (`group-has-*`, `has-[…]:[&>…]`) makes the page work every element's

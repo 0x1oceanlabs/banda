@@ -222,10 +222,11 @@ Five levels ([0080] d6), each inside the one above it:
 - A Group's plate is the tile's radius plus its margin, half a gap
   ([0065] d6).
 - **Spacing**: 8 px between tiles and round the Strip (`[gaps]`), 8 inside
-  a panel. A gap is 4, 8, 12, 16 or 24, and 1 between rows; inside a
+  a panel. A gap is 4, 8, 12, 16 or 24, 1 between rows, and 2 between
+  small buttons side by side, and between a name and its line; inside a
   thing with an edge its words stand 12 from it, a sign 8 ([0228] d3).
-  Tailwind's halves (2 px) stay where a screen is not yet drawn on the
-  set (#5714).
+  Tailwind's other halves (6, 10 px) stay where a screen is not yet drawn
+  on the set (#5714).
 - **A tile's surface** is `SURFACE` of `@banda/ui`, written once: the
   card, a Task's own window and the old tile draw on it (#4425).
 - **Heights** ([0228] d3): a row, a button and a field 32; a small
@@ -234,7 +235,15 @@ Five levels ([0080] d6), each inside the one above it:
   button, field, badge and menu's row have them. Not yet on the set: the
   bar 36 (macOS 38), a Pane header 40, an icon button 20 inside a row or
   a tab (`icon-row`), a sidebar row about 28, a card three lines (#5714,
-  steps 2 and 4).
+  steps 2 and 4). 36 is no height of the set: the Question's answers and
+  its field keep it by Roma's word of 2026-12-29, and the heads of 36 are
+  step 4's.
+- **The set is held** by the look check (`design.15`, #5777): a gap, a
+  height, a sign's size, a weight or a time off it is refused in the
+  Window and Banda's own Apps, with the measure to take instead. What is
+  off it today is listed in `client/ui/src/testing/look-measures.ts`,
+  which only falls. What the check cannot see, a review looks at
+  ([0228] d6).
 - **Under the hand** ([0228] d5): what can be pressed stands on the text
   at 5% under the pointer and at 8% where one is: the open row, a menu's
   row under the hand or the keys, an icon button pressed or on
@@ -301,7 +310,7 @@ something ([0099] d4):
 | an event shows at least | 1.5 s, so fast tools do not flicker |
 | `>_` cursor | 530 ms |
 | a Group plate at work breathes; a change of state crossfades | 3.2 s; 0.6 s ([0065] d6) |
-| a touch; what comes and goes; what moves | 120; 200; 320 ms, eased (`--dur-fast`, `--dur`, `--dur-slow`), and only where it says something ([0228] d3) |
+| what goes; a touch; what comes; what moves | 80; 120; 200; 320 ms, eased (`--dur-out`, `--dur-fast`, `--dur`, `--dur-slow`), and only where it says something ([0228] d3) |
 | the tiling | niri's springs, `[motion]` in `look.toml` |
 
 - **A first draw has no news.** A mark, a plate or a satellite drawn for
