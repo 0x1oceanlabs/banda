@@ -332,9 +332,16 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       act: "stop",
     })
     const failed: AppUpdate = { ...old, phase: "failed", why: "no space left" }
-    expect(rowOf(moved({}, failed), now)).toMatchObject({
-      kind: "failed",
-      from: "6261",
+    const broke = rowOf(moved({ ready: "0.6283.0", waits }, failed), now)
+    expect(broke).toMatchObject({ kind: "failed", from: "6261" })
+    expect(broke.to).toBeUndefined()
+    // Nothing holds the engine: it still says it moves by itself.
+    const machine = moved({ ready: "0.6283.0", waits })
+    expect(
+      headOf([{ machine, row: rowOf(machine, now) }], old, now)
+    ).toMatchObject({
+      title: "Banda Dev 6283 is ready",
+      say: "Updates by itself in a moment. This window runs 6261.",
     })
     // One as new as its engine, or newer, says nothing of itself.
     for (const running of ["0.6282.0", "0.6283.0"])
@@ -362,15 +369,7 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     })
     expect(headOf(rows, old, now).say).toBe("M1PRO and devbox run an older one")
     // Its engine moved, and has not looked yet: what it runs is out.
-    const {
-      newest: _,
-      looked: __,
-      ...unlooked
-    } = said({
-      running: "0.6282.0",
-      app: old,
-    })
-    const fresh = { ...here, said: unlooked }
+    const fresh = with_(old, { running: "0.6282.0", newest: undefined })
     const row = rowOf(fresh, now)
     expect(headOf([{ machine: fresh, row }], old, now)).toMatchObject({
       title: "Banda Dev 6282 is out",
