@@ -97,6 +97,10 @@ test("an Arc that goes says what is lost and hands it to the Arc picked; Undo br
     "It leads 2 Tasks and hears of all the others. They go on, but no Arc hears of them all."
   )
   await pictures(window, "next-arc-leaving", [1440, 390])
+  // It comes back from the phone's width in a transition.
+  await dialog.evaluate((it) =>
+    Promise.all(it.getAnimations().map((one) => one.finished))
+  )
   const height = (await dialog.boundingBox())!.height
   await pick("cloud arc")
   await expect(
