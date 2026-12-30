@@ -703,7 +703,7 @@ function FindBar({
 }) {
   return (
     <div className="absolute top-2 right-4 z-10 w-72 max-w-[calc(100%-2rem)] rounded-card bg-popover text-popover-foreground shadow-float ring-1 ring-foreground/10">
-      <InputGroup className="h-9 border-transparent bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
+      <InputGroup className="h-8 border-transparent bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
         <InputGroupInput
           ref={field}
           value={query}

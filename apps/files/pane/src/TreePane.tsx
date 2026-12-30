@@ -1465,7 +1465,7 @@ function FolderView({
         onFilter={() => startFilter("")}
       />
       {filter !== null && (
-        <div className="flex h-8 shrink-0 items-center gap-1.5 border-b pr-1 pl-2.5">
+        <div className="flex h-8 shrink-0 items-center gap-1 border-b pr-1 pl-2.5">
           <SearchIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <input
             ref={filterField}
@@ -1523,10 +1523,10 @@ function FolderView({
         <div
           role="status"
           aria-label="Follow"
-          className="flex h-6 shrink-0 items-center gap-1.5 border-t px-2.5 text-meta text-muted-foreground"
+          className="flex h-6 shrink-0 items-center gap-1 border-t px-2.5 text-meta text-muted-foreground"
         >
           <span
-            className="flex items-center gap-1.5"
+            className="flex items-center gap-1"
             style={thread ? { color: colour(thread.id) } : undefined}
           >
             <LocateFixedIcon className="size-3" />
@@ -1630,7 +1630,7 @@ function ViewSwitch({
           aria-label={SHOWN[one].name}
           title={keyLabel(idOf(one), SHOWN[one].name)}
           className={cn(
-            "size-5.5 shrink-0",
+            "shrink-0",
             one === view
               ? "bg-foreground/8 text-foreground hover:bg-foreground/10"
               : "text-muted-foreground"

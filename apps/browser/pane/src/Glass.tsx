@@ -108,7 +108,7 @@ function Drives({
  * across its foot. */
 const PLACES = {
   foot: "bottom-3 left-1/2 max-w-[calc(100%-24px)] -translate-x-1/2 gap-2 rounded-full py-1 pr-1 whitespace-nowrap",
-  card: "inset-x-3 bottom-3 flex-wrap gap-2.5 rounded-control py-2 pr-2 pl-3",
+  card: "inset-x-3 bottom-3 flex-wrap gap-2 rounded-control py-2 pr-2 pl-3",
 }
 
 /** Banda's glass over a page, which says what a Thread does there or
@@ -304,7 +304,7 @@ export function Cursor({ at, title }: { at: Point; title: string }) {
     <div
       aria-hidden
       data-cursor={title}
-      className="absolute top-0 left-0 flex items-start transition-transform duration-300 ease-out motion-reduce:transition-none"
+      className="absolute top-0 left-0 flex items-start transition-transform duration-(--dur) ease-out motion-reduce:transition-none"
       style={{ transform: `translate(${at.x}px, ${at.y}px)` }}
     >
       <MousePointer2Icon

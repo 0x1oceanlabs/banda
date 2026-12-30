@@ -41,7 +41,7 @@ export function PullCard({ address, project, engine }: CardProps) {
     <div className="grid gap-2">
       <div className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
         <State page={page.value} />
-        <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-code text-foreground">
+        <span className="inline-flex min-w-0 items-center gap-1 font-mono text-code text-foreground">
           <span className="truncate">{pr.head}</span>
           <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
           <span className="truncate">{pr.base}</span>

@@ -326,7 +326,7 @@ export function Shell({
         {tabsAt && <TabsSwitch now={tabsAt} onMove={onMove} />}
       </PaneHeader>
       {under && (
-        <div className="flex h-9 shrink-0 items-center border-b bg-tile px-1.5">
+        <div className="flex h-8 shrink-0 items-center border-b bg-tile px-1.5">
           <TabStrip {...tabs} watched={body.watched} side="top" />
         </div>
       )}

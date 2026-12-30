@@ -38,7 +38,7 @@ export function LimitRow({
     >
       <summary
         aria-label={machine ? `${name}, ${machine}` : name}
-        className="flex h-6.5 cursor-pointer list-none items-center gap-2 rounded-control px-2 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="flex h-7 cursor-pointer list-none items-center gap-2 rounded-control px-2 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <span aria-hidden className="flex size-4 shrink-0">
           {emblem}

@@ -61,7 +61,7 @@ export function CrewEntry({ crew }: EntryProps<"crew">) {
         )}
       >
         <CrewGlyph state={crew.state} />
-        <span className="shrink-0 font-[550]">
+        <span className="shrink-0 font-medium">
           <span className="font-medium text-muted-foreground">Crew · </span>
           {crew.title}
         </span>
@@ -173,7 +173,7 @@ export function Strip({
     <div
       data-slot="crew-strip"
       className={cn(
-        "flex h-5 min-w-0 items-center gap-2.5 overflow-hidden text-meta whitespace-nowrap",
+        "flex h-5 min-w-0 items-center gap-2 overflow-hidden text-meta whitespace-nowrap",
         className
       )}
     >

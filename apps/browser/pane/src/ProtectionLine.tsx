@@ -46,7 +46,7 @@ export function ProtectionLine({
     <PageLine
       label="Protection"
       icon={
-        <ShieldAlertIcon className="size-3.75 shrink-0 text-muted-foreground" />
+        <ShieldAlertIcon className="size-4 shrink-0 text-muted-foreground" />
       }
       title={PROTECTION_TITLE}
       says={protectionWords(step).says}

@@ -208,14 +208,14 @@ function Shown({
     : [CircleCheckIcon, "Closed", "text-primary"]
   return (
     <div className="flex h-full flex-col">
-      <header className="grid shrink-0 gap-1.5 border-b px-4 pt-3.5 pb-2.5">
+      <header className="grid shrink-0 gap-1 border-b px-4 pt-3.5 pb-2.5">
         <h1 className="text-ui font-medium">
           {page.title}{" "}
           <span className="font-normal text-muted-foreground">
             #{page.issue.number}
           </span>
         </h1>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
           <Pill Icon={Icon} tone={tone} said={said} />
           <span>
             {page.author || "Someone"} opened it{" "}
@@ -223,7 +223,7 @@ function Shown({
           </span>
         </div>
       </header>
-      <div className="grid min-h-0 flex-1 content-start gap-3.5 overflow-y-auto px-4 py-3">
+      <div className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-3">
         {page.body.trim() ? (
           <Markdown>{page.body}</Markdown>
         ) : (
@@ -274,7 +274,7 @@ function IssueFoot({
     }
   }
   return (
-    <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-2.5">
+    <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-2.5">
       <span
         role={refused ? "alert" : undefined}
         className={`min-w-0 text-meta ${refused ? "text-destructive" : "text-muted-foreground"}`}

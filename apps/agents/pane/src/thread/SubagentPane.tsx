@@ -575,13 +575,13 @@ function StatusBar({
         data-slot="subagent-status"
         data-look={status.look}
         aria-label={statusWords(status)}
-        className="flex min-h-12 items-center gap-2.5 rounded-card border bg-block py-2 pr-2 pl-3.5 text-ui whitespace-nowrap text-muted-foreground @max-[26rem]/status:flex-wrap @max-[26rem]/status:gap-y-2"
+        className="flex min-h-12 items-center gap-2 rounded-card border bg-block py-2 pr-2 pl-3.5 text-ui whitespace-nowrap text-muted-foreground @max-[26rem]/status:flex-wrap @max-[26rem]/status:gap-y-2"
       >
         <Satellite state={status.look} size={12} />
         {/* Narrow, its words take the first line whole, past the satellite. */}
         <p
           className={cn(
-            "flex min-w-0 flex-1 items-center gap-1.5 @max-[26rem]/status:basis-[calc(100%-1.375rem)]",
+            "flex min-w-0 flex-1 items-center gap-1 @max-[26rem]/status:basis-[calc(100%-1.25rem)]",
             FADES
           )}
         >
@@ -601,7 +601,7 @@ function StatusBar({
           variant="outline"
           size="sm"
           // Under its words, on a second line.
-          className="shrink-0 @max-[26rem]/status:ml-5.5"
+          className="shrink-0 @max-[26rem]/status:ml-5"
           onClick={ask.onAsk}
         >
           <AtSignIcon aria-hidden />

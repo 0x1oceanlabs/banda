@@ -9,7 +9,7 @@ import type { Act, Navigate, WaitFor } from "@banda/contract/browser"
 
 /** How long the Thread's cursor takes to go where its hands act: they
  * wait for it, so the Person sees where they act before they do. The
- * Pane's cursor glides as long. */
+ * Pane's cursor glides 200 ms of them, and rests there. */
 export const POINTING = 300
 
 /** How much of an element's or a file's name a step says. */

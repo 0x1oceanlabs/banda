@@ -18,6 +18,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* What moves with no time of its own named: a hover's 120 ms. */
+  --default-transition-duration: var(--dur-fast);
   --font-heading: var(--font-sans);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);

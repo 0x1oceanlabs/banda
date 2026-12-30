@@ -270,16 +270,16 @@ function Shown({
   const code = codeOf(page)
   return (
     <div className="flex h-full flex-col">
-      <header className="grid shrink-0 gap-1.5 px-4 pt-3.5 pb-2.5">
+      <header className="grid shrink-0 gap-1 px-4 pt-3.5 pb-2.5">
         <h1 className="text-ui font-medium">
           {pr.title}{" "}
           <span className="font-normal text-muted-foreground">
             #{page.pull.number}
           </span>
         </h1>
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-meta text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
           <State page={page} />
-          <span className="inline-flex min-w-0 items-center gap-1.5 font-mono text-code text-foreground">
+          <span className="inline-flex min-w-0 items-center gap-1 font-mono text-code text-foreground">
             <span className="truncate">{pr.head}</span>
             <ArrowRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="truncate">{pr.base}</span>
@@ -323,7 +323,7 @@ function Shown({
         </div>
         <TabsContent
           value="summary"
-          className="min-h-0 flex-1 gap-3.5 overflow-y-auto px-4 py-3"
+          className="min-h-0 flex-1 gap-4 overflow-y-auto px-4 py-3"
         >
           <div className="text-meta text-muted-foreground">
             {page.author || "Someone"} opened it{" "}
@@ -387,7 +387,7 @@ function Checks({ page, show }: { page: Page; show: () => void }) {
   const { passed, failed, running } = page.snapshot.counted
   if (passed + failed + running === 0) return null
   return (
-    <section className="grid justify-items-start gap-1.5">
+    <section className="grid justify-items-start gap-1">
       <h2 className="text-meta font-medium text-muted-foreground">Checks</h2>
       {/* In short here; a click shows them one by one. */}
       <button
@@ -419,9 +419,9 @@ export function Counts({ page }: { page: Page }) {
   // None ran, or each was skipped: nothing to say.
   if (shown.length === 0) return null
   return (
-    <span className="flex flex-wrap gap-x-4 gap-y-1">
+    <span className="flex flex-wrap gap-x-4 gap-y-1 text-meta">
       {shown.map(([Icon, count, said, tone]) => (
-        <span key={said} className="inline-flex items-center gap-1.5">
+        <span key={said} className="inline-flex items-center gap-1">
           <Icon className={`size-3.5 ${tone}`} />
           {count} {said}
         </span>

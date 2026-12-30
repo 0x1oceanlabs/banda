@@ -647,10 +647,10 @@ function SummaryRow({
 }) {
   const summary = summaryOf(crew)
   return (
-    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+    <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2">
       <p
         data-slot="crew-summary"
-        className="flex min-w-0 flex-wrap items-center gap-x-1.5 tabular-nums"
+        className="flex min-w-0 flex-wrap items-center gap-x-1 tabular-nums"
       >
         <Counts counts={summary.counts} />
         <Clock crew={crew} />
@@ -1131,7 +1131,7 @@ function TimelineView({
                 picked === lane.key && "bg-foreground/8"
               )}
             >
-              <span className="flex w-[40%] max-w-56 shrink-0 items-center gap-1.5 pr-3 whitespace-nowrap">
+              <span className="flex w-[40%] max-w-56 shrink-0 items-center gap-1 pr-3 whitespace-nowrap">
                 <Label label={lane.label} />
                 {lane.attempt && (
                   <span className="shrink-0 rounded-small bg-foreground/8 px-1 text-meta text-muted-foreground">
@@ -1163,7 +1163,7 @@ function TimelineView({
             ["failed", "failed"],
           ] as const
         ).map(([look, words]) => (
-          <span key={look} className="flex items-center gap-1.5">
+          <span key={look} className="flex items-center gap-1">
             <i
               className="block h-1.5 w-4 rounded-full"
               style={{ background: SATELLITE_COLOURS[look] }}
@@ -1243,7 +1243,7 @@ function AgentDetail({
         {detail.facts.map((fact) => (
           <div key={fact.name} className="contents">
             <dt className="text-muted-foreground">{fact.name}</dt>
-            <dd className="flex min-w-0 items-center gap-1.5">
+            <dd className="flex min-w-0 items-center gap-1">
               {fact.look && <Satellite state={fact.look} size={8} />}
               {fact.value}
             </dd>
