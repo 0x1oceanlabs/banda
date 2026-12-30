@@ -12,7 +12,7 @@
  * and back builds no Pane anew.
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import type { Machine } from "@banda/core"
+import { type Machine, sameData } from "@banda/core"
 import { HostsContext, useRun, useSelected, useStore } from "@banda/core/react"
 import { BandaMark } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
@@ -477,9 +477,9 @@ export const Card = memo(function Card({
   )
   const [shut, setShut] = useState<ReadonlyMap<string, string>>(new Map())
   const unshut = useCallback(
-    (thread: string | undefined) =>
+    (thread: string) =>
       setShut((shut) => {
-        if (thread === undefined || !shut.has(thread)) return shut
+        if (!shut.has(thread)) return shut
         const left = new Map(shut)
         left.delete(thread)
         return left
@@ -490,7 +490,7 @@ export const Card = memo(function Card({
     (own: AsideSwitch | undefined) => {
       if (hostId === undefined) return
       setAsides((asides) => {
-        if (sameSwitch(asides.get(hostId), own)) return asides
+        if (sameData(asides.get(hostId), own)) return asides
         const told = new Map(asides)
         if (own) told.set(hostId, own)
         else told.delete(hostId)
@@ -884,14 +884,6 @@ export const Card = memo(function Card({
     </>
   )
 })
-
-/** Whether a Thread's switch says what it said before: what it keeps
- * comes back as a new value that says the same. */
-const sameSwitch = (a: AsideSwitch | undefined, b: AsideSwitch | undefined) =>
-  a?.shown === b?.shown &&
-  a?.show === b?.show &&
-  a?.keep === b?.keep &&
-  JSON.stringify(a?.kept) === JSON.stringify(b?.kept)
 
 /** Each Pane's `Doors`: the same element while the Pane and its zoom are
  * the same, so that its tile's memo holds as others open and close
