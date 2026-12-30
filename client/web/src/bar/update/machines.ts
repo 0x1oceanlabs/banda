@@ -41,6 +41,9 @@ export type MachineUpdates = {
   /** Its engine answers no `updates.state`: one older than ADR 0119's
    * step 3. */
   refused?: boolean
+  /** This page is in Banda's app there, so what the app runs is what the
+   * Person looks at; a browser at the machine's door runs its engine's. */
+  inApp?: boolean
 }
 
 /** What a machine's row is. */
@@ -131,7 +134,11 @@ export function rowOf(
   const held = said?.chosen !== undefined && said.app?.phase === "ready"
   const app = machine.host === undefined && !held ? said?.app : undefined
   const row = app
-    ? withApp(ofWindow(engine, app, said!.running), app, said?.with_app)
+    ? withApp(
+        machine.inApp ? ofWindow(engine, app, said!.running) : engine,
+        app,
+        said?.with_app
+      )
     : engine
   if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
@@ -291,13 +298,17 @@ function heldRow(
 
 /** `engine`, of one that runs `running`, as this window's app stands
  * beside it: an app older than its engine is what the Person looks at, so
- * the row names its version, and is not up to date (#5831). */
+ * a machine is not up to date with it, and its row names its version
+ * (#5831). What the engine does by itself stays the engine's, and why
+ * says the window's version too. */
 function ofWindow(engine: Row, app: AppUpdate, running: string): Row {
   const have = shortOf(app.running)
   const runs = shortOf(running)
   if (!have || !runs || !above(running, app.running)) return engine
-  if (engine.kind !== "ok" && engine.kind !== "behind")
-    return { ...engine, from: have }
+  if (engine.kind !== "ok" && engine.kind !== "behind") {
+    const window = `This window runs ${have}.`
+    return { ...engine, why: engine.why ? `${engine.why} ${window}` : window }
+  }
   return {
     kind: "behind",
     from: have,
@@ -318,7 +329,7 @@ function withApp(engine: Row, app: AppUpdate, stops = false): Row {
       return {
         ...engine,
         kind: "failed",
-        from: engine.from ?? have,
+        from: have ?? engine.from,
         status: "Couldn't update",
         why: plainOf(app.why ?? ""),
         details: app.why,
@@ -737,9 +748,13 @@ function restOf(
       title: `${name}'s updates are off`,
       say: lineOf(here.row.why),
     }
-  const newest = newestOf(
-    app,
-    rows.map(({ machine }) => machine)
+  const newest = higher(
+    newestOf(
+      app,
+      rows.map(({ machine }) => machine)
+    ),
+    // Before any look, what this window's engine runs is out.
+    here?.row.window ? here.machine.said?.running : undefined
   )
   const title = newest ? saidOf(name, newest) : name
   // One that said nothing yet names no version below it.
