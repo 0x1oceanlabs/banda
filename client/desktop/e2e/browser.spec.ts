@@ -176,11 +176,9 @@ async function lentTab(
   task: RegExp = /hello/
 ): Promise<number> {
   const { page } = window
-  const listed = async (): Promise<number[]> =>
-    (await agentAnswers(window, "browser_tabs", {})).map(
-      (tab: { id: number }) => tab.id
-    )
-  const before = await listed()
+  const listed = (): Promise<{ id: number; url: string }[]> =>
+    agentAnswers(window, "browser_tabs", {})
+  const before = (await listed()).map((tab) => tab.id)
   let bar = addressBar(page)
   if (await bar.count()) {
     await page.getByRole("button", { name: "New tab", exact: true }).click()
@@ -190,10 +188,14 @@ async function lentTab(
   await bar.press("Enter")
   await page.getByRole("button", { name: "Lend this tab to a Task" }).click()
   await page.getByRole("menu").getByRole("menuitem", { name: task }).click()
+  // A tab is lent before its page has come, and an Agent is refused a
+  // lent tab that shows no web page: the tab is theirs once it shows one.
   let lent: number | undefined
   await expect
     .poll(async () => {
-      lent = (await listed()).find((id) => !before.includes(id))
+      lent = (await listed()).find(
+        (tab) => !before.includes(tab.id) && tab.url.startsWith("http")
+      )?.id
       return lent
     })
     .toBeDefined()
