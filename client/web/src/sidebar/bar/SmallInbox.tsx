@@ -30,7 +30,7 @@ const sidebarOf = (here: Here) => here.sidebar
 
 /** The counts' look on the Bar, whichever way a click goes. */
 const TRIGGER =
-  "flex h-6 items-center gap-2.5 rounded-control px-2 text-meta font-semibold tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted"
+  "flex h-6 items-center gap-2 rounded-control px-2 text-meta font-semibold tabular-nums outline-none hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted"
 
 /** Where the focus is no popup of the small inbox's own takes it from:
  * a card's menu, the Later picker, a dialog, a toast, a cut title's tip. */

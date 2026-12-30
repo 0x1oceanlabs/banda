@@ -156,7 +156,7 @@ function Number({ value }: { value: number }) {
       <span
         key={value}
         className={cn(
-          "leading-4 motion-safe:duration-300",
+          "leading-4 motion-safe:duration-(--dur)",
           from && "motion-safe:animate-in motion-safe:fade-in-0",
           from === "below" && "motion-safe:slide-in-from-bottom-3",
           from === "above" && "motion-safe:slide-in-from-top-3"

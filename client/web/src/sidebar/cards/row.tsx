@@ -3,7 +3,7 @@
  * Task's card, a Pane's row, an Arc's line and a New line are drawn on,
  * to the design's look (`docs/design/README.md`, "The sidebar"). A row of
  * one line is 32 px, a card of two 48. Under the pointer it takes a 5% fill, which comes at
- * once and goes over 100 ms (`HOVER_FILL`; ADR 0088, decision 2); the open
+ * once and goes over 80 ms (`HOVER_FILL`; ADR 0088, decision 2); the open
  * one's is 8%. Its acts stand over its right, in its time's place, at its
  * own inset. `rows.test.ts` holds that no row of the list draws its hover
  * or its height another way.
@@ -13,9 +13,9 @@ import type { MouseEvent, ReactNode } from "react"
 
 /** The hover's fill, a layer under a row that fades: it shows where the
  * row, `data-row-fill`, or the row its acts stand in, is under the pointer
- * (`globals.css`). At once in, over 100 ms out, by its opacity alone. */
+ * (`globals.css`). At once in, over 80 ms out, by its opacity alone. */
 export const HOVER_FILL =
-  "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-100 before:ease-(--ease-exit)"
+  "before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:rounded-[inherit] before:bg-foreground/5 before:opacity-0 before:transition-opacity before:duration-(--dur-out) before:ease-(--ease-exit)"
 
 /** A row's surface, spread on the element that is the row: its fill
  * under the pointer, and the open one's; a row of one line is 32 px.

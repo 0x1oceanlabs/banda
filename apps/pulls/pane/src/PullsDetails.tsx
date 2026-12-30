@@ -89,7 +89,7 @@ function PullRows({
         title={words}
         aria-label={words}
         end={
-          <span className="flex items-center gap-1.5 text-meta whitespace-nowrap text-muted-foreground">
+          <span className="flex items-center gap-2 text-meta whitespace-nowrap text-muted-foreground">
             {step && <span>{step}</span>}
             <span>{number}</span>
           </span>

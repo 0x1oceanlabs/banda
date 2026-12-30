@@ -112,7 +112,7 @@ export function GroupHeader({
       onPointerLeave={() => setClicked(false)}
       className={cn(
         "relative isolate flex min-h-8 items-center rounded-control px-2 text-ui",
-        crowded ? "gap-x-1" : "gap-x-1.5",
+        crowded ? "gap-x-1" : "gap-x-2",
         // If the counts would squeeze out the name, keep them together
         // under it. The shared menu stays beside the name on either line.
         counts && "flex-wrap",
@@ -140,7 +140,7 @@ export function GroupHeader({
         className={cn(
           "flex min-h-6 min-w-0 grow items-center rounded-control text-left outline-none",
           counts ? "basis-20" : "basis-0",
-          crowded ? "gap-1" : "gap-1.5"
+          crowded ? "gap-1" : "gap-2"
         )}
         // The focus stays where it was: on the list, or in a Pane.
         onMouseDown={(event) => event.preventDefault()}
@@ -149,7 +149,7 @@ export function GroupHeader({
           onFold()
         }}
       >
-        <ProjectSign project={project} size={14} />
+        <ProjectSign project={project} size={16} />
         <span
           className={cn(
             "min-w-0 truncate",
@@ -174,7 +174,7 @@ export function GroupHeader({
         <ChevronRightIcon
           aria-hidden
           className={cn(
-            "size-3 shrink-0 text-muted-foreground/50 transition-transform duration-150 ease-(--ease)",
+            "size-3 shrink-0 text-muted-foreground/50 transition-transform duration-(--dur-fast) ease-(--ease)",
             !folded && "rotate-90"
           )}
         />
@@ -188,7 +188,7 @@ export function GroupHeader({
         className={cn(
           "flex max-w-full shrink-0 flex-wrap items-center justify-end text-meta tabular-nums",
           counts && "min-h-5",
-          crowded ? "gap-1" : "gap-1.5",
+          crowded ? "gap-1" : "gap-2",
           showMenu && !shared && "min-w-5"
         )}
       >

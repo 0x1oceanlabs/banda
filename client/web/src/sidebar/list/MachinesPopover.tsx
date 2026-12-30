@@ -112,7 +112,7 @@ export function MachinesPopover() {
             data-standing={standing}
             className={cn(
               "mr-auto text-muted-foreground",
-              call && "max-w-40 gap-1.5",
+              call && "max-w-40 gap-1",
               standing === "asks" && "text-attention",
               standing === "refused" && "text-destructive"
             )}

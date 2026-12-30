@@ -227,7 +227,7 @@ function Line({
         >
           <span
             data-acts-time=""
-            className="flex max-w-full min-w-0 items-center gap-1.5 [grid-area:1/1]"
+            className="flex max-w-full min-w-0 items-center gap-2 [grid-area:1/1]"
           >
             {line.right}
           </span>
@@ -237,7 +237,7 @@ function Line({
         line.right && (
           <span
             className={cn(
-              "ml-auto flex shrink-0 items-center justify-end gap-1.5",
+              "ml-auto flex shrink-0 items-center justify-end gap-2",
               WAITS
             )}
           >

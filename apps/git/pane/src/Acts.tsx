@@ -126,7 +126,7 @@ function Revert({
           <PopoverTitle className="break-all">{title}</PopoverTitle>
           <PopoverDescription>{about}</PopoverDescription>
         </PopoverHeader>
-        <div className="flex justify-end gap-1.5">
+        <div className="flex justify-end gap-2">
           <PopoverClose render={<Button variant="ghost" size="sm" />}>
             Cancel
           </PopoverClose>

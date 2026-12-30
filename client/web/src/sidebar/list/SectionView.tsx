@@ -253,7 +253,7 @@ export function SectionView({
             tabIndex={-1}
             className={cn(
               "w-full rounded-control px-2 py-1 text-left text-meta text-muted-foreground/70 outline-none hover:text-foreground",
-              children && "flex items-center gap-1.5"
+              children && "flex items-center gap-2"
             )}
             onMouseDown={(event) => event.preventDefault()}
             onClick={(event) => picking?.expand(event.currentTarget)}

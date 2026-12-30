@@ -114,7 +114,7 @@ export function DetailsSection({
           )}
         />
       )}
-      <span className="ml-auto flex min-w-0 items-center gap-1.5 tabular-nums">
+      <span className="ml-auto flex min-w-0 items-center gap-2 tabular-nums">
         {sum}
       </span>
       {/* The room ⋯ takes while it shows, so the sum moves aside for it. */}
@@ -212,7 +212,7 @@ export function DetailsRow({
           {leads}
         </span>
       )}
-      {end && <span className="flex shrink-0 items-center gap-1.5">{end}</span>}
+      {end && <span className="flex shrink-0 items-center gap-2">{end}</span>}
     </>
   )
   const look = cn(
