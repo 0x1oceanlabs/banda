@@ -5,7 +5,8 @@
  * one that sleeps, or Someday, with no time (ADR 0098, decision 12); ↑ ↓
  * and Enter pick. Its first line follows where the Thread stands, so Z
  * then Enter does what is most likely. A Thread that asks may be put off
- * too: it waits with its question (decision 11). It is the sidebar
+ * too: it waits with its question (decision 11). An Arc put off is stopped
+ * till it wakes, which the picker says (ADR 0227, decision 9). It is the sidebar
  * list's, and what is picked, the Thread's App does, by its item actions
  * (ADR 0087, decision 12).
  */
@@ -296,6 +297,11 @@ function Picking({
       {listed.mark === "asking" && (
         <p className="px-2 pb-1.5 text-meta text-muted-foreground">
           It waits with its question
+        </p>
+      )}
+      {listed.arc && (
+        <p className="px-2 pb-1.5 text-meta text-muted-foreground">
+          Its Tasks go on. It hears of them when it wakes.
         </p>
       )}
       <Input

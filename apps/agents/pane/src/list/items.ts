@@ -756,12 +756,12 @@ function hostOf(window: WindowApi, project: string): string | undefined | null {
  * machine refuses, as one whose sub-agent is at work, stays as it was,
  * Panes and all, and a toast says why. With `to` a Project on another
  * machine, or for a Thread at work, which moves when its turn ends (ADR
- * 0125), the dialog opens with it picked, as it says first what goes and
- * what stays, and when. With the Project it
- * is in, nothing. It goes `once`, as a delete does, so a move said to
- * have failed never lands later (ADR 0096, decision 8). Only the Person
- * binds a key to it (ADR 0083, decision 3): it takes a Thread across the
- * wall between Projects, where the other Project's Agents read it.
+ * 0125), or for an Arc, the dialog opens with it picked, as it says first
+ * what goes and what stays, and when. With its own Project, nothing. It
+ * goes `once`, as a delete does, so a move said to have failed never lands
+ * later (ADR 0096, decision 8). Only the Person binds a key to it (ADR
+ * 0083, decision 3): it takes a Thread across the wall between Projects,
+ * where the other Project's Agents read it.
  */
 const move: ItemAction = {
   id: "agents.move-task",
@@ -785,7 +785,8 @@ const move: ItemAction = {
     if (
       typeof to !== "string" ||
       hostOf(window, to) !== (at.listed.host ?? undefined) ||
-      busy(at.listed.mark)
+      busy(at.listed.mark) ||
+      at.listed.arc
     ) {
       window.top(MOVE, {
         project: at.project,

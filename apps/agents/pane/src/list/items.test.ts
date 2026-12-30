@@ -656,6 +656,12 @@ test("Move with no Project, or one on another machine, opens Move Thread, and se
   move.run(arc.window, { ...at, to: "a1" })
   expect(arc.asked).toEqual([{ host: "arc", name: "agents.move_task" }])
   expect(arc.tops).toEqual([])
+
+  // An Arc's dialog says first what goes with it (ADR 0227, decision 9).
+  const its = fake(listed({ arc: {} }))
+  move.run(its.window, { ...at, to: "s2" })
+  expect(its.tops).toEqual([["agents.move", { ...at, to: "s2" }]])
+  expect(its.sent).toEqual([])
 })
 
 test("a delete its host refuses keeps the Thread's Panes with a toast, and one whose host is away is not sent", async () => {

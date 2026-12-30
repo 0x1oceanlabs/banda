@@ -207,18 +207,19 @@ test("an Arc's line: what fits a chat its section keeps; an archived one, and a 
   const arc = { ...rest, arc: {} }
   expect(entriesOf("open", arc, folder)).toEqual([
     ["open", "beside", "side"],
-    ["archive", "unread"],
-    ["rename", "arc"],
+    ["archive", "later", "unread"],
+    ["rename", "move", "arc"],
     ["copy", "folder"],
   ])
   expect(entriesOf("working", { ...arc, mark: "working" }, folder)[1]).toEqual([
+    "later",
+    "done",
     "stop",
   ])
-  expect(entriesOf("later", arc, folder)[1]).toEqual(["wake"])
-  // One that asks is neither archived nor unread, and has no Later to say.
+  expect(entriesOf("later", arc, folder)[1]).toEqual(["wake", "later"])
+  // One that asks is neither archived nor unread.
   expect(entriesOf("turn", { ...arc, mark: "asking" }, folder)[1]).toEqual([
-    "rename",
-    "arc",
+    "later",
   ])
   expect(entriesOf("archived", arc, folder)).toEqual(
     entriesOf("archived", rest, folder)

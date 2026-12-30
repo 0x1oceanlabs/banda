@@ -243,7 +243,9 @@ function MoveThread({
           }}
         >
           <DialogHeader>
-            <DialogTitle id={label}>Move Task</DialogTitle>
+            <DialogTitle id={label}>
+              {listed.arc ? "Move Arc" : "Move Task"}
+            </DialogTitle>
             <DialogDescription className="truncate">
               {listed.title}
             </DialogDescription>
@@ -370,6 +372,13 @@ function MoveThread({
                 placeholder={`Write to ${who} on ${nameOf(picked.host)}, to go on there…`}
               />
             </>
+          )}
+          {picked && listed.arc && held === undefined && !stops && (
+            <p className="text-muted-foreground">
+              Its Memory and goals go along. The Tasks it leads stay, and it
+              leads them still.
+              {across && " An Arc sleeps when its machine does."}
+            </p>
           )}
           {picked && works && !stops && (
             <p className="text-muted-foreground">
