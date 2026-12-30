@@ -38,6 +38,7 @@ import {
   startWindow,
   type Window,
 } from "./window"
+import { slowerThanUsual, yardstick } from "./yardstick"
 
 let window: Window
 let site: Server | undefined
@@ -210,7 +211,10 @@ const PHASES: Record<string, string[]> = {
 }
 
 /** Keep the same ceilings as the Strip (#2640) for a step, a change
- * of Task and opening a Pane, respectively. */
+ * of Task and opening a Pane, respectively. They are for GitHub's usual
+ * runner: one was so slow that a change of Task took 33 to 41, not 24, so
+ * each grows by as much as the yardstick does (yardstick.ts, #5849), never
+ * past `TOO_SLOW` times. */
 const MIDDLE = {
   width: 16,
   maximize: 16,
@@ -220,6 +224,10 @@ const MIDDLE = {
   task: 33,
   open: 50,
 }
+
+/** A runner this many times slower than the usual one can't judge a key
+ * over its ceiling: the test fails and says so. */
+const TOO_SLOW = 2
 
 /** The two Tiles the focus moves between, and the card that says so. */
 const FOCUS = { tiles: 2, card: 1, reads: [] }
@@ -295,6 +303,10 @@ type Row = {
   share?: number
 }
 
+/** What keys.json has for each latency: how many times slower than usual
+ * the machine was, and its phases. */
+type Run = { slower: number; phases: Record<string, Row> }
+
 /** What a phase measured: what each of its keys was, and drew. */
 type Measured = {
   key: Reading["keys"][number]
@@ -332,29 +344,29 @@ function numbersOf(measured: Record<string, Measured>) {
   return numbers
 }
 
-/** Keeps `numbers` in test-results/keys.json under `latency`, and the
- * whole as a table in keys.md. */
-function report(latency: number, numbers: Record<string, Row>) {
+/** Keeps `run` in test-results/keys.json under `latency`, and the whole
+ * as a table in keys.md. */
+function report(latency: number, run: Run) {
   const out = test.info().project.outputDir
   const json = join(out, "keys.json")
-  const all: Record<string, Record<string, Row>> = existsSync(json)
+  const all: Record<string, Run> = existsSync(json)
     ? JSON.parse(readFileSync(json, "utf8"))
     : {}
-  all[String(latency)] = numbers
+  all[String(latency)] = run
   writeFileSync(json, `${JSON.stringify(all, null, 2)}\n`)
-  const lines = Object.entries(all).flatMap(([ms, phases]) =>
+  const lines = Object.entries(all).flatMap(([ms, { slower, phases }]) =>
     Object.entries(phases).map(
       ([phase, { keys, renders, share }]) =>
-        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders.tiles} | ${renders.widgets} | ${renders.card} | ${share ?? "–"} |`
+        `| ${ms} | ${phase} | ${keys?.count ?? "–"} | ${keys?.missed ?? "–"} | ${keys?.p50 ?? "–"} · ${keys?.p95 ?? "–"} | ${keys?.framesLate.p95 ?? "–"} | ${renders.tiles} | ${renders.widgets} | ${renders.card} | ${share ?? "–"} | ${slower} |`
     )
   )
   const text = [
     "## Key to drawn",
     "",
-    "From each key to the Tiling's commit of what it changed, in ms, and the frames that began meanwhile; React's drawings of the Tiles, the widgets and the card for each key; and the middle key's share, its ms over the other keys', which a slow runner does not move.",
+    "From each key to the Tiling's commit of what it changed, in ms, and the frames that began meanwhile; React's drawings of the Tiles, the widgets and the card for each key; and the middle key's share, its ms over the other keys', which a slow runner does not move. Machine is how many times slower than GitHub's usual runner this one was, by work with none of Banda's code in it.",
     "",
-    "| Engine late ms | Phase | Keys | Missed | ms p50 · p95 | Frames late p95 | Tiles a key | Widgets a key | Card a key | Share |",
-    "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    "| Engine late ms | Phase | Keys | Missed | ms p50 · p95 | Frames late p95 | Tiles a key | Widgets a key | Card a key | Share | Machine |",
+    "| ---: | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     ...lines,
     "",
   ].join("\n")
@@ -376,6 +388,7 @@ for (const latency of [0, 150]) {
       await page.waitForTimeout(700)
       await page.evaluate(install)
 
+      const before = await yardstick(page)
       const measured: Record<string, Measured> = {}
       for (const [name, keys] of Object.entries(PHASES)) {
         if (name === HIDDEN) {
@@ -442,7 +455,8 @@ for (const latency of [0, 150]) {
           .toEqual([])
       }
       const numbers = numbersOf(measured)
-      report(latency, numbers)
+      const slower = slowerThanUsual(before, await yardstick(page))
+      report(latency, { slower, phases: numbers })
 
       // Each key draws what it changes and no more, and works out no layout
       // in its own task but what it needs (`COUNTED`).
@@ -500,11 +514,19 @@ for (const latency of [0, 150]) {
         expect(open.p95, "open: key to drawn p95").toBeLessThanOrEqual(50)
       }
       if (runner) {
-        for (const [phase, ms] of Object.entries(MIDDLE))
+        for (const [phase, ms] of Object.entries(MIDDLE)) {
+          const middle = numbers[phase].keys!.p50!
+          // Within the ceiling as it stands, a slow runner has judged it too.
+          if (middle > ms)
+            expect(
+              slower,
+              `${phase} took ${middle} ms of ${ms}, and the runner is too slow to judge it: times slower than usual`
+            ).toBeLessThanOrEqual(TOO_SLOW)
           expect(
-            numbers[phase].keys!.p50,
-            `${phase}: key to drawn, the middle key`
-          ).toBeLessThanOrEqual(ms)
+            middle,
+            `${phase}: key to drawn, the middle key, on a machine ${slower} times slower than usual`
+          ).toBeLessThanOrEqual(ms * Math.max(1, slower))
+        }
         for (const [phase, share] of Object.entries(SHARE))
           expect(
             numbers[phase].share,

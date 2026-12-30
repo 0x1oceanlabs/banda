@@ -364,6 +364,8 @@ page is one part of. A change to main changes this page in the same PR.
   `e2e/next-default.spec.ts` a device with the retired preference opens
   the same Task and tabs again. `e2e/keys.spec.ts` and `e2e/motion.spec.ts`
   measure the live card, including a change between two Tasks.
+  GitHub's runners are not alike: `keys.spec.ts` holds a key's ms by how
+  slow the runner is, which `e2e/yardstick.ts` times (#5849).
 
 - **A file for each subject.** An end-to-end test goes in its subject's
   file in `e2e/`: `calls.spec.ts` (toasts, sounds, the bell),
