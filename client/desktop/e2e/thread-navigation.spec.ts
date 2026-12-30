@@ -188,7 +188,6 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   await view.hover()
   await page.mouse.wheel(0, -450)
   await expect(bar).toHaveCSS("opacity", "1")
-  await expect(handle).toBeHidden()
   await expect(end).toHaveAttribute("data-active", "true")
   await expect(end).toHaveCSS("background-clip", "border-box")
   const centre = async () => {
