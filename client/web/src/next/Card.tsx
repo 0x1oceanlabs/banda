@@ -35,7 +35,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { noArcEver } from "@banda/ui/status"
 import {
   memo,
-  type ReactNode,
+  type ReactElement,
   useCallback,
   useContext,
   useEffect,
@@ -865,16 +865,12 @@ export const Card = memo(function Card({
  * the same, so that its tile's memo holds as others open and close
  * (#5798). Kept by the Pane itself, and let go with it. */
 function doorsOf(frame: Frame) {
-  const kept = [
-    new WeakMap<Entry, ReactNode>(),
-    new WeakMap<Entry, ReactNode>(),
-  ]
-  return (entry: Entry, zoomed: boolean): ReactNode => {
-    const at = kept[zoomed ? 1 : 0]
-    const made = at.get(entry) ?? (
-      <Doors entry={entry.id} zoomed={zoomed} frame={frame} />
-    )
-    at.set(entry, made)
+  const kept = new WeakMap<Entry, ReactElement<{ zoomed: boolean }>>()
+  return (entry: Entry, zoomed: boolean) => {
+    const was = kept.get(entry)
+    if (was?.props.zoomed === zoomed) return was
+    const made = <Doors entry={entry.id} zoomed={zoomed} frame={frame} />
+    kept.set(entry, made)
     return made
   }
 }
