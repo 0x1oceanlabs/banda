@@ -52,7 +52,7 @@ pub(crate) struct Fake {
     pub(crate) closed: Arc<AtomicU64>,
     /// The client declared that it shows notices.
     pub(crate) notices: Arc<AtomicBool>,
-    /// The `flaky` prompts that have failed once.
+    /// The `flaky` prompts, and the limits `on cue`, that have failed once.
     pub(crate) failed_once: Arc<Mutex<HashSet<String>>>,
     /// The client shows options that are on or off.
     pub(crate) toggles: Arc<AtomicBool>,

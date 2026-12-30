@@ -6,7 +6,7 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_client_protocol::{Client, ConnectionTo, Error};
 use serde_json::json;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::mpsc;
 
 fn refused(kind: &str, says: &str) -> Error {
@@ -47,8 +47,8 @@ pub fn asks_a_limit(words: &str, model: &str) -> bool {
 /// the limit, one Banda opened too, whose words ask nothing. The file's
 /// words change that: `no time`, the limit says no reset; `soon`, one in
 /// seconds; `at work`, it fails after a call and a piece of its reply; `on
-/// cue`, as the file is gone; `on word`, as it read a message sent into
-/// its turn.
+/// cue`, the first alone, once a file `cue` is there; `on word`, as it read
+/// a message sent into its turn.
 pub async fn by_file(
     fake: &Fake,
     cx: &ConnectionTo<Client>,
@@ -57,11 +57,13 @@ pub async fn by_file(
 ) -> Option<Result<StopReason, Error>> {
     let file = fake.setup(session).folder.join("over-limit");
     let how = std::fs::read_to_string(&file).ok()?;
-    while how.contains("on cue") && file.exists() {
-        if fake.cancelled(session) {
+    if how.contains("on cue") {
+        if !fake.failed_once.lock().unwrap().insert(how.clone()) {
+            return None;
+        }
+        if !fake.until_there(session, &file.with_file_name("cue")).await {
             return Some(Ok(StopReason::Cancelled));
         }
-        tokio::time::sleep(Duration::from_millis(50)).await;
     }
     if how.contains("on word") && crate::steered_on(fake, session, steered).await.is_none() {
         return Some(Ok(StopReason::Cancelled));
