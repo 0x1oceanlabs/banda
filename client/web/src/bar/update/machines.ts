@@ -133,13 +133,11 @@ export function rowOf(
   // One held to a version its Person chose takes no app along.
   const held = said?.chosen !== undefined && said.app?.phase === "ready"
   const app = machine.host === undefined && !held ? said?.app : undefined
-  const row = app
-    ? withApp(
-        machine.inApp ? ofWindow(engine, app, said!.running) : engine,
-        app,
-        said?.with_app
-      )
-    : engine
+  let row = engine
+  if (said && app) {
+    if (machine.inApp) row = ofWindow(row, app, said.running)
+    row = withApp(row, app, said.with_app)
+  }
   if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
   if (said?.held)
@@ -331,11 +329,8 @@ function withApp(engine: Row, app: AppUpdate, stops = false): Row {
   switch (app.phase) {
     case "failed":
       return {
-        ...engine,
         kind: "failed",
         from: have ?? engine.from,
-        // The engine's alone.
-        to: undefined,
         status: "Couldn't update",
         why: plainOf(app.why ?? ""),
         details: app.why,
