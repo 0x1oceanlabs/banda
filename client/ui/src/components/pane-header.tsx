@@ -110,7 +110,9 @@ type AsidePlace = {
   ask: (front: boolean) => boolean
   /** The Pane's own switch for what it draws there, told to the frame
    * while the Pane has one ({@link useAsideSwitch}): the frame's close
-   * of the place, and what brings it back, run it. */
+   * of the place, and what brings it back, run it. None once the Pane has
+   * nothing to show there or goes; the place given to another Pane, the
+   * frame keeps it for when this one has it again. */
   switches: (own: AsideSwitch | undefined) => void
 }
 /** Whether a Pane shows what it draws beside it, wherever that stands,
@@ -160,7 +162,12 @@ function useAsideSwitch(
         : { shown, kept: now.current.kept, ...ways }
     )
   }, [switches, shown, says, ways])
-  useEffect(() => () => switches?.(undefined), [switches])
+  // Taken back from the frame that had it last, as the Pane goes.
+  const told = useRef(switches)
+  useEffect(() => {
+    if (switches) told.current = switches
+  }, [switches])
+  useEffect(() => () => told.current?.(undefined), [])
 }
 
 /** What a Pane draws in the place beside it; nowhere while the place is
