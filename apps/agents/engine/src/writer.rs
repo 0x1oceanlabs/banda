@@ -16,7 +16,7 @@ use crate::effects::{START, STOP, TurnEffect};
 use crate::model::{Body, Fact, Item, ItemId, Opener, Settings, ThreadId, TurnId, TurnState};
 use crate::rules::{self, Ending, Event, Step, Then, TurnFacts};
 use crate::waits::limited;
-use crate::{changes, emit, marks, questions, store};
+use crate::{changes, emit, marks, questions, store, wakes};
 use banda_kernel::{AgentId, Error, Participant, Refusal, Tx};
 use rusqlite::Connection;
 
@@ -392,14 +392,15 @@ pub fn yields(tx: &mut Tx<'_>, turn: &store::Turn) -> Result<bool, Error> {
 }
 
 /// The Thread left where it was: its queue goes on, where only its move
-/// held it. A hold made since, as by its Person's stop, stays.
+/// held it. A hold made since, as by its Person's stop, stays. An Arc
+/// catches up here.
 pub fn arrived(tx: &mut Tx<'_>, author: Participant, thread: ThreadId) -> Result<(), Error> {
     for member in std::iter::once(thread).chain(store::sides::beside(tx.sql(), thread)?) {
         if store::held_by_move(tx.sql(), member)? {
             resume(tx, author, member)?;
         }
     }
-    Ok(())
+    wakes::moved(tx, thread)
 }
 
 /// Whether the Thread's queue was not `held` before.

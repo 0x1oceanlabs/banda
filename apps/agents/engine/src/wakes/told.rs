@@ -50,6 +50,30 @@ pub fn reading(sql: &Connection, agent: Option<AgentId>) -> Result<Option<Thread
     Ok(open_arc(sql, arc)?.then_some(arc))
 }
 
+/// What a Task was told, as it moves to another Project of this machine.
+pub struct Had(Vec<(String, String, String, i64)>);
+
+/// What `task` was told here.
+pub fn had(sql: &Connection, task: ThreadId) -> Result<Had, Error> {
+    let mut read = sql.prepare("SELECT task, cause, mark, at FROM agents_woken WHERE arc = ?1")?;
+    let rows = read.query_map(params![task], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
+    })?;
+    Ok(Had(rows.collect::<rusqlite::Result<_>>()?))
+}
+
+/// Keeps that `task`, come here, was told what it `had`.
+pub fn came(sql: &Connection, task: ThreadId, Had(had): Had) -> Result<(), Error> {
+    let mut keep = sql.prepare(
+        "INSERT OR REPLACE INTO agents_woken (arc, task, cause, mark, at)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for (of, cause, mark, at) in had {
+        keep.execute(params![task, of, cause, mark, at])?;
+    }
+    Ok(())
+}
+
 /// Whether `arc` hears now first that `task`'s turn `turn`, which took
 /// the answer to a Question it pointed at, ended (#4673): kept as told, a
 /// week as a wake is, so its news carried again tells it no more. A wake

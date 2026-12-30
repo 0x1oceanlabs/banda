@@ -85,6 +85,24 @@ pub fn covers(subject: &str, of: Of, news: News) -> bool {
     }
 }
 
+/// Whether an Arc that asked for `subject` is told `news` of its own Project,
+/// which it `hears` or not by what its Person named, only as it is its own.
+pub fn only_as_own(subject: &str, project: ProjectId, hears: bool, news: News) -> bool {
+    let told = |own| {
+        let hears = hears || own;
+        covers(
+            subject,
+            Of {
+                project,
+                own,
+                hears,
+            },
+            news,
+        )
+    };
+    told(true) && !told(false)
+}
+
 /// How its Agent takes off what it asked for as `subject`, as `wait` with
 /// nothing asked says it.
 pub(super) fn ends(subject: &str) -> String {
@@ -289,5 +307,9 @@ mod tests {
         assert!(told(PERSON, heard, News::Limit));
         assert!(!told(STARTED, heard, News::Limit));
         assert!(!told(&heard.to_string(), heard, News::Limit));
+        // As its own alone: not what it leads, nor hears by name.
+        let own = |subject, hears| only_as_own(subject, home, hears, task(Some(true)));
+        assert!(own(OWN, true) && own(PERSON, false));
+        assert!(!own(PERSON, true) && !own(STARTED, false));
     }
 }

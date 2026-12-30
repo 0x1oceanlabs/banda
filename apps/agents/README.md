@@ -409,7 +409,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   to hear later: it is told of what comes to its turn there since, and
   reads the rest with `tasks`. What an Arc asked goes with it to another
   machine, as its times do, but not since when, which was by the other's
-  clock: there it is woken anew (`ThreadRows::tasks_asked_before`). The network coming back under a running
+  clock: there it is woken anew (`ThreadRows::tasks_asked_before`). To
+  another Project of its machine what it was told goes too (`wakes::had`).
+  As its move is through (`writer::arrived`) it catches up either way
+  (`wakes::moved`), so what ended meanwhile is told, and every machine reads
+  its Arcs again then, not as its copy lands, while two of it stand. What it
+  is told of only as its own Project's is so since it landed there. The network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not
   reach the other, which listener `arc-met` hears, and the Arc's line says

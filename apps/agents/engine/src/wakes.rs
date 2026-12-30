@@ -39,10 +39,11 @@ pub mod limits;
 mod told;
 
 pub use at_turn::{AtTurn, AtTurnFor, at_turn};
+pub use catch_up::moved;
 use catch_up::{again_elsewhere, catch_up, catch_ups};
 pub(crate) use told::first_of_answer;
 use told::{Once, by_turn, told};
-pub use told::{reading, shown};
+pub use told::{came, had, reading, shown};
 
 use crate::counts;
 use crate::model::{
@@ -98,13 +99,16 @@ const AGAIN: Duration = Duration::from_secs(60);
 
 /// The facts that change which Arcs are here, whose they are
 /// (`starters::names`), or what one hears, beside where Tasks stand and
-/// what one asks to be told ([`asks`]).
-const MOVE_ARCS: [&str; 5] = [
+/// what one asks to be told ([`asks`]). Not `thread.arrived`: the Arc has not
+/// left where it was yet, and read then, both would be woken. They are read
+/// again as its move is through ([`moved`]).
+const MOVE_ARCS: [&str; 6] = [
     "thread.kind",
     "thread.archived",
     "thread.unarchived",
     "thread.deleted",
     "marks.moved",
+    "thread.left",
 ];
 
 /// The fact that another Arc leads a Task now (`handing`): it is told of the
@@ -353,7 +357,8 @@ struct Again {
 /// the one the other machines are to read again: as its kind, what it hears
 /// or what it asked changes, and as everyone's archive of one does. Not one
 /// Person's own archive, which leaves the Arcs as they are, nor a deletion,
-/// whose Agent is gone: the others read that after [`FRESH`].
+/// whose Agent is gone: the others read that after [`FRESH`]. An Arc's move
+/// they read as it is through ([`moved`]).
 fn moves_arcs(event: &banda_kernel::Event) -> (bool, Option<Again>) {
     let waits = ["wait.set", "wait.ended"].contains(&event.kind.as_str());
     if !waits && !MOVE_ARCS.contains(&event.kind.as_str()) {

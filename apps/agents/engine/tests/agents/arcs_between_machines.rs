@@ -287,6 +287,86 @@ async fn an_arc_made_while_a_machine_was_away_is_told_only_of_what_came_there_si
     assert!(!lines.contains(&before), "{lines:?}");
 }
 
+/// An Arc that moved to another Project of its machine is told there at once
+/// of the next Task, though the Arcs were read just before; and no more of
+/// what it was told where it was.
+#[tokio::test]
+async fn an_arc_moved_to_another_project_is_told_there_at_once() {
+    let root = tempfile::tempdir().unwrap();
+    let work = World::told_all(root.path()).await;
+    let (home, _) = work.beside("Home").await;
+    let (arc, _) = work.finish(None, "keep it all in view").await;
+    make_arc(&work, &arc, None).await;
+    let (before, _) = work.finish(None, "before").await;
+    work.until(&arc, |v| woken_for(v, &before) == 1).await;
+    let ended = |v: &ThreadView| v.turns.iter().all(|t| t.state == TurnState::Done);
+    work.until(&arc, ended).await;
+
+    work.move_to(work.person(), &arc, home.project)
+        .await
+        .unwrap();
+    // No carrier is here to say the move's last word, which has it catch up.
+    through(root.path(), &home).await;
+    let (after, _) = work.finish(None, "after").await;
+    home.until(&arc, |v| lines_of(v).contains(&after)).await;
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let view = home.thread(&arc).await;
+    let told = |task: &Value| lines_of(&view).iter().filter(|of| *of == task).count();
+    assert_eq!((told(&before), told(&after)), (1, 1));
+}
+
+/// Says the last word of move `id` into `world`, as its job does.
+async fn moved_on(world: &World, id: &Value) {
+    let says = world.call(world.person(), "agents.moved_on", json!({ "move": id }));
+    says.await.unwrap();
+}
+
+/// The same, of the one move into `world`, under `root`.
+async fn through(root: &Path, world: &World) {
+    let (store, _) = store_in(root, world.project);
+    let id = store.query_row("SELECT id FROM agents_landed", [], |row| {
+        row.get::<_, String>(0)
+    });
+    moved_on(world, &json!(id.unwrap())).await;
+}
+
+/// One told of its own Project's Tasks alone, by what it asked or by what it
+/// hears, is told in the Project it moves to of what comes there since, and
+/// not of what stood there.
+#[tokio::test]
+async fn an_arc_moved_is_not_told_what_stood_in_the_project_it_comes_to() {
+    for by_hears in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let work = World::told_all(root.path()).await;
+        let (home, _) = work.beside("Home").await;
+        let (arc, _) = work.finish(None, "keep it all in view").await;
+        let hears = by_hears.then(|| vec![work.project]);
+        arc_alone(&work, &arc, hears.as_ref()).await;
+        let tasks = if by_hears { "person" } else { "project" };
+        asks(&work, &arc, json!({ "tasks": tasks })).await;
+        if !by_hears {
+            let less = json!({ "tasks": "person", "off": true });
+            asks(&work, &arc, less).await;
+        }
+        let (stood, _) = home.finish(None, "stood there").await;
+
+        work.move_to(work.person(), &arc, home.project)
+            .await
+            .unwrap();
+        // Nor by another catch-up that comes before its move's own.
+        met_again(&home).await;
+        let (carried, _) = home.finish(None, "as it was carried").await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        through(root.path(), &home).await;
+        home.until(&arc, |v| lines_of(v).contains(&carried)).await;
+        tokio::time::sleep(Duration::from_secs(3)).await;
+        let view = home.thread(&arc).await;
+        assert!(!lines_of(&view).contains(&stood));
+        let both = |line: &String| line.contains("2 of your Person's Tasks");
+        assert!(!agent_reads(&view).iter().any(both));
+    }
+}
+
 /// What an Arc asked to be told of other Tasks goes with it as it moves to
 /// another machine, and is what wakes it there (ADR 0220).
 #[tokio::test]
@@ -307,14 +387,15 @@ async fn an_arc_takes_what_it_asked_for_to_another_machine() {
     };
     let kept = asked(&on_arc).await;
     assert_eq!(kept, json!([["person", true], ["project", true]]));
-    move_across(&on_arc, &on_mac, &task).await.unwrap();
+    let moved = move_across(&on_arc, &on_mac, &task).await.unwrap();
     // Asked at no time of the other's clock: it catches up here with all
     // that stands at its Person's turn, once.
     let kept = asked(&on_mac).await;
     assert_eq!(kept, json!([["person", false], ["project", false]]));
-    met_again(&on_mac).await;
-    let view = on_mac.until(&task, |v| !caught_up_back(v).is_empty()).await;
-    assert!(lines_of(&view).contains(&stands), "{:?}", lines_of(&view));
+    moved_on(&on_mac, &moved["move"]).await;
+    let said = "As you moved here, 1 of your Person's Tasks stood at";
+    let told = |v: &ThreadView| agent_reads(v).iter().any(|line| line.contains(said));
+    on_mac.until(&task, told).await;
     // Its own Project is the one it is in now.
     let less = json!({ "tasks": "person", "off": true });
     asks(&on_mac, &task, less).await;

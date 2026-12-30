@@ -9,7 +9,7 @@
 
 use super::{
     ArcWake, AtTurn, AtTurnFor, CATCH_UP, CATCH_UP_TRIES, Known, Once, asked_of,
-    at_turn::at_turn_in, by_turn, live, named_out, told, told::forget_old, woken,
+    at_turn::at_turn_in, by_turn, live, named_out, open_arc, told, told::forget_old, woken,
 };
 use crate::model::{ThreadId, WaitsOn, gathered};
 use crate::sending::ArcSettings;
@@ -21,7 +21,8 @@ use serde::{Deserialize, Serialize};
 /// The [`CATCH_UP`] effect: `arc`, whose Agent is `agent`, reads what it
 /// was not told; `quiet`, as an Arc asked now to be told, keeps what stood
 /// before as told and says no line of its own; `back`, as a machine is met
-/// again, says so to it; `only_read` reads alone, so the other machines
+/// again, or `moved`, as its move here is through, says so to it;
+/// `only_read` reads alone, so the other machines
 /// read their Arcs again ([`again_elsewhere`]).
 #[derive(Deserialize, Serialize)]
 struct CatchUp {
@@ -31,11 +32,28 @@ struct CatchUp {
     #[serde(default)]
     back: bool,
     #[serde(default)]
+    moved: bool,
+    #[serde(default)]
     only_read: bool,
     /// The start it is of; none where it is of no start, or was queued by a
     /// Banda that did not say.
     #[serde(default)]
     opened: Option<i64>,
+}
+
+impl CatchUp {
+    /// A plain one of `arc`.
+    fn of(arc: ThreadId, agent: AgentId) -> Self {
+        Self {
+            arc,
+            agent,
+            quiet: false,
+            back: false,
+            moved: false,
+            only_read: false,
+            opened: None,
+        }
+    }
 }
 
 /// Queues the catch-up of each Arc of this Project, as its engine opens
@@ -55,16 +73,23 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
     // off as so.
     for (arc, agent) in arcs {
         let up = CatchUp {
-            arc,
-            agent,
-            quiet: false,
             back,
-            only_read: false,
             opened: Some(opened),
+            ..CatchUp::of(arc, agent)
         };
         tx.enqueue(CATCH_UP, &format!("catch-up:{arc}:{opened}"), &up)?;
     }
     Ok(())
+}
+
+/// Queues the catch-up of `task`, where it is an Arc, as its move here is
+/// through and the copy it left is gone: of what came while it was carried,
+/// told where it was no more. The other machines read their Arcs again by it.
+pub fn moved(tx: &mut Tx<'_>, task: ThreadId) -> Result<(), Error> {
+    if !open_arc(tx.sql(), task)? {
+        return Ok(());
+    }
+    queue(tx, task, |up| CatchUp { moved: true, ..up })
 }
 
 /// Makes the other machines read their Arcs again at once, not after
@@ -74,17 +99,23 @@ pub(super) fn catch_ups(tx: &mut Tx<'_>, back: bool, opened: i64) -> Result<(), 
 /// Tasks, it catches up by that read; else that keeps and tells nothing here.
 /// A machine not reached reads them again as it is met, by the catch-up then.
 pub(super) fn again_elsewhere(tx: &mut Tx<'_>, task: ThreadId, quiet: bool) -> Result<(), Error> {
+    queue(tx, task, |up| CatchUp {
+        quiet: true,
+        only_read: !quiet,
+        ..up
+    })
+}
+
+/// Queues the catch-up `of` one Task, of no start.
+fn queue(
+    tx: &mut Tx<'_>,
+    task: ThreadId,
+    of: impl FnOnce(CatchUp) -> CatchUp,
+) -> Result<(), Error> {
     let Some(agent) = store::agent_of(tx.sql(), task)? else {
         return Ok(());
     };
-    let up = CatchUp {
-        arc: task,
-        agent,
-        quiet: true,
-        back: false,
-        only_read: !quiet,
-        opened: None,
-    };
+    let up = of(CatchUp::of(task, agent));
     tx.enqueue(CATCH_UP, &format!("catch-up:{task}"), &up)
 }
 
@@ -107,6 +138,7 @@ pub(super) async fn catch_up(
         agent,
         quiet,
         back,
+        moved,
         only_read,
         opened,
     }) = CatchUp::deserialize(&effect.payload)
@@ -115,6 +147,10 @@ pub(super) async fn catch_up(
     };
     if !project.trusted() {
         return Outcome::Done;
+    }
+    if moved && effect.attempts == 0 {
+        // Read while it was carried, they are without it.
+        known.forget();
     }
     let whose = project.read(move |sql| starters::acts_for(sql, arc));
     let person = match whose.await {
@@ -175,12 +211,23 @@ pub(super) async fn catch_up(
         if !live(tx.sql(), arc, person)? {
             return Ok(());
         }
+        // What covers this Project as the Arc's own alone does since it landed.
+        let landed = store::landed_at(tx.sql(), arc)?;
+        let hears_here = starters::hears_project(tx.sql(), arc, here)?;
         let (mut fresh, mut asked_for) = (Vec::new(), Vec::new());
         for one in found {
             let started = one.started;
-            let asked = asked_of(tx.sql(), (here, arc), one.project, News::Task { started })?;
+            let news = News::Task { started };
+            let asked = asked_of(tx.sql(), (here, arc), one.project, news)?;
             // Since when it is told of such a Task.
-            let Some(since) = asked.iter().map(WaitsOn::since_here).min() else {
+            let own = one.project == here;
+            let asked_at = |on: &WaitsOn| match own
+                && tasks::only_as_own(&on.subject, here, hears_here, news)
+            {
+                true => on.since_here().max(landed),
+                false => on.since_here(),
+            };
+            let Some(since) = asked.iter().map(asked_at).min() else {
                 continue;
             };
             let came = came_since(&one, since, heard);
@@ -217,24 +264,29 @@ pub(super) async fn catch_up(
         if new == 0 {
             return Ok(());
         }
-        let (when, yours) = if back {
+        let (when, yours, came) = if back {
             (
                 "While this machine and your Person's others did not reach each other",
                 "While your machines did not reach each other",
+                "came to",
             )
+        } else if moved {
+            // One from another machine left behind what it was told there.
+            ("As you moved here", "As this Arc moved here", "stood at")
         } else {
             (
                 "While Banda was off here",
                 "While Banda was off on this machine",
+                "came to",
             )
         };
         let agent = format!(
-            "{when}, {new} of your Person's Tasks came to their turn. \
+            "{when}, {new} of your Person's Tasks {came} their turn. \
              `tasks` with `scope: person` shows them."
         );
         let says = match new {
-            1 => format!("{yours}, a Task of yours came to your turn."),
-            _ => format!("{yours}, {new} of your Tasks came to your turn."),
+            1 => format!("{yours}, a Task of yours {came} your turn."),
+            _ => format!("{yours}, {new} of your Tasks {came} your turn."),
         };
         // The one Task it is of is named as a wake names it.
         let task = match fresh[..] {

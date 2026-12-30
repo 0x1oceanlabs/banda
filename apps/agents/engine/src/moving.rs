@@ -406,9 +406,9 @@ fn arriving(sql: &Connection, thread: ThreadId) -> Result<Option<Asked>, Error> 
 /// there. Where that is the move its job has begun, that it goes on is
 /// queued, and the Person's words before it where they did not land with
 /// it (`landed`: an engine before #4779 takes none). With no job, that it
-/// goes on is where its turns wait for it (`waits`) in another Project of
-/// this machine: to another machine, only a job knows the door to say it
-/// at.
+/// goes on is where its turns, or an Arc's catch-up, wait for it (`waits`)
+/// in another Project of this machine: to another machine, only a job knows
+/// the door to say it at.
 pub(crate) fn left(
     tx: &mut Tx<'_>,
     thread: ThreadId,

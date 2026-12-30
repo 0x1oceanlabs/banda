@@ -54,7 +54,7 @@ use crate::starters::{gone, names};
 use crate::store;
 use crate::to_machine::{made, moves};
 use crate::visuals::Visuals;
-use crate::{effects, emit, queue};
+use crate::{effects, emit, queue, wakes};
 use banda_harnesses::{Harnesses, claude_sessions};
 use banda_kernel::{Call, Code, Error, ModuleProject, Participant, ProjectId, Refusal, Right, Tx};
 use banda_system::host::pieces;
@@ -136,12 +136,13 @@ pub async fn move_task(
     may_go_to(there.scratch())?;
     crate::leaving::ready(harnesses, here, thread).await?;
     wrote::logged::read(&there).await?; // Or it would take what comes for older.
-    let (members, wrote, begun) = here
+    let (members, wrote, begun, had_told) = here
         .read(move |sql| {
             let members = group(sql, thread, false)?;
             let ids: Vec<_> = members.iter().map(|(member, _)| *member).collect();
             let begun = crate::moving::begun(sql, thread, project)?;
-            Ok((members, wrote::of_each(sql, &ids)?, begun))
+            let had_told = wakes::had(sql, thread)?;
+            Ok((members, wrote::of_each(sql, &ids)?, begun, had_told))
         })
         .await?;
     let mut originals = Vec::new();
@@ -179,8 +180,9 @@ pub async fn move_task(
             None
         };
         let (came, queued) = came.held_while_carried(note.is_some());
-        waits |= queued;
-        files.push((one.files, arc(member, &one.rows)));
+        let arc = arc(member, &one.rows);
+        waits |= queued || arc.is_some(); // An Arc catches up there.
+        files.push((one.files, arc));
         originals.push((member, one.rows));
         arriving.push((member, came, one.images, note));
     }
@@ -242,6 +244,7 @@ pub async fn move_task(
                 arrived.push(member);
             }
             wrote::came(tx.sql(), &went)?;
+            wakes::came(tx.sql(), thread, had_told)?;
             same_sides(tx.sql(), thread, arrived.iter().skip(1).copied())?;
             named(tx, &whose, arrived)
         })
