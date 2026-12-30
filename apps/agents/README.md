@@ -612,9 +612,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   names no Thread and so no Copy, and a `banda` run from a shell acts in
   the Project's folder unless it says `--copy`. A Harness's process is
   the whole Project's, started in its folder whichever Copy asked for it
-  (`Live::connection`). Once started, its Pane's header names its
-  Copy after its title (`ThreadArgs.worksIn`). The Diff it opens beside
-  itself shows the Copy, a sub-agent's too (`turnDiffPane`), and its
+  (`Live::connection`). Once started, no header of its Pane names its
+  Copy beside the title (#5839): the card of its
+  signs does, in a list and in the head of the card it leads. The Diff it
+  opens beside itself shows the Copy, a sub-agent's too (`turnDiffPane`), and its
   details card reads the Copy: its engine there is the Copy's view
   (`Engine.in`), and a Pane a row opens is given the Copy
   (`DetailsProps.copy`). Run on a line of its reply runs in a

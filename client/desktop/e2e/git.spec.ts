@@ -284,7 +284,7 @@ test("a picture in a reply of a Task in a Copy is the Copy's, in the Task and in
   await wide(page.locator("[data-peek]").getByRole("img", { name: "who.png" }))
 })
 
-test("a file opened from a Task in a Copy is the Copy's, and its header names the Copy before the folder (#3903)", async () => {
+test("a file opened from a Task in a Copy is the Copy's, and its header names the Copy before the folder, as the Task's own does only in its card (#3903, #5839)", async () => {
   window = await startWindow()
   const { page, dir } = window
   const { thread, composer } = await draftTask(window)
@@ -296,6 +296,12 @@ test("a file opened from a Task in a Copy is the Copy's, and its header names th
   git(folder, "commit", "-qm", "First")
 
   const copy = await worksInACopy(page, thread, composer)
+  const head = thread.locator("header")
+  await head.locator("[data-where]").hover()
+  await expect(
+    page.locator('[data-slot="hover-card-content"]').last()
+  ).toContainText(`In a copy, ${copy.name}`)
+  await expect(head).not.toContainText(copy.name)
   writeFileSync(join(copy.folder, "src/whose.txt"), "the Copy's\n")
   await composer.fill("See `src/whose.txt:1`.")
   await composer.press("Enter")

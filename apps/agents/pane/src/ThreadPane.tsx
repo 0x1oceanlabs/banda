@@ -20,8 +20,6 @@ export const threadPane = definePane<ThreadArgs>({
   name: "Task",
   // A Task's by its ID alone, named before it reads its own.
   title: (args) => args.title || (args.thread ? "New Task" : NEW),
-  // The Copy it works in, after its title (ADR 0145, decision 10).
-  detail: (args) => args.worksIn ?? null,
   shows: (args) => args.thread,
   // A Task that is there, by its ID alone, as a link names it (ADR 0202).
   named: (thread) => threadArgs({ thread }),
@@ -30,7 +28,8 @@ export const threadPane = definePane<ThreadArgs>({
   // A started Task is the same Pane whatever its header says now, as a
   // Show or an App's draft finds it; a new one is its args.
   identity: (args) => args.thread ?? args,
-  // What opens beside it by a gesture is in its Copy (ADR 0145).
+  // What opens beside it by a gesture is in its Copy (ADR 0145). It is
+  // no detail beside the title: the card of its signs says it (#5839).
   copy: (args) => args.worksIn ?? null,
   // A new Task's args keep its draft's key once something is written in
   // it, and alone find it: on every device, though one has the words.
