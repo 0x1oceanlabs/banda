@@ -157,7 +157,7 @@ test("the chat and composer centre in the space left by Details", async () => {
   await expect(() => centred(false)).toPass()
 })
 
-test("the Task card centres the end button on the chat, keeps the message marks in sight and fades the scrollbar", async () => {
+test("the Task card centres the end button on the chat, keeps the message marks in sight where it is wide, folds them to a handle where it is narrow, and fades the scrollbar", async () => {
   window = await startWindow()
   const { page } = window
   const { card, composer } = await cardTask(window)
@@ -172,6 +172,8 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   const view = card.locator("[data-slot=message-scroller-viewport]")
   const end = card.locator("[data-slot=message-scroller-button]")
   const rail = card.getByRole("navigation", { name: "Your messages" })
+  const marks = rail.locator("[data-slot=marks]")
+  const handle = rail.locator("[data-slot=marks-handle]")
   const bar = card.locator(
     "[data-slot=message-scroller] [data-slot=scroll-area-scrollbar]"
   )
@@ -181,10 +183,12 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   // The marks are there before the pointer finds them, and stay.
   await expect(rail.getByRole("button")).toHaveCount(4)
   await expect(rail).toBeInViewport({ ratio: 1 })
-  await expect(rail).toHaveCSS("opacity", "1")
+  await expect(marks).toHaveCSS("opacity", "1")
+  await expect(handle).toBeHidden()
   await view.hover()
   await page.mouse.wheel(0, -450)
   await expect(bar).toHaveCSS("opacity", "1")
+  await expect(handle).toBeHidden()
   await expect(end).toHaveAttribute("data-active", "true")
   await expect(end).toHaveCSS("background-clip", "border-box")
   const centre = async () => {
@@ -211,12 +215,28 @@ test("the Task card centres the end button on the chat, keeps the message marks 
   await expect(bar).toHaveCSS("opacity", "0")
   await first.click()
   await page.mouse.move(0, 0)
-  await expect(rail).toHaveCSS("opacity", "1")
+  await expect(marks).toHaveCSS("opacity", "1")
   await expect(
     view.locator("[data-scroll-anchor=true]").filter({ hasText: "earliest" })
   ).toBeInViewport()
   await page.setViewportSize({ width: 390, height: 800 })
   await expect.poll(centre).toBeLessThan(1)
+  // Narrow, the marks fold away: a handle shows while the Person
+  // scrolls, as the scrollbar does, and the edge unfolds the marks.
+  await expect(marks).toHaveCSS("opacity", "0")
+  await expect(handle).toHaveCSS("opacity", "0")
+  await view.hover()
+  await page.mouse.wheel(0, 200)
+  await expect(handle).toHaveCSS("opacity", "1")
+  await expect(marks).toHaveCSS("opacity", "0")
+  await expect(handle).toHaveCSS("opacity", "0")
+  await rail.hover()
+  await expect(marks).toHaveCSS("opacity", "1")
+  await expect(handle).toBeHidden()
+  await view.hover()
+  await expect(marks).toHaveCSS("opacity", "0")
+  await first.focus()
+  await expect(marks).toHaveCSS("opacity", "1")
   await end.click()
   await expect(end).toHaveAttribute("data-active", "false")
 })
