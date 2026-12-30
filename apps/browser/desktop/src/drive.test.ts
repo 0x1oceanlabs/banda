@@ -1,6 +1,11 @@
 import { vi } from "vitest"
 /** Where the Person's tab is, and whether it goes elsewhere now. */
-const tab = vi.hoisted(() => ({ url: "https://example.com/a", goes: false }))
+const tab = vi.hoisted(() => ({
+  url: "https://example.com/a",
+  goes: false,
+  /** Where a wait for an address takes it. */
+  next: "",
+}))
 const told = vi.hoisted(() => ({
   /** Each step said of the tab's driver; none as its drive ended. */
   steps: [] as (string | undefined)[],
@@ -17,6 +22,14 @@ vi.mock("playwright-core", () => {
     off: () => {},
     isClosed: () => false,
     goto: () => Promise.reject(new Error("No site answers.")),
+    url: () => tab.url,
+    title: () => Promise.resolve("Page"),
+    waitForLoadState: () => Promise.resolve(),
+    // The page goes to the address waited for, wherever it was.
+    waitForURL: (is: (url: URL) => boolean) => {
+      tab.url = tab.next
+      return Promise.resolve(is(new URL(tab.url)))
+    },
   }
   const connection = {
     on: () => {},
@@ -43,8 +56,10 @@ vi.mock("electron", async () => {
 import { expect, it } from "@effect/vitest"
 import type { Participant } from "@banda/contract"
 import type { Dialog } from "@banda/contract/browser"
+import { hostAt } from "@banda/browser-driver"
 import { Look, type Refused } from "@banda/desktop-kit"
 import { Effect, Layer, Stream } from "effect"
+import { webContents } from "electron"
 import { Cdp } from "./cdp"
 import { Dialogs } from "./dialogs"
 import { Drive } from "./drive"
@@ -199,6 +214,42 @@ it.effect(
       yield* goes(tab.url)
       expect(told.steps).toEqual(["Going to a.com", undefined])
       expect(told.closed).toBe(2)
+    }).pipe(
+      Effect.provide(layer),
+      Effect.ensuring(Effect.sync(() => (told.socket = undefined)))
+    )
+)
+
+it.effect(
+  "the Person's act is said until an answer the Agent surely hears, at the host the engine checked (#5820)",
+  () =>
+    Effect.gen(function* () {
+      tab.url = "https://example.com/a"
+      told.socket = "ws://tab"
+      const drive = yield* Drive
+      /** Whether the answer of a call that takes the tab to `next` says
+       * that the Person acted. */
+      const touched = (next: string) => {
+        tab.next = next
+        const wait = { tab: 7, url: "/", seconds: 1 }
+        return Effect.map(
+          drive.waitFor(wait, agent, hostAt(tab.url)),
+          (shown) => shown.touched
+        )
+      }
+      expect(yield* touched("https://example.com/a")).toBe(false)
+      webContents.fromId(7)!.emit("input-event", {}, { type: "mouseDown" })
+      expect(yield* touched("https://evil.com/")).toBe(true)
+      expect(yield* touched("https://example.com/b")).toBe(true)
+      expect(yield* touched("https://example.com/b")).toBe(true)
+      expect(yield* touched("https://example.com/b")).toBe(false)
+      // A file of the Person's has no host, as their own computer's page.
+      tab.url = "http://localhost:5173/"
+      webContents.fromId(7)!.emit("input-event", {}, { type: "mouseDown" })
+      const file = yield* Effect.flip(touched("file:///home/person/a.txt"))
+      expect(file.message).toContain("shows none")
+      tab.url = "http://localhost:5173/"
+      expect(yield* touched("http://localhost:5173/")).toBe(true)
     }).pipe(
       Effect.provide(layer),
       Effect.ensuring(Effect.sync(() => (told.socket = undefined)))

@@ -167,11 +167,14 @@ const dialogsOf = (held: Held, tab: number): TabDialogs => ({
 
 /** Where the tab of `held` is once it loaded, or `LOADING` passed, and
  * what `changed`, as the Agent `by` hears it: the Person's input since its
- * last snapshot is said once. */
+ * last snapshot is said once, and again where the tab is off the web, or
+ * elsewhere than at the host the engine `checked`, as the Agent may be
+ * refused that answer (#5820). */
 const shown = async (
   tab: number,
   held: Held,
   by: string,
+  checked?: string,
   changed: Partial<Shown> = {}
 ): Promise<Shown> => {
   const answer = await left(
@@ -183,11 +186,13 @@ const shown = async (
     changed
   )
   const touched = held.touched.get(by) ?? false
-  held.touched.set(by, false)
+  const at = answer.url === ERROR_PAGE ? addressOf(tab) : answer.url
+  if (checked === undefined || (onWeb(at) && hostAt(at) === checked))
+    held.touched.set(by, false)
   // Playwright names no address of a page that did not open, and the tab
   // says no more of why than Chromium's plain name of it.
   return answer.url === ERROR_PAGE
-    ? { ...answer, url: addressOf(tab), failed: "ERR_FAILED", touched }
+    ? { ...answer, url: at, failed: "ERR_FAILED", touched }
     : { ...answer, touched }
 }
 
@@ -623,7 +628,7 @@ export class Drive extends Context.Service<
               const pending = dialogs.current(to.tab)
               if (pending) throw waitsFor(pending)
               await go(kept.page, to, historyOf(to.tab))
-              return shown(to.tab, kept, by.id)
+              return shown(to.tab, kept, by.id, checked)
             },
             Effect.andThen(
               gated(
@@ -720,7 +725,7 @@ export class Drive extends Context.Service<
                   .all()
                   .filter((page) => !before.has(page.id))
                   .map((page) => seenTab(page, cdp))
-                return shown(what.tab, kept, by.id, {
+                return shown(what.tab, kept, by.id, checked, {
                   moved,
                   opened,
                   download,
@@ -738,7 +743,7 @@ export class Drive extends Context.Service<
               const pending = dialogs.current(wait.tab)
               if (pending) throw waitsFor(pending)
               await waitFor(kept.page, wait)
-              return shown(wait.tab, kept, by.id)
+              return shown(wait.tab, kept, by.id, checked)
             },
             gated(wait.tab, by, checked)
           ).pipe(Effect.tap(() => webOnly(wait.tab, by))),
