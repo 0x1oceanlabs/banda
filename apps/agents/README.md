@@ -1718,11 +1718,14 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   one turn is Steps, below.
 - **Moving through a Task.** The button to the end stays centred on
   the composer when the Plan shifts the column. From three messages of
-  the Person's, their marks stand on the Thread's left edge without a
-  hover, so they are found without knowing where to look; a mark says
-  its message under the pointer or keyboard focus, and under a finger
-  none show. The scrollbar on the right fades after scrolling and takes
-  no room from the text.
+  the Person's, their marks stand on the left edge of a Thread 40rem
+  wide or more without a hover, so they are found without knowing where
+  to look. In a narrower Thread they fold away: a handle of three
+  strokes shows there while the Person scrolls, as the scrollbar does,
+  and the pointer at that edge or keyboard focus unfolds them. A mark
+  says its message under the pointer or keyboard focus, and under a
+  finger none show. The scrollbar on the right fades after scrolling
+  and takes no room from the text.
 - **A Task's row, said whole (P4-5).** The same listener says each row
   that changed by `thread.listed`, after `thread.stands` and in the same
   write: the row `listing::listed` reads, the one `agents.tasks` answers,
