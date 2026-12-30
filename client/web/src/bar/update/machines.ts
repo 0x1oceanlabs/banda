@@ -110,7 +110,7 @@ export type Row = {
   app?: boolean
   /** The engine moves on its Update; else only the app restarts. */
   engine?: boolean
-  /** It is behind by this window alone, whose engine moved on. */
+  /** This window is older than its engine, and the row says so. */
   window?: boolean
 }
 
@@ -126,24 +126,40 @@ export function rowOf(
   found?: string
 ): Row {
   const engine = engineRow(machine, now, found)
-  // What one away last said is not what it does now.
-  if (machine.away) return engine
   const said = machine.said
+  // What one away last said is not what it does now.
+  if (machine.away || !said) return engine
+  const app = machine.host === undefined && machine.inApp ? said.app : undefined
+  const old = app && olderWindow(app, said.running)
+  const row = takingRow(machine, said, engine, now, turns, old !== undefined)
+  return old ? ofWindow(row, old, numberOf(said.running)) : row
+}
+
+/** `engine`, with this window's app and the Person's Update in it. `old`,
+ * where the window is older than its engine: that it just updated is then
+ * no news. */
+function takingRow(
+  machine: MachineUpdates,
+  said: UpdateState,
+  engine: Row,
+  now: number,
+  turns: number | undefined,
+  old: boolean
+): Row {
   // Another machine's app is its own window's to show.
   // One held to a version its Person chose takes no app along.
-  const held = said?.chosen !== undefined && said.app?.phase === "ready"
-  const app = machine.host === undefined && !held ? said?.app : undefined
-  let row = engine
-  if (said && app) {
-    if (machine.inApp) row = ofWindow(row, app, said.running)
-    row = withApp(row, app, said.with_app)
-  }
+  const held = said.chosen !== undefined && said.app?.phase === "ready"
+  const app = machine.host === undefined && !held ? said.app : undefined
+  const row =
+    app && !(old && app.phase === "updated")
+      ? withApp(engine, app, said.with_app)
+      : engine
   if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
-  if (said?.held)
+  if (said.held)
     return heldRow(row, turns ?? said.waits?.turns ?? 0, said.waits, now)
   // What its Update would wait for: the Agents the restart stops.
-  const stops = said?.with_app ? turns : row.engine ? said?.waits?.turns : 0
+  const stops = said.with_app ? turns : row.engine ? said.waits?.turns : 0
   return row.act === "update" && stops ? { ...row, turns: stops } : row
 }
 
@@ -297,27 +313,29 @@ function heldRow(
 /** Of one in place that nothing holds. */
 const SOON = "Updates by itself in a moment."
 
-/** `engine`, of one that runs `running`, as this window's app stands
- * beside it: an app older than its engine is what the Person looks at, so
- * a machine is not up to date with it, and its row names its version
- * (#5831). What the engine does by itself stays the engine's, and why
- * says the window's version too. */
-function ofWindow(engine: Row, app: AppUpdate, running: string): Row {
-  const have = shortOf(app.running)
-  const runs = shortOf(running)
-  if (!have || !runs || !above(running, app.running)) return engine
-  if (engine.kind !== "ok" && engine.kind !== "behind") {
-    const why = engine.why ?? (engine.kind === "waits" ? SOON : undefined)
-    const window = `This window runs ${have}.`
-    return { ...engine, why: why ? `${why} ${window}` : window }
-  }
-  return {
-    kind: "behind",
-    from: have,
-    status: have,
-    why: `This window is older than its engine, which runs ${runs}.`,
-    window: true,
-  }
+/** The version of this window's app, where it is older than its engine,
+ * which runs `running`. */
+const olderWindow = (app: AppUpdate, running: string) =>
+  above(running, app.running) ? shortOf(app.running) : undefined
+
+/** `row` of a machine whose window runs `have`, older than its engine's
+ * `runs`: the window is what the Person looks at, so the machine is not up
+ * to date with it, and its row names its version (#5831). What the engine
+ * does by itself stays the engine's, and why says the window's too. */
+function ofWindow(row: Row, have: string, runs: string): Row {
+  if (row.kind === "ok" || row.kind === "behind")
+    return {
+      kind: "behind",
+      from: have,
+      status: have,
+      why: `This window is older than its engine, which runs ${runs}.`,
+      window: true,
+    }
+  // The app's own row names it already.
+  if (row.from === have) return row
+  const why = row.why ?? (row.kind === "waits" ? SOON : undefined)
+  const window = `This window runs ${have}.`
+  return { ...row, why: why ? `${why} ${window}` : window, window: true }
 }
 
 /** This machine's row with this window's app in it: one Update takes
@@ -646,7 +664,7 @@ export function headOf(
       act: "retry",
       on: failed,
     }
-  if (app?.phase === "updated")
+  if (app?.phase === "updated" && !rows.some(({ row }) => row.window))
     return {
       look: "updated",
       title: `Updated to ${numberOf(app.running)}`,
