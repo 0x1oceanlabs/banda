@@ -39,17 +39,26 @@ async fn limits(world: &World, how: Option<&str>) {
     }
 }
 
+/// Has the turn at its limit `on cue` fail now, and none after it. The limit
+/// stays until then: a turn runs before its Harness has read it (#5804).
+async fn cue(world: &World) {
+    std::fs::write(world.folder().await.join("cue"), "").unwrap();
+}
+
 /// `thread` once its turn `turns` failed, and how it is listed.
 async fn stopped(world: &World, thread: &Value, turns: usize) -> (ThreadView, ListedThread) {
     let failed = |v: &ThreadView| {
         v.turns.len() == turns && v.turns.last().unwrap().state == TurnState::Failed
     };
     let view = world.until(thread, failed).await;
-    assert!(matches!(
-        view.turns.last().unwrap().failure,
-        Some(Failure::UsageLimit { .. })
-    ));
+    by_limit(view.turns.last().unwrap().failure);
     (view, world.listed(thread).await)
+}
+
+/// A usage limit is the `failure` of a turn.
+fn by_limit(failure: Option<Failure>) {
+    let limit = matches!(failure, Some(Failure::UsageLimit { .. }));
+    assert!(limit, "it failed otherwise: {failure:?}");
 }
 
 /// `thread` calls its Person as failed.
@@ -238,7 +247,7 @@ async fn one_whose_plan_waits_for_its_person_calls_them() {
     let step = json!({ "text": "Release", "state": "waits", "needs": "Approve it" });
     let plan = json!({ "steps": [step] });
     (world.call(agent_of(&view), "agents.plan", plan).await).unwrap();
-    limits(&world, None).await;
+    cue(&world).await;
     let (_, listed) = stopped(&world, &thread, 2).await;
     assert!(listed.later.is_none());
     calls_as_failed(&world, &thread).await;
@@ -271,7 +280,7 @@ async fn its_agents_own_later_gives_way() {
     let view = world.until(&thread, |v| runs(v, 2)).await;
     let far = banda_kernel::now_ms() + 90 * 60_000;
     (world.later(agent_of(&view), &thread, Some(far)).await).unwrap();
-    limits(&world, None).await;
+    cue(&world).await;
     let (view, listed) = stopped(&world, &thread, 2).await;
     let later = listed.later.unwrap();
     assert_eq!(later.resume, Some(view.turns[1].id));
@@ -288,9 +297,9 @@ async fn news_behind_it_is_told_of_it() {
     news(&world, "a check failed.").await;
     world.until(&thread, |v| runs(v, 2)).await;
     news(&world, "it was approved.").await;
-    limits(&world, None).await;
+    cue(&world).await;
     let view = world.until(&thread, settled(3)).await;
-    assert_eq!(view.turns[1].state, TurnState::Failed);
+    by_limit(view.turns[1].failure);
     let reply = last_reply(&view);
     assert!(reply.contains("it was approved."), "{reply}");
     assert!(reply.contains(STOPPED), "{reply}");
