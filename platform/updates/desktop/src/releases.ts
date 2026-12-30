@@ -7,7 +7,8 @@
  * its update file for this app (`dev-linux.yml`, `dev-mac.yml`,
  * `latest-linux.yml`), which must name only this app's own files,
  * `<folder>-<version>-…`, all there; and the notes of the releases since
- * the running version.
+ * the running version. While that release has no files for this system
+ * yet, Banda Dev reads the highest below it that has them (#5831).
  *
  * electron-updater's GitHub provider would read another release: it takes
  * only a tag with the running version's word, `dev`, and falls back from
@@ -156,8 +157,12 @@ function notesUpTo(
     }))
 }
 
+/** A version a look offers; `coming`, the newer one that is out, while its
+ * files for this system are not there yet. */
+export type Offer = UpdateInfo & { coming?: string }
+
 /** An update file `Releases` found, with where its files are. */
-type Found = UpdateInfo & { urls: Record<string, string> }
+type Found = Offer & { urls: Record<string, string> }
 
 /** A coded error, as electron-updater's are. */
 const coded = (message: string, code: string) =>
@@ -233,7 +238,7 @@ export class Releases extends Provider<Found> {
 
   async getLatestVersion(): Promise<Found> {
     const have = this.updater.currentVersion.version
-    const { which, folder } = this.source
+    const { which } = this.source
     const newest = this.source.newest()
     if (newest === undefined || !isAbove(newest, have))
       return nothingAbove(have)
@@ -247,42 +252,62 @@ export class Releases extends Provider<Found> {
             have
           )
         : []
-    const listed = above.find((one) => one.version === newest)
-    const release =
-      listed?.release ??
-      readRelease(await this.api(`/releases/tags/v${newest}`))
-    // A release published before its files for this platform, as a Mac's
-    // are today (ADR 0033, decision 6): a look again soon finds them.
+    // The newest, by its tag where it is past the list's hundred, then
+    // those below it.
+    const upTo = [
+      above.find((one) => one.version === newest) ?? {
+        release: readRelease(await this.api(`/releases/tags/v${newest}`)),
+        version: newest,
+      },
+      ...above.filter((one) => isAbove(newest, one.version)),
+    ]
+    /** The newest's file that is not there yet. A release is published
+     * before its files for this platform, as a Mac's and Windows' are
+     * today (ADR 0033, decision 6): the highest below it that has them is
+     * taken meanwhile (#5831), and a look again soon finds them. */
+    let missing: string | undefined
+    for (const { release, version } of upTo) {
+      let read
+      try {
+        read = await this.read(release, version, file)
+      } catch (error) {
+        // One below that cannot be read, as with no network: the wait for
+        // the newest goes on, and offers none lower than it did.
+        if (missing === undefined) throw error
+        break
+      }
+      if ("missing" in read) {
+        missing ??= read.missing
+        continue
+      }
+      if ("refused" in read) {
+        console.warn(`Banda does not take ${version}: ${file} ${read.refused}`)
+        if (missing === undefined) return nothingAbove(have)
+        continue
+      }
+      return {
+        ...read.info,
+        urls: read.urls,
+        ...(missing !== undefined && { coming: newest }),
+        releaseName: release.name,
+        releaseNotes: notesUpTo(upTo, version),
+      }
+    }
+    throw coded(
+      `${newest} has no ${missing} yet`,
+      "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND"
+    )
+  }
+
+  /** What `release`, of `version`, holds for this app, as its update
+   * file `file` says: that file, and where each it names is. */
+  private async read(release: Release, version: string, file: string) {
     const update = fileOf(release, file)
-    if (!update)
-      throw coded(
-        `${newest} has no ${file} yet`,
-        "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND"
-      )
+    if (!update) return { missing: file }
     const url = new URL(update.browser_download_url)
     const info = parseUpdateInfo(await this.httpRequest(url), file, url)
-    const files = filesOf(info, release, newest, folder)
-    if ("refused" in files) {
-      console.warn(`Banda does not take ${newest}: ${file} ${files.refused}`)
-      return nothingAbove(have)
-    }
-    if ("missing" in files)
-      throw coded(
-        `${newest} has no ${files.missing} yet`,
-        "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND"
-      )
-    return {
-      ...info,
-      urls: files.urls,
-      releaseName: release.name,
-      // A newest past the list's hundred says its own notes first.
-      releaseNotes: [
-        ...(listed
-          ? []
-          : [{ version: newest, note: release.body_text ?? null }]),
-        ...notesUpTo(above, newest),
-      ],
-    }
+    const files = filesOf(info, release, version, this.source.folder)
+    return "urls" in files ? { info, urls: files.urls } : files
   }
 
   resolveFiles(info: Found): ResolvedUpdateFileInfo[] {

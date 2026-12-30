@@ -365,6 +365,113 @@ describe("Banda Dev's source", () => {
     ).rejects.toMatchObject({ code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND" })
   })
 
+  /** A look on a Mac at `have`, over releases that have their Mac files
+   * only where `whole` says so. */
+  const macLook = (
+    have: string,
+    newest: string,
+    list: Record<string, "whole" | "coming" | "going up" | "another's">
+  ) => {
+    const zip = (version: string) => `banda-dev-${version}-arm64.zip`
+    const releases = Object.entries(list).map(([version, state]) => {
+      const one = release(version, [
+        `banda-dev-${version}-x86_64.AppImage`,
+        "dev-linux.yml",
+        ...(state === "coming" ? [] : [zip(version), "dev-mac.yml"]),
+      ])
+      return {
+        ...one,
+        assets: one.assets.map((asset) =>
+          state === "going up" && asset.name.endsWith(".zip")
+            ? { ...asset, state: "open" }
+            : asset
+        ),
+      }
+    })
+    const ymls = Object.fromEntries(
+      Object.entries(list).map(([version, state]) => [
+        `${version}/dev-mac.yml`,
+        yml(
+          version,
+          state === "another's" ? `banda-${version}-arm64.zip` : zip(version)
+        ),
+      ])
+    )
+    return source("dev", have, newest, devAnswers(releases, ymls), "darwin")
+      .releases
+  }
+
+  it("while the newest has no files for this system yet, takes the highest below it that has them, and says a newer one is coming (#5831)", async () => {
+    const found = await macLook("0.6261.0", "0.6283.0", {
+      // Out since the engine looked: the engine has not found it.
+      "0.6284.0": "whole",
+      "0.6283.0": "coming",
+      "0.6282.0": "going up",
+      "0.6281.0": "whole",
+      "0.6280.0": "whole",
+      "0.6261.0": "whole",
+    }).getLatestVersion()
+    expect(found).toMatchObject({ version: "0.6281.0", coming: "0.6283.0" })
+    expect(Object.keys(found.urls)).toEqual(["banda-dev-0.6281.0-arm64.zip"])
+    // What changed up to that one, and nothing of the newer.
+    expect(
+      (found.releaseNotes as { version: string }[]).map((one) => one.version)
+    ).toEqual(["0.6281.0", "0.6280.0"])
+  })
+
+  it("says no newer one is coming once the newest has its files", async () => {
+    const found = await macLook("0.6261.0", "0.6283.0", {
+      "0.6283.0": "whole",
+      "0.6282.0": "whole",
+    }).getLatestVersion()
+    expect(found.version).toBe("0.6283.0")
+    expect(found.coming).toBeUndefined()
+  })
+
+  it("takes nothing at or below its own version while the newest's files come", async () => {
+    await expect(
+      macLook("0.6282.0", "0.6283.0", {
+        "0.6283.0": "coming",
+        "0.6282.0": "whole",
+        "0.6281.0": "whole",
+      }).getLatestVersion()
+    ).rejects.toMatchObject({ message: "0.6283.0 has no dev-mac.yml yet" })
+  })
+
+  it("offers none lower while one below the newest cannot be read: the wait goes on", async () => {
+    const list = ["0.6283.0", "0.6282.0", "0.6281.0"].map((version, at) =>
+      release(
+        version,
+        at === 0 ? [] : [`banda-dev-${version}-arm64.zip`, "dev-mac.yml"]
+      )
+    )
+    const answers = devAnswers(list, {
+      "0.6281.0/dev-mac.yml": yml("0.6281.0", "banda-dev-0.6281.0-arm64.zip"),
+    })
+    answers[`${DOWNLOAD}/v0.6282.0/dev-mac.yml`] = 502
+    const look = source("dev", "0.6261.0", "0.6283.0", answers, "darwin")
+    await expect(look.releases.getLatestVersion()).rejects.toMatchObject({
+      code: "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND",
+      message: "0.6283.0 has no dev-mac.yml yet",
+    })
+  })
+
+  it("passes over another app's files below the newest, and takes nothing where the newest names them", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {})
+    const below = await macLook("0.6261.0", "0.6283.0", {
+      "0.6283.0": "coming",
+      "0.6282.0": "another's",
+      "0.6281.0": "whole",
+    }).getLatestVersion()
+    expect(below.version).toBe("0.6281.0")
+    const newest = await macLook("0.6261.0", "0.6283.0", {
+      "0.6283.0": "another's",
+      "0.6282.0": "whole",
+    }).getLatestVersion()
+    expect(newest.version).toBe("0.6261.0")
+    vi.restoreAllMocks()
+  })
+
   it("finds nothing for a version Banda does not publish, as a PR's build", async () => {
     const { releases } = source(
       "dev",

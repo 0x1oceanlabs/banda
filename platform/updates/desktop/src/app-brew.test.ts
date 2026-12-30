@@ -510,3 +510,198 @@ it("a newer version waits for the tap again, after an older one gave up", async 
     version: "0.1.0-dev.170",
   })
 })
+
+it("a version offered while a newer one's files come is taken, and the newer once they are there (#5831)", async () => {
+  const brew = brewWith("0.1.0-dev.162")
+  const updates = brewUpdates()
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  await answered()
+  expect(updates.current()).toMatchObject({
+    state: "ready",
+    version: "0.1.0-dev.162",
+  })
+  // The gap again: the one ready stays, and a Restart needs no new look.
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  expect(brew.fetch).toHaveBeenCalledTimes(1)
+  brew.newest.mockResolvedValue("0.1.0-dev.164")
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(3)
+  events.emit("update-available", { version: "0.1.0-dev.164" })
+  await answered()
+  expect(updates.current()).toMatchObject(ready)
+  // Nothing more is coming: no more reads.
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(3)
+  want(updates)
+  await answered()
+  expect(brew.upgrade).toHaveBeenCalledWith("0.1.0-dev.164")
+})
+
+it("in the gap an Update installs the version ready at once", async () => {
+  const brew = brewWith("0.1.0-dev.162")
+  const updates = brewUpdates()
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  await answered()
+  want(updates)
+  await answered()
+  expect(engine.check).not.toHaveBeenCalled()
+  expect(brew.upgrade).toHaveBeenCalledWith("0.1.0-dev.162")
+  expect(electron.quit).toHaveBeenCalled()
+})
+
+it("reads for the newer one only once the version it takes is down", async () => {
+  const brew = brewWith("0.1.0-dev.162")
+  let down = () => {}
+  brew.fetch.mockReturnValue(new Promise<void>((done) => (down = done)))
+  brewUpdates()
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  // However long that takes, it costs none of the tries.
+  await vi.advanceTimersByTimeAsync(20 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(1)
+  down()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+})
+
+it("stops reading for a newer one whose files never come, and waits anew for the next", async () => {
+  brewWith("0.1.0-dev.162")
+  const updates = brewUpdates()
+  const offer = { version: "0.1.0-dev.162", coming: "0.1.0-dev.164" }
+  for (let look = 0; look < 20; look++) {
+    events.emit("update-available", offer)
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(16)
+  // The engine finds another version, whose files come late too.
+  updates.heard({ ...looked(2), newest: "0.1.0-dev.170" })
+  events.emit("update-available", { ...offer, coming: "0.1.0-dev.170" })
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(18)
+})
+
+it("a version that fails in the gap is not taken again each minute, and why stays, while the reads for the newest go on", async () => {
+  const brew = brewWith("0.1.0-dev.162")
+  brew.fetch.mockRejectedValueOnce(new Error("Error: Download failed"))
+  const updates = brewUpdates()
+  const offer = { version: "0.1.0-dev.162", coming: "0.1.0-dev.164" }
+  const minutes = async (many: number) => {
+    for (let minute = 0; minute < many; minute++) {
+      await vi.advanceTimersByTimeAsync(60_000)
+      events.emit("update-available", offer)
+    }
+  }
+  events.emit("update-available", offer)
+  await minutes(3)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(4)
+  expect(brew.fetch).toHaveBeenCalledTimes(1)
+  expect(updates.current()).toMatchObject({ state: "out" })
+  // The engine's next look takes it, and then it cannot install.
+  updates.heard(looked(2))
+  events.emit("update-available", offer)
+  await answered()
+  expect(brew.fetch).toHaveBeenCalledTimes(2)
+  brew.upgrade.mockRejectedValueOnce(new Error("Error: no App"))
+  want(updates)
+  await minutes(3)
+  expect(brew.fetch).toHaveBeenCalledTimes(2)
+  expect(updates.current()).toMatchObject({ state: "failed" })
+  // The newest came: it is taken.
+  brew.newest.mockResolvedValue("0.1.0-dev.164")
+  events.emit("update-available", { version: "0.1.0-dev.164" })
+  await answered()
+  expect(updates.current()).toMatchObject(ready)
+})
+
+it("an install in the gap that takes long and fails ends no wait for the newest", async () => {
+  const brew = brewWith("0.1.0-dev.162")
+  const updates = brewUpdates()
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  await answered()
+  let broke: (error: Error) => void = () => {}
+  brew.upgrade.mockReturnValue(
+    new Promise<boolean>((_done, failed) => (broke = failed))
+  )
+  want(updates)
+  await vi.advanceTimersByTimeAsync(90_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(1)
+  broke(new Error("Error: no App"))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updates.current()).toMatchObject({ state: "failed" })
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+})
+
+it("a version whose cask never comes ends no wait for the newest", async () => {
+  const brew = brewWith("0.1.0-dev.157")
+  const updates = brewUpdates()
+  // Its cask is long overdue.
+  for (let look = 0; look < 16; look++) {
+    events.emit("update-available", { version: "0.1.0-dev.162" })
+    await answered()
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  updates.heard(looked(2))
+  const reads = updater.checkForUpdates.mock.calls.length
+  const runs = brew.newest.mock.calls.length
+  const offer = { version: "0.1.0-dev.162", coming: "0.1.0-dev.164" }
+  for (let minute = 1; minute <= 3; minute++) {
+    events.emit("update-available", offer)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(updater.checkForUpdates).toHaveBeenCalledTimes(reads + minute)
+  }
+  // One `brew update` a look of the engine's, not one a minute.
+  expect(brew.newest).toHaveBeenCalledTimes(runs + 1)
+})
+
+it("a read in the gap that fails, as with no network, ends no wait for the newest; updates turned off do", async () => {
+  brewWith("0.1.0-dev.162")
+  const updates = brewUpdates()
+  events.emit("update-available", {
+    version: "0.1.0-dev.162",
+    coming: "0.1.0-dev.164",
+  })
+  await vi.advanceTimersByTimeAsync(60_000)
+  events.emit("error", new Error("net::ERR_INTERNET_DISCONNECTED"))
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(3)
+  events.emit("error", new Error("net::ERR_INTERNET_DISCONNECTED"))
+  updates.heard({ ...looked(1), takes: "off" })
+  await vi.advanceTimersByTimeAsync(10 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(3)
+})
+
+it("no read follows a minute after GitHub's limit, nor once nothing newer is coming", async () => {
+  brewWith("0.1.0-dev.162")
+  brewUpdates()
+  const offer = { version: "0.1.0-dev.162", coming: "0.1.0-dev.164" }
+  events.emit("update-available", offer)
+  await vi.advanceTimersByTimeAsync(60_000)
+  events.emit(
+    "error",
+    Object.assign(new Error("GitHub takes no more looks"), {
+      code: "ERR_BANDA_LIMITED",
+    })
+  )
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+  events.emit("update-not-available", { version: known.have })
+  events.emit("error", new Error("net::ERR_INTERNET_DISCONNECTED"))
+  await vi.advanceTimersByTimeAsync(5 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+})

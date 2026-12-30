@@ -564,6 +564,44 @@ it("reads again a minute later while the release lacks this system's files, as W
   expect(update.current()).toMatchObject({ state: "none" })
 })
 
+it("a look heard while a version downloads ends no wait for the newer one whose files come (#5831)", () => {
+  const update = updates(mine, engine)
+  update.heard(looked())
+  events.emit("update-available", {
+    ...offer("0.1.0-dev.421"),
+    coming: "0.1.0-dev.425",
+  })
+  update.heard({ ...looked(), looked: Date.now() + 1 })
+  vi.advanceTimersByTime(20 * 60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(1)
+  events.emit("update-downloaded", offer("0.1.0-dev.421"))
+  vi.advanceTimersByTime(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+})
+
+it("a download that fails in the gap is not started again, and the newest is taken once its files come (#5831)", () => {
+  const update = updates(mine, engine)
+  update.heard(looked("0.1.0-dev.425"))
+  const older = { ...offer("0.1.0-dev.421"), coming: "0.1.0-dev.425" }
+  events.emit("update-available", older)
+  events.emit(
+    "error",
+    Object.assign(new Error("ENOSPC: no space"), { code: "ENOSPC" })
+  )
+  vi.advanceTimersByTime(60_000)
+  expect(updater.checkForUpdates).toHaveBeenCalledTimes(2)
+  events.emit("update-available", older)
+  expect(updater.downloadUpdate).toHaveBeenCalledTimes(1)
+  expect(update.current()).toMatchObject({ state: "failed" })
+  vi.advanceTimersByTime(60_000)
+  events.emit("update-available", offer("0.1.0-dev.425"))
+  expect(updater.downloadUpdate).toHaveBeenCalledTimes(2)
+  expect(update.current()).toMatchObject({
+    state: "downloading",
+    version: "0.1.0-dev.425",
+  })
+})
+
 it("on Windows, installs as an AppImage does, and the installer shows its window and starts the new Banda (ADR 0090, step 6)", async () => {
   vi.stubEnv("APPIMAGE", "")
   const platform = Object.getOwnPropertyDescriptor(process, "platform")!
@@ -572,6 +610,12 @@ it("on Windows, installs as an AppImage does, and the installer shows its window
     listed = undefined
     const leaving = vi.fn()
     const update = ready(leaving)
+    expect(quitInstalls()).toBe(true)
+    // A newer release whose files are still coming takes it from no quit.
+    events.emit("update-available", {
+      ...offer("0.1.0-dev.421"),
+      coming: "0.1.0-dev.425",
+    })
     expect(quitInstalls()).toBe(true)
     want(update)
     expect(await restarted()).toBe(true)
