@@ -240,18 +240,9 @@ export function entriesOf(
 const isLine = (stand: Stand, { arc }: Pick<Listed, "arc">, pins?: boolean) =>
   pins === true && arc !== undefined && stand !== "archived"
 
-/** What an Arc's line has not (#3924): the section is its place, whenever
- * it sleeps till, and what makes or moves a Task is not asked of an Arc
- * here. */
-const TASKS: ReadonlySet<Entry> = new Set([
-  "later",
-  "done",
-  "pin",
-  "unpin",
-  "fork",
-  "move",
-  "make",
-])
+/** What an Arc's line has not (#3924): the section is its place, and what
+ * makes a Task is not asked of an Arc here. */
+const TASKS: ReadonlySet<Entry> = new Set(["pin", "unpin", "fork", "make"])
 
 /** What changes nothing of the Task: all that one who only reads it has
  * (#4286). */
@@ -458,7 +449,10 @@ function Entries({
                 {projects.map((to) => (
                   <DropdownMenuItem
                     key={to.id}
-                    onClick={() => doing(row, "move", { to: to.id })}
+                    // An Arc's opens a dialog, as another machine's.
+                    onClick={() =>
+                      later(() => doing(row, "move", { to: to.id }))
+                    }
                   >
                     <ProjectSign project={to} size={14} />
                     <span className="truncate">{projectLabel(to)}</span>
