@@ -19,7 +19,7 @@ import { folderLabel } from "./ProjectMenu"
 
 /**
  * A group's header in the sidebar list (ADR 0098, decision 7): its sign,
- * its name and a chevron that folds it, turning over 150 ms; on the right
+ * its name and a chevron that folds it, turning over `--dur-fast`; on the right
  * its rollup, how many wait for the Person in the colour of the loudest
  * call and how many work in grey, and, folded, the loudest one's mark
  * too. The pointer over it, or the keyboard's focus in it, shows **⋯**,
