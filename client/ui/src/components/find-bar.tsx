@@ -16,11 +16,11 @@ export function round(at: number, count: number): number {
 
 /**
  * Find in a Pane, on top of it as T3 Code's: the words, how many show
- * and which is the one found now, Previous and Next. A Task's and a
- * terminal's are this one. Enter goes on,
- * Shift+Enter back, Escape closes it. It floats as the chat's popups do
- * (ADR 0058): a block's corner, the popover's fill, a hairline ring and
- * one shadow, with no field's frame inside it.
+ * and which is the one found now, Previous and Next. A Task's, a
+ * terminal's and a PDF's are this one. Enter goes on, Shift+Enter back,
+ * Escape closes it. It floats as the chat's popups do (ADR 0058): a
+ * block's corner, the popover's fill, a hairline ring and one shadow, with
+ * no field's frame inside it.
  */
 export function FindBar({
   field,
@@ -45,7 +45,7 @@ export function FindBar({
       data-find-skip
       className="absolute top-2 right-4 z-float w-72 max-w-[calc(100%-2rem)] rounded-card bg-popover text-popover-foreground shadow-float ring-1 ring-foreground/10"
     >
-      <InputGroup className="h-9 border-transparent bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
+      <InputGroup className="border-transparent bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
         <InputGroupInput
           ref={field}
           value={query}

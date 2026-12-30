@@ -10,21 +10,10 @@
 import "./pdf.css"
 import "./pdf-fills"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Button } from "@banda/ui/components/button"
-import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupInput,
-} from "@banda/ui/components/input-group"
+import { FindBar } from "@banda/ui/components/find-bar"
 import { markFound } from "@banda/ui/lib/mark-found"
 import type { Bytes, PreviewProps } from "@banda/ui/module"
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  FileLockIcon,
-  FileWarningIcon,
-  XIcon,
-} from "lucide-react"
+import { FileLockIcon, FileWarningIcon } from "lucide-react"
 import {
   getDocument,
   GlobalWorkerOptions,
@@ -338,14 +327,14 @@ function Document({
         <FindBar
           field={field}
           query={find.query}
-          count={found.length}
-          current={now ? found.indexOf(now) : 0}
+          found={{ count: found.length, current: now ? found.indexOf(now) : 0 }}
           onQuery={(query) => setFind({ query, at: 0 })}
           onStep={(by) => setFind({ ...find, at: find.at + by })}
           onClose={() => {
             setFind(null)
             scroller.current?.focus()
           }}
+          label="Find in PDF"
         />
       )}
     </div>
@@ -679,88 +668,4 @@ function rangesOf(layer: HTMLElement, wanted: string): Range[] {
     ranges.push(range)
   }
   return ranges
-}
-
-/** Find in the PDF, on top of it as the Thread's: the words, how many
- * show and which is the one now, Previous and Next. Enter goes on,
- * Shift+Enter back, Escape closes it. */
-function FindBar({
-  field,
-  query,
-  count,
-  current,
-  onQuery,
-  onStep,
-  onClose,
-}: {
-  field: React.RefObject<HTMLInputElement | null>
-  query: string
-  count: number
-  current: number
-  onQuery: (query: string) => void
-  onStep: (by: 1 | -1) => void
-  onClose: () => void
-}) {
-  return (
-    <div className="absolute top-2 right-4 z-10 w-72 max-w-[calc(100%-2rem)] rounded-card bg-popover text-popover-foreground shadow-float ring-1 ring-foreground/10">
-      <InputGroup className="h-8 border-transparent bg-transparent has-[[data-slot=input-group-control]:focus-visible]:border-transparent has-[[data-slot=input-group-control]:focus-visible]:ring-0 dark:bg-transparent">
-        <InputGroupInput
-          ref={field}
-          value={query}
-          autoFocus
-          placeholder="Find in PDF"
-          aria-label="Find in PDF"
-          onChange={(event) => onQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.stopPropagation()
-              onClose()
-            }
-            if (event.key === "Enter") {
-              event.preventDefault()
-              onStep(event.shiftKey ? -1 : 1)
-            }
-          }}
-        />
-        <InputGroupAddon align="inline-end" className="gap-0.5">
-          <span
-            aria-live="polite"
-            className="px-1 text-meta font-normal tabular-nums"
-          >
-            {!query
-              ? ""
-              : count === 0
-                ? "No results"
-                : `${current + 1} of ${count}`}
-          </span>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Previous match"
-            disabled={count === 0}
-            onClick={() => onStep(-1)}
-          >
-            <ChevronUpIcon />
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Next match"
-            disabled={count === 0}
-            onClick={() => onStep(1)}
-          >
-            <ChevronDownIcon />
-          </Button>
-          <Button
-            size="icon-xs"
-            variant="ghost"
-            aria-label="Close find"
-            onClick={onClose}
-          >
-            <XIcon />
-          </Button>
-        </InputGroupAddon>
-      </InputGroup>
-    </div>
-  )
 }

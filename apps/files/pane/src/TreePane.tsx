@@ -1629,12 +1629,11 @@ function ViewSwitch({
           aria-checked={one === view}
           aria-label={SHOWN[one].name}
           title={keyLabel(idOf(one), SHOWN[one].name)}
-          className={cn(
-            "shrink-0",
+          className={
             one === view
               ? "bg-foreground/8 text-foreground hover:bg-foreground/10"
               : "text-muted-foreground"
-          )}
+          }
           onClick={() => onShow(one)}
         >
           {SHOWN[one].icon}
