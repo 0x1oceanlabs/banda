@@ -196,6 +196,7 @@ pub(crate) async fn prompt_of(
                     _ => text,
                 };
                 let text = crate::queue::read_by_agent(tx, thread, item, &text)?;
+                crate::laters::takes_news(tx, thread)?;
                 let notices = store::notices_of(tx.sql(), thread, item, true)?;
                 let now = store::written_from(tx.sql(), item)?;
                 let told = store::told_from(tx.sql(), thread)?;

@@ -67,12 +67,18 @@ pub(super) fn several(mut names: Vec<String>) -> String {
     }
 }
 
+/// Why a time came late, to its Person, where nothing else says so.
+pub(super) const ASLEEP: &str = "this machine was asleep or Banda was off.";
+
 /// What a Person reads as the times an Agent waited for came, by their
-/// `labels` (#4743), and that it `was_late`, in the words that open it. One
-/// that came in time is not named where its line is `dated`: that moment is
-/// the line's own.
-pub(super) fn came_to_person(labels: Vec<String>, dated: bool, was_late: Option<&str>) -> String {
-    let off = "this machine was asleep or Banda was off.";
+/// `labels` (#4743), and that it `was_late`: the words that open it, and why.
+/// One that came in time is not named where its line is `dated`: that moment
+/// is the line's own.
+pub(super) fn came_to_person(
+    labels: Vec<String>,
+    dated: bool,
+    was_late: Option<(&str, &str)>,
+) -> String {
     let (many, labels) = (labels.len() > 1, several(labels));
     let came = match many {
         false if dated && was_late.is_none() => {
@@ -83,8 +89,8 @@ pub(super) fn came_to_person(labels: Vec<String>, dated: bool, was_late: Option<
     };
     match was_late {
         None => came,
-        Some(_) if many => format!("{came} At least one was late: {off}"),
-        Some(late) => format!("{came} {late} {off}"),
+        Some((_, off)) if many => format!("{came} At least one was late: {off}"),
+        Some((late, off)) => format!("{came} {late} {off}"),
     }
 }
 

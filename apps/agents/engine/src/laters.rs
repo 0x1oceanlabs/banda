@@ -8,11 +8,13 @@
 //! ([`crate::time_comes`]); a reader whose clock is ahead of that fact
 //! takes it as awake already. What wakes a Later walks every Person's.
 use crate::marks::{Caller, set_later};
-use crate::model::{Fact, Later, ThreadId, TurnId, Until, Wake, Woke, WokeSeen};
+use crate::model::{Body, Fact, Later, ThreadId, TurnId, Until, Wake, Woke, WokeSeen};
 use crate::rules::later::{asleep, may_end, may_put_off, sees, wake_of, wakes};
 use crate::starters::whose;
+use crate::wakes::put_off;
 use crate::{emit, rules, store};
 use banda_kernel::{Error, Participant, PersonId, Refusal, Tx};
+use rusqlite::Connection;
 use schemars::JsonSchema;
 use serde::Deserialize;
 use ts_rs::TS;
@@ -111,6 +113,7 @@ pub fn later(tx: &mut Tx<'_>, (author, by): Caller, ask: LaterAsk) -> Result<(),
         woke: None,
         resume,
         woke_seen: None,
+        news: false,
     };
     keep(tx, author, (thread, person), &later)
 }
@@ -122,7 +125,7 @@ pub(crate) fn keep(
     (thread, person): (ThreadId, PersonId),
     later: &Later,
 ) -> Result<(), Error> {
-    set_later(tx.sql(), thread, person, later)?;
+    write(tx, (thread, person), later)?;
     let fact = Fact::ThreadLater {
         thread,
         until: later.until,
@@ -131,6 +134,93 @@ pub(crate) fn keep(
         person: Some(person),
     };
     emit(tx, author, thread, &fact)
+}
+
+/// Writes `later` as `person`'s of `thread`; an Arc it stops no more is told
+/// what waited (`wakes::put_off`). That news waits stays kept until it is
+/// told, or a turn takes it ([`takes_news`]), over another Later too.
+fn write(
+    tx: &mut Tx<'_>,
+    (thread, person): (ThreadId, PersonId),
+    later: &Later,
+) -> Result<(), Error> {
+    let ends = put_off::ends(tx, (thread, person), later)?;
+    let was = store::later(tx.sql(), thread, person)?;
+    let later = Later {
+        news: was.is_some_and(|was| was.news),
+        ..later.clone()
+    };
+    set_later(tx.sql(), thread, person, &later)?;
+    match ends {
+        true => put_off::awake(tx, thread),
+        false => Ok(()),
+    }
+}
+
+/// Whether a message takes the lines that wait in `thread` with it: one that
+/// waits its turn, or whose turn starts and was sent after them. No command
+/// does, nor an answer. One steered into a turn takes them as it goes in, if
+/// it does, and what is told then finds none (`waits::takes_waiting`).
+pub(crate) fn takes_lines(sql: &Connection, thread: ThreadId) -> Result<bool, Error> {
+    let mut turns = store::queued(sql, thread)?;
+    if let Some(runs) = store::running(sql, thread)?
+        && store::notices_before(sql, thread, runs.message)?
+    {
+        turns.push(runs);
+    }
+    for turn in turns {
+        let item = store::item(sql, turn.message)?;
+        let body = item.map(|(_, item)| item.body);
+        if matches!(body, Some(Body::Message { text, .. }) if !text.starts_with('/')) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// Whether news waits in `thread` that no Later holds: it is told. Asked as
+/// what was to take it may not have: a message taken back, or a turn that
+/// ended. Not as it leaves the Archive, as Undo puts it off again after that:
+/// its lines wait there for its next message.
+pub(crate) fn left_waiting(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    let laters = store::laters(tx.sql(), thread)?;
+    if laters.iter().any(|(_, later)| later.news)
+        && !put_off::stopped(tx.sql(), thread)?
+        && !takes_lines(tx.sql(), thread)?
+    {
+        put_off::awake(tx, thread)?;
+    }
+    Ok(())
+}
+
+/// Whether news waits in `thread` since its Person put it off, which is told
+/// now, or taken by a turn: it waits no more.
+pub(crate) fn takes_news(tx: &mut Tx<'_>, thread: ThreadId) -> Result<bool, Error> {
+    set_news(tx, thread, false, |_| true)
+}
+
+/// Keeps that news waits in `thread`, an Arc its Person put off, for it to
+/// wake.
+pub(crate) fn news_waits(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    set_news(tx, thread, true, Later::stops).map(drop)
+}
+
+/// Writes in each Later `of` `thread` whether `news` waits for it. Whether
+/// that changed any.
+fn set_news(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    news: bool,
+    of: impl Fn(&Later) -> bool,
+) -> Result<bool, Error> {
+    let mut changed = false;
+    for (person, later) in store::laters(tx.sql(), thread)? {
+        if of(&later) && later.news != news {
+            set_later(tx.sql(), thread, person, &Later { news, ..later })?;
+            changed = true;
+        }
+    }
+    Ok(changed)
 }
 
 /// `thread` is at rest: a failed turn a Later of it was to go on with goes
@@ -338,7 +428,7 @@ pub(crate) fn woke(
     Woke { at, by }: Woke,
 ) -> Result<(), Error> {
     let woke = Some(Woke { at, by });
-    set_later(tx.sql(), thread, person, &Later { woke, ..later })?;
+    write(tx, (thread, person), &Later { woke, ..later })?;
     let fact = Fact::ThreadWoke {
         thread,
         by,
@@ -368,6 +458,13 @@ fn may_touch(
     }
     if let Some(later) = store::later(tx.sql(), thread, person)? {
         may_end(author, &later)?;
+    }
+    if put_off::stopped(tx.sql(), thread)? {
+        return Err(Refusal::forbidden(
+            "Your Person put this Arc off, and it is stopped until then: only they change that \
+             Later.",
+        )
+        .into());
     }
     Ok(())
 }

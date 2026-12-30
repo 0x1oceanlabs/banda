@@ -101,6 +101,7 @@ pub fn goes_on(
         woke: None,
         resume: Some(turn.id),
         woke_seen: None,
+        news: false,
     };
     laters::keep(tx, by, (turn.thread, person), &later)
 }

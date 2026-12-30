@@ -62,13 +62,10 @@ pub async fn watch(mut heard: Listener) {
         }
         // And each wait that lasted its time with no news ends (ADR
         // 0168, decision 6), on the same clock.
-        let ends = project
-            .read(store::wait_ends)
-            .await
-            .unwrap_or_else(|error| {
-                tracing::warn!(%error, "when the waits end was not read");
-                Vec::new()
-            });
+        let ends = project.read(wait_ends).await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "when the waits end was not read");
+            Vec::new()
+        });
         for &(thread, at) in &ends {
             if at > now {
                 continue;
@@ -83,7 +80,7 @@ pub async fn watch(mut heard: Listener) {
         // What came due ended: read again, so a Task's next time, under
         // the one that came, is not a look late (#3300).
         let ends = match ends.iter().any(|&(_, at)| at <= now) {
-            true => project.read(store::wait_ends).await.unwrap_or(ends),
+            true => project.read(wait_ends).await.unwrap_or(ends),
             false => ends,
         };
         // And a message held for a day is let go (ADR 0166, decision 3),
@@ -153,6 +150,19 @@ fn comes(tx: &mut Tx<'_>, (thread, person): Whose) -> Result<(), Error> {
         tracing::warn!(%error, "a put-off Task's failed turn did not go again");
     }
     Ok(())
+}
+
+/// When the first wait of each Task ends or comes, but the times due of an
+/// Arc its Person put off: they come as it wakes (`wakes::put_off`).
+fn wait_ends(sql: &Connection) -> Result<Vec<(ThreadId, i64)>, Error> {
+    let now = now_ms();
+    let mut ends = Vec::new();
+    for (thread, at) in store::wait_ends(sql)? {
+        if at > now || !waits::due(sql, thread, now)?.is_empty() {
+            ends.push((thread, at));
+        }
+    }
+    Ok(ends)
 }
 
 /// A Later, by its Thread and whose it is (#3425).

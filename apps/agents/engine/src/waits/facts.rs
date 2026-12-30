@@ -20,7 +20,8 @@ use crate::notices::put;
 use crate::rules::message::own_thread;
 use crate::rules::prompt::quoted;
 use crate::rules::title::start;
-use crate::{marks, starters, store};
+use crate::wakes::put_off;
+use crate::{laters, marks, starters, store};
 use banda_kernel::{
     AgentId, Call, Error, Event, Listener, ModuleProject, Participant, PersonId, Refusal, Tx,
     hidden,
@@ -267,7 +268,12 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         // With no turn to come that reads the lines there are, the next
         // opens one, however many they are.
         let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-        let lie = shut || stays(&openers, tx.now()) || told_waits(tx.sql(), thread, wait.person)?;
+        // Nor does one open for an Arc its Person put off, till it wakes.
+        let stopped = put_off::stopped(tx.sql(), thread)?;
+        let lie = shut
+            || stopped
+            || stays(&openers, tx.now())
+            || told_waits(tx.sql(), thread, wait.person)?;
         // Told once that there is more, it reads the rest in the log.
         let more = format!("{name} was said again, and maybe more after it.");
         if (lie || archived) && store::unread_on(tx.sql(), thread, &more)? > 0 {
@@ -277,6 +283,9 @@ fn said(tx: &mut Tx<'_>, event: &Event, about: &str) -> Result<(), Error> {
         if archived || lie && store::unread_on(tx.sql(), thread, &name)? >= LINES - 1 {
             // After what was told last.
             if let Some(agent) = agent {
+                if stopped {
+                    laters::news_waits(tx, thread)?;
+                }
                 let reads = format!(
                     "{more} Banda tells you no more of it before you read this: `follow` has the \
                      rest, after place {}.",

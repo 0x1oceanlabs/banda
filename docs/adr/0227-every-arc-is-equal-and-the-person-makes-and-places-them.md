@@ -135,6 +135,12 @@ because it subscribed, and no rule picks one among them. What is left of
    it. The Arc's menu has Move to Project and Later, as a Task's has: moved,
    it takes its Memory, its goals and its subscriptions along (ADR 0116,
    ADR 0184); put off, it is stopped as any Task is (ADR 0185, decision 8).
+   _Corrected 2026-12-30 (#5807): an ordinary Task put off is not stopped:
+   what it waits on still opens its turn. An Arc its Person put off is: no
+   news of a Task, nothing it waits on and no time of its own opens its turn,
+   and as it wakes it is told of all that waited, in one. A message to it
+   goes through. One its own Agent put off is woken by what it waits on, as
+   before._
 
 ## What it amends
 

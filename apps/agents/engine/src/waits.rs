@@ -78,6 +78,7 @@
 //! within a day, with no other turn between, the news is only shown, and
 //! the Task is the Person's again, until the first of them is a day old.
 
+mod awake;
 mod calls;
 mod facts;
 pub(crate) mod limited;
@@ -88,6 +89,7 @@ pub mod tasks;
 mod within;
 mod words;
 
+pub(crate) use awake::{due, takes_waiting, tell_awake, turned_back, turns_back};
 pub use calls::Looking;
 pub use facts::listen;
 use facts::{off_fact, on_fact};
@@ -96,7 +98,8 @@ pub use remote::{WATCH, ended_elsewhere, ended_meanwhile, finish, unfinished, wa
 pub use stop::{StopWaiting, stop_waiting, stopped};
 pub(crate) use within::tell_within;
 use words::{
-    called, came_to_person, meant, meant_each, of_task, prompt, several, short, titled, watch_ended,
+    ASLEEP, called, came_to_person, meant, meant_each, of_task, prompt, several, short, titled,
+    watch_ended,
 };
 
 use crate::elsewhere::{Place, RemoteWatch};
@@ -589,12 +592,25 @@ fn keep(
 /// theirs (#5369). A wait on a call whose moment came ends none and tells
 /// nothing here: it moves on, and is given back to be asked ([`calls`]).
 pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<Vec<calls::Look>, Error> {
-    let up = store::waits_up(tx.sql(), thread, tx.now())?;
-    let (asked, mut up): (Vec<_>, Vec<_>) = up.into_iter().partition(|(on, ..)| on.source == CALL);
+    let up = due(tx.sql(), thread, tx.now())?;
+    let (asked, up): (Vec<_>, Vec<_>) = up.into_iter().partition(|(on, ..)| on.source == CALL);
     let looks = match store::agent_of(tx.sql(), thread)? {
         Some(agent) if !asked.is_empty() => calls::due(tx, (thread, agent), asked)?,
         _ => Vec::new(),
     };
+    up_of_each(tx, thread, up)?;
+    Ok(looks)
+}
+
+/// [`overdue`], but a wait on a call.
+pub(crate) fn times_up(tx: &mut Tx<'_>, thread: ThreadId) -> Result<(), Error> {
+    let mut up = store::waits_up(tx.sql(), thread, tx.now())?;
+    up.retain(|(on, ..)| on.source != CALL);
+    up_of_each(tx, thread, up)
+}
+
+/// The time of the waits `up` of `thread` is up, each Person's apart.
+fn up_of_each(tx: &mut Tx<'_>, thread: ThreadId, mut up: Vec<store::Wait>) -> Result<(), Error> {
     for (.., person) in &mut up {
         *person = starters::or_began(tx.sql(), thread, *person)?;
     }
@@ -603,7 +619,7 @@ pub fn overdue(tx: &mut Tx<'_>, thread: ThreadId) -> Result<Vec<calls::Look>, Er
         overdue_of(tx, (thread, person), theirs)?;
         up = rest;
     }
-    Ok(looks)
+    Ok(())
 }
 
 /// [`overdue`], of the waits of one Person, `up`.
@@ -688,6 +704,11 @@ fn came(
     let quiet = stays(&openers, now) || archived || shut || told_waits(tx.sql(), thread, person)?;
     let (mut lines, mut ended) = (Vec::new(), Vec::new());
     let mut was_late = None;
+    // Why, to its Agent and to its Person.
+    let (why, off) = match wakes::put_off::stopped(tx.sql(), thread)? {
+        true => ("your Person had put you off", "this Arc was put off."),
+        false => ("this machine slept, or Banda was off", ASLEEP),
+    };
     // In an Arc's chat the line of what opened a turn says when it did, so a
     // time set once is not said twice (#5644).
     let arc = store::thread(tx.sql(), thread)?.is_some_and(|task| task.kind == TaskKind::Arc);
@@ -715,7 +736,7 @@ fn came(
         let was = (now - due > LATE).then(|| times::when(due));
         let late = was
             .as_ref()
-            .map(|due| format!(" It was due at {due}: this machine slept, or Banda was off."))
+            .map(|due| format!(" It was due at {due}: {why}."))
             .unwrap_or_default();
         // A time set once is its own label: its moment is said already.
         was_late = was
@@ -740,7 +761,7 @@ fn came(
     let (came, times): (Vec<String>, Vec<String>) =
         ended.map(|(label, _, subject)| (label, subject)).unzip();
     let labels = came.join(", ");
-    let says = came_to_person(came, dated, was_late.as_deref());
+    let says = came_to_person(came, dated, was_late.as_deref().map(|late| (late, off)));
     let news = Some((labels.as_str(), times));
     tell_both(tx, whose, &says, Some(&reads), None, &meant, news)
 }
@@ -794,9 +815,14 @@ fn tell_both(
     // one's message, so no one edits it or goes back to it.
     let by = Participant::Agent(agent);
     let openers = store::latest_openers(tx.sql(), thread, IN_A_ROW)?;
-    // A closed Task runs nothing (#3425), nor does a side chat of it
-    // (#5077): its Agent reads the line once it is reopened.
-    if crate::marks::shut(tx.sql(), thread)? || told_waits(tx.sql(), thread, person)? {
+    // An Arc its Person put off runs nothing: this opens its turn as it wakes.
+    let stopped = wakes::put_off::stopped(tx.sql(), thread)?;
+    if stopped {
+        laters::news_waits(tx, thread)?;
+    }
+    // Nor does a closed Task (#3425), nor a side chat of it (#5077): its
+    // Agent reads the line once it is reopened.
+    if stopped || crate::marks::shut(tx.sql(), thread)? || told_waits(tx.sql(), thread, person)? {
         return put(tx, by, thread, says, reads, task);
     }
     if stays(&openers, tx.now()) {
@@ -1015,7 +1041,11 @@ mod tests {
             "The time this Agent waited for has come: Dec 21, 09:00."
         );
         assert_eq!(once(true), "The time this Agent waited for has come.");
-        let late = came_to_person(vec!["Dec 21, 09:00".into()], true, Some("It is late:"));
+        let late = came_to_person(
+            vec!["Dec 21, 09:00".into()],
+            true,
+            Some(("It is late:", ASLEEP)),
+        );
         assert_eq!(
             late,
             "The time this Agent waited for has come: Dec 21, 09:00. It is late: this machine \
@@ -1024,7 +1054,7 @@ mod tests {
         let late = came_to_person(
             vec!["every 1 h".into()],
             false,
-            Some("It was due at Dec 21, 08:00, but"),
+            Some(("It was due at Dec 21, 08:00, but", ASLEEP)),
         );
         assert_eq!(
             late,
@@ -1033,7 +1063,7 @@ mod tests {
         );
         let two = vec!["Dec 21, 09:00".into(), "every 1 h".into()];
         assert_eq!(
-            came_to_person(two, false, Some("It is late:")),
+            came_to_person(two, false, Some(("It is late:", ASLEEP))),
             "The times this Agent waited for have come: Dec 21, 09:00 and every 1 h. At least \
              one was late: this machine was asleep or Banda was off."
         );

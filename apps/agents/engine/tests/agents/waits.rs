@@ -914,6 +914,35 @@ fn many_facts_are_one_turn_and_a_wait_ends_as_its_app_goes() {
     });
 }
 
+/// An Arc its Person put off keeps ten lines of a fact, however often it is
+/// said, and reads them in one turn as it wakes.
+#[tokio::test]
+async fn a_fact_said_often_to_an_arc_put_off_leaves_it_ten_lines() {
+    let root = tempfile::tempdir().unwrap();
+    let (owner, registry) = (PersonId::new(), banda_kernel::Registry::new());
+    let kernel = (Basket(Basket::WANTED).open((root.path(), owner), &registry)).await;
+    let world = World::in_a_project(kernel, owner, "fake").await;
+    let (arc, view) = world.finish(None, "hello").await;
+    arc_alone(&world, &arc, None).await;
+    let asked = json!({ "fact": "basket.wanted" });
+    (world.call(agent_of(&view), "agents.wait", asked).await).unwrap();
+    let later = world.later(world.person(), &arc, Some(in_an_hour()));
+    later.await.unwrap();
+    let before = agent_reads(&world.thread(&arc).await).len();
+    for _ in 0..12 {
+        let told = world.call(world.person(), "basket.say", json!({ "subject": "item" }));
+        told.await.unwrap();
+    }
+    let ten = |v: &ThreadView| agent_reads(v).len() == before + 10;
+    world.until(&arc, ten).await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let view = world.thread(&arc).await;
+    assert!(ten(&view) && view.turns.len() == 1);
+    let wake = json!({ "task": arc });
+    (world.call(world.person(), "agents.wake", wake).await).unwrap();
+    world.until(&arc, settled(2)).await;
+}
+
 /// A fact brings no Task back from the Archive (ADR 0217): one quiet line
 /// waits there, that there was more, and one as its wait ends. A Task closed for
 /// everyone keeps ten lines of it, and wakes at the next once it is

@@ -150,6 +150,7 @@ mod tests {
             woke: None,
             resume: None,
             woke_seen: None,
+            news: false,
         }
     }
 

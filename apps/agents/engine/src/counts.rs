@@ -654,6 +654,7 @@ mod tests {
                 someday: false,
                 woke: None,
                 woke_seen: None,
+                news: false,
                 resume: None,
             }),
             ..threads[0].clone()
@@ -701,6 +702,7 @@ mod tests {
             woke: None,
             resume: None,
             woke_seen: None,
+            news: false,
         };
         let woke = ListedThread {
             later: Some(woke),
@@ -898,6 +900,7 @@ mod tests {
             woke,
             resume: None,
             woke_seen,
+            news: false,
         };
         let put_off = |thread, later| ListedThread {
             later: Some(later),
@@ -982,6 +985,7 @@ mod tests {
             woke: None,
             resume: None,
             woke_seen: None,
+            news: false,
         };
         let put_off = |until| ListedThread {
             later: Some(later(until)),

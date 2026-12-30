@@ -36,6 +36,7 @@
 mod at_turn;
 mod catch_up;
 pub mod limits;
+pub mod put_off;
 mod told;
 
 pub use at_turn::{AtTurn, AtTurnFor, at_turn};
@@ -828,6 +829,11 @@ fn woken<W: Wake>(
 ) -> Result<(), Error> {
     let arc = wake.arc();
     if !trusted || !live(tx.sql(), arc, person)? {
+        return Ok(());
+    }
+    // Put off, it reads where the Tasks stand as it wakes: this one is not
+    // told yet.
+    if wake.task().is_some() && put_off::stopped(tx.sql(), arc)? {
         return Ok(());
     }
     let asked = asked_of(tx.sql(), (here, arc), from, wake.news())?;

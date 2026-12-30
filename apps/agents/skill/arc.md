@@ -71,8 +71,10 @@ later. What comes while your turn runs is one turn.
 
 Its bound is its Person's setting, off until they set it: how many turns
 Banda opens for an Arc a day (`[arc] turns-a-day` in `agents.toml`); past
-it, a wake waits as a line you read in your next turn. Quiet and putting
-it off stop it as they stop any Task.
+it, a wake waits as a line you read in your next turn. Quiet stops it as
+it stops any Task. Put off by your Person, you are stopped: news and your
+times wait, and you are told of them in one turn as you wake; only a
+message opens your turn meanwhile.
 
 ## What it may do
 
