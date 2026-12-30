@@ -750,6 +750,7 @@ pub(crate) fn time(value: &Value) -> Option<i64> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Turn;
     use serde_json::json;
 
     #[test]
@@ -788,6 +789,22 @@ mod tests {
         assert_eq!(spoke(&node, "kit").unwrap().by, "me");
         assert_eq!(spoke(&node, ""), None);
         assert_eq!(spoke(&json!({}), "me"), None);
+    }
+
+    /// GitHub may say no auto-merge while it stands in the queue (#5787).
+    #[test]
+    fn one_in_the_merge_queue_is_not_the_persons_turn() {
+        let mut node = json!({
+            "state": "OPEN", "isDraft": false, "mergeable": "MERGEABLE",
+            "reviewDecision": null, "autoMergeRequest": null, "isInMergeQueue": true,
+        });
+        let turn = |node: &Value| {
+            let read = snapshot(node, "me", 0).unwrap();
+            crate::judge::turn(crate::judge::need(&read), &read, true, false)
+        };
+        assert_eq!(turn(&node), Turn::Waiting);
+        node["isInMergeQueue"] = false.into();
+        assert_eq!(turn(&node), Turn::Person);
     }
 
     #[test]

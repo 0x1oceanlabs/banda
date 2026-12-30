@@ -40,7 +40,7 @@ pub fn turn(need: Need, snapshot: &Snapshot, auto_fix: bool, working: bool) -> T
         _ if working => Turn::Agent,
         Need::Conflicts | Need::Changes | Need::Failing if auto_fix => Turn::Agent,
         Need::Conflicts | Need::Changes | Need::Failing => Turn::Person,
-        Need::Ready if snapshot.auto_merge => Turn::Waiting,
+        Need::Ready if snapshot.merges_itself() => Turn::Waiting,
         Need::Ready => Turn::Person,
         Need::Review if snapshot.asked_of_you => Turn::Person,
         Need::Review | Need::Running => Turn::Waiting,
@@ -125,6 +125,9 @@ mod tests {
         let mut pr = open();
         assert_eq!(turn(Need::Ready, &pr, true, false), Turn::Person);
         pr.auto_merge = true;
+        assert_eq!(turn(Need::Ready, &pr, true, false), Turn::Waiting);
+        // In the merge queue GitHub merges it, armed or not (#5787).
+        (pr.auto_merge, pr.queued) = (false, true);
         assert_eq!(turn(Need::Ready, &pr, true, false), Turn::Waiting);
         assert_eq!(turn(Need::Failing, &pr, true, false), Turn::Agent);
         assert_eq!(turn(Need::Failing, &pr, false, false), Turn::Person);

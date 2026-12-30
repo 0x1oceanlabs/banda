@@ -76,7 +76,7 @@ pub fn more(standing: &Standing<'_>, next: &Next) -> Vec<Step> {
         .agent
         .as_ref()
         .is_some_and(|work| work.kind == Work::Fix);
-    let lets = pr.state == State::Open && !pr.draft && !pr.auto_merge;
+    let lets = pr.state == State::Open && !pr.draft && !pr.merges_itself();
     if let Some(&way) = standing.ways.first()
         && fix
         && lets
@@ -139,9 +139,9 @@ pub fn next(standing: &Standing<'_>) -> Next {
         .filter(|c| c.ran == Ran::Failed)
         .map(|c| c.name.as_str())
         .collect();
-    // Armed, with only checks failed that its branch does not require
+    // Armed or queued, with only checks failed that its branch does not require
     // (`UNSTABLE`), GitHub merges it: no work holds it.
-    let merges = pr.auto_merge && standing.merge_state == "UNSTABLE";
+    let merges = pr.merges_itself() && standing.merge_state == "UNSTABLE";
     if !failed.is_empty() && !merges {
         let (checks, these) = match failed.as_slice() {
             [one] => (format!("The check {one}"), "its log"),
@@ -166,12 +166,11 @@ pub fn next(standing: &Standing<'_>) -> Next {
             ),
         );
     }
-    // Armed, it waits: unless what is above holds it, which is work first.
-    if pr.auto_merge {
-        let cancel = standing
-            .may
-            .cancel_auto_merge
-            .then_some(Step::CancelAutoMerge);
+    // Armed or queued, it waits: unless what is above holds it, which is
+    // work first. Out of the queue is another call than the cancel.
+    if pr.merges_itself() {
+        let cancels = pr.auto_merge && standing.may.cancel_auto_merge;
+        let cancel = cancels.then_some(Step::CancelAutoMerge);
         return say(cancel, "GitHub merges it once it may.".into());
     }
     let running = standing.checks.iter().filter(|c| c.ran == Ran::Running);
@@ -437,6 +436,20 @@ mod tests {
             next_of(&auto, &running, "BLOCKED", &squash).act,
             Some(Step::CancelAutoMerge)
         );
+
+        // In the merge queue nothing is the Person's to do (#5787).
+        let queued = Snapshot {
+            queued: true,
+            ..open()
+        };
+        for state in ["CLEAN", "BLOCKED", "UNKNOWN"] {
+            let waits = next_of(&queued, &running, state, &squash);
+            assert_eq!(
+                (waits.act, waits.why.as_str()),
+                (None, "GitHub merges it once it may."),
+                "{state}"
+            );
+        }
 
         let theirs = next_of(&pr, &[], "CLEAN", &[]);
         assert_eq!(

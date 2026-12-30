@@ -227,6 +227,11 @@ impl Snapshot {
     pub(crate) fn ended(&self) -> bool {
         self.counted.running == 0 && !self.to_come
     }
+
+    /// GitHub merges it with no step more of anyone's.
+    pub(crate) fn merges_itself(&self) -> bool {
+        self.auto_merge || self.queued
+    }
 }
 
 /// What a pull request needs, the most urgent first (ADR 0076, decision 3).
