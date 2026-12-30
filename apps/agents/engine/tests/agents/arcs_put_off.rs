@@ -15,9 +15,14 @@ async fn arc_that_waits(world: &World) -> (Value, Participant) {
     (arc, agent)
 }
 
-async fn pull_says(world: &World, says: &str) {
+/// The pull request says `says`, and `arc` has the line of it: what an App
+/// says is heard a moment after.
+async fn pull_says(world: &World, arc: &Value, says: &str) {
+    let lines = |v: &ThreadView| texts(v).iter().filter(|line| line.contains(says)).count();
+    let had = lines(&world.thread(arc).await);
     let news = json!({ "subject": PULL, "notice": says });
     world.call(world.person(), "pulls.say", news).await.unwrap();
+    world.until(arc, |v| lines(v) > had).await;
 }
 
 /// How many turns `arc` had, once each ended.
@@ -59,7 +64,7 @@ fn an_arc_its_person_put_off_is_told_in_one_turn_as_it_wakes() {
             let later = world.later(world.person(), &arc, Some(in_an_hour()));
             later.await.unwrap();
             let (first, _) = world.finish(None, "first").await;
-            pull_says(world, "Update on #7: merged.").await;
+            pull_says(world, &arc, "Update on #7: merged.").await;
             a_while().await;
             assert_eq!(turns(world, &arc).await, had);
             (arc, first, had)
@@ -115,7 +120,7 @@ async fn an_arc_wakes_to_what_else_waited_and_to_nothing_with_no_turn() {
     let soon = || Some(banda_kernel::now_ms() + 2_000);
     let me = world.person();
     world.later(me, &arc, soon()).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let woke = async |times: usize| {
         for _ in 0..500 {
             if world.events_of(&arc, "thread.woke").await.len() == times {
@@ -148,7 +153,7 @@ async fn a_message_goes_through_to_an_arc_put_off() {
     let had = turns(&world, &arc).await;
     let later = world.later(world.person(), &arc, Some(in_an_hour()));
     later.await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
 
     let asks = json!({ "task": arc, "text": "which of the two?" });
     let told = world.call(agent_of(&view), "agents.tell", asks).await;
@@ -158,7 +163,7 @@ async fn a_message_goes_through_to_an_arc_put_off() {
     assert!(world.later_of(&arc).await.unwrap().woke.is_none());
 
     // Its turn reads what waits: none opens for that after it.
-    pull_says(&world, "Update on #7: closed.").await;
+    pull_says(&world, &arc, "Update on #7: closed.").await;
     world.finish(Some(&arc), "how does it stand?").await;
     assert_eq!(world.woke(&arc).await, Some(Wake::Message));
     a_while().await;
@@ -184,7 +189,7 @@ async fn an_arcs_own_waits_open_its_turn_as_it_wakes_past_its_bound_and_with_no_
         let said = world.call_in(None, me, "projects.trust", trust).await;
         said.unwrap();
         world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-        pull_says(&world, "Update on #7: merged.").await;
+        pull_says(&world, &arc, "Update on #7: merged.").await;
         assert_eq!(turns(&world, &arc).await, had);
         let wake = json!({ "task": arc });
         world.call(me, "agents.wake", wake).await.unwrap();
@@ -204,7 +209,7 @@ async fn an_arc_put_off_and_archived_is_told_nothing() {
     let had = turns(&world, &arc).await;
     for mine in [true, false] {
         world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-        pull_says(&world, "Update on #7: merged.").await;
+        pull_says(&world, &arc, "Update on #7: merged.").await;
         let mut ask = json!({ "task": arc });
         if mine {
             ask["mine"] = json!(true);
@@ -251,7 +256,7 @@ async fn what_waits_for_an_arc_outlives_another_later() {
     a_while().await;
     let had = turns(&world, &arc).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let of = json!({ "task": arc });
     world.call(me, "agents.archive", of.clone()).await.unwrap();
     a_while().await;
@@ -276,7 +281,7 @@ async fn an_arc_put_off_and_turned_back_reads_what_waited() {
     a_while().await;
     let had = turns(&world, &arc).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let back = json!({ "task": arc, "arc": false });
     world.call(me, "agents.make_arc", back).await.unwrap();
     world.until(&arc, |v| v.turns.len() == had + 1).await;
@@ -295,7 +300,7 @@ async fn what_waits_for_an_arc_is_read_whatever_its_person_says() {
     a_while().await;
     world.waiting(Some(&arc)).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     world.steer(&arc, "and this").await;
     assert_eq!(world.woke(&arc).await, Some(Wake::Message));
     let read = |v: &ThreadView| {
@@ -308,7 +313,7 @@ async fn what_waits_for_an_arc_is_read_whatever_its_person_says() {
     turns(&world, &arc).await;
 
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: closed.").await;
+    pull_says(&world, &arc, "Update on #7: closed.").await;
     world.send(Some(&arc), "/review").await;
     let told = |v: &ThreadView| {
         let lines = agent_reads(v).into_iter();
@@ -331,7 +336,7 @@ async fn what_waits_for_an_arc_is_told_though_a_message_is_taken_back() {
     a_while().await;
     world.waiting(Some(&arc)).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let sent = world.send(Some(&arc), "and this").await;
     a_while().await;
     assert_eq!(awake(&world.thread(&arc).await), 0);
@@ -383,7 +388,7 @@ async fn an_arc_wakes_at_once_with_a_machine_away() {
     let had = turns(&on_mac, &task).await;
     let me = on_mac.person();
     on_mac.later(me, &task, Some(in_an_hour())).await.unwrap();
-    pull_says(&on_mac, "Update on #7: merged.").await;
+    pull_says(&on_mac, &task, "Update on #7: merged.").await;
     to_arc.away.store(true, SeqCst);
     let of = json!({ "task": task });
     on_mac.call(me, "agents.wake", of).await.unwrap();
@@ -407,7 +412,7 @@ async fn an_arc_woken_behind_a_message_is_told_once_as_that_goes() {
     world.waiting(Some(&arc)).await;
     let sent = world.send(Some(&arc), "and this").await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let of = json!({ "task": arc });
     world.call(me, "agents.wake", of).await.unwrap();
     a_while().await;
@@ -432,7 +437,7 @@ async fn an_arc_turned_back_in_the_archive_stays_there() {
     a_while().await;
     let had = turns(&world, &arc).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let of = json!({ "task": arc });
     world.call(me, "agents.archive", of).await.unwrap();
     let back = json!({ "task": arc, "arc": false });
@@ -451,7 +456,7 @@ async fn what_waits_for_an_arc_is_told_though_a_message_is_stopped() {
     a_while().await;
     world.waiting(Some(&arc)).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let sent = world.send(Some(&arc), "and this").await;
     a_while().await;
     assert_eq!(awake(&world.thread(&arc).await), 0);
@@ -470,7 +475,7 @@ async fn an_archive_undone_starts_no_arc_put_off() {
     a_while().await;
     let had = turns(&world, &arc).await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let of = json!({ "task": arc });
     world.call(me, "agents.archive", of.clone()).await.unwrap();
     a_while().await;
@@ -503,7 +508,7 @@ fn an_arc_put_off_for_long_reads_the_last_lines_of_each_pull_request() {
             let later = world.later(world.person(), &arc, Some(in_an_hour()));
             later.await.unwrap();
             for at in 1..=7 {
-                pull_says(world, &format!("Update on #7: check {at:02}.")).await;
+                pull_says(world, &arc, &format!("Update on #7: check {at:02}.")).await;
             }
             let news = json!({ "subject": other, "notice": "Update on #8: merged." });
             world.call(world.person(), "pulls.say", news).await.unwrap();
@@ -512,7 +517,7 @@ fn an_arc_put_off_for_long_reads_the_last_lines_of_each_pull_request() {
         |_, _, _| {},
         async |world, (arc, had)| {
             for at in 8..=12 {
-                pull_says(world, &format!("Update on #7: check {at:02}.")).await;
+                pull_says(world, &arc, &format!("Update on #7: check {at:02}.")).await;
             }
             world.until(&arc, |v| says(v, "Update on #7") == 12).await;
             let wake = json!({ "task": arc });
@@ -545,7 +550,7 @@ async fn an_arc_turned_back_behind_a_message_taken_back_reads_what_waited() {
     world.waiting(Some(&arc)).await;
     let sent = world.send(Some(&arc), "and this").await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let back = json!({ "task": arc, "arc": false });
     world.call(me, "agents.make_arc", back).await.unwrap();
     a_while().await;
@@ -568,7 +573,7 @@ async fn a_message_sent_now_takes_what_waited_for_an_arc_turned_back() {
     world.waiting(Some(&arc)).await;
     let sent = world.send(Some(&arc), "and this").await;
     world.later(me, &arc, Some(in_an_hour())).await.unwrap();
-    pull_says(&world, "Update on #7: merged.").await;
+    pull_says(&world, &arc, "Update on #7: merged.").await;
     let back = json!({ "task": arc, "arc": false });
     world.call(me, "agents.make_arc", back).await.unwrap();
     let now = world.on_turn("agents.steer", &sent["turn"]);
