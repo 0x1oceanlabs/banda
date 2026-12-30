@@ -1,10 +1,10 @@
 //! What waited for an Arc its Person put off is told as it is stopped no more
 //! (`wakes::put_off`): its own waits' news, so no bound of its turns holds it.
 
-use super::{CALL, TIME, tasks, tell_both, times_up};
+use super::{CALL, TIME, short, tasks, tell_both, times_up};
 use crate::model::ThreadId;
 use crate::wakes::put_off::stopped;
-use crate::{laters, starters, store};
+use crate::{laters, starters, store, transcript};
 use banda_kernel::{Error, Participant, Tx};
 use rusqlite::Connection;
 
@@ -15,6 +15,32 @@ pub(crate) fn takes_waiting(tx: &mut Tx<'_>, thread: ThreadId) -> Result<bool, E
     Ok(!laters::takes_lines(tx.sql(), thread)?
         && laters::takes_news(tx, thread)?
         && store::untaken_notices(tx.sql(), thread)? > 0)
+}
+
+/// Keeps `news` about `about`, an App and its subject, as a line for `thread`,
+/// where its Person put it off, with what it `meant` to do then. Whether it
+/// did. An Arc may be off for weeks, so of one subject its Agent reads the
+/// last lines alone as it wakes (#5817, `store::notices_of`).
+pub(crate) fn keeps(
+    tx: &mut Tx<'_>,
+    thread: ThreadId,
+    news: &str,
+    meant: &str,
+    about: (&str, &str),
+) -> Result<bool, Error> {
+    let says = short(news);
+    if says.is_empty() || !stopped(tx.sql(), thread)? {
+        return Ok(false);
+    }
+    let Some((_, agent)) = store::title_and_agent(tx.sql(), thread)? else {
+        return Ok(false);
+    };
+    laters::news_waits(tx, thread)?;
+    let reads = (!meant.is_empty()).then(|| format!("{says}{meant}"));
+    let by = Participant::Agent(agent);
+    let line = transcript::notice_for(tx, by, thread, None, says, reads, None)?;
+    store::keep_notice(tx.sql(), thread, line, Some(about))?;
+    Ok(true)
 }
 
 /// Tells `arc`, awake again, that what waited stands above.

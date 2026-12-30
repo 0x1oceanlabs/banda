@@ -175,19 +175,31 @@ pub fn written_from(sql: &Connection, item: ItemId) -> Result<Option<WrittenFrom
 
 pub(crate) const ITEM: &str = "SELECT id, turn, author, at, body, thread FROM agents_items";
 
+/// How many lines about one thing an Agent reads at once ([`notices_of`]).
+pub const LINES_ABOUT: i64 = 10;
+
 /// Keeps `item`, a notice of `thread`, for the next message its Agent
-/// gets.
-pub fn keep_notice(sql: &Connection, thread: ThreadId, item: ItemId) -> Result<(), Error> {
+/// gets; with what it is `about`, an App and its subject, where the Agent
+/// reads only the last [`LINES_ABOUT`] of it.
+pub fn keep_notice(
+    sql: &Connection,
+    thread: ThreadId,
+    item: ItemId,
+    about: Option<(&str, &str)>,
+) -> Result<(), Error> {
+    let about = about.map(|(app, subject)| format!("{app} {subject}"));
     sql.execute(
-        "INSERT INTO agents_notices (item, thread) VALUES (?1, ?2)",
-        params![item, thread],
+        "INSERT INTO agents_notices (item, thread, about) VALUES (?1, ?2, ?3)",
+        params![item, thread, about],
     )?;
     Ok(())
 }
 
-/// How many notices of `thread` no message took yet.
+/// How many notices of `thread` no message took yet: those about one thing are
+/// one, as they are no loop, however long its Agent does not read them.
 pub fn untaken_notices(sql: &Connection, thread: ThreadId) -> Result<usize, Error> {
-    let count = "SELECT COUNT(*) FROM agents_notices WHERE thread = ?1 AND taken_by IS NULL";
+    let count = "SELECT COUNT(*) - COUNT(about) + COUNT(DISTINCT about) FROM agents_notices
+                 WHERE thread = ?1 AND taken_by IS NULL";
     let count: i64 = sql.query_row(count, params![thread], |row| row.get(0))?;
     Ok(usize::try_from(count).unwrap_or(usize::MAX))
 }
@@ -204,7 +216,9 @@ pub fn notices_before(sql: &Connection, thread: ThreadId, item: ItemId) -> Resul
 
 /// The notices of `thread` the message `by` sends before it, in the order
 /// they came: those it took already, as a turn of it tried again; and,
-/// when it `takes`, those no message took yet, now its.
+/// when it `takes`, those no message took yet, now its. Of those about one
+/// thing, the last [`LINES_ABOUT`], the first of which says how many came
+/// before: the last says how it stands now.
 pub fn notices_of(
     sql: &Connection,
     thread: ThreadId,
@@ -224,20 +238,43 @@ pub fn notices_of(
         )?;
     }
     let mut statement = sql.prepare(
-        "SELECT i.body FROM agents_notices n JOIN agents_items i ON i.id = n.item
+        // How many about the same come after each: none are counted of a
+        // line about nothing.
+        "SELECT i.body, iif(n.about IS NULL, 0, COUNT(*) OVER (
+             PARTITION BY n.about ORDER BY i.rowid
+             ROWS BETWEEN 1 FOLLOWING AND UNBOUNDED FOLLOWING)),
+             ROW_NUMBER() OVER (PARTITION BY n.about ORDER BY i.rowid) - 1
+         FROM agents_notices n JOIN agents_items i ON i.id = n.item
          WHERE n.taken_by = ?1 AND n.thread = ?2 ORDER BY i.rowid",
     )?;
-    let bodies = statement
-        .query_map(params![by, thread], |row| column::<Body>(row, 0))?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(bodies
+    let lines = statement
+        .query_map(params![by, thread], |row| {
+            Ok((column(row, 0)?, row.get(1)?, row.get(2)?))
+        })?
+        .collect::<rusqlite::Result<Vec<(Body, i64, i64)>>>()?;
+    Ok(lines
         .into_iter()
         // What its Agent reads, as `notices::agent_reads` says.
-        .filter_map(|body| match body {
-            Body::Notice { text, agent, .. } => Some(agent.unwrap_or(text)),
+        .filter_map(|(body, after, before)| match body {
+            Body::Notice { text, agent, .. } if after < LINES_ABOUT => {
+                let line = agent.unwrap_or(text);
+                Some(match before {
+                    1.. if after == LINES_ABOUT - 1 => format!("{line} {}", left_out(before)),
+                    _ => line,
+                })
+            }
             _ => None,
         })
         .collect())
+}
+
+/// What the first line an Agent reads about something says of the `before`
+/// it does not.
+fn left_out(before: i64) -> String {
+    match before {
+        1 => "1 earlier update on the same is in this chat, and not here.".to_owned(),
+        _ => format!("{before} earlier updates on the same are in this chat, and not here."),
+    }
 }
 
 pub(crate) fn read_item(row: &Row<'_>) -> rusqlite::Result<Item> {
@@ -3699,7 +3736,7 @@ mod tests {
             task: None,
         });
         insert_item(&sql, gone, &notice, None).unwrap();
-        keep_notice(&sql, gone, notice.id).unwrap();
+        keep_notice(&sql, gone, notice.id, None).unwrap();
         // A sub-agent's lane of the turn, and an entry of its own.
         let lane = Subagent {
             id: SubagentId::new(),
@@ -3862,8 +3899,54 @@ mod tests {
             },
         };
         insert_item(sql, summary.id, &notice, None).unwrap();
-        keep_notice(sql, summary.id, notice.id).unwrap();
+        keep_notice(sql, summary.id, notice.id, None).unwrap();
         summary.id
+    }
+
+    #[test]
+    fn of_one_subject_an_agent_reads_the_last_lines_and_after_a_move_too() {
+        let (here, there) = (migrated(), migrated());
+        let thread = a_whole_thread(&here);
+        let author = Participant::Person(PersonId::new());
+        let kept = |sql: &Connection, text: String, about| {
+            let line = Item {
+                id: ItemId::new(),
+                turn: None,
+                author,
+                at: 3,
+                body: Body::Notice {
+                    text,
+                    agent: None,
+                    task: None,
+                },
+            };
+            insert_item(sql, thread, &line, None).unwrap();
+            keep_notice(sql, thread, line.id, about).unwrap();
+        };
+        let most = usize::try_from(LINES_ABOUT).unwrap();
+        let had = untaken_notices(&here, thread).unwrap();
+        for at in 0..LINES_ABOUT {
+            kept(&here, format!("seven {at}"), Some(("pulls", "7")));
+            kept(&here, format!("of none {at}"), None);
+            kept(&here, format!("of none too {at}"), None);
+        }
+        kept(&here, "eight".into(), Some(("pulls", "8")));
+        let rows = ThreadRows::read(&here, thread).unwrap().unwrap();
+        rows.insert(&there).unwrap();
+        kept(&there, "seven last".into(), Some(("pulls", "7")));
+        let untaken = untaken_notices(&there, thread).unwrap();
+        assert_eq!(untaken, had + 2 * most + 2);
+
+        let by = ItemId::new();
+        let read = notices_of(&there, thread, by, true).unwrap();
+        assert_eq!(read.len(), had + 3 * most + 1);
+        let first = "seven 1 1 earlier update on the same is in this chat, and not here.";
+        let seven: Vec<_> = read.iter().filter(|l| l.starts_with("seven")).collect();
+        assert_eq!((seven.len(), seven[0].as_str()), (most, first));
+        assert_eq!(seven[most - 1], "seven last");
+        // A turn tried again reads the same.
+        assert_eq!(notices_of(&there, thread, by, false).unwrap(), read);
+        assert_eq!(untaken_notices(&there, thread).unwrap(), 0);
     }
 
     #[test]
@@ -4108,7 +4191,7 @@ mod tests {
                 },
             };
             insert_item(sql, thread, &item, None).unwrap();
-            keep_notice(sql, thread, item.id).unwrap();
+            keep_notice(sql, thread, item.id, None).unwrap();
         };
         assert!(
             !ThreadRows::read(&there, thread)

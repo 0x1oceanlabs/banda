@@ -419,7 +419,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `wakes::put_off`): no news opens its turn, a message does, and a turn that
   waited in its queue by then still runs. News of a Task is
   not kept as told, a time stays due, and other news is a line for its next
-  message; as the Later ends, a catch-up tells it all in one turn. The
+  message; as the Later ends, a catch-up tells it all in one turn. Of what an App
+  says about one subject, as a pull request, it reads the last ten lines, the
+  first of which says how many came before (#5817, `store::notices_of`); the
+  chat keeps them all. The
   network coming back under a running
   engine catches it up the same way (#3170): the network says `met` on the
   machine's log as it and another machine meet again after either did not

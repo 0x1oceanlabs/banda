@@ -493,6 +493,9 @@ pub fn heard(tx: &mut Tx<'_>, event: &banda_kernel::Event) -> Result<(), Error> 
             store::renew_waits(tx.sql(), source, subject, tx.now())?;
             for (thread, label, to, person) in store::waiting(tx.sql(), source, subject)? {
                 let meant = meant(None, to.as_deref());
+                if awake::keeps(tx, thread, news, &meant, (source, subject))? {
+                    continue;
+                }
                 // An App's word is bounded here.
                 let label = label.as_deref().map(label_of);
                 let label = label.as_deref().map(|label| (label, Vec::new()));

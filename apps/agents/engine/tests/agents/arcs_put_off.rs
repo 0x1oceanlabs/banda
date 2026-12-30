@@ -483,3 +483,52 @@ async fn an_archive_undone_starts_no_arc_put_off() {
     world.call(me, "agents.wake", of).await.unwrap();
     world.until(&arc, |v| awake(v) == 1).await;
 }
+
+/// #5817: an Arc put off for long reads the last ten lines of each pull
+/// request as it wakes, over a restart too, and once how many came before.
+/// Its Person reads them all.
+#[test]
+fn an_arc_put_off_for_long_reads_the_last_lines_of_each_pull_request() {
+    let root = tempfile::tempdir().unwrap();
+    let other = "https://github.com/acme/app/pull/8";
+    across_a_restart_with(
+        root.path(),
+        || Agents::new(harnesses()).config_in(tells_all(root.path())),
+        async |world| {
+            let (arc, _) = arc_that_waits(world).await;
+            let wait = json!({ "subject": other, "thread": arc, "waits": true });
+            world.call(world.person(), "pulls.say", wait).await.unwrap();
+            a_while().await;
+            let had = turns(world, &arc).await;
+            let later = world.later(world.person(), &arc, Some(in_an_hour()));
+            later.await.unwrap();
+            for at in 1..=7 {
+                pull_says(world, &format!("Update on #7: check {at:02}.")).await;
+            }
+            let news = json!({ "subject": other, "notice": "Update on #8: merged." });
+            world.call(world.person(), "pulls.say", news).await.unwrap();
+            (arc, had)
+        },
+        |_, _, _| {},
+        async |world, (arc, had)| {
+            for at in 8..=12 {
+                pull_says(world, &format!("Update on #7: check {at:02}.")).await;
+            }
+            world.until(&arc, |v| says(v, "Update on #7") == 12).await;
+            let wake = json!({ "task": arc });
+            let woken = world.call(world.person(), "agents.wake", wake).await;
+            woken.unwrap();
+            world.until(&arc, |v| v.turns.len() > had).await;
+            a_while().await;
+            assert_eq!(turns(world, &arc).await, had + 1);
+            // The fake agent says what it was sent.
+            let view = world.thread(&arc).await;
+            let sent = last_reply(&view);
+            let of = |what: &str| sent.matches(what).count();
+            assert_eq!((of("Update on #7"), of("Update on #8")), (10, 1), "{sent}");
+            assert_eq!((of("check 02."), of("check 12.")), (0, 1), "{sent}");
+            let left = "check 03. 2 earlier updates on the same are in this chat, and not here.";
+            assert_eq!((of(left), of("earlier update")), (1, 1), "{sent}");
+        },
+    );
+}

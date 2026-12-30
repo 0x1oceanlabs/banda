@@ -90,7 +90,7 @@ pub(crate) fn put(
         return Ok(());
     }
     let item = transcript::notice_for(tx, by, thread, None, text.to_owned(), agent, task)?;
-    store::keep_notice(tx.sql(), thread, item)
+    store::keep_notice(tx.sql(), thread, item, None)
 }
 
 /// What the Agent reads of a notice: its `agent` where the Person was told
