@@ -20,7 +20,7 @@ import {
 import { useNow } from "@banda/ui/hooks/use-now"
 import { MINUTE } from "@banda/ui/lib/words"
 import type { Named } from "@banda/contract/machines"
-import { useHeard } from "../bar/update/heard"
+import { inApp, useHeard } from "../bar/update/heard"
 import { rowOf, TAKES } from "../bar/update/machines"
 import { StopButton, useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
@@ -56,7 +56,7 @@ export function UpdatesRow({
 }) {
   const heard = useHeard().get(host ?? "")
   const now = useNow(MINUTE)
-  const machine = { host, ...named, away: !live, ...heard }
+  const machine = { host, ...named, away: !live, inApp: inApp(), ...heard }
   const row = rowOf(machine, now)
   const takes = heard?.said?.takes
   const [problem, setProblem] = useState<string>()

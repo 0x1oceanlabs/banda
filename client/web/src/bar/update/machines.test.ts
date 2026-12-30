@@ -268,7 +268,12 @@ describe("a machine's row: one word, at most one button", () => {
 })
 
 describe("this machine's row holds this window's app, as its engine says it", () => {
-  const here = devbox({ host: undefined, name: "M1PRO", icon: "laptop" })
+  const here = devbox({
+    host: undefined,
+    name: "M1PRO",
+    icon: "laptop",
+    inApp: true,
+  })
   /** This machine, whose engine says `more` and what its app does. */
   const with_ = (app: AppUpdate, more: Partial<UpdateState> = {}) => ({
     ...here,
@@ -312,12 +317,18 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     expect(rowOf(moved({ newest: "0.6283.0" }), now)).toEqual(row)
     const updated: AppUpdate = { ...old, phase: "updated", from: "0.6260.0" }
     expect(rowOf(moved({}, updated), now)).toEqual(row)
-    // What its engine waits for, takes or could not stays, from there.
+    // A browser at its door runs its engine's page, not the app's.
+    expect(rowOf({ ...moved(), inApp: false }, now)).toMatchObject({
+      kind: "ok",
+      from: "6282",
+    })
+    // What its engine alone moves to is not where the window goes.
     const ready = { ready: "0.6283.0", waits: { ...waits, turns: 2 } }
     expect(rowOf(moved(ready), now)).toMatchObject({
       kind: "waits",
-      from: "6261",
+      from: "6282",
       to: "6283",
+      why: "Updates by itself once 2 Agents finish. This window runs 6261.",
       act: "stop",
     })
     const failed: AppUpdate = { ...old, phase: "failed", why: "no space left" }
@@ -350,6 +361,21 @@ describe("this machine's row holds this window's app, as its engine says it", ()
       act: "check",
     })
     expect(headOf(rows, old, now).say).toBe("M1PRO and devbox run an older one")
+    // Its engine moved, and has not looked yet: what it runs is out.
+    const {
+      newest: _,
+      looked: __,
+      ...unlooked
+    } = said({
+      running: "0.6282.0",
+      app: old,
+    })
+    const fresh = { ...here, said: unlooked }
+    const row = rowOf(fresh, now)
+    expect(headOf([{ machine: fresh, row }], old, now)).toMatchObject({
+      title: "Banda Dev 6282 is out",
+      say: "This window runs 6261",
+    })
   })
 
   it("another machine's app is its own window's to show", () => {

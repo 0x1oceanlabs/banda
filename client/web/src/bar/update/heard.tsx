@@ -26,6 +26,7 @@ import {
   useShownOf,
   useStore,
 } from "@banda/core/react"
+import { device } from "../../boot"
 import type { MachineUpdates } from "./machines"
 
 /** What one engine said: its state, or that it answers no
@@ -139,6 +140,9 @@ export function useUpdateThere(
   )
 }
 
+/** Whether this page is in Banda's app, not in a browser. */
+export const inApp = () => device.has("webview")
+
 /** This machine first, then each host the window shows, with what each
  * said. */
 export function useMachineUpdates(): MachineUpdates[] {
@@ -154,6 +158,7 @@ export function useMachineUpdates(): MachineUpdates[] {
         icon: here?.icon ?? "laptop",
         away: reach !== undefined && reach !== "live",
         stopped: reach === "stopped",
+        inApp: inApp(),
         ...said.get(HERE),
       },
       ...hosts
