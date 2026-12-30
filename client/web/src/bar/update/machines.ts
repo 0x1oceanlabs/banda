@@ -296,6 +296,9 @@ function heldRow(
   }
 }
 
+/** Of one in place that nothing holds. */
+const SOON = "Updates by itself in a moment."
+
 /** `engine`, of one that runs `running`, as this window's app stands
  * beside it: an app older than its engine is what the Person looks at, so
  * a machine is not up to date with it, and its row names its version
@@ -306,8 +309,9 @@ function ofWindow(engine: Row, app: AppUpdate, running: string): Row {
   const runs = shortOf(running)
   if (!have || !runs || !above(running, app.running)) return engine
   if (engine.kind !== "ok" && engine.kind !== "behind") {
+    const why = engine.why ?? (engine.kind === "waits" ? SOON : undefined)
     const window = `This window runs ${have}.`
-    return { ...engine, why: engine.why ? `${engine.why} ${window}` : window }
+    return { ...engine, why: why ? `${why} ${window}` : window }
   }
   return {
     kind: "behind",
@@ -330,6 +334,8 @@ function withApp(engine: Row, app: AppUpdate, stops = false): Row {
         ...engine,
         kind: "failed",
         from: have ?? engine.from,
+        // The engine's alone.
+        to: undefined,
         status: "Couldn't update",
         why: plainOf(app.why ?? ""),
         details: app.why,
@@ -703,7 +709,7 @@ export function headOf(
     return {
       look: "ready",
       title: `${named(waiting[0].row.to)} is ready`,
-      say: lineOf(waiting[0].row.why) ?? "Updates by itself in a moment",
+      say: lineOf(waiting[0].row.why ?? SOON),
       ...check,
     }
 
