@@ -1,7 +1,8 @@
+import { readFileSync } from "node:fs"
 import type { Frame, Page } from "playwright-core"
 import { expect, test } from "vitest"
 import type { Dialogs } from "./dialogs"
-import { read, shown, Unopened } from "./page"
+import { hostAt, read, shown, Unopened } from "./page"
 
 const dialogs: Dialogs = {
   current: () => null,
@@ -94,4 +95,14 @@ test("an address that did not open says nothing of where the page went instead",
   expect(message).toBe(
     "The address did not open: the page went to another meanwhile."
   )
+})
+
+/** The cases the engine's `site.rs` runs too, which has the sites and
+ * their rules. */
+const { sites } = JSON.parse(
+  readFileSync(new URL("../../cases/sites.json", import.meta.url), "utf8")
+) as { sites: { url: string; host: string | null }[] }
+
+test("a page's host is the engine's, and this computer's own pages have none", () => {
+  for (const { url, host } of sites) expect(hostAt(url), url).toBe(host ?? "")
 })

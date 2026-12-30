@@ -1,7 +1,7 @@
 //! The site of a page, which an Agent may use once the Person says so
 //! (ADR 0029, decision 7, B), in a window's tab and in a machine's alike.
-//! The window's main process finds only its host
-//! (`apps/browser/desktop/src/hands.ts`, `hostAt`), which must be the same.
+//! The window's main process and the machine's driver find only its host
+//! (`hostAt`, `apps/browser/driver/src/page.ts`), which must be the same.
 
 use crate::settings::SiteRule;
 use std::collections::BTreeMap;

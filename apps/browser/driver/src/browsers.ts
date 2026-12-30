@@ -32,6 +32,7 @@ import { capture, captured } from "./capture"
 import {
   actOf,
   addressOf,
+  checkedOf,
   countOf,
   type Fields,
   invalid,
@@ -70,6 +71,7 @@ import {
   go,
   goesFrom,
   HISTORY,
+  hostAt,
   read,
   SETTLING,
   shown,
@@ -77,7 +79,7 @@ import {
   Unopened,
   webHost,
 } from "./page"
-import { messageOf, noTab, Refusal } from "./refusal"
+import { messageOf, noTab, Refusal, wentElsewhere } from "./refusal"
 import { goingTo, opening, POINTING, READING, stepOf } from "./steps"
 import {
   layoutFor,
@@ -832,15 +834,28 @@ export function browsers(options: Options, log = console.error): Calls {
     }
   }
 
-  /** Does `what` in `tab`; `pointed`, its Agent's cursor goes where
-   * its hands do, for those who watch. */
+  /** Does `what` in `tab`, only while its page is at the host `checked`,
+   * where the engine names the one it checked (#5737): a page that leaves
+   * it as the hands go takes no key or click more. `pointed`, its Agent's
+   * cursor goes where its hands do, for those who watch. */
   const acted = async (
     tab: Tab,
     what: ReturnType<typeof actOf>,
-    pointed: boolean,
+    { pointed, checked }: { pointed: boolean; checked?: string },
     cut?: AbortSignal
   ) => {
     const { page, dialogs, profile } = tab
+    if (page.isClosed()) throw noTab(tab.id)
+    const elsewhere = new AbortController()
+    const looked = () => {
+      if (checked !== undefined && hostAt(page.url()) !== checked)
+        elsewhere.abort(wentElsewhere(tab.id))
+    }
+    const there = () => {
+      looked()
+      elsewhere.signal.throwIfAborted()
+    }
+    there()
     if (what.action === "dialog_accept" || what.action === "dialog_dismiss") {
       const theirs = byPerson(tab)
       await dialogs.answer(
@@ -879,6 +894,7 @@ export function browsers(options: Options, log = console.error): Calls {
     // or the page of an act before, is not its own.
     if (what.action === "upload") {
       await rested(tab, cut)
+      there()
       unasked()
     }
     const before = new Set(profile.tabs.keys())
@@ -887,27 +903,63 @@ export function browsers(options: Options, log = console.error): Calls {
     tab.downloading.add(downloading)
     // An upload ends with the act: one a dialog ended presses nothing more.
     const over = new AbortController()
+    /** What ends the hands: the engine's cut, and the page's leaving. */
+    const stops = [cut, checked !== undefined && elsewhere.signal].filter(
+      (signal) => !!signal
+    )
+    let pressed = false
     let gave = false
     let moved: boolean
     try {
       const point = pointed && tab.watch ? pointer(tab) : undefined
-      moved = await during(page, dialogs, () => {
-        if (what.action === "upload")
-          return dialogs.give(what.files ?? [], {
-            press: (until, sent) => {
-              const click: Act = { ...what, action: "click" }
-              return act(page, keyboard(page), click, point, until, () => {
-                acting(tab, null)
-                sent()
-              })
-            },
-            giving: () => (gave = true),
-            cut: cut ? AbortSignal.any([cut, over.signal]) : over.signal,
-          })
-        // What the page copies on an Agent's act is no Person's.
-        acting(tab, null)
-        return act(page, keyboard(page), what, point, cut)
+      moved = await during(page, dialogs, async () => {
+        // Looked at until the hands are done: a dialog ends the act before
+        // them, and they go on once it is answered.
+        page.on("framenavigated", looked)
+        try {
+          if (what.action === "upload")
+            return await dialogs.give(what.files ?? [], {
+              press: (until, sent) => {
+                const click: Act = { ...what, action: "click" }
+                return act(page, keyboard(page), click, point, until, () => {
+                  acting(tab, null)
+                  sent()
+                  pressed = true
+                })
+              },
+              giving: () => (gave = true),
+              cut: AbortSignal.any([...stops, over.signal]),
+            })
+          // What the page copies on an Agent's act is no Person's.
+          acting(tab, null)
+          const until = stops.length ? AbortSignal.any(stops) : undefined
+          return await act(page, keyboard(page), what, point, until)
+        } finally {
+          page.off("framenavigated", looked)
+        }
       })
+    } catch (error) {
+      const closed = page.isClosed()
+      const { aborted, reason } = elsewhere.signal
+      const left = error === reason
+      // What the hands refuse themselves was not done, nor given.
+      if (error instanceof Refusal && !left) throw error
+      if (what.action === "upload") {
+        // What it pressed took the page away: it opened no chooser.
+        if (!left || !pressed) throw error
+        moved = true
+      } else {
+        if (!closed && !aborted) throw error
+        // The act itself may have taken the page there: no conflict, which
+        // says that nothing was done.
+        const how = closed
+          ? "the page closed"
+          : `tab ${tab.id} went to another address meanwhile. Take a snapshot`
+        throw new Refusal({
+          code: "may_have_run",
+          message: `It may have been done: ${how}.`,
+        })
+      }
     } finally {
       over.abort()
       tab.downloading.delete(downloading)
@@ -931,13 +983,16 @@ export function browsers(options: Options, log = console.error): Calls {
         ...(what.action === "upload" && !gave && { no_chooser: true }),
       })
     } catch (error) {
-      if (!gave) throw error
-      // Whatever became of the page, it may have used them.
+      if (what.action === "upload" && !gave) throw error
+      // Whatever became of the page, it was done, or may have used the
+      // files, and is not to be done again.
+      const did = gave ? "The page was given the files" : "It was done"
+      const closed = gave ? "and closed" : "and the page closed"
       throw new Refusal({
         code: "may_have_run",
         message: page.isClosed()
-          ? "The page was given the files and closed."
-          : `The page was given the files, and then: ${messageOf(error)}`,
+          ? `${did} ${closed}.`
+          : `${did}, and then: ${messageOf(error)}`,
       })
     }
   }
@@ -1344,9 +1399,11 @@ export function browsers(options: Options, log = console.error): Calls {
         const what = actOf(params)
         const tab = named(params)
         text(params, "by")
+        const checked = checkedOf(params)
+        const pointed = params.agent === true
         return inTurn(tab, cut, () => {
           steps(tab, params, stepOf(tab.tree, what))
-          return acted(tab, what, params.agent === true, cut)
+          return acted(tab, what, { pointed, checked }, cut)
         })
       }
       case "wait_for": {

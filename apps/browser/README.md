@@ -212,8 +212,12 @@ PR.
     window, and the machine's. For a machine's tab the engine checks what main checks
     for its own, in the same words (`machine/gate.rs`): the two
     switches of `browser.toml`, and the Person's say on the page's site
-    (`site.rs`, whose host of a page is main's `hostAt`: both run the
-    cases of `apps/browser/cases/sites.json`). A site with no rule
+    (`site.rs`, whose host of a page is the driver's and main's `hostAt`:
+    both run the cases of `apps/browser/cases/sites.json`). An action
+    names the host checked, and the driver does it only while the page
+    is there: looked at as its turn comes, where one refused is checked
+    again where the page is by now, and until its hands are done, as
+    they stop where the page leaves (#5737). A site with no rule
     asks the Person in the Agent's Task (`asks.rs`; ADR 0132, decision
     5): a read or an action is refused at once, the fact `browser.asked` docks an ordinary Question on the
     Task's composer, Once, Always or Deny, and the engine part hears

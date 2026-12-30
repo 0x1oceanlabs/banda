@@ -31,6 +31,7 @@ import {
   go,
   goingTo,
   HISTORY,
+  hostAt,
   type Pointing,
   POINTING,
   read,
@@ -42,6 +43,7 @@ import {
   stepOf,
   waitFor,
   waitsFor,
+  wentElsewhere,
 } from "@banda/browser-driver"
 import type { Driver, Wait } from "@banda/browser-pane/desktop"
 import { BROWSER_FILE } from "@banda/contract/browser"
@@ -54,7 +56,7 @@ import type { Browser, Page } from "playwright-core"
 import { Dialogs } from "./dialogs"
 import { capture } from "./capture"
 import { Cdp, messageOf } from "./cdp"
-import { hostAt, keyboard, onWeb } from "./hands"
+import { keyboard, onWeb } from "./hands"
 import { asRefused } from "./refused"
 import { pageOf as contentsOf, noTab, Tabs } from "./tabs"
 
@@ -108,14 +110,6 @@ const unchecked = (tab: number) =>
   new Refused({
     code: "forbidden",
     message: `Tab ${tab} is your Person's, and Banda's engine did not check its site: it is older than Banda's window. Ask your Person to restart Banda.`,
-  })
-
-/** What an Agent hears of a tab that left the host the engine checked
- * its site at, before the call came: the engine checks it again. */
-const wentElsewhere = (tab: number) =>
-  new Refused({
-    code: "conflict",
-    message: `Tab ${tab} went to another address while Banda checked its site. Take a snapshot and try again.`,
   })
 
 /** Whether the tab shows the page at `from`, and goes to no other: by its
@@ -381,7 +375,7 @@ export class Drive extends Context.Service<
           if (checked === undefined) return Effect.fail(unchecked(tab))
           return hostAt(url ?? addressOf(tab)) === checked
             ? Effect.void
-            : Effect.fail(wentElsewhere(tab))
+            : Effect.fail(asRefused(wentElsewhere(tab)))
         })
       /** The cursor of the Thread that drives the tab, going to `x`, `y`
        * as its hands do: they wait for it, unless it is there. */

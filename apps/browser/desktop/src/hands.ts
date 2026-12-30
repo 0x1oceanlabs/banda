@@ -1,30 +1,13 @@
 /**
  * What only the window has of Banda's hands in a tab's page (ADR 0029):
- * where a page is, and its keyboard, which is Electron's. What the hands do in the page itself, and the words for
- * each step, are `@banda/browser-driver`'s, the driver's too (ADR 0132,
- * decision 3).
+ * its keyboard, which is Electron's. What the hands do in the page itself,
+ * the words for each step and the host of a page are
+ * `@banda/browser-driver`'s, the driver's too (ADR 0132, decision 3).
  */
 import { comboOf, type Keyboard, type Modifier } from "@banda/browser-driver"
 import { Refused } from "@banda/desktop-kit"
 import type { KeyboardInputEvent, WebContents } from "electron"
 import { isBandas, sendPress } from "./keys"
-
-/** The host of a web page at `url`, as the engine finds it (`site.rs`),
- * which asks of its site (ADR 0029, decision 7, B): empty for this
- * computer's own pages, which never ask, and for a page not of the web. */
-export function hostAt(url: string): string {
-  let address: URL
-  try {
-    address = new URL(url)
-    // A page a site made of its own is that site's.
-    if (address.protocol === "blob:") address = new URL(address.pathname)
-  } catch {
-    return ""
-  }
-  if (address.protocol !== "http:" && address.protocol !== "https:") return ""
-  const host = address.hostname
-  return ["localhost", "127.0.0.1", "[::1]"].includes(host) ? "" : host
-}
 
 /** Whether a page at `url` is on the web, at an http or https address,
  * or blank. */

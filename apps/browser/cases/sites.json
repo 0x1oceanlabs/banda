@@ -1,5 +1,5 @@
 {
-  "about": "The host and the site of each address and the rule over it, as the engine takes them (`apps/browser/engine/src/site.rs`), and the host as the window does (`apps/browser/desktop/src/hands.ts`): each runs these cases. The engine asks of the site of a Person's tab and the window acts there only while the tab is at the host the engine checked, so the two must say the same host. `site` null is a page that never asks: this computer's own, or one not of the web.",
+  "about": "The host and the site of each address and the rule over it, as the engine takes them (`apps/browser/engine/src/site.rs`), and the host as the window and the machine's driver do (`hostAt`, `apps/browser/driver/src/page.ts`): each runs these cases. The engine asks of a page's site, and the window or the driver acts there only while the tab is at the host the engine checked, so the two must say the same host. `site` null is a page that never asks: this computer's own, or one not of the web.",
   "sites": [
     {
       "url": "https://gist.github.com/a?b#c",

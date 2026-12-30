@@ -17,8 +17,6 @@ const READY = 5_000
  * wait it does not watch. */
 const TRYING = 250
 const ACTING = 1_000
-/** How many characters the hands type between two looks for a cut. */
-const TYPED = 32
 
 export const timedOut = (error: unknown) =>
   error instanceof Error && error.name === "TimeoutError"
@@ -273,13 +271,12 @@ export async function act(
     await before(trial())
     return action({ timeout: ACTING })
   }
-  /** Types `text`, looking for a cut as it goes. */
+  /** Types `text`, looking for a cut before each character. */
   const typing = async (text: string) => {
     if (!cut) return keys.type(text)
-    const characters = [...text]
-    for (let at = 0; at < characters.length; at += TYPED) {
+    for (const character of text) {
       cut.throwIfAborted()
-      await keys.type(characters.slice(at, at + TYPED).join(""))
+      await keys.type(character)
     }
   }
   /** `element`, in view, once the hands pointed at it. */

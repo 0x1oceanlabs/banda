@@ -24,7 +24,7 @@ use crate::given::{TakeFiles, unheld};
 use crate::setup::Setups;
 use crate::watching::{self, Driving, Seen, Watch};
 use crate::{Following, LISTING, MOVING, READING, SeenTab, following, readers};
-use banda_kernel::{Call, Can, Code, ModuleProject, Participant, Refusal, Stream};
+use banda_kernel::{AgentId, Call, Can, Code, ModuleProject, Participant, Refusal, Stream};
 use banda_system::host::Node;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -422,22 +422,23 @@ impl Machine {
 
     /// Refuses `work` of `call` in the machine's tab `tab` where its
     /// caller may not do it now: the tools are off, the tab is the
-    /// Person's for a while, or its site is not allowed.
+    /// Person's for a while, or its site is not allowed. Answers the host
+    /// it checked the site of, where it checked one.
     pub(crate) async fn may(
         &self,
         driver: &Driver,
         call: &Call,
         tab: u32,
         work: Work,
-    ) -> Result<(), Refusal> {
+    ) -> Result<Option<String>, Refusal> {
         self.access(call.participant(), work == Work::Pictures)?;
         self.waiting(call, tab)?;
         if work != Work::Moves
             && let Some(agent) = call.participant().agent()
         {
-            self.gated(driver, call, (agent, tab)).await?;
+            return self.gated(driver, call, (agent, tab)).await.map(Some);
         }
-        Ok(())
+        Ok(None)
     }
 
     /// Asks `driver` `what` of the machine's tab `tab` for `call`, once
@@ -454,7 +455,7 @@ impl Machine {
         work: Work,
     ) -> Result<T, Refusal> {
         let by = call.participant();
-        self.may(driver, call, tab, work).await?;
+        let checked = self.may(driver, call, tab, work).await?;
         // An Agent's address on a site it may not use yet loads nothing
         // until the Person allows it; back, forward and reload ask as a
         // read does, once the page is there.
@@ -463,14 +464,18 @@ impl Machine {
         {
             return self.stays(call, (agent, &site), tab, load).await;
         }
-        let answer = self.let_in(driver, call, tab, what, params, within, work);
-        self.landed(call, (tab, false), (work, None), answer.await?)
-            .await
+        let answer = self.let_in(driver, call, tab, what, (params, checked), within, work);
+        match answer.await {
+            Ok(answer) => self.landed(call, (tab, false), (work, None), answer).await,
+            Err(refused) => Err(self.unlanded(driver, call, (tab, work), refused).await),
+        }
     }
 
-    /// [`Machine::in_tab`], once `call` was let in there: from here the
-    /// driver may do it, whatever comes back. Where it ended is its
-    /// caller's to look at ([`Machine::landed`]).
+    /// [`Machine::in_tab`], once `call` was let in there, on a site whose
+    /// host was `checked`: from here the driver may do it, whatever comes
+    /// back. An action is done only while the page is at that host, as in
+    /// the window (#5737). Where it ended is its caller's to look at
+    /// ([`Machine::landed`], [`Machine::unlanded`]).
     #[expect(clippy::too_many_arguments)]
     pub(crate) async fn let_in(
         &self,
@@ -478,7 +483,7 @@ impl Machine {
         call: &Call,
         tab: u32,
         what: &str,
-        mut params: Value,
+        (mut params, checked): (Value, Option<String>),
         within: Duration,
         work: Work,
     ) -> Result<Value, Refusal> {
@@ -487,6 +492,10 @@ impl Machine {
         let mut waits = self.tabs.changes();
         waits.mark_changed();
         named(&mut params, by);
+        // A read says where it was read, which is looked at then.
+        if let (Work::Acts, Some(host)) = (work, checked) {
+            params["checked"] = host.into();
+        }
         let writes = matches!(work, Work::Acts | Work::Moves);
         if let Some(agent) = by.agent() {
             self.tabs.change(tab, false, |kept| kept.called(agent));
@@ -506,7 +515,7 @@ impl Machine {
         // keep the tab from the Person who stopped it. The call let go
         // of is cancelled in the driver, which ends what it began, so the
         // tab's turn goes on and no click follows (#2023).
-        let mut answer: Value = loop {
+        let answer: Value = loop {
             tokio::select! {
                 answer = &mut asked => break answer?,
                 Ok(()) = waits.changed() => self.waiting(call, tab)?,
@@ -517,20 +526,9 @@ impl Machine {
             self.asks.moved(tab);
         }
         match by.agent() {
-            // Whether the Person acted since its last snapshot: said
-            // once, and a snapshot is new.
-            Some(agent) => {
-                let said = answer.get("touched").is_some();
-                let touched = self.tabs.change(tab, false, |kept| {
-                    kept.touched.insert(agent, false).unwrap_or(false)
-                });
-                if said {
-                    answer["touched"] = json!(touched.unwrap_or(false));
-                }
-            }
             // The Person's own call that changes the page touches it.
             None if writes => self.touched(tab),
-            None => {}
+            _ => {}
         }
         self.own_named(call, &answer, false);
         if work == Work::Pictures {
@@ -623,6 +621,18 @@ impl Machine {
             "Only your Person acts in a tab from their Pane. browser_act acts in it for you.",
             "your Person acts in it there",
         )
+    }
+
+    /// Says in `answer` whether the Person acted on `tab` since `agent`'s
+    /// last snapshot, once it may hear the answer: said once, and a
+    /// snapshot is new.
+    fn say_touched(&self, agent: AgentId, tab: u32, answer: &mut Value) {
+        let touched = self.tabs.change(tab, false, |kept| {
+            kept.touched.insert(agent, false).unwrap_or(false)
+        });
+        if let Some(said) = answer.get_mut("touched") {
+            *said = json!(touched.unwrap_or(false));
+        }
     }
 
     /// The Person acted on `tab`: each Agent that called on it hears so

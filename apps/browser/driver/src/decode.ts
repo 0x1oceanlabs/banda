@@ -37,6 +37,13 @@ export function tabOf(from: Fields): number {
   throw invalid('"tab" is not a tab\'s id.')
 }
 
+/** The host the engine checked the site of, for an Agent's act: empty
+ * for a page with no site, and none where it checked none. */
+export function checkedOf({ checked }: Fields): string | undefined {
+  if (checked === undefined || typeof checked === "string") return checked
+  throw invalid('"checked" is not a host.')
+}
+
 /** The number `name` of `from`, which counts something: a watch, a
  * frame. */
 export function countOf(from: Fields, name: string): number {

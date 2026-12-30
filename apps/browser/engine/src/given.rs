@@ -411,11 +411,19 @@ impl crate::machine::Machine {
         act.files = Some(copies.paths.clone());
         let params = serde_json::to_value(&act).map_err(|_| Refusal::internal())?;
         // Again, as the Person may have stopped it while they were copied.
-        self.may(&driver, call, tab, Work::Acts).await?;
+        let checked = self.may(&driver, call, tab, Work::Acts).await?;
         // From here a page may hold them, also where the call is let go of.
         copies.held = true;
         let answer = self
-            .let_in(&driver, call, tab, "act", params, UPLOADING, Work::Acts)
+            .let_in(
+                &driver,
+                call,
+                tab,
+                "act",
+                (params, checked),
+                UPLOADING,
+                Work::Acts,
+            )
             .await;
         let no_chooser = answer.as_ref().is_ok_and(|did| did["no_chooser"] == true);
         copies.held = match &answer {
@@ -426,7 +434,13 @@ impl crate::machine::Machine {
         let none = format!("The page opened no file chooser for {pressed}: no file was given.");
         let done = if no_chooser { &none } else { done };
         let work = (Work::Acts, Some(done));
-        let shown: Shown = self.landed(call, (tab, false), work, answer?).await?;
+        let shown: Shown = match answer {
+            Ok(answer) => self.landed(call, (tab, false), work, answer).await?,
+            Err(refused) => {
+                let on = (tab, Work::Acts);
+                return Err(self.unlanded(&driver, call, on, refused).await);
+            }
+        };
         Ok(told(done, &shown, false))
     }
 

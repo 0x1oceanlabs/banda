@@ -304,6 +304,12 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
         return html(
           `<title>Picker</title><input type="file" aria-label="Picked" onchange="window.close()"><button onclick="window.close()">Done</button>`
         )
+      if (pathname === "/leaves") {
+        const to = new URL(request.url!, origin).searchParams.get("to")
+        return html(
+          `<title>Leaves</title><input aria-label="Leaves" oninput="this.oninput = null; location = '${to}'"><button onclick="location = '${to}'">Goes</button>`
+        )
+      }
       if (pathname === "/shapes") return html(SHAPES)
       if (pathname === "/popup") return html("<title>Popup</title>A popup")
       if (pathname === "/titled")
@@ -621,6 +627,86 @@ describe.skipIf(!CHROMIUM)("the driver, on a real Chromium", () => {
     const [browser] = running(profile().profile)
     expect(browser).toContain("--remote-debugging-pipe")
     expect(browser).not.toContain("--remote-debugging-port")
+  })
+
+  test("an Agent acts only at the host the engine checked, looked at as its turn comes (#5737)", async () => {
+    fresh()
+    const calls = driver()
+    const away = new URL("/act", origin)
+    away.hostname = "away.localhost"
+    const from = `/link?to=${encodeURIComponent(away.href)}`
+    const { tab } = await open(calls, from)
+    const { tree } = await snapshot(calls, tab)
+    const went = {
+      code: "conflict",
+      message: `Tab ${tab} went to another address while Banda checked its site. Take a snapshot and try again.`,
+    }
+    const press = (checked?: string) =>
+      act(calls, tab, { action: "press", key: "Tab", checked })
+    await expect(press("away.localhost")).rejects.toMatchObject(went)
+    expect((await press("")).url).toBe(origin + from)
+
+    // The page leaves on the click before, which this one waited behind.
+    const leaves = act(calls, tab, {
+      action: "click",
+      ref: refOf(tree, "Same"),
+      checked: "",
+    })
+    const behind = press("")
+    expect((await leaves).url).toBe(away.href)
+    await expect(behind).rejects.toMatchObject(went)
+    expect((await press("away.localhost")).url).toBe(away.href)
+    // A caller the engine checked nothing for acts anywhere.
+    expect((await press()).url).toBe(away.href)
+  })
+
+  test("an act whose page goes before it answers says it was done, which a conflict would not", async () => {
+    fresh()
+    const calls = driver()
+    const { tab } = await open(calls, "/picker")
+    const { tree } = await snapshot(calls, tab)
+    await expect(
+      act(calls, tab, { action: "click", ref: refOf(tree, "Done") })
+    ).rejects.toMatchObject({
+      code: "may_have_run",
+      message: expect.stringMatching(/done.* the page closed\.$/),
+    })
+  })
+
+  test("a text an Agent types stops where its page leaves the host the engine checked (#5737)", async () => {
+    fresh()
+    const calls = driver({ opens: 100 })
+    const away = new URL("/act", origin)
+    away.hostname = "away.localhost"
+    const { tab } = await open(
+      calls,
+      `/leaves?to=${encodeURIComponent(away.href)}`
+    )
+    const { tree } = await snapshot(calls, tab)
+    await expect(
+      act(calls, tab, {
+        action: "type",
+        ref: refOf(tree, "Leaves"),
+        text: "x".repeat(20_000),
+        checked: "",
+      })
+    ).rejects.toMatchObject({
+      code: "may_have_run",
+      message: `It may have been done: tab ${tab} went to another address meanwhile. Take a snapshot.`,
+    })
+    expect((await snapshot(calls, tab)).url).toBe(away.href)
+
+    // Nor is a file given where the press took the page elsewhere, which
+    // was pressed all the same.
+    await calls.call("navigate", { tab, to: "back", by })
+    const { tree: again } = await snapshot(calls, tab)
+    const given = await act(calls, tab, {
+      action: "upload",
+      ref: refOf(again, "Goes"),
+      files: [join(folder, "none.txt")],
+      checked: "",
+    })
+    expect(given).toMatchObject({ url: away.href, no_chooser: true })
   })
 
   test("the hands click, fill and press, and say where the page went", async () => {

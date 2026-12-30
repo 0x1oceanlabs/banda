@@ -165,11 +165,23 @@ export async function shown(
   }
 }
 
-/** The host of a web page's address, a `blob:`'s own site's too; none of
+/** The site of a web page's address, a `blob:`'s own site's too; none of
  * any other. */
-export const webHost = (url: string) => {
+const webSite = (url: string) => {
   const site = URL.parse(url)?.origin
-  return site?.startsWith("http") ? new URL(site).host : undefined
+  return site?.startsWith("http") ? new URL(site) : undefined
+}
+
+/** Its host with its port, as one page's is told from another's. */
+export const webHost = (url: string) => webSite(url)?.host
+
+/** The host of a web page at `url`, as the engine finds it (`site.rs`),
+ * which asks of its site (ADR 0029, decision 7, B): with no port, and
+ * empty for this computer's own pages, which never ask, and for a page
+ * not of the web. */
+export const hostAt = (url: string) => {
+  const host = webSite(url)?.hostname ?? ""
+  return ["localhost", "127.0.0.1", "[::1]"].includes(host) ? "" : host
 }
 
 /** What `reading` read of `page`: refused where the page was at more than
