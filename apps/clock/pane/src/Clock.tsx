@@ -117,7 +117,7 @@ function Calendar({ day }: { day: Day }) {
         {names.map((name) => (
           <span
             key={name}
-            className="grid h-5.5 place-items-center text-meta text-muted-foreground"
+            className="grid h-6 place-items-center text-meta text-muted-foreground"
           >
             {name}
           </span>
@@ -126,7 +126,7 @@ function Calendar({ day }: { day: Day }) {
           <Row key={week.number} week={week} day={day} />
         ))}
       </div>
-      <div className="mt-1 flex gap-1.5 border-t border-border px-2 pt-2 pb-0.5 text-meta text-muted-foreground">
+      <div className="mt-1 flex gap-2 border-t border-border px-2 pt-2 pb-0.5 text-meta text-muted-foreground">
         <span className="font-medium text-foreground first-letter:uppercase">
           {dayTitle(day)}
         </span>
@@ -145,7 +145,7 @@ function Row({
 }) {
   return (
     <>
-      <span className="grid h-7.5 place-items-center text-meta text-muted-foreground/70">
+      <span className="grid h-7 place-items-center text-meta text-muted-foreground/70">
         {week.number}
       </span>
       {week.days.map(({ day: one, out }) => (
@@ -153,7 +153,7 @@ function Row({
           key={`${one.month}-${one.date}`}
           aria-current={sameDay(one, day) ? "date" : undefined}
           className={cn(
-            "grid h-7.5 place-items-center rounded-small",
+            "grid h-7 place-items-center rounded-small",
             out && "text-muted-foreground/60",
             // Today calls for nothing: a faint fill, as the workspace shown.
             sameDay(one, day) && "bg-foreground/12 font-semibold"

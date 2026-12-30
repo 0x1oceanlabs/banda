@@ -154,7 +154,7 @@ function DockedTabs({ engine, project, thread, claim }: DockedProps) {
           type="button"
           aria-expanded={unfolded}
           onClick={() => setUnfolded(!unfolded)}
-          className="flex items-center gap-1.5 self-start px-3 text-meta text-muted-foreground hover:text-foreground"
+          className="flex items-center gap-1 self-start px-3 text-meta text-muted-foreground hover:text-foreground"
         >
           <ChevronRightIcon
             className={cn("size-3 shrink-0", unfolded && "rotate-90")}
@@ -232,13 +232,13 @@ function DockedTabView({
         "flex min-w-0 rounded-card border bg-block text-ui",
         column
           ? "flex-col gap-2 px-3 py-2.5"
-          : "flex-wrap items-center gap-x-2.5 gap-y-2 py-2 pr-2 pl-3",
+          : "flex-wrap items-center gap-2 py-2 pr-2 pl-3",
         column && "border-attention/60"
       )}
     >
       {asks ? (
         <>
-          <div className="flex min-w-0 items-start gap-2.5">
+          <div className="flex min-w-0 items-start gap-2">
             <PageIcon
               icon={tab.icon}
               className="mt-0.5 text-muted-foreground"
@@ -257,12 +257,12 @@ function DockedTabView({
           type="button"
           title={phone ? "Open this tab" : "Watch this tab beside the Task"}
           onClick={onWatch}
-          className="flex min-w-56 flex-1 items-center gap-2.5 text-left"
+          className="flex min-w-56 flex-1 items-center gap-2 text-left"
         >
           <PageIcon icon={tab.icon} className="text-muted-foreground" />
           <span className="grid min-w-0 flex-1 gap-px">
             <span className="truncate font-medium">{title}</span>
-            <span className="flex min-w-0 items-center gap-1.5 text-meta text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1 text-meta text-muted-foreground">
               {standing === "handed" && (
                 <span className="shrink-0 font-semibold text-attention">
                   {words}
@@ -278,7 +278,7 @@ function DockedTabView({
           </span>
         </button>
       )}
-      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+      <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
         {docked.acts.map((act) =>
           act === "watch" ? (
             <Button

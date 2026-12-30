@@ -87,7 +87,7 @@ function Cells(props: PreviewProps) {
       aria-label="Cells"
     >
       <div className="mx-auto flex max-w-4xl flex-col gap-3 px-4 py-4">
-        <p className="flex items-center gap-1.5 text-meta text-muted-foreground">
+        <p className="flex items-center gap-1 text-meta text-muted-foreground">
           <ShieldCheckIcon className="size-3.5" />
           Saved outputs only. Code is never executed.
         </p>

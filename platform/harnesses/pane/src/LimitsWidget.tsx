@@ -216,7 +216,7 @@ export function LimitsWidget({ engine, machines }: WidgetProps) {
             aria-label={`Usage limits: ${words.replaceAll("\n", ", ")}`}
             title={words}
             className={cn(
-              "flex h-6 items-center gap-1.5 rounded-control px-2 text-meta text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
+              "flex h-6 items-center gap-1 rounded-control px-2 text-meta text-muted-foreground tabular-nums outline-none hover:bg-muted hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 data-popup-open:bg-muted data-popup-open:text-foreground",
               staleOf(share.best, now) && "opacity-50"
             )}
           />
@@ -522,7 +522,7 @@ export function Look({
     case "ring":
       return (
         <span
-          className={cn("relative grid size-4.5 place-items-center", loud)}
+          className={cn("relative grid size-4 place-items-center", loud)}
           aria-hidden="true"
         >
           <RingMeter thin value={share} className="size-full" />
@@ -553,7 +553,7 @@ export function Look({
       return <span className={loud}>{shown}</span>
     case "providers":
       return rooms.map((room, i) => (
-        <span key={room.harness} className="flex items-center gap-1.5">
+        <span key={room.harness} className="flex items-center gap-1">
           {i > 0 && <span className="text-muted-foreground/60">·</span>}
           <span className="text-muted-foreground/70">
             {shortName(room.harness)}

@@ -68,7 +68,7 @@ export function AccountLine({
     <details className="-mx-2 rounded-control open:bg-foreground/4">
       <summary
         aria-label={name}
-        className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-x-2.5 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="flex min-h-8 cursor-pointer list-none flex-wrap items-center gap-x-3 rounded-control px-2 py-1 tabular-nums hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <span
           className={cn(

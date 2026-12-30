@@ -89,7 +89,7 @@ function CommentField({ say }: { say: Say }) {
     }
   }
   return (
-    <div className="grid gap-1.5">
+    <div className="grid gap-2">
       <Textarea
         aria-label="Comment on GitHub"
         placeholder="Comment on GitHub…"

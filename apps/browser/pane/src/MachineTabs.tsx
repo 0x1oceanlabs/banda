@@ -224,7 +224,7 @@ export function MachineSheet({
                 <button
                   type="button"
                   onClick={then(() => onWatch(each.id, each.url))}
-                  className="flex h-10 min-w-0 flex-1 items-center gap-2 px-2 text-left text-ui"
+                  className="flex h-11 min-w-0 flex-1 items-center gap-2 px-2 text-left text-ui"
                 >
                   <PageIcon icon={each.icon} />
                   <span className="min-w-0 flex-1 truncate">{words}</span>

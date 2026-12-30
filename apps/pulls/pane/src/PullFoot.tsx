@@ -131,7 +131,7 @@ export function PullFoot({
   // An older engine, as another machine's, says no Agent's work.
   const work = ask && page.next.agent
   return (
-    <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-3 py-2.5">
+    <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t px-4 py-2.5">
       <span
         role={refused ? "alert" : undefined}
         className={`min-w-0 text-meta ${refused ? "text-destructive" : "text-muted-foreground"}`}

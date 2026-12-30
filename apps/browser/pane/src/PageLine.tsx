@@ -23,7 +23,7 @@ export function PageLine({
     >
       {icon}
       <span className="min-w-0 flex-1">
-        <span className="font-[550]">{title}</span>{" "}
+        <span className="font-medium">{title}</span>{" "}
         <span className="text-muted-foreground">{says}</span>
       </span>
       {children}

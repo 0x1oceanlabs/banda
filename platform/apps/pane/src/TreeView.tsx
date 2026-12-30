@@ -165,7 +165,7 @@ const NodeView = memo(function NodeView({
       return <StatNode stat={node} />
     case "Progress":
       return (
-        <div data-slot="tree-progress" className="flex flex-col gap-1.5">
+        <div data-slot="tree-progress" className="flex flex-col gap-1">
           {node.label && (
             <div className="flex justify-between text-meta text-muted-foreground">
               <span>{node.label}</span>

@@ -224,7 +224,7 @@ function Sum({
   const parts = `Input ${count(input)} · Cache read ${count(cache_read)} · Cache write ${count(cache_write)} · Output ${count(output)}`
   return (
     <>
-      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <div className="text-figure leading-none font-semibold tracking-tight tabular-nums">
           {amount}
         </div>

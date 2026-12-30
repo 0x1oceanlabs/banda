@@ -205,7 +205,7 @@ export function SearchView({
             onClick: () => setAt(index),
             onDoubleClick: () => open(index),
             className: cn(
-              "flex cursor-default items-center gap-1.5 rounded-small pr-2 text-meta",
+              "flex cursor-default items-center gap-1 rounded-small pr-2 text-meta",
               on && "bg-foreground/10"
             ),
           } as const

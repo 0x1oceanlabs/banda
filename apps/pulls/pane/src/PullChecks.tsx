@@ -45,12 +45,12 @@ export function PullChecks({
   if (checks.length === 0)
     return <p className="text-muted-foreground">It has no checks.</p>
   return (
-    <ul className="grid">
+    <ul className="grid text-ui">
       {checks.map((check) => {
         const [Icon, tone, said] = SIGNS[check.ran]
         const row = (
           <>
-            <Icon className={`size-3.5 shrink-0 ${tone}`} aria-label={said} />
+            <Icon className={`size-4 shrink-0 ${tone}`} aria-label={said} />
             <span className="min-w-0 flex-1 truncate">{check.name}</span>
             <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
               {took(check, now)}
@@ -63,13 +63,13 @@ export function PullChecks({
             {url ? (
               <button
                 type="button"
-                className="flex h-7 w-full items-center gap-2 rounded-control px-1.5 text-left hover:bg-accent"
+                className="flex h-8 w-full items-center gap-2 rounded-control px-1.5 text-left hover:bg-accent"
                 onClick={(event) => open(url, event.ctrlKey || event.metaKey)}
               >
                 {row}
               </button>
             ) : (
-              <div className="flex h-7 items-center gap-2 px-1.5">{row}</div>
+              <div className="flex h-8 items-center gap-2 px-1.5">{row}</div>
             )}
           </li>
         )
