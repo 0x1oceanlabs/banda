@@ -223,7 +223,7 @@ function tipOf(host: Shown): string | undefined {
 /** A machine's battery, its icon and its words (ADR 0097, decision 7). */
 function BatteryFact({ battery }: { battery: Battery }) {
   return (
-    <span className="flex items-center gap-1.5">
+    <span className="flex items-center gap-1">
       <BatteryIcon battery={battery} />
       {batteryWords(battery)}
     </span>
