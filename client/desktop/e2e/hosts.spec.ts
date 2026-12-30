@@ -3406,7 +3406,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
     name: "Another machine's icon on its Tasks",
   })
   await expect(icon).toBeChecked()
-  await expect(mark).toHaveText("arc")
+  await expect(mark.getByRole("img", { name: "arc" })).toBeVisible()
   await expect(mark.locator('[data-machine-icon="server"]')).toBeVisible()
   await shot(page, "show-rows-named")
   // Off is on no line.
@@ -3421,7 +3421,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
   await expect
     .poll(() => readFileSync(shownIn, "utf8"))
     .toMatch(/rows = "icon"/)
-  await expect(mark).toHaveText("arc")
+  await expect(mark.getByRole("img", { name: "arc" })).toBeVisible()
 
   // Written by hand, the card follows: either way with the icon is on.
   for (const [rows, on] of [
