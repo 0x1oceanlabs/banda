@@ -296,7 +296,10 @@ type Row = {
 }
 
 /** What a phase measured: what each of its keys was, and drew. */
-type Measured = Pick<Reading, "keys" | "renders">[]
+type Measured = {
+  key: Reading["keys"][number]
+  renders: Reading["renders"]
+}[]
 
 /** What a key's numbers stand under: its phase, or for the one that opens
  * and closes a Pane in turn, which of the two it does. */
@@ -304,13 +307,13 @@ const phaseOf = (name: string, key: string) =>
   name !== "open and close" ? name : key === "Alt+KeyE" ? "open" : "close"
 
 /** A phase's keys as the probe read them. */
-const pressed = (measured: Measured) => measured.flatMap((one) => one.keys)
+const pressed = (measured: Measured) => measured.map((one) => one.key)
 
 /** The numbers each phase's keys came to, each with its share of the run. */
 function numbersOf(measured: Record<string, Measured>) {
   const numbers: Record<string, Row> = {}
   for (const [phase, each] of Object.entries(measured)) {
-    const perKey = (what: "tiles" | "card" | "widgets") =>
+    const perKey = (what: keyof Row["renders"]) =>
       round(
         each.reduce((sum, { renders }) => sum + renders[what], 0) / each.length,
         2
@@ -408,6 +411,7 @@ for (const latency of [0, 150]) {
             ).toHaveAttribute("data-focused", "true")
           }
           if (key === "Alt+KeyW") await expect(files).toHaveCount(0)
+          // Named so only once Files kept its folder: its last drawing.
           if (key === "Alt+KeyE")
             await expect(files).toHaveAttribute("aria-selected", "true")
           await page.waitForTimeout(700)
@@ -430,7 +434,7 @@ for (const latency of [0, 150]) {
             own.map((one) => one.code),
             `${name}, key ${step + 1}`
           ).toEqual([key.split("+").at(-1)])
-          ;(measured[phaseOf(name, key)] ??= []).push({ keys: own, renders })
+          ;(measured[phaseOf(name, key)] ??= []).push({ key: own[0], renders })
         }
         // No prediction is left behind.
         await expect
@@ -444,8 +448,8 @@ for (const latency of [0, 150]) {
       // in its own task but what it needs (`COUNTED`).
       for (const [phase, each] of Object.entries(measured)) {
         const { tiles, card, reads } = COUNTED[phase]
-        for (const { keys, renders } of each) {
-          const drawn = { ...renders, reads: keys.flatMap((k) => k.reads) }
+        for (const { key, renders } of each) {
+          const drawn = { ...renders, reads: key.reads }
           expect(drawn, `${phase}: what a key drew and read`).toEqual({
             tiles,
             card,
@@ -460,12 +464,11 @@ for (const latency of [0, 150]) {
       // count however busy the machine is. It bounds no ms: a slow commit
       // in the key's own task counts none.
       const tiling = ["width", "maximize", "focus", "task", "cycle"]
-      const open = keysOf(pressed(measured.open))!
-      const close = keysOf(pressed(measured.close))!
-      for (const [phase, each] of Object.entries(measured)) {
-        const keys = keysOf(pressed(each))!
-        expect(keys.missed, `${phase}: keys not drawn`).toBe(0)
-        expect(keys.framesLate.max, `${phase}: frames late`).toBe(0)
+      const open = numbers.open.keys!
+      const close = numbers.close.keys!
+      for (const [phase, { keys }] of Object.entries(numbers)) {
+        expect(keys!.missed, `${phase}: keys not drawn`).toBe(0)
+        expect(keys!.framesLate.max, `${phase}: frames late`).toBe(0)
       }
       // And in ms: the tiling keys within 16, all of them together, so one
       // key the machine held up does not fail it, as a phase of four
