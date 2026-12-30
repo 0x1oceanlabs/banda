@@ -61,7 +61,8 @@ export const placeIn = (
  * How far each tab of row `tile` slides while one is carried, and the
  * cell it leaves there, if the tab would stand in that row: the ones
  * after where it was close up, and the ones after where it goes make
- * room.
+ * room, as wide as that row's tabs are, which are all of one width there
+ * (#5842).
  */
 export function slidesOf(
   { entry, spot, rows }: Carry,
@@ -72,12 +73,13 @@ export function slidesOf(
   const width = rows.flat().find((one) => one.id === entry)?.width ?? 0
   const at = spot !== "below" && spot?.tile === tile ? spot.at : undefined
   const others = row.filter((one) => one.id !== entry)
+  const room = from >= 0 ? width : (others[0]?.width ?? width)
   const closed = (one: TabBox) =>
     from >= 0 && one.left > row[from].left ? -(width + GAP) : 0
   const by = new Map(
     others.map((one, i) => [
       one.id,
-      closed(one) + (at !== undefined && i >= at ? width + GAP : 0),
+      closed(one) + (at !== undefined && i >= at ? room + GAP : 0),
     ])
   )
   if (at === undefined) return { by }
@@ -86,7 +88,7 @@ export function slidesOf(
   const left = before
     ? before.left + closed(before) + before.width + GAP
     : first
-  return { by, cell: { left, width } }
+  return { by, cell: { left, width: room } }
 }
 
 /** The panel's rows of tabs, as `data-tabs` says which. */
