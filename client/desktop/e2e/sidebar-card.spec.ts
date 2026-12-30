@@ -299,7 +299,7 @@ test("another machine's card is an ordinary card, its icon on line 2; a long tit
   )
   const arcMark = linesOf(there).nth(1).locator('[data-machine-card="arc"]')
   await expect(arcMark.locator('[data-machine-icon="server"]')).toBeVisible()
-  await expect(arcMark.locator(".sr-only")).toHaveText("arc")
+  await expect(arcMark.getByRole("img", { name: "arc" })).toBeVisible()
   await expect(there.locator("[data-machine-icon]")).toHaveCount(1)
   await expect(mac.locator("[data-machine-icon]")).toHaveCount(0)
   await expect(there).toHaveAttribute("aria-description", /banda/)
