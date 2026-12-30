@@ -59,7 +59,13 @@ import {
   squirrelInstaller,
   windowsInstaller,
 } from "./installer"
-import { isAbove, sourceOf, versionInName, type Which } from "./releases"
+import {
+  isAbove,
+  type Offer,
+  sourceOf,
+  versionInName,
+  type Which,
+} from "./releases"
 
 /** The packed app's package.json, as far as it says how the app was
  * signed: `developer-id` where electron-builder.config.mjs signed it with
@@ -332,17 +338,24 @@ export function updates(
   // as it quits, nor deletes its file.
   let restarting = false
   let retry: ReturnType<typeof setTimeout> | undefined
-  /** The reads a minute apart that wait for this system's files, and for
-   * what the installer takes of `version` (brew's tap): each waits at
-   * most RETRIES times. */
-  const files = { tries: 0 }
-  const tap = { version: "", tries: 0 }
+  /** The reads a minute apart that wait for this system's files of
+   * `version`, and for what the installer takes of it (brew's tap): each
+   * waits at most RETRIES times a version. */
+  const files: Wait = { version: "", tries: 0 }
+  const tap: Wait = { version: "", tries: 0 }
   /** The version the installer takes now, while it does. */
   let taking: string | undefined
   /** The version the last look offered, `have` when none, and when it
    * came back: a quit or a restart installs only that one (ADR 0092,
    * decision 12). */
   let offered: Offered | undefined
+  /** The newer one that is out, whose files for this system are not
+   * there yet. */
+  let coming: string | undefined
+  /** The version that could not be taken or installed: a read that waits
+   * for a newer one tries it no more, so why stays said; the engine's
+   * next look does. */
+  let failing: string | undefined
   /** A version that could not install: it waits for the Person, not
    * restarting unseen again. */
   let refused: string | undefined
@@ -375,15 +388,27 @@ export function updates(
     restarts = false
     waits()
   }
-  /** Reads the release again in a minute, as this system's files and the
-   * tap's cask come a few minutes after it, while `wait` has tries left;
-   * whether it will. */
-  const again = (wait: { tries: number }) => {
+  /** Reads the releases again in a minute, as this system's files and the
+   * tap's cask come a few minutes after `version` is out, while `wait` has
+   * tries left for it; whether it will. */
+  const again = (wait: Wait, version = "") => {
+    if (wait.version !== version) Object.assign(wait, { version, tries: 0 })
     if (retry === undefined && wait.tries < RETRIES) {
       wait.tries += 1
       retry = setTimeout(read, RETRY)
     }
     return retry !== undefined
+  }
+  /** Reads on for the newest, while what the last look offered is only
+   * what is whole until its files come (#5831): once that is down, or
+   * failed. */
+  const awaitNewest = () => {
+    if (coming !== undefined) again(files, coming)
+  }
+  /** `version` could not be taken or installed, as the row says. */
+  const gaveUp = (version: string) => {
+    failing = version
+    awaitNewest()
   }
   /** Why a look found nothing to take yet, and whether it reads again. */
   const publishing = (soon: boolean) =>
@@ -406,18 +431,29 @@ export function updates(
 
   // A newer version replaces one that is ready: the installer keeps one,
   // and the newer one's takes its place.
-  autoUpdater.on("update-available", (info: UpdateInfo) => {
+  autoUpdater.on("update-available", (info: Offer) => {
     if (restarting) return
-    files.tries = 0
+    coming = info.coming
+    if (coming !== undefined && info.version === failing) return awaitNewest()
     offered = { version: info.version, at: Date.now() }
-    if (!installer) return out(info)
+    if (!installer) {
+      out(info)
+      awaitNewest()
+      return
+    }
     if (now.state === "ready" && now.version === info.version) {
       if (confirms) restart()
-      else waits()
+      else {
+        waits()
+        awaitNewest()
+      }
       return
     }
     const cannot = installer.cannot(info)
-    if (cannot) return fail(cannot)
+    if (cannot) {
+      fail(cannot)
+      return gaveUp(info.version)
+    }
     // The Restart that looked first goes on to the newer version.
     if (now.state === "ready" && confirms) restarts = true
     confirms = false
@@ -447,13 +483,15 @@ export function updates(
         if (!down) {
           // What it takes comes after the release's files: a version
           // waits for it once, and then each look tries once.
-          if (tap.version !== info.version)
-            Object.assign(tap, { version: info.version, tries: 0 })
-          if (again(tap)) missed(publishing(true))
-          else drop(info)
+          if (again(tap, info.version)) missed(publishing(true))
+          else {
+            drop(info)
+            gaveUp(info.version)
+          }
           return
         }
         set({ state: "ready", version: info.version })
+        awaitNewest()
         // The Person said Update while it came down, or the engine still
         // asks: it restarts once it is down.
         if (restarts || wants > Date.now()) restart()
@@ -466,6 +504,7 @@ export function updates(
         // command instead.
         if (by.downloads) fail(firstLine(error.message))
         else drop(info)
+        gaveUp(info.version)
       },
     })
   }
@@ -473,8 +512,8 @@ export function updates(
   // was withdrawn, and goes (ADR 0092, decision 10).
   autoUpdater.on("update-not-available", (info: UpdateInfo) => {
     if (restarting) return
+    coming = undefined
     offered = { version: info.version, at: Date.now() }
-    files.tries = 0
     if (now.state === "ready")
       console.warn(`Banda ${now.version} is no longer out: it will not install`)
     // That Banda updated stays until it has more to say.
@@ -504,19 +543,28 @@ export function updates(
     // electron-updater's download says its failure here too: the one
     // that ran, if any, is over.
     const download = downloads && taking !== undefined
-    if (download) taking = undefined
+    if (download) {
+      failing = taking
+      taking = undefined
+    }
     // A file Banda may not write, a full disk: its own download's.
-    if (downloads && needsPerson(error)) return fail(error.message)
+    if (downloads && needsPerson(error)) {
+      fail(error.message)
+      if (download) awaitNewest()
+      return
+    }
     // A release out before its files for this system, as Windows' and the
     // Mac's come after Linux's: read again soon, even when this was a
     // background look, until ADR 0092's step 5 publishes a release with
     // all its files.
     missed(
       error.code === "ERR_UPDATER_CHANNEL_FILE_NOT_FOUND"
-        ? publishing(again(files))
+        ? publishing(again(files, said?.newest))
         : firstLine(error.message),
       download
     )
+    // GitHub's limit lasts longer than the reads a minute apart.
+    if (error.code !== "ERR_BANDA_LIMITED") awaitNewest()
   })
 
   /** Nothing looks while a version comes down, or Banda restarts. */
@@ -525,7 +573,8 @@ export function updates(
   function read() {
     clearTimeout(retry)
     retry = undefined
-    if (busy()) return
+    // Turned off since: the app takes nothing where its engine does not.
+    if (busy() || said?.off || said?.takes === "off") return
     // The same error comes as an "error" event.
     autoUpdater.checkForUpdates().catch(() => {})
   }
@@ -555,6 +604,7 @@ export function updates(
       look()
     }
     if (!looking.anew(state)) return false
+    failing = undefined
     // The engine takes nothing here, and the app neither.
     if (state.off) missed(state.off)
     else read()
@@ -655,6 +705,7 @@ export function updates(
         fail(
           `${installer.name} could not install ${ready.version}: ${firstLine(error.message)}`
         )
+        gaveUp(ready.version)
       }
     )
   }
@@ -725,6 +776,9 @@ function engineLooks(engine: Engine) {
     },
   }
 }
+
+/** The reads that wait for something of `version`, as many as were. */
+type Wait = { version: string; tries: number }
 
 /** The version a look offered, `have` when nothing is above it, and when
  * the look came back. */

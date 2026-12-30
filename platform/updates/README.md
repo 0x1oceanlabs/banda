@@ -139,7 +139,10 @@ PR.
   `platform/updates/desktop`, `@banda/updates-desktop`). It follows its
   engine's `updates.state` and, at each look the engine made, reads the
   release the engine found newest with electron-updater: that release's
-  app update file, naming only this app's files (`releases.ts`). It
+  app update file, naming only this app's files (`releases.ts`). A Mac's
+  and Windows' files come some minutes after the release: until then
+  Banda Dev takes the highest release below it that has them, and reads
+  again each minute, at most 15 times a version (#5831). It
   downloads at once and installs at the quit while a look at most an
   hour old still offered it, or as the engine asks (`wants_app`): the
   Person's Update is the engine's `updates.restart`, and main has no

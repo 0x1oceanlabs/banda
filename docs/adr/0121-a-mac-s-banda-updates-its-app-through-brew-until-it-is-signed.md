@@ -32,6 +32,9 @@ Way 2 is an Apple Developer ID, which Roma is getting.
    a minute later, as it does while the Mac's files publish, for at most
    15 minutes a version; after that each hourly look tries brew once. The
    widget then shows the version ready, as on Linux.
+   _Amended 2026-12-30 (#5831): while the newest has no Mac files yet, the
+   app takes the highest release below it that has them, and the newest
+   once they come._
 2. **Restart installs it.** `brew upgrade --cask banda-dev` runs while
    Banda still runs from its old files, only if the tap's cask still has
    the version ready; if the tap moved, the engine looks again and brew
