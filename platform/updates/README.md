@@ -196,7 +196,8 @@ PR.
   `updates.check` on each machine. That Banda updated a window shows
   once, and keeps for itself that it did. It says only what it knows: a
   machine is up to date on the newest version any machine found, else
-  its row names the version it runs; this machine stopped says so, and
+  its row names the version it runs, and this machine's the window's where
+  that is older than its engine's (#5831); this machine stopped says so, and
   nothing of what its engine last said; "checked" is the oldest last
   look of the machines reached, so it is true of each. The widget stays
   on the bar in Banda and Banda Dev with nothing to say, so "Check now"

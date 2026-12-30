@@ -296,6 +296,62 @@ describe("this machine's row holds this window's app, as its engine says it", ()
     ).toBeUndefined()
   })
 
+  it("a window older than its engine is never up to date, and its row says the window's version (#5831)", () => {
+    const old = { ...app, running: "0.6261.0" }
+    const moved = (more: Partial<UpdateState> = {}, of: AppUpdate = old) =>
+      with_(of, { running: "0.6282.0", newest: "0.6282.0", ...more })
+    const row = {
+      kind: "behind",
+      from: "6261",
+      status: "6261",
+      why: "This window is older than its engine, which runs 6282.",
+      window: true,
+    }
+    expect(rowOf(moved(), now)).toEqual(row)
+    // The engine is behind too, and one that says it updated to 6261.
+    expect(rowOf(moved({ newest: "0.6283.0" }), now)).toEqual(row)
+    const updated: AppUpdate = { ...old, phase: "updated", from: "0.6260.0" }
+    expect(rowOf(moved({}, updated), now)).toEqual(row)
+    // What its engine waits for, takes or could not stays, from there.
+    const ready = { ready: "0.6283.0", waits: { ...waits, turns: 2 } }
+    expect(rowOf(moved(ready), now)).toMatchObject({
+      kind: "waits",
+      from: "6261",
+      to: "6283",
+      act: "stop",
+    })
+    const failed: AppUpdate = { ...old, phase: "failed", why: "no space left" }
+    expect(rowOf(moved({}, failed), now)).toMatchObject({
+      kind: "failed",
+      from: "6261",
+    })
+    // One as new as its engine, or newer, says nothing of itself.
+    for (const running of ["0.6282.0", "0.6283.0"])
+      expect(rowOf(moved({}, { ...old, running }), now)).toMatchObject({
+        kind: "ok",
+        from: "6282",
+      })
+  })
+
+  it("the head names this window, as one looks at it, not its machine", () => {
+    const old = { ...app, running: "0.6261.0" }
+    const mac = with_(old, { running: "0.6282.0", newest: "0.6283.0" })
+    const there = devbox({
+      said: said({ running: "0.6282.0", newest: "0.6283.0" }),
+    })
+    const rows = [mac, there].map((machine) => ({
+      machine,
+      row: rowOf(machine, now, undefined, "0.6283.0"),
+    }))
+    expect(headOf(rows.slice(0, 1), old, now)).toMatchObject({
+      look: "quiet",
+      title: "Banda Dev 6283 is out",
+      say: "This window runs 6261",
+      act: "check",
+    })
+    expect(headOf(rows, old, now).say).toBe("M1PRO and devbox run an older one")
+  })
+
   it("another machine's app is its own window's to show", () => {
     const there = devbox({
       said: said({ running: "0.1.0-dev.642", app: ready }),

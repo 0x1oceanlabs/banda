@@ -107,6 +107,8 @@ export type Row = {
   app?: boolean
   /** The engine moves on its Update; else only the app restarts. */
   engine?: boolean
+  /** It is behind by this window alone, whose engine moved on. */
+  window?: boolean
 }
 
 /** Machine `machine`'s row at `now`. This machine's holds its app, as
@@ -128,7 +130,9 @@ export function rowOf(
   // One held to a version its Person chose takes no app along.
   const held = said?.chosen !== undefined && said.app?.phase === "ready"
   const app = machine.host === undefined && !held ? said?.app : undefined
-  const row = app ? withApp(engine, app, said?.with_app) : engine
+  const row = app
+    ? withApp(ofWindow(engine, app, said!.running), app, said?.with_app)
+    : engine
   if (row.kind !== "ready" && row.kind !== "waits") return row
   // The Person's Update waits there for the Agents (ADR 0137, decision 4).
   if (said?.held)
@@ -282,6 +286,24 @@ function heldRow(
     ...(draining && {
       drains: Math.max(1, Math.ceil((drains - now) / MINUTE)),
     }),
+  }
+}
+
+/** `engine`, of one that runs `running`, as this window's app stands
+ * beside it: an app older than its engine is what the Person looks at, so
+ * the row names its version, and is not up to date (#5831). */
+function ofWindow(engine: Row, app: AppUpdate, running: string): Row {
+  const have = shortOf(app.running)
+  const runs = shortOf(running)
+  if (!have || !runs || !above(running, app.running)) return engine
+  if (engine.kind !== "ok" && engine.kind !== "behind")
+    return { ...engine, from: have }
+  return {
+    kind: "behind",
+    from: have,
+    status: have,
+    why: `This window is older than its engine, which runs ${runs}.`,
+    window: true,
   }
 }
 
@@ -730,7 +752,7 @@ function restOf(
       title: `${title} is out`,
       say:
         below.length === 1
-          ? `${below[0].machine.name} runs ${below[0].row.from ?? "an older one"}`
+          ? `${below[0].row.window ? "This window" : below[0].machine.name} runs ${below[0].row.from ?? "an older one"}`
           : `${namesOf(below)} run an older one`,
     }
   if (here?.row.kind === "behind" && here.machine.said)
