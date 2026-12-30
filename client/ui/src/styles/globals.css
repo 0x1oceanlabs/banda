@@ -27,6 +27,7 @@
 @source "../../../../apps/*/pane/src/**/*.{ts,tsx}";
 @source "../../../../platform/*/pane/src/**/*.{ts,tsx}";
 @source "../**/*.{ts,tsx}";
+@source not "../testing/**";
 @source "../../../ghostty/src/**/*.ts";
 @source "../../node_modules/streamdown/dist/*.js";
 @source "../../node_modules/@streamdown/mermaid/dist/*.js";

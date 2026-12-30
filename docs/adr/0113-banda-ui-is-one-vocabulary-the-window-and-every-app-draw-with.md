@@ -483,6 +483,9 @@ on and off, and has no auto-merge.
    a carried Pane would take, `z-40` (the Tiling's), and what is inside a
    Pane or a component. Each Tile isolating, and the lengths, remain.
 6. **The catalogue page,** shot by `themes.spec.ts`.
+   _Begun 2026-12-30 (#5777): the elements most used, in Banda's theme,
+   solid, light and dark (`client/ui/src/testing/elements.tsx`), and in
+   no Banda. Each component, theme and glass are not there._
 
 The SDK's parts wait for their own steps (decision 12).
 
