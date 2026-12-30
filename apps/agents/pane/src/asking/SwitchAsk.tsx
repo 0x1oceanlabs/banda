@@ -70,7 +70,7 @@ export function SwitchAskBody({
     )
   return (
     <div data-slot="switch-ask" className="mt-2 flex min-w-0 flex-col gap-3">
-      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2.5 gap-y-1 text-meta text-muted-foreground tabular-nums">
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2 gap-y-1 text-meta text-muted-foreground tabular-nums">
         {lines.map((account) => (
           <div key={account.id} className="contents">
             <RingMeter

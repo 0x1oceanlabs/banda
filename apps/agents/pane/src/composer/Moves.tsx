@@ -61,7 +61,7 @@ export function MoveConfirm({
           </p>
         </>
       )}
-      <div className="flex justify-end gap-1.5 pt-1">
+      <div className="flex justify-end gap-2 pt-1">
         <Button variant="ghost" size="sm" onClick={onCancel}>
           Cancel
         </Button>

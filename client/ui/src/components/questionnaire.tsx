@@ -50,7 +50,7 @@ function QuestionnaireTitle({
     <QuestionnairePrimitive.Title
       data-slot="questionnaire-title"
       className={cn(
-        "p-0 text-ui font-[550] text-pretty wrap-break-word",
+        "p-0 text-ui font-medium text-pretty wrap-break-word",
         className
       )}
       {...props}

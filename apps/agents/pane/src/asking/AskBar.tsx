@@ -178,7 +178,7 @@ function QuestionList({ waits, inView, onGo, forYou }: Props) {
               key={id}
               label={words}
               onClick={() => onGo(id)}
-              className="gap-2.5 px-2.5 py-2"
+              className="gap-2 px-2.5 py-2"
             >
               <AskMark />
               <span className="min-w-0 flex-1">

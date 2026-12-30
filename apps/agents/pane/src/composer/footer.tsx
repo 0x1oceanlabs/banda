@@ -10,7 +10,7 @@ import { MENU_BUTTON, MENU_KEY } from "@banda/ui/lib/menu-row"
  * its hover the raised fill, which shows on the composer's block. For a
  * ghost `Button` of size `sm`. */
 export const FOOTER_CONTROL =
-  "h-7 gap-1.5 rounded-control px-2 text-meta font-normal text-muted-foreground hover:bg-raised hover:text-foreground aria-expanded:bg-raised aria-expanded:text-foreground dark:hover:bg-raised"
+  "h-7 gap-1 rounded-control px-2 text-meta font-normal text-muted-foreground hover:bg-raised hover:text-foreground aria-expanded:bg-raised aria-expanded:text-foreground dark:hover:bg-raised"
 
 /** What the one control of the composer's footer whose words give way
  * takes, where its column is narrow (#4538): it shrinks to a control's

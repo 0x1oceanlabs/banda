@@ -197,7 +197,7 @@ function WaitFor({
         </div>
         {!editing && (
           <div className="-mt-1.5 flex items-center justify-end gap-3 text-meta whitespace-nowrap text-muted-foreground tabular-nums">
-            <span className="inline-flex items-center gap-1.5">
+            <span className="inline-flex items-center gap-1">
               <ClockIcon className="size-3" />
               <span>
                 Waits for {machine} ·{" "}

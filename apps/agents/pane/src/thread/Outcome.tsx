@@ -454,7 +454,7 @@ export function Outcome({
     return (
       <div
         role="status"
-        className="flex items-center gap-1.5 text-meta text-muted-foreground"
+        className="flex items-center gap-1 text-meta text-muted-foreground"
       >
         <CheckIcon className="size-3.5" />
         Added to answer

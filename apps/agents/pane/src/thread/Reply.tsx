@@ -9,7 +9,8 @@ import { useState } from "react"
 import type { Image, Item, ItemId } from "@banda/contract/agents"
 import { Button } from "@banda/ui/components/button"
 import { ReplyIcon, XIcon } from "lucide-react"
-import { Docked } from "../entries/parts/Card"
+import { cn } from "@banda/ui/lib/utils"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 
 /** Whose a quoted message is and its first line: "You: …" for the
  * Person's own, another Project's Task by its title, else the Agent's by
@@ -34,11 +35,8 @@ export function ReplyLine({
   onDrop: () => void
 }) {
   return (
-    <Docked
-      label="Reply"
-      className="flex items-center gap-2 py-1 pr-1.5 pl-4 text-muted-foreground"
-    >
-      <ReplyIcon className="size-3.5 shrink-0" />
+    <Docked label="Reply" className={cn(DOCK_LINE, "text-muted-foreground")}>
+      <ReplyIcon />
       <span className="min-w-0 flex-1 truncate">
         Reply to {quoted(item, agent)}
       </span>

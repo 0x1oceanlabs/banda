@@ -2,7 +2,7 @@ import { Button } from "@banda/ui/components/button"
 import { CopyButton } from "@banda/ui/components/copy-button"
 import { Markdown } from "@banda/ui/components/markdown"
 import { ListChecksIcon } from "lucide-react"
-import { Card, CardBody, Docked } from "./Card"
+import { Card, CardBody, DOCK_LINE, Docked } from "./Card"
 import { useClamp } from "./clamp"
 import { THREAD_ZOOM } from "./Messages"
 
@@ -59,12 +59,9 @@ export function PlanReady({
   onImplement: () => void
 }) {
   return (
-    <Docked
-      label="Plan ready"
-      className="flex items-center gap-2 py-2 pr-2 pl-4"
-    >
-      <ListChecksIcon className="size-3.75 shrink-0 text-muted-foreground" />
-      <span className="font-[550]">Plan ready</span>
+    <Docked label="Plan ready" className={DOCK_LINE}>
+      <ListChecksIcon className="text-muted-foreground" />
+      <span className="font-medium">Plan ready</span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground">
         {title}
       </span>

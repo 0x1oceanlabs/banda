@@ -182,7 +182,7 @@ function SendWhenBack({
       className={cn(
         PLACE,
         "hover:bg-primary/90 disabled:pointer-events-auto disabled:bg-foreground/10 disabled:text-muted-foreground disabled:opacity-100",
-        !plain && "gap-1.5 pr-3 pl-2.5 text-meta font-medium"
+        !plain && "gap-1 pr-3 pl-2.5 text-meta font-medium"
       )}
       aria-label={plain ? "Send when back" : undefined}
       title={title(now)}

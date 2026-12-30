@@ -43,9 +43,9 @@ export function CrewStartBody({
         )}
       </div>
       {start.phases.length > 0 && (
-        <ol className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1 text-meta">
+        <ol className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-meta">
           {start.phases.map((phase) => (
-            <li key={phase.index} className="flex items-baseline gap-1.5">
+            <li key={phase.index} className="flex items-baseline gap-1">
               <span className="text-sub-faint tabular-nums">{phase.index}</span>
               <span className="font-medium text-foreground">{phase.title}</span>
               {phase.detail && (
@@ -55,7 +55,7 @@ export function CrewStartBody({
           ))}
         </ol>
       )}
-      <p className="flex items-center gap-1.5 text-meta text-muted-foreground">
+      <p className="flex items-center gap-1 text-meta text-muted-foreground">
         <UsersIcon aria-hidden className="size-3 shrink-0 text-sub-faint" />
         {START_NOTE}
       </p>

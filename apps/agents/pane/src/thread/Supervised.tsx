@@ -14,7 +14,7 @@ import { Button } from "@banda/ui/components/button"
 import { kept } from "@banda/ui/lib/kept"
 import type { PaneProps } from "@banda/ui/pane"
 import { ShieldIcon, XIcon } from "lucide-react"
-import { Docked } from "../entries/parts/Card"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { noticeOf, reasonOf, shortReasonOf } from "../settings/fence"
 import type { Supervised } from "./live-thread"
 
@@ -98,9 +98,9 @@ export function SupervisedLine({
   }, [over, thread])
   if (!note || note.gone || over) return null
   return (
-    <Docked label="Mode" className="flex items-center gap-2 py-1.5 pr-1.5 pl-4">
-      <ShieldIcon className="size-3.75 shrink-0 text-muted-foreground" />
-      <span className="shrink-0 font-[550]">Started Supervised</span>
+    <Docked label="Mode" className={DOCK_LINE}>
+      <ShieldIcon className="text-muted-foreground" />
+      <span className="shrink-0 font-medium">Started Supervised</span>
       <span
         className="min-w-0 flex-1 truncate text-muted-foreground"
         title={reasonOf(note.fence)}

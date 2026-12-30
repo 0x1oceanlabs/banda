@@ -28,7 +28,7 @@ export function Brief({
   return (
     <Message align="end" data-slot={`subagent-${slot}`}>
       <MessageContent className="items-end" {...clamp.scope}>
-        <span className="flex items-center gap-1.5 pr-1 text-meta text-muted-foreground">
+        <span className="flex items-center gap-1 pr-1 text-meta text-muted-foreground">
           {asker.look ? (
             <Satellite state={asker.look} size={10} />
           ) : (

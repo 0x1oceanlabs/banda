@@ -464,7 +464,7 @@ export function Composer({
   return (
     <form
       ref={form}
-      className="@container/box relative flex flex-col gap-1.5"
+      className="@container/box relative flex flex-col gap-2"
       onSubmit={(event) => {
         event.preventDefault()
         void send(steers(enter, false))
@@ -478,7 +478,7 @@ export function Composer({
       {early && (
         <p
           role="status"
-          className="flex items-center gap-1.5 px-1 text-meta text-muted-foreground"
+          className="flex items-center gap-1 px-1 text-meta text-muted-foreground"
         >
           {whenBack || (!ready && !discussion?.loading) ? (
             <>

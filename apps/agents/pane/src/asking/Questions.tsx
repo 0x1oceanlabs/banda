@@ -448,7 +448,7 @@ function About({ children }: { children: string }) {
         }}
       >
         {!open && preview}
-        <span className="flex min-h-6 w-full flex-wrap items-center gap-x-1.5 text-meta">
+        <span className="flex min-h-6 w-full flex-wrap items-center gap-x-1 text-meta">
           {open ? (
             <ChevronUpIcon className="size-3.5" />
           ) : (
@@ -458,7 +458,7 @@ function About({ children }: { children: string }) {
             {open ? "Hide context" : "Show full context"}
           </span>
           {!open && holds.length > 0 && (
-            <span className="ml-auto flex items-center gap-1.5 text-muted-foreground">
+            <span className="ml-auto flex items-center gap-1 text-muted-foreground">
               {holds.includes("Table") && <TableIcon className="size-3.5" />}
               {holds.join(" · ")}
             </span>

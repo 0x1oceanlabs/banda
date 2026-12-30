@@ -171,8 +171,8 @@ edge, with no icon and no name in another colour, a 12 px chevron where
 it opens, never in the middle, in a card or on two lines while shut
 (`Now an Arc · 03:58 · with a Memory of its own`,
 `Asked Compare providers · 10:14 · delivered ›`). Colour only for a
-message held, refused or not delivered. It stands 6 px from the reply it
-belongs to, and turns 28 px apart. Its clock is by 24 hours, in the talk
+message held, refused or not delivered. It stands 8 px from the reply it
+belongs to, and turns 24 px apart. Its clock is by 24 hours, in the talk
 and in its details. An Arc's details and a Task's are one card (#5769): a
 section's head is 32 high, its name, its chevron and at the end its sum,
 all `text-meta`; its rows are 32, or 48 with a line under, in weight 400;
@@ -456,7 +456,7 @@ radius:
 A quiet document ([0058]):
 
 - **The column** is at most 768 px, centred, 16 px from the sides (24 from
-  40rem); rows 20 px apart. The messages fade out under the header and
+  40rem); turns 24 px apart. The messages fade out under the header and
   over the message box, a plain mask ([0031] d7).
 - **The Person's message** is a bubble on the right: at most 80% wide, the
   raised fill, the card radius, padding 8 × 14, no avatar. A queued one is

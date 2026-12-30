@@ -208,7 +208,7 @@ export function HowPicker({
                   role="radio"
                   aria-checked={one.on}
                   className={cn(
-                    "h-6.5 flex-auto rounded-control text-meta whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring",
+                    "h-6 flex-auto rounded-control text-meta whitespace-nowrap text-muted-foreground outline-none focus-visible:ring-1 focus-visible:ring-ring",
                     // Keep five in one row and give longer sets room to wrap 4 + 3.
                     how.levels.length > 5 ? "px-2" : "px-1.5",
                     one.on &&
@@ -441,14 +441,14 @@ function ModelRow({
         // The focus stays on the row, for the arrows to go on from.
         onPointerDown={(event) => event.preventDefault()}
         className={cn(
-          "mx-1 grid size-5.5 shrink-0 place-items-center rounded-small text-muted-foreground/55 hover:bg-foreground/10 hover:text-foreground",
+          "mx-1 grid size-6 shrink-0 place-items-center rounded-small text-muted-foreground/55 hover:bg-foreground/10 hover:text-foreground",
           starred && "text-muted-foreground",
           quiet && "invisible group-hover/row:visible"
         )}
         onClick={() => onStar(value)}
       >
         <StarIcon
-          className="size-3.25"
+          className="size-3.5"
           fill={starred ? "currentColor" : "none"}
         />
       </button>

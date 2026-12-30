@@ -39,7 +39,7 @@ import {
 import { notNow, PROJECT_CARD, useNotNow } from "@banda/ui/lib/not-now"
 import { useContext, useRef } from "react"
 import { cn } from "@banda/ui/lib/utils"
-import { Docked } from "../entries/parts/Card"
+import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import {
   FOOTER_CONTROL,
   FOOTER_ICON,
@@ -251,11 +251,11 @@ export function TrustLine({
     <Docked
       label="Trust"
       {...{ [PROJECT_CARD]: project }}
-      className="flex items-center gap-2 py-1.5 pr-1.5 pl-4"
+      className={DOCK_LINE}
     >
-      <ShieldQuestionMarkIcon className="size-3.75 shrink-0 text-muted-foreground" />
+      <ShieldQuestionMarkIcon className="text-muted-foreground" />
       <span className="min-w-0 flex-1 text-meta text-muted-foreground">
-        <span className="font-[550] text-foreground">
+        <span className="font-medium text-foreground">
           {untrusted.name} isn't trusted.
         </span>{" "}
         {untrustedWords(fence)}

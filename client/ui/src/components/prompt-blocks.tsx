@@ -98,7 +98,7 @@ export const Rule = Node.create({
 })
 
 /** How an item looks: its marker, then its text. */
-export const ITEM = "flex items-baseline gap-1.5"
+export const ITEM = "flex items-baseline gap-2"
 export const MARKER =
   "flex min-w-4 shrink-0 justify-center text-muted-foreground tabular-nums select-none"
 export const ITEM_TEXT = "min-w-0 flex-1"

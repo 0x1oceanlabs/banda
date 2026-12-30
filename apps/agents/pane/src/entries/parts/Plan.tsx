@@ -31,7 +31,7 @@ export function Plan({ steps }: { steps: PlanStep[] }) {
             <span
               role="img"
               aria-label={STEP_WORDS[state]}
-              className="flex h-5 w-3.75 shrink-0 items-center justify-center"
+              className="flex h-5 w-4 shrink-0 items-center justify-center"
             >
               <StepMark state={state} />
             </span>
@@ -47,16 +47,16 @@ export function StepMark({ state }: { state: StepState }) {
   switch (state) {
     case "done":
       return (
-        <span className="flex size-3.75 items-center justify-center rounded-full bg-muted-foreground text-block">
+        <span className="flex size-4 items-center justify-center rounded-full bg-muted-foreground text-block">
           <CheckIcon className="size-2.5" strokeWidth={3} />
         </span>
       )
     case "in_progress":
       return (
-        <span className="size-3.5 animate-spin rounded-full border-[1.5px] border-foreground/15 border-t-foreground motion-reduce:animate-none" />
+        <span className="size-4 animate-spin rounded-full border-[1.5px] border-foreground/15 border-t-foreground motion-reduce:animate-none" />
       )
     case "pending":
-      return <CircleDashedIcon className="size-3.75" />
+      return <CircleDashedIcon className="size-4" />
   }
 }
 

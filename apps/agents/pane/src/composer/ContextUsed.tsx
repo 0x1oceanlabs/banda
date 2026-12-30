@@ -64,7 +64,7 @@ export function ContextUsed({
         title={words}
         aria-label={words}
         data-full={share >= NEARLY_FULL || undefined}
-        className="flex h-7 shrink-0 items-center gap-1.5 rounded-control px-1.5 text-meta text-muted-foreground tabular-nums outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-raised data-full:text-destructive"
+        className="flex h-7 shrink-0 items-center gap-1 rounded-control px-1.5 text-meta text-muted-foreground tabular-nums outline-none hover:bg-raised focus-visible:ring-2 focus-visible:ring-ring/50 aria-expanded:bg-raised data-full:text-destructive"
       >
         <RingMeter
           className="size-3.5"
