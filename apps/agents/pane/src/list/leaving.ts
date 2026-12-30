@@ -53,11 +53,11 @@ export function leaving(
   )
 }
 
-/** Hands `leaves` of `arc` on to `to`: first that it is told of every Task,
- * and of those it leads where that is not all of them, as nothing went yet
- * where either is refused; then each Task, on its own machine; and last takes
- * the news off `arc`, so brought back it has none of what went. Why it was
- * refused; none where all went, which a toast says. */
+/** Hands `leaves` of `arc` on to `to`: first that it is told of those it
+ * leads, as nothing went yet where that is refused; then each Task, on its own
+ * machine; then that it is told of every Task, given only where each went
+ * (#5808); and last takes the news off `arc`, so brought back it has none of
+ * what went. Why it was refused; none where all went, which a toast says. */
 export async function handWork(
   window: WindowApi,
   arc: Found,
@@ -66,10 +66,14 @@ export async function handWork(
 ): Promise<string | undefined> {
   const task = to.listed.id as ThreadId
   const { every, hears: named } = to.listed.arc ?? {}
-  const news: Params<"agents.hear">["tasks"][] =
-    hears !== undefined && !every ? ["person"] : []
-  const hearsAll = named === undefined && (every || news.length > 0)
-  if (leads.length > 0 && !hearsAll) news.push("started")
+  const hear = async (tasks: Params<"agents.hear">["tasks"]) => {
+    try {
+      await send(window, to, "agents.hear", { task, tasks })
+      return undefined
+    } catch (error) {
+      return whyOf(window, to, "agents.hear", error)
+    }
+  }
   try {
     // One machine away, the rest would go, or it would stay with none.
     for (const { project, listed } of [arc, to, ...leads])
@@ -77,11 +81,9 @@ export async function handWork(
   } catch (error) {
     return problem(error, "handing on")
   }
-  try {
-    for (const tasks of news)
-      await send(window, to, "agents.hear", { task, tasks })
-  } catch (error) {
-    return whyOf(window, to, "agents.hear", error)
+  if (leads.length > 0 && !(every && named === undefined)) {
+    const refused = await hear("started")
+    if (refused !== undefined) return refused
   }
   const ends = await Promise.allSettled(
     leads.map((lead) =>
@@ -100,6 +102,10 @@ export async function handWork(
     return more.length === 0
       ? first
       : `${first} ${more.length} more ${more.length === 1 ? "was" : "were"} not handed on.`
+  if (hears !== undefined && !every) {
+    const refused = await hear("person")
+    if (refused !== undefined) return refused
+  }
   if (hears !== undefined)
     await send(window, arc, "agents.stop_waiting", {
       thread: arc.listed.id as ThreadId,

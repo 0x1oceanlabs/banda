@@ -96,26 +96,31 @@ beforeEach(() => {
   said.errors = []
 })
 
-test("its work goes to the Arc picked: that it is told of every Task first, then each Task, and the one that goes is told no more", async () => {
+test("its work goes to the Arc picked: that it is told of what it leads first, then each Task, then that it is told of every Task, and the one that goes is told no more", async () => {
   const { window, sent } = fake(LISTS)
   expect(await hand(window)).toBeUndefined()
   expect(sent).toEqual([
-    "agents.hear cloud person",
+    "agents.hear cloud started",
     "agents.hand_on a cloud",
     "agents.hand_on b cloud",
+    "agents.hear cloud person",
     "agents.stop_waiting banda",
   ])
   expect(said.toasts).toEqual(["Its work went to cloud"])
 })
 
-test("one Task refused is named with why, and the Arc is still told of every Task", async () => {
+test("one Task refused is named with why, and the Arc is still told of every Task, as the one picked is not", async () => {
   const { window, sent } = fake(LISTS, (method, of) =>
     method === "agents.hand_on" && of === "b"
       ? new Refused({ code: "conflict", message: "Not now." })
       : undefined
   )
   expect(await hand(window)).toBe("“b”: Not now.")
-  expect(sent).not.toContain("agents.stop_waiting banda")
+  expect(sent).toEqual([
+    "agents.hear cloud started",
+    "agents.hand_on a cloud",
+    "agents.hand_on b cloud",
+  ])
   expect(said.toasts).toEqual([])
 })
 
@@ -145,8 +150,8 @@ test("an Arc that names its Projects is told of what it leads too, in any Projec
   }
   const started = "agents.hear cloud started"
   expect(await of({ hears: [HOME] })).toEqual([
-    "agents.hear cloud person",
     started,
+    "agents.hear cloud person",
   ])
   expect(await of({ every: true, hears: [HOME] })).toEqual([started])
   expect(await of({ every: true })).toEqual([])
@@ -158,7 +163,7 @@ test("an Arc that may not be told of every Task is given none; a machine of an o
     () => new Refused({ code: "conflict", message: "No." })
   )
   expect(await hand(no.window)).toBe("“cloud”: No.")
-  expect(no.sent).toEqual(["agents.hear cloud person"])
+  expect(no.sent).toEqual(["agents.hear cloud started"])
 
   const lists = {
     ...LISTS,

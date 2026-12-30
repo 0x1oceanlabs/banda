@@ -1601,7 +1601,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   machine; the Window's `DeleteDialog` has the same part
   (`ArcLeaving`) and gives `agents.delete-task` the Arc picked, `to`. The
   work goes first, each Task on its own machine (`handWork`), and where any
-  is refused the Arc stays and the Person is told which. Undo brings back
+  is refused the Arc stays, the Person is told which, and the Arc picked is
+  told only of what it leads now, not of every Task. Undo brings back
   the Arc alone. An archive for its reader alone asks nothing (#5370).
 - **A Person's first Arc is made by their first message to it** (#3892).
   With no Arc listed but in the Archive, New's page offers it, "Arc", and
