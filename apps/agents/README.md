@@ -1721,8 +1721,10 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the Person's, their marks stand on the left edge of a Thread 40rem
   wide or more without a hover, so they are found without knowing where
   to look. In a narrower Thread they fold away: a handle of three
-  strokes shows there while the Person scrolls, as the scrollbar does,
-  and the pointer at that edge or keyboard focus unfolds them. A mark
+  strokes shows there whenever the scrollbar shows, for the Person's
+  scroll and for a jump as a sent message's, though not while the
+  Thread follows a reply by itself, and the pointer at that edge or
+  keyboard focus unfolds them. A mark
   says its message under the pointer or keyboard focus, and under a
   finger none show. The scrollbar on the right fades after scrolling
   and takes no room from the text.

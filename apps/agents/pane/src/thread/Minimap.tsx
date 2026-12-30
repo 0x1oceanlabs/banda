@@ -30,9 +30,11 @@ export function stepTo(tops: number[], by: -1 | 1): number | undefined {
  * in the gutter (ADR 0058). In a Thread 40rem wide or more the marks
  * stand at its left edge without a hover, so the Person finds them
  * without knowing where to look. In a narrower one they fold away: a
- * handle of three strokes shows there while the Person scrolls, as the
- * scrollbar does on the right, and the pointer at that edge or keyboard
- * focus unfolds the marks. Under a finger, as on the phone, no
+ * handle of three strokes shows there whenever the scrollbar shows on
+ * the right, for the Person's scroll and for a jump as a sent message's,
+ * though not while the Thread follows a reply by itself, and the
+ * pointer at that edge or keyboard focus unfolds the marks. Under a
+ * finger, as on the phone, no
  * marks show, as they are a pointer's to hover and aim at, and a screen
  * reader still finds them (#4535). The keys go the same
  * way, in a Thread of any length: to the message before, or to the one
@@ -112,14 +114,19 @@ export function Minimap({
           )
         })}
       </div>
-      {/* The scroller's root says it scrolls only for the Person's own
-          scrolling, so the handle keeps still while a reply comes. The
-          marks unfolded, it goes by another property than the one that
-          shows it, so neither rule has to win over the other. */}
+      {/* The scroller's root says when it scrolls, as its scrollbar
+          hears it, and when it follows a reply by itself: then the
+          handle keeps still, also with the pointer moving over the
+          chat, which the scrollbar takes for the Person's scroll. It
+          goes by another property than the one that shows it, so
+          neither rule has to win over the other. The root is named by
+          its slot, with the handle's class on the right: a
+          `group-data-` variant would restyle the whole Thread each time
+          the root's state turns (#5092). */}
       <span
         aria-hidden
         data-slot="marks-handle"
-        className="pointer-events-none absolute top-1/2 left-1.5 flex -translate-y-1/2 flex-col gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/marks:invisible group-data-scrolling/message-scroller:opacity-100 group-[:hover]/marks:invisible motion-reduce:transition-none @min-[40rem]/thread:hidden"
+        className="pointer-events-none absolute top-1/2 left-1.5 flex -translate-y-1/2 flex-col gap-1 opacity-0 transition-opacity duration-(--dur-fast) group-focus-within/marks:invisible group-[:hover]/marks:invisible motion-reduce:transition-none @min-[40rem]/thread:hidden [[data-slot=message-scroller][data-autoscrolling]_&]:invisible [[data-slot=message-scroller][data-scrolling]_&]:opacity-100"
       >
         {[0, 1, 2].map((stroke) => (
           <span
