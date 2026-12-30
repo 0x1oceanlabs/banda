@@ -465,7 +465,16 @@ export const Card = memo(function Card({
   // the tab back first, until a Pane is closed after it. The Thread
   // keeps whether its details show, and gives the card its switch: shown
   // again by its own button, there is nothing left to bring back.
-  const [detailsSwitch, setDetailsSwitch] = useState<AsideSwitch>()
+  // Each Thread's own is kept, so a Task come back to is drawn right at
+  // once, and once: its Thread says the same again (#5812).
+  const [asides, setAsides] = useState<ReadonlyMap<string, AsideSwitch>>(
+    new Map()
+  )
+  const hosts = sides || pinned || alone
+  const detailsSwitch = useMemo(
+    () => (hosts && hostId !== undefined ? asides.get(hostId) : undefined),
+    [asides, hosts, hostId]
+  )
   const [shut, setShut] = useState<ReadonlyMap<string, string>>(new Map())
   const unshut = useCallback(
     (thread: string | undefined) =>
@@ -479,10 +488,17 @@ export const Card = memo(function Card({
   )
   const switches = useCallback(
     (own: AsideSwitch | undefined) => {
-      setDetailsSwitch(own)
+      if (hostId === undefined) return
+      setAsides((asides) => {
+        if (sameSwitch(asides.get(hostId), own)) return asides
+        const told = new Map(asides)
+        if (own) told.set(hostId, own)
+        else told.delete(hostId)
+        return told
+      })
       if (own?.shown) unshut(hostId)
       // Hidden, they leave the panel they were alone in.
-      else if (own && hostId !== undefined)
+      else if (own)
         setOpened((opened) => {
           if (!opened.has(hostId)) return opened
           const left = new Set(opened)
@@ -566,7 +582,7 @@ export const Card = memo(function Card({
   )
   const aside = useMemo<AsidePlace | null>(
     () =>
-      sides || pinned || alone
+      hosts
         ? {
             element: hung ? place : null,
             // Asked there, it is no panel till the Thread drew a row.
@@ -576,7 +592,7 @@ export const Card = memo(function Card({
             switches,
           }
         : null,
-    [sides, pinned, alone, hung, place, placed, details, askDetails, switches]
+    [hosts, hung, place, placed, details, askDetails, switches]
   )
   // The details' tab in the upper row, while the Thread drew its details
   // in the place: where the Person carried it, or after the Thread's own.
@@ -868,6 +884,14 @@ export const Card = memo(function Card({
     </>
   )
 })
+
+/** Whether a Thread's switch says what it said before: what it keeps
+ * comes back as a new value that says the same. */
+const sameSwitch = (a: AsideSwitch | undefined, b: AsideSwitch | undefined) =>
+  a?.shown === b?.shown &&
+  a?.show === b?.show &&
+  a?.keep === b?.keep &&
+  JSON.stringify(a?.kept) === JSON.stringify(b?.kept)
 
 /** Each Pane's `Doors`: the same element while the Pane and its zoom are
  * the same, so that its tile's memo holds as others open and close

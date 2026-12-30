@@ -244,9 +244,9 @@ const COUNTED: Record<
   maximize: { tiles: 0, card: 1, reads: [] },
   focus: FOCUS,
   [HIDDEN]: FOCUS,
-  // The two Agents' Tiles; the card, then the card again as the Thread
-  // come to hands it the switch of its details (#5812).
-  task: { tiles: 2, card: 2, reads: [] },
+  // The two Agents' Tiles. The card has the details' switch of each Thread
+  // it showed before, so it is not drawn again as the Thread says it (#5812).
+  task: { tiles: 2, card: 1, reads: [] },
   // The Pane closed goes, and the Agent's Tile has the focus. No other
   // Pane's is drawn, in this Task or another (#5798).
   close: { tiles: 1, card: 1, reads: [] },
