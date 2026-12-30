@@ -54,7 +54,7 @@ export function SectionHead({
       <ChevronRightIcon
         aria-hidden
         className={cn(
-          "size-3 shrink-0 self-center transition-[rotate,opacity] duration-150 ease-(--ease)",
+          "size-3 shrink-0 self-center transition-[rotate,opacity] duration-(--dur-fast) ease-(--ease)",
           !folded &&
             "rotate-90 opacity-0 group-hover/section:opacity-100 group-data-picked/section:opacity-100"
         )}

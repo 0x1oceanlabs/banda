@@ -175,7 +175,7 @@ export function OthersRow({
       <span aria-hidden className="grid size-5 shrink-0 place-items-center">
         <ChevronDownIcon
           className={cn(
-            "size-3.5 transition-[rotate] duration-150 ease-(--ease)",
+            "size-3.5 transition-[rotate] duration-(--dur-fast) ease-(--ease)",
             !folded && "rotate-180"
           )}
         />

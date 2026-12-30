@@ -10,7 +10,7 @@ import { ProjectSign } from "@banda/ui/components/project-sign"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import { projectLabel } from "@banda/ui/lib/projects"
 import type { CSSProperties } from "react"
-import { Meta } from "../cards/parts"
+import { MarkCell, Meta } from "../cards/parts"
 import { ROW_ACT, RowActs, rowLook } from "../cards/row"
 import type { Tone } from "../cards/model"
 import { CardTime } from "../cards/Time"
@@ -89,9 +89,11 @@ export function PaneRow({
           onClick={() => open("pane.pick", { entry: pane.id })}
         >
           {mark ? (
-            <ThreadMark listed={{ id: pane.id, mark }} className="size-3.5" />
+            <MarkCell>
+              <ThreadMark listed={{ id: pane.id, mark }} className="size-3.5" />
+            </MarkCell>
           ) : (
-            Icon && <Icon className="size-3.5 shrink-0" />
+            Icon && <Icon className="size-4 shrink-0" />
           )}
           <FadeText tip={title} className="min-w-0 flex-1">
             {title}

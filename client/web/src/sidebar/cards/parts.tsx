@@ -180,7 +180,7 @@ export function PullChip({ pull }: { pull: Pull }) {
 export function ProjectName({ project }: { project: ProjectSummary }) {
   const name = projectLabel(project)
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta text-muted-foreground">
+    <span className="flex min-w-0 flex-1 items-center gap-1 text-meta text-muted-foreground">
       <ProjectSign project={project} size={14} />
       <FadeText tip={name}>{name}</FadeText>
     </span>
@@ -191,7 +191,7 @@ export function ProjectName({ project }: { project: ProjectSummary }) {
  * 24). */
 export function Parent({ title }: { title: string }) {
   return (
-    <span className="flex min-w-0 flex-1 items-center gap-1.5 text-meta text-muted-foreground">
+    <span className="flex min-w-0 flex-1 items-center gap-1 text-meta text-muted-foreground">
       <ChildArrow className="w-3.5" />
       <FadeText tip={title}>{title}</FadeText>
     </span>
