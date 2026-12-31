@@ -614,7 +614,8 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   the whole Project's, started in its folder whichever Copy asked for it
   (`Live::connection`). Once started, no header of its Pane names its
   Copy beside the title (#5839): the card of its
-  signs does, in a list and in the head of the card it leads. The Diff it
+  signs does, in a list and in every head of it: its card's, one beside
+  another, the drawer's and a window's of its own (#5840). The Diff it
   opens beside itself shows the Copy, a sub-agent's too (`turnDiffPane`), and its
   details card reads the Copy: its engine there is the Copy's view
   (`Engine.in`), and a Pane a row opens is given the Copy
