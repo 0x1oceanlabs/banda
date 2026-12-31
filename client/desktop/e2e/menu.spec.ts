@@ -1,5 +1,5 @@
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, test } from "@playwright/test"
 import {
   addWork,
   bandaMenu,
@@ -340,6 +340,12 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
   await letGo()
 })
 
+/** Enter on the Task that asks, once the menu has heard that it does. */
+const looksIn = async (menu: Locator) => {
+  await expect(menu.getByRole("button", { name: /^Answer/ })).toBeVisible()
+  await menu.page().keyboard.press("Enter")
+}
+
 test("an Agent's question is answered in the Banda menu, and Enter alone answers nothing", async () => {
   window = await startWindow()
   const { page } = window
@@ -354,7 +360,7 @@ test("an Agent's question is answered in the Banda menu, and Enter alone answers
   const answers = menu.getByRole("option")
   // The Task that asks leads the menu: Enter looks into its question.
   await expect(answers.first()).toContainText("choose a colour")
-  await page.keyboard.press("Enter")
+  await looksIn(menu)
   const asked = menu.getByRole("heading", { name: "Which colour?" })
   await expect(asked).toBeVisible()
   await expect(answers).toHaveCount(2)
@@ -380,7 +386,7 @@ test("an Agent's question is answered in the Banda menu, and Enter alone answers
   await composer.press("Enter")
   await expect(question.last()).toBeVisible()
   await bandaMenu(page)
-  await page.keyboard.press("Enter")
+  await looksIn(menu)
   await expect(answers).toHaveCount(2)
   // A number they start with is not lost, and answers nothing.
   await page.keyboard.type("2")
@@ -418,7 +424,7 @@ test("a Question answered elsewhere while the Banda menu shows it says so, and i
 
   const menu = await bandaMenu(page)
   const answers = menu.getByRole("option")
-  await page.keyboard.press("Enter")
+  await looksIn(menu)
   await expect(menu.getByText("No key got slower.")).toBeVisible()
   await expect(answers).toHaveCount(2)
   await expect(answers.first()).toContainText("Recommended")
@@ -429,13 +435,13 @@ test("a Question answered elsewhere while the Banda menu shows it says so, and i
   await expect(answers).toHaveText(["Open the Task"])
 
   // One about more than a glance is not cut: it is answered in its Task.
-  await page.keyboard.press("Escape")
-  await page.keyboard.press("Escape")
+  // The number, the Question, the menu.
+  for (let step = 0; step < 3; step++) await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   ask("And these?", "| Size | Now |\n|---|---|\n| Row | 44 |")
   await expect(thread.getByText("And these?").last()).toBeVisible()
   await bandaMenu(page)
-  await page.keyboard.press("Enter")
+  await looksIn(menu)
   await expect(menu.getByText("answered in its Task")).toContainText("Table")
   await expect(answers).toHaveText(["Open the Task"])
 })
