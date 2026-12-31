@@ -155,7 +155,7 @@ export const BandaMenu = memo(function BandaMenu({
   const copy = useHere(paneCopyOf)
   const hosts = useContext(HostsContext)
   const at: MenuAt = useMemo(() => {
-    const where = looking.entered ?? project
+    const where = looking.entered ?? inside?.on ?? project
     let session = engine
     try {
       session = hosts.sessionOf(where, undefined, { drawn: true })
@@ -166,7 +166,7 @@ export const BandaMenu = memo(function BandaMenu({
     }
     // Beside a Pane in a Copy, its Project's files are the Copy's (ADR
     // 0145, decision 10); a Project gone into is its own folder.
-    const inCopy = looking.entered === undefined ? copy : undefined
+    const inCopy = looking.entered || inside?.on ? undefined : copy
     return {
       engine: session,
       project: where,

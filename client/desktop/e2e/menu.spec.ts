@@ -337,3 +337,52 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
   await expect(fading).toHaveCount(1)
   await letGo()
 })
+
+test("an Agent's question is answered in the Banda menu, and Enter alone answers nothing", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("choose a colour")
+  await composer.press("Enter")
+  const question = thread.getByRole("group", { name: "Which colour?" })
+  await expect(question).toBeVisible()
+
+  const menu = await bandaMenu(page)
+  const field = menu.getByRole("combobox", { name: "Search" })
+  const answers = menu.getByRole("option")
+  // The Task that asks leads the menu: Enter looks into its question.
+  await expect(answers.first()).toContainText("choose a colour")
+  await page.keyboard.press("Enter")
+  await expect(
+    menu.getByRole("heading", { name: "Which colour?" })
+  ).toBeVisible()
+  await expect(answers).toHaveCount(2)
+  await expect(menu.getByRole("option", { selected: true })).toHaveCount(0)
+  await page.keyboard.press("Enter")
+  await expect(answers).toHaveCount(2)
+  await expect(question).toBeVisible()
+  // Its number chooses, and writes nothing.
+  await page.keyboard.press("2")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Blue"
+  )
+  await expect(field).toHaveValue("")
+  await expect(question).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toHaveText("Answered: Blue")
+  await expect(thread.getByText("You chose Blue.")).toBeVisible()
+
+  // In the Person's own words too.
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await composer.fill("choose once more")
+  await composer.press("Enter")
+  await expect(question.last()).toBeVisible()
+  await bandaMenu(page)
+  await page.keyboard.press("Enter")
+  await expect(answers).toHaveCount(2)
+  await field.fill("Green")
+  await expect(answers).toHaveText(/Green/)
+  await page.keyboard.press("Enter")
+  await expect(thread.getByText("You chose Green.")).toBeVisible()
+})
