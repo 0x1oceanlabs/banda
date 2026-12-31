@@ -17,6 +17,13 @@ PR.
   `update`, and `close` for its own tile. `open` opens a Pane of the same
   Project unless it names another. A Pane's args are all its state; the
   workspaces keep them, each Pane with its Project.
+- **The Banda menu** (`menu/`, ADR 0017) is taken through `menu/index.ts`
+  alone, and `menu/border.test.ts` lists what it takes of the page. A
+  module gives it rows by a `Source`; one that says all its rows
+  (`sift`) is drawn only while the menu is open, and the menu finds among
+  them. A row runs, or leads into another source (`inside`): the theme's
+  are in `theme/source.tsx`, the sidebar's layouts in
+  `sidebar/list/ViewMenu.tsx`.
 - **Add Project from a backup** (`menu/restore.ts`, ADR 0184, #4500).
   One place takes the file through opening, a copy if needed, the folder
   and trust. A preview is for its own step only. A restore already sent

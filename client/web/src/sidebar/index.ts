@@ -13,6 +13,7 @@
  *           there call, for the Bar's Mark (`useProjectsMark`)
  *   says    the one order of what calls, for Alt+U and the counts
  *           (`useOrderNow`, `byOrder`, `placeIn`)
+ *   finds   its layouts, for `banda menu views` (`viewsSource`)
  *   takes   its keys' scope and list, which the Window registers; a tab
  *           to show; a width kept; a key of `sidebar.toml` to write
  *
@@ -21,7 +22,7 @@
  * as they load, and may load while the rest of this file still does.
  */
 export { SIDEBAR, SIDEBAR_KEYS } from "./model/keys"
-export { GROUP_WORDS, type Settings } from "./model/settings"
+export { type Settings } from "./model/settings"
 export { kept, WIDTH } from "./model/width"
 export { askList, askTab, isTab } from "./list/showing"
 export { byOrder, placeIn, useOrderNow } from "./model/order"
@@ -31,7 +32,7 @@ export { writeSidebar } from "./list/write-setting"
 export { LaterPicker, pickLater } from "./list/LaterPicker"
 export { Edge } from "./list/Edge"
 export { MachinesPopover } from "./list/MachinesPopover"
-export { ViewMenu } from "./list/ViewMenu"
+export { ViewMenu, viewsSource } from "./list/ViewMenu"
 export { Sections } from "./list/Sections"
 export { rowLook } from "./cards/row"
 export { sectionsView, type SidebarView } from "./list/view"

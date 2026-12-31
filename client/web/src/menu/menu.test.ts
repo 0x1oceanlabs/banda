@@ -1,9 +1,17 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { describe, expect, test } from "vitest"
+import { describe, expect, test, vi } from "vitest"
 import type { ProjectSummary } from "@banda/contract"
 import type { Listed } from "@banda/ui/pane"
-import type { Action, MenuAct, MenuRow } from "@banda/ui/module"
+import type {
+  Action,
+  MenuAct,
+  MenuRow,
+  Source,
+  WindowApi,
+} from "@banda/ui/module"
+import { viewsSource } from "../sidebar"
+import { rootRows, schemesIn, themesIn, themeSource } from "../theme/source"
 import type { Shell } from "../window/actions"
 import { offeredOf } from "../window/items"
 import {
@@ -72,11 +80,6 @@ const sources = {
   lists,
   projects,
   actions,
-  group: "none",
-  theme: {
-    now: { theme: "platform", label: "Banda", mode: "system", both: true },
-    listed: [],
-  },
   now: 10,
   items: offeredOf,
   found: [],
@@ -90,9 +93,25 @@ const row = (id: string, title: string, acts?: MenuAct[]): MenuRow => ({
   acts,
 })
 
-/** What the modules' sources find, as they would: files under their
- * heading, then New Thread and the web with none. */
+const themeNow = {
+  theme: "platform",
+  label: "Banda",
+  mode: "system" as const,
+  both: true,
+}
+
+/** The branch a source is, shown alone, and what it found there. */
+const alone = (id: string, rows: readonly MenuRow[]) => {
+  const source: Source = { id, label: id, sift: Infinity, Find: () => null }
+  const inside: Branch = { kind: "inside", id, source }
+  return [inside, { found: [{ ...source, rows }] }] as const
+}
+
+/** What the sources find, as they would: the theme's row among the
+ * Actions, files under their heading, then New Thread and the web with
+ * none. */
 const foundFor = (words: string, entered?: string): Found[] => [
+  { ...themeSource, rows: rootRows(themeNow) },
   { id: "files.find", label: "Files", rows: [] },
   {
     id: "agents.ask",
@@ -124,23 +143,16 @@ function nameOf(row: Choice): string {
       return row.listed.title
     case "project":
       return row.project.name
-    case "views":
-      return "Sidebar view"
     case "action":
       return row.action.title
     case "ask":
       return ["ask:", row.words, row.project && `in ${row.project}`]
         .filter(Boolean)
         .join(" ")
-    case "group":
-    case "look": {
-      const name = row.kind === "look" ? row.title : row.group
-      return row.current ? `${name} ✓` : name
-    }
     case "item":
       return `${row.action} ${row.listed.id}`
     case "found":
-      return row.row.title
+      return row.row.chosen ? `${row.row.title} ✓` : row.row.title
     case "family":
       return `${row.title} ›`
     case "bind":
@@ -150,12 +162,9 @@ function nameOf(row: Choice): string {
     case "add":
     case "source":
     case "locate":
-    case "finds":
+    case "inside":
     case "trust":
-    case "theme":
       return branchName(row)
-    case "themes":
-      return `${branchName(row)} ›`
     case "adding":
       return "name" in row.how
         ? `create ${row.how.name}`
@@ -506,42 +515,26 @@ describe("its branches and acts", () => {
     ])
   })
 
-  test("banda menu views still offers both sidebar layouts, with the current one ticked", () => {
-    const views: Branch = { kind: "views", id: "views" }
-    expect(labels("", "root", views)).toEqual([["", ["none ✓", "project"]]])
-    expect(labels("", "root", views, { group: "project" })).toEqual([
-      ["", ["none", "project ✓"]],
-    ])
-    // Found by its words, as the menu names it.
-    expect(labels("proj", "root", views)).toEqual([["", ["project"]]])
-    for (const word of ["none", "inbox"])
-      expect(labels(word, "root", views)).toEqual([["", ["none ✓"]]])
-    expect(labels("group by", "root", views)[0]?.[1]).toHaveLength(2)
-  })
-
   test("the menu and key sheet leave layout to the sidebar's View control (#3957)", () => {
     for (const rows of [labels("view"), labels("", "actions")])
       expect(rows.flat(2)).not.toContain("Sidebar view")
   })
 
   test("the theme holds its schemes, the one in force ticked, then Themes…", () => {
-    const theme: Branch = { kind: "theme", id: "theme" }
-    expect(labels("", "root", theme)).toEqual([
-      ["", ["Light", "Dark", "As the system ✓", "Themes ›"]],
+    const theme = alone("theme", schemesIn(themeNow))
+    expect(labels("", "root", ...theme)).toEqual([
+      ["", ["Light", "Dark", "As the system ✓", "Themes…"]],
     ])
-    expect(labels("dar", "root", theme)).toEqual([["", ["Dark"]]])
+    expect(labels("dar", "root", ...theme)).toEqual([["", ["Dark"]]])
     // A theme with one scheme has nothing to switch to.
-    const one = {
-      theme: {
-        now: { theme: "night", mode: "dark" as const, both: false },
-        listed: [],
-      },
-    }
-    expect(labels("", "root", theme, one)).toEqual([["", ["Themes ›"]]])
+    const night = { theme: "night", mode: "dark" as const, both: false }
+    expect(labels("", "root", ...alone("theme", schemesIn(night)))).toEqual([
+      ["", ["Themes…"]],
+    ])
   })
 
   test("a device with no pick of a theme is offered none: not at the root, not on the key sheet, not by its words (ADR 0146, decision 4)", () => {
-    const none = { theme: undefined }
+    const none = { found: [] }
     expect(labels("", "root", undefined, none)[1]).toEqual([
       "Actions",
       ["New Task", "New browser", "Show or hide the sidebar"],
@@ -558,8 +551,8 @@ describe("its branches and acts", () => {
   })
 
   test("Themes… holds this device's, Banda's pairs, Omarchy's with a current one, then each listed, the one look.toml names ticked, each name once", () => {
-    const themes: Branch = { kind: "themes", id: "theme.themes" }
-    expect(labels("", "root", themes)).toEqual([
+    const themes = alone("theme.themes", themesIn(themeNow, []))
+    expect(labels("", "root", ...themes)).toEqual([
       ["", ["This device's ✓", "Banda", "Banda macOS"]],
     ])
     // As `banda look themes` lists them: a theme of both by its schemes.
@@ -568,37 +561,39 @@ describe("its branches and acts", () => {
       mode,
       origin: "banda" as const,
     })
-    const listed = {
-      theme: {
-        ...sources.theme,
-        listed: [
-          banda("banda-light", "light"),
-          banda("banda-dark", "dark"),
-          banda("macos-light", "light"),
-          banda("macos-dark", "dark"),
-          {
-            name: "omarchy",
-            mode: "dark" as const,
-            origin: "current" as const,
-          },
-          { name: "banda", mode: "light" as const, origin: "yours" as const },
-          { name: "nord", mode: "dark" as const, origin: "yours" as const },
-        ],
-      },
-    }
-    expect(labels("", "root", themes, listed)).toEqual([
+    const listed = alone(
+      "theme.themes",
+      themesIn(themeNow, [
+        banda("banda-light", "light"),
+        banda("banda-dark", "dark"),
+        banda("macos-light", "light"),
+        banda("macos-dark", "dark"),
+        {
+          name: "omarchy",
+          mode: "dark" as const,
+          origin: "current" as const,
+        },
+        { name: "banda", mode: "light" as const, origin: "yours" as const },
+        { name: "nord", mode: "dark" as const, origin: "yours" as const },
+      ])
+    )
+    expect(labels("", "root", ...listed)).toEqual([
       [
         "",
         ["This device's ✓", "Banda", "Banda macOS", "Banda Omarchy", "nord"],
       ],
     ])
-    const nord = menuFor("nord", "root", themes, listed)[0].rows[0]
+    const nord = menuFor("nord", "root", ...listed)[0].rows[0]
+    if (nord.kind !== "found") throw new Error("not a source's row")
     expect(nord).toMatchObject({
-      kind: "look",
-      key: "theme",
-      value: "nord",
-      about: "dark",
+      id: "look.theme.nord",
+      row: { aside: "dark" },
     })
+    const writeSetting = vi.fn(() => Promise.resolve([]))
+    nord.row.run?.({ writeSetting } as unknown as WindowApi)
+    expect(writeSetting).toHaveBeenCalledWith("look.toml", "theme", '"nord"')
+    // What it has finds it too, as before.
+    expect(labels("mac's", "root", ...listed)).toEqual([["", ["Banda macOS"]]])
   })
 
   test("Tab on a Thread opens it, beside, puts it off or archives it", () => {
@@ -1052,19 +1047,18 @@ describe("ranking", () => {
 
 describe("banda menu ROUTE", () => {
   const where = (route: string) => {
-    const { at, path, words } = openingOf(route, projects)
+    const { at, path, words } = openingOf(route, projects, [viewsSource])
     return [at, path.map((branch) => branch.id), words]
   }
   test("find.<source> shows that source alone, as quick open shows the files", () => {
-    const files = { id: "files.find", label: "Files" }
+    const files: Source = {
+      id: "files.find",
+      label: "Files",
+      Find: () => null,
+    }
     const { path } = openingOf("find.files.find", projects, [files])
     expect(path).toEqual([
-      {
-        kind: "finds",
-        id: "find.files.find",
-        source: "files.find",
-        label: "Files",
-      },
+      { kind: "inside", id: "find.files.find", source: files },
     ])
     expect(branchName(path[0])).toBe("Files")
     const found: Found[] = [

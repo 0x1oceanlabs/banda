@@ -24,7 +24,7 @@ import {
   SettingsIcon,
   Trash2Icon,
 } from "lucide-react"
-import { LOCATE } from "../../menu/menu"
+import { LOCATE } from "../../menu"
 import { MenuRow } from "../../titles/ThreadMenu"
 import { useOpen } from "./open"
 import { THIS_MACHINE } from "@banda/core"

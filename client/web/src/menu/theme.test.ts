@@ -187,7 +187,6 @@ test("a row writes its key of look.toml in TOML, and what was refused goes to th
   const write = vi.fn(() => Promise.resolve(["no such theme"]))
   const said = vi.spyOn(console, "error").mockImplementation(() => {})
   writeLook(write, {
-    kind: "look",
     id: "look.mode.dark",
     key: "mode",
     value: "dark",

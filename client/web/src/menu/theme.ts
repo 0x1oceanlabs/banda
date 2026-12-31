@@ -82,10 +82,6 @@ export function themeNowOf(look: Look | null): ThemeNow {
   }
 }
 
-/** What the theme's rows are drawn from: the theme in force, and the
- * themes there are, once the desktop has said them. */
-export type Theming = { now: ThemeNow; listed: readonly Listed[] }
-
 /** The schemes, in the menu's order. */
 export const SCHEMES: readonly { mode: Shown; title: string }[] = [
   { mode: "light", title: "Light" },
@@ -93,15 +89,8 @@ export const SCHEMES: readonly { mode: Shown; title: string }[] = [
   { mode: "system", title: "As the system" },
 ]
 
-/** The theme's branch, by name. */
-export const THEME = "Theme"
-/** The themes' branch, by name, and as its row says it. */
-export const THEMES = "Themes"
-export const THEMES_ROW = "Themes…"
-
 /** A row that writes look.toml's `key`: a scheme to show, or a theme. */
 export type LookRow = {
-  kind: "look"
   id: string
   title: string
   /** After the title, dimmer: what the theme has. */
@@ -124,7 +113,6 @@ export function themeDetail(now: ThemeNow): string {
 export function schemeRows(now: ThemeNow): LookRow[] {
   if (!now.both) return []
   return SCHEMES.map(({ mode, title }) => ({
-    kind: "look",
     id: `look.mode.${mode}`,
     key: "mode",
     value: mode,
@@ -198,7 +186,6 @@ export function themeRows(
     (one, at, all) => all.findIndex((first) => first.name === one.name) === at
   )
   return themes.map(({ name, about }) => ({
-    kind: "look",
     id: `look.theme.${name}`,
     key: "theme",
     value: name,

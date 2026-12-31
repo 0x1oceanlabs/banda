@@ -45,7 +45,8 @@ import { bellWidget } from "./bar/bell/Bell"
 import { modules } from "./modules"
 import { keepProblem } from "./problems/keep"
 import { settingsPane } from "./settings/pane"
-import { countsWidget, SIDEBAR } from "./sidebar"
+import { countsWidget, SIDEBAR, viewsSource } from "./sidebar"
+import { themeSource } from "./theme/source"
 import type { Entry } from "./tiling/model"
 import { asideWidget } from "./tiling/widgets"
 
@@ -58,6 +59,7 @@ const SIDEBAR_SCOPE: Scope = { id: SIDEBAR, title: "Sidebar" }
 
 /** The window's own things, as a module of their own: the settings and
  * their search (ADR 0016), the sidebar's scope,
+ * the theme and the sidebar's view as the Banda menu finds them,
  * another machine's name in a Pane's header (ADR 0095, decision 7), and on
  * the Bar the sidebar list's counts, the set-aside pill and the Window's status. */
 export const windowModule = defineModule({
@@ -73,6 +75,7 @@ export const windowModule = defineModule({
     }),
   ],
   scopes: [SETTINGS, SIDEBAR_SCOPE],
+  sources: [themeSource, viewsSource],
   slots: [backHeader, machineHeader],
   bar: [
     countsWidget,

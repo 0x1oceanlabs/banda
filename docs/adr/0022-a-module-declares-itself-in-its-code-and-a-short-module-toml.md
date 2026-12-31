@@ -121,6 +121,9 @@ from the first. Roma chose to declare in code what is code, and to keep
        menu has counted as opened (`thread:…`, `space:…`, `action:…`).
        The routes stay the branches' (`actions`, `views`,
        `space.<name>`): no source has a branch yet.
+       _Since 2026-12-31 (#5863) a row leads into a source
+       (`MenuRow.inside`): the theme and the sidebar's view are sources
+       so, and the menu knows neither._
      - `Tab` on a Space opens it or starts a new Thread there; the choice
        of a Harness is inside it, on its New Thread.
 

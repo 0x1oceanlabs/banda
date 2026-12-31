@@ -7,7 +7,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { HereStore, KeptHosts } from "@banda/core"
 import { device } from "../boot"
-import { openingIn } from "../menu/BandaMenu"
 import {
   type At,
   type Branch,
@@ -16,11 +15,10 @@ import {
   type Own,
   locateRoute,
   openingAt,
+  openingIn,
   settingsLinkOf,
-} from "../menu/menu"
-import { writeLook } from "../menu/theme"
+} from "../menu"
 import { sources } from "../registry"
-import { writeSidebar } from "../sidebar"
 import { runAction, type Shell } from "./actions"
 import { askedFrom } from "./asked-from"
 import { folderGone } from "@banda/ui/lib/projects"
@@ -145,13 +143,9 @@ export function useChosen(
             project: row.project,
             item: row.listed.id,
           })
-        case "group":
-          return writeSidebar("group", row.group)
-        case "look":
-          return writeLook(parts.writeSetting, row)
         case "found":
           // As the menu's other lines: where a key opens it (#4635).
-          return row.row.run(askedFrom(parts))
+          return row.row.run?.(askedFrom(parts))
       }
     },
     [newThreadIn, parts, here]

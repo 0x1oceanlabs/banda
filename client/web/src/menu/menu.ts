@@ -3,20 +3,24 @@
  * Actions run most; typed into, the Threads, Projects, what the modules'
  * sources find (ADR 0022, decision 4) and the Actions that fit the words,
  * then the sources' rows with no heading, as New Thread with them. A
- * Project, the sidebar's view and the theme are branches the menu goes
- * into, as Omarchy's menu does, and `Tab` shows what can be done with a
- * row. Plain data, so the window only draws it. It knows no module.
+ * Project is a branch the menu goes into, as Omarchy's menu does, and so
+ * is what a source's row leads to (`MenuRow.inside`); `Tab` shows what can
+ * be done with a row. Plain data, so the window only draws it. It knows no
+ * module.
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
 import type { OwnWindow } from "@banda/core"
-import type { GroupBy } from "@banda/contract/sidebar"
 import { standOf } from "@banda/ui/status"
 import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
 import type { Listed, Lists } from "@banda/ui/pane"
-import type { Action, ItemAt, MenuRow } from "@banda/ui/module"
+import type {
+  Action,
+  ItemAt,
+  MenuRow,
+  Source as RowSource,
+} from "@banda/ui/module"
 import type { Shell } from "../window/actions"
 import type { Shown } from "../window/items"
-import { GROUP_WORDS } from "../sidebar"
 import {
   ADD_BRANCH,
   ADD_BRANCHES,
@@ -36,14 +40,6 @@ import {
   wordsBack,
   wordsIn,
 } from "./add"
-import {
-  type LookRow,
-  schemeRows,
-  THEME,
-  themeRows,
-  THEMES,
-  type Theming,
-} from "./theme"
 import { folderGone } from "@banda/ui/lib/projects"
 
 /** Where the menu opens: its root, or its Actions, as the key sheet. */
@@ -62,15 +58,6 @@ export type Choice =
     }
   /** A branch: the Project's Threads, and a new one there. */
   | { kind: "project"; id: string; project: ProjectSummary }
-  /** A branch: how the sidebar's list is grouped. */
-  | { kind: "views"; id: string }
-  /** A branch: the schemes of the theme in force, and Themes… (ADR 0098,
-   * decision 21). */
-  | { kind: "theme"; id: string }
-  /** A branch: the themes there are. */
-  | { kind: "themes"; id: string }
-  /** Writes look.toml's scheme or theme. */
-  | LookRow
   | { kind: "action"; id: string; action: Action<Shell> }
   /** A branch: a family of actions, as the key sheet folds them. */
   | {
@@ -86,10 +73,9 @@ export type Choice =
   /** A new Thread: with `words`, in `project` where given; the menu's own
    * Alt+Enter, and a Project's Tab. */
   | { kind: "ask"; id: string; words: string; project?: ProjectId }
-  /** What a module's source found; choosing it runs it. */
+  /** What a source found; choosing it runs it, or goes into the source it
+   * leads to (`MenuRow.inside`). */
   | { kind: "found"; id: string; row: MenuRow }
-  /** Groups the sidebar's list (ADR 0098, decision 7). */
-  | { kind: "group"; id: string; group: GroupBy; current: boolean }
   /** Runs one of a Thread's item actions on it, by its id (ADR 0087,
    * decision 12): Later…, Wake now, Archive thread. */
   | {
@@ -102,18 +88,16 @@ export type Choice =
   /** A branch: the path field that finds a missing Project's folder. */
   | { kind: "locate"; id: string; project: ProjectSummary }
   | AddChoice
-  /** A branch: one module's source alone, its rows with no words too,
-   * as quick open shows the Project's files (ADR 0073, decision 11). */
-  | { kind: "finds"; id: string; source: string; label: string }
+  /** A branch: one source alone, its rows with no words too: what a row
+   * leads to, or a module's, as quick open shows the Project's files (ADR
+   * 0073, decision 11). */
+  | { kind: "inside"; id: string; source: RowSource }
 
 const BRANCHES = [
   "project",
-  "views",
-  "theme",
-  "themes",
   "family",
   "locate",
-  "finds",
+  "inside",
   ...ADD_BRANCHES,
 ] as const
 const OWN = ["bind", "free", ...ADD_OWN] as const
@@ -140,24 +124,15 @@ export function branchName(branch: Branch): string {
       return branch.project.name
     case "family":
       return branch.title
-    case "views":
-      return VIEWS
-    case "theme":
-      return THEME
-    case "themes":
-      return THEMES
     case "locate":
       return LOCATE
-    case "finds":
-      return branch.label
+    case "inside":
+      return branch.source.label
     default:
       return addName(branch)
   }
 }
 
-const VIEWS = "Sidebar view"
-/** The ways to group the sidebar's list, in the view menu's order. */
-const GROUPS = Object.keys(GROUP_WORDS) as GroupBy[]
 /** T3 Code's words for finding a missing folder. */
 export const LOCATE = "Locate folder"
 
@@ -185,13 +160,6 @@ export function back(path: readonly Branch[]): {
   const left = path.slice(0, -1)
   return { path: left, words: wordsBack(path.at(-1), left) }
 }
-
-/** The sidebar's view, as the branch the menu goes into. */
-const VIEWS_BRANCH: Branch = { kind: "views", id: "views" }
-
-/** The theme, and the themes in it, as the branches the menu goes into. */
-const THEME_BRANCH: Branch = { kind: "theme", id: "theme" }
-const THEMES_BRANCH: Branch = { kind: "themes", id: "theme.themes" }
 
 /** A Project, as the branch the menu goes into: one whose folder is
  * missing goes to find it; one that did not open has its folder (#2820). */
@@ -231,13 +199,16 @@ export function settingsLinkOf(route: string): string | undefined {
 
 /**
  * Where `banda menu ROUTE` opens the menu (ADR 0017, decision 7): an
- * empty route at its root, `actions` at its Actions, `views` in the
- * sidebar's view, `project.add` in "Add Project" (`project.add.new`,
+ * empty route at its root, `actions` at its Actions, `project.add` in
+ * "Add Project" (`project.add.new`,
  * `project.add.folder`, `project.add.file` at one of its ways, ADR 0026;
  * `project.add@arc` on that machine, ADR 0120), `project.locate.<id>`
  * at "Locate folder" for a missing Project, `project.<name>` (or its ID) in
  * a Project, `find.<source>` in a module's source alone, as `find.files.find`
- * in the Project's files. Any other words open it with them typed in. A
+ * in the Project's files; one that says all its rows by its id too, as
+ * `views` in the sidebar's view, until a source says its routes itself
+ * (#5863, slice 2). Any other words open it with them typed
+ * in. A
  * settings route opens the settings Pane instead (`settingsLinkOf`).
  * Before ADR 0069 the routes said `space.`, which is read as `project.`
  * for one stable release (grace).
@@ -245,22 +216,15 @@ export function settingsLinkOf(route: string): string | undefined {
 export function openingOf(
   route: string,
   projects: readonly ProjectSummary[],
-  sources: readonly { id: string; label: string }[] = [],
+  sources: readonly RowSource[] = [],
   machines: readonly On[] = []
 ): Opening {
   const words = route.trim().replace(/^space\./, "project.")
   if (words === "actions") return openingAt("actions")
-  if (words === "views") return openingAt("root", [VIEWS_BRANCH])
-  const finds = sources.find((one) => words === `find.${one.id}`)
-  if (finds)
-    return openingAt("root", [
-      {
-        kind: "finds",
-        id: `find.${finds.id}`,
-        source: finds.id,
-        label: finds.label,
-      },
-    ])
+  const source = sources.find(
+    (one) => words === `find.${one.id}` || (one.sift && words === one.id)
+  )
+  if (source) return openingAt("root", [{ kind: "inside", id: words, source }])
   // `project.add@arc` is on that machine, `project.add@` on this one: a
   // machine the Window does not list, or reaches none but this, asks as
   // `project.add` does.
@@ -301,15 +265,9 @@ export type Sources = {
   lists: Lists
   projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
-  /** How the sidebar's list is grouped now. */
-  group: GroupBy
   /** Whether a Task's Shift+Enter opens it in a window of its own, in
    * place of beside: the new window, on the desktop (#4263). */
   windows?: OwnWindow
-  /** The theme in force, and the themes there are; none in a device
-   * with no pick of a theme, which shows its machine's look and offers
-   * no row that would only refuse (ADR 0146, decision 4). */
-  theme?: Theming
   /** The clock a Thread's Later is read by (ADR 0074). */
   now: number
   /** The rows Tab lists for a Thread: those its item actions, its App's
@@ -333,7 +291,9 @@ export type Sources = {
 export type Browsing = Browsed & { partial: string }
 
 /** The rows one source found, under its heading. */
-export type Found = { id: string; label: string; rows: readonly MenuRow[] }
+export type Found = Pick<RowSource, "id" | "label" | "sift"> & {
+  rows: readonly MenuRow[]
+}
 
 /** What the bar's logo does, and what the sidebar's foot held (ADR 0098,
  * decision 21): the sidebar shown or hidden, the key sheet and the theme.
@@ -361,6 +321,11 @@ function rootIdOf(row: Choice): string {
   return row.kind === "action" ? row.action.id : row.id
 }
 
+/** The Actions' heading. Until the actions are a source of their own
+ * (#5863, slice 3), one that says all its rows under it has them among the
+ * actions, as the theme's row. */
+const ACTIONS = "Actions"
+
 /** The key sheet's sections first, in this order; a module's own section
  * (`Action.section`) after them. */
 const SECTIONS = ["Tasks", "Panes", "Columns", "Workspaces", "Banda"]
@@ -383,36 +348,51 @@ export function menuOf({
   inside?: Branch
   sources: Sources
 }): Group[] {
-  const { lists, projects, group, theme, found, weight } = sources
+  const { lists, projects, found, weight } = sources
   const byRecent = byRecentAt(sources.now)
   const query = words.trim()
   const byWeight = (row: Choice) => weight(row.id)
-  // The actions, and the branches among them, as one list.
+  const fitting = <Row extends Choice>(
+    rows: readonly Row[],
+    texts: (row: Row) => string[]
+  ): Row[] => (query ? ranked(rows, query, texts, byWeight) : [...rows])
+  const textsOf = (row: Choice) =>
+    row.kind === "action"
+      ? [row.action.title, row.action.id]
+      : row.kind === "found"
+        ? [row.row.title, ...(row.row.words ?? [])]
+        : isBranch(row)
+          ? [branchName(row)]
+          : []
+  // A source's rows: those that fit the words, or, where it says them all,
+  // found among them here.
+  const sifted = ({ rows, sift }: Found) =>
+    sift
+      ? fitting(rows.map(foundRow), textsOf).slice(0, sift)
+      : rows.map(foundRow)
+  // The actions, and the branches and the sources' rows among them, as one
+  // list.
+  const isAmong = (one: Found) => one.sift && one.label === ACTIONS
+  const amongActions = found
+    .filter(isAmong)
+    .flatMap(({ rows }) => rows.map(foundRow))
   const actions = sources.actions.filter((action) => !action.unlisted)
   const actionRows: Choice[] = [
     ...actions.map(actionRow),
     ADD_BRANCH,
-    ...(theme ? [THEME_BRANCH] : []),
+    ...amongActions,
   ]
   // What the sources found: the groups with a heading, by it in the
   // modules' order, and the rows with none.
   const headed = new Map<string, Choice[]>()
-  for (const { label, rows } of found)
-    if (label)
-      headed.set(label, [...(headed.get(label) ?? []), ...rows.map(foundRow)])
+  for (const one of found)
+    if (one.label && !isAmong(one))
+      headed.set(one.label, [...(headed.get(one.label) ?? []), ...sifted(one)])
   const sourced: Group[] = [...headed].map(([label, rows]) => ({ label, rows }))
   const last: Group = {
     label: "",
-    rows: found
-      .filter((one) => !one.label)
-      .flatMap((one) => one.rows.map(foundRow)),
+    rows: found.filter((one) => !one.label).flatMap(sifted),
   }
-  const actionTexts = (row: Choice) =>
-    row.kind === "action"
-      ? [row.action.title, row.action.id]
-      : isBranch(row)
-        ? [branchName(row)]
-        : []
   const threadsOf = (project: string, listed: readonly Listed[]) =>
     listed.map((one) => ({
       kind: "thread" as const,
@@ -420,51 +400,14 @@ export function menuOf({
       project: project as ProjectId,
       listed: one,
     }))
-  const fitting = <Row extends Choice>(
-    rows: readonly Row[],
-    texts: (row: Row) => string[]
-  ): Row[] => (query ? ranked(rows, query, texts, byWeight) : [...rows])
 
-  if (inside?.kind === "finds")
+  if (inside?.kind === "inside")
     return nonEmpty([
       {
         label: "",
         rows: found
-          .filter((one) => one.id === inside.source)
-          .flatMap((one) => one.rows.map(foundRow)),
-      },
-    ])
-  // The CLI can still open the layout choices with "banda menu views".
-  if (inside?.kind === "views")
-    return nonEmpty([
-      {
-        label: "",
-        rows: fitting(
-          GROUPS.map((by) => ({
-            kind: "group" as const,
-            id: `group:${by}`,
-            group: by,
-            current: by === group,
-          })),
-          (row) => [GROUP_WORDS[row.group], row.group, "layout", "group by"]
-        ),
-      },
-    ])
-  if (theme && inside?.kind === "theme")
-    return nonEmpty([
-      {
-        label: "",
-        rows: fitting<Choice>(
-          [...schemeRows(theme.now), THEMES_BRANCH],
-          lookTexts
-        ),
-      },
-    ])
-  if (theme && inside?.kind === "themes")
-    return nonEmpty([
-      {
-        label: "",
-        rows: fitting(themeRows(theme.now, theme.listed), lookTexts),
+          .filter((one) => one.id === inside.source.id)
+          .flatMap(sifted),
       },
     ])
   if (inside?.kind === "project") {
@@ -493,7 +436,7 @@ export function menuOf({
             ? fitting(where.map(onBranch), (row) => [row.on?.name ?? ""])
             : fitting(
                 SOURCE_ORDER.map((source) => sourceBranch(source, inside.on)),
-                actionTexts
+                textsOf
               ),
       },
     ])
@@ -529,16 +472,13 @@ export function menuOf({
 
   if (inside?.kind === "family")
     return nonEmpty([
-      { label: "", rows: fitting(inside.actions.map(actionRow), actionTexts) },
+      { label: "", rows: fitting(inside.actions.map(actionRow), textsOf) },
     ])
   if (at === "actions") {
     if (query)
-      return nonEmpty([
-        { label: "Actions", rows: fitting(actionRows, actionTexts) },
-      ])
-    // The key sheet: every action by section, a family as one row, the
-    // sidebar's view with the Threads, and Add Project and the theme with
-    // Banda's.
+      return nonEmpty([{ label: ACTIONS, rows: fitting(actionRows, textsOf) }])
+    // The key sheet: every action by section, a family as one row, and Add
+    // Project and the sources' rows among the actions with Banda's.
     const sections = new Map<string, Choice[]>(
       SECTIONS.map((label) => [label, []])
     )
@@ -560,7 +500,7 @@ export function menuOf({
         })
       }
     }
-    sections.get("Banda")?.push(ADD_BRANCH, ...(theme ? [THEME_BRANCH] : []))
+    sections.get("Banda")?.push(ADD_BRANCH, ...amongActions)
     return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
   }
 
@@ -587,7 +527,7 @@ export function menuOf({
         label: "Recent Tasks",
         rows: threads.toSorted(byRecent).slice(0, SHOWN.recent),
       },
-      { label: "Actions", rows: offered },
+      { label: ACTIONS, rows: offered },
     ])
   }
 
@@ -604,8 +544,8 @@ export function menuOf({
     },
     ...sourced,
     {
-      label: "Actions",
-      rows: fitting(actionRows, actionTexts).slice(0, SHOWN.actions),
+      label: ACTIONS,
+      rows: fitting(actionRows, textsOf).slice(0, SHOWN.actions),
     },
     last,
   ])
@@ -692,7 +632,7 @@ export function actsOf(row: Choice, sources: Sources): Act[] {
         title: act.title,
         key: act.key,
         // An act counts as its row, chosen.
-        row: foundRow({ ...row.row, run: act.run }),
+        row: foundRow({ ...row.row, inside: undefined, run: act.run }),
       }))
     case "action":
       return [
@@ -724,7 +664,7 @@ function actionRow(action: Action<Shell>): Choice {
   return { kind: "action", id: `action:${action.id}`, action }
 }
 
-function foundRow(row: MenuRow): Choice {
+function foundRow(row: MenuRow): Extract<Choice, { kind: "found" }> {
   return { kind: "found", id: row.id, row }
 }
 
@@ -736,13 +676,6 @@ function byRecentAt(
   const turn = ({ listed }: { listed: Listed }) =>
     Number(standOf(listed, now) === "turn")
   return (a, b) => turn(b) - turn(a) || b.listed.changed - a.listed.changed
-}
-
-/** A row of the theme's branches, by its words: a scheme's title, a
- * theme's name and what it has. */
-function lookTexts(row: Choice): string[] {
-  if (row.kind === "look") return [row.title, row.about ?? ""]
-  return isBranch(row) ? [branchName(row)] : []
 }
 
 function threadTexts({ listed }: { listed: Listed }): string[] {

@@ -37,18 +37,12 @@ import {
   FolderOpenIcon,
   FolderPlusIcon,
   FolderSearchIcon,
-  ListFilterIcon,
   type LucideIcon,
-  MoonIcon,
   PlusIcon,
-  SunIcon,
-  SunMoonIcon,
-  SwatchBookIcon,
   XIcon,
 } from "lucide-react"
 import { KEYS_FILE } from "../actions/actions"
 import type { Shell } from "../window/actions"
-import { GROUP_WORDS } from "../sidebar"
 import {
   type Branch,
   branchName,
@@ -57,7 +51,6 @@ import {
   LOCATE,
 } from "./menu"
 import { restoreTitle, sourceWords } from "./add"
-import { type Shown as Scheme, themeDetail, THEMES_ROW } from "./theme"
 import { Soon } from "../trust/TrustCard"
 import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
 import { bytes, monthDay } from "@banda/ui/lib/words"
@@ -133,55 +126,6 @@ export function RowView({
           <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
         </>
       )
-    case "views":
-      return (
-        <>
-          <ListFilterIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{branchName(row)}</span>
-          <Detail>Layout · {GROUP_WORDS[sources.group]}</Detail>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )
-    case "group":
-      return (
-        <>
-          <span className="min-w-0 flex-1 truncate">
-            {GROUP_WORDS[row.group]}
-          </span>
-          <Detail>Layout</Detail>
-          {row.current && <CheckIcon className="size-4 shrink-0" />}
-        </>
-      )
-    case "theme":
-    case "themes": {
-      const now = sources.theme?.now
-      // Theme stands among the root's Actions, which have no icon, so it
-      // has none; Themes… among the schemes, which each have one.
-      const root = row.kind === "theme"
-      return (
-        <>
-          {!root && (
-            <SwatchBookIcon className="size-4 shrink-0 text-muted-foreground" />
-          )}
-          <span className="min-w-0 flex-1 truncate">
-            {root ? branchName(row) : THEMES_ROW}
-          </span>
-          <Detail>{root ? now && themeDetail(now) : now?.label}</Detail>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )
-    }
-    case "look": {
-      const Icon = row.key === "mode" ? SCHEME_ICONS[row.value] : null
-      return (
-        <>
-          {Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />}
-          <span className="min-w-0 flex-1 truncate">{row.title}</span>
-          {row.about && <Detail>{row.about}</Detail>}
-          {row.current && <CheckIcon className="size-4 shrink-0" />}
-        </>
-      )
-    }
     case "action":
       return (
         <>
@@ -205,7 +149,7 @@ export function RowView({
         </>
       )
     case "found": {
-      const { icon, title, detail } = row.row
+      const { icon, title, detail, aside, chosen, inside } = row.row
       return (
         <>
           {icon}
@@ -213,6 +157,11 @@ export function RowView({
           <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
             {detail}
           </span>
+          {aside && <Detail>{aside}</Detail>}
+          {chosen && <CheckIcon className="size-4 shrink-0" />}
+          {inside && (
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          )}
         </>
       )
     }
@@ -317,6 +266,7 @@ export function RowView({
       )
     }
     case "ask":
+    case "inside":
     case "item":
     case "bind":
     case "free":
@@ -359,13 +309,6 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
       </span>
     </>
   )
-}
-
-/** Each scheme's icon, as its row in the theme's branch shows it. */
-const SCHEME_ICONS: Record<Scheme, LucideIcon> = {
-  light: SunIcon,
-  dark: MoonIcon,
-  system: SunMoonIcon,
 }
 
 /** A row of the question: its icon, then its title over what it gives,

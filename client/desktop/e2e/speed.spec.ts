@@ -1,6 +1,7 @@
 /**
  * How fast the window feels, measured on the real app: start-up, memory,
- * a keystroke's way to the screen, and a message's way to its reply. The
+ * a keystroke's way to the screen, the Banda menu's, and a message's way
+ * to its reply. The
  * budgets are loose, to catch a regression, not to tune; the numbers go
  * to test-results/speed.json.
  */
@@ -102,6 +103,42 @@ test("the window starts fast, stays small and answers keys at once", async () =>
   )
   await composer.fill("")
 
+  // The Banda menu's way: from its key to the frame that shows its rows.
+  await page.evaluate(() => {
+    const seen: number[] = []
+    ;(window as unknown as { openings: number[] }).openings = seen
+    // On the window, as the router of its keys keeps this one to itself.
+    globalThis.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.code !== "Space" || !event.altKey) return
+        const start = event.timeStamp
+        const look = () =>
+          requestAnimationFrame(() => {
+            if (!document.querySelector("#banda-menu-list [role=option]"))
+              return look()
+            setTimeout(() => seen.push(performance.now() - start))
+          })
+        look()
+      },
+      { capture: true }
+    )
+  })
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  for (let n = 0; n < 5; n++) {
+    await page.keyboard.press("Alt+Space")
+    await page.waitForFunction(
+      (n) => (window as unknown as { openings: number[] }).openings.length > n,
+      n
+    )
+    await page.keyboard.press("Escape")
+    await expect(menu).toBeHidden()
+  }
+  const openings = await page.evaluate(
+    () => (window as unknown as { openings: number[] }).openings
+  )
+  await expect(composer).toBeFocused()
+
   const replies: number[] = []
   for (const word of ["hello", "again", "once more"]) {
     await composer.fill(word)
@@ -121,6 +158,7 @@ test("the window starts fast, stays small and answers keys at once", async () =>
       p95: percentile(keystrokes, 95),
       count: keystrokes.length,
     },
+    menuMs: { p50: percentile(openings, 50), count: openings.length },
     replyMs: { first: replies[0], next: replies.slice(1) },
     memoryMb: memory,
   }
@@ -132,6 +170,8 @@ test("the window starts fast, stays small and answers keys at once", async () =>
 
   expect(startup).toBeLessThan(10_000)
   expect(percentile(keystrokes, 95)).toBeLessThan(100)
+  expect(openings).toHaveLength(5)
+  expect(percentile(openings, 50)).toBeLessThan(500)
   expect(Math.max(...replies.slice(1))).toBeLessThan(3_000)
   if (memory) expect(memory.total).toBeLessThan(1024)
 })
