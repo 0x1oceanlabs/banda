@@ -21,7 +21,6 @@
  * It holds this machine alone: the window's own. Why another is awake,
  * the foot's machines and Settings → Machines say.
  */
-import { useHereNamed } from "@banda/core/react"
 import {
   Popover,
   PopoverContent,
@@ -47,7 +46,6 @@ import {
   byHandValue,
 } from "../../machines/by-hand"
 import { usePower } from "../../machines/power"
-import { useByHand } from "../../settings/KeepAwakeRow"
 import {
   FILE,
   useAsk,
@@ -57,6 +55,7 @@ import {
 } from "../../settings/machine-settings"
 import { type AwakeKey, lidLine } from "../../settings/machines"
 import { AWAKE } from "../widget-ids"
+import { useKeptHere } from "./row"
 
 /** The two rules, as the card names them under "Also by itself". */
 const RULES: readonly { key: AwakeKey; title: string }[] = [
@@ -66,10 +65,7 @@ const RULES: readonly { key: AwakeKey; title: string }[] = [
 
 /** The cup, as the top of this file says. */
 function AwakeWidget({ engine }: WidgetProps) {
-  const name = useHereNamed()?.name ?? "this machine"
-  const now = useMinute()
-  const keyed = useLookSettings()[FILE]
-  const { by, picked } = useByHand(keyed?.[AWAKE_UNTIL], now)
+  const { name, now, by, picked } = useKeptHere()
   // Why its engine holds it awake; none before it says.
   const why = usePower(engine)?.awake
   const turns = useTurnsOn(HERE)

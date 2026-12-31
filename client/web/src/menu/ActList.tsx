@@ -6,6 +6,7 @@ import {
   Suggestions,
 } from "@banda/ui/components/suggestions"
 import type { Act } from "./menu"
+import { moved } from "./press"
 import { Sign } from "./rows"
 
 /** What can be done with the row `of`, over the list's corner, with a
@@ -55,9 +56,10 @@ export function ActList({
             key={act.row.id + act.title}
             id={optionId(index)}
             selected={index === chosen}
-            onMouseMove={() => index !== chosen && onHover(index)}
-            // The second of a double click would land on what the first did.
-            onClick={(event) => event.detail < 2 && onChoose(act)}
+            onMouseMove={(event) =>
+              index !== chosen && moved(event) && onHover(index)
+            }
+            onClick={() => onChoose(act)}
             className="group/row"
           >
             <Sign small>{act.icon}</Sign>
