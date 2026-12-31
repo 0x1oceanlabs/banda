@@ -202,12 +202,15 @@ export const SOURCES: Record<Source, { title: string; about: string }> = {
 }
 
 /** A way's words on machine `on`: another machine's folders are its
- * own, not this disk's. */
+ * own, not this disk's, and its name stays with the step, as the field
+ * names the last one alone. */
 export function sourceWords({ source, on }: { source: Source; on?: On }): {
   title: string
   about: string
 } {
-  if (on?.host === undefined || source === "new") return SOURCES[source]
+  if (on?.host === undefined) return SOURCES[source]
+  if (source === "new")
+    return { ...SOURCES.new, title: `${SOURCES.new.title} on ${on.name}` }
   return source === "folder"
     ? { title: `Folder on ${on.name}`, about: `Browse ${on.name}'s folders` }
     : {

@@ -139,7 +139,14 @@ function FindFiles({ words: typed, at, found }: FindProps) {
       }),
     [shown, under, copy, project, line, alone]
   )
-  useLayoutEffect(() => found(rows), [found, rows])
+  // Alone, no other row stands beside: none yet is not none.
+  const asking =
+    alone &&
+    look &&
+    (answer?.words !== words ||
+      answer.project !== project ||
+      answer.copy !== copy)
+  useLayoutEffect(() => found(rows, asking), [found, rows, asking])
   return null
 }
 

@@ -76,6 +76,7 @@ import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, useOpened, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
+import { problem as problemOf } from "@banda/ui/lib/words"
 import { Came, Waits } from "../trust/TrustCard"
 import { ASK, ASK_ABOUT, askedOf, CAME_WITH_WORDS } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
@@ -116,9 +117,7 @@ export const BandaMenu = memo(function BandaMenu({
   // lists, so it is drawn only while the menu may show them, and so is one
   // a row leads to.
   const [looking, setLooking] = useState<Looking>(NOWHERE)
-  const [rows, setRows] = useState<
-    Readonly<Record<string, readonly MenuRow[]>>
-  >({})
+  const [heard, setHeard] = useState<Readonly<Record<string, Heard>>>({})
   const shown = opening !== null
   // Opened at a source, it finds in that one from the first draw.
   const inside = looking === NOWHERE ? opening?.start?.source : looking.inside
@@ -142,10 +141,11 @@ export const BandaMenu = memo(function BandaMenu({
         sift,
         used,
         usualLabel,
-        rows: rows[id] ?? NO_ROWS,
+        rows: heard[id]?.rows ?? NO_ROWS,
       })),
-    [finding, rows]
+    [finding, heard]
   )
+  const asking = finding.some(({ id }) => heard[id]?.asking)
   // The sources look in the Project the Person is in, or the one gone into,
   // through its machine's session, as the directory places it (ADR 0106,
   // law 3): arc's for an arc Project.
@@ -181,13 +181,12 @@ export const BandaMenu = memo(function BandaMenu({
       ...(inside && { only: inside.id }),
     }
   }, [engine, hosts, project, copy, projects, looking.entered, inside])
-  const hear = useCallback((id: string, heard?: readonly MenuRow[]) => {
-    setRows((rows) => {
-      if (rows[id] === heard) return rows
-      const next = { ...rows }
-      if (heard) next[id] = heard
-      else delete next[id]
-      return next
+  const hear = useCallback((id: string, said?: Heard) => {
+    setHeard((heard) => {
+      const { [id]: before, ...others } = heard
+      if (before?.rows === said?.rows && before?.asking === said?.asking)
+        return heard
+      return said ? { ...heard, [id]: said } : others
     })
   }, [])
   // Esc shuts the open act list, clears the words and goes back before it
@@ -241,6 +240,7 @@ export const BandaMenu = memo(function BandaMenu({
               opening={opening}
               projects={projects}
               found={found}
+              asking={asking}
               onLooking={setLooking}
               escapeRef={escapeRef}
               onChoose={(row) => {
@@ -310,16 +310,19 @@ function Finder({
   source: Source
   words: string
   at: MenuAt
-  hear: (id: string, rows?: readonly MenuRow[]) => void
+  hear: (id: string, said?: Heard) => void
 }) {
   const { id, Find } = source
   const found = useCallback(
-    (rows: readonly MenuRow[]) => hear(id, rows),
+    (rows: readonly MenuRow[], asking = false) => hear(id, { rows, asking }),
     [hear, id]
   )
   useEffect(() => () => hear(id), [hear, id])
   return <Find words={words} at={at} found={found} />
 }
+
+/** What a source said last, as `FindProps.found` takes it. */
+type Heard = { rows: readonly MenuRow[]; asking: boolean }
 
 /** The Project the Person is in, as Here says it. */
 const projectOf = (here: Here) => here.project
@@ -339,6 +342,7 @@ function Menu({
   opening,
   projects,
   found,
+  asking,
   onLooking,
   escapeRef,
   onChoose,
@@ -350,6 +354,8 @@ function Menu({
   projects: readonly ProjectSummary[]
   /** What the sources found for what it looks for. */
   found: readonly Found[]
+  /** Whether a source still waits for its answer. */
+  asking: boolean
   onLooking: (looking: Looking) => void
   escapeRef: React.RefObject<() => boolean>
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
@@ -459,7 +465,10 @@ function Menu({
         ?.scrollIntoView({ block: "nearest" })
   }, [current])
 
+  // What was said of the step before goes with it. A step that is refused
+  // says so after, as a restore's.
   const restart = (next: Branch[], typed = wordsIn(next)) => {
+    quiet()
     setPath(next)
     setWords(typed)
     setSpot(FIRST)
@@ -468,11 +477,7 @@ function Menu({
   }
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
-  const { problem: refused, act: tell } = useAct()
-  const quiet = () => {
-    setDid(undefined)
-    setUnable(undefined)
-  }
+  const { problem: refused, act: tell, clear: untell } = useAct()
   const doHere = async (what: () => Promise<string>) => {
     quiet()
     const did = await tell(what)
@@ -486,8 +491,8 @@ function Menu({
   // Person trusts it (ADR 0083, decision 5; ADR 0084, decision 13). One
   // that does not, or already is a Project, is added with no word of its
   // trust: the engine trusts the Person's own, and a Project keeps its own.
-  const { busy: adding, problem, act } = useAct()
-  const { busy: lookingIn, problem: unseen, act: lookIn } = useAct()
+  const { busy: adding, problem, act, clear } = useAct()
+  const { busy: lookingIn, problem: unseen, act: lookIn } = useActAt(path)
   const field = useRef<HTMLInputElement>(null)
   const read = useRef<HTMLDivElement>(null)
   const add = async (how: Adding) => {
@@ -544,6 +549,17 @@ function Menu({
     landed(project, notYet, true)
   )
   const busy = adding || file.busy || lookingIn
+  function quiet() {
+    setDid(undefined)
+    setUnable(undefined)
+    untell()
+    clear()
+    file.clear()
+  }
+  const letKeyGo = () => {
+    setTaking(undefined)
+    quiet()
+  }
   const open = (from: string, phrase?: string) => {
     if (busy) return
     quiet()
@@ -619,13 +635,12 @@ function Menu({
   }
 
   const goBack = () => {
-    file.clear()
     const went = back(path)
     restart(went.path, went.words)
   }
   useEffect(() => {
     escapeRef.current = () => {
-      if (taking) setTaking(undefined)
+      if (taking) letKeyGo()
       else if (acting) setActing(undefined)
       // A path of its own, so what this step asked for is let go.
       else if (words !== wordsIn(path)) restart([...path])
@@ -876,11 +891,15 @@ function Menu({
             ))}
           </div>
         ))}
-        {rows.length === 0 && query && !phrase && !isPathField(inside) && (
-          <SuggestionsEmpty className="justify-center py-14 text-ui">
-            Nothing here by that name
-          </SuggestionsEmpty>
-        )}
+        {rows.length === 0 &&
+          query &&
+          !asking &&
+          !phrase &&
+          !isPathField(inside) && (
+            <SuggestionsEmpty className="justify-center py-14 text-ui">
+              Nothing here by that name
+            </SuggestionsEmpty>
+          )}
       </SuggestionList>
       {asked && <Isolated cloned={asked.cloned} />}
       {acting && current?.kind === "found" && (
@@ -899,7 +918,7 @@ function Menu({
       <Foot
         did={did}
         enter={enter}
-        onCancel={taking && (() => setTaking(undefined))}
+        onCancel={taking && letKeyGo}
         onActs={acts.length > 0 ? toggleActs : undefined}
         pick={
           isPathField(inside) && picker
@@ -909,6 +928,29 @@ function Menu({
       />
     </div>
   )
+}
+
+/** `useAct` for what one `step` asks and a step back takes back: from then
+ * on it is not busy, and says nothing of how that ended. */
+function useActAt(step: readonly Branch[]) {
+  const [last, setLast] = useState<{ step: typeof step; problem?: string }>()
+  const mine = last?.step === step ? last : undefined
+  const act = async <T,>(run: () => Promise<T>): Promise<T | undefined> => {
+    const asked = { step }
+    const end = (as?: typeof last) =>
+      setLast((last) => (last === asked ? as : last))
+    setLast(asked)
+    try {
+      const got = await run()
+      end()
+      return got
+    } catch (error) {
+      end({ step, problem: problemOf(error) })
+      return undefined
+    }
+  }
+  const problem = mine?.problem
+  return { busy: mine !== undefined && problem === undefined, problem, act }
 }
 
 /** The acts of the row `of` looked for by `words`, and the place of the
