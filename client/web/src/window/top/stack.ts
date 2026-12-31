@@ -138,13 +138,13 @@ export class Stack {
   /** Whether a part over the Panes took the keys before any Pane had them,
    * until one has. */
   #over = false
-  /** Whether such a part has just gone, and gave a Pane the keys: one that
-   * comes in its place in the same turn, as Settings chosen in the Banda
-   * menu, goes on for it (#4575). */
-  #handing = false
   /** The Pane that is only seen again (`seeAgain`), until a Pane has the
    * keys or the list comes back over it. */
   #seenAgain: string | undefined
+  /** The Pane that a part over the Panes, which held it, has just given the
+   * keys as it went. One that comes in its place in the same turn, as
+   * Settings chosen in the Banda menu, holds it on (#4575). */
+  #freed: string | undefined
   /** The first Pane in front under a popup, until a Pane has the keys. */
   #under: string | undefined
   /** Who hears `held` change. */
@@ -175,16 +175,17 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
-    this.#over ||=
-      shown.keys && OVER.has(shown.layer) && (!this.#paneHad || this.#handing)
+    const over = shown.keys && OVER.has(shown.layer)
+    this.#over ||= over && !this.#paneHad
+    if (over) this.#seenAgain ??= this.#freed
     this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
       const over = this.#over
       this.#back(rootOf(shown.part))
       if (over && !this.#over) {
-        this.#handing = true
-        queueMicrotask(() => (this.#handing = false))
+        this.#freed = tileInFront()?.dataset.tile
+        queueMicrotask(() => (this.#freed = undefined))
       }
       this.#places.delete(shown.part)
       this.#tell()

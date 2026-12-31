@@ -570,15 +570,21 @@ test("a part the Person opens with the keys before a Pane ever had them holds th
 
 test("a part that comes in the place of one that held the keys holds them on: Settings chosen in a Banda menu older than the card (#4575)", () => {
   const menu = show("menu", { closes: false })
-  const { tile } = pane()
+  const { tile, message } = pane()
   menu.drop()
   expect(document.activeElement).toBe(tile)
   // In the same turn, before the Pane draws that it may take them.
   const sheet = show("sheet", { layer: "sheet" })
   expect(stack.held("t1")).toBe(true)
-  sheet.drop()
-  expect(document.activeElement).toBe(tile)
+  // One the Person asks for from there takes them.
+  expect(stack.held("t2")).toBe(false)
+  const told = vi.fn()
+  const stop = stack.subscribe(told)
+  message.focus()
   expect(stack.held("t1")).toBe(false)
+  expect(told).toHaveBeenCalled()
+  sheet.hide()
+  stop()
 })
 
 test("the keys gone from Settings to a field of the Sidebar stay held from the card until a Pane has them (#4563)", () => {
