@@ -480,11 +480,11 @@ function Menu({
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
   const { problem: refused, does, clear: untell } = useDoes(path)
-  const doHere = async (what: () => Promise<string | Did>, name?: string) => {
+  const doHere = async (what: () => Promise<string | Did>, row?: Choice) => {
     quiet()
-    const did = await does(what, name, () => goBack())
+    const did = await does(what, row, () => goBack())
     if (did === undefined) return
-    setTaking(undefined)
+    if (!row) setTaking(undefined) // An act of a row ends no wait for a key.
     setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
@@ -616,7 +616,7 @@ function Menu({
     else if (isOwn(row)) own(row)
     else if (here) {
       setActing(undefined)
-      void doHere(here, row.kind === "found" ? row.row.title : undefined)
+      void doHere(here, row)
     } else if (takes) {
       setActing(undefined)
       quiet()

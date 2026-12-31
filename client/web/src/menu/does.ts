@@ -5,6 +5,7 @@ import { toast } from "@banda/ui/components/sonner"
 import { problem as problemOf } from "@banda/ui/lib/words"
 import type { Did } from "@banda/ui/module"
 import { useActAt } from "./act-at"
+import type { Choice } from "./menu"
 
 /** Does it, one at a time, and answers with what it did; none where it was
  * refused, which `problem` says where it was done (`path`), or a toast that
@@ -13,7 +14,7 @@ import { useActAt } from "./act-at"
  * unless the Person has gone meanwhile. */
 export function useDoes(path: object) {
   const { problem, refuse, clear } = useActAt(path)
-  const sending = useRef<{ name?: string }>(undefined)
+  const sending = useRef<{ id?: string; name?: string }>(undefined)
   const standing = useRef<object | undefined>(path)
   useLayoutEffect(() => {
     standing.current = path
@@ -22,17 +23,20 @@ export function useDoes(path: object) {
   }, [path])
   const does = async (
     what: () => Promise<string | Did>,
-    name: string | undefined,
+    /** The row that does it: two of one name are two acts. */
+    row: Choice | undefined,
     back: () => void
   ): Promise<string | undefined> => {
+    const id = row?.id
+    const name = row?.kind === "found" ? row.row.title : undefined
     const before = sending.current
     if (before) {
       const message = `“${before.name ?? "The key"}” is still on its way`
-      if (name !== before.name)
+      if (id !== before.id)
         refuse(path, new Refused({ code: "invalid", message }))
       return undefined
     }
-    sending.current = { name }
+    sending.current = { id, name }
     try {
       const did = await what()
       clear()

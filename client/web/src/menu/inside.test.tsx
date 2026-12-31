@@ -562,6 +562,49 @@ test("an answer that lands after the Person stepped back takes them no further",
   expect(rows()).toEqual(["Warm", "Cold"])
 })
 
+test("an act of the same name on another row is not taken for the first pressed twice", async () => {
+  let land!: () => void
+  sent.mockImplementationOnce(() => new Promise((done) => (land = done)))
+  const path = [
+    { kind: "inside", id: "bulbs", source: bulbs } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  const other = [{ ...answer("Yes"), id: "other", byHand: undefined }]
+  lampRows.push(...(other as MenuRow[]))
+  await press("Backspace")
+  await type("yes")
+  await press("Enter")
+  expect(status()).toBe("“Yes” is still on its way")
+  await act(async () => land())
+  lampRows.pop()
+})
+
+test("a row that waits for a key waits on, though an act before it ends meanwhile", async () => {
+  let land!: () => void
+  const slowly = () =>
+    new Promise<string>((done) => (land = () => done("Done")))
+  lampRows.push({ id: "lamps.slow", title: "Slowly", here: slowly })
+  await show(openingAt())
+  await type("slowly")
+  await press("Enter")
+  await type("")
+  await type("lam")
+  await press("Enter")
+  await press("Tab")
+  await press(
+    "Enter",
+    document.querySelector<HTMLInputElement>("[aria-label='Search actions']")!
+  )
+  expect(field().placeholder).toBe("Press a key")
+  await act(async () => land())
+  expect(field().placeholder).toBe("Press a key")
+  lampRows.pop()
+})
+
 test("an answer refused after a step back is told by its name; another act meanwhile says what it waits for", async () => {
   told.mockClear()
   let refuse!: (error: Error) => void
