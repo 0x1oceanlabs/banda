@@ -62,6 +62,12 @@ test("the empty menu says what calls the Person, then what works, in the sidebar
     ["Working", "w1"],
   ])
   expect(now.every((row) => row.usual)).toBe(true)
+  // None that calls for nothing, none at work on a machine out of reach.
+  const stale = [
+    task("quiet", { stands: { stand: "turn", calls: "done", quiet: true } }),
+    task("away", { mark: "working", host: "arc", away: true }),
+  ] as Listed[]
+  expect(rows({ s1: stale }, { order: ["s1:quiet", "s1:away"] })).toEqual([])
   // Those done leave first, and no one else changes place.
   const done = ["d0", "d1", "d2", "d3"].map((id) => task(id, { mark: "done" }))
   const calling = rows(

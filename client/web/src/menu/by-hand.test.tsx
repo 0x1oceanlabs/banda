@@ -148,10 +148,15 @@ test("its row come where another was takes neither Enter nor the acts Tab listed
   expect(m.selected()).toContain(other.title)
   await m.press("Tab")
   expect(m.says("Add a key…")).toBe(true)
+  // The list stays the other's, and is never this one's.
   await m.offer([reset])
+  expect(m.says("Add a key…")).toBe(true)
+  await m.press("Enter")
+  expect(m.chosen).toHaveBeenCalledExactlyOnceWith(other.id)
+  await m.press("Tab")
   expect(m.says("Add a key…")).toBe(false)
   await m.press("Enter")
-  expect(m.chosen).not.toHaveBeenCalled()
+  expect(m.chosen).toHaveBeenCalledOnce()
   // Nor does the list open by itself over the row chosen next.
   await m.press("ArrowDown")
   expect(m.selected()).toContain(reset.title)

@@ -214,6 +214,26 @@ test("Tab's list finds an act by its words, and Enter does it", async () => {
   expect(status()).toBe("Dimmed")
 })
 
+test("Tab's list stays on its row, though the row leaves the menu under it", async () => {
+  const path = [{ kind: "inside", id: "slow", source: slow } as const]
+  await show({ ...openingAt(), path })
+  const row = (id: string): MenuRow => ({
+    id,
+    title: id,
+    run: () => ran(id),
+    acts: [{ title: "Stop", run: () => ran(`stop ${id}`) }],
+  })
+  await act(async () => say.found([row("a"), row("b")]))
+  await press("Tab")
+  await act(async () => say.found([row("b")]))
+  const find = document.querySelector<HTMLInputElement>(
+    "[aria-label='Search actions']"
+  )!
+  expect(document.activeElement).toBe(find)
+  await press("Enter", find)
+  expect(ran).toHaveBeenCalledExactlyOnceWith("stop a")
+})
+
 test("the foot says and does what Enter does, in Tab's list too", async () => {
   await show(openingAt())
   await type("lam")

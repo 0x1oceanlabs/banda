@@ -427,7 +427,7 @@ function Menu({
   const [spot, setSpot] = useState<Picked>(FIRST)
   // The acts Tab shows, of the one row it was pressed on: the words they
   // are looked for by, and the one chosen among those that fit.
-  const [actsOpen, setActing] = useState<Acting>()
+  const [acting, setActing] = useState<Acting>()
   // The row that waits for a key, what the last thing done here did, and
   // why a row does nothing now.
   const [taking, setTaking] = useState<MenuDoes["takes"]>()
@@ -448,8 +448,10 @@ function Menu({
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
   const active = chosenAt(rows, spot)
   const current = rows[active]
-  const acts = useMemo(() => (current ? actsOf(current) : []), [current])
-  const acting = actsOpen?.of === current?.id ? actsOpen : undefined
+  // Tab's list keeps the row it was opened on, though what the sources find
+  // may take that row out of the list meanwhile.
+  const acted = acting?.row ?? current
+  const acts = useMemo(() => (acted ? actsOf(acted) : []), [acted])
   const fitting = acting
     ? acting.words.trim()
       ? ranked(acts, acting.words.trim(), ({ title }) => [title])
@@ -654,7 +656,7 @@ function Menu({
   const toggleActs = () => {
     if (acting || !current || acts.length === 0) return setActing(undefined)
     pick(active)
-    setActing({ of: current.id, words: "", at: 0 })
+    setActing({ row: current, words: "", at: 0 })
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (taking) return take(event, taking)
@@ -907,9 +909,9 @@ function Menu({
           )}
       </SuggestionList>
       {asked && <Isolated cloned={asked.cloned} />}
-      {acting && current?.kind === "found" && (
+      {acting?.row.kind === "found" && (
         <ActList
-          of={current.row.title}
+          of={acting.row.row.title}
           acts={fitting}
           chosen={actAt}
           words={acting.words}
@@ -935,9 +937,9 @@ function Menu({
   )
 }
 
-/** The acts of the row `of` looked for by `words`, and the place of the
- * one chosen. */
-type Acting = { of: string; words: string; at: number }
+/** The acts of `row` looked for by `words`, and the place of the one
+ * chosen. */
+type Acting = { row: Choice; words: string; at: number }
 
 /** How many rows show at once, at most. */
 const IN_VIEW = 12
