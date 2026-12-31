@@ -424,8 +424,7 @@ export type ItemAction<Context = WindowApi> = Action<Context> & {
   row: (item: Listed, at: ItemAt) => ItemRow | null
   /** What Banda's own parts ask it for, as the title's field asks to
    * rename, and the Later's picker to put off: a stand-in for the intents
-   * that take its place with B8 (#862), counted till then. The Banda
-   * menu's recents count its rows by it. */
+   * that take its place with B8 (#862), counted till then. */
   does?:
     | "rename"
     | "suggest"
@@ -545,9 +544,9 @@ export type MenuRow = {
   aside?: ReactNode
   /** The one in force of several: ticked. */
   chosen?: boolean
-  /** What `Tab` lists: what `Enter` does among them, if it says so. Read
-   * for the row chosen alone, so a getter says them only then. */
-  acts?: readonly MenuAct[]
+  /** What `Tab` lists: what `Enter` does among them, if it says so. A
+   * function is asked for the row chosen alone. */
+  acts?: readonly MenuAct[] | (() => readonly MenuAct[])
 } & MenuDoes
 
 /** Where the Banda menu looks: the Project the Person is in, or the one

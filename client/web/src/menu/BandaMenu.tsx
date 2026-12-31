@@ -607,9 +607,7 @@ function Menu({
   // A branch opens in the menu, and the menu does its own rows; any other
   // row runs. Each counts for the order next time, but a folder or a Project
   // to add, which are the Person's own.
-  // An act with a key of its own does what choosing the row does, or nearly,
-  // and counts for it; another, as putting a Task off, does not.
-  const choose = (row: Choice, act?: Act) => {
+  const choose = (row: Choice) => {
     // A machine the Window does not reach adds nothing, and says so.
     if (row.kind === "add" && row.on?.away)
       return setNote(`${row.on.name} is away`)
@@ -618,7 +616,6 @@ function Menu({
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else onChoose(row)
-    if (act && !act.key && row.kind === "found") return
     if (!isOwn(row) || row.kind === "bind" || row.kind === "free")
       opened(row.id)
   }
@@ -691,7 +688,7 @@ function Menu({
     const asking = ask !== undefined && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
-    if (acting !== undefined) return choose(acts[acting].row, acts[acting])
+    if (acting !== undefined) return choose(acts[acting].row)
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -706,7 +703,7 @@ function Menu({
       return
     }
     const act = acts.find((one) => one.key && matches(event, one.key))
-    if (act) choose(act.row, act)
+    if (act) choose(act.row)
     else if (current) choose(current)
   }
 
@@ -850,7 +847,7 @@ function Menu({
           acts={acts}
           chosen={acting}
           onHover={setActing}
-          onChoose={(act) => choose(act.row, act)}
+          onChoose={(act) => choose(act.row)}
         />
       )}
       <div className="flex items-center gap-4 border-t px-3 py-2 text-meta text-muted-foreground">

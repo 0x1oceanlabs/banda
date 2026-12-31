@@ -10,7 +10,12 @@
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
 import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
-import type { Action, MenuRow, Source as RowSource } from "@banda/ui/module"
+import type {
+  Action,
+  MenuAct,
+  MenuRow,
+  Source as RowSource,
+} from "@banda/ui/module"
 import type { Shell } from "../window/actions"
 import {
   ADD_BRANCH,
@@ -334,19 +339,19 @@ export function menuOf({
   ]
   // What the sources found: the groups with a heading, by it in the
   // modules' order, and the rows with none.
-  const headed = new Map<string, Choice[]>()
-  for (const one of found)
-    if (one.label && !isAmong(one))
-      headed.set(one.label, [...(headed.get(one.label) ?? []), ...sifted(one)])
-  const sourced: Group[] = [...headed].map(([label, rows]) => ({ label, rows }))
-  const last: Group = {
+  const sourced = () =>
+    grouped(
+      found.filter((one) => one.label && !isAmong(one)),
+      sifted
+    )
+  const last = (): Group => ({
     label: "",
     rows: found.filter((one) => !one.label).flatMap(sifted),
-  }
+  })
 
   // In a Project, its new Thread first, as its source finds it.
   if (inside?.kind === "inside" && inside.source.project)
-    return nonEmpty([last, ...sourced])
+    return nonEmpty([last(), ...sourced()])
   if (inside?.kind === "inside")
     return nonEmpty([
       {
@@ -449,16 +454,21 @@ export function menuOf({
     const room = offers.length - ranked.filter(kept).length
     const others = ranked.filter((row) => !kept(row)).slice(0, room)
     const offered = ranked.filter((row) => kept(row) || others.includes(row))
-    return nonEmpty([...usualRows(found), { label: ACTIONS, rows: offered }])
+    return nonEmpty([
+      ...grouped(found, ({ rows }) =>
+        rows.filter((row) => row.usual).map(foundRow)
+      ),
+      { label: ACTIONS, rows: offered },
+    ])
   }
 
   return nonEmpty([
-    ...sourced,
+    ...sourced(),
     {
       label: ACTIONS,
       rows: fitting(actionRows, textsOf).slice(0, SHOWN),
     },
-    last,
+    last(),
   ])
 }
 
@@ -493,10 +503,16 @@ export const OPEN: Key = { code: "Enter" }
 export function actsOf(row: Choice): Act[] {
   switch (row.kind) {
     case "found":
-      return (row.row.acts ?? []).map(({ title, key, ...does }) => ({
+      return actsIn(row.row).map(({ title, key, ...does }) => ({
         title,
         key,
-        row: foundRow({ id: row.id, title, ...does }),
+        // One with a key counts as its row, chosen; another, as putting a
+        // Task off, as itself.
+        row: foundRow({
+          id: key ? row.id : `${row.id}:${title}`,
+          title,
+          ...does,
+        }),
       }))
     case "action":
       return [
@@ -532,15 +548,23 @@ function foundRow(row: MenuRow): Extract<Choice, { kind: "found" }> {
   return { kind: "found", id: row.id, row }
 }
 
-/** What the sources offer before a word is typed, under its headings. */
-function usualRows(found: readonly Found[]): Group[] {
+function actsIn({ acts = [] }: MenuRow): readonly MenuAct[] {
+  return typeof acts === "function" ? acts() : acts
+}
+
+/** The rows `of` each source under their headings, in the sources' order. */
+function grouped(
+  found: readonly Found[],
+  of: (one: Found) => readonly Extract<Choice, { kind: "found" }>[]
+): Group[] {
   const headed = new Map<string, Choice[]>()
-  for (const { label, rows } of found)
-    for (const row of rows)
-      if (row.usual) {
-        const heading = row.heading ?? label
-        headed.set(heading, [...(headed.get(heading) ?? []), foundRow(row)])
-      }
+  for (const one of found)
+    for (const row of of(one)) {
+      const heading = row.row.heading ?? one.label
+      const rows = headed.get(heading)
+      if (rows) rows.push(row)
+      else headed.set(heading, [row])
+    }
   return [...headed].map(([label, rows]) => ({ label, rows }))
 }
 
