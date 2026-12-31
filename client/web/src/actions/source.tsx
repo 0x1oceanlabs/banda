@@ -24,7 +24,6 @@ import type {
 import {
   BellIcon,
   Columns3Icon,
-  CommandIcon,
   FolderPlusIcon,
   KeyboardIcon,
   KeyboardOffIcon,
@@ -65,8 +64,7 @@ const OWN_USUAL = [
  * (`Action.section`) after them. */
 const SECTIONS = ["Tasks", "Panes", "Columns", "Workspaces", "Banda"]
 
-/** The rows of the menu's root: in the order the actions are declared for
- * a search, the usual ones first before a word is typed. */
+/** The rows of the menu's root. */
 export function actionRows(
   force: InForce,
   theme: MenuRow | undefined,
@@ -83,11 +81,16 @@ export function actionRows(
     }),
     ...among(theme).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
   ]
-  if (typed) return shortestFirst(rows)
-  // An App's is in no list here: -1, before the window's own.
+  // The usual ones first: an App's, in no list here, at -1, before the
+  // window's own. For words, of those that fit as well, the shortest title
+  // is then the nearest: "Search" before "Send the message, as …" for "se".
+  // Tasks that fit as well stand as their lists have them, by time.
   const place = ({ id, usual }: MenuRow) =>
     usual ? OWN_USUAL.indexOf(id) : OWN_USUAL.length
-  return rows.toSorted((a, b) => place(a) - place(b))
+  return rows.toSorted(
+    (a, b) =>
+      place(a) - place(b) || (typed ? a.title.length - b.title.length : 0)
+  )
 }
 
 /** The key sheet's rows: every action by section, a family as one row,
@@ -98,12 +101,12 @@ export function sheetRows(
   theme: MenuRow | undefined,
   typed: boolean
 ): MenuRow[] {
-  const listed = toList(force)
   if (typed)
-    return shortestFirst([
-      ...listed.map((action) => rowOf(action, force)),
-      ...among(theme),
-    ]).map((row) => ({ ...row, heading: ACTIONS }))
+    return actionRows(force, theme, typed).map((row) => ({
+      ...row,
+      heading: ACTIONS,
+    }))
+  const listed = toList(force)
   const sections = new Map<string, MenuRow[]>(
     SECTIONS.map((section) => [section, []])
   )
@@ -162,7 +165,7 @@ const OWN_ICONS: Readonly<Record<string, LucideIcon>> = {
 }
 
 /** Each section's sign, for an action with none of its own; an App's own
- * section takes the last. */
+ * section takes the sign of Run, which is what Enter does with it. */
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   Tasks: MessageSquareIcon,
   Panes: PanelsTopLeftIcon,
@@ -172,7 +175,7 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
 
 function SignOf({ action }: { action: Action<Shell> }) {
   const { id, section = "", icon } = action
-  const Icon = icon ?? OWN_ICONS[id] ?? ICONS[section] ?? CommandIcon
+  const Icon = icon ?? OWN_ICONS[id] ?? ICONS[section] ?? PlayIcon
   return <Icon />
 }
 
@@ -332,11 +335,4 @@ export const actionsSource: Source = {
 export const keySheet: Source = {
   ...listing("actions", ACTIONS, sheetRows),
   placeholder: "Search actions…",
-}
-
-/** For words, of the actions that fit them as well the shortest title is
- * the nearest: "Search" before "Send the message, as …" for "se". Tasks
- * that fit as well stand as their lists have them, by time. */
-function shortestFirst(rows: readonly MenuRow[]): MenuRow[] {
-  return rows.toSorted((a, b) => a.title.length - b.title.length)
 }

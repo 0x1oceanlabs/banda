@@ -61,7 +61,7 @@ the theme and turns on "keep awake" without leaving it.
      With no Arc there is no such row.
    - Among equal matches, what is chosen often and lately comes first, then
      the sources' order, as before; the actions say theirs with the
-     shortest title first.
+     usual actions first, then the shortest title.
    - What a source looks up elsewhere, as the engine finds files, stands
      after what the menu found itself. It comes later, and must move no row
      that Enter is about to take.

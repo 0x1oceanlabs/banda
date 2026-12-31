@@ -68,18 +68,22 @@ test("what is chosen by hand alone in the actions is so in the menu", () => {
   expect(row).toMatchObject({ id: "action:keys.reset", byHand: true })
 })
 
-test("of the actions that fit the words as well, the shortest comes first", () => {
-  const rows = actionRows(
-    force(action("Send the message"), action("Search"), action("Reset")),
-    undefined,
-    true
+test("of the actions that fit the words as well, the usual ones come first, then the shortest", () => {
+  const inForce = force(
+    action("tab.new", { title: "New tab" }),
+    action("pane.new", { title: "New Pane" }),
+    action("task.new", { title: "New Task", usual: true }),
+    action("Send the message"),
+    action("Search"),
+    action("Reset")
   )
-  const titles = ranked(rows, "se", (row) => [row.title])
-  expect(titles.map((row) => row.title)).toEqual([
-    "Search",
-    "Send the message",
-    "Reset",
-  ])
+  for (const rowsOf of [actionRows, sheetRows]) {
+    const rows = rowsOf(inForce, undefined, true)
+    const found = (words: string) =>
+      ranked(rows, words, (row) => [row.title]).map((row) => row.title)
+    expect(found("new")).toEqual(["New Task", "New Pane", "New tab"])
+    expect(found("se")).toEqual(["Search", "Send the message", "Reset"])
+  }
 })
 
 test("a family says its keys at once, a run of digits as one", () => {
