@@ -104,7 +104,13 @@ function nowRows(
   const done = ({ task }: { task: Listed }) =>
     Number(callWordOf(task, at.now) === "Done")
   return NOW.flatMap(({ stand, heading, most }) => {
-    const there = all.filter(({ task }) => standOf(task, at.now) === stand)
+    // As the bar counts them: none that calls for nothing, and none last
+    // heard at work on a machine now out of reach.
+    const there = all.filter(
+      ({ task }) =>
+        standOf(task, at.now) === stand &&
+        !(stand === "turn" ? task.stands?.quiet : task.away)
+    )
     // Where some are left out, one that is done goes before one that asks.
     const fit = new Set(
       there.toSorted((a, b) => done(a) - done(b)).slice(0, most)

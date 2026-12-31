@@ -107,7 +107,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
   const openMenu = () => page.keyboard.press("Alt+Space")
   await openMenu()
   const banda = page.getByRole("dialog", { name: "Banda menu" })
-  const actions = banda.getByRole("group", { name: "Actions" })
+  const actions = banda.getByRole("group", { name: "Suggested" })
   await expect(
     actions.getByRole("option", { name: /^Show or hide the sidebar/ })
   ).toBeVisible()
