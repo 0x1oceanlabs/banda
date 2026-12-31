@@ -34,10 +34,18 @@ export function askAbout(project: string, thread: string, label: string) {
   tell()
 }
 
+/** The ready message `text` after one that `waits` still; the same one pressed
+ * again is one message. */
+export function draftAfter(waits: Ask | undefined, text: string): Ask {
+  const before = waits && "draft" in waits ? waits.draft : text
+  return { draft: before === text ? text : `${before}\n${text}` }
+}
+
 /** Asks Thread `thread` of `project` to put the ready message `text` in
- * its composer, after what is written there. */
+ * its composer, after what is written there and any message that waits. */
 export function draftIn(project: string, thread: string, text: string) {
-  asked.set(keyOf(project, thread), { draft: text })
+  const key = keyOf(project, thread)
+  asked.set(key, draftAfter(asked.get(key), text))
   tell()
 }
 
