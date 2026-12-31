@@ -43,12 +43,15 @@ const ANSWER =
  * no pointer to rest. It floats, as the Top layer does (ADR 0113,
  * decision 4), its focus a ring over it. Its row wraps: short buttons
  * stay beside the words, a long one goes below and wraps inside the
- * toast (#1385). Its font is said, as Sonner's list has the system's.
+ * toast (#1385). The front one has none of Sonner's unseen strip above
+ * it: that joins it to a toast before it, and there is none, so it only
+ * took the clicks meant for what stands there, as Quick Look's buttons.
+ * Its font is said, as Sonner's list has the system's.
  * Sonner's own rules outrank a class, hence the `!`. */
 const OPTIONS: ToasterProps["toastOptions"] = {
   classNames: {
     toast:
-      "group/toast flex-wrap! font-sans text-left shadow-float! focus-visible:ring-2 focus-visible:ring-ring/50 [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
+      "group/toast flex-wrap! font-sans text-left shadow-float! data-[front=true]:after:hidden focus-visible:ring-2 focus-visible:ring-ring/50 [&>[data-content]]:min-w-0 [&>[data-content]]:flex-[1_1_12rem]",
     actionButton: ANSWER,
     cancelButton: ANSWER,
     closeButton:
