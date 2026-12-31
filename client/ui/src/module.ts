@@ -585,7 +585,11 @@ export type MenuRow = {
 } & MenuDoes
 
 /** The act that looks into an Item in the Banda menu (`Module.leads`). */
-export type Led = Pick<MenuAct, "title" | "icon"> & { inside: Source }
+export type Led = Pick<MenuAct, "title" | "icon"> & {
+  inside: Source
+  /** Enter opens the Item still; `→` and `Tab` look into it. */
+  beside?: true
+}
 
 /** Where the Banda menu looks: the Project the Person is in, or the one
  * they went into (`entered`). Not Here, where the Person is, which it
@@ -610,9 +614,10 @@ export type MenuAt = {
 export type Over = {
   head?: ReactNode
   placeholder?: string
-  /** What is typed is itself what a row takes: a number typed goes into
-   * the field too, and chooses only while it stands there alone
-   * (`Source.numbered`). */
+  /** What is typed is itself what a row takes, and is over with it: no words
+   * of it start a Task, and its rows come first no other time. A number
+   * typed goes into the field too, and chooses only while it stands there
+   * alone (`Source.numbered`). */
   typed?: true
 }
 
@@ -797,9 +802,9 @@ export type Module = {
    * decision 12): its rows in the Thread menu, the Pane menu and the
    * Banda menu, in their order; actions all the same, by a key too. */
   items: readonly ItemAction[]
-  /** What the Banda menu looks into of one of its Items as it stands, in
-   * place of opening it, as the Question a Task asks (ADR 0233, decision
-   * 4); none where it leads nowhere. */
+  /** What the Banda menu looks into of one of its Items as it stands (ADR
+   * 0233, decision 4): in place of opening it, as the Question a Task asks,
+   * or beside that; none where it leads nowhere. */
   leads?: (item: Listed, project: ProjectId) => Led | undefined
   /** What it draws in the Window's Top layer, over any Pane, when one
    * of its actions asks (`WindowApi.top`): a dialog, as moving a Thread

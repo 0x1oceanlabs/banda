@@ -94,7 +94,8 @@ the theme and turns on "keep awake" without leaving it.
 
 4. **One looks inside a row** that leads somewhere: a Project, the theme, a
    Task, a machine. `→` at the end of the words goes in, and so does Enter
-   where that is what the row does. `←` and `⌫` in an empty field, and a
+   where that is what the row does; where Enter does something else, as it
+   opens a Task, Tab's list has it too. `←` and `⌫` in an empty field, and a
    press on the name at the left of the field, come back.
    Where one of several is in force, as the theme, it is the one chosen till
    words are typed or another is picked: an Enter too many changes nothing.
@@ -143,7 +144,8 @@ the theme and turns on "keep awake" without leaving it.
    the field's words (`Over`), and what is done `here` may step back once
    done (`back`). An App says where one of its Items leads as it stands
    (`Module.leads`): the Agents' App, that a Task which asks leads into its
-   Question.
+   Question, and any other, beside opening it (`beside`), into its Plan,
+   Stop, Try again, putting it off, and words written to it.
 
    What Enter does in a row is said by the row (`verb`), or is Open.
    A row that is one of several says whether it is in force (`chosen`), and
@@ -174,7 +176,7 @@ the theme and turns on "keep awake" without leaving it.
 
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
 (a key), a Question's ready answers, the theme and this machine kept awake.
-Next, by #5863: looking inside a Task and a machine, step 8; Settings among the rows, with its other switches, step 4; Add Project's
+Next, by #5863: looking inside a machine, step 8; Settings among the rows, with its other switches, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
 ## Not decided here

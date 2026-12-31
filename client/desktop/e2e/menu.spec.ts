@@ -2,6 +2,7 @@ import { join } from "node:path"
 import { expect, type Locator, test } from "@playwright/test"
 import {
   addWork,
+  agentRuns,
   bandaMenu,
   call,
   draftTask,
@@ -462,4 +463,47 @@ test("words typed in the Banda menu go to the Person's Arc, which it names; with
   await expect(page.getByText("Sent to Banda ARC")).toBeVisible()
   await expect(page.getByText("how is the release").first()).toBeVisible()
   expect(tasksOf(window)).toHaveLength(1)
+})
+
+test("a Task at work is looked into from the Banda menu: its Plan, words written to it, and Stop", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("sort the list and wait")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+  const steps = [
+    { text: "Read the list", state: "done" },
+    { text: "Sort it", state: "in_progress" },
+  ]
+  const kept = await agentRuns(
+    window,
+    ...["call", "agents.plan", "--params", JSON.stringify({ steps })]
+  )
+  expect(kept.code, kept.stderr).toBe(0)
+
+  const menu = await bandaMenu(page)
+  const options = menu.getByRole("option")
+  const into = async () => {
+    await expect(options.first()).toContainText("sort the list")
+    await page.keyboard.press("ArrowRight")
+    await expect(options.first()).toHaveText("Open the Task")
+  }
+  await into()
+  await expect(menu.getByText("Sort it")).toBeVisible()
+  await expect(menu.getByText(/^Working/)).toBeVisible()
+  await expect(options).toHaveCount(3)
+  await page.keyboard.type("2 by name")
+  await expect(options).toHaveText(["“2 by name”"])
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toContainText("Sent to")
+  await into()
+  await page.keyboard.press("ArrowDown")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Stop"
+  )
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toHaveText("Stopped")
+  await page.keyboard.press("Escape")
+  await expect(thread.getByText("2 by name").first()).toBeVisible()
 })

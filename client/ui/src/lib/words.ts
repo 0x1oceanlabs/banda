@@ -113,6 +113,14 @@ export function left(at: number, now = Date.now()): string {
 
 const WEEKDAY = new Intl.DateTimeFormat("en-US", { weekday: "short" })
 
+/** The day `days` after `now`'s, at `hour:minute`, by the local clock. */
+export function dayAt(now: number, days: number, hour: number, minute: number) {
+  const at = new Date(now)
+  at.setDate(at.getDate() + days)
+  at.setHours(hour, minute, 0, 0)
+  return at.getTime()
+}
+
 /** `at`'s hour and minute on 24 hours, with no leading zero: "18:30",
  * "9:00". */
 export function hourOf(at: number): string {

@@ -585,9 +585,10 @@ describe("its branches and acts", () => {
   test("an act with a key counts as its row, chosen; another as itself", () => {
     const task = menuFor("").at(0)!.rows[0]
     const ids = actsOf(task).map((act) => [act.title, act.row.id])
-    expect(ids.slice(0, 3)).toEqual([
+    expect(ids.slice(0, 4)).toEqual([
       ["Open", "thread:s1:t3"],
       ["Open beside", "thread:s1:t3"],
+      ["Look inside", "thread:s1:t3:Look inside"],
       ["Later…", "thread:s1:t3:Later…"],
     ])
   })

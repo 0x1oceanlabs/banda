@@ -144,6 +144,7 @@ test("Tab on a Task opens it, beside, puts it off or archives it", () => {
   expect(titles()).toEqual([
     "Open",
     "Open beside",
+    "Look inside",
     "Later…",
     "Side chat",
     "Archive thread",
@@ -160,7 +161,7 @@ test("Tab on a Task opens it, beside, puts it off or archives it", () => {
     "Later…",
     "Side chat",
   ])
-  const wake = acts({ later: { at: 1, until: 20 } } as Partial<Listed>)[2]
+  const wake = acts({ later: { at: 1, until: 20 } } as Partial<Listed>)[3]
   expect(wake.title).toBe("Wake now")
   // Its App's item action, run by its id.
   expect(asked(wake)).toEqual(["task.wake", { project: s1, item: "t2" }])
@@ -189,6 +190,7 @@ test("Enter on a Task that asks looks into its Question; on any other it opens i
   ).toEqual([true, false])
   expect(idle.inside).toBeUndefined()
   expect(asked(idle)?.[0]).toBe("pane.pick")
+  expect(actsOf(idle)[2]).toMatchObject({ inside: { label: "b" } })
 })
 
 test("a Project is gone into, or a new Task starts there", () => {

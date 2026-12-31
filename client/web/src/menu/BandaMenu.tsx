@@ -375,8 +375,8 @@ function Menu({
   const inside = path.at(-1) ?? opening.start
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
-  const numbered = into?.numbered
   const over = into && says
+  const theirs = into?.numbered || over?.typed
   // Before the paint, so no row is drawn for the words before.
   const only = entered ? undefined : into
   useLayoutEffect(
@@ -623,7 +623,7 @@ function Menu({
       setTaking(takes)
     } else onChoose(row)
     // What a step back leaves behind, as an answer, comes no second time.
-    if (!isOwn(row) && !numbered) opened(row.id)
+    if (!isOwn(row) && !theirs) opened(row.id)
   }
 
   // The key pressed while a row waits for one, unless the desktop's.
@@ -685,14 +685,16 @@ function Menu({
     if (acting && event.key !== "Enter") return
     // → looks into the row chosen, from the end of the words; ← comes back
     // out of an empty field.
-    const into = current?.kind === "found" && current.row.inside
-    if (into && matches(event, RIGHT)) {
+    const leads = [current, ...acts.map(({ row }) => row)].find(
+      (row) => row?.kind === "found" && row.row.inside
+    )
+    if (leads && matches(event, RIGHT)) {
       const { selectionStart, value } = field.current ?? {}
       if (selectionStart !== value?.length) return
       event.preventDefault()
-      return choose(current)
+      return choose(leads)
     }
-    if (numbered && !over?.typed && words === "" && bare(event)) {
+    if (into?.numbered && !over?.typed && words === "" && bare(event)) {
       const place = placeIn(event.key)
       if (rows[place]) {
         event.preventDefault()
@@ -713,8 +715,8 @@ function Menu({
       event.preventDefault()
       return goBack()
     }
-    // Words typed in a numbered source are for it alone.
-    const asking = ask !== undefined && !numbered && matches(event, ask)
+    // Words that a source takes are for it alone.
+    const asking = ask !== undefined && !theirs && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
     // Held down, it does what the first press did and nothing after it.

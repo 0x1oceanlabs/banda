@@ -48,19 +48,20 @@ const bulbs = saying("bulbs", "Bulbs", [
   },
   { id: "bulbs.cold", title: "Cold", words: ["blue"], run: () => ran("cold") },
 ])
+const lampRows: MenuRow[] = [
+  {
+    id: "lamps.pick",
+    title: "Lamp",
+    aside: "Warm now",
+    inside: bulbs,
+    acts: [
+      { title: "Brighten", run: () => ran("bright") },
+      { title: "Dim it", here: async () => "Dimmed" },
+    ],
+  },
+]
 const lamps: Source = {
-  ...saying("lamps", "Actions", [
-    {
-      id: "lamps.pick",
-      title: "Lamp",
-      aside: "Warm now",
-      inside: bulbs,
-      acts: [
-        { title: "Brighten", run: () => ran("bright") },
-        { title: "Dim it", here: async () => "Dimmed" },
-      ],
-    },
-  ]),
+  ...saying("lamps", "Actions", lampRows),
   route: (route) => (route === "lamps" ? lamps : undefined),
 }
 
@@ -277,6 +278,24 @@ test("→ looks inside from the end of the words, ← comes back; Esc clears the
   expect(shut).not.toHaveBeenCalled()
   await press("Escape")
   expect(shut).toHaveBeenCalledOnce()
+})
+
+test("→ looks into what an act of the row leads to, where Enter does something else", async () => {
+  lampRows.push({
+    id: "lamps.desk",
+    title: "Desk",
+    run: () => ran("desk"),
+    acts: [{ title: "Look inside", inside: bulbs }],
+  })
+  await show(openingAt())
+  await type("desk")
+  await press("ArrowRight")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("ArrowLeft")
+  await type("desk")
+  await press("Enter")
+  expect(ran).toHaveBeenCalledExactlyOnceWith("desk")
+  lampRows.pop()
 })
 
 test("opened at a source alone, the field says what it searches", async () => {

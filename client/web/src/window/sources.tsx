@@ -189,7 +189,7 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
       ),
     aside: <TaskStand task={task} now={at.now} />,
     // A pick goes as the sidebar's does; one that asks is answered here.
-    ...(led
+    ...(led && !led.beside
       ? { inside: led.inside }
       : {
           run: (window: WindowApi) =>
@@ -208,11 +208,13 @@ function taskActs(
   const { projects, now, windows } = at
   const args = { project, pane: task.pane }
   const known = projects.find((one) => one.id === project)
+  const first = led && !led.beside
+  const into = led && { title: led.title, icon: led.icon, inside: led.inside }
   return [
-    ...(led ? [{ ...led, key: OPEN }] : []),
+    ...(into && first ? [{ ...into, key: OPEN }] : []),
     {
       title: "Open",
-      key: led ? undefined : OPEN,
+      key: first ? undefined : OPEN,
       icon: <ArrowRightIcon />,
       run: (window) => window.run("pane.pick", args),
     },
@@ -223,6 +225,7 @@ function taskActs(
       run: (window) =>
         window.run(windows ? "pane.pop-out" : "pane.beside", args),
     },
+    ...(into && !first ? [into] : []),
     // Its App's item actions and the sidebar list's (ADR 0087, decision
     // 12), each run by its id.
     ...offeredOf(task, { project: known, now }, "menu").map(
