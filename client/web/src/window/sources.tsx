@@ -14,13 +14,18 @@ import {
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { seenNamed } from "@banda/ui/hooks/use-status"
+import { useHeldDoes } from "@banda/ui/hooks/use-held-does"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
 import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
-import { callWordOf } from "@banda/ui/lib/stand-words"
-import { atOf, lookOf, standOf, wokeAt } from "@banda/ui/status"
+import {
+  callWordOf,
+  subagentsSaid,
+  worksWords,
+} from "@banda/ui/lib/stand-words"
+import { atOf, doesOf, lookOf, standOf, wokeAt } from "@banda/ui/status"
 import { short } from "@banda/ui/lib/words"
 import {
   ArrowRightIcon,
@@ -31,21 +36,27 @@ import {
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import { LOCATE, locateRoute } from "../menu"
+import { useOrderNow } from "../sidebar"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import { offeredOf } from "./items"
 
 const OPEN: Key = { code: "Enter" }
 const BESIDE: Key = { code: "Enter", shift: true }
 
-/** How many Tasks an empty menu offers. */
-const RECENT = 6
+/** What an empty menu says of the Tasks: where they stand, under which
+ * heading, and how many at most. */
+const NOW = [
+  { stand: "turn", heading: "Needs you", most: 4 },
+  { stand: "working", heading: "Working", most: 3 },
+] as const
 
 /** What a Task's row is said by, besides what lists it. */
 export type TasksAt = {
   /** The Project gone into: its Tasks alone, which leave out its name. */
   entered?: ProjectId
-  /** A word is typed. */
-  typed: boolean
+  /** At the root with no word typed: the sidebar's order, by its
+   * `project:task` keys (`useOrderNow`). */
+  order?: readonly string[]
   projects: readonly ProjectSummary[]
   /** The clock a Task's Later is read by (ADR 0074). */
   now: number
@@ -54,29 +65,53 @@ export type TasksAt = {
   windows?: OwnWindow
 }
 
-/** The Tasks `lists` holds: what changed last first, as the sidebar has
- * them, in a Project and before a word is typed; found by words, as their
- * Apps list them. */
+/** The Tasks `lists` holds: in the empty menu, those that call the Person
+ * and those at work; in a Project, all of its own, the Person's turn first,
+ * then what changed last; for words, as their Apps list them. */
 export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
-  const { entered, typed, now } = at
+  const { entered, order, now } = at
+  if (order) return nowRows(lists, order, at)
   const listed = entered
     ? [[entered, lists[entered] ?? []] as const]
     : (Object.entries(lists) as [ProjectId, readonly Listed[]][])
   const all = listed.flatMap(([project, tasks]) =>
     tasks.map((task) => ({ project, task }))
   )
-  const rootEmpty = !entered && !typed
-  if (entered || rootEmpty) {
+  if (entered) {
     const turn = (task: Listed) => Number(standOf(task, now) === "turn")
     all.sort(
       (a, b) => turn(b.task) - turn(a.task) || b.task.changed - a.task.changed
     )
   }
-  return all.map(({ project, task }, place) => ({
-    ...taskRow(project, task, at),
-    ...(rootEmpty && place < RECENT && { usual: true }),
-    acts: () => taskActs(project, task, at),
-  }))
+  return all.map(({ project, task }) => taskRow(project, task, at))
+}
+
+/** What calls the Person, then what works, each in the sidebar's `order`
+ * and no more than fit with a first look at what comes under them: the
+ * sidebar has them all (ADR 0233, decision 8). */
+function nowRows(
+  lists: Lists,
+  order: readonly string[],
+  at: TasksAt
+): MenuRow[] {
+  const tasks = new Map(
+    (Object.entries(lists) as [ProjectId, readonly Listed[]][]).flatMap(
+      ([project, tasks]) =>
+        tasks.map((task) => [`${project}:${task.id}`, { project, task }])
+    )
+  )
+  const all = order.flatMap((key) => tasks.get(key) ?? [])
+  return NOW.flatMap(({ stand, heading, most }) =>
+    all
+      .filter(({ task }) => standOf(task, at.now) === stand)
+      .slice(0, most)
+      .map(({ project, task }) => ({
+        ...taskRow(project, task, at),
+        ...(stand === "working" && { detail: <TaskDoes task={task} /> }),
+        heading,
+        usual: true as const,
+      }))
+  )
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
@@ -93,6 +128,7 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
     aside: <TaskStand task={task} now={at.now} />,
     // A pick goes as the sidebar's does.
     run: (window) => window.run("pane.pick", { project, pane: task.pane }),
+    acts: () => taskActs(project, task, at),
   }
 }
 
@@ -153,6 +189,16 @@ function TaskStand({ task, now }: { task: Listed; now: number }) {
   )
 }
 
+/** What its Agent does now, as its card says it. */
+function TaskDoes({ task }: { task: Listed }) {
+  const minute = useMinute()
+  const does = useHeldDoes(useMemo(() => doesOf(task), [task]))
+  return (
+    does &&
+    (subagentsSaid(does, task.subagents?.said) ?? worksWords(does, minute))
+  )
+}
+
 /** Its Project; another machine's names that machine after it (ADR 0095,
  * decision 8): "banda ▭ arc". */
 function TaskWhere({
@@ -194,19 +240,20 @@ export const tasksSource: Source = {
   id: "window.tasks",
   label: "Tasks",
   kind: "Task",
-  usualLabel: "Recent Tasks",
   sift: 8,
   Find: function FindTasks({ words, at, found }: FindProps) {
     const lists = useLists()
     const now = useLaterClock()
     const projects = useOffered()
     const windows = useHere((here) => here.windows)
-    const typed = words !== ""
+    const orderNow = useOrderNow()
+    const everyProject = useMenuProjects()
+    const empty = words === "" && !at.entered
     const entered = at.entered ? at.project : undefined
-    const rows = useMemo(
-      () => taskRows(lists, { entered, typed, projects, now, windows }),
-      [lists, entered, typed, projects, now, windows]
-    )
+    const rows = useMemo(() => {
+      const order = empty ? orderNow(lists, everyProject, now).keys : undefined
+      return taskRows(lists, { entered, order, projects, now, windows })
+    }, [lists, entered, empty, orderNow, everyProject, projects, now, windows])
     useLayoutEffect(() => found(rows), [found, rows])
     return null
   },

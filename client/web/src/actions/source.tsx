@@ -327,6 +327,7 @@ const NONE: readonly MenuRow[] = []
 export const actionsSource: Source = {
   ...listing("window.actions", ACTIONS, actionRows),
   kind: "Action",
+  usualLabel: "Suggested",
   sift: 8,
   used: true,
 }

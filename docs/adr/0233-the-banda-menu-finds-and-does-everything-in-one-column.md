@@ -97,7 +97,10 @@ the theme and turns on "keep awake" without leaving it.
 7. **`Tab`'s list has a field** that finds among the acts by their titles.
 
 8. **Empty, it shows what needs the Person, what works now, and what they
-   use most.** The order is the sidebar's own.
+   use most.** "Needs you" has four Tasks at most and "Working" three, in
+   the sidebar's own order, so the first of "Suggested" is seen under them;
+   the sidebar has them all. One at work says what its Agent does. With no
+   Task that calls or works, "Suggested" stands alone.
 
 9. **A module gives rows, and the menu knows none by name.** The contract is
    `Source`, `MenuRow` and `MenuAct` in `@banda/ui/module`:
@@ -139,8 +142,8 @@ the theme and turns on "keep awake" without leaving it.
 
 ## Not built yet
 
-This PR has decisions 1, 2, 4 to 7, 10, and of 3 what the menu did already
-(a key). Next, by #5863: 8 is step 7; the rest of 3, looking inside a
+Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
+(a key). Next, by #5863: the rest of 3, looking inside a
 Task and a machine, and "Ask Banda ARC" of 2, step 8; Settings among the rows, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
