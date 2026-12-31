@@ -98,7 +98,7 @@ function Row({ step, engine, run }: SectionProps & { step: WindowStep }) {
     <Group>
       <Keyed
         dataKey={PROTECTION_KEY}
-        className="flex items-start gap-3 px-4 py-3"
+        className="flex items-start gap-3 px-3 py-3"
       >
         <ShieldAlertIcon
           aria-hidden

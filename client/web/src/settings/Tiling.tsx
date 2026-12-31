@@ -361,7 +361,7 @@ function RuleRow({ kind, rule }: { kind: string; rule: Rule }) {
   return (
     <div
       data-key={`${RULES_ROW.key}.${kind}`}
-      className="flex items-center gap-3 px-4 py-3 text-ui"
+      className="flex items-center gap-3 px-3 py-3 text-ui"
     >
       <span className="flex w-32 shrink-0 items-center gap-2 font-medium">
         {known ? (

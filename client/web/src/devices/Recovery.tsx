@@ -17,7 +17,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@banda/ui/components/dialog"
-import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
+import { Group, RowFrame } from "@banda/ui/components/setting-row"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { monthDay } from "@banda/ui/lib/words"
 import { PhraseDialog, usePhrase } from "./PhraseDialog"
@@ -49,27 +49,25 @@ export function Recovery({
 
   return (
     <Group title="Recovery phrase · for all your machines">
-      <Rows>
-        <RowFrame
-          dataKey="recovery"
-          title={made === undefined ? "None yet" : `Made ${monthDay(made)}`}
-          about={
-            made === undefined
-              ? "Your backups open on your devices, and by a phrase of 24 words. Banda makes it once and shows it once: keep it in your password manager or on paper."
-              : "Every backup made since opens by it. Banda never shows it again: lost, make a new one."
-          }
-          wrong={problem ? [problem] : undefined}
+      <RowFrame
+        dataKey="recovery"
+        title={made === undefined ? "None yet" : `Made ${monthDay(made)}`}
+        about={
+          made === undefined
+            ? "Your backups open on your devices, and by a phrase of 24 words. Banda makes it once and shows it once: keep it in your password manager or on paper."
+            : "Every backup made since opens by it. Banda never shows it again: lost, make a new one."
+        }
+        wrong={problem ? [problem] : undefined}
+      >
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => (made === undefined ? void make() : setAsking(true))}
         >
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => (made === undefined ? void make() : setAsking(true))}
-          >
-            {made === undefined ? "Make one…" : "Make a new one…"}
-          </Button>
-        </RowFrame>
-      </Rows>
+          {made === undefined ? "Make one…" : "Make a new one…"}
+        </Button>
+      </RowFrame>
       <AlertDialog open={asking} onOpenChange={setAsking}>
         <DialogContent showCloseButton={false}>
           <DialogHeader>

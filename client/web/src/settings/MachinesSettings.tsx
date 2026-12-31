@@ -722,7 +722,7 @@ function HostRow({
       {open && (
         <div className="flex flex-col pb-1 pl-6">
           {why && (
-            <p className="flex items-center gap-3 px-4 pt-1 pb-2 text-meta text-muted-foreground">
+            <p className="flex items-center gap-3 px-3 pt-1 pb-2 text-meta text-muted-foreground">
               <span className="min-w-0 flex-1">
                 {name}: {why}
               </span>
@@ -738,7 +738,7 @@ function HostRow({
             </p>
           )}
           {state.state === "signin" && (
-            <p className="px-4 pt-1 pb-2 text-meta">
+            <p className="px-3 pt-1 pb-2 text-meta">
               <SignIn url={state.url}>
                 Sign in to Tailscale to reach {name}
               </SignIn>
@@ -974,7 +974,7 @@ function HostRow({
             </div>
           </div>
           {doing && !shownTest && (
-            <p className="flex items-center gap-2 px-4 pb-2 text-meta text-muted-foreground">
+            <p className="flex items-center gap-2 px-3 pb-2 text-meta text-muted-foreground">
               <Spinner className="size-3" />
               {doing}
             </p>
@@ -997,7 +997,7 @@ function HostRow({
             />
           )}
           {problem && (
-            <p role="alert" className="px-4 pb-2 text-meta text-destructive">
+            <p role="alert" className="px-3 pb-2 text-meta text-destructive">
               {problem}
             </p>
           )}

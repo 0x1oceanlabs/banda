@@ -79,7 +79,7 @@ export function WidgetCard({
         size="wide"
       >
         {/* At the rows' inset, as their foot. */}
-        <PopoverHeader className="flex-row items-center gap-2 px-1">
+        <PopoverHeader className="flex-row items-center gap-2">
           <PopoverTitle>{name}</PopoverTitle>
           <span className="flex-1 text-meta text-muted-foreground">widget</span>
           <PopoverClose
@@ -105,7 +105,7 @@ export function WidgetCard({
             Nothing to set{when && `: it ${when}`}.
           </p>
         )}
-        <div className="-mx-1 flex flex-wrap items-center gap-1 text-muted-foreground">
+        <div className="-mx-2 flex flex-wrap items-center gap-1 text-muted-foreground">
           {PARTS.filter((part) => part !== zone).map((part) => (
             <Button
               key={part}

@@ -7,8 +7,6 @@
  * shows one before the file is made; it holds once the Person ticked that
  * they kept it (`network.keep_phrase`), and a Cancel leaves none (#3272).
  */
-import { CARD_GROUND } from "@banda/ui/components/card"
-import { cn } from "@banda/ui/lib/utils"
 import { useCallback, useState } from "react"
 import type { Answer, Engine, ProjectSummary } from "@banda/contract"
 import { Button } from "@banda/ui/components/button"
@@ -145,7 +143,7 @@ export function BackUpGroup({
 /** What a backup made: where, how big, how long, and what stayed out. */
 function Backed({ made }: { made: Made }) {
   return (
-    <div className={cn(CARD_GROUND, "flex flex-col gap-2 p-3 text-meta")}>
+    <div className="flex flex-col gap-2 rounded-control bg-foreground/5 p-3 text-meta">
       <div className="flex items-center gap-2">
         <CircleCheckIcon className="size-3.5 shrink-0 text-muted-foreground" />
         <CutPath path={made.to} title={made.to} />

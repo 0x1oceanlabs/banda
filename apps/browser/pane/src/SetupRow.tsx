@@ -66,7 +66,7 @@ export function BrowserSetup({ engine }: SectionProps) {
     engine.call(method, {}, { project })
   return (
     <Group>
-      <div className="flex items-center gap-3 px-4 py-3">
+      <div className="flex items-center gap-3 px-3 py-3">
         <GlobeIcon
           aria-hidden
           className="size-4 shrink-0 text-muted-foreground"
