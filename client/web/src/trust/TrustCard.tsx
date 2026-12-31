@@ -46,12 +46,8 @@ import {
 } from "./trust"
 
 /** What is not built yet, beside its greyed control (ADR 0084). */
-export function Soon({ className }: { className?: string }) {
-  return (
-    <Badge variant="tag" className={`bg-foreground/8 ${className ?? ""}`}>
-      soon
-    </Badge>
-  )
+export function Soon() {
+  return <Badge variant="tag">soon</Badge>
 }
 
 /** What a folder holds that its Harnesses load only once it is trusted,

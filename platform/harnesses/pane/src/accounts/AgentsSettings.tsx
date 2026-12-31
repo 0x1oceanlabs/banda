@@ -38,7 +38,7 @@ import {
   SelectValue,
 } from "@banda/ui/components/select"
 import { Input } from "@banda/ui/components/input"
-import { Keyed } from "@banda/ui/components/setting-row"
+import { Keyed, RowFrame } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useWrite } from "@banda/ui/hooks/use-write"
@@ -60,7 +60,7 @@ import { useThisName } from "./Elsewhere"
 import { EndingStrip, useSignIns } from "./SignInLine"
 import { endingSoon, signInSaid } from "./signins"
 import { SignInHere } from "./SignInHere"
-import { AccountPage, Row, type Roles } from "./AccountPage"
+import { AccountPage, type Roles } from "./AccountPage"
 import {
   groupsOf,
   limitsFor,
@@ -329,46 +329,46 @@ function StartAccounts({
       </CardHeader>
       {chosen.default !== undefined && (
         <CardContent className="-mb-(--card-spacing) flex flex-col divide-y border-t px-0">
-          <Keyed dataKey="start.account">
-            <Row inset title="Default" about="First choice for new Tasks.">
-              <AccountSelect
-                label="Default account"
-                value={chosen.default}
-                accounts={choices}
-                onChange={
-                  still
-                    ? undefined
-                    : (id) => write(pickStart(engine, "account", id))
-                }
-              />
-            </Row>
-          </Keyed>
-          <Keyed dataKey="start.fallback">
-            <Row
-              inset
-              title="Fallback"
-              about="Used when the default can’t take new Tasks."
-            >
-              <AccountSelect
-                label="Fallback account"
-                value={chosen.fallback ?? NO_FALLBACK}
-                accounts={choices.filter((one) => one.id !== chosen.default)}
-                none="None"
-                onChange={
-                  still
-                    ? undefined
-                    : (id) =>
-                        write(
-                          pickStart(
-                            engine,
-                            "fallback",
-                            id === NO_FALLBACK ? undefined : id
-                          )
+          <RowFrame
+            dataKey="start.account"
+            title="Default"
+            about="First choice for new Tasks."
+          >
+            <AccountSelect
+              label="Default account"
+              value={chosen.default}
+              accounts={choices}
+              onChange={
+                still
+                  ? undefined
+                  : (id) => write(pickStart(engine, "account", id))
+              }
+            />
+          </RowFrame>
+          <RowFrame
+            dataKey="start.fallback"
+            title="Fallback"
+            about="Used when the default can’t take new Tasks."
+          >
+            <AccountSelect
+              label="Fallback account"
+              value={chosen.fallback ?? NO_FALLBACK}
+              accounts={choices.filter((one) => one.id !== chosen.default)}
+              none="None"
+              onChange={
+                still
+                  ? undefined
+                  : (id) =>
+                      write(
+                        pickStart(
+                          engine,
+                          "fallback",
+                          id === NO_FALLBACK ? undefined : id
                         )
-                }
-              />
-            </Row>
-          </Keyed>
+                      )
+              }
+            />
+          </RowFrame>
           <p className="px-3 py-2 text-meta text-muted-foreground">
             Running Tasks stay on their current account.{still && ` ${still}`}
           </p>

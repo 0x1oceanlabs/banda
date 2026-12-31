@@ -19,7 +19,7 @@ import {
   InputGroupInput,
 } from "@banda/ui/components/input-group"
 import { Kbd } from "@banda/ui/components/kbd"
-import { PaneHeader } from "@banda/ui/components/pane-header"
+import { CARD_HEAD, PaneHeader } from "@banda/ui/components/pane-header"
 import { ScrollArea } from "@banda/ui/components/scroll-area"
 import { cn } from "@banda/ui/lib/utils"
 import { useAnyHost, useHereNamed } from "@banda/core/react"
@@ -286,7 +286,7 @@ export function Settings({
           className="flex shrink-0 flex-col border-b bg-sidebar/60 px-2 pb-2 @3xl:w-56 @3xl:border-r @3xl:border-b-0"
         >
           {/* On the head's line, across the border. */}
-          <div className="flex h-11 shrink-0 items-center">
+          <div className={cn("flex shrink-0 items-center", CARD_HEAD)}>
             <InputGroup>
               <InputGroupAddon>
                 <SearchIcon />
@@ -446,12 +446,18 @@ export function Settings({
                         on === undefined &&
                         !more &&
                         section.openFile !== false && (
-                          <div className="-mr-3">
-                            <OpenFile file={own} words="Open file" />
-                          </div>
+                          <OpenFile
+                            file={own}
+                            words="Open file"
+                            className="-mr-3"
+                          />
                         )}
                       {own && on !== undefined && machine.paths[own] && (
-                        <ThereFile path={machine.paths[own]} name={there} />
+                        <ThereFile
+                          path={machine.paths[own]}
+                          name={there}
+                          className="-mr-3"
+                        />
                       )}
                     </div>
                     {section.Body &&

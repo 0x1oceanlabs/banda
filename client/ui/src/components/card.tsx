@@ -1,6 +1,9 @@
 import * as React from "react"
 import { cn } from "../lib/utils"
 
+/** The ground of a block, a card's and what stands as one. */
+const CARD_GROUND = "rounded-card bg-foreground/5"
+
 function Card({
   className,
   size = "default",
@@ -11,7 +14,8 @@ function Card({
       data-slot="card"
       data-size={size}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-card bg-foreground/5 py-(--card-spacing) text-ui text-card-foreground [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-card *:[img:last-child]:rounded-b-card",
+        CARD_GROUND,
+        "group/card flex flex-col gap-(--card-spacing) overflow-hidden py-(--card-spacing) text-ui text-card-foreground [--card-spacing:--spacing(4)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-card *:[img:last-child]:rounded-b-card",
         className
       )}
       {...props}
@@ -90,6 +94,7 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
 
 export {
   Card,
+  CARD_GROUND,
   CardHeader,
   CardFooter,
   CardTitle,

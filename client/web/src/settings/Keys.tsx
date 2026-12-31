@@ -10,7 +10,6 @@
 import { useEffect, useState } from "react"
 import type { Bind } from "@banda/contract/look"
 import { Button } from "@banda/ui/components/button"
-import { Card } from "@banda/ui/components/card"
 import { Kbd } from "@banda/ui/components/kbd"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import { keyLabel, keyText, keyToBind } from "@banda/ui/lib/keys"
@@ -18,7 +17,7 @@ import { KeyboardIcon } from "lucide-react"
 import { bindPath, KEYS_FILE, RESET_KEY } from "../actions/actions"
 import { runs, useLookKeys } from "../window/keys"
 import { ModCard } from "./Mod"
-import { RowFrame } from "@banda/ui/components/setting-row"
+import { RowFrame, Rows } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
 import { onThisDevice, openedEngine, type SettingsRenamer } from "./write"
 import { useMay } from "./machine-settings"
@@ -49,7 +48,7 @@ export function Keys() {
             Open the key sheet
           </Button>
         </div>
-        <Card className="gap-0 divide-y py-0">
+        <Rows>
           {keys.binds.length === 0 ? (
             <p className="px-3 py-3 text-ui text-muted-foreground">
               No keys of your own: Banda's are all there are.
@@ -69,7 +68,7 @@ export function Keys() {
               )
             })
           )}
-        </Card>
+        </Rows>
         {binds && (
           <p className="px-3 text-meta text-muted-foreground">{binds}</p>
         )}

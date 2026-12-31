@@ -2,6 +2,8 @@
  * A section's foot (ADR 0149, decision 3): the keys its files hold that
  * it does not draw, and the two ways to them.
  */
+import { CARD_GROUND } from "@banda/ui/components/card"
+import { cn } from "@banda/ui/lib/utils"
 import { Button } from "@banda/ui/components/button"
 import { SparklesIcon } from "lucide-react"
 import { OpenFile } from "./OpenFile"
@@ -27,7 +29,10 @@ export function More({
   return (
     <div
       data-settings-more=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/5 px-3 py-3"
+      className={cn(
+        CARD_GROUND,
+        "flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3"
+      )}
     >
       <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
       {/* As wide as its words need: the buttons go under it before

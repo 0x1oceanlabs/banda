@@ -60,9 +60,7 @@ export function General({ engine, there, run }: SectionProps) {
         dataKey="settings"
         title={<>These settings {ours}</>}
         about={`Comes in over the tiles, from the Banda menu${settingsKey ? ` or with ${settingsKey}` : ""}; Esc, a click on the tiles or its × takes it away.`}
-      >
-        {null}
-      </RowFrame>
+      />
     </Rows>
   )
 }
