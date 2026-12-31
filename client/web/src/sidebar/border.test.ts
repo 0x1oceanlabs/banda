@@ -68,7 +68,7 @@ const OUT: Record<string, string[]> = {
     "calls/battery",
     "machines/words",
   ],
-  "list/ProjectMenu.tsx": ["menu/menu", "titles/ThreadMenu"],
+  "list/ProjectMenu.tsx": ["menu", "titles/ThreadMenu"],
   "list/SectionView.tsx": ["window/items"],
   "list/ThreadRow.tsx": ["titles/Title"],
   "list/ViewMenu.tsx": ["look"],

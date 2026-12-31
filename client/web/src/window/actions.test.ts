@@ -14,6 +14,8 @@ import { SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
 import { handlesOf } from "../tiling/mount"
 import { placingOf } from "../tiling/opening"
 import { branchName, type Choice, isBranch, menuOf } from "../menu/menu"
+import { BEFORE } from "../menu/theme"
+import { rootRows, themeSource } from "../theme/source"
 import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { offeredOf } from "./items"
@@ -874,7 +876,9 @@ function sheetOf(section: string): string[] {
         ? row.title
         : isBranch(row)
           ? branchName(row)
-          : row.id
+          : row.kind === "found"
+            ? row.row.title
+            : row.id
   return (
     menuOf({
       words: "",
@@ -883,19 +887,10 @@ function sheetOf(section: string): string[] {
         lists: {},
         projects: [],
         actions: CARD_ACTIONS,
-        group: "none",
-        theme: {
-          now: {
-            theme: "platform",
-            label: "Banda",
-            mode: "system",
-            both: true,
-          },
-          listed: [],
-        },
         now: 0,
         items: offeredOf,
-        found: [],
+        // The theme's row, as its source gives it.
+        found: [{ ...themeSource, rows: rootRows(BEFORE) }],
         weight: () => 0,
       },
     })

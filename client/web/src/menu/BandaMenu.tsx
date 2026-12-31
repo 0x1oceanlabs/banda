@@ -13,7 +13,7 @@ import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
-import type { Bind, Look } from "@banda/contract/look"
+import type { Bind } from "@banda/contract/look"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
 import { Kbd, KbdGroup } from "@banda/ui/components/kbd"
@@ -23,7 +23,6 @@ import {
   Suggestions,
 } from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useLook } from "@banda/ui/lib/look"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import {
   type Key,
@@ -45,8 +44,6 @@ import type { Action, MenuAt, MenuRow, Source } from "@banda/ui/module"
 import { FileIcon, GitBranchIcon, SearchIcon } from "lucide-react"
 import { writeBind } from "../actions/actions"
 import { useLists } from "../calls/stores"
-import { device } from "../boot"
-import { useLookSidebar, useThemes } from "../look"
 import { answerOf, runs, sources as allSources } from "../registry"
 import type { Shell } from "../window/actions"
 import { useTop } from "../window/top/use-top"
@@ -94,7 +91,6 @@ import {
   usePickFolder,
 } from "./browse"
 import { opened, useOpened, weightOf } from "./opened"
-import { themeNowOf } from "./theme"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
 import { Came, Waits } from "../trust/TrustCard"
@@ -141,23 +137,33 @@ export const BandaMenu = memo(function BandaMenu({
 }) {
   // What the menu looks for, and what each source found. The sources are
   // drawn while the menu is shut too, so what they load first is there as
-  // it opens.
+  // it opens; one that says all its rows (`Source.sift`) follows what it
+  // lists, so it is drawn only while the menu is open, and so is one a row
+  // leads to.
   const [looking, setLooking] = useState<Looking>(NOWHERE)
   const [rows, setRows] = useState<
     Readonly<Record<string, readonly MenuRow[]>>
   >({})
-  const running = useMemo(
-    () => allSources.filter(({ module }) => runs(module, modules)),
-    [modules]
-  )
+  const shown = opening !== null
+  const { inside } = looking
+  const finding = useMemo(() => {
+    const running = allSources
+      .filter(
+        ({ source, module }) => runs(module, modules) && (shown || !source.sift)
+      )
+      .map(({ source }) => source)
+    const led = inside && allSources.every(({ source }) => source !== inside)
+    return led ? [...running, inside] : running
+  }, [modules, shown, inside])
   const found: Found[] = useMemo(
     () =>
-      running.map(({ source }) => ({
-        id: source.id,
-        label: source.label,
-        rows: rows[source.id] ?? NO_ROWS,
+      finding.map(({ id, label, sift }) => ({
+        id,
+        label,
+        sift,
+        rows: rows[id] ?? NO_ROWS,
       })),
-    [running, rows]
+    [finding, rows]
   )
   // The sources look in the Project the Person is in, or the one gone into,
   // through its machine's session, as the directory places it (ADR 0106,
@@ -191,9 +197,9 @@ export const BandaMenu = memo(function BandaMenu({
           .flatMap((one) => one.projects)
           .find((one) => one.id === where)?.folder,
       entered: looking.entered !== undefined,
-      ...(looking.only && { only: looking.only }),
+      ...(inside && { only: inside.id }),
     }
-  }, [engine, hosts, project, copy, projects, looking.entered, looking.only])
+  }, [engine, hosts, project, copy, projects, looking.entered, inside])
   const hear = useCallback((id: string, heard?: readonly MenuRow[]) => {
     setRows((rows) => {
       if (rows[id] === heard) return rows
@@ -216,15 +222,15 @@ export const BandaMenu = memo(function BandaMenu({
   // took it again a frame later, from what took it meanwhile, as the
   // overview Alt+O opens. What took the focus by then, as a Pane a row
   // opened, keeps it.
-  const shown = opening !== null
   useTop(shown, { part: "menu", layer: "top", keys: true })
   return (
     <>
-      {running.map(({ source }) => (
+      {finding.map((source) => (
         <Finder
           key={source.id}
           source={source}
-          words={looking.words}
+          // One shown alone is the only one that looks.
+          words={inside && inside !== source ? "" : looking.words}
           at={at}
           hear={hear}
         />
@@ -284,7 +290,7 @@ export function openingIn(
   kept: Pick<KeptHosts, "get" | "hereNamed">,
   route: string,
   projects: readonly ProjectSummary[],
-  sources: readonly { id: string; label: string }[]
+  sources: readonly Source[]
 ): Opening {
   const machines = route.includes("@")
     ? addsOn(kept.get(), kept.hereNamed.get(), projects)
@@ -370,12 +376,9 @@ const projectOf = (here: Here) => here.project
 const paneCopyOf = (here: Here) =>
   here.pane?.project === here.project ? here.pane.copy : undefined
 
-/** The look as it is, for the theme's rows to read. */
-const whole = (look: Look) => look
-
 /** What the menu looks for: the words typed at its root, or the Project it
- * went into, or in one source alone. */
-type Looking = { words: string; entered?: ProjectId; only?: string }
+ * went into, or inside one source alone. */
+type Looking = { words: string; entered?: ProjectId; inside?: Source }
 
 const NOWHERE: Looking = { words: "" }
 
@@ -419,7 +422,6 @@ function Menu({
   const starts = answerOf("new.task@1")?.id
   const keyOf = useKeyOf()
   const ask = starts === undefined ? undefined : keyOf(starts)
-  const group = useLookSidebar().group
   const uses = useOpened()
   const [now] = useState(Date.now)
   const { at } = opening
@@ -431,21 +433,19 @@ function Menu({
   const entered = inside?.kind === "project" ? inside.project.id : undefined
   const atRoot = at === "root" && path.length === 0
   // Before the paint, so no row is drawn for the words before.
-  const only = inside?.kind === "finds" ? inside.source : undefined
+  const only = inside?.kind === "inside" ? inside.source : undefined
   useLayoutEffect(
     () =>
       onLooking(
-        entered
-          ? { words: query, entered }
-          : only
-            ? { words: query, only }
-            : atRoot
-              ? { words: query }
-              : NOWHERE
+        entered || only || atRoot
+          ? { words: query, entered, inside: only }
+          : NOWHERE
       ),
     [onLooking, entered, only, atRoot, query]
   )
-  useEffect(() => () => onLooking(NOWHERE), [onLooking])
+  // As a layout effect, so an opening over an open menu looks after the one
+  // before it has let go.
+  useLayoutEffect(() => () => onLooking(NOWHERE), [onLooking])
   // The machine a Project is added on, and its engine: every step of
   // adding asks that one (ADR 0120, decision 1). Finding a missing
   // Project's folder is this machine's.
@@ -472,26 +472,13 @@ function Menu({
     () => (atRoot && query ? machinesFound(hosts, query) : undefined),
     [atRoot, query, hosts]
   )
-  // The theme in force, and the themes there are once Themes… is gone into.
-  const look = useLook(whole, null)
-  const listed = useThemes(inside?.kind === "themes")
-  // A device that is not its machine's own window has no pick of a
-  // theme: it shows its machine's look, and the menu offers it no theme
-  // (ADR 0146).
-  const theme = useMemo(
-    () =>
-      device.settings.own() ? { now: themeNowOf(look), listed } : undefined,
-    [look, listed]
-  )
   const windows = useHere((here) => here.windows)
   const sources: Sources = useMemo(
     () => ({
       lists,
       projects,
       actions,
-      group,
       windows,
-      theme,
       now: laterClock,
       items: offeredOf,
       found: machinesNamed ? [...found, machinesNamed] : found,
@@ -503,9 +490,7 @@ function Menu({
       lists,
       projects,
       actions,
-      group,
       windows,
-      theme,
       laterClock,
       found,
       machinesNamed,
@@ -688,7 +673,9 @@ function Menu({
     // A machine the Window does not reach adds nothing, and says so.
     if (row.kind === "add" && row.on?.away)
       return setNote(`${row.on.name} is away`)
-    if (isBranch(row)) restart([...path, row])
+    const into = row.kind === "found" ? row.row.inside : undefined
+    if (into) restart([...path, { kind: "inside", id: row.id, source: into }])
+    else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else onChoose(row)
     if (!isOwn(row) || row.kind === "bind" || row.kind === "free")

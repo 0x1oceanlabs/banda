@@ -1,7 +1,7 @@
-import type { ReactNode } from "react"
+import { type ReactNode, useLayoutEffect, useMemo } from "react"
 import { Choice, type Worded } from "@banda/ui/components/setting-row"
 import type { JsonValue } from "@banda/contract"
-import type { Sidebar } from "@banda/contract/sidebar"
+import type { GroupBy, Sidebar } from "@banda/contract/sidebar"
 import { Button } from "@banda/ui/components/button"
 import {
   Popover,
@@ -10,6 +10,7 @@ import {
 } from "@banda/ui/components/popover"
 import { Switch } from "@banda/ui/components/switch"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
+import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { ListFilterIcon } from "lucide-react"
 import { useLookSidebar } from "../../look"
 import { GROUP_WORDS } from "../model/settings"
@@ -114,4 +115,31 @@ function Line({ label, children }: { label: string; children: ReactNode }) {
       {children}
     </div>
   )
+}
+
+/** The layouts as the Banda menu lists them, the one in force ticked,
+ * found by "layout" and "group by" too. */
+export const layoutRows = (now: GroupBy): MenuRow[] =>
+  (Object.keys(GROUP_WORDS) as GroupBy[]).map((group) => ({
+    id: `group:${group}`,
+    title: GROUP_WORDS[group],
+    words: [group, "layout", "group by"],
+    aside: "Layout",
+    chosen: group === now,
+    run: () => writeSidebar("group", group),
+  }))
+
+/** The sidebar's view in the Banda menu, at its route alone, `banda menu
+ * views`: in the window its control is the list's own (#3957). */
+export const viewsSource: Source = {
+  id: "views",
+  label: "Sidebar view",
+  sift: Infinity,
+  Find: function FindViews({ at, found }: FindProps) {
+    const { group } = useLookSidebar()
+    const alone = at.only === "views"
+    const rows = useMemo(() => (alone ? layoutRows(group) : []), [alone, group])
+    useLayoutEffect(() => found(rows), [found, rows])
+    return null
+  },
 }

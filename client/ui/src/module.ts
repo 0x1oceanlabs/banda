@@ -520,13 +520,31 @@ export type MenuRow = {
   title: string
   /** After the title, dimmer: where it is, what it is on. */
   detail?: string
+  /** The menu finds it by these too, after its title, in a source that
+   * says all its rows (`Source.sift`). */
+  words?: readonly string[]
   /** Before the title. */
   icon?: ReactNode
-  /** What `Enter` does. */
-  run: (window: WindowApi) => void
+  /** At its end, dimmer: how what it leads to stands now, as the theme in
+   * force. */
+  aside?: ReactNode
+  /** The one in force of several: ticked. */
+  chosen?: boolean
   /** What `Tab` lists: what `Enter` does among them, if it says so. */
   acts?: readonly MenuAct[]
-}
+} & (
+  | {
+      /** What `Enter` does, once the menu has closed. */
+      run: (window: WindowApi) => void
+      inside?: undefined
+    }
+  | {
+      /** What `Enter` goes into: this source's rows alone, under its label
+       * in the field; ⌫ comes back. */
+      inside: Source
+      run?: undefined
+    }
+)
 
 /** Where the Banda menu looks: the Project the Person is in, or the one
  * they went into (`entered`). Not Here, where the Person is, which it
@@ -542,7 +560,8 @@ export type MenuAt = {
   copy?: string
   entered: boolean
   /** The source the menu shows alone, by its id, as quick open shows the
-   * Project's files: it may show rows before any word is typed. */
+   * Project's files, or one a row goes into: it may show rows before any
+   * word is typed. */
   only?: string
 }
 
@@ -567,6 +586,10 @@ export type Source = {
   /** The heading its rows go under; none for the rows after every group,
    * as New Thread with the words. */
   label: string
+  /** It says all its rows, whatever is typed: the menu finds among them,
+   * this many at most, by their titles and `words`. It is drawn only while
+   * the menu is open. */
+  sift?: number
   Find: ComponentType<FindProps>
 }
 
