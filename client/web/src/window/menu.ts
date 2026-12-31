@@ -120,17 +120,6 @@ export function useChosen(
   const choose = useCallback(
     (row: Exclude<Choice, Branch | Own>) => {
       switch (row.kind) {
-        case "thread":
-          // A pick goes as the sidebar's does, and so does one brought
-          // beside or to a window of its own, as its Shift+Enter.
-          return parts.run(
-            row.beside === "window"
-              ? "pane.pop-out"
-              : row.beside
-                ? "pane.beside"
-                : "pane.pick",
-            { project: row.project, pane: row.listed.pane }
-          )
         case "action":
           return runAction(parts, row.action)
         case "ask":
@@ -138,11 +127,6 @@ export function useChosen(
             row.project ?? here.get().starts,
             row.words || undefined
           )
-        case "item":
-          return parts.run(row.action, {
-            project: row.project,
-            item: row.listed.id,
-          })
         case "found":
           // As the menu's other lines: where a key opens it (#4635).
           return row.row.run?.(askedFrom(parts))

@@ -9,18 +9,9 @@
  * module.
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
-import type { OwnWindow } from "@banda/core"
-import { standOf } from "@banda/ui/status"
 import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
-import type { Listed, Lists } from "@banda/ui/pane"
-import type {
-  Action,
-  ItemAt,
-  MenuRow,
-  Source as RowSource,
-} from "@banda/ui/module"
+import type { Action, MenuRow, Source as RowSource } from "@banda/ui/module"
 import type { Shell } from "../window/actions"
-import type { Shown } from "../window/items"
 import {
   ADD_BRANCH,
   ADD_BRANCHES,
@@ -47,17 +38,6 @@ export type At = "root" | "actions"
 
 /** One row, and what choosing it does. */
 export type Choice =
-  /** Opens the Thread; `beside` brings it to this workspace, or to a
-   * window of its own in the new window (#4263). */
-  | {
-      kind: "thread"
-      id: string
-      project: ProjectId
-      listed: Listed
-      beside?: "here" | "window"
-    }
-  /** A branch: the Project's Threads, and a new one there. */
-  | { kind: "project"; id: string; project: ProjectSummary }
   | { kind: "action"; id: string; action: Action<Shell> }
   /** A branch: a family of actions, as the key sheet folds them. */
   | {
@@ -71,35 +51,21 @@ export type Choice =
   /** Frees one of the action's keys, in `keys.toml`. */
   | { kind: "free"; id: string; action: Action<Shell>; key: Key }
   /** A new Thread: with `words`, in `project` where given; the menu's own
-   * Alt+Enter, and a Project's Tab. */
+   * Alt+Enter. */
   | { kind: "ask"; id: string; words: string; project?: ProjectId }
   /** What a source found; choosing it runs it, or goes into the source it
    * leads to (`MenuRow.inside`). */
   | { kind: "found"; id: string; row: MenuRow }
-  /** Runs one of a Thread's item actions on it, by its id (ADR 0087,
-   * decision 12): Later…, Wake now, Archive thread. */
-  | {
-      kind: "item"
-      id: string
-      action: string
-      project: ProjectId
-      listed: Listed
-    }
   /** A branch: the path field that finds a missing Project's folder. */
   | { kind: "locate"; id: string; project: ProjectSummary }
   | AddChoice
   /** A branch: one source alone, its rows with no words too: what a row
    * leads to, or a module's, as quick open shows the Project's files (ADR
-   * 0073, decision 11). */
+   * 0073, decision 11). In a Project (`Source.project`), every source's
+   * there. */
   | { kind: "inside"; id: string; source: RowSource }
 
-const BRANCHES = [
-  "project",
-  "family",
-  "locate",
-  "inside",
-  ...ADD_BRANCHES,
-] as const
+const BRANCHES = ["family", "locate", "inside", ...ADD_BRANCHES] as const
 const OWN = ["bind", "free", ...ADD_OWN] as const
 
 /** A row the menu goes into rather than runs. */
@@ -120,8 +86,6 @@ export function isOwn(row: Choice): row is Own {
 /** A branch's name, as its chip in the field shows it. */
 export function branchName(branch: Branch): string {
   switch (branch.kind) {
-    case "project":
-      return branch.project.name
     case "family":
       return branch.title
     case "locate":
@@ -161,16 +125,20 @@ export function back(path: readonly Branch[]): {
   return { path: left, words: wordsBack(path.at(-1), left) }
 }
 
-/** A Project, as the branch the menu goes into: one whose folder is
- * missing goes to find it; one that did not open has its folder (#2820). */
-function projectBranch(project: ProjectSummary): Branch {
-  return folderGone(project)
-    ? locateBranch(project)
-    : { kind: "project", id: `project:${project.id}`, project }
-}
-
-function locateBranch(project: ProjectSummary): Branch {
-  return { kind: "locate", id: locateRoute(project.id), project }
+/** The branch `source` is, gone into by `id`. A Project whose folder is
+ * missing goes to find it, while the menu adds Projects itself (#5863,
+ * slice 5); one that did not open has its folder (#2820). */
+export function branchInto(
+  source: RowSource,
+  id: string,
+  projects: readonly ProjectSummary[]
+): Branch {
+  const gone = projects.find(
+    (one) => one.id === source.project && folderGone(one)
+  )
+  return gone
+    ? { kind: "locate", id: locateRoute(gone.id), project: gone }
+    : { kind: "inside", id, source }
 }
 
 /** The route of "Locate folder" for a missing Project. */
@@ -205,11 +173,9 @@ export function settingsLinkOf(route: string): string | undefined {
  * `project.add@arc` on that machine, ADR 0120), `project.locate.<id>`
  * at "Locate folder" for a missing Project, `project.<name>` (or its ID) in
  * a Project, `find.<source>` in a module's source alone, as `find.files.find`
- * in the Project's files; one that says all its rows by its id too, as
- * `views` in the sidebar's view, until a source says its routes itself
- * (#5863, slice 2). Any other words open it with them typed
- * in. A
- * settings route opens the settings Pane instead (`settingsLinkOf`).
+ * in the Project's files, or what a source says of it (`Source.route`), as
+ * `views` in the sidebar's view. Any other words open it with them typed
+ * in. A settings route opens the settings Pane instead (`settingsLinkOf`).
  * Before ADR 0069 the routes said `space.`, which is read as `project.`
  * for one stable release (grace).
  */
@@ -221,9 +187,7 @@ export function openingOf(
 ): Opening {
   const words = route.trim().replace(/^space\./, "project.")
   if (words === "actions") return openingAt("actions")
-  const source = sources.find(
-    (one) => words === `find.${one.id}` || (one.sift && words === one.id)
-  )
+  const source = sources.find((one) => words === `find.${one.id}`)
   if (source) return openingAt("root", [{ kind: "inside", id: words, source }])
   // `project.add@arc` is on that machine, `project.add@` on this one: a
   // machine the Window does not list, or reaches none but this, asks as
@@ -243,15 +207,13 @@ export function openingOf(
     ]
     return openingAt("root", path, wordsIn(path))
   }
-  // A Project by its name or ID; one whose folder is missing, at
-  // "Locate folder".
-  const named = /^project\.(?:locate\.)?(.+)$/.exec(words)?.[1].toLowerCase()
-  const project = projects.find(
-    (one) => one.id === named || one.name.toLowerCase() === named
-  )
-  if (!project) return openingAt("root", [], words)
-  const path = [projectBranch(project)]
-  return openingAt("root", path, wordsIn(path))
+  for (const { route } of sources) {
+    const into = route?.(words, projects)
+    if (!into) continue
+    const path = [branchInto(into, into.id, projects)]
+    return openingAt("root", path, wordsIn(path))
+  }
+  return openingAt("root", [], words)
 }
 
 /** A group of rows under its heading; the fallback row has none. */
@@ -262,18 +224,7 @@ export type Group = {
 
 /** What the menu lists besides the words typed. */
 export type Sources = {
-  lists: Lists
-  projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
-  /** Whether a Task's Shift+Enter opens it in a window of its own, in
-   * place of beside: the new window, on the desktop (#4263). */
-  windows?: OwnWindow
-  /** The clock a Thread's Later is read by (ADR 0074). */
-  now: number
-  /** The rows Tab lists for a Thread: those its item actions, its App's
-   * and the sidebar list's (ADR 0087, decision 12), offer the menu now
-   * (`offeredOf`). This file loads no module, so it is handed them. */
-  items: (listed: Listed, at: ItemAt, where: "menu") => readonly Shown[]
   /** What the modules' sources found for the words, in the modules'
    * order, each under its source's heading. */
   found: readonly Found[]
@@ -330,8 +281,8 @@ const ACTIONS = "Actions"
  * (`Action.section`) after them. */
 const SECTIONS = ["Tasks", "Panes", "Columns", "Workspaces", "Banda"]
 
-/** How many rows of each group a search shows. */
-const SHOWN = { threads: 8, projects: 5, actions: 8, recent: 6 }
+/** How many Actions a search shows. */
+const SHOWN = 8
 
 /**
  * The menu's rows for `words`: opened `at` its root or its Actions, or
@@ -348,8 +299,7 @@ export function menuOf({
   inside?: Branch
   sources: Sources
 }): Group[] {
-  const { lists, projects, found, weight } = sources
-  const byRecent = byRecentAt(sources.now)
+  const { found, weight } = sources
   const query = words.trim()
   const byWeight = (row: Choice) => weight(row.id)
   const fitting = <Row extends Choice>(
@@ -365,10 +315,10 @@ export function menuOf({
           ? [branchName(row)]
           : []
   // A source's rows: those that fit the words, or, where it says them all,
-  // found among them here.
+  // found among them here, not too many at the root.
   const sifted = ({ rows, sift }: Found) =>
     sift
-      ? fitting(rows.map(foundRow), textsOf).slice(0, sift)
+      ? fitting(rows.map(foundRow), textsOf).slice(0, inside ? undefined : sift)
       : rows.map(foundRow)
   // The actions, and the branches and the sources' rows among them, as one
   // list.
@@ -393,14 +343,10 @@ export function menuOf({
     label: "",
     rows: found.filter((one) => !one.label).flatMap(sifted),
   }
-  const threadsOf = (project: string, listed: readonly Listed[]) =>
-    listed.map((one) => ({
-      kind: "thread" as const,
-      id: `thread:${project}:${one.id}`,
-      project: project as ProjectId,
-      listed: one,
-    }))
 
+  // In a Project, its new Thread first, as its source finds it.
+  if (inside?.kind === "inside" && inside.source.project)
+    return nonEmpty([last, ...sourced])
   if (inside?.kind === "inside")
     return nonEmpty([
       {
@@ -410,22 +356,6 @@ export function menuOf({
           .flatMap(sifted),
       },
     ])
-  if (inside?.kind === "project") {
-    const here = inside.project.id
-    // Its new Thread first, as its sources find it, then its Threads.
-    return nonEmpty([
-      last,
-      {
-        label: "Tasks",
-        rows: fitting(
-          threadsOf(here, lists[here] ?? []).toSorted(byRecent),
-          threadTexts
-        ),
-      },
-      ...sourced,
-    ])
-  }
-
   if (inside?.kind === "add") {
     const where = inside.on ? [] : (sources.machines ?? [])
     return nonEmpty([
@@ -504,9 +434,6 @@ export function menuOf({
     return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
   }
 
-  const threads = Object.entries(lists).flatMap(([project, listed]) =>
-    threadsOf(project, listed)
-  )
   if (!query) {
     // The actions run most, then the ones T3 Code's palette offers; the
     // kept ones keep their room, each in its place among the rest.
@@ -522,30 +449,14 @@ export function menuOf({
     const room = offers.length - ranked.filter(kept).length
     const others = ranked.filter((row) => !kept(row)).slice(0, room)
     const offered = ranked.filter((row) => kept(row) || others.includes(row))
-    return nonEmpty([
-      {
-        label: "Recent Tasks",
-        rows: threads.toSorted(byRecent).slice(0, SHOWN.recent),
-      },
-      { label: ACTIONS, rows: offered },
-    ])
+    return nonEmpty([...usualRows(found), { label: ACTIONS, rows: offered }])
   }
 
   return nonEmpty([
-    {
-      label: "Tasks",
-      rows: fitting(threads, threadTexts).slice(0, SHOWN.threads),
-    },
-    {
-      label: "Projects",
-      rows: fitting(projects.map(projectBranch), (row) =>
-        "project" in row ? [row.project.name] : []
-      ).slice(0, SHOWN.projects),
-    },
     ...sourced,
     {
       label: ACTIONS,
-      rows: fitting(actionRows, textsOf).slice(0, SHOWN.actions),
+      rows: fitting(actionRows, textsOf).slice(0, SHOWN),
     },
     last,
   ])
@@ -575,64 +486,17 @@ export function chosenAt(rows: readonly Choice[], picked: Picked): number {
 /** One thing that can be done with a row, as `Tab` lists them. */
 export type Act = { title: string; key?: Key; row: Choice }
 
-/** The keys a row's acts take in the menu. */
+/** The key that chooses a row. */
 export const OPEN: Key = { code: "Enter" }
-const BESIDE: Key = { code: "Enter", shift: true }
 
 /** What can be done with `row`, the first as `Enter` does it. */
-export function actsOf(row: Choice, sources: Sources): Act[] {
+export function actsOf(row: Choice): Act[] {
   switch (row.kind) {
-    case "thread": {
-      const { project, listed } = row
-      const at = {
-        project: sources.projects.find((one) => one.id === project),
-        now: sources.now,
-      }
-      const items = sources
-        .items(listed, at, "menu")
-        .map(({ action, row }): Act => {
-          // Counted as chosen by what it does, as before item actions (#862).
-          const id = `${action.does ?? action.id}:${listed.id}`
-          const act: Choice = {
-            kind: "item",
-            id,
-            action: action.id,
-            project,
-            listed,
-          }
-          return { title: row.title, row: act }
-        })
-      return [
-        { title: "Open", key: OPEN, row },
-        {
-          title: sources.windows
-            ? `Open in a new ${sources.windows}`
-            : "Open beside",
-          key: BESIDE,
-          row: { ...row, beside: sources.windows ? "window" : "here" },
-        },
-        ...items,
-      ]
-    }
-    case "project":
-      return [
-        { title: "Open", key: OPEN, row },
-        {
-          title: "New Task here",
-          row: {
-            kind: "ask",
-            id: `ask:${row.project.id}`,
-            words: "",
-            project: row.project.id,
-          },
-        },
-      ]
     case "found":
-      return (row.row.acts ?? []).map((act) => ({
-        title: act.title,
-        key: act.key,
-        // An act counts as its row, chosen.
-        row: foundRow({ ...row.row, inside: undefined, run: act.run }),
+      return (row.row.acts ?? []).map(({ title, key, ...does }) => ({
+        title,
+        key,
+        row: foundRow({ id: row.id, title, ...does }),
       }))
     case "action":
       return [
@@ -668,18 +532,16 @@ function foundRow(row: MenuRow): Extract<Choice, { kind: "found" }> {
   return { kind: "found", id: row.id, row }
 }
 
-/** The Person's turn first, as it stands at `now`, then what changed
- * last: the sidebar's order. */
-function byRecentAt(
-  now: number
-): (a: { listed: Listed }, b: { listed: Listed }) => number {
-  const turn = ({ listed }: { listed: Listed }) =>
-    Number(standOf(listed, now) === "turn")
-  return (a, b) => turn(b) - turn(a) || b.listed.changed - a.listed.changed
-}
-
-function threadTexts({ listed }: { listed: Listed }): string[] {
-  return [listed.title, listed.said ?? "", listed.calls ?? ""]
+/** What the sources offer before a word is typed, under its headings. */
+function usualRows(found: readonly Found[]): Group[] {
+  const headed = new Map<string, Choice[]>()
+  for (const { label, rows } of found)
+    for (const row of rows)
+      if (row.usual) {
+        const heading = row.heading ?? label
+        headed.set(heading, [...(headed.get(heading) ?? []), foundRow(row)])
+      }
+  return [...headed].map(([label, rows]) => ({ label, rows }))
 }
 
 /**

@@ -18,7 +18,6 @@ import { BEFORE } from "../menu/theme"
 import { rootRows, themeSource } from "../theme/source"
 import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
-import { offeredOf } from "./items"
 import { writeFlow } from "./placing"
 import { byHand, CARD_ACTIONS, cardKeys } from "./keys"
 import { kinds } from "../registry"
@@ -884,11 +883,7 @@ function sheetOf(section: string): string[] {
       words: "",
       at: "actions",
       sources: {
-        lists: {},
-        projects: [],
         actions: CARD_ACTIONS,
-        now: 0,
-        items: offeredOf,
         // The theme's row, as its source gives it.
         found: [{ ...themeSource, rows: rootRows(BEFORE) }],
         weight: () => 0,

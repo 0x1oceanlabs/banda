@@ -930,7 +930,7 @@ const LONG_FILES: [string, number][] = [
   ["client/ghostty/src/t3/surface.ts", 2550],
   ["client/ui/src/components/banda-mark.tsx", 2150],
   ["client/ui/src/testing/architecture.ts", 1500],
-  ["client/web/src/menu/BandaMenu.tsx", 1100],
+  ["client/web/src/menu/BandaMenu.tsx", 1000],
   ["client/web/src/settings/MachinesSettings.tsx", 1200],
   ["client/web/src/tiling/model.ts", 1250],
   ["sdk/contract/src/engine.ts", 1550],
@@ -1674,7 +1674,6 @@ test("an App reaches the title field's store no more than the list holds", () =>
  */
 // list: web-by-does
 const BY_DOES = [
-  "web/src/menu/menu.ts: action.does",
   "web/src/sidebar/list/LaterPicker.tsx: itemActionOf",
   "web/src/sidebar/list/LaterPicker.tsx: itemActionOf",
   "web/src/sidebar/list/SectionView.tsx: itemActionOf",

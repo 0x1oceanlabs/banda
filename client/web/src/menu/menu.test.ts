@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, test, vi } from "vitest"
-import type { ProjectSummary } from "@banda/contract"
+import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Listed } from "@banda/ui/pane"
 import type {
   Action,
@@ -13,7 +13,12 @@ import type {
 import { viewsSource } from "../sidebar"
 import { rootRows, schemesIn, themesIn, themeSource } from "../theme/source"
 import type { Shell } from "../window/actions"
-import { offeredOf } from "../window/items"
+import {
+  projectRows,
+  projectsSource,
+  tasksSource,
+  taskRows,
+} from "../window/sources"
 import {
   actsOf,
   back,
@@ -77,11 +82,7 @@ const actions = [
 ]
 
 const sources = {
-  lists,
-  projects,
   actions,
-  now: 10,
-  items: offeredOf,
   found: [],
   weight: () => 0,
 } satisfies Sources
@@ -107,10 +108,15 @@ const alone = (id: string, rows: readonly MenuRow[]) => {
   return [inside, { found: [{ ...source, rows }] }] as const
 }
 
-/** What the sources find, as they would: the theme's row among the
- * Actions, files under their heading, then New Thread and the web with
- * none. */
-const foundFor = (words: string, entered?: string): Found[] => [
+/** What the sources find, as they would: the Tasks and the Projects, the
+ * theme's row among the Actions, files under their heading, then New
+ * Thread and the web with none. */
+const foundFor = (words: string, entered?: ProjectId): Found[] => [
+  {
+    ...tasksSource,
+    rows: taskRows(lists, { entered, typed: words !== "", projects, now: 10 }),
+  },
+  { ...projectsSource, rows: entered ? [] : projectRows(projects) },
   { ...themeSource, rows: rootRows(themeNow) },
   { id: "files.find", label: "Files", rows: [] },
   {
@@ -139,18 +145,12 @@ const foundFor = (words: string, entered?: string): Found[] => [
 
 function nameOf(row: Choice): string {
   switch (row.kind) {
-    case "thread":
-      return row.listed.title
-    case "project":
-      return row.project.name
     case "action":
       return row.action.title
     case "ask":
       return ["ask:", row.words, row.project && `in ${row.project}`]
         .filter(Boolean)
         .join(" ")
-    case "item":
-      return `${row.action} ${row.listed.id}`
     case "found":
       return row.row.chosen ? `${row.row.title} ✓` : row.row.title
     case "family":
@@ -196,7 +196,7 @@ const sourcesFor = (
   ...sources,
   found: foundFor(
     words,
-    inside?.kind === "project" ? inside.project.id : undefined
+    inside?.kind === "inside" ? inside.source.project : undefined
   ),
   ...more,
 })
@@ -353,11 +353,8 @@ describe("the Banda menu", () => {
       ["", ["ask: new"]],
     ])
     const file = menuFor("new", "root", undefined, { found })[0].rows[0]
-    expect(actsOf(file, sources).map((act) => act.title)).toEqual([
-      "Open",
-      "Copy path",
-    ])
-    expect(actsOf(file, sources)[0].key).toEqual({ code: "Enter" })
+    expect(actsOf(file).map((act) => act.title)).toEqual(["Open", "Copy path"])
+    expect(actsOf(file)[0].key).toEqual({ code: "Enter" })
   })
 
   test("an action run by its id alone is not listed", () => {
@@ -469,9 +466,7 @@ describe("the Banda menu", () => {
         keys: [{ code: "KeyK", alt: true }],
       },
     }
-    expect(
-      actsOf(row, sources).map((act) => [act.title, act.row.kind])
-    ).toEqual([
+    expect(actsOf(row).map((act) => [act.title, act.row.kind])).toEqual([
       ["Run", "action"],
       ["Add a key…", "bind"],
       ["Free Alt+K", "free"],
@@ -490,11 +485,7 @@ describe("the Banda menu", () => {
 })
 
 describe("its branches and acts", () => {
-  const project: Branch = {
-    kind: "project",
-    id: "project:s1",
-    project: projects[0],
-  }
+  const [project] = openingOf("project.s1", projects, [projectsSource]).path
   test("a Project holds a new Thread there, then its Threads", () => {
     expect(labels("", "root", project)).toEqual([
       ["", ["ask here"]],
@@ -506,13 +497,15 @@ describe("its branches and acts", () => {
     ])
   })
 
-  test("Tab on a Project opens it, or starts a new Thread there", () => {
-    expect(
-      actsOf(project, sources).map((act) => [act.title, nameOf(act.row)])
-    ).toEqual([
-      ["Open", "banda"],
-      ["New Task here", "ask: in s1"],
-    ])
+  test("a Project's rows are not cut as a search's are", () => {
+    const many = Array.from({ length: 12 }, (_, n) =>
+      row(`thread:s1:n${n}`, `Task ${n}`)
+    )
+    const found = [{ ...tasksSource, rows: many }]
+    const shown = (inside?: Branch) =>
+      menuFor("task", "root", inside, { found })[0].rows.length
+    expect(shown()).toBe(8)
+    expect(shown(project)).toBe(12)
   })
 
   test("the menu and key sheet leave layout to the sidebar's View control (#3957)", () => {
@@ -535,7 +528,7 @@ describe("its branches and acts", () => {
 
   test("a device with no pick of a theme is offered none: not at the root, not on the key sheet, not by its words (ADR 0146, decision 4)", () => {
     const none = { found: [] }
-    expect(labels("", "root", undefined, none)[1]).toEqual([
+    expect(labels("", "root", undefined, none)[0]).toEqual([
       "Actions",
       ["New Task", "New browser", "Show or hide the sidebar"],
     ])
@@ -596,57 +589,9 @@ describe("its branches and acts", () => {
     expect(labels("mac's", "root", ...listed)).toEqual([["", ["Banda macOS"]]])
   })
 
-  test("Tab on a Thread opens it, beside, puts it off or archives it", () => {
-    const [t3, t2] = menuOf({ words: "", at: "root", sources })[0].rows
-    expect(actsOf(t2, sources).map((act) => act.title)).toEqual([
-      "Open",
-      "Open beside",
-      "Later…",
-      "Side chat",
-      "Archive thread",
-    ])
-    if (t2.kind !== "thread" || t3.kind !== "thread")
-      throw new Error("not a Task")
-    const archived = {
-      ...t3,
-      listed: { ...t3.listed, archived: true as const },
-    }
-    expect(actsOf(archived, sources).at(-1)?.title).toBe("Unarchive thread")
-    // One its Person only reads (#4286).
-    const reads = { ...t2, listed: { ...t2.listed, manages: false } }
-    expect(actsOf(reads, sources).map((act) => act.title)).toEqual([
-      "Open",
-      "Open beside",
-    ])
-    const sleeping = {
-      ...t2,
-      listed: { ...t2.listed, later: { at: 1, until: 20 } },
-    }
-    const [, , wake] = actsOf(sleeping, sources)
-    expect(wake.title, "one that sleeps").toBe("Wake now")
-    // Its App's item action runs it, counted as before item actions.
-    expect(wake.row).toMatchObject({
-      kind: "item",
-      id: "wake:t2",
-      action: "task.wake",
-      project: "s1",
-    })
-    const asks = { ...t2, listed: { ...t2.listed, mark: "asking" as const } }
-    expect(
-      actsOf(asks, sources).map((act) => act.title),
-      "one that asks may be put off, not archived (ADR 0098, decision 11)"
-    ).toEqual(["Open", "Open beside", "Later…", "Side chat"])
-    // The new window on the desktop opens it in a window of its own.
-    const [, own] = actsOf(t2, { ...sources, windows: "window" })
-    expect(own).toMatchObject({
-      title: "Open in a new window",
-      row: { kind: "thread", beside: "window" },
-    })
-  })
-
   test("Tab on New Thread lists what its source says: each Harness", () => {
     const ask = menuFor("x").at(-1)!.rows[0]
-    expect(actsOf(ask, sources).map((act) => act.title)).toEqual([
+    expect(actsOf(ask).map((act) => act.title)).toEqual([
       "Start on Claude Code",
       "Start on Codex",
     ])
@@ -764,11 +709,15 @@ describe("Add Project (ADR 0026)", () => {
       folder: "/home/r/old",
       missing: true,
     }
-    expect(labels("ol", "root", undefined, { projects: [gone] })[0]).toEqual([
-      "Projects",
-      ["Locate folder"],
+    const { path, words } = openingOf(
+      "project.locate.s2",
+      [gone],
+      [projectsSource]
+    )
+    expect(path).toEqual([
+      { kind: "locate", id: "project.locate.s2", project: gone },
     ])
-    expect(openingOf("project.locate.s2", [gone]).words).toBe("/home/r/")
+    expect(words).toBe("/home/r/")
     const locate: Branch = {
       kind: "locate",
       id: "project.locate.s2",
@@ -1047,7 +996,10 @@ describe("ranking", () => {
 
 describe("banda menu ROUTE", () => {
   const where = (route: string) => {
-    const { at, path, words } = openingOf(route, projects, [viewsSource])
+    const { at, path, words } = openingOf(route, projects, [
+      viewsSource,
+      projectsSource,
+    ])
     return [at, path.map((branch) => branch.id), words]
   }
   test("find.<source> shows that source alone, as quick open shows the files", () => {

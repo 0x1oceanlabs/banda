@@ -37,9 +37,12 @@ const bulbs = saying("bulbs", "Bulbs", [
   { id: "bulbs.warm", title: "Warm", chosen: true, run: () => ran("warm") },
   { id: "bulbs.cold", title: "Cold", words: ["blue"], run: () => ran("cold") },
 ])
-const lamps = saying("lamps", "Actions", [
-  { id: "lamps.pick", title: "Lamp", aside: "Warm now", inside: bulbs },
-])
+const lamps: Source = {
+  ...saying("lamps", "Actions", [
+    { id: "lamps.pick", title: "Lamp", aside: "Warm now", inside: bulbs },
+  ]),
+  route: (route) => (route === "lamps" ? lamps : undefined),
+}
 
 vi.mock("../registry", async (real) => ({
   ...(await real<typeof import("../registry")>()),
@@ -75,7 +78,6 @@ const show = (opening: Opening | null) =>
         onAdded={() => {}}
         engine={engine}
         modules={[]}
-        laterClock={0}
         projects={[]}
         actions={[]}
         binds={[]}
@@ -118,7 +120,7 @@ test("its row is found among the Actions, leads inside, and ⌫ comes back", asy
   expect(rows()).toEqual(["LampWarm now"])
 })
 
-test("`banda menu` opens it alone by its id; one that waits for words, by `find.` alone", async () => {
+test("`banda menu` opens it alone by the route it says; any, by `find.`", async () => {
   await show(openingOf("lamps", [], [lamps]))
   expect(rows()).toEqual(["LampWarm now"])
   // Over a menu that is open already, as an Agent's `banda menu` may be.
@@ -128,7 +130,7 @@ test("`banda menu` opens it alone by its id; one that waits for words, by `find.
     path: [{ kind: "inside", id: "bulbs", source: bulbs }],
   })
   expect(rows()).toEqual(["Warm", "Cold"])
-  const waits = { ...lamps, sift: undefined }
+  const waits = { ...lamps, route: undefined }
   expect(openingOf("lamps", [], [waits])).toMatchObject({ words: "lamps" })
   expect(openingOf("find.lamps", [], [waits]).path).toHaveLength(1)
 })

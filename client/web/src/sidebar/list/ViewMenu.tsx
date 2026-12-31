@@ -135,6 +135,7 @@ export const viewsSource: Source = {
   id: "views",
   label: "Sidebar view",
   sift: Infinity,
+  route: (route) => (route === "views" ? viewsSource : undefined),
   Find: function FindViews({ at, found }: FindProps) {
     const { group } = useLookSidebar()
     const alone = at.only === "views"
