@@ -16,11 +16,12 @@ import type {
   Over,
 } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
+import { cn } from "@banda/ui/lib/utils"
 import { mayChange } from "@banda/ui/status"
-import { ArrowRightIcon, CheckIcon, PencilIcon, XIcon } from "lucide-react"
+import { ArrowRightIcon, PencilIcon } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { answeredOf, holdsOf, leadOf, plain } from "../asking/asking"
-import { type ReadyAnswer, readyOf, type Reply } from "../asking/ready"
+import { readyOf, type Reply } from "../asking/ready"
 import type { QuestionBody } from "../thread/asks"
 import { showTask } from "./answering"
 
@@ -83,6 +84,9 @@ function Asked({
   return null
 }
 
+/** The number `words` are, 1 to 9; 0 for any other words. */
+const numberIn = (words: string) => (/^[1-9]$/.test(words) ? +words : 0)
+
 type Send = (reply: Reply, said: string) => Promise<Did>
 
 /** The rows that answer `question`: its ready answers, or, once words are
@@ -100,7 +104,8 @@ export function askedRows(
   }
   const ready = question?.state === "open" ? readyOf(question) : undefined
   if (!ready) return [{ id: `agents.asked.open.${at.item}`, ...show }]
-  if (words && ready.own) {
+  // A number alone chooses, till a word follows it.
+  if (words && ready.own && !ready.answers[numberIn(words) - 1]) {
     const reply = ready.own(words)
     return [
       {
@@ -116,7 +121,7 @@ export function askedRows(
       },
     ]
   }
-  const typed = words.toLowerCase()
+  const typed = ready.own ? "" : words.toLowerCase()
   return ready.answers.flatMap((answer, place): MenuRow[] =>
     answer.name.toLowerCase().includes(typed)
       ? [
@@ -124,11 +129,11 @@ export function askedRows(
             id: `agents.asked.${at.item}.${answer.id}`,
             title: answer.name,
             detail: answer.about,
-            icon: signOf(answer),
-            aside: answer.recommended && "Recommended",
-            keys: place < 9 && (
+            // Its number is its sign: a tick would read as one given.
+            icon: place < 9 && (
               <KeyCaps keyOf={{ code: `Digit${place + 1}` }} />
             ),
+            aside: answer.recommended && "Recommended",
             byHand: true,
             verb: "Answer",
             here: () => send(answer.reply, answer.name),
@@ -139,9 +144,6 @@ export function askedRows(
   )
 }
 
-const signOf = ({ declines }: ReadyAnswer) =>
-  declines ? <XIcon /> : <CheckIcon />
-
 /** What stands over the rows: what is asked, whole, as one says yes to a
  * command by it, and what it is about, at a glance. */
 function overOf(question: QuestionBody | undefined, loading: boolean): Over {
@@ -151,29 +153,43 @@ function overOf(question: QuestionBody | undefined, loading: boolean): Over {
       head: loading ? undefined : <Quiet>This Question is gone.</Quiet>,
     }
   const { title, note, about, state } = question
-  const ready = state === "open" ? readyOf(question) : undefined
-  const lead = about ? leadOf(about) : note
-  const more = about ? [...holdsOf(about)] : []
+  const open = state === "open"
+  const ready = open ? readyOf(question) : undefined
+  // Whole where it is answered here; else as its card says it folded.
+  const lead = ready ? ready.about : about ? leadOf(about) : note
+  const more = ["This one is answered in its Task", ...holdsOf(about ?? "")]
   return {
+    ...(ready?.own && { typed: true as const }),
     placeholder: ready?.own ? "Or answer in your own words" : "Find an answer",
     head: (
       <>
         <h3 className="max-h-40 overflow-y-auto text-ui font-semibold wrap-anywhere whitespace-pre-wrap">
-          {plain(title)}
+          {ready?.title ?? plain(title)}
         </h3>
         {lead && (
-          <p className="line-clamp-3 text-ui text-muted-foreground">{lead}</p>
+          <p
+            className={cn(
+              "text-ui wrap-anywhere whitespace-pre-line text-muted-foreground",
+              !ready && "line-clamp-3"
+            )}
+          >
+            {lead}
+          </p>
         )}
-        {state !== "open" ? (
-          <Quiet>{answeredOf(question).decided}</Quiet>
-        ) : !ready ? (
-          <Quiet>This one is answered in its Task.</Quiet>
+        {!open ? (
+          <Quiet>{endedWords(question)}</Quiet>
         ) : (
-          more.length > 0 && <Quiet>{`In its Task: ${more.join(" · ")}`}</Quiet>
+          !ready && <Quiet>{more.join(" · ")}</Quiet>
         )}
       </>
     ),
   }
+}
+
+/** How one that ended meanwhile, here or elsewhere, ended. */
+function endedWords(question: QuestionBody): string {
+  const { kind, decided } = answeredOf(question)
+  return kind === "chose" || kind === "own" ? `Answered: ${decided}` : decided
 }
 
 const Quiet = ({ children }: { children: string }) => (

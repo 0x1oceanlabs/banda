@@ -430,7 +430,10 @@ function Menu({
   // Those below the ones in view are worked out as they come into it: the
   // key sheet has some 150. One in view would be drawn a frame late so.
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
-  const active = chosenAt(rows, spot)
+  // A number alone in the field chooses its row, till another is picked.
+  const place = numbered && over?.typed && spot === FIRST ? placeIn(query) : -1
+  const numberedAt = rows[place] && { index: place, id: rows[place].id }
+  const active = chosenAt(rows, numberedAt ?? spot)
   const current = rows[active]
   // Tab's list keeps the row it was opened on, though what the sources find
   // may take that row out of the list meanwhile.
@@ -682,8 +685,8 @@ function Menu({
       event.preventDefault()
       return choose(current)
     }
-    if (numbered && words === "" && bare(event)) {
-      const place = Number(event.key) - 1
+    if (numbered && !over?.typed && words === "" && bare(event)) {
+      const place = placeIn(event.key)
       if (rows[place]) {
         event.preventDefault()
         return pick(place)
@@ -706,6 +709,8 @@ function Menu({
     const asking = ask !== undefined && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
+    // Held down, it does what the first press did and nothing after it.
+    if (event.repeat) return
     if (acting) return fitting[actAt] && choose(fitting[actAt].row)
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
@@ -956,6 +961,9 @@ const SAID = 2600
 /** Whether a key is pressed with none held. */
 const bare = (event: React.KeyboardEvent) =>
   !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+
+/** The place of the row a number names, 1 to 9; -1 for any other words. */
+const placeIn = (words: string) => (/^[1-9]$/.test(words) ? +words - 1 : -1)
 
 const LEFT: Key = { code: "ArrowLeft" }
 const RIGHT: Key = { code: "ArrowRight" }

@@ -600,7 +600,14 @@ export type MenuAt = {
 }
 
 /** What a source gone into says besides its rows (`FindProps.found`). */
-export type Over = { head?: ReactNode; placeholder?: string }
+export type Over = {
+  head?: ReactNode
+  placeholder?: string
+  /** What is typed is itself what a row takes: a number typed goes into
+   * the field too, and chooses only while it stands there alone
+   * (`Source.numbered`). */
+  typed?: true
+}
 
 export type FindProps = {
   /** What the Person typed, trimmed. */
