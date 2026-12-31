@@ -372,9 +372,13 @@ function StartAccounts({
           <p className="px-3 py-2 text-meta text-muted-foreground">
             Running Tasks stay on their current account.{still && ` ${still}`}
           </p>
-          {refused.map((message) => (
-            <Problem key={message}>{message}</Problem>
-          ))}
+          {refused.length > 0 && (
+            <div className="px-3 py-2">
+              {refused.map((message) => (
+                <Problem key={message}>{message}</Problem>
+              ))}
+            </div>
+          )}
         </CardContent>
       )}
     </Card>
