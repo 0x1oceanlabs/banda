@@ -1403,3 +1403,35 @@ test("Settings opened before the card is drawn, as just after a start, keeps the
   await expect(settings).toBeHidden()
   await expect(composer).toBeFocused()
 })
+
+test("Settings opened from a Banda menu that stood before the card was drawn stay, and keep the keys (#4575)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await cardTask(window)
+  const late = await answersLate(page, "agents.tasks")
+  await page.reload()
+  await expect(
+    page.getByRole("complementary", { name: "Sidebar" })
+  ).toBeVisible()
+  const menu = await bandaMenu(page)
+  await expect.poll(late.held).toBeGreaterThan(0)
+  late.release()
+  // The card is drawn under the menu, which keeps the keys.
+  await expect(
+    page.locator('[data-next-card] [data-tile][data-focused="true"]')
+  ).toBeAttached()
+  const search = menu.getByRole("combobox", { name: "Search" })
+  await expect(search).toBeFocused()
+  await search.fill("open the settings")
+  await expect(menu.getByRole("option").first()).toContainText("settings")
+  await page.keyboard.press("Enter")
+  const settings = page.getByRole("region", { name: "Settings", exact: true })
+  await expect(settings).toBeVisible()
+  await page.waitForTimeout(300)
+  await expect(settings).toBeVisible()
+  await expect(composer).not.toBeFocused()
+  // Gone, they leave the keys to the card.
+  await page.keyboard.press("Escape")
+  await expect(settings).toBeHidden()
+  await expect(composer).toBeFocused()
+})
