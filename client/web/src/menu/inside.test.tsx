@@ -645,6 +645,62 @@ test("an answer refused after a step back is told by its name; another act meanw
   expect(status()).toBeUndefined()
 })
 
+/** One whose words are kept, with a list a pick leads back into it from. */
+const draft = (color: string, ask = ""): Source => {
+  let kept = ask
+  const colors: Source = {
+    id: "draft.colors",
+    label: "Colors",
+    sift: Infinity,
+    Find: function Find({ found }: FindProps) {
+      useLayoutEffect(() => {
+        const into = (title: string): MenuRow => ({
+          id: `draft.${title}`,
+          title,
+          inside: draft(title, kept),
+        })
+        found([into("Red"), into("Blue")])
+      }, [found])
+      return null
+    },
+  }
+  return {
+    id: "draft",
+    label: "Draft",
+    words: () => kept,
+    Find: function Find({ words, found }: FindProps) {
+      useLayoutEffect(() => {
+        kept = words
+        const row = { id: "draft.color", title: `Color ${color}` }
+        found([{ ...row, inside: colors }], false, { typed: true })
+      }, [words, found])
+      return null
+    },
+  }
+}
+
+test("words a source keeps are there after a list, and go along on the way back; a pick changes what led to it", async () => {
+  lampRows.push({ id: "draft", title: "Paint", inside: draft("Red") })
+  await show(openingAt())
+  await type("paint")
+  await press("Enter")
+  await type("fix it")
+  await press("Enter")
+  expect(field().value).toBe("")
+  await type("blue")
+  await press("Enter")
+  expect(rows()).toEqual(["Color Blue"])
+  expect(field().value).toBe("fix it")
+  await press("Enter")
+  await press("Backspace")
+  expect(field().value).toBe("fix it")
+  // One step from the root, though it was gone into twice.
+  await press("Escape")
+  expect(field().placeholder).toBe("Search or do anything")
+  expect(field().value).toBe("fix it")
+  lampRows.pop()
+})
+
 test("words typed while others are sent stay, and Enter on them says what they wait for", async () => {
   let land!: () => void
   sent.mockImplementationOnce(() => new Promise((done) => (land = done)))

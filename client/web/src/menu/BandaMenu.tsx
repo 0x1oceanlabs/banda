@@ -49,6 +49,7 @@ import {
   back,
   type Branch,
   branchInto,
+  goneInto,
   chipsOf,
   type Choice,
   isBranch,
@@ -439,7 +440,8 @@ const Menu = memo(function Menu({
   // key sheet has some 150. One in view would be drawn a frame late so.
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
   // A number alone in the field chooses its row, till another is picked.
-  const place = over?.typed && spot === FIRST ? placeIn(query) : -1
+  const place =
+    into?.numbered && over?.typed && spot === FIRST ? placeIn(query) : -1
   const numberedAt = rows[place] && { index: place, id: rows[place].id }
   const active = chosenAt(rows, numberedAt ?? spot, query)
   const current = rows[active]
@@ -610,7 +612,7 @@ const Menu = memo(function Menu({
       title = "",
     }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
     const act = { id: row.id, name: title }
-    if (into) restart([...path, branchInto(into, row.id, projects)])
+    if (into) restart(goneInto(path, branchInto(into, row.id, projects)))
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else if (here) {

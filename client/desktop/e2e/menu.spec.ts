@@ -507,3 +507,33 @@ test("a Task at work is looked into from the Banda menu: its Plan, words written
   await page.keyboard.press("Escape")
   await expect(thread.getByText("2 by name").first()).toBeVisible()
 })
+
+test("a new Task is looked into from the words typed: where it starts is picked, and Enter starts it (ADR 0233)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  const menu = await bandaMenu(page)
+  const options = menu.getByRole("option")
+  const search = menu.getByRole("combobox", { name: "Search" })
+  await search.fill("sort the list")
+  await expect(options.first()).toContainText("New Task")
+  await page.keyboard.press("ArrowRight")
+  await expect(options.first()).toContainText("“sort the list”")
+  await expect(search).toHaveValue("sort the list")
+  const project = options.filter({
+    has: page.getByText("Project", { exact: true }),
+  })
+  await project.click()
+  await expect(search).toHaveValue("")
+  await options.filter({ hasText: "No Project" }).click()
+  await expect(project).toContainText("No Project")
+  await project.click()
+  await options.filter({ hasText: "Work" }).click()
+  await expect(project).toContainText("Work")
+  await expect(search).toHaveValue("sort the list")
+  await page.keyboard.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect
+    .poll(() => JSON.stringify(tasksOf(window)))
+    .toContain("sort the list")
+})

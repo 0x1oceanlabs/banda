@@ -34,6 +34,7 @@ import { wentAway } from "../thread/drafted"
 import type { ThreadArgs } from "../thread/session"
 import { COPY_WORD, FOOTER_CONTROL, MACHINE_NAME } from "./footer"
 import {
+  type Group,
   groupsOf,
   machinesOffered,
   projectsOffered,
@@ -133,34 +134,12 @@ export function StartsWhere({
     run,
     harness,
   })
-  const projects = useShownProjects(engine)
-  const said = useMachine(engine)
-  const seen = useSeenNamed(host)
-  const machines = useMachines()
-  // This machine's own name: the Window's of where its No Project is.
-  const itself = machines?.find((one) => one.host === undefined)?.machine
-  const here =
-    useMachineOf(itself ?? project, undefined)?.shown?.named ?? THIS_MACHINE
-  const groups = useMemo(
-    () => groupsOf(machines, { host, away: false, machine: said, projects }),
-    [machines, host, said, projects]
+  const { groups, nameOf, mine, machine, projectOf } = usePlaces(
+    engine,
+    project,
+    host
   )
-  // Its own machine's part: while that machine is away, as the Window
-  // kept it, so a Pane opened there meanwhile still says where it is.
-  const mine = groups.find((group) => group.host === host)
-  const machine = said ?? mine?.machine
-  const picked = none
-    ? undefined
-    : (projects.find((one) => one.id === project) ??
-      mine?.projects.find((one) => one.id === project))
-  const nameOf = (group: (typeof groups)[number]) =>
-    group.host === undefined
-      ? here
-      : (group.named ??
-        (group.host === host ? seen : undefined) ?? {
-          name: group.host,
-          icon: THIS_MACHINE.icon,
-        })
+  const picked = none ? undefined : projectOf(project)
   /** Moves it to a Project of the machine `at`. */
   const moves = (project: ProjectId, none: boolean, at: string | undefined) => {
     const group = groups.find((one) => one.host === at)
@@ -360,6 +339,47 @@ export function StartsWhere({
       )}
     </>
   )
+}
+
+/** Where one that would start in `project`, on `host` through `engine`, may
+ * start: the machines with their Projects, and what each is called. */
+export function usePlaces(
+  engine: Engine,
+  project: ProjectId,
+  host: string | undefined
+) {
+  const projects = useShownProjects(engine)
+  const said = useMachine(engine)
+  const seen = useSeenNamed(host)
+  const machines = useMachines()
+  // This machine's own name: the Window's of where its No Project is.
+  const itself = machines?.find((one) => one.host === undefined)?.machine
+  const here =
+    useMachineOf(itself ?? project, undefined)?.shown?.named ?? THIS_MACHINE
+  return useMemo(() => {
+    const own = { host, away: false, machine: said, projects }
+    const groups = groupsOf(machines, own)
+    // Its own machine's part: while that machine is away, as the Window
+    // kept it, so a Pane opened there meanwhile still says where it is.
+    const mine = groups.find((group) => group.host === host)
+    return {
+      groups,
+      mine,
+      /** Its machine's No Project, once that machine said it. */
+      machine: said ?? mine?.machine,
+      projectOf: (id: ProjectId) =>
+        projects.find((one) => one.id === id) ??
+        mine?.projects.find((one) => one.id === id),
+      nameOf: (group: Group) =>
+        group.host === undefined
+          ? here
+          : (group.named ??
+            (group.host === host ? seen : undefined) ?? {
+              name: group.host,
+              icon: THIS_MACHINE.icon,
+            }),
+    }
+  }, [machines, host, said, projects, seen, here])
 }
 
 function useShownProjects(engine: Engine): ProjectSummary[] {

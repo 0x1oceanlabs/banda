@@ -138,6 +138,18 @@ export function branchInto(
     : { kind: "inside", id, source }
 }
 
+/** `path` with `branch` gone into: in place of the same source where it is
+ * on the way there, as what was picked in a list changes what led to it. */
+export function goneInto(path: readonly Branch[], branch: Branch): Branch[] {
+  const same = path.findIndex(
+    (one) =>
+      one.kind === "inside" &&
+      branch.kind === "inside" &&
+      one.source.id === branch.source.id
+  )
+  return [...(same < 0 ? path : path.slice(0, same)), branch]
+}
+
 /** The route of "Locate folder" for a missing Project. */
 export function locateRoute(project: ProjectId): string {
   return `project.locate.${project}`

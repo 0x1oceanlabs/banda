@@ -663,6 +663,10 @@ export type Source = {
   /** The field's words, once gone into; with none, Search and its
    * `label`. */
   placeholder?: string
+  /** The words the field has as one goes into it or comes back to it, and
+   * takes along on the way back, where they are what its rows act with:
+   * those the Person typed last. With none it starts empty. */
+  words?: () => string
   /** Gone into, a number typed first chooses the row of that place, and
    * does nothing yet: each row shows its own as its sign. What is typed or
    * done there is over with it: no words of it start a Task, and its rows

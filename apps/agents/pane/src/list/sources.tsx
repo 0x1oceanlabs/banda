@@ -5,6 +5,7 @@
  * the files.
  */
 import { useLayoutEffect, useMemo } from "react"
+import { type Here, useHere } from "@banda/core/react"
 import { Emblem } from "@banda/ui/components/emblem"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
@@ -17,10 +18,15 @@ import type {
   Source,
   WindowApi,
 } from "@banda/ui/module"
-import { MessageSquareIcon, SquarePenIcon } from "lucide-react"
+import {
+  MessageSquareIcon,
+  SlidersHorizontalIcon,
+  SquarePenIcon,
+} from "lucide-react"
 import { useHarnesses } from "../harnesses"
 import { lastFirst, wroteTo } from "../thread/wrote-to"
 import { askArc } from "./ask-arc"
+import { newTaskIn } from "./new-task"
 
 /** The words sent to the Arc last written to, or by `Tab` to any other; none
  * with no Arc. */
@@ -53,10 +59,13 @@ const ENTER: Key = { code: "Enter" }
  * in a Project gone into, a new Thread there. */
 export const askSource: Source = { id: "agents.ask", label: "", Find: FindAsk }
 
+const startsAt = (here: Here) => here.starts
+
 function FindAsk({ words, at, found }: FindProps) {
   const { engine, project, entered } = at
   const all = useHarnesses(engine)
   const key = useKeyOf()("task.new")
+  const starts = useHere(startsAt)
   // The menu keeps this while it is shut: no Arc is looked for then.
   const listed = useArcs(!entered && words !== "")
   const wrote = wroteTo.use()
@@ -82,15 +91,25 @@ function FindAsk({ words, at, found }: FindProps) {
         keys: words && key && <KeyCaps keyOf={key} />,
         run: (window) => window.run("task.new", start()),
         verb: "Start",
-        acts: harnesses.map((harness): MenuAct => ({
-          title: `Start on ${harness.name}`,
-          icon: <Emblem of={harness} />,
-          run: (window) => window.run("task.new", start(harness.id)),
-        })),
+        acts: [
+          {
+            title: "Choose where it starts",
+            icon: <SlidersHorizontalIcon />,
+            inside: newTaskIn({
+              project: entered ? project : starts,
+              ask: words,
+            }),
+          },
+          ...harnesses.map((harness): MenuAct => ({
+            title: `Start on ${harness.name}`,
+            icon: <Emblem of={harness} />,
+            run: (window) => window.run("task.new", start(harness.id)),
+          })),
+        ],
       },
       ...(arc ? [arc] : []),
     ]
-  }, [all, entered, words, project, key, arc])
+  }, [all, entered, words, project, starts, key, arc])
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }

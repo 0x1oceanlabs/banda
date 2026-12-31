@@ -99,6 +99,10 @@ the theme and turns on "keep awake" without leaving it.
    press on the name at the left of the field, come back.
    Where one of several is in force, as the theme, it is the one chosen till
    words are typed or another is picked: an Enter too many changes nothing.
+   Inside New Task the words typed are what it is asked. They go in with one
+   and come back out, so none are lost, and `Esc` there goes back at once.
+   Its Project, its Agent and its machine are lists to pick from, as on the
+   New Task page; Enter on the words starts it.
 
 5. **`Esc` undoes one thing at a time:** it shuts Tab's list, then clears
    the words, then goes back, then shuts the menu. It goes back no further
@@ -178,7 +182,7 @@ the theme and turns on "keep awake" without leaving it.
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
 (a key), a Question's ready answers, the theme and this machine kept awake.
 Next, by #5863: a terminal opened from inside a machine, which has no road to
-it yet; New Task's inside, step 8; Settings among the rows, with its other
+it yet; Settings among the rows, with its other
 switches, step 4; Add Project's own steps leave the menu's code, step 5.
 
 ## Not decided here

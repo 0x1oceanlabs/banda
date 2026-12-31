@@ -269,6 +269,7 @@ export function wordsIn(path: readonly Branch[]): string {
   if (inside?.kind === "locate") return folderOf(inside.project.folder)
   if (inside?.kind === "landing")
     return inside.how.folder ?? tilde(inside.how.peeked.folder)
+  if (inside?.kind === "inside") return inside.source.words?.() ?? ""
   return isPathField(inside) ? "~/" : ""
 }
 
@@ -332,12 +333,14 @@ export function trustRows(how: FolderAdding): AnswerRow[] {
 /** What the field holds going back to `left` from `from`: back from the
  * question, the path as it was typed; back from a file's steps to the
  * path field, the file's folder; back to the phrase or to a copy's
- * question, nothing, as the phrase typed goes with its step. */
+ * question, nothing, as the phrase typed goes with its step. The words of a
+ * source that keeps them go along. */
 export function wordsBack(from: Branch | undefined, left: readonly Branch[]) {
   const to = left.at(-1)
   const file = from && fileOf(from)
   if (from?.kind === "trust") return from.how.folder
   if (from?.kind === "vouch") return from.how.folder ?? ""
+  if (from?.kind === "inside" && from.source.words) return from.source.words()
   if (to?.kind === "source" && file !== undefined) return folderOf(file)
   if (to?.kind === "phrase" || to?.kind === "here") return ""
   return wordsIn(left)
