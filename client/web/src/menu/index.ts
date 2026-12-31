@@ -9,6 +9,7 @@
  *           `banda menu` names (`openingIn`, `settingsLinkOf`)
  *   says    what was chosen, which the Window runs (`Choice`)
  *   adds    a Project, as a row leads to it (`addProject`)
+ *   shows   a key at a row's end, for a source that has one (`RowKey`)
  *   finds   a missing Project's folder: its route and its words
  *
  * Its rows come the other way: a module declares them (`Module.sources`),
@@ -26,3 +27,4 @@ export {
   settingsLinkOf,
 } from "./menu"
 export { BandaMenu, openingIn } from "./BandaMenu"
+export { ARROWS, RowKey } from "./rows"

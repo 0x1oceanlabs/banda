@@ -57,9 +57,6 @@ test("before a word is typed, six Tasks are offered: the Person's turn first, th
     "t4",
     "t3",
   ])
-  expect(new Set(usual.map((row) => row.heading))).toEqual(
-    new Set(["Recent Tasks"])
-  )
 })
 
 test("in a Project, its Tasks alone, in that order", () => {

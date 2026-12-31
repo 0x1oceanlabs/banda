@@ -256,16 +256,29 @@ export function Keys({ keyOf }: { keyOf: Key }) {
   )
 }
 
-/** An act's key, as a menu's. */
-export function RowKey({ children }: { children: string }) {
+/** A key at a row's end, or an act's, as a menu's. */
+export function RowKey({
+  children,
+  title,
+  className,
+}: {
+  children: string
+  title?: string
+  className?: string
+}) {
   return (
-    <span data-slot="menu-key" className={cn(MENU_KEY, "shrink-0")}>
+    <span
+      data-slot="menu-key"
+      title={title}
+      className={cn(MENU_KEY, "shrink-0", className)}
+    >
       {children}
     </span>
   )
 }
 
-const ARROWS: Record<string, string> = {
+/** An arrow key by its cap's name, as its sign. */
+export const ARROWS: Record<string, string> = {
   Left: "←",
   Right: "→",
   Up: "↑",

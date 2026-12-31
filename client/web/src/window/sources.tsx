@@ -33,8 +33,6 @@ export type TasksAt = {
   entered?: ProjectId
   /** A word is typed. */
   typed: boolean
-  /** The menu shows the Tasks alone, under no heading. */
-  alone?: boolean
   projects: readonly ProjectSummary[]
   /** The clock a Task's Later is read by (ADR 0074). */
   now: number
@@ -63,12 +61,10 @@ export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
   }
   return all.map(({ project, task }, place) => ({
     ...taskRow(project, task, at),
-    ...(rootEmpty && !at.alone && place < RECENT && RECENTLY),
+    ...(rootEmpty && place < RECENT && { usual: true }),
     acts: () => taskActs(project, task, at),
   }))
 }
-
-const RECENTLY = { usual: true, heading: "Recent Tasks" } as const
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
   return {
@@ -158,6 +154,7 @@ function useOffered(): readonly ProjectSummary[] {
 export const tasksSource: Source = {
   id: "window.tasks",
   label: "Tasks",
+  usualLabel: "Recent Tasks",
   sift: 8,
   Find: function FindTasks({ words, at, found }: FindProps) {
     const lists = useLists()
@@ -166,10 +163,9 @@ export const tasksSource: Source = {
     const windows = useHere((here) => here.windows)
     const typed = words !== ""
     const entered = at.entered ? at.project : undefined
-    const alone = at.only !== undefined
     const rows = useMemo(
-      () => taskRows(lists, { entered, typed, alone, projects, now, windows }),
-      [lists, entered, typed, alone, projects, now, windows]
+      () => taskRows(lists, { entered, typed, projects, now, windows }),
+      [lists, entered, typed, projects, now, windows]
     )
     useLayoutEffect(() => found(rows), [found, rows])
     return null

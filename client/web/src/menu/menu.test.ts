@@ -990,11 +990,11 @@ describe("ranking", () => {
 
 describe("banda menu ROUTE", () => {
   const where = (route: string) => {
-    const { at, path, words } = openingOf(route, projects, [
+    const { start, path, words } = openingOf(route, projects, [
       viewsSource,
       projectsSource,
     ])
-    expect(at).toBeUndefined()
+    expect(start).toBeUndefined()
     return [path.map((branch) => branch.id), words]
   }
   test("find.<source> shows that source alone, as quick open shows the files", () => {
