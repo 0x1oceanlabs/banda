@@ -74,6 +74,14 @@ export function glanceOf(words: string): string | undefined {
   return many <= LINES ? said.join("\n") : undefined
 }
 
+/** `words` of `question` as they read without markdown's marks. A permission's
+ * stay as they came: its title may be the very command one says yes to, whose
+ * own `*` and backticks are no marks. */
+export const readsOf = (
+  { form, app }: Pick<QuestionBody, "form" | "app">,
+  words: string
+) => (form || app ? unmarked(words).trim() : words)
+
 /** What `question` asks and is about, both whole; none where either is more
  * than words to read at a glance. */
 function saidOf(question: QuestionBody, field: Field | undefined) {
@@ -88,7 +96,7 @@ function saidOf(question: QuestionBody, field: Field | undefined) {
   if (about === undefined || PICTURE.test(title)) return undefined
   const { on } = question
   return {
-    title: unmarked(title).trim(),
+    title: readsOf(question, title),
     ...(on && { decides: pageName(on) }),
     ...(about && { about }),
   }
@@ -118,7 +126,7 @@ export function readyOf(question: QuestionBody): Ready | undefined {
       ...said,
       answers: once.map(({ id, name }) => ({
         id,
-        name: unmarked(name),
+        name: readsOf(question, name),
         reply: { choice: id },
       })),
     }

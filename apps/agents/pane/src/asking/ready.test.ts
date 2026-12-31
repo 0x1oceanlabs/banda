@@ -158,8 +158,18 @@ test.each([
 })
 
 test("a command one allows keeps every character, and so does a mark with no other end", () => {
-  const ready = readyOf(question({ title: "Run ``rm `cat list` ``" }))
-  expect(ready?.title).toBe("Run rm `cat list`")
+  // A permission's title may be the command itself: it is shown as it came.
+  for (const title of [
+    "rm -rf **/dist/**",
+    "echo `date`",
+    "git rm *.log*",
+    "Run ``rm `cat list` ``",
+  ])
+    expect(readyOf(question({ title }))?.title).toBe(title)
+  const title = "Delete **all** of `*.log*`?"
+  expect(readyOf(question({ title, app: "agents.asks" }))?.title).toBe(
+    "Delete all of *.log*?"
+  )
   const about = "Delete all *.log files in __pycache__ and 5 * 3 * 2"
   expect(glanceOf(about)).toBe(about)
   expect(glanceOf("**All** of *them*, as `*.log`")).toBe(
