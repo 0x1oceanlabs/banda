@@ -145,7 +145,8 @@ the theme and turns on "keep awake" without leaving it.
    done (`back`). An App says where one of its Items leads as it stands
    (`Module.leads`): the Agents' App, that a Task which asks leads into its
    Question, and any other, beside opening it (`beside`), into its Plan,
-   Stop, Try again, putting it off, and words written to it.
+   Stop, Try again, putting it off, and words written to it. The Window hands
+   that source the Item as it lists it now (`of`): an App reads no list.
 
    What Enter does in a row is said by the row (`verb`), or is Open.
    A row that is one of several says whether it is in force (`chosen`), and

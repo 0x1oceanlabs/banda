@@ -33,8 +33,8 @@ export function TaskPlan({
   steps: TaskStep[]
   /** The Task works: the step done now turns. */
   working: boolean
-  /** Goes to the item a step last changed at. */
-  onGo: (at: string) => void
+  /** Goes to the item a step last changed at; with none, they are read. */
+  onGo?: (at: string) => void
 }) {
   const bare = useContext(SectionFold) === null
   const far = progress(steps)
@@ -85,7 +85,7 @@ export function TaskPlan({
         data-now={state === "in_progress" || state === "waits" ? "" : undefined}
         className="text-ui text-muted-foreground data-now:text-foreground"
       >
-        {at ? (
+        {at && onGo ? (
           <button
             type="button"
             title="Show in the Task"
