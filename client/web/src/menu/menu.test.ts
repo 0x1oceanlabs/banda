@@ -20,6 +20,7 @@ import {
 import { schemesIn, themeRow, themesIn } from "../theme/source"
 import type { Shell } from "../window/actions"
 import {
+  nowRows,
   projectRows,
   projectsSource,
   tasksSource,
@@ -116,12 +117,18 @@ const alone = (id: string, rows: readonly MenuRow[]) => {
 const foundFor = (words: string, entered?: ProjectId): Found[] => [
   {
     ...tasksSource,
-    rows: taskRows(lists, {
-      entered,
-      ...(!words && !entered && { order: ["s1:t3", "s1:t1", "s1:t2"] }),
-      projects,
-      now: 10,
-    }),
+    rows:
+      words || entered
+        ? taskRows(lists, { entered, projects, now: 10 })
+        : nowRows(
+            {
+              turn: [
+                { project: projects[0], listed: lists.s1[2], stand: "turn" },
+              ],
+              working: [],
+            },
+            { projects, now: 10 }
+          ),
   },
   { ...projectsSource, rows: entered ? [] : projectRows(projects) },
   { id: "files.find", label: "Files", rows: [] },

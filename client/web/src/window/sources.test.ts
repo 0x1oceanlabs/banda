@@ -4,7 +4,13 @@ import type { MenuRow, WindowApi } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import "../registry"
-import { projectRows, projectsSource, type TasksAt, taskRows } from "./sources"
+import {
+  nowRows,
+  projectRows,
+  projectsSource,
+  type TasksAt,
+  taskRows,
+} from "./sources"
 
 const task = (id: string, more: Partial<Listed> = {}) =>
   ({
@@ -42,39 +48,40 @@ const asked = (one: { run?: (window: WindowApi) => void }) => {
   return run.mock.calls[0]
 }
 
-test("the empty menu says what calls the Person, then what works, in the sidebar's order, a few of each", () => {
-  const asking = Array.from({ length: 5 }, (_, n) =>
-    task(`a${n}`, { mark: "asking" })
-  )
-  const working = Array.from({ length: 4 }, (_, n) =>
-    task(`w${n}`, { mark: "working" })
-  )
-  const lists = { s1: [task("open"), ...working, ...asking] }
-  const order = ["a4", "a0", "a1", "a2", "a3", "open", "w3", "w0", "w1", "w2"]
-  const now = rows(lists, { order: order.map((id) => `s1:${id}`) })
+test("the empty menu says what calls the Person, then what works, as they are counted, a few of each", () => {
+  const counted = (turn: Listed[], working: Listed[] = []) => {
+    const rowed = (stand: "turn" | "working") => (listed: Listed) => ({
+      project: banda,
+      listed,
+      stand,
+    })
+    return nowRows(
+      { turn: turn.map(rowed("turn")), working: working.map(rowed("working")) },
+      { projects: [banda], now: 10 }
+    )
+  }
+  const many = (n: number, mark: Listed["mark"]) =>
+    Array.from({ length: n }, (_, i) => task(`${mark}${i}`, { mark }))
+  const now = counted(many(5, "asking"), many(4, "working"))
   expect(now.map((row) => [row.heading, row.title])).toEqual([
-    ["Needs you", "a4"],
-    ["Needs you", "a0"],
-    ["Needs you", "a1"],
-    ["Needs you", "a2"],
-    ["Working", "w3"],
-    ["Working", "w0"],
-    ["Working", "w1"],
+    ["Needs you", "asking0"],
+    ["Needs you", "asking1"],
+    ["Needs you", "asking2"],
+    ["Needs you", "asking3"],
+    ["Working", "working0"],
+    ["Working", "working1"],
+    ["Working", "working2"],
   ])
   expect(now.every((row) => row.usual)).toBe(true)
-  // None that calls for nothing, none at work on a machine out of reach.
-  const stale = [
-    task("quiet", { stands: { stand: "turn", calls: "done", quiet: true } }),
-    task("away", { mark: "working", host: "arc", away: true }),
-  ] as Listed[]
-  expect(rows({ s1: stale }, { order: ["s1:quiet", "s1:away"] })).toEqual([])
   // Those done leave first, and no one else changes place.
-  const done = ["d0", "d1", "d2", "d3"].map((id) => task(id, { mark: "done" }))
-  const calling = rows(
-    { s1: [...done, ...asking.slice(0, 2)] },
-    { order: ["d0", "a0", "d1", "d2", "d3", "a1"].map((id) => `s1:${id}`) }
-  )
-  expect(calling.map((row) => row.title)).toEqual(["d0", "a0", "d1", "a1"])
+  const [d0, d1, d2, d3] = many(4, "done")
+  const [a0, a1] = many(2, "asking")
+  expect(counted([d0, a0, d1, d2, d3, a1]).map((row) => row.title)).toEqual([
+    "done0",
+    "asking0",
+    "done1",
+    "asking1",
+  ])
 })
 
 test("in a Project, its Tasks alone, in that order", () => {

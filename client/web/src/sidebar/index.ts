@@ -9,7 +9,8 @@
  *           once; on the Bar, the counts (`countsWidget`), which open the
  *           small inbox
  *   counts  how many call the Person, Your turn's number, for a phone's
- *           way back to the list (`useYourTurn`); and how the Projects
+ *           way back to the list (`useYourTurn`); the Tasks counted, for
+ *           the empty Banda menu (`useCounted`); and how the Projects
  *           there call, for the Bar's Mark (`useProjectsMark`)
  *   says    the one order of what calls, for Alt+U and the counts
  *           (`useOrderNow`, `byOrder`, `placeIn`)
@@ -26,7 +27,7 @@ export { type Settings } from "./model/settings"
 export { kept, WIDTH } from "./model/width"
 export { askList, askTab, isTab } from "./list/showing"
 export { byOrder, placeIn, useOrderNow } from "./model/order"
-export { countsWidget, useYourTurn } from "./bar/Counts"
+export { countsWidget, useCounted, useYourTurn } from "./bar/Counts"
 export { inFrontOf, useProjectsMark } from "./sources"
 export { writeSidebar } from "./list/write-setting"
 export { LaterPicker, pickLater } from "./list/LaterPicker"
