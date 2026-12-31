@@ -115,18 +115,21 @@ export const BandaMenu = memo(function BandaMenu({
   // What the menu looks for, and what each source found. The sources are
   // drawn while the menu is shut too, so what they load first is there as
   // it opens; one that says all its rows (`Source.sift`) follows what it
-  // lists, so it is drawn only while the menu is open, and so is one a row
-  // leads to.
+  // lists, so it is drawn only while the menu may show them, and so is one
+  // a row leads to.
   const [looking, setLooking] = useState<Looking>(NOWHERE)
   const [rows, setRows] = useState<
     Readonly<Record<string, readonly MenuRow[]>>
   >({})
   const shown = opening !== null
-  const { inside } = looking
+  // Opened at a source, it finds in that one from the first draw.
+  const inside = looking === NOWHERE ? opening?.at : looking.inside
   const finding = useMemo(() => {
     const running = allSources
       .filter(
-        ({ source, module }) => runs(module, modules) && (shown || !source.sift)
+        ({ source, module }) =>
+          runs(module, modules) &&
+          (!source.sift || (shown && (!inside || source === inside)))
       )
       .map(({ source }) => source)
     const led = inside && allSources.every(({ source }) => source !== inside)
