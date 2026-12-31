@@ -186,6 +186,11 @@ test("→ looks inside from the end of the words, ← comes back; Esc clears the
   expect(shut).toHaveBeenCalledOnce()
 })
 
+test("opened at a source alone, the field says what it searches", async () => {
+  await show(openingAt({ ...bulbs, placeholder: "Search bulbs" }))
+  expect(field().placeholder).toBe("Search bulbs")
+})
+
 test("opened inside a source, Esc shuts it there; ⌫ still goes up", async () => {
   const path = [{ kind: "inside", id: "bulbs", source: bulbs } as const]
   await show({ ...openingAt(), path })
