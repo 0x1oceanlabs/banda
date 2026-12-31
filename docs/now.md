@@ -31,6 +31,7 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 | **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
 | **`ux`** | The Task card is the Window's layout ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md), #5010). Roma tried it in daily work and approved the move on 2026-12-21. The [interface review](https://github.com/0x1oceanlabs/banda/issues/4085) and all five changes are complete. New designs still start with mocks. | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
+| **`web`** | P0 only, alongside 1.0 (Roma, 2026-12-31). Try a browser through a test relay under [ADR 0232](adr/0232-banda-web-installs-and-updates-without-an-app-store.md) | [#5866](https://github.com/0x1oceanlabs/banda/issues/5866) |
 | **`phone`** | the frame is built, by Roma's choice of 2026-12-18, as [ADR 0202](adr/0202-the-phone-is-a-native-frame-and-a-pane-in-it-is-the-page.md) says: one slice at a time, each tried on an Android phone and an iPhone; the first pairs with a machine, lists its Tasks and shows one Task as the page, on `client`'s ports ([#4282](https://github.com/0x1oceanlabs/banda/issues/4282)) and its one Pane with no shell ([#4283](https://github.com/0x1oceanlabs/banda/issues/4283)) | [#2993](https://github.com/0x1oceanlabs/banda/issues/2993) |
 | **`arc`** | Arc Main, by Roma's choice of 2026-12-12, in three slices: it answers what waits, then it hears, then its place in the window; each with its note first, the second with its ADR, the third with its mock | [#2748](https://github.com/0x1oceanlabs/banda/issues/2748) |
 | **`browser`** | beside 1.0: one slice at a time, bugs first | [#2573](https://github.com/0x1oceanlabs/banda/issues/2573) |
@@ -61,9 +62,9 @@ Everything else. No session starts it without Roma's word.
 - A track's code where the table above says "no code", and a second
   slice at once in `browser`.
 - What is not in 1.0: Agents of other makers (A2A), one place for access
-  to MCP servers and accounts, traces by OpenTelemetry, a browser's tab
-  through the relay, hosting in Banda Cloud. Each stays an idea until 1.0
-  is out.
+  to MCP servers and accounts, traces by OpenTelemetry, shipping a browser's
+  tab through the relay, hosting in Banda Cloud. Only the Web trial
+  above starts before 1.0.
 - New work on the App SDK waits until 1.0 is out, but for three slices
   Roma asked for on 2026-12-23: 0, 1 and 2 of
   [#5313](https://github.com/0x1oceanlabs/banda/issues/5313), an App's
