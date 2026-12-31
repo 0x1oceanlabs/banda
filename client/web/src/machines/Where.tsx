@@ -1,6 +1,6 @@
 /**
  * Where a Task works: its Project and its machine, as one part of the
- * Window (#5779). It draws their signs, 16 in a card's head and 14 in a
+ * Window (#5779). It draws their signs, 16 in a Task's head and 14 in a
  * row of the list, and one card for both as the pointer rests on either:
  * what Project it is, and what machine and how that stands, this one too.
  * The card is read only. What the machine is its engine says, asked as
@@ -230,8 +230,8 @@ export function useHeaderNamed(project: ProjectId, host: string | undefined) {
   return { there, named: there ?? here }
 }
 
-/** Both signs at the end of the head of `item`, a Task or an Arc (#5716),
- * or this machine's alone where the head is of none. An Arc's has no
+/** Both signs at the end of the head of `item`, a Task or an Arc (#5716);
+ * the machine's alone where the place has no `summary`, as New's. An Arc's has no
  * Project's sign (#5597), but in a Copy, which only its card says
  * (#5840). */
 export function HeadWhere({

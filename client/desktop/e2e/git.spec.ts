@@ -216,15 +216,14 @@ test("a turn's Diff is all the turn changed, its shell's work too, from git's ch
   await expect(files.getByRole("treeitem", { name: "later.md" })).toHaveCount(0)
 })
 
-/** Work's one Copy: its name, and its folder whole. */
-function copyOfWork(): { name: string; folder: string } {
-  const project = projectId(window, "Work")
-  const [copy] = call(window, "projects.copies", { project }) as {
-    name: string
-    folder: string
-  }[]
-  return copy!
-}
+/** Work's Copies: each its name, and its folder whole. */
+const copiesOfWork = () =>
+  call(window, "projects.copies", {
+    project: projectId(window, "Work"),
+  }) as { name: string; folder: string }[]
+
+/** Work's one Copy. */
+const copyOfWork = () => copiesOfWork()[0]!
 
 /** Starts the Task of `thread` in a Copy of its own, as the line of its
  * Project's menu chooses, by a first message; the Copy. */
@@ -376,11 +375,7 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   const card = page.locator("[data-next-card]")
   await card.locator("[data-led]", { hasText: "Fix the build" }).click()
   const beside = card.getByRole("region", { name: "Fix the build" })
-  const project = projectId(window, "Work")
-  const copies = call(window, "projects.copies", { project }) as {
-    name: string
-  }[]
-  const its = copies.find(({ name }) => name !== copy.name)!.name
+  const its = copiesOfWork().find(({ name }) => name !== copy.name)!.name
   await says(beside.locator("header"), its)
 
   // One in the drawer, and an Arc in the Project's folder.
