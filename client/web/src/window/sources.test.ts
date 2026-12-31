@@ -30,7 +30,6 @@ const gone = {
 
 const rows = (lists: Record<string, Listed[]>, more: Partial<TasksAt> = {}) =>
   taskRows(lists as Lists, {
-    typed: false,
     projects: [banda],
     now: 10,
     ...more,
@@ -43,20 +42,26 @@ const asked = (one: { run?: (window: WindowApi) => void }) => {
   return run.mock.calls[0]
 }
 
-test("before a word is typed, six Tasks are offered: the Person's turn first, then what changed last", () => {
-  const many = Array.from({ length: 8 }, (_, n) =>
-    task(`t${n}`, { changed: n })
+test("the empty menu says what calls the Person, then what works, in the sidebar's order, a few of each", () => {
+  const asking = Array.from({ length: 5 }, (_, n) =>
+    task(`a${n}`, { mark: "asking" })
   )
-  many[0].mark = "done"
-  const usual = rows({ s1: many }).filter((row) => row.usual)
-  expect(usual.map((row) => row.title)).toEqual([
-    "t0",
-    "t7",
-    "t6",
-    "t5",
-    "t4",
-    "t3",
+  const working = Array.from({ length: 4 }, (_, n) =>
+    task(`w${n}`, { mark: "working" })
+  )
+  const lists = { s1: [task("open"), ...working, ...asking] }
+  const order = ["a4", "a0", "a1", "a2", "a3", "open", "w3", "w0", "w1", "w2"]
+  const now = rows(lists, { order: order.map((id) => `s1:${id}`) })
+  expect(now.map((row) => [row.heading, row.title])).toEqual([
+    ["Needs you", "a4"],
+    ["Needs you", "a0"],
+    ["Needs you", "a1"],
+    ["Needs you", "a2"],
+    ["Working", "w3"],
+    ["Working", "w0"],
+    ["Working", "w1"],
   ])
+  expect(now.every((row) => row.usual)).toBe(true)
 })
 
 test("in a Project, its Tasks alone, in that order", () => {
@@ -64,7 +69,7 @@ test("in a Project, its Tasks alone, in that order", () => {
     s1: [task("a", { changed: 1 }), task("b", { changed: 2 })],
     s2: [task("c")],
   }
-  const there = rows(lists, { entered: s1, typed: true })
+  const there = rows(lists, { entered: s1 })
   expect(there.map((row) => row.id)).toEqual(["thread:s1:b", "thread:s1:a"])
   expect(there.some((row) => row.usual)).toBe(false)
 })

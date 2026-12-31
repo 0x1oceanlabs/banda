@@ -116,7 +116,12 @@ const alone = (id: string, rows: readonly MenuRow[]) => {
 const foundFor = (words: string, entered?: ProjectId): Found[] => [
   {
     ...tasksSource,
-    rows: taskRows(lists, { entered, typed: words !== "", projects, now: 10 }),
+    rows: taskRows(lists, {
+      entered,
+      ...(!words && !entered && { order: ["s1:t3", "s1:t1", "s1:t2"] }),
+      projects,
+      now: 10,
+    }),
   },
   { ...projectsSource, rows: entered ? [] : projectRows(projects) },
   { id: "files.find", label: "Files", rows: [] },
@@ -267,14 +272,11 @@ test("a row chosen by hand alone is chosen only as the very row picked, wherever
 })
 
 describe("the Banda menu", () => {
-  test("empty, it shows the Recent Threads, what waits first, and Actions", () => {
+  test("empty, it shows what calls the Person, then what is used most", () => {
     expect(labels("")).toEqual([
+      ["Needs you", ["slow hello"]],
       [
-        "Recent Tasks",
-        ["slow hello", "hello from claude", "Fix the login form"],
-      ],
-      [
-        "Actions",
+        "Suggested",
         ["New Task", "New browser", "Show or hide the sidebar", "Theme"],
       ],
     ])
@@ -290,7 +292,7 @@ describe("the Banda menu", () => {
       ],
     }
     expect(labels("", "root", undefined, more).at(-1)).toEqual([
-      "Actions",
+      "Suggested",
       [
         "New note",
         "New Task",
@@ -303,7 +305,7 @@ describe("the Banda menu", () => {
     // With its App off, an action is not there to offer.
     const off = { actions: actions.filter((one) => one.id !== "browser.new") }
     expect(labels("", "root", undefined, off).at(-1)).toEqual([
-      "Actions",
+      "Suggested",
       ["New Task", "Show or hide the sidebar", "Theme"],
     ])
   })
@@ -312,7 +314,7 @@ describe("the Banda menu", () => {
     const keys = action("menu.keys", "Every action and its key")
     const more = { actions: [...actions, keys] }
     expect(labels("", "root", undefined, more).at(-1)).toEqual([
-      "Actions",
+      "Suggested",
       [
         "New Task",
         "New browser",
@@ -385,7 +387,7 @@ describe("the Banda menu", () => {
       ["New browser", "New Task"],
     ])
     expect(labels("", "root", undefined, { weight }).at(-1)).toEqual([
-      "Actions",
+      "Suggested",
       ["New browser", "Show or hide the sidebar", "New Task", "Theme"],
     ])
   })
@@ -408,7 +410,7 @@ describe("the Banda menu", () => {
     expect(
       labels("", "root", undefined, { actions: all, weight }).at(-1)
     ).toEqual([
-      "Actions",
+      "Suggested",
       [
         "Overview",
         "Add Project",
@@ -514,7 +516,7 @@ describe("its branches and acts", () => {
   test("a device with no pick of a theme is offered none: not at the root, not on the key sheet, not by its words (ADR 0146, decision 4)", () => {
     const none = { themed: false as const }
     expect(labels("", "root", undefined, none)[1]).toEqual([
-      "Actions",
+      "Suggested",
       ["New Task", "New browser", "Show or hide the sidebar"],
     ])
     expect(

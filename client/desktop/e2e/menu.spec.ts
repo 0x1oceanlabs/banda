@@ -89,8 +89,9 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
   await sidebar.screenshot({ path: "test-results/26-sidebar.png" })
   await page.keyboard.press("Alt+Space")
   const menu = page.getByRole("dialog", { name: "Banda menu" })
-  await expect(menu.getByRole("group", { name: "Recent Tasks" })).toContainText(
-    "hello"
+  // Seen and at rest, the Task calls no one: it is found by its words.
+  await expect(menu.getByRole("group", { name: "Suggested" })).toContainText(
+    "New Task"
   )
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
@@ -172,7 +173,7 @@ test("the Banda menu goes into a Project, and Tab shows what a row can do", asyn
     "hello"
   )
   await search.press("Backspace")
-  await expect(menu.getByRole("group", { name: "Recent Tasks" })).toBeVisible()
+  await expect(menu.getByRole("group", { name: "Suggested" })).toBeVisible()
 
   // Tab on a Thread shows its acts; Archive thread puts it away.
   await search.fill("hello")
