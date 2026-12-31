@@ -66,6 +66,7 @@ import {
 } from "./drafted"
 import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
 import { useWhenRead } from "./when-read"
+import { sameThere } from "../composer/where"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { keepFile } from "@banda/ui/lib/upload"
@@ -348,11 +349,7 @@ export function useThreadSession({
   // The account chosen on another machine, found on this one.
   const { wanted } = args
   const same =
-    thread === null && wanted
-      ? offered.find(
-          (one) => one.name === wanted.name && one.harness === wanted.harness
-        )?.id
-      : undefined
+    thread === null && wanted ? sameThere(offered, wanted)?.id : undefined
   useEffect(() => {
     if (same !== undefined)
       update({ ...args, harness: same, wanted: undefined })

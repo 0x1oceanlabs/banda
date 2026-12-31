@@ -102,14 +102,33 @@ export function chipsOf(path: readonly Branch[]): string[] {
   return names.filter((name, at) => name !== names[at - 1])
 }
 
+/** The words the source gone into keeps (`Source.words`). */
+function keptIn(path: readonly Branch[]): string | undefined {
+  const inside = path.at(-1)
+  return inside?.kind === "inside" ? inside.source.words : undefined
+}
+
+/** What the field holds as the menu goes into `path`. */
+export const startsWith = (path: readonly Branch[]) =>
+  keptIn(path) ?? wordsIn(path)
+
+/** Whether Esc clears `words` first: words a source keeps go back with it. */
+export const clears = (path: readonly Branch[], words: string) =>
+  keptIn(path) === undefined && words !== wordsIn(path)
+
 /** Where ⌫ on an empty field goes: the branch above, its field as it is
- * there, or as Add Project's steps say (`wordsBack`). */
-export function back(path: readonly Branch[]): {
-  path: Branch[]
-  words: string
-} {
+ * there, or as Add Project's steps say (`wordsBack`); the `words` a source
+ * keeps go along. */
+export function back(
+  path: readonly Branch[],
+  words = ""
+): { path: Branch[]; words: string } {
   const left = path.slice(0, -1)
-  return { path: left, words: wordsBack(path.at(-1), left) }
+  if (keptIn(path) !== undefined) return { path: left, words }
+  return {
+    path: left,
+    words: keptIn(left) ?? wordsBack(path.at(-1), left),
+  }
 }
 
 /** "Add Project" as a row leads to it, while the menu has its steps
@@ -138,16 +157,25 @@ export function branchInto(
     : { kind: "inside", id, source }
 }
 
-/** `path` with `branch` gone into: in place of the same source where it is
- * on the way there, as what was picked in a list changes what led to it. */
-export function goneInto(path: readonly Branch[], branch: Branch): Branch[] {
+/** `path`, where `words` are typed, with `branch` gone into: in place of the
+ * same source where it is on the way there, as what was picked in a list
+ * changes what led to it. A source that keeps its words has them there. */
+export function goneInto(
+  path: readonly Branch[],
+  branch: Branch,
+  words: string
+): Branch[] {
   const same = path.findIndex(
     (one) =>
       one.kind === "inside" &&
       branch.kind === "inside" &&
       one.source.id === branch.source.id
   )
-  return [...(same < 0 ? path : path.slice(0, same)), branch]
+  const way = path.slice(0, same < 0 ? undefined : same)
+  const last = way.at(-1)
+  if (same < 0 && last?.kind === "inside" && keptIn(way) !== undefined)
+    way.splice(-1, 1, { ...last, source: { ...last.source, words } })
+  return [...way, branch]
 }
 
 /** The route of "Locate folder" for a missing Project. */
@@ -181,7 +209,7 @@ export function openingAt(at?: RowSource): Opening {
 }
 
 /** The menu at its root, inside `path`. */
-function openingInside(path: Branch[], words = wordsIn(path)): Opening {
+function openingInside(path: Branch[], words = startsWith(path)): Opening {
   return { ...openingAt(), path, words }
 }
 

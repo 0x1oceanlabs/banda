@@ -51,6 +51,7 @@ import {
   branchInto,
   goneInto,
   chipsOf,
+  clears,
   type Choice,
   isBranch,
   isOwn,
@@ -60,6 +61,7 @@ import {
   type Opening,
   type Own,
   type Sources,
+  startsWith,
   verbOf,
 } from "./menu"
 import { chosenAt, FIRST, isByHand, type Picked, ranked } from "./rank"
@@ -68,7 +70,6 @@ import {
   machinesOn,
   type On,
   onIn,
-  wordsIn,
   isPathField,
   restarted,
   lookedAt,
@@ -466,7 +467,7 @@ const Menu = memo(function Menu({
 
   // What was said of the step before goes with it. A step that is refused
   // says so after, as a restore's.
-  const restart = (next: Branch[], typed = wordsIn(next)) => {
+  const restart = (next: Branch[], typed = startsWith(next)) => {
     quiet()
     setPath(next)
     setWords(typed)
@@ -612,7 +613,7 @@ const Menu = memo(function Menu({
       title = "",
     }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
     const act = { id: row.id, name: title }
-    if (into) restart(goneInto(path, branchInto(into, row.id, projects)))
+    if (into) restart(goneInto(path, branchInto(into, row.id, projects), words))
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else if (here) {
@@ -646,7 +647,7 @@ const Menu = memo(function Menu({
   }
 
   const goBack = () => {
-    const went = back(path)
+    const went = back(path, words)
     restart(went.path, went.words)
   }
   useEffect(() => {
@@ -654,7 +655,7 @@ const Menu = memo(function Menu({
       if (taking) letKeyGo()
       else if (acting) setActing(undefined)
       // A path of its own, so what this step asked for is let go.
-      else if (words !== wordsIn(path)) restart([...path])
+      else if (clears(path, words)) restart([...path])
       else if (path.length > opening.path.length) goBack()
       else return false
       return true

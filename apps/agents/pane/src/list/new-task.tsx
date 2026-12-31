@@ -15,7 +15,13 @@ import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { BotIcon, SquarePenIcon } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { usePlaces } from "../composer/NewThread"
-import { machinesOffered, projectsOffered } from "../composer/where"
+import {
+  machinesOffered,
+  offerDetail,
+  OWN_FOLDER,
+  projectsOffered,
+  sameThere,
+} from "../composer/where"
 import { useAccounts } from "../harnesses"
 import { useAgentsTold, useStartsOn } from "../thread/starts-on"
 
@@ -24,33 +30,26 @@ export type Picked = {
   project: ProjectId
   /** The Harness picked; with none, or where that machine has it not, the
    * one that machine starts it on. */
-  harness?: string
+  harness?: HarnessView
+  /** What is typed: what it is asked. */
   ask: string
 }
 
 /** A new Task as `picked`, looked into. A pick leads into it anew, on that
- * Project's machine, with the words typed by then. */
+ * Project's machine. */
 export function newTaskIn(picked: Picked): Source {
-  const { project } = picked
-  let ask = picked.ask
-  const typed = (words: string) => {
-    ask = words
-  }
   return {
     id: "agents.new",
     label: "New Task",
-    on: project,
-    words: () => ask,
-    Find: (props) => <NewTask {...props} picked={picked} typed={typed} />,
+    on: picked.project,
+    words: picked.ask,
+    Find: (props) => <NewTask {...props} picked={picked} />,
   }
 }
 
 /** What its machine says of where a Task may start. */
 type Known = {
-  places: Pick<
-    ReturnType<typeof usePlaces>,
-    "groups" | "mine" | "machine" | "projectOf" | "nameOf"
-  >
+  places: ReturnType<typeof usePlaces>
   /** The Harnesses that start a new Task; none before its machine said them. */
   harnesses?: readonly HarnessView[]
   /** The one its machine starts it on by itself. */
@@ -77,35 +76,37 @@ function NewTask({
   words,
   found,
   picked,
-  typed,
-}: FindProps & { picked: Picked; typed: (words: string) => void }) {
+}: FindProps & { picked: Picked }) {
   const known = useKnown(engine, picked.project)
   const rows = useMemo(
     () => newRows({ ...picked, ask: words }, known),
     [picked, words, known]
   )
-  useLayoutEffect(() => {
-    typed(words)
-    found(rows, false, OVER)
-  }, [typed, words, found, rows])
+  useLayoutEffect(() => found(rows, false, OVER), [found, rows])
   return null
 }
 
 const OVER = { placeholder: "What should be done?", typed: true } as const
 
-/** The Harness it starts on: the one picked, where that machine has it, else
- * the one that machine starts it on. */
-const harnessOf = ({ harness }: Picked, { harnesses, starts }: Known) =>
-  harnesses?.find(({ id }) => id === harness) ??
-  harnesses?.find(({ id }) => id === starts)
+/** The Harness picked, as its machine has it; it holds till that machine says
+ * it has it not. */
+const pickedOn = ({ harness }: Picked, { harnesses }: Known) =>
+  harness && harnesses
+    ? (harnesses.find(({ id }) => id === harness.id) ??
+      sameThere(harnesses, harness))
+    : harness
+
+/** The Harness it starts on: the one picked, else its machine's own. */
+const harnessOf = (picked: Picked, known: Known) =>
+  pickedOn(picked, known) ??
+  known.harnesses?.find(({ id }) => id === known.starts)
 
 /** The Task to start, once it is asked something, then what is picked. */
 export function newRows(picked: Picked, known: Known): MenuRow[] {
   const { project, ask } = picked
   const { groups, mine, machine, projectOf, nameOf } = known.places
   const harness = harnessOf(picked, known)
-  // A pick holds till that machine says it has it not.
-  const own = known.harnesses ? harness?.id : picked.harness
+  const own = pickedOn(picked, known)
   const none = project === machine
   const now = none ? undefined : projectOf(project)
   const on = mine && nameOf(mine)
@@ -146,7 +147,7 @@ export function newRows(picked: Picked, known: Known): MenuRow[] {
         project,
         ask,
         // One not picked is its machine's to choose, as it starts.
-        ...(picked.harness && own === picked.harness && { harness: own }),
+        ...(own && { harness: own.id }),
       }),
   }
   return [start, ...rows]
@@ -190,16 +191,17 @@ export const OFFERS: Record<
 > = {
   project(picked, { places: { groups, mine, machine, nameOf } }) {
     const { project } = picked
-    const rows = projectsOffered(groups, mine?.host).map(
-      ({ project: one, on, twin }): MenuRow => ({
-        ...pick(picked, one.id, { project: one.id }, one.id === project),
-        title: one.name,
-        detail: [twin && one.folder, on && `on ${nameOf(on).name}`]
-          .filter(Boolean)
-          .join(" · "),
-        icon: <ProjectSign project={one} size={20} />,
-      })
-    )
+    const rows = projectsOffered(groups, mine?.host).map((offer): MenuRow => ({
+      ...pick(
+        picked,
+        offer.project.id,
+        { project: offer.project.id },
+        offer.project.id === project
+      ),
+      title: offer.project.name,
+      detail: offerDetail(offer, nameOf),
+      icon: <ProjectSign project={offer.project} size={20} />,
+    }))
     if (!machine) return rows
     const none = pick(
       picked,
@@ -211,7 +213,7 @@ export const OFFERS: Record<
       {
         ...none,
         title: NO_PROJECT,
-        detail: "A folder of its own",
+        detail: OWN_FOLDER,
         icon: <ProjectSign project={undefined} size={20} />,
       },
       ...rows,
@@ -220,7 +222,7 @@ export const OFFERS: Record<
   agent(picked, known) {
     const now = harnessOf(picked, known)
     return (known.harnesses ?? []).map((one) => ({
-      ...pick(picked, `agent.${one.id}`, { harness: one.id }, one === now),
+      ...pick(picked, `agent.${one.id}`, { harness: one }, one === now),
       title: one.name,
       icon: <Emblem of={one} />,
     }))

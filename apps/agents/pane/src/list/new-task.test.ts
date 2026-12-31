@@ -1,16 +1,16 @@
 /** A new Task looked into from the Banda menu. */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { HarnessView } from "@banda/contract/harnesses"
-import type { FindProps, MenuRow, WindowApi } from "@banda/ui/module"
+import type { MenuRow, WindowApi } from "@banda/ui/module"
 import { expect, test, vi } from "vitest"
 import type { Group } from "../composer/where"
-import { newRows, newTaskIn, OFFERS, type Picked } from "./new-task"
+import { newRows, OFFERS, type Picked } from "./new-task"
 
 const id = (one: string) => one as ProjectId
 const project = (name: string, source?: string) =>
   ({ id: name, name, folder: `/${name}`, source }) as unknown as ProjectSummary
 const harness = (name: string) =>
-  ({ id: name, name, enabled: true }) as unknown as HarnessView
+  ({ id: name, name, harness: name, enabled: true }) as unknown as HarnessView
 
 const here: Group = {
   away: false,
@@ -60,27 +60,41 @@ test("it says where it starts and on which Agent, its machine's own unless one i
     "Machine: mac",
   ])
   const ask = "Fix it"
-  const asked = newRows(picking({ ask, harness: "claude" }), known(both))
+  const asked = newRows(
+    picking({ ask, harness: harness("claude") }),
+    known(both)
+  )
   expect(asked[0]).toMatchObject({ title: "“Fix it”", verb: "Start" })
   expect(started(asked)).toEqual([
     "task.new",
     { project: "banda", ask, harness: "claude" },
   ])
   // None picked, or one that machine has not: it is that machine's to say.
-  for (const harness of [undefined, "gone"])
-    expect(started(newRows(picking({ ask, harness }), known(both)))).toEqual([
-      "task.new",
-      { project: "banda", ask },
-    ])
+  for (const one of [undefined, harness("gone")])
+    expect(
+      started(newRows(picking({ ask, harness: one }), known(both)))
+    ).toEqual(["task.new", { project: "banda", ask }])
 })
 
 test("a pick holds while its machine has not said its Agents, and nothing untrue is said of them", () => {
   const silent = known(both, { harnesses: undefined, starts: undefined })
-  const rows = newRows(picking({ ask: "Fix it", harness: "claude" }), silent)
-  expect(named(rows)).toContain("Agent")
+  const rows = newRows(
+    picking({ ask: "Fix it", harness: harness("claude") }),
+    silent
+  )
+  expect(named(rows)).toContain("Agent: claude")
+  expect(named(newRows(picking(), silent))).toContain("Agent")
   expect(started(rows)![1]).toMatchObject({ harness: "claude" })
   const none = known(both, { harnesses: [] })
   expect(named(newRows(picking(), none))).toContain("Agent: None is set up")
+})
+
+test("an Agent picked is found on another machine by its name, where its ID is another", () => {
+  const there = { ...harness("claude"), id: "claude-2" }
+  const picked = picking({ ask: "Fix it", harness: harness("claude") })
+  expect(started(newRows(picked, known(both, { harnesses: [there] })))).toEqual(
+    ["task.new", { project: "banda", ask: "Fix it", harness: "claude-2" }]
+  )
 })
 
 test("with one machine it asks for none; in no Project it says so", () => {
@@ -97,7 +111,7 @@ test("a pick leads into it anew, on that Project's machine, with the words kept"
     ["site", false],
   ])
   const site = projects[2]!.inside!
-  expect([site.id, site.on, site.words?.()]).toEqual([
+  expect([site.id, site.on, site.words]).toEqual([
     "agents.new",
     "site",
     "Fix it",
@@ -115,15 +129,4 @@ test("a machine it cannot go to says why, and changes nothing", async () => {
   const row = OFFERS.machine(picking(), away)[1]!
   expect(row).toMatchObject({ title: "arc", aside: "away" })
   await expect(row.here?.()).rejects.toThrow("Not on arc: away")
-})
-
-test("it keeps the words typed last", () => {
-  const source = newTaskIn({ project: id("banda"), ask: "one" })
-  const { props } = (
-    source.Find as (props: FindProps) => {
-      props: { typed: (words: string) => void }
-    }
-  )({} as FindProps)
-  props.typed("two")
-  expect(source.words?.()).toBe("two")
 })

@@ -647,32 +647,31 @@ test("an answer refused after a step back is told by its name; another act meanw
 
 /** One whose words are kept, with a list a pick leads back into it from. */
 const draft = (color: string, ask = ""): Source => {
-  let kept = ask
-  const colors: Source = {
-    id: "draft.colors",
-    label: "Colors",
-    sift: Infinity,
-    Find: function Find({ found }: FindProps) {
-      useLayoutEffect(() => {
-        const into = (title: string): MenuRow => ({
-          id: `draft.${title}`,
-          title,
-          inside: draft(title, kept),
-        })
-        found([into("Red"), into("Blue")])
-      }, [found])
-      return null
-    },
+  const colors = (kept: string): Source => {
+    const into = (title: string): MenuRow => ({
+      id: `draft.${title}`,
+      title,
+      inside: draft(title, kept),
+    })
+    const picks = [into("Red"), into("Blue")]
+    return {
+      id: "draft.colors",
+      label: "Colors",
+      sift: Infinity,
+      Find: function Find({ found }: FindProps) {
+        useLayoutEffect(() => found(picks), [found])
+        return null
+      },
+    }
   }
   return {
     id: "draft",
     label: "Draft",
-    words: () => kept,
+    words: ask,
     Find: function Find({ words, found }: FindProps) {
       useLayoutEffect(() => {
-        kept = words
         const row = { id: "draft.color", title: `Color ${color}` }
-        found([{ ...row, inside: colors }], false, { typed: true })
+        found([{ ...row, inside: colors(words) }], false, { typed: true })
       }, [words, found])
       return null
     },
@@ -691,13 +690,14 @@ test("words a source keeps are there after a list, and go along on the way back;
   await press("Enter")
   expect(rows()).toEqual(["Color Blue"])
   expect(field().value).toBe("fix it")
+  await type("fix it now ")
   await press("Enter")
   await press("Backspace")
-  expect(field().value).toBe("fix it")
+  expect(field().value).toBe("fix it now ")
   // One step from the root, though it was gone into twice.
   await press("Escape")
   expect(field().placeholder).toBe("Search or do anything")
-  expect(field().value).toBe("fix it")
+  expect(field().value).toBe("fix it now ")
   lampRows.pop()
 })
 

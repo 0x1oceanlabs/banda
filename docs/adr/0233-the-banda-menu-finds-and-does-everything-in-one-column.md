@@ -135,6 +135,7 @@ the theme and turns on "keep awake" without leaving it.
    | `Find` | its rows, for the words and the Project looked in |
    | `label`, `kind` | its heading, and what one of its rows is |
    | `sift` | it says all its rows, and the menu finds among them |
+   | `words` | what its field starts with; the menu keeps what is typed there, on the way in and back |
    | `numbered`, `on` | a number chooses the row of that place; the Project it looks in |
    | `used`, `usualLabel`, `placeholder`, `project`, `route` | what it offers with no words; its field; the Project it is; the route it answers |
 

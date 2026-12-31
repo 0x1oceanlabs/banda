@@ -37,6 +37,8 @@ import {
   type Group,
   groupsOf,
   machinesOffered,
+  offerDetail,
+  OWN_FOLDER,
   projectsOffered,
   THIS_MACHINE,
 } from "./where"
@@ -227,26 +229,28 @@ export function StartsWhere({
               <DropdownMenuRadioItem value={machine} closeOnClick>
                 <ProjectSign project={undefined} />
                 {nothing}
-                {!arc && <span className={MENU_KEY}>A folder of its own</span>}
+                {!arc && <span className={MENU_KEY}>{OWN_FOLDER}</span>}
               </DropdownMenuRadioItem>
-              {offered.map(({ project: one, on: other, twin }) => (
-                <DropdownMenuRadioItem
-                  key={one.id}
-                  value={one.id}
-                  closeOnClick
-                  title={one.folder}
-                >
-                  <ProjectSign project={one} />
-                  <span className="min-w-0 truncate">{one.name}</span>
-                  {(other || twin) && (
-                    <span className={cn(MENU_KEY, "min-w-0 truncate pl-4")}>
-                      {[twin && one.folder, other && `on ${nameOf(other).name}`]
-                        .filter(Boolean)
-                        .join(" \u00b7 ")}
-                    </span>
-                  )}
-                </DropdownMenuRadioItem>
-              ))}
+              {offered.map((offer) => {
+                const one = offer.project
+                const detail = offerDetail(offer, nameOf)
+                return (
+                  <DropdownMenuRadioItem
+                    key={one.id}
+                    value={one.id}
+                    closeOnClick
+                    title={one.folder}
+                  >
+                    <ProjectSign project={one} />
+                    <span className="min-w-0 truncate">{one.name}</span>
+                    {detail && (
+                      <span className={cn(MENU_KEY, "min-w-0 truncate pl-4")}>
+                        {detail}
+                      </span>
+                    )}
+                  </DropdownMenuRadioItem>
+                )
+              })}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
           {((works && !none) || onAdd) && <DropdownMenuSeparator />}

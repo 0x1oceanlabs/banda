@@ -465,7 +465,7 @@ test("words typed in the Banda menu go to the Person's Arc, which it names; with
   expect(tasksOf(window)).toHaveLength(1)
 })
 
-test("a Task at work is looked into from the Banda menu: its Plan, words written to it, and Stop", async () => {
+test("a Task at work is looked into from the Banda menu: its Plan, Stop, and words written to it", async () => {
   window = await startWindow()
   const { page } = window
   const { thread, composer } = await draftTask(window)
@@ -484,26 +484,22 @@ test("a Task at work is looked into from the Banda menu: its Plan, words written
 
   const menu = await bandaMenu(page)
   const options = menu.getByRole("option")
-  const into = async () => {
-    await expect(options.first()).toContainText("sort the list")
-    await page.keyboard.press("ArrowRight")
-    await expect(options).toHaveCount(3)
-    await expect(options.first()).toHaveText("Open the Task")
-  }
-  await into()
+  await expect(options.first()).toContainText("sort the list")
+  await page.keyboard.press("ArrowRight")
+  await expect(options).toHaveCount(3)
+  await expect(options.first()).toHaveText("Open the Task")
   await expect(menu.getByText("Sort it")).toBeVisible()
   await expect(menu.getByText(/^Working/)).toBeVisible()
-  await page.keyboard.type("2 by name")
-  await expect(options).toHaveText(["“2 by name”"])
-  await page.keyboard.press("Enter")
-  await expect(menu.getByRole("status")).toContainText("Sent to")
-  await into()
   await page.keyboard.press("ArrowDown")
   await expect(menu.getByRole("option", { selected: true })).toContainText(
     "Stop"
   )
   await page.keyboard.press("Enter")
   await expect(menu.getByRole("status")).toHaveText("Stopped")
+  await page.keyboard.type("2 by name")
+  await expect(options).toHaveText(["“2 by name”"])
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toContainText("Sent to")
   await page.keyboard.press("Escape")
   await expect(thread.getByText("2 by name").first()).toBeVisible()
 })

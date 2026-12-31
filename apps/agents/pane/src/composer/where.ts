@@ -74,6 +74,28 @@ export type ProjectOffer = {
   twin: boolean
 }
 
+/** What tells an offer apart: its folder, and the machine it goes to. */
+export const offerDetail = (
+  { project, on, twin }: ProjectOffer,
+  nameOf: (group: Group) => { name: string }
+) =>
+  [twin && project.folder, on && `on ${nameOf(on).name}`]
+    .filter(Boolean)
+    .join(" \u00b7 ")
+
+/** What No Project says of where its Task works. */
+export const OWN_FOLDER = "A folder of its own"
+
+/** The account chosen on another machine, as this one has it, by its name
+ * and its Harness: its ID may be another there. */
+export const sameThere = <T extends { name: string; harness: string }>(
+  offered: readonly T[],
+  wanted: { name: string; harness: string }
+) =>
+  offered.find(
+    (one) => one.name === wanted.name && one.harness === wanted.harness
+  )
+
 /** A machine it may start on, the one it is on too. */
 export type MachineOffer = {
   group: Group
