@@ -500,7 +500,7 @@ function NameField({
       defaultValue={value}
       placeholder={placeholder}
       maxLength={NAME_MOST}
-      className="h-9 w-56"
+      className="w-56"
       onBlur={(event) => commit(event.currentTarget.value)}
       onKeyDown={(event) => {
         if (event.key === "Enter") commit(event.currentTarget.value)
@@ -708,7 +708,7 @@ function HostRow({
           </span>
         )}
         <span
-          className="ml-auto flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground tabular-nums"
+          className="ml-auto flex shrink-0 items-center gap-1 text-meta text-muted-foreground tabular-nums"
           title={why}
         >
           {battery && <BatteryIcon battery={battery} />}
@@ -800,7 +800,7 @@ function HostRow({
                 about={awake.about}
               >
                 {battery && (
-                  <span className="flex items-center gap-1.5 text-ui tabular-nums">
+                  <span className="flex items-center gap-2 text-ui tabular-nums">
                     <BatteryIcon battery={battery} />
                     {batteryWords(battery)}
                   </span>

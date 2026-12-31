@@ -93,7 +93,7 @@ export function UpdatesRow({
       about={withRefused(line, refused) || undefined}
       wrong={problem ? [problem] : undefined}
     >
-      <span className="flex items-center gap-1.5">
+      <span className="flex items-center gap-2">
         {row.act === "update" && live && (
           <Button size="sm" onClick={() => restart.update(machine, row)}>
             Update

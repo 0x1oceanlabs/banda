@@ -185,7 +185,7 @@ export function AgentsSettings({
   const nameOf = (id: string) => list.find((one) => one.id === id)?.name ?? id
   const signInOf = (id: string) => signIns.find((one) => one.account === id)
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       {(answer.default !== undefined || starts || refusal) && (
         <StartAccounts
           machine={scoped}
@@ -235,7 +235,7 @@ export function AgentsSettings({
         {!answer.refused && (
           <Button
             variant="outline"
-            className="h-auto min-h-9 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
+            className="h-auto min-h-8 justify-start border-dashed text-left whitespace-normal text-muted-foreground"
             onClick={() => setAdding({})}
           >
             <PlusIcon />
@@ -328,9 +328,9 @@ function StartAccounts({
         </div>
       </CardHeader>
       {chosen.default !== undefined && (
-        <CardContent className="flex flex-col divide-y border-t">
+        <CardContent className="-mb-(--card-spacing) flex flex-col divide-y border-t px-0">
           <Keyed dataKey="start.account">
-            <Row title="Default" about="First choice for new Tasks.">
+            <Row inset title="Default" about="First choice for new Tasks.">
               <AccountSelect
                 label="Default account"
                 value={chosen.default}
@@ -345,6 +345,7 @@ function StartAccounts({
           </Keyed>
           <Keyed dataKey="start.fallback">
             <Row
+              inset
               title="Fallback"
               about="Used when the default can’t take new Tasks."
             >
@@ -368,7 +369,7 @@ function StartAccounts({
               />
             </Row>
           </Keyed>
-          <p className="pt-2 text-meta text-muted-foreground">
+          <p className="px-3 py-2 text-meta text-muted-foreground">
             Running Tasks stay on their current account.{still && ` ${still}`}
           </p>
           {refused.map((message) => (

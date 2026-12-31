@@ -13,18 +13,10 @@ import {
   CollapsibleTrigger,
 } from "@banda/ui/components/collapsible"
 import { Copyable } from "@banda/ui/components/copyable"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemFooter,
-  ItemTitle,
-} from "@banda/ui/components/item"
+import { RowFrame } from "@banda/ui/components/setting-row"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { hasGaps, hasLinks, holdsWhole } from "@banda/ui/hooks/use-status"
 import { isMac } from "@banda/ui/lib/keys"
-import { cn } from "@banda/ui/lib/utils"
 import {
   BellOffIcon,
   BotIcon,
@@ -269,7 +261,7 @@ function Links({ fence }: { fence: Fence & { fence: "holds" } }) {
  * it, not to read. */
 function Details({ words }: { words: string }) {
   return (
-    <Collapsible className="flex min-w-0 flex-col gap-1.5">
+    <Collapsible className="flex min-w-0 flex-col gap-2">
       <CollapsibleTrigger className="group self-start text-meta text-muted-foreground hover:text-foreground">
         <span className="group-data-panel-open:hidden">▸</span>
         <span className="hidden group-data-panel-open:inline">▾</span> Details
@@ -284,14 +276,11 @@ function Details({ words }: { words: string }) {
 export function FenceRow({
   fence,
   there,
-  lit,
   onAgents,
 }: {
   fence: Fence
   /** Another machine's name, where the fence is its. */
   there?: string
-  /** A link named it: it shows lit. */
-  lit: boolean
   /** Opens Settings → Agents, where each Harness's new Threads' mode is. */
   onAgents?: () => void
 }) {
@@ -299,56 +288,52 @@ export function FenceRow({
   const shown = shownOf(fence, quit, there)
   const whole = holdsWhole(fence)
   return (
-    <Item
-      data-key="fence"
-      className={cn(
-        "rounded-none px-4 transition-colors",
-        lit && "bg-accent/60"
-      )}
-    >
-      <ItemContent>
-        <ItemTitle>Fence</ItemTitle>
-        <ItemDescription className="text-meta">{shown.about}</ItemDescription>
-      </ItemContent>
-      <ItemActions
-        className="font-mono text-meta text-muted-foreground"
-        title={shown.layers}
-      >
-        {shown.word}
-      </ItemActions>
-      <ItemFooter className="min-w-0 flex-col items-stretch gap-2.5">
-        {shown.more}
-        {shown.word === "off" && (
-          <Note icon={ShieldAlertIcon}>
-            In Full access, an Agent is you, in Banda too. Supervised asks
-            before it changes anything.
-          </Note>
-        )}
-        {shown.lists && <Lists {...shown.lists} />}
-        <div className="-ml-2.5 flex flex-wrap items-center gap-1">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground"
-            onClick={() => window.open(DOCS, "_blank", "noopener,noreferrer")}
-          >
-            How it works
-            <ExternalLinkIcon data-icon="inline-end" />
-          </Button>
-          {!whole && onAgents && (
+    <RowFrame
+      dataKey="fence"
+      title="Fence"
+      about={shown.about}
+      under={
+        <>
+          {shown.more}
+          {shown.word === "off" && (
+            <Note icon={ShieldAlertIcon}>
+              In Full access, an Agent is you, in Banda too. Supervised asks
+              before it changes anything.
+            </Note>
+          )}
+          {shown.lists && <Lists {...shown.lists} />}
+          <div className="-ml-3.5 flex flex-wrap items-center gap-1">
             <Button
               variant="ghost"
               size="sm"
               className="text-muted-foreground"
-              onClick={onAgents}
+              onClick={() => window.open(DOCS, "_blank", "noopener,noreferrer")}
             >
-              <BotIcon data-icon="inline-start" />
-              New Tasks' mode
+              How it works
+              <ExternalLinkIcon data-icon="inline-end" />
             </Button>
-          )}
-        </div>
-      </ItemFooter>
-    </Item>
+            {!whole && onAgents && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground"
+                onClick={onAgents}
+              >
+                <BotIcon data-icon="inline-start" />
+                New Tasks' mode
+              </Button>
+            )}
+          </div>
+        </>
+      }
+    >
+      <span
+        className="font-mono text-meta text-muted-foreground"
+        title={shown.layers}
+      >
+        {shown.word}
+      </span>
+    </RowFrame>
   )
 }
 
@@ -399,7 +384,7 @@ function Note({
   children: React.ReactNode
 }) {
   return (
-    <p className="flex items-start gap-1.5 text-meta text-muted-foreground">
+    <p className="flex items-start gap-1 text-meta text-muted-foreground">
       <Icon className="mt-px size-3.5 shrink-0" />
       <span className="min-w-0">{children}</span>
     </p>

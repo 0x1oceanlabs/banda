@@ -50,7 +50,7 @@ export function MachinePicker({
     if (text.trim() !== named.name) onName(text.trim())
   }
   return (
-    <div className="flex flex-col gap-2.5">
+    <div className="flex flex-col gap-2">
       <div>
         <div className="text-ui font-medium">Name and icon</div>
         <div className="text-meta text-muted-foreground">{about}</div>
@@ -81,7 +81,7 @@ export function MachinePicker({
       />
       <div
         aria-label="How it shows"
-        className="flex flex-col gap-1.5 rounded-control border px-2.5 py-2 text-meta"
+        className="flex flex-col gap-2 rounded-control border px-2.5 py-2 text-meta"
       >
         <div className="flex items-center gap-2">
           <span className="w-10 shrink-0 text-muted-foreground">Label</span>
@@ -89,7 +89,7 @@ export function MachinePicker({
         </div>
         <div className="flex min-w-0 items-center gap-2">
           <span className="w-10 shrink-0 text-muted-foreground">Row</span>
-          <span className="flex min-w-0 items-center gap-1.5">
+          <span className="flex min-w-0 items-center gap-2">
             {project && <ProjectSign project={project} size={14} />}
             <span className="truncate">{project?.name ?? "Project"}</span>
             <MachineMark named={shown} form="compact" />

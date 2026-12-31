@@ -47,7 +47,7 @@ export function SharingSettings({ engine }: SectionProps) {
   return (
     <div className="flex flex-col gap-4">
       <Rows>
-        <div className="flex items-center gap-3 px-4 py-3">
+        <div className="flex items-center gap-3 px-3 py-3">
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
             <span className="text-ui">Your ID</span>
             <span className="text-meta text-muted-foreground">
@@ -90,7 +90,7 @@ export function SharingSettings({ engine }: SectionProps) {
                 <SentRow key={`${sent.made}:${sent.event}`} sent={sent} />
               ))
             ) : (
-              <p className="px-4 py-3 text-ui text-muted-foreground">
+              <p className="px-3 py-3 text-ui text-muted-foreground">
                 Nothing sent. Each event shows here before it goes, exactly as
                 it goes.
               </p>
@@ -99,7 +99,7 @@ export function SharingSettings({ engine }: SectionProps) {
         </Group>
       )}
       {shared?.never && (
-        <p className="rounded-control border border-dashed px-4 py-2 text-meta text-muted-foreground">
+        <p className="rounded-control border border-dashed px-3 py-2 text-meta text-muted-foreground">
           {NEVER[shared.never]}
         </p>
       )}
@@ -119,7 +119,7 @@ function SentRow({ sent }: { sent: Sent }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex items-center gap-2.5 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center gap-2 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="font-mono text-meta">{sent.event}</span>
         <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
@@ -133,7 +133,7 @@ function SentRow({ sent }: { sent: Sent }) {
         </span>
       </button>
       {open && (
-        <pre className="mx-4 mb-3 overflow-auto rounded-control bg-muted px-2.5 py-2 font-mono text-meta leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        <pre className="mx-3 mb-3 overflow-auto rounded-control bg-muted px-2.5 py-2 font-mono text-meta leading-relaxed whitespace-pre-wrap text-muted-foreground">
           {sent.json}
         </pre>
       )}

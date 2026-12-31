@@ -150,7 +150,7 @@ export function SignField({
         render={
           <Button
             variant="ghost"
-            className="size-12 p-1"
+            className="-mr-1 size-12 p-1"
             aria-label="Change the Project's sign"
           />
         }
@@ -245,7 +245,7 @@ export function SignField({
           />
         )}
         {(way === "letters" || way === "icon") && (
-          <div role="radiogroup" aria-label="Colour" className="flex gap-1.5">
+          <div role="radiogroup" aria-label="Colour" className="flex gap-2">
             {COLORS.map(({ color: one, name }) => (
               <button
                 key={name}

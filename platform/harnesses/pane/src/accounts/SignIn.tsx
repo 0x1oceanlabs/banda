@@ -292,7 +292,7 @@ function TerminalWay({
   // The line is that machine's program and paths, so it runs nowhere else.
   const where = on ? ` on ${on}` : ""
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {project ? (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -325,7 +325,7 @@ function TerminalWay({
         </span>
       )}
       {starting.problem && <Problem>{starting.problem}</Problem>}
-      <div className="flex items-center gap-1.5">
+      <div className="flex items-center gap-2">
         <code className="min-w-0 flex-1 truncate rounded-control bg-muted px-2 py-1 font-mono text-meta">
           {line}
         </code>
@@ -354,7 +354,7 @@ export function Warning({ children }: { children: React.ReactNode }) {
   return (
     <p
       role="status"
-      className="flex items-start gap-1.5 text-meta text-muted-foreground"
+      className="flex items-start gap-1 text-meta text-muted-foreground"
     >
       <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
       <span>{children}</span>

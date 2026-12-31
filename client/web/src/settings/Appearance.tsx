@@ -132,8 +132,8 @@ export function Appearance() {
   )
   return (
     <>
-      <div className="flex flex-col gap-1.5">
-        <h2 className="px-1 text-meta font-medium text-muted-foreground">
+      <div className="flex flex-col gap-2">
+        <h2 className="px-3 text-meta font-medium text-muted-foreground">
           {THEME_ROW.title}
         </h2>
         <Keyed
@@ -193,7 +193,7 @@ export function ShownLook() {
       <Rows>
         <Keyed
           dataKey={THEME_ROW.key}
-          className="flex items-baseline gap-3 px-4 py-3 text-ui"
+          className="flex items-baseline gap-3 px-3 py-3 text-ui"
         >
           <span className="flex-1 font-medium">{THEME_ROW.title}</span>
           <span className="min-w-0 text-right text-muted-foreground">
@@ -218,7 +218,7 @@ function Card({ card, onPick }: { card: ThemeCard; onPick: () => void }) {
       data-theme={card.value}
       onClick={onPick}
       className={cn(
-        "flex min-w-0 flex-col gap-2 rounded-card p-1.5 pb-2 text-left hover:bg-accent/60",
+        "flex min-w-0 flex-col gap-2 rounded-card p-2 text-left hover:bg-accent/60",
         card.current && "inset-ring-2 inset-ring-focus"
       )}
     >
@@ -230,7 +230,7 @@ function Card({ card, onPick }: { card: ThemeCard; onPick: () => void }) {
         {right && <Half of={right} side="right" />}
       </span>
       <span className="flex min-w-0 flex-col px-1">
-        <span className="flex items-center gap-1.5 text-ui font-medium">
+        <span className="flex items-center gap-2 text-ui font-medium">
           <span className="truncate">{card.title}</span>
           {card.current && (
             <CheckIcon className="ml-auto size-3.5 shrink-0 text-focus" />

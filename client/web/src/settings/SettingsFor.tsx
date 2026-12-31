@@ -43,7 +43,7 @@ export function SettingsFor({
   ]
   const id = useId()
   return (
-    <div className="flex flex-wrap items-center gap-2.5 border-b px-4 py-2 text-ui text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-2 border-b px-3 py-2 text-ui text-muted-foreground">
       <span
         id={id}
         className={all ? "sr-only @md/usage:not-sr-only" : undefined}

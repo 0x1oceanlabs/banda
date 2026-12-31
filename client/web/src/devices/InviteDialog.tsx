@@ -635,7 +635,7 @@ export function InviteDialog({
             </p>
             {trust && <Caution>{trust}</Caution>}
             {nameYourself && (
-              <label className="flex flex-col gap-1.5">
+              <label className="flex flex-col gap-2">
                 <span className="text-meta font-medium">Your name</span>
                 <Input
                   aria-label="Your name"
@@ -655,7 +655,7 @@ export function InviteDialog({
                 )}
               </label>
             )}
-            <label className="flex flex-col gap-1.5">
+            <label className="flex flex-col gap-2">
               <span className="text-meta font-medium">Their name</span>
               <Input
                 aria-label="Their name"
@@ -696,7 +696,7 @@ export function InviteDialog({
                 waiting ? "size-32 shrink-0" : "size-32 shrink-0 opacity-30"
               }
             />
-            <div className="flex min-w-0 flex-col items-start gap-1.5">
+            <div className="flex min-w-0 flex-col items-start gap-2">
               <span className="font-mono text-meta break-all text-muted-foreground">
                 {shown}
               </span>

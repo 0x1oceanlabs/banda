@@ -257,7 +257,7 @@ function Frame({
       role="group"
       aria-label={harness.name}
       className={cn(
-        "relative flex min-w-0 flex-col gap-2.5 rounded-control px-3 py-2 hover:bg-accent/60",
+        "relative flex min-w-0 flex-col gap-2 px-3 py-2 hover:bg-accent/60",
         dim && "text-muted-foreground"
       )}
     >
@@ -268,13 +268,13 @@ function Frame({
             ? "Open " + harness.name + " on " + machine
             : "Open " + harness.name
         }
-        className="absolute inset-0 rounded-card outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="absolute inset-0 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         onClick={onOpen}
       />
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-3">
         {!single && <Emblem of={harness} className="size-6" />}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-ui font-semibold">
+          <p className="truncate text-ui font-medium">
             {single ? who || "Account details" : harness.name}
           </p>
           {!single && who && (
@@ -284,8 +284,13 @@ function Frame({
         <AccountRole roles={roles} id={harness.id} />
         <ChevronRightIcon className="size-4 text-muted-foreground" />
       </div>
-      {children}
-      <MachinesLine machines={machines} />
+      {/* Under its name, not its sign. */}
+      <div
+        className={cn("flex flex-col gap-2 empty:hidden", !single && "pl-9")}
+      >
+        {children}
+        <MachinesLine machines={machines} />
+      </div>
     </div>
   )
 }

@@ -27,7 +27,7 @@ export function More({
   return (
     <div
       data-settings-more=""
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/4 px-4 py-3"
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-card bg-foreground/5 px-3 py-3"
     >
       <SparklesIcon className="size-4 shrink-0 text-muted-foreground" />
       {/* As wide as its words need: the buttons go under it before
@@ -39,7 +39,7 @@ export function More({
           what you want, and an Agent sets it.
         </p>
       </div>
-      <div className="ml-auto flex items-center gap-1.5">
+      <div className="ml-auto flex items-center gap-2">
         {files.map((file) => (
           <OpenFile key={file} file={file} words={`Open ${file}`} />
         ))}

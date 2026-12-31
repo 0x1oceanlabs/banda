@@ -116,7 +116,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
   }
 
   return (
-    <Card className="gap-3 px-4 py-3">
+    <Card className="gap-3 px-3 py-3">
       <div>
         <h3 className="text-ui font-medium">Main key</h3>
         <p className="text-meta text-muted-foreground">
@@ -133,7 +133,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
         <div
           role="radiogroup"
           aria-label="Main key"
-          className="grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+          className="grid grid-cols-2 gap-2 sm:grid-cols-4"
         >
           {PICKS.map((one) => (
             <Pick
@@ -156,7 +156,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
         </div>
       )}
       {own && !still && (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {HELD.map(({ one, name }) => (
             <Button
               key={one}
@@ -185,7 +185,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
             {modLabel(asked.mod)}?
           </p>
           {asked.moves.map(({ bind, to, action }) => (
-            <div key={bindPath(bind)} className="flex items-center gap-1.5">
+            <div key={bindPath(bind)} className="flex items-center gap-2">
               <Kbd>{keyLabel(bind)}</Kbd>
               {to ? (
                 <>
@@ -203,7 +203,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
               )}
             </div>
           ))}
-          <div className="flex gap-1.5">
+          <div className="flex gap-2">
             <Button size="sm" onClick={() => move(asked.moves)}>
               Move
             </Button>

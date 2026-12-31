@@ -117,7 +117,7 @@ export function MachineMark({
       title={title ?? (form === "icon" ? named.name : undefined)}
       className={cn(
         "inline-flex min-w-0 shrink-0 items-center text-muted-foreground",
-        form === "full" ? "gap-1.5" : "gap-1 text-meta",
+        form === "full" ? "gap-2" : "gap-1 text-meta",
         className
       )}
     >

@@ -74,7 +74,7 @@ function Segment({
       data-slot="segment"
       data-checked={checked || undefined}
       className={cn(
-        "inline-flex h-6 items-center justify-center gap-1.5 rounded-small px-2.5 text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-checked:bg-background data-checked:text-foreground data-checked:inset-ring data-checked:inset-ring-border [&_svg]:size-3.5 [&_svg]:shrink-0",
+        "inline-flex h-6 items-center justify-center gap-1 rounded-small px-2.5 text-meta whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 data-checked:bg-background data-checked:text-foreground data-checked:inset-ring data-checked:inset-ring-border [&_svg]:size-3.5 [&_svg]:shrink-0",
         className
       )}
       {...props}

@@ -276,7 +276,7 @@ function Card({
             {givesOf(loadsOf(read), given).map(({ icon, title, about }) => {
               const Icon = GIVES_ICON[icon]
               return (
-                <li key={icon} className="flex items-start gap-2.5">
+                <li key={icon} className="flex items-start gap-2">
                   <Icon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
                   <span className="flex min-w-0 flex-col">
                     <span className="text-meta font-medium">{title}</span>
@@ -333,7 +333,7 @@ function Card({
  * they could not be read, and then trust leaves them waiting. */
 function CameLine({ came }: { came: Read<string> }) {
   return (
-    <div className="flex items-start gap-2.5">
+    <div className="flex items-start gap-2">
       <FileTextIcon className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="text-meta font-medium">{READS_WORDS}</span>

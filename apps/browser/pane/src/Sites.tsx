@@ -26,7 +26,7 @@ export function BrowserSites({ engine, writer }: SectionProps) {
     <Keyed
       around
       dataKey="agents.sites"
-      className="flex flex-col gap-1.5 rounded-card"
+      className="flex flex-col gap-2 rounded-card"
     >
       <Group title="Sites for Agents">
         {sites === undefined ? null : all.length === 0 ? (
@@ -39,7 +39,7 @@ export function BrowserSites({ engine, writer }: SectionProps) {
           ))
         )}
       </Group>
-      <p className="px-1 text-meta text-muted-foreground">
+      <p className="px-3 text-meta text-muted-foreground">
         A site covers its subdomains. “Once” lasts for its Task until Banda
         restarts; localhost never asks.
       </p>

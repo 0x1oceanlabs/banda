@@ -80,7 +80,7 @@ export function AgentDirectory({
           )
         )
       })}
-      <div className="divide-y rounded-card border bg-card">
+      <div className="divide-y overflow-hidden rounded-card bg-foreground/5">
         {byAgent(machines).map(([id, groups]) => (
           <Agent
             key={id}
@@ -142,13 +142,13 @@ function Agent({
     <section aria-label={name + " accounts"}>
       <button
         type="button"
-        className="flex w-full items-center gap-3 rounded-control px-4 py-3 text-left hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex w-full items-center gap-3 px-3 py-3 text-left outline-none hover:bg-accent/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         <Emblem of={entry} className="size-6" />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="text-ui font-semibold">{name}</span>
+          <span className="text-ui font-medium">{name}</span>
           {subtitle && (
             <span className="truncate text-meta text-muted-foreground">
               {subtitle}
@@ -210,9 +210,9 @@ function Machine({
     ? answer.refused?.adds !== false
     : !info?.signs_in && actions && !answer.refused
   return (
-    <div className="flex flex-col gap-1 px-2 py-2">
+    <div className="flex flex-col gap-1 py-2">
       {(label || available || canAdd) && (
-        <div className="flex items-center justify-between gap-2 px-2">
+        <div className="flex items-center justify-between gap-2 px-3">
           <span className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
             {label && <Icon className="size-4" />}
             <span className="truncate">
@@ -232,6 +232,7 @@ function Machine({
               <Button
                 size="xs"
                 variant="ghost"
+                className="-mr-2"
                 aria-label={
                   "Add " +
                   (/^[aeiou]/i.test(name) ? "an " : "a ") +
@@ -250,7 +251,7 @@ function Machine({
         </div>
       )}
       {refused.map((message) => (
-        <p key={message} className="text-meta text-destructive">
+        <p key={message} className="px-3 text-meta text-destructive">
           {message}
         </p>
       ))}
@@ -289,7 +290,7 @@ function Machine({
             />
           ))}
       {answer.setup_notes?.[harness] && (
-        <p className="px-2 py-1 text-meta text-muted-foreground">
+        <p className="px-3 py-1 text-meta text-muted-foreground">
           {answer.setup_notes[harness]}
         </p>
       )}
