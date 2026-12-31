@@ -8,7 +8,8 @@
  * mark in its icon's place, so no call hides behind another tab, and one
  * an Agent opened its dot. Tabs but the Thread's are of one width and get
  * narrower together; more than the row holds so scroll in it, the one in front
- * always in sight.
+ * always in sight. While the mouse closes them they keep their widths, so
+ * the next × comes under it (`keep-widths.ts`).
  *
  * Among them the Details' tab (row 44; #5717): the Thread's own
  * card, which it draws in the panel (the kit's `Aside`). It is a tab as
@@ -27,13 +28,14 @@ import { watchWidth } from "@banda/ui/hooks/use-wider-than"
 import { cn } from "@banda/ui/lib/utils"
 import type { Chime } from "@banda/ui/sound"
 import { AppWindowIcon, SquareMenuIcon, XIcon } from "lucide-react"
-import type { PointerEvent, ReactNode, Ref } from "react"
+import type { MouseEvent, PointerEvent, ReactNode, Ref } from "react"
 import { nameOf, useSaid } from "../registry"
 import { useKeptNames } from "../tiling/kept"
 import type { Entry } from "../tiling/model"
 import { AgentMark, type Frame } from "../tiling/PaneFrame"
 import { type Carry, slidesOf } from "./carry"
 import { DETAILS_TAB, type DetailsTab } from "./details"
+import { useKeptWidths } from "./keep-widths"
 
 /** A tab's shell, and its button's: a Pane's and the details'. Its sign,
  * its name, and its × at its right (#5842), in room of its own, so nothing
@@ -134,6 +136,9 @@ export function CardTabs({
   const said = useSaid()
   const names = useKeptNames()
   const { by, cell } = carry ? slidesOf(carry, tile) : {}
+  const ids = entries.map((entry) => entry.id)
+  if (details) ids.push(DETAILS_TAB)
+  const { room, closing, letGo } = useKeptWidths(ids)
   // A tab's shell while one is carried: the copy under the pointer stands
   // for the one lifted, and the others slide.
   const shell = (id: string, width: string) => ({
@@ -165,6 +170,11 @@ export function CardTabs({
   }) => {
     // A sign alone has no ×: a finger's tap on it shows its Pane.
     const crossed = drawn.close && (!signs || drawn.shown)
+    const close = (event: MouseEvent) => {
+      // A row of signs has no widths to keep.
+      if (!signs) closing(event, drawn.id)
+      drawn.close?.()
+    }
     const button = (
       <button
         type="button"
@@ -183,7 +193,7 @@ export function CardTabs({
         onPointerDown={drawn.lift}
         onClick={drawn.onClick}
         onAuxClick={(event) => {
-          if (event.button === 1) drawn.close?.()
+          if (event.button === 1 && drawn.close) close(event)
         }}
       >
         <span className="grid size-4 shrink-0 place-items-center">
@@ -214,7 +224,7 @@ export function CardTabs({
             title={drawn.closes[1]}
             className={CLOSE}
             onMouseDown={(event) => event.preventDefault()}
-            onClick={drawn.close}
+            onClick={close}
           >
             <XIcon />
           </Button>
@@ -316,6 +326,8 @@ export function CardTabs({
       data-focused={focused}
       data-over={cell && ""}
       data-carrying={carry && ""}
+      style={{ maxWidth: signs ? undefined : room }}
+      onPointerLeave={letGo}
       className={cn(
         "group/tabs relative flex min-w-0 items-center gap-1 overflow-x-auto rounded-control px-2 text-ui transition-colors duration-(--dur-fast) ease-(--ease) [scrollbar-width:none] data-over:bg-foreground/5",
         signs && "pr-1",
