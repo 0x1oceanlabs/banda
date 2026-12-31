@@ -638,6 +638,15 @@ test("an answer refused once the menu is shut is told in a toast", async () => {
 
 const within = [{ kind: "inside", id: "lights", source: lights } as const]
 
+test("a row turned in place stays where it is, though it counts as chosen", async () => {
+  await show({ ...openingAt(), path: within })
+  await type("i")
+  const before = rows()
+  await press("ArrowDown")
+  await press("Enter")
+  expect(rows()).toEqual(before)
+})
+
 test("looked into, the one in force is chosen till another is picked or words are typed; one set in place leaves the menu there", async () => {
   await show({ ...openingAt(), path: within })
   expect(chosen()).toBe("Dim")
