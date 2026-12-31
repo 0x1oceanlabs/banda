@@ -1,7 +1,8 @@
 /**
  * What the Banda menu finds of the agents module (ADR 0022, decision 4):
- * a new Thread with the words typed, or an Arc asked them. Its Threads are the sidebar's lists,
- * which the window finds itself; the files module finds the files.
+ * a new Thread with the words typed, or an Arc asked them. Its Threads are
+ * the sidebar's lists, which the window finds itself; the files module finds
+ * the files.
  */
 import { useLayoutEffect, useMemo } from "react"
 import { Emblem } from "@banda/ui/components/emblem"
@@ -18,7 +19,8 @@ import type {
 } from "@banda/ui/module"
 import { MessageSquareIcon, SquarePenIcon } from "lucide-react"
 import { useHarnesses } from "../harnesses"
-import { askArc, lastFirst, wroteTo } from "./ask-arc"
+import { lastFirst, wroteTo } from "../thread/wrote-to"
+import { askArc } from "./ask-arc"
 
 /** The words sent to the Arc last written to, or by `Tab` to any other; none
  * with no Arc. */
@@ -55,12 +57,11 @@ function FindAsk({ words, at, found }: FindProps) {
   const { engine, project, entered } = at
   const all = useHarnesses(engine)
   const key = useKeyOf()("task.new")
-  const arcs = useArcs()
+  // The menu keeps this while it is shut: no Arc is looked for then.
+  const listed = useArcs(!entered && words !== "")
   const wrote = wroteTo.use()
-  const arc = useMemo(
-    () => (entered ? undefined : arcRow(lastFirst(arcs, wrote), words)),
-    [entered, arcs, wrote, words]
-  )
+  const arcs = useMemo(() => lastFirst(listed, wrote), [listed, wrote])
+  const arc = useMemo(() => arcRow(arcs, words), [arcs, words])
   const rows = useMemo((): MenuRow[] => {
     if (!entered && !words) return []
     // A Harness turned off starts no new Thread.

@@ -6,7 +6,7 @@
  * window alone has.
  */
 import type { ProjectId } from "@banda/contract"
-import { type Started, startedBy } from "../hooks/use-item"
+import { all, type Started, startedBy } from "../hooks/use-item"
 import type { Listed, Lists } from "../pane"
 import { ownArc } from "../status"
 import { byPlace } from "./arc-place"
@@ -22,11 +22,6 @@ export type Leaves = { leads: readonly Found[]; hears?: Hearing }
 
 /** The Projects an Arc is told of every Task in; "all" for every one. */
 type Hearing = "all" | readonly ProjectId[]
-
-const all = (lists: Lists): Found[] =>
-  Object.entries(lists).flatMap(([project, items]) =>
-    (items ?? []).map((listed) => ({ project: project as ProjectId, listed }))
-  )
 
 /** The Projects an Arc hears: those it names, and its own always. */
 const heardBy = ({ project, listed: { arc } }: Found): Hearing =>
