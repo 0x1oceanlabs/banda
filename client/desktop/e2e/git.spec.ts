@@ -9,6 +9,7 @@ import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
   agentCalls,
+  atDoor,
   bandaMenu,
   besideTab,
   call,
@@ -326,44 +327,53 @@ test("a file opened from a Task in a Copy is the Copy's, and its header names th
   await page.screenshot({ path: "test-results/file-of-a-copy.png" })
 })
 
-test("a Task in a Copy says so in the card of its head's signs in a window of its own, in the drawer and beside its Arc, and so does an Arc in one; an Arc in the folder has no sign (#5840)", async () => {
+/** `head`'s signs say in their card that its Task works in the Copy
+ * `name`, which the head itself does not name. */
+async function saysCopy(head: Locator, name: string) {
+  const its = head.page().locator('[data-slot="hover-card-content"]')
+  // The pointer comes again if no card opens: put once, still, on a head
+  // drawn that moment, it opened none 2 times in 36.
+  await expect(async () => {
+    await head.page().mouse.move(0, 0)
+    await head.locator("[data-where]").hover()
+    await expect(its.last()).toContainText(`In a copy, ${name}`, {
+      timeout: 3000,
+    })
+  }).toPass()
+  // Gone with the pointer, so it lies over nothing clicked next.
+  await head.page().mouse.move(0, 0)
+  await expect(its).toHaveCount(0)
+  // The name is the card's alone.
+  await expect(head).not.toContainText(name)
+  await expect(head).not.toContainText("Work")
+}
+
+/** A Task in a Copy of Work, which is a repository. */
+async function taskInACopy() {
   window = await startWindow()
-  const { app, page, dir } = window
+  const { page, dir } = window
   const { thread, composer } = await draftTask(window)
   const folder = join(dir, "root", "Work")
   git(folder, "init", "-q", "-b", "main")
   writeFileSync(join(folder, "notes.md"), "# Notes\n")
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
-  const says = async (head: Locator, name: string) => {
-    const its = head.page().locator('[data-slot="hover-card-content"]')
-    // The pointer comes again if no card opens: put once, still, on a head
-    // drawn that moment, it opened none 2 times in 36.
-    await expect(async () => {
-      await head.page().mouse.move(0, 0)
-      await head.locator("[data-where]").hover()
-      await expect(its.last()).toContainText(`In a copy, ${name}`, {
-        timeout: 3000,
-      })
-    }).toPass()
-    // Gone with the pointer, so it lies over nothing clicked next.
-    await head.page().mouse.move(0, 0)
-    await expect(its).toHaveCount(0)
-    // The name is the card's alone.
-    await expect(head).not.toContainText(name)
-    await expect(head).not.toContainText("Work")
-  }
+  return { thread, copy: await worksInACopy(page, thread, composer) }
+}
 
-  const copy = await worksInACopy(page, thread, composer)
-  const going = app.waitForEvent("window")
+test("a Task popped out of the window says its Copy in the card of its head's signs (#5840)", async () => {
+  test.skip(atDoor(), "it waits for a window of Electron's")
+  const { copy } = await taskInACopy()
+  const going = window.app.waitForEvent("window")
   window.banda("act", "pane.pop-out")
   const popped = await going
   await popped.waitForLoadState()
-  await says(popped.locator("header").first(), copy.name)
-  const closed = popped.waitForEvent("close")
-  await popped.getByText("I will remember apples.").click()
-  await popped.keyboard.press("Alt+KeyW").catch(() => undefined)
-  await closed
+  await saysCopy(popped.locator("header").first(), copy.name)
+})
+
+test("an Arc in a Copy says so in the card of its head's signs, and so does a Task beside it; in the drawer a Task has its sign, and an Arc in the folder none (#5840)", async () => {
+  const { thread, copy } = await taskInACopy()
+  const { page } = window
 
   // The Arc in it: its sign shows, as nothing else has the card.
   const arc = { dir: await passOf(window) }
@@ -374,7 +384,7 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   await expect(
     head.getByRole("img", { name: "Work", exact: true })
   ).toBeVisible()
-  await says(head, copy.name)
+  await saysCopy(head, copy.name)
 
   // A Task it leads, in a Copy of its own, as a tab beside it.
   const sent = await agentCalls(arc, "send", {
@@ -391,7 +401,7 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
     .click()
   const beside = card.getByRole("region", { name: "Fix the build" })
   const its = copiesOfWork().find(({ name }) => name !== copy.name)!.name
-  await says(beside.locator("header"), its)
+  await saysCopy(beside.locator("header"), its)
 
   // One in the drawer, and an Arc in the Project's folder.
   const { drawer, composer: box } = await drawerTask(window)
