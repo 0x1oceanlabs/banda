@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useEffectEvent } from "react"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import {
   Suggestion,
@@ -32,11 +32,8 @@ export function ActList({
   /** Gives the keys back to the menu's own field, while the menu stays. */
   onGone: () => void
 }) {
-  const gone = useRef(onGone)
-  useEffect(() => {
-    gone.current = onGone
-  })
-  useEffect(() => () => gone.current(), [])
+  const gone = useEffectEvent(onGone)
+  useEffect(() => () => gone(), [])
   const optionId = (index: number) => `banda-menu-act-${index}`
   useEffect(() => {
     document

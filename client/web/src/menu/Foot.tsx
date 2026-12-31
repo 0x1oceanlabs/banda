@@ -4,6 +4,7 @@
  * acts, each with its key and pressed as well.
  */
 import { BandaMark } from "@banda/ui/components/banda-mark"
+import { Button } from "@banda/ui/components/button"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import type { Key } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
@@ -15,28 +16,31 @@ const TAB: Key = { code: "Tab" }
 const UP: Key = { code: "ArrowUp" }
 const DOWN: Key = { code: "ArrowDown" }
 
+/** Drawn once: it stays as it is while the menu is typed in. */
+const SIGN = (
+  <BandaMark variant="logo" state="rest" playful={0} className="size-4" />
+)
+
+/** What Enter does: in a word, by running it or sending a form by its id;
+ * or nothing until one of the rows is chosen. */
+export type Enter =
+  | { verb: string; run: () => void; form?: undefined }
+  | { verb: string; form: string; run?: undefined }
+  | "choose"
+
 /** A press that leaves the focus in the field. */
 export const keepFocus = (event: React.MouseEvent) => event.preventDefault()
 
 export function Foot({
   did,
-  verb,
-  choosing,
-  onDo,
-  form,
+  enter,
   onCancel,
   onActs,
   pick,
 }: {
   /** What was just done, while it is said. */
   did?: string
-  /** What Enter does, in a word. */
-  verb?: string
-  /** There are rows and none is chosen: Enter does nothing until one is. */
-  choosing: boolean
-  onDo?: () => void
-  /** The form it sends instead, by its id. */
-  form?: string
+  enter?: Enter
   /** Stops waiting for a key, while a row waits for one. */
   onCancel?: () => void
   /** Shows the chosen row's acts, or shuts them. */
@@ -48,12 +52,7 @@ export function Foot({
     <div className="flex h-12 shrink-0 items-center gap-2 border-t pr-3 pl-5 text-meta text-muted-foreground">
       <div className="flex min-w-0 flex-1 items-center gap-2">
         {did === undefined ? (
-          <BandaMark
-            variant="logo"
-            state="rest"
-            playful={0}
-            className="size-4"
-          />
+          SIGN
         ) : (
           <span
             role="status"
@@ -73,7 +72,7 @@ export function Foot({
         <FootButton keyOf={ESC} onClick={onCancel}>
           Cancel
         </FootButton>
-      ) : choosing ? (
+      ) : enter === "choose" ? (
         <span className="flex shrink-0 items-center gap-2 px-2">
           <span className="flex gap-0.5">
             <KeyCaps keyOf={UP} />
@@ -82,9 +81,15 @@ export function Foot({
           Choose
         </span>
       ) : (
-        verb && (
-          <FootButton main keyOf={OPEN} onClick={onDo} form={form}>
-            {verb}
+        enter && (
+          <FootButton
+            keyOf={OPEN}
+            className="text-foreground"
+            onClick={enter.run}
+            type={enter.form ? "submit" : "button"}
+            form={enter.form}
+          >
+            {enter.verb}
           </FootButton>
         )
       )}
@@ -102,32 +107,24 @@ export function Foot({
 
 /** One thing the foot offers, with its key. */
 function FootButton({
-  main,
   keyOf,
+  className,
   children,
   ...props
-}: {
-  /** What Enter does. */
-  main?: boolean
+}: Omit<React.ComponentProps<typeof Button>, "className"> & {
   keyOf?: Key
-  children: string
-  disabled?: boolean
-  onClick?: () => void
-  form?: string
+  className?: string
 }) {
   return (
-    <button
-      type={props.form ? "submit" : "button"}
+    <Button
+      variant="ghost"
       tabIndex={-1}
       onMouseDown={keepFocus}
-      className={cn(
-        "flex h-8 shrink-0 items-center gap-2 rounded-small px-2 font-medium enabled:hover:bg-foreground/5 disabled:opacity-50",
-        main && "text-foreground"
-      )}
+      className={cn("px-2 text-meta", className)}
       {...props}
     >
       {children}
       {keyOf && <KeyCaps keyOf={keyOf} className="text-muted-foreground" />}
-    </button>
+    </Button>
   )
 }

@@ -26,16 +26,6 @@ function Kbd({
   )
 }
 
-function KbdGroup({ className, ...props }: React.ComponentProps<"span">) {
-  return (
-    <span
-      data-slot="kbd-group"
-      className={cn("inline-flex items-center gap-1", className)}
-      {...props}
-    />
-  )
-}
-
 /** An arrow key by its cap's name, as its sign. */
 const ARROWS: Record<string, string> = {
   Left: "←",
@@ -48,14 +38,14 @@ const ARROWS: Record<string, string> = {
  * with no line. */
 function KeyCaps({
   keyOf,
+  className,
   ...props
 }: Omit<React.ComponentProps<"span">, "children"> & { keyOf: Key }) {
-  const { className, ...rest } = props
   return (
     <span
       data-slot="menu-key"
       className={cn("inline-flex items-center gap-0.5", className)}
-      {...rest}
+      {...props}
     >
       {keyCaps(keyOf).map((cap) => (
         <Kbd
@@ -69,4 +59,4 @@ function KeyCaps({
   )
 }
 
-export { ARROWS, Kbd, KbdGroup, KeyCaps }
+export { ARROWS, Kbd, KeyCaps }

@@ -115,7 +115,7 @@ function FindFiles({ words: typed, at, found }: FindProps) {
           detail: inside,
           icon: <FileIcon />,
           run: open,
-          acts: [
+          acts: () => [
             { title: "Open", key: OPEN, icon: <ArrowRightIcon />, run: open },
             {
               title: "Quick Look",

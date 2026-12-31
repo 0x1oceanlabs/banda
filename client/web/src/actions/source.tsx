@@ -170,8 +170,8 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   Workspaces: LayoutGridIcon,
 }
 
-function SignOf({ action }: { action?: Action<Shell> }) {
-  const { id = "", section = "", icon } = action ?? {}
+function SignOf({ action }: { action: Action<Shell> }) {
+  const { id, section = "", icon } = action
   const Icon = icon ?? OWN_ICONS[id] ?? ICONS[section] ?? CommandIcon
   return <Icon />
 }
@@ -258,11 +258,12 @@ async function written(
 function familyRow(family: string, force: InForce): MenuRow {
   const members = (force: InForce) =>
     toList(force).filter((action) => action.family === family)
-  const keys = familyKeys(members(force))
+  const all = members(force)
+  const keys = familyKeys(all)
   return {
     id: `family:${family}`,
     title: family,
-    icon: <SignOf action={members(force)[0]} />,
+    icon: all[0] && <SignOf action={all[0]} />,
     keys: keys && <KeyCaps keyOf={keys} />,
     inside: listing(`family:${family}`, family, (force) =>
       members(force).map((action) => rowOf(action, force))

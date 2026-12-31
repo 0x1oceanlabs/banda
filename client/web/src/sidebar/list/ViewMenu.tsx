@@ -127,6 +127,7 @@ export const layoutRows = (now: GroupBy): MenuRow[] =>
     icon: <LayoutListIcon />,
     aside: "Layout",
     chosen: group === now,
+    verb: "Use",
     run: () => writeSidebar("group", group),
   }))
 
