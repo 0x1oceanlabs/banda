@@ -5,7 +5,7 @@ import "../registry"
 import type { Shell } from "../window/actions"
 import type { InForce } from "./in-force"
 import { ranked } from "../menu/rank"
-import { actionRows, sheetRows, shortestFirst } from "./source"
+import { actionRows, sheetRows } from "./source"
 
 const set = vi.hoisted(() => vi.fn())
 vi.mock("../settings/write", async (real) => ({
@@ -26,7 +26,10 @@ test("Tab on an action runs it, binds it a key, or frees one of its keys", async
     keys: [{ code: "KeyK", alt: true }],
   })
   const other = action("other", { keys: [{ code: "KeyJ", alt: true }] })
-  const acts = actsOf(actionRows(force(keys, other), undefined, true)[0])
+  const row = actionRows(force(keys, other), undefined, true).find(
+    ({ title }) => title === keys.title
+  )!
+  const acts = actsOf(row)
   expect(acts.map((act) => act.title)).toEqual([
     "Run",
     "Add a key…",
@@ -71,7 +74,7 @@ test("of the actions that fit the words as well, the shortest comes first", () =
     undefined,
     true
   )
-  const titles = ranked(shortestFirst(rows), "se", (row) => [row.title])
+  const titles = ranked(rows, "se", (row) => [row.title])
   expect(titles.map((row) => row.title)).toEqual([
     "Search",
     "Send the message",

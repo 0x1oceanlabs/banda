@@ -83,7 +83,7 @@ export function actionRows(
     }),
     ...among(theme).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
   ]
-  if (typed) return rows
+  if (typed) return shortestFirst(rows)
   // An App's is in no list here: -1, before the window's own.
   const place = ({ id, usual }: MenuRow) =>
     usual ? OWN_USUAL.indexOf(id) : OWN_USUAL.length
@@ -100,10 +100,10 @@ export function sheetRows(
 ): MenuRow[] {
   const listed = toList(force)
   if (typed)
-    return [
+    return shortestFirst([
       ...listed.map((action) => rowOf(action, force)),
       ...among(theme),
-    ].map((row) => ({ ...row, heading: ACTIONS }))
+    ]).map((row) => ({ ...row, heading: ACTIONS }))
   const sections = new Map<string, MenuRow[]>(
     SECTIONS.map((section) => [section, []])
   )
@@ -292,11 +292,6 @@ function familyKeys(actions: readonly Action<Shell>[]): Key | undefined {
   return { ...first, code }
 }
 
-/** For words, of the rows that fit them as well the shortest title is the
- * nearest: "Search" before "Send the message, as …" for "se". */
-export const shortestFirst = (rows: readonly MenuRow[]) =>
-  rows.toSorted((a, b) => a.title.length - b.title.length)
-
 /** A source of the actions that says the rows `rowsOf` makes. */
 const listing = (
   id: string,
@@ -314,10 +309,10 @@ const listing = (
     const force = useContext(ActionsInForce)
     const theme = useThemeRow()
     const typed = words !== ""
-    const rows = useMemo(() => {
-      const said = at.entered ? NONE : rowsOf(force, theme, typed)
-      return typed ? shortestFirst(said) : said
-    }, [force, theme, typed, at.entered])
+    const rows = useMemo(
+      () => (at.entered ? NONE : rowsOf(force, theme, typed)),
+      [force, theme, typed, at.entered]
+    )
     useLayoutEffect(() => found(rows), [found, rows])
     return null
   },
@@ -337,4 +332,11 @@ export const actionsSource: Source = {
 export const keySheet: Source = {
   ...listing("actions", ACTIONS, sheetRows),
   placeholder: "Search actions…",
+}
+
+/** For words, of the actions that fit them as well the shortest title is
+ * the nearest: "Search" before "Send the message, as …" for "se". Tasks
+ * that fit as well stand as their lists have them, by time. */
+function shortestFirst(rows: readonly MenuRow[]): MenuRow[] {
+  return rows.toSorted((a, b) => a.title.length - b.title.length)
 }

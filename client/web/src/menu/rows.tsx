@@ -150,8 +150,8 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
   return <Parts icon={<Icon />} title={restoreTitle(row)} detail={detail} />
 }
 
-/** A row's parts on one line. The detail is cut first, then the title; how
- * it stands is whole. */
+/** A row's parts on one line. A title beside a detail takes 3/4 at most, and
+ * the detail what is left; how it stands is whole. */
 function Parts({
   icon,
   title,

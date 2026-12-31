@@ -835,7 +835,7 @@ function Menu({
         aria-label="Banda menu"
         // The bar's place is kept, so a row has 8 at both its sides whether
         // the list scrolls or not.
-        className="min-h-0 flex-1 scroll-py-2 overflow-y-scroll p-2 pr-0.5"
+        className="min-h-0 flex-1 scroll-py-2 overflow-y-scroll p-2 pr-[calc(--spacing(2)-var(--app-scrollbar-width))]"
       >
         {groups.map((group) => (
           <div
