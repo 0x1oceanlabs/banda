@@ -8,6 +8,7 @@ import {
 import { join } from "node:path"
 import { expect, type Locator, type Page, test } from "@playwright/test"
 import {
+  agentCalls,
   bandaMenu,
   besideTab,
   call,
@@ -15,13 +16,16 @@ import {
   cardTask,
   detailsOf,
   draftTask,
+  drawerTask,
   git,
   newTile,
   nextCard,
   offered,
+  passOf,
   projectId,
   setInFront,
   startWindow,
+  threadNamed,
   type Window,
   PNG_1X1,
   PNG_3X2,
@@ -321,6 +325,78 @@ test("a file opened from a Task in a Copy is the Copy's, and its header names th
   await expect(file.getByText("the Copy's")).toBeVisible()
   await expect(file.locator("header")).toContainText(`${copy.name} · src`)
   await page.screenshot({ path: "test-results/file-of-a-copy.png" })
+})
+
+test("a Task in a Copy says so in the card of its head's signs in a window of its own, in the drawer and beside its Arc, and so does an Arc in one; an Arc in the folder has no sign (#5840)", async () => {
+  window = await startWindow()
+  const { app, page, dir } = window
+  const { thread, composer } = await draftTask(window)
+  const folder = join(dir, "root", "Work")
+  git(folder, "init", "-q", "-b", "main")
+  writeFileSync(join(folder, "notes.md"), "# Notes\n")
+  git(folder, "add", "-A")
+  git(folder, "commit", "-qm", "First")
+  const says = async (head: Locator, name: string) => {
+    await head.locator("[data-where]").hover()
+    await expect(
+      head.page().locator('[data-slot="hover-card-content"]').last()
+    ).toContainText(`In a copy, ${name}`)
+    // The name is the card's alone.
+    await expect(head).not.toContainText(name)
+    await expect(head).not.toContainText("Work")
+  }
+
+  const copy = await worksInACopy(page, thread, composer)
+  const going = app.waitForEvent("window")
+  window.banda("act", "pane.pop-out")
+  const popped = await going
+  await popped.waitForLoadState()
+  await says(popped.locator("header").first(), copy.name)
+  const closed = popped.waitForEvent("close")
+  await popped.getByText("I will remember apples.").click()
+  await popped.keyboard.press("Alt+KeyW").catch(() => undefined)
+  await closed
+
+  // The Arc in it: its sign shows, as nothing else has the card.
+  const arc = { dir: await passOf(window) }
+  const task = threadNamed(window, "remember apples")!.id
+  call(window, "agents.make_arc", { task, arc: true })
+  const head = thread.locator("header")
+  await expect(head.locator("[data-head-mark=arc]")).toBeVisible()
+  await expect(head.getByRole("img", { name: "Work" })).toBeVisible()
+  await says(head, copy.name)
+
+  // A Task it leads, in a Copy of its own, as a tab beside it.
+  const sent = await agentCalls(arc, "send", {
+    harness: "fake",
+    text: "Fix the build",
+    copy: true,
+  })
+  expect(sent.isError).toBeFalsy()
+  const card = page.locator("[data-next-card]")
+  await card.locator("[data-led]", { hasText: "Fix the build" }).click()
+  const beside = card.getByRole("region", { name: "Fix the build" })
+  const project = projectId(window, "Work")
+  const copies = call(window, "projects.copies", { project }) as {
+    name: string
+  }[]
+  const its = copies.find(({ name }) => name !== copy.name)!.name
+  await says(beside.locator("header"), its)
+
+  // One in the drawer, and an Arc in the Project's folder.
+  const { drawer, composer: box } = await drawerTask(window)
+  await box.fill("hello")
+  await box.press("Enter")
+  await expect(drawer.getByText("You said: hello")).toBeVisible()
+  const top = drawer.locator("header")
+  await expect(top.getByRole("img", { name: "Work" })).toBeVisible()
+  await expect(top).not.toContainText("Work")
+  call(window, "agents.make_arc", {
+    task: threadNamed(window, "hello")!.id,
+    arc: true,
+  })
+  await expect(top.locator("[data-head-mark=arc]")).toBeVisible()
+  await expect(top.getByRole("img", { name: "Work" })).toHaveCount(0)
 })
 
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {

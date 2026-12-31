@@ -214,8 +214,8 @@ const notHeld = () => false
  * One tile: a header with the Pane's icon and title, and its Project when the
  * workspace mixes Projects, unless the Pane draws its own; under it, the Pane
  * itself. A Pane that shows an Item, as a Thread, has what its App shows of
- * it in the icon's place, as a Thread's Mark, and its Project before the
- * title (ADR 0031); what the Apps show there and after the Project is the
+ * it in the icon's place, as a Thread's Mark, and where it
+ * works as signs at its end (#5716, #5840); what the Apps show there is the
  * Slot `pane.header`'s (ADR 0062, decision 17). A Deck's bar of names sits
  * over its tile, outside it (`Tabs`). It is drawn again only as its own
  * props change, so a key that moves the focus draws the two tiles it moves
@@ -346,6 +346,11 @@ export const PaneFrame = memo(function PaneFrame({
     project ??
     reach.shown?.projects.find((one) => one.id === entry.project) ??
     shows?.project
+  // Its head says where it works, by signs at its end (`HeadWhere`): a
+  // Task's, in whichever form. One popped out is told no Item, as its
+  // window lists none, so there what its kind shows says it.
+  const works = item || (card === "lead" && subject !== null)
+  const copy = copyOf(entry.pane) ?? undefined
   // What the Slot in its header is given: the Pane alone. What fills it
   // finds the Item the Pane shows itself (#943).
   const slot = { project: entry.project, pane: entry.pane }
@@ -458,23 +463,13 @@ export const PaneFrame = memo(function PaneFrame({
               className={cn(
                 kind?.header === "bare" && "border-b-0",
                 inRow && "hidden",
-                // An Arc's head has no Project's sign (#5597, #5716).
-                "has-[[data-head-mark=arc]]:[--project-sign:none]"
+                // An Arc's head has no Project's sign (#5597, #5716), but
+                // in a Copy, which only the sign's card says (#5840).
+                copy === undefined &&
+                  "has-[[data-head-mark=arc]]:[--project-sign:none]"
               )}
             >
               {card === "lead" && back}
-              {/* The card's head has both as signs at its end (#5716). */}
-              {item && card !== "lead" && (
-                <>
-                  {summary && (
-                    <ProjectName
-                      project={summary}
-                      className="shrink-0 text-muted-foreground"
-                    />
-                  )}
-                  <PaneSlot {...slot} at="project" />
-                </>
-              )}
               {/* In the row its tab has the title's field. */}
               {item && subject && reach.engine && !inRow ? (
                 <Title
@@ -502,7 +497,7 @@ export const PaneFrame = memo(function PaneFrame({
                 />
               )}
               {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
-              {card === "lead" && (
+              {(card === "lead" || works) && (
                 // It takes the room the title leaves, so the buttons stand
                 // right after it. Its signs are as its row's of the list, its
                 // Project's then its machine's, with their one card
@@ -511,12 +506,12 @@ export const PaneFrame = memo(function PaneFrame({
                   <HeadWhere
                     place={{
                       project: entry.project,
-                      summary: item ? summary : undefined,
+                      summary: works ? summary : undefined,
                       host: paneHost(entry.pane),
-                      copy: copyOf(entry.pane) ?? undefined,
+                      copy,
                     }}
                   />
-                  <PaneSlot {...slot} at="end" />
+                  {card === "lead" && <PaneSlot {...slot} at="end" />}
                 </span>
               )}
             </PaneHeader>
