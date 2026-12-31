@@ -17,6 +17,7 @@ import { type Opening, openingAt, openingOf } from "./menu"
 const drawn = vi.hoisted(() => ({ lamps: 0, bulbs: 0 }))
 const ran = vi.hoisted(() => vi.fn())
 const shut = vi.hoisted(() => vi.fn())
+const took = vi.hoisted(() => vi.fn(async () => "Bound"))
 
 /** A source that says `rows`, whatever is typed, and counts its drawings. */
 const saying = (
@@ -42,6 +43,7 @@ const bulbs = saying("bulbs", "Bulbs", [
     chosen: true,
     verb: "Use",
     run: () => ran("warm"),
+    acts: [{ title: "Bind", takes: { asks: "Press a key", take: took } }],
   },
   { id: "bulbs.cold", title: "Cold", words: ["blue"], run: () => ran("cold") },
 ])
@@ -206,6 +208,21 @@ test("the foot says and does what Enter does, in Tab's list too", async () => {
   await act(async () => foot()?.click())
   expect(document.querySelector("[role=status]")?.textContent).toBe("Dimmed")
   expect(foot()).toBeUndefined()
+})
+
+test("going back while an act waits for a key stops the wait", async () => {
+  await show(openingAt())
+  await type("lam")
+  await press("Enter")
+  await press("Tab")
+  await press("Enter", document.activeElement as HTMLInputElement)
+  expect(field().placeholder).toBe("Press a key")
+  await act(async () =>
+    document.querySelector<HTMLElement>("[aria-label^='Back from']")!.click()
+  )
+  expect(field().placeholder).toBe("Search or do anything")
+  await press("k")
+  expect(took).not.toHaveBeenCalled()
 })
 
 test("Tab with no row to act on opens nothing, and no list later", async () => {
