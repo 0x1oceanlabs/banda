@@ -15,6 +15,7 @@ import { cn } from "@banda/ui/lib/utils"
 import { type ReactNode, useMemo, useState } from "react"
 import { Opens } from "../card/Opens"
 import { CardTabs } from "../card/Tabs"
+import { showsOf } from "../registry"
 import type { Entry } from "../tiling/model"
 import { type Frame, PaneFrame } from "../tiling/PaneFrame"
 import { askingFirst, type Closing } from "./closing"
@@ -107,6 +108,7 @@ export function PoppedTask({
         modules={modules}
         focused={focus === entry.id}
         marked={false}
+        unlisted={card === "lead" && showsOf(entry.pane) !== null}
         project={project(entry)}
         mixed={false}
         frame={frame}

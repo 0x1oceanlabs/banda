@@ -45,7 +45,7 @@ test("a Pane pops out into a window of its own, its place keeps a stand-in, and 
   await expect(
     alone.locator("header").first().locator('[data-slot="banda-mark"]')
   ).toHaveCount(0)
-  expect(await headerShows(alone)).toEqual(["", "hello", "", "buttons"])
+  expect(await headerShows(alone)).toEqual(["", "hello", "project", "buttons"])
   await expect(alone.locator("header > svg").first()).toHaveClass(
     /\blucide-message-square\b/
   )

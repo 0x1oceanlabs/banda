@@ -17,6 +17,7 @@ import {
   createContext,
   type ReactNode,
   type SyntheticEvent,
+  useCallback,
   useContext,
   useMemo,
   useState,
@@ -44,6 +45,7 @@ import {
   HERE,
   HostsContext,
   reachWords,
+  sameData,
   type Shown,
   useAwayFor,
   useMachineOf,
@@ -51,6 +53,8 @@ import {
   useThisNamed,
   useWaitingFor,
 } from "@banda/core/react"
+import type { Lists } from "@banda/ui/pane"
+import { itemIn, useItems } from "../calls/stores"
 import { useLookSidebar } from "../look"
 import { tilde } from "../settings/whose"
 import { usePower } from "./power"
@@ -180,9 +184,7 @@ function Signs({
         <span
           role="img"
           aria-label={projectSaid(summary)}
-          // An Arc's head sets it none (`PaneFrame`): by a variable, as
-          // `:has` styles only the element that has (`has.test.ts`).
-          className="[display:var(--project-sign,flex)] shrink-0"
+          className="flex shrink-0"
         >
           <ProjectSign project={summary} size={size} tip={false} />
         </span>
@@ -228,13 +230,45 @@ export function useHeaderNamed(project: ProjectId, host: string | undefined) {
   return { there, named: there ?? here }
 }
 
-/** Both signs at the end of a card's head (#5716). */
-export function HeadWhere({ place }: { place: Place }) {
+/** Both signs at the end of the head of `item`, a Task or an Arc (#5716),
+ * or this machine's alone where the head is of none. An Arc's has no
+ * Project's sign (#5597), but in a Copy, which only its card says
+ * (#5840). */
+export function HeadWhere({
+  place: pane,
+  item,
+}: {
+  /** As the Pane says it: its Copy once the Pane has read its Task. */
+  place: Place
+  item: string | null
+}) {
+  const listed = useItems(
+    useCallback(
+      (lists: Lists) => {
+        const at = item === null ? undefined : itemIn(lists, pane.project, item)
+        return { copy: at?.copy, arc: at?.arc !== undefined }
+      },
+      [pane.project, item]
+    ),
+    sameData
+  )
+  const copy = pane.copy ?? listed.copy
+  const place = { ...pane, copy }
+  const project =
+    place.summary !== undefined && (!listed.arc || copy !== undefined)
   const { there, named } = useHeaderNamed(place.project, place.host)
   const shown = useMachineOf(place.project, place.host)?.shown
-  if (!place.summary && !named) return null
+  if (!project && !named) return null
   const why = there && shown && reachWords(shown.name, shown, seenNamed)
-  return <Where place={place} size={16} project machine={named} why={why} />
+  return (
+    <Where
+      place={place}
+      size={16}
+      project={project}
+      machine={named}
+      why={why}
+    />
+  )
 }
 
 /** What the card says, read only while it is open. */

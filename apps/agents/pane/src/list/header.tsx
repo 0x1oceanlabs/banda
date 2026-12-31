@@ -94,8 +94,7 @@ function ThreadHeader(props: HeaderProps) {
 
 /** The Mark's place in a head, 24 px, with how its Thread stands in
  * words under the pointer: its card's word and time (`headOf`), an Arc's
- * own words (`headWords`). An Arc's is marked, as its head has no
- * Project's sign. */
+ * own words (`headWords`). An Arc's is marked as one. */
 function HeadMark({
   project,
   thread,
