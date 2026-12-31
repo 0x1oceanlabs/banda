@@ -48,15 +48,25 @@ const asked = (one: { run?: (window: WindowApi) => void }) => {
   return run.mock.calls[0]
 }
 
-test("the empty menu says what calls the Person, then what works, as they are counted, a few of each", () => {
-  const counted = (turn: Listed[], working: Listed[] = []) => {
-    const rowed = (stand: "turn" | "working") => (listed: Listed) => ({
+test("the empty menu says what calls the Person, then what works, as the sidebar has them, a few of each; with neither, the last ones open", () => {
+  const counted = (
+    turn: Listed[],
+    working: Listed[] = [],
+    open: Listed[] = [],
+    asks: ("missing" | "closed")[] = []
+  ) => {
+    const rowed = (stand: "turn" | "working" | "open") => (listed: Listed) => ({
       project: banda,
       listed,
       stand,
     })
     return nowRows(
-      { turn: turn.map(rowed("turn")), working: working.map(rowed("working")) },
+      {
+        projects: asks.map((asks) => ({ project: gone, asks })),
+        turn: turn.map(rowed("turn")),
+        working: working.map(rowed("working")),
+        open: open.map(rowed("open")),
+      },
       { projects: [banda], now: 10 }
     )
   }
@@ -82,6 +92,33 @@ test("the empty menu says what calls the Person, then what works, as they are co
     "done1",
     "asking1",
   ])
+  // A Project that waits stands first, as in the sidebar, and counts.
+  const [away, shut, ...rest] = counted(
+    many(4, "asking"),
+    [],
+    [],
+    ["missing", "closed"]
+  )
+  expect([away, shut].map(({ title }) => title)).toEqual([
+    "“old” is missing",
+    "“old” did not open",
+  ])
+  expect(rest).toHaveLength(2)
+  // Enter does its card's first act.
+  expect(away.inside?.project).toBe("s2")
+  expect(asked(shut)).toEqual(["file.outside", { file: "/o" }])
+  expect(actsOf(shut).map((act) => act.title)).toEqual([
+    "Open folder",
+    "Remove…",
+  ])
+  // The last open ones only while nothing calls and nothing works.
+  const open = many(5, "idle")
+  expect(counted([], [], open).map((row) => [row.heading, row.title])).toEqual([
+    ["Recent Tasks", "idle0"],
+    ["Recent Tasks", "idle1"],
+    ["Recent Tasks", "idle2"],
+  ])
+  expect(counted([], many(1, "working"), open)).toHaveLength(1)
 })
 
 test("in a Project, its Tasks alone, in that order", () => {

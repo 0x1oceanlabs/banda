@@ -125,7 +125,9 @@ const foundFor = (words: string, entered?: ProjectId): Found[] => [
               turn: [
                 { project: projects[0], listed: lists.s1[2], stand: "turn" },
               ],
+              projects: [],
               working: [],
+              open: [],
             },
             { projects, now: 10 }
           ),

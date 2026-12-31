@@ -89,7 +89,11 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
   await sidebar.screenshot({ path: "test-results/26-sidebar.png" })
   await page.keyboard.press("Alt+Space")
   const menu = page.getByRole("dialog", { name: "Banda menu" })
-  // Seen and at rest, the Task calls no one: it is found by its words.
+  // Seen and at rest, the Task calls no one: with nothing else to say, it
+  // is among the last ones open.
+  await expect(menu.getByRole("group", { name: "Recent Tasks" })).toContainText(
+    "hello"
+  )
   await expect(menu.getByRole("group", { name: "Suggested" })).toContainText(
     "New Task"
   )

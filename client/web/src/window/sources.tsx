@@ -7,8 +7,10 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { OwnWindow } from "@banda/core"
 import { useHere, useShownOf } from "@banda/core/react"
 import {
+  BandaMark,
   callColor,
   COLOR_CLASS,
+  MARK_WORDS,
   ThreadMark,
 } from "@banda/ui/components/banda-mark"
 import { MachineMark } from "@banda/ui/components/machine-icon"
@@ -18,7 +20,13 @@ import { useHeldDoes } from "@banda/ui/hooks/use-held-does"
 import { useMinute } from "@banda/ui/hooks/use-now"
 import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
-import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
+import type {
+  FindProps,
+  MenuAct,
+  MenuDoes,
+  MenuRow,
+  Source,
+} from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import {
   callWordOf,
@@ -32,23 +40,24 @@ import {
   Columns2Icon,
   ExternalLinkIcon,
   SquarePenIcon,
+  Trash2Icon,
 } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import { LOCATE, locateRoute } from "../menu"
-import { useCounted } from "../sidebar"
+import { projectSays, useInbox } from "../sidebar"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import { offeredOf } from "./items"
+
+type Inbox = ReturnType<typeof useInbox>
+type Row = Inbox["turn"][number]
 
 const OPEN: Key = { code: "Enter" }
 const BESIDE: Key = { code: "Enter", shift: true }
 
-/** What an empty menu says of the Tasks: which of those the bar counts,
- * under which heading, and how many at most. */
-const NOW = [
-  { of: "turn", heading: "Needs you", most: 4 },
-  { of: "working", heading: "Working", most: 3 },
-] as const
+/** How many the empty menu says at most of what needs the Person, what
+ * works and, with neither, what they had open last. */
+const MOST = { needs: 4, works: 3, recent: 3 }
 
 /** What a Task's row is said by, besides what lists it. */
 export type TasksAt = {
@@ -81,29 +90,80 @@ export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
   return all.map(({ project, task }) => taskRow(project, task, at))
 }
 
-/** The empty menu's Tasks: what calls the Person, then what works, as the
- * bar counts them, and no more than fit with a first look at what comes
- * under them: the sidebar has them all (ADR 0233, decision 8). */
+/** The empty menu's Tasks, as the sidebar's Inbox has them: what calls the
+ * Person, its Projects first, then what works, and no more than fit with a
+ * first look at what comes under them: the sidebar has them all. With
+ * neither there is room for the last ones open, to go back to (ADR 0233,
+ * decision 8). */
 export function nowRows(
-  counted: ReturnType<typeof useCounted>,
+  { projects, turn, working, open }: Inbox,
   at: TasksAt
 ): MenuRow[] {
-  const done = ({ listed }: { listed: Listed }) =>
-    Number(callWordOf(listed, at.now) === "Done")
-  return NOW.flatMap(({ of, heading, most }) => {
-    // Where some are left out, one that is done goes before one that asks.
-    const fit = new Set(
-      counted[of].toSorted((a, b) => done(a) - done(b)).slice(0, most)
+  const done = ({ listed }: Row) => callWordOf(listed, at.now) === "Done"
+  const calling = projects.slice(0, MOST.needs)
+  // Where some are left out, one that is done goes before one that asks.
+  const fit = new Set(
+    [...turn.filter((row) => !done(row)), ...turn.filter(done)].slice(
+      0,
+      MOST.needs - calling.length
     )
-    return counted[of]
-      .filter((row) => fit.has(row))
-      .map(({ project, listed }) => ({
-        ...taskRow(project.id, listed, at),
-        ...(of === "working" && { detail: <TaskDoes task={listed} /> }),
-        heading,
-        usual: true as const,
+  )
+  const rowed = ({ project, listed }: Row) => taskRow(project.id, listed, at)
+  const under = (heading: string, rows: readonly MenuRow[]) =>
+    rows.map((row) => ({ ...row, heading, usual: true as const }))
+  const now = [
+    ...under("Needs you", [
+      ...calling.map(callingRow),
+      ...turn.filter((row) => fit.has(row)).map(rowed),
+    ]),
+    ...under(
+      "Working",
+      working.slice(0, MOST.works).map((row) => ({
+        ...rowed(row),
+        detail: <TaskDoes task={row.listed} />,
       }))
-  })
+    ),
+  ]
+  return now.length > 0
+    ? now
+    : under("Recent Tasks", open.slice(0, MOST.recent).map(rowed))
+}
+
+/** A Project that waits for the Person: Enter does its card's first act,
+ * and Tab lists both (ADR 0098, decision 16). */
+function callingRow(call: Inbox["projects"][number]): MenuRow {
+  const { project, asks } = call
+  const { title, acts } = projectSays(call)
+  const first: MenuDoes =
+    asks === "missing"
+      ? { inside: insideOf(project) }
+      : {
+          run: (window) => window.run("file.outside", { file: project.folder }),
+        }
+  return {
+    id: asks === "missing" ? locateRoute(project.id) : `project:${project.id}`,
+    title,
+    icon: (
+      <BandaMark
+        variant="agent"
+        state="failed"
+        playful={0}
+        label={MARK_WORDS.failed}
+        className="shrink-0"
+      />
+    ),
+    detail: project.folder,
+    aside: <span className={COLOR_CLASS.destructive}>Failed</span>,
+    ...first,
+    acts: [
+      { title: acts[0], key: OPEN, icon: <ArrowRightIcon />, ...first },
+      {
+        title: acts[1],
+        icon: <Trash2Icon />,
+        run: (window) => window.run("projects.remove", { project: project.id }),
+      },
+    ],
+  }
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
@@ -255,8 +315,8 @@ function useTasksAt(entered?: ProjectId): TasksAt {
 /** Apart from the search, which so works no order out at a letter. */
 function FindNow({ found }: Pick<FindProps, "found">) {
   const at = useTasksAt()
-  const counted = useCounted(useMenuProjects())
-  const rows = useMemo(() => nowRows(counted, at), [counted, at])
+  const inbox = useInbox(useMenuProjects())
+  const rows = useMemo(() => nowRows(inbox, at), [inbox, at])
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }

@@ -37,6 +37,7 @@ import { useLookSidebar } from "../../look"
 import { SmallInbox } from "./SmallInbox"
 import type { SidebarInput } from "../model/drawn"
 import { jumpFor } from "../model/groups"
+import { type ProjectCall, projectCallsOf } from "../model/inbox"
 import { byOrder } from "../model/order"
 import { type Row, rowKey } from "../model/rows"
 import { useDrawn } from "../list/useOrdered"
@@ -69,20 +70,25 @@ export function useYourTurn(projects: readonly ProjectSummary[]): number {
   return useDrawn(projects, useLookSidebar(), INBOX).drawn.yours
 }
 
-/** The Tasks the counts count, whatever `[bar]` shows of them: those that
- * call the Person and those at work, each in the sidebar's order. */
-export function useCounted(projects: readonly ProjectSummary[]): {
+/** The Inbox's parts as the counts count them, whatever `[bar]` shows of
+ * them, each in the sidebar's order: this machine's Projects and the Tasks
+ * that call the Person, those at work, and those open, the newest first. */
+export function useInbox(projects: readonly ProjectSummary[]): {
+  projects: readonly ProjectCall[]
   turn: readonly Row[]
   working: readonly Row[]
+  open: readonly Row[]
 } {
   const { drawn } = useDrawn(projects, useLookSidebar(), INBOX)
   return useMemo(() => {
     const rows = byOrder(drawn.rows, drawn.keys, rowKey, () => 0)
     return {
+      projects: projectCallsOf(projects),
       turn: rows.filter((row) => jumpFor(row) === "inbox"),
       working: rows.filter((row) => jumpFor(row) === "working"),
+      open: rows.filter((row) => row.stand === "open"),
     }
-  }, [drawn])
+  }, [drawn, projects])
 }
 
 /** The counts, as the top of this file says. */

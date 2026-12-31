@@ -625,7 +625,7 @@ export type Source = {
   /** The heading before a word is typed, where it is another. */
   usualLabel?: string
   /** Before a word is typed it offers its rows used most among the usual
-   * ones, as many as are usual. */
+   * ones, as many as are usual, a usual one always first. */
   used?: true
   /** The field's words, once gone into; with none, Search and its
    * `label`. */
