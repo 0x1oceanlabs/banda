@@ -7,8 +7,8 @@ import {
   EmptyTitle,
 } from "@banda/ui/components/empty"
 
-/** Its edge: a Card's own. */
-export const FRAME = "overflow-hidden rounded-card ring-1 ring-foreground/10"
+/** Its ground: a Card's own. */
+export const FRAME = "overflow-hidden rounded-card bg-foreground/5"
 
 export function Nothing({
   title,

@@ -24,7 +24,7 @@ function Progress({
       className={cn("w-full", className)}
       {...props}
     >
-      <ProgressPrimitive.Track className="relative h-1.5 w-full overflow-hidden rounded-full bg-muted">
+      <ProgressPrimitive.Track className="relative h-1.5 w-full overflow-hidden rounded-full bg-foreground/10">
         <ProgressPrimitive.Indicator className="h-full rounded-full bg-primary" />
       </ProgressPrimitive.Track>
     </ProgressPrimitive.Root>
