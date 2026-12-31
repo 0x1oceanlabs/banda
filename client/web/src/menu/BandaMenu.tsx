@@ -77,18 +77,19 @@ import {
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { useActAt } from "./act-at"
-import { useDoes } from "./does"
+import { type Act, useDoes } from "./does"
 import { ActList } from "./ActList"
 import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
+import { Head } from "./Head"
 import { bare, moved, onlyOnce } from "./press"
-import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
+import { Asked, Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, openedNow, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
-import { Came, Waits } from "../trust/TrustCard"
-import { ASK, ASK_ABOUT, askedOf, CAME_WITH_WORDS } from "../trust/trust"
+import { Came } from "../trust/TrustCard"
+import { askedOf, CAME_WITH_WORDS } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
 
 /**
@@ -477,15 +478,16 @@ function Menu({
     setActing(undefined)
     setTaking(undefined)
   }
-  // Does what a row does here, and says what it did; refused, a row that
-  // waits for a key waits for another.
+  // Does what a row does here, and says what it did. Words typed meanwhile
+  // are kept, so it does not go back over them.
   const { problem: refused, does, clear: untell } = useDoes(path)
-  const doHere = async (what: () => Promise<string | Did>, row?: Choice) => {
+  const doHere = async (what: () => Promise<string | Did>, act: Act) => {
     quiet()
-    const did = await does(what, row, () => goBack())
-    if (did === undefined) return
-    if (!row) setTaking(undefined) // An act of a row ends no wait for a key.
-    setDid(did)
+    const typed = field.current?.value
+    const did = await does(what, act, () => {
+      if (field.current?.value === typed) goBack()
+    })
+    if (did !== undefined) setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -610,13 +612,14 @@ function Menu({
       inside: into,
       here,
       takes,
-    }: Partial<MenuDoes> = row.kind === "found" ? row.row : {}
+      title,
+    }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
     if (into) restart([...path, branchInto(into, row.id, projects)])
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else if (here) {
       setActing(undefined)
-      void doHere(here, row)
+      void doHere(here, { id: row.id, name: title })
     } else if (takes) {
       setActing(undefined)
       quiet()
@@ -626,15 +629,22 @@ function Menu({
     if (!isOwn(row) && !theirs) opened(row.id)
   }
 
-  // The key pressed while a row waits for one, unless the desktop's.
+  // The key pressed while a row waits for one, unless the desktop's. Taken,
+  // it ends that wait alone; refused, the row waits for another.
   const take = (
     event: React.KeyboardEvent,
-    { take }: NonNullable<typeof taking>
+    waits: NonNullable<typeof taking>
   ) => {
     event.preventDefault()
     if (event.key === "Escape") return
     const key = keyToBind(event)
-    if (key) void doHere(() => take(key))
+    if (!key) return
+    const bind = async () => {
+      const did = await waits.take(key)
+      setTaking((now) => (now === waits ? undefined : now))
+      return did
+    }
+    void doHere(bind, { id: waits.asks })
   }
 
   const goBack = () => {
@@ -853,13 +863,7 @@ function Menu({
           )}
         </div>
       )}
-      {asked && (
-        <div className="flex flex-col gap-1 px-5 pt-4">
-          <h3 className="text-ui font-medium">{ASK}</h3>
-          <p className="mb-1 text-meta text-muted-foreground">{ASK_ABOUT}</p>
-          <Waits waits={asked.waits} />
-        </div>
-      )}
+      {asked && <Asked waits={asked.waits} />}
       {came && (
         <div
           ref={read}
@@ -871,11 +875,7 @@ function Menu({
           <Came words={came} />
         </div>
       )}
-      {over?.head && (
-        <div className="flex max-h-1/2 shrink-0 flex-col gap-1 overflow-y-auto px-5 pt-4 pb-1">
-          {over.head}
-        </div>
-      )}
+      <Head>{over?.head}</Head>
       <SuggestionList
         id="banda-menu-list"
         aria-label="Banda menu"

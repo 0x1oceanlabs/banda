@@ -3,7 +3,7 @@
  * its words, and at its end how it stands, its keys or what it is; the
  * question's rows over their quiet lines.
  */
-import { memo, useState } from "react"
+import { type ComponentProps, memo, useState } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Switch } from "@banda/ui/components/switch"
@@ -26,8 +26,14 @@ import {
 } from "lucide-react"
 import { branchName, type Choice } from "./menu"
 import { restoreTitle, sourceWords } from "./add"
-import { Soon } from "../trust/TrustCard"
-import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
+import { Soon, Waits } from "../trust/TrustCard"
+import {
+  ASK,
+  ASK_ABOUT,
+  ISOLATED,
+  RESTORED,
+  RESTORED_WITH_WORDS,
+} from "../trust/trust"
 import { bytes, monthDay } from "@banda/ui/lib/words"
 
 /** One row: its sign, its title, then dimmer where it is or what it is on,
@@ -336,3 +342,12 @@ export function PhraseField({
     </form>
   )
 }
+
+/** Whether a folder is trusted, over its answers, and what waits for one. */
+export const Asked = ({ waits }: ComponentProps<typeof Waits>) => (
+  <div className="flex flex-col gap-1 px-5 pt-4">
+    <h3 className="text-ui font-medium">{ASK}</h3>
+    <p className="mb-1 text-meta text-muted-foreground">{ASK_ABOUT}</p>
+    <Waits waits={waits} />
+  </div>
+)

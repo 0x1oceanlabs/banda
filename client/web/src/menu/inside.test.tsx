@@ -645,6 +645,62 @@ test("an answer refused after a step back is told by its name; another act meanw
   expect(status()).toBeUndefined()
 })
 
+test("words typed while others are sent stay, and Enter on them says what they wait for", async () => {
+  let land!: () => void
+  sent.mockImplementationOnce(() => new Promise((done) => (land = done)))
+  const path = [{ kind: "inside", id: "open", source: open } as const]
+  await show({ ...openingAt(), path })
+  await type("run the tests")
+  await press("Enter")
+  await type("then push")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("run the tests")
+  expect(status()).toBe("“run the tests” is still on its way")
+  await act(async () => land())
+  expect(field().value).toBe("then push")
+  expect(status()).toBe("Answered: run the tests")
+})
+
+test("a key taken late ends its own wait and no other", async () => {
+  let land!: () => void
+  const waits = (name: string, take: () => Promise<string>): MenuRow => ({
+    id: `lamps.${name}`,
+    title: name,
+    takes: { asks: `Press a key for ${name}`, take },
+  })
+  const second = vi.fn(async () => "Second")
+  const slowly = () =>
+    new Promise<string>((done) => (land = () => done("First")))
+  const added = [waits("Onekey", slowly), waits("Twokey", second)]
+  lampRows.push(...added)
+  await show(openingAt())
+  await type("onekey")
+  await press("Enter")
+  await press("F7")
+  await press("Escape")
+  await type("twokey")
+  await press("Enter")
+  expect(field().placeholder).toBe("Press a key for Twokey")
+  await press("F8")
+  expect(second).not.toHaveBeenCalled()
+  expect(status()).toBe("“The key” is still on its way")
+  await act(async () => land())
+  expect(field().placeholder).toBe("Press a key for Twokey")
+  await press("F8")
+  expect(second).toHaveBeenCalledOnce()
+  lampRows.splice(-added.length)
+})
+
+test("a press on what stands over the rows leaves the keys to the field", async () => {
+  await show({ ...openingAt(), path: asks })
+  const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+  const title = [...document.querySelectorAll("p, h3, div")].findLast(
+    ({ textContent }) => textContent === "Merge it?"
+  )!
+  title.dispatchEvent(press)
+  expect(press.defaultPrevented).toBe(true)
+})
+
 test("the second click of a double click on the foot does nothing", async () => {
   await show(openingAt())
   await type("lam")
