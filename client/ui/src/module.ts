@@ -275,6 +275,10 @@ export type Action<Context = WindowApi> = {
    * often, as T3 Code's palette offers its own: an App's, in the modules'
    * order, before the window's own. */
   usual?: true
+  /** The Banda menu and its key sheet never choose it by themselves, nor
+   * as the pointer passes over it: the arrows or a click do. For what
+   * costs the Person something by an Enter meant for another row. */
+  byHand?: true
   /** The verb of Banda's it answers (ADR 0157): who asks for `new.task@1`
    * gets this action and names no App. One action answers a verb, and it
    * declares the verb's args as its own, or none. */
