@@ -102,9 +102,14 @@ test("Alt+Space opens the Banda menu: it finds a Thread, and Alt+Enter starts on
   await search.fill("hel")
   await expect(menu.getByRole("option").first()).toContainText("hello")
   await expect(
-    menu.getByRole("option", { name: /New Task: “hel”/ })
+    menu.getByRole("option", { name: /New Task\s*“hel”/ })
   ).toBeVisible()
   await page.screenshot({ path: "test-results/26-banda-menu.png" })
+
+  // Esc clears the words first, and the menu stays.
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
+  await expect(menu).toBeVisible()
 
   // Alt+Enter starts a Thread with the words.
   await search.fill("write a poem")
@@ -217,6 +222,7 @@ test("banda menu opens the Banda menu at a route, from outside the window", asyn
   await page.screenshot({ path: "test-results/29-banda-menu-route.png" })
 
   // A settings route opens the settings Pane there, under the menu.
+  await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   banda("menu", "settings.appearance")

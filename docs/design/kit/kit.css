@@ -196,6 +196,8 @@
   --meta-leading: 16px;
   --figure-size: 28px;
   --figure-leading: 32px;
+  --search-size: 18px;
+  --search-leading: 24px;
   --chat-gutter: 16px;
   /* Five concentric levels (ADR 0080 d6, Banda shape): window 28, gap 8,
      tile = window − gap, card = tile − pad but no smaller than a control, control 11, small 8.

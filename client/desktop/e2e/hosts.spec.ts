@@ -588,8 +588,8 @@ test("another machine's Tasks show among this one's with its mark; stopped there
   await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("arc")
   const machines = menu
-    .getByRole("group", { name: "Machines" })
-    .getByRole("option")
+    .getByRole("group", { name: "Results" })
+    .getByRole("option", { name: /Machine settings/ })
   await expect(machines).toHaveCount(1)
   await expect(machines).toContainText("Machine settings")
   await shot(page, "menu-machine")
@@ -602,6 +602,8 @@ test("another machine's Tasks show among this one's with its mark; stopped there
   ).toBeVisible()
   await shot(page, "menu-thread")
   await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
 
   // The link drops and arc cannot be reached: away, its rows still there.
   arc.down(true)
@@ -1813,7 +1815,7 @@ test("with arc away, the Banda menu's words for a new Thread on arc are refused 
   await menu.getByRole("combobox", { name: "Search" }).fill("fix the tests")
   await menu
     .getByRole("option")
-    .filter({ hasText: "New Task: “fix the tests”" })
+    .filter({ hasText: /New Task\s*“fix the tests”/ })
     .click()
   await expect(
     toasts.filter({ hasText: "arc is away: your message was not sent." })
@@ -2946,10 +2948,7 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("arc")
-  await menu
-    .getByRole("group", { name: "Machines" })
-    .getByRole("option")
-    .click()
+  await menu.getByRole("option", { name: /Machine settings/ }).click()
   const row = settings.locator('[data-key="arc"]')
   await expect(row.getByRole("button", { expanded: true })).toBeVisible()
   await expect(row.getByRole("textbox", { name: "arc's address" })).toHaveValue(

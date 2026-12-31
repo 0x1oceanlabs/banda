@@ -56,7 +56,7 @@ test("Add Project adds a folder on disk from the Banda menu, and one banda proje
   banda("project", "add", join(work, "cli"))
   await bandaMenu(page)
   await search.fill("cli")
-  await expect(menu.getByRole("group", { name: "Projects" })).toContainText(
+  await expect(menu.getByRole("group", { name: "Results" })).toContainText(
     "cli"
   )
 })

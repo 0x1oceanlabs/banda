@@ -17,7 +17,7 @@ PR.
   `update`, and `close` for its own tile. `open` opens a Pane of the same
   Project unless it names another. A Pane's args are all its state; the
   workspaces keep them, each Pane with its Project.
-- **The Banda menu** (`menu/`, ADR 0017) is taken through `menu/index.ts`
+- **The Banda menu** (`menu/`, ADR 0017, ADR 0233) is taken through `menu/index.ts`
   alone, and `menu/border.test.ts` lists what it takes of the page. A
   module gives it rows by a `Source`; one that says all its rows
   (`sift`) is drawn only while the menu is open, and the menu finds among
@@ -28,7 +28,9 @@ PR.
   `machines/source.tsx`, the theme's in `theme/source.tsx`, the sidebar's
   layouts in `sidebar/list/ViewMenu.tsx`. The actions and the key sheet,
   where Alt+K opens the menu, are in `actions/source.tsx`; `menu/rank.ts`
-  alone ranks.
+  alone ranks. `BandaMenu.tsx` has the field, the keys and the way back,
+  `rows.tsx` a row's look, `ActList.tsx` what Tab lists, `Foot.tsx` the
+  line that says what Enter does and what was just done.
 - **Add Project from a backup** (`menu/restore.ts`, ADR 0184, #4500).
   One place takes the file through opening, a copy if needed, the folder
   and trust. A preview is for its own step only. A restore already sent

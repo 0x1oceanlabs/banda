@@ -539,7 +539,7 @@ async function openUsage(page: Page, composer: Locator) {
   await composer.focus()
   const menu = await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("Usage")
-  await menu.getByRole("option", { name: "Usage", exact: true }).click()
+  await menu.getByRole("option", { name: /^Usage Action/ }).click()
   const usage = page.locator("[data-sheet]")
   await expect(usage).toHaveAttribute("aria-label", "Usage")
   return usage

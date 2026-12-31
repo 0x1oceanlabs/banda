@@ -387,7 +387,7 @@ test("Quick Look on arc's file from the Banda menu shows arc's who.txt", async (
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
   await search.fill("who.txt")
-  await expect(menu.getByRole("option").first()).toContainText("who.txt")
+  await expect(menu.getByRole("option").first()).toHaveText(/^who\.txt/)
   await search.press("Tab")
   await menu
     .getByRole("listbox", { name: "Actions" })
@@ -614,7 +614,7 @@ test("step 4c: Quick Look previews arc's picture, not this machine's at the same
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   const search = menu.getByRole("combobox", { name: "Search" })
   await search.fill("who.png")
-  await expect(menu.getByRole("option").first()).toContainText("who.png")
+  await expect(menu.getByRole("option").first()).toHaveText(/^who\.png/)
   await search.press("Tab")
   await menu
     .getByRole("listbox", { name: "Actions" })

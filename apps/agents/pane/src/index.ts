@@ -14,6 +14,7 @@ import {
 } from "@banda/ui/module"
 import { toast } from "@banda/ui/components/sonner"
 import { INTENTS } from "@banda/ui/intents"
+import { SquarePenIcon } from "lucide-react"
 import { actOnTile } from "@banda/ui/hooks/use-scope"
 import type { Key } from "@banda/ui/lib/keys"
 import { noArcYet } from "@banda/ui/status"
@@ -62,6 +63,7 @@ const newThread: Action = {
   // Its `ask` goes to the new Thread's Agent at once.
   runsAsPerson: ["ask"],
   title: "New Task",
+  icon: SquarePenIcon,
   section: "Tasks",
   keys: [{ code: "Enter", mod: true }],
   usual: true,

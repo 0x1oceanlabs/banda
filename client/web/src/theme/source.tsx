@@ -10,6 +10,7 @@ import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import {
   type LucideIcon,
   MoonIcon,
+  PaletteIcon,
   SunIcon,
   SunMoonIcon,
   SwatchBookIcon,
@@ -42,17 +43,18 @@ function rowOf(row: LookRow): MenuRow {
     id: row.id,
     title: row.title,
     words: row.about ? [row.about] : [],
-    icon: Icon && <Icon className="size-4 shrink-0 text-muted-foreground" />,
+    icon: Icon ? <Icon /> : <SwatchBookIcon />,
     aside: row.about,
     chosen: row.current,
     run: (window) => writeLook(window.writeSetting, row),
   }
 }
 
-/** The one row among the actions, which have no icon. */
+/** The one row among the actions. */
 export const themeRow = (now: ThemeNow): MenuRow => ({
   id: "theme",
   title: "Theme",
+  icon: <PaletteIcon />,
   aside: themeDetail(now),
   inside: schemes,
 })
@@ -63,7 +65,7 @@ export const schemesIn = (now: ThemeNow): MenuRow[] => [
   {
     id: "theme.themes",
     title: "Themes…",
-    icon: <SwatchBookIcon className="size-4 shrink-0 text-muted-foreground" />,
+    icon: <SwatchBookIcon />,
     aside: now.label,
     inside: themes,
   },

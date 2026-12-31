@@ -105,7 +105,7 @@
   --color-block: var(--block);
   --color-raised: var(--raised);
   /* The type scale (ADR 0228, decision 1): words have two sizes, 14 and
-     12, and the figure. Each level is the theme's tokens, sized from its
+     12, and the figure; the Banda menu's field has its own (ADR 0233). Each level is the theme's tokens, sized from its
      font size (platform/theme/src/fonts.rs). Tailwind's own sizes are
      cleared; its names land on a level, for what comes as it is, as
      streamdown and shadcn's components as `shadcn add` brings them (ADR
@@ -124,6 +124,8 @@
   --text-meta--line-height: var(--meta-leading);
   --text-figure: var(--figure-size);
   --text-figure--line-height: var(--figure-leading);
+  --text-search: var(--search-size);
+  --text-search--line-height: var(--search-leading);
   --text-small: var(--meta-size);
   --text-small--line-height: var(--meta-leading);
   --text-xs: var(--meta-size);

@@ -355,6 +355,9 @@ test("the sidebar's keys are its own: a terminal and the menu's search type them
   await expect(search).toBeFocused()
   await page.keyboard.type("szu 12")
   await expect(search).toHaveValue("szu 12")
+  // Esc clears the words, then shuts the menu.
+  await page.keyboard.press("Escape")
+  await expect(search).toHaveValue("")
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   expect(await focusOf(page)).not.toBe("body")

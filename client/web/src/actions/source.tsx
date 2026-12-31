@@ -21,8 +21,23 @@ import type {
   MenuRow,
   Source,
 } from "@banda/ui/module"
-import { FolderPlusIcon } from "lucide-react"
-import { addProject, ARROWS, RowKey } from "../menu"
+import {
+  BellIcon,
+  Columns3Icon,
+  CommandIcon,
+  FolderPlusIcon,
+  KeyboardIcon,
+  KeyboardOffIcon,
+  LayoutGridIcon,
+  type LucideIcon,
+  MessageSquareIcon,
+  PanelLeftIcon,
+  PanelsTopLeftIcon,
+  PlayIcon,
+  SettingsIcon,
+} from "lucide-react"
+import { ARROWS, KeyCaps } from "@banda/ui/components/kbd"
+import { addProject } from "../menu"
 import { useThemeRow } from "../theme/source"
 import type { Shell } from "../window/actions"
 import { KEYS_FILE, writeBind } from "./actions"
@@ -116,7 +131,7 @@ const among = (theme: MenuRow | undefined): MenuRow[] => [
   {
     id: addProject.id,
     title: addProject.label,
-    icon: <FolderPlusIcon className="size-4 shrink-0 text-muted-foreground" />,
+    icon: <FolderPlusIcon />,
     inside: addProject,
   },
   ...(theme ? [theme] : []),
@@ -128,11 +143,37 @@ function rowOf(action: Action<Shell>, force: InForce): MenuRow {
     id: `action:${action.id}`,
     title: action.title,
     words: [action.id],
-    aside: keys.length > 0 && <ActionKeys keys={keys} binds={force.binds} />,
+    icon: <SignOf action={action} />,
+    keys: keys.length > 0 && <ActionKeys keys={keys} binds={force.binds} />,
     ...(action.byHand && { byHand: true }),
     run: (window) => window.run(action.id),
     acts: () => actsOf(action, force),
   }
+}
+
+/** The signs of the window's own actions an empty menu offers, and of
+ * Settings; an App says its action's (`Action.icon`). */
+const OWN_ICONS: Readonly<Record<string, LucideIcon>> = {
+  "calls.answer": BellIcon,
+  "menu.keys": KeyboardIcon,
+  "overview.toggle": LayoutGridIcon,
+  "settings.open": SettingsIcon,
+  "sidebar.toggle": PanelLeftIcon,
+}
+
+/** Each section's sign, for an action with none of its own; an App's own
+ * section takes the last. */
+const ICONS: Readonly<Record<string, LucideIcon>> = {
+  Tasks: MessageSquareIcon,
+  Panes: PanelsTopLeftIcon,
+  Columns: Columns3Icon,
+  Workspaces: LayoutGridIcon,
+}
+
+function SignOf({ action }: { action?: Action<Shell> }) {
+  const { id = "", section = "", icon } = action ?? {}
+  const Icon = icon ?? OWN_ICONS[id] ?? ICONS[section] ?? CommandIcon
+  return <Icon />
 }
 
 /** An action's keys. One the Person bound in keys.toml is in the text's
@@ -149,13 +190,12 @@ function ActionKeys({
       {keys.map((key) => {
         const bind = binds.find((bind) => sameKey(bind, key))
         return (
-          <RowKey
+          <KeyCaps
+            keyOf={key}
             key={keyText(key)}
             title={bind && `${KEYS_FILE}, line ${bind.line}`}
             className={bind && "text-foreground"}
-          >
-            {keyLabel(key)}
-          </RowKey>
+          />
         )
       })}
     </span>
@@ -167,10 +207,12 @@ function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
     {
       title: "Run",
       key: { code: "Enter" },
+      icon: <PlayIcon />,
       run: (window) => window.run(action.id),
     },
     {
       title: "Add a key…",
+      icon: <KeyboardIcon />,
       takes: {
         asks: `Press the keys for “${action.title}”…`,
         take: (key) => {
@@ -192,6 +234,7 @@ function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
     },
     ...(action.keys ?? []).map((key): MenuAct => ({
       title: `Free ${keyLabel(key)}`,
+      icon: <KeyboardOffIcon />,
       here: () =>
         written(action, key, "none", `${keyLabel(key)} goes to the Pane now`),
     })),
@@ -219,7 +262,8 @@ function familyRow(family: string, force: InForce): MenuRow {
   return {
     id: `family:${family}`,
     title: family,
-    aside: keys && <RowKey>{keys}</RowKey>,
+    icon: <SignOf action={members(force)[0]} />,
+    keys: keys && <KeyCaps keyOf={keys} />,
     inside: listing(`family:${family}`, family, (force) =>
       members(force).map((action) => rowOf(action, force))
     ),
@@ -228,7 +272,7 @@ function familyRow(family: string, force: InForce): MenuRow {
 
 /** A family's keys at once: its mods, then each key, `1–9` for a run of
  * digits. None when they differ in their mods. */
-function familyKeys(actions: readonly Action<Shell>[]): string | undefined {
+function familyKeys(actions: readonly Action<Shell>[]): Key | undefined {
   // Of the family's keys; an action with none, kept for keys.toml, adds
   // nothing.
   const keys = actions.flatMap((action) => action.keys?.[0] ?? [])
@@ -244,7 +288,7 @@ function familyKeys(actions: readonly Action<Shell>[]): string | undefined {
   const code = run
     ? `${names[0]}–${names.at(-1)}`
     : names.map((name) => ARROWS[name] ?? name).join(" ")
-  return keyLabel({ ...first, code })
+  return { ...first, code }
 }
 
 /** A source of the actions that says the rows `rowsOf` makes. */
@@ -278,6 +322,7 @@ const NONE: readonly MenuRow[] = []
 /** Among what the root finds, under "Actions". */
 export const actionsSource: Source = {
   ...listing("window.actions", ACTIONS, actionRows),
+  kind: "Action",
   sift: 8,
   used: true,
 }

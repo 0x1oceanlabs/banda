@@ -72,5 +72,7 @@ test("a family says its keys at once, a run of digits as one", () => {
     })
   const [family] = sheetRows(force(go(1), go(2), go(3)), undefined, false)
   expect(family).toMatchObject({ title: "Go to", inside: { sift: Infinity } })
-  expect(family.aside).toMatchObject({ props: { children: "Alt+1–3" } })
+  expect(family.keys).toMatchObject({
+    props: { keyOf: { code: "1–3", alt: true } },
+  })
 })

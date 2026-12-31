@@ -10,11 +10,13 @@ import type { FindProps, MenuRow, Source, WindowApi } from "@banda/ui/module"
 import { act, useLayoutEffect } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
+import { ADD_BRANCH, sourceBranch } from "./add"
 import { BandaMenu } from "./BandaMenu"
 import { type Opening, openingAt, openingOf } from "./menu"
 
 const drawn = vi.hoisted(() => ({ lamps: 0, bulbs: 0 }))
 const ran = vi.hoisted(() => vi.fn())
+const shut = vi.hoisted(() => vi.fn())
 
 /** A source that says `rows`, whatever is typed, and counts its drawings. */
 const saying = (
@@ -39,7 +41,16 @@ const bulbs = saying("bulbs", "Bulbs", [
 ])
 const lamps: Source = {
   ...saying("lamps", "Actions", [
-    { id: "lamps.pick", title: "Lamp", aside: "Warm now", inside: bulbs },
+    {
+      id: "lamps.pick",
+      title: "Lamp",
+      aside: "Warm now",
+      inside: bulbs,
+      acts: [
+        { title: "Brighten", run: () => ran("bright") },
+        { title: "Dim it", here: async () => "Dimmed" },
+      ],
+    },
   ]),
   route: (route) => (route === "lamps" ? lamps : undefined),
 }
@@ -52,12 +63,18 @@ vi.mock("../registry", async (real) => ({
 }))
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true })
 
-const engine = { call: () => new Promise(() => {}) } as unknown as Engine
+const waits = () => new Promise<unknown>(() => {})
+const asked = vi.fn<(method: string) => Promise<unknown>>(waits)
+const added = vi.fn(waits)
+const engine = { call: asked, command: added } as unknown as Engine
 let root: Root
 
 beforeEach(() => {
   localStorage.clear()
   ran.mockClear()
+  shut.mockClear()
+  asked.mockReset().mockImplementation(waits)
+  added.mockClear()
   Object.assign(drawn, { lamps: 0, bulbs: 0 })
   root = createRoot(document.body.appendChild(document.createElement("div")))
 })
@@ -71,7 +88,7 @@ const show = (opening: Opening | null) =>
     root.render(
       <BandaMenu
         opening={opening}
-        onClose={() => {}}
+        onClose={shut}
         onChoose={(row) =>
           row.kind === "found" && row.row.run?.({} as WindowApi)
         }
@@ -83,19 +100,19 @@ const show = (opening: Opening | null) =>
     )
   )
 const field = () => document.querySelector<HTMLInputElement>("[role=combobox]")!
-const press = (key: string) =>
+const press = (key: string, on = field()) =>
   act(async () => {
-    field().dispatchEvent(
+    on.dispatchEvent(
       new KeyboardEvent("keydown", { key, code: key, bubbles: true })
     )
   })
-const type = (words: string) =>
+const type = (words: string, on = field()) =>
   act(async () => {
     Object.getOwnPropertyDescriptor(
       HTMLInputElement.prototype,
       "value"
-    )!.set!.call(field(), words)
-    field().dispatchEvent(new Event("input", { bubbles: true }))
+    )!.set!.call(on, words)
+    on.dispatchEvent(new Event("input", { bubbles: true }))
   })
 const rows = () =>
   [...document.querySelectorAll("[role=option]")].map((row) => row.textContent)
@@ -107,6 +124,7 @@ test("its row is found among the Actions, leads inside, and ⌫ comes back", asy
   await press("Enter")
   expect(rows()).toEqual(["Warm", "Cold"])
   expect(document.body.textContent).toContain("Bulbs")
+  expect(document.body.textContent).toContain("Use")
   // Found by a word it does not show.
   await type("blue")
   expect(rows()).toEqual(["Cold"])
@@ -116,6 +134,97 @@ test("its row is found among the Actions, leads inside, and ⌫ comes back", asy
   await press("Backspace")
   await type("lam")
   expect(rows()).toEqual(["LampWarm now"])
+})
+
+test("→ looks inside from the end of the words, ← comes back; Esc clears the words, goes back, then lets the menu shut", async () => {
+  await show(openingAt())
+  await type("lam")
+  field().setSelectionRange(0, 0)
+  await press("ArrowRight")
+  expect(rows()).toEqual(["LampWarm now"])
+  field().setSelectionRange(3, 3)
+  await press("ArrowRight")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("ArrowLeft")
+  await type("lam")
+  await press("ArrowRight")
+  await type("co")
+  await press("Escape")
+  expect(field().value).toBe("")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  expect(shut).not.toHaveBeenCalled()
+  await press("Escape")
+  await type("lam")
+  expect(rows()).toEqual(["LampWarm now"])
+  await press("Escape")
+  expect(shut).not.toHaveBeenCalled()
+  await press("Escape")
+  expect(shut).toHaveBeenCalledOnce()
+})
+
+test("opened inside a source, Esc shuts it there; ⌫ still goes up", async () => {
+  const path = [{ kind: "inside", id: "bulbs", source: bulbs } as const]
+  await show({ ...openingAt(), path })
+  await press("Escape")
+  expect(shut).toHaveBeenCalledOnce()
+})
+
+test("Tab's list finds an act by its words, and Enter does it", async () => {
+  await show(openingAt())
+  await type("lam")
+  await press("Tab")
+  const find = document.querySelector<HTMLInputElement>(
+    "[aria-label='Search actions']"
+  )!
+  expect(document.activeElement).toBe(find)
+  await type("dim", find)
+  const acts = document.querySelector("[aria-label=Actions]")!
+  expect(acts.textContent).toBe("Dim it")
+  await press("Enter", find)
+  expect(document.activeElement).toBe(field())
+  expect(document.querySelector("[role=status]")?.textContent).toBe("Dimmed")
+})
+
+test("the foot says and does what Enter does, in Tab's list too", async () => {
+  await show(openingAt())
+  await type("lam")
+  await press("Tab")
+  const find = document.querySelector<HTMLInputElement>(
+    "[aria-label='Search actions']"
+  )!
+  await type("dim", find)
+  const foot = () =>
+    [...document.querySelectorAll("button")].find((one) =>
+      one.textContent?.startsWith("Dim it")
+    )
+  await act(async () => foot()?.click())
+  expect(document.querySelector("[role=status]")?.textContent).toBe("Dimmed")
+  expect(foot()).toBeUndefined()
+})
+
+test("Tab with no row to act on opens nothing, and no list later", async () => {
+  await show(openingAt())
+  await type("zzz")
+  await press("Tab")
+  await type("lam")
+  expect(document.querySelector("[aria-label='Search actions']")).toBeNull()
+  expect(document.activeElement).toBe(field())
+})
+
+test("Esc while a folder is looked at takes it back: nothing is added and nothing asked", async () => {
+  let say!: (foreign: unknown) => void
+  asked.mockImplementation((method) =>
+    method === "projects.foreign"
+      ? new Promise((resolve) => (say = resolve))
+      : waits()
+  )
+  const ways = sourceBranch("folder")
+  await show({ ...openingAt(), path: [ADD_BRANCH, ways], words: "~/work" })
+  await press("Enter")
+  await press("Escape")
+  await act(async () => say({ foreign: false, why: [] }))
+  expect(added).not.toHaveBeenCalled()
+  expect(field().value).toBe("~/")
 })
 
 test("`banda menu` opens it alone by the route it says; any, by `find.`", async () => {

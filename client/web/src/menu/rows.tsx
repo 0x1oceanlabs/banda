@@ -1,23 +1,19 @@
 /**
- * How a row of the Banda menu looks (ADR 0017): its icon, its words, and
- * where it is or its key; the question's rows over their quiet lines.
+ * How a row of the Banda menu looks (ADR 0233): 44 high, its sign of 20,
+ * its words, and at its end how it stands, its keys or what it is; the
+ * question's rows over their quiet lines.
  */
 import { useState } from "react"
-import { MENU_KEY } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
-import { Kbd } from "@banda/ui/components/kbd"
 import { Switch } from "@banda/ui/components/switch"
-import { type Key, keyCaps } from "@banda/ui/lib/keys"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
   BadgeCheckIcon,
   BoxIcon,
   CheckIcon,
-  ChevronRightIcon,
   CircleDashedIcon,
-  CornerDownLeftIcon,
   CornerLeftUpIcon,
   CopyIcon,
   FolderIcon,
@@ -34,57 +30,39 @@ import { Soon } from "../trust/TrustCard"
 import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
 import { bytes, monthDay } from "@banda/ui/lib/words"
 
-/** One row's words: what it is, then where it is or its key. */
+/** One row: its sign, its title, then dimmer where it is or what it is on,
+ * and at its end how it stands, its keys or what it is. */
 export function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
     case "found": {
-      const { icon, title, detail, aside, chosen, inside } = row.row
+      const { icon, title, detail, aside, keys, chosen } = row.row
       return (
-        <>
-          {icon}
-          <span
-            className={cn("min-w-0 truncate", detail === undefined && "flex-1")}
-          >
-            {title}
-          </span>
-          {detail !== undefined && (
-            <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
-              {detail}
-            </span>
-          )}
-          {aside && <Detail>{aside}</Detail>}
-          {chosen && <CheckIcon className="size-4 shrink-0" />}
-          {inside && (
-            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          )}
-        </>
+        <Parts
+          icon={icon}
+          title={title}
+          detail={detail}
+          end={
+            <>
+              {aside}
+              {row.of
+                ? !aside && <span className="max-sm:hidden">{row.of}</span>
+                : keys && <span className="flex max-sm:hidden">{keys}</span>}
+              {chosen && <CheckIcon className="size-4 text-foreground" />}
+            </>
+          }
+        />
       )
     }
     case "add":
       // The first step's own row is a source's.
       if (!row.on) return null
       return (
-        <>
-          <MachineIcon
-            icon={row.on.icon}
-            size={14}
-            className="shrink-0 text-muted-foreground"
-          />
-          <span
-            className={cn(
-              "min-w-0 flex-1 truncate",
-              row.on.away && "text-muted-foreground"
-            )}
-          >
-            {row.on.name}
-          </span>
-          <span className="shrink-0 text-meta text-muted-foreground">
-            {row.on.about}
-          </span>
-          {!row.on.away && (
-            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-          )}
-        </>
+        <Parts
+          icon={<MachineIcon icon={row.on.icon} size={20} />}
+          title={row.on.name}
+          detail={row.on.about}
+          quiet={row.on.away}
+        />
       )
     case "source": {
       const Icon =
@@ -94,14 +72,11 @@ export function RowView({ row }: { row: Choice }) {
             ? ArchiveRestoreIcon
             : FolderOpenIcon
       return (
-        <>
-          <Icon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 truncate">{branchName(row)}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
-            {sourceWords(row).about}
-          </span>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
+        <Parts
+          icon={<Icon />}
+          title={branchName(row)}
+          detail={sourceWords(row).about}
+        />
       )
     }
     case "answer":
@@ -120,38 +95,30 @@ export function RowView({ row }: { row: Choice }) {
             ? ["Locate", how.folder]
             : [how.create ? "Create & Add" : "Add", how.folder]
       const Icon = "locate" in how ? FolderSearchIcon : FolderPlusIcon
-      return (
-        <>
-          <Icon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="shrink-0">{title}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
-            {detail}
-          </span>
-        </>
-      )
+      return <Parts icon={<Icon />} title={title} detail={detail} />
     }
     case "backup":
       return (
-        <>
-          <ArchiveIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{row.name}</span>
-          <Detail>
-            {row.modified === undefined
+        <Parts
+          icon={<ArchiveIcon />}
+          title={row.name}
+          end={
+            row.modified === undefined
               ? bytes(row.size)
-              : `${bytes(row.size)} · ${monthDay(row.modified)}`}
-          </Detail>
-        </>
+              : `${bytes(row.size)} · ${monthDay(row.modified)}`
+          }
+        />
       )
     case "restore":
       return <RestoreRow row={row} />
     case "folder": {
       const Icon = row.up ? CornerLeftUpIcon : FolderIcon
       return (
-        <>
-          <Icon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{row.name}</span>
-          {row.up && <Detail>{row.path}</Detail>}
-        </>
+        <Parts
+          icon={<Icon />}
+          title={row.name}
+          detail={row.up ? row.path : undefined}
+        />
       )
     }
     case "ask":
@@ -164,13 +131,7 @@ export function RowView({ row }: { row: Choice }) {
 /** A row of a restore's steps, by what it goes on to. */
 function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
   const { how, create } = row
-  if (!how)
-    return (
-      <>
-        <XIcon className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 flex-1 truncate">{restoreTitle(row)}</span>
-      </>
-    )
+  if (!how) return <Parts icon={<XIcon />} title={restoreTitle(row)} />
   if (how.trusted !== undefined)
     return (
       <TwoLines
@@ -182,19 +143,70 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
             : RESTORED.trust)}
       />
     )
-  const title = restoreTitle(row)
   const [Icon, detail] =
     row.id === "restore.copy"
       ? [CopyIcon, "A new Project with an id of its own"]
       : [create ? FolderPlusIcon : FolderIcon, how.folder]
+  return <Parts icon={<Icon />} title={restoreTitle(row)} detail={detail} />
+}
+
+/** A row's parts on one line. The title is cut last. */
+function Parts({
+  icon,
+  title,
+  detail,
+  end,
+  quiet,
+}: {
+  icon: React.ReactNode
+  title: string
+  detail?: React.ReactNode
+  end?: React.ReactNode
+  /** It is there, but not now. */
+  quiet?: boolean
+}) {
   return (
     <>
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="shrink-0">{title}</span>
-      <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+      <Sign>{icon}</Sign>
+      <span
+        className={cn(
+          "max-w-full min-w-0 shrink truncate",
+          detail && "max-w-3/4 shrink-0",
+          quiet && "text-muted-foreground"
+        )}
+      >
+        {title}
+      </span>
+      <span className="min-w-0 flex-1 truncate text-muted-foreground">
         {detail}
       </span>
+      <span className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
+        {end}
+      </span>
     </>
+  )
+}
+
+/** A row's sign in its place of 20, or an act's of 16 (`small`), whatever
+ * size its source draws it. */
+export function Sign({
+  small,
+  children,
+}: {
+  small?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <span
+      className={cn(
+        "grid shrink-0 place-items-center text-muted-foreground group-aria-selected/row:text-foreground",
+        small
+          ? "size-4 *:[svg]:size-4"
+          : "size-5 *:[svg]:size-5 [&>svg.lucide]:stroke-[1.6]"
+      )}
+    >
+      {children}
+    </span>
   )
 }
 
@@ -211,8 +223,10 @@ function TwoLines({
 }) {
   return (
     <>
-      <Icon className="size-4 shrink-0 text-muted-foreground" />
-      <span className="flex min-w-0 flex-1 flex-col">
+      <Sign>
+        <Icon />
+      </Sign>
+      <span className="flex min-w-0 flex-1 flex-col py-1">
         <span className="truncate">{title}</span>
         <span className="text-meta text-muted-foreground">{about}</span>
       </span>
@@ -225,7 +239,7 @@ function TwoLines({
  * 13). It is no answer, so the keys pass it by. */
 export function Isolated({ cloned }: { cloned: boolean }) {
   return (
-    <div className="mx-1 mb-1 flex min-h-7.5 items-center gap-2 rounded-control px-2 py-1 text-ui text-muted-foreground">
+    <div className="mx-2 mb-2 flex min-h-11 items-center gap-3 rounded-control px-3 text-ui text-muted-foreground">
       <TwoLines
         icon={BoxIcon}
         title={ISOLATED.title}
@@ -237,53 +251,8 @@ export function Isolated({ cloned }: { cloned: boolean }) {
   )
 }
 
-function Detail({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="shrink-0 text-meta text-muted-foreground">{children}</span>
-  )
-}
-
-/** A key as its caps, in the legend at the menu's foot: Alt, Shift, ↵. */
-export function Keys({ keyOf }: { keyOf: Key }) {
-  return (
-    <>
-      {keyCaps(keyOf).map((part) => (
-        <Kbd key={part}>
-          {part === "Return" ? <CornerDownLeftIcon /> : (ARROWS[part] ?? part)}
-        </Kbd>
-      ))}
-    </>
-  )
-}
-
-/** A key at a row's end, or an act's, as a menu's. */
-export function RowKey({
-  children,
-  title,
-  className,
-}: {
-  children: string
-  title?: string
-  className?: string
-}) {
-  return (
-    <span
-      data-slot="menu-key"
-      title={title}
-      className={cn(MENU_KEY, "shrink-0", className)}
-    >
-      {children}
-    </span>
-  )
-}
-
-/** An arrow key by its cap's name, as its sign. */
-export const ARROWS: Record<string, string> = {
-  Left: "←",
-  Right: "→",
-  Up: "↑",
-  Down: "↓",
-}
+/** The phrase's form, which the menu's foot sends too. */
+export const PHRASE_FORM = "banda-menu-phrase"
 
 /** The recovery phrase's field (ADR 0184): typed whole on its own lines,
  * its words in this field's state alone, so nothing keeps them past its
@@ -301,28 +270,37 @@ export function PhraseField({
 }) {
   const [words, setWords] = useState("")
   return (
-    <textarea
-      autoFocus
-      rows={1}
-      value={words}
-      onChange={(event) => {
-        setWords(event.currentTarget.value)
-        onType()
+    <form
+      id={PHRASE_FORM}
+      className="flex min-w-0 basis-full"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (words.trim()) onOpen(words.trim())
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
-          event.preventDefault()
-          if (words.trim()) onOpen(words.trim())
-        } else if (event.key === "Backspace" && words === "") {
-          event.preventDefault()
-          onBack()
-        }
-      }}
-      placeholder="The words of your recovery phrase"
-      autoComplete="off"
-      spellCheck={false}
-      aria-label="Recovery phrase"
-      className="field-sizing-content min-w-0 basis-full resize-none bg-transparent pb-3 text-ui outline-none placeholder:text-muted-foreground"
-    />
+    >
+      <textarea
+        autoFocus
+        rows={1}
+        value={words}
+        onChange={(event) => {
+          setWords(event.currentTarget.value)
+          onType()
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          } else if (event.key === "Backspace" && words === "") {
+            event.preventDefault()
+            onBack()
+          }
+        }}
+        placeholder="The words of your recovery phrase"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="Recovery phrase"
+        className="field-sizing-content min-w-0 flex-1 resize-none bg-transparent pb-4 text-ui outline-none placeholder:text-muted-foreground"
+      />
+    </form>
   )
 }

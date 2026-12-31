@@ -11,7 +11,7 @@ import {
 import { Switch } from "@banda/ui/components/switch"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
-import { ListFilterIcon } from "lucide-react"
+import { LayoutListIcon, ListFilterIcon } from "lucide-react"
 import { useLookSidebar } from "../../look"
 import { GROUP_WORDS } from "../model/settings"
 import { writeSidebar } from "./write-setting"
@@ -124,6 +124,7 @@ export const layoutRows = (now: GroupBy): MenuRow[] =>
     id: `group:${group}`,
     title: GROUP_WORDS[group],
     words: [group, "layout", "group by"],
+    icon: <LayoutListIcon />,
     aside: "Layout",
     chosen: group === now,
     run: () => writeSidebar("group", group),

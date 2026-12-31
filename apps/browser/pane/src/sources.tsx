@@ -3,11 +3,14 @@
  * history come later. */
 import { useLayoutEffect, useMemo } from "react"
 import { useRead } from "@banda/ui/hooks/use-read"
+import type { Key } from "@banda/ui/lib/keys"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { AppWindowIcon, GlobeIcon } from "lucide-react"
 import { isAddress, siteOf, useAddressOf } from "./address"
 import { siteArgsOf, sitePane } from "./SitePane"
+
+const ENTER: Key = { code: "Enter" }
 
 export const webSource: Source = {
   id: "browser.web",
@@ -18,28 +21,30 @@ export const webSource: Source = {
 function FindWeb({ words, at, found }: FindProps) {
   const addressOf = useAddressOf()
   const { entered, project } = at
-  const rows = useMemo(
-    (): MenuRow[] =>
-      entered || !words
-        ? []
-        : [
-            {
-              id: "browser.web",
-              title: isAddress(words)
-                ? `Open ${words}`
-                : `Search the web: “${words}”`,
-              icon: (
-                <GlobeIcon className="size-4 shrink-0 text-muted-foreground" />
-              ),
-              run: (window) =>
-                window.run("browser.open", {
-                  address: addressOf(words),
-                  project,
-                }),
-            },
-          ],
-    [entered, words, project, addressOf]
-  )
+  const rows = useMemo((): MenuRow[] => {
+    const open: MenuRow["run"] = (window) =>
+      window.run("browser.open", { address: addressOf(words), project })
+    return entered || !words
+      ? []
+      : [
+          {
+            id: "browser.web",
+            ...(isAddress(words)
+              ? { title: `Open ${words}` }
+              : { title: "Search the web", detail: `“${words}”` }),
+            icon: <GlobeIcon />,
+            run: open,
+            acts: [
+              {
+                title: isAddress(words) ? "Open" : "Search",
+                key: ENTER,
+                icon: <GlobeIcon />,
+                run: open,
+              },
+            ],
+          },
+        ]
+  }, [entered, words, project, addressOf])
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }
@@ -49,6 +54,7 @@ function FindWeb({ words, at, found }: FindProps) {
 export const sitesSource: Source = {
   id: "browser.sites",
   label: "Apps",
+  kind: "App",
   Find: FindSites,
 }
 
@@ -74,9 +80,7 @@ function FindSites({ words, at, found }: FindProps) {
           id: `browser.site.${args.app}`,
           title: args.name,
           detail: siteOf(args.url),
-          icon: (
-            <AppWindowIcon className="size-4 shrink-0 text-muted-foreground" />
-          ),
+          icon: <AppWindowIcon />,
           // One already shown takes the name and the address of now.
           run: (window) =>
             window.open(paneOf(sitePane, args), project, {

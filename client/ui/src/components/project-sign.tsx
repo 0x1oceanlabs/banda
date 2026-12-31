@@ -15,8 +15,8 @@ import { cn } from "@banda/ui/lib/utils"
 import { isLucide, LucideNamed } from "./lucide-named"
 
 /** The sizes a sign is drawn at: in a row or a header, in a list or the
- * bar, and in the settings. */
-export type SignSize = 14 | 16 | 40
+ * bar, in the Banda menu, and in the settings. */
+export type SignSize = 14 | 16 | 20 | 40
 
 export function ProjectSign({
   project,

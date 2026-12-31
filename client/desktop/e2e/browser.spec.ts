@@ -1395,7 +1395,7 @@ test("the Banda menu opens an address in a browser, and a file of the focused Pr
   await bandaMenu(page)
   await search.fill(site)
   await expect(menu.getByRole("option")).toHaveText([
-    new RegExp(`New Task: “${site}”`),
+    new RegExp(`New Task\\s*“${site}”`),
     `Open ${site}`,
   ])
   await search.press("ArrowDown")
@@ -1408,13 +1408,13 @@ test("the Banda menu opens an address in a browser, and a file of the focused Pr
   await pressInPage(app, "Space", ["alt"])
   await search.fill("two words")
   await expect(
-    menu.getByRole("option", { name: "Search the web: “two words”" })
+    menu.getByRole("option", { name: /^Search the web\s*“two words”/ })
   ).toBeVisible()
 
   // The focused Project's files, as @ finds them; Enter opens one in
   // Files, as its source, not as a page (ADR 0073, decision 11).
   await search.fill("plan.ht")
-  const files = menu.getByRole("group", { name: "Files" })
+  const files = menu.getByRole("group", { name: "Results" })
   await expect(files.getByRole("option")).toHaveText(/plan\.html\s*notes/)
   await page.screenshot({ path: "test-results/28-banda-menu-files.png" })
   await search.press("Enter")

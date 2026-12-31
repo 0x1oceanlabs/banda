@@ -252,6 +252,8 @@ export type Action<Context = WindowApi> = {
   id: string
   /** The words a menu, a tooltip and the palette show. */
   title: string
+  /** Its sign in the Banda menu; its section's, where it has none. */
+  icon?: ComponentType<{ className?: string }>
   /** The key sheet's section that lists it: `Threads`, `Panes`. */
   section: string
   /** The keys that run it: its own, then the Person's (`keys.toml`). */
@@ -528,7 +530,12 @@ export type MenuDoes = {
 /** One thing `Tab` lists for a row of the Banda menu. Its `key` there,
  * as `Enter` for the row's first, does it too, and counts the row as
  * chosen; one with no key does something else with it, and does not. */
-export type MenuAct = { title: string; key?: Key } & MenuDoes
+export type MenuAct = {
+  title: string
+  key?: Key
+  /** Before the title. */
+  icon?: ReactNode
+} & MenuDoes
 
 /** A row a module's source gives the Banda menu (ADR 0022, decision 4). */
 export type MenuRow = {
@@ -537,7 +544,7 @@ export type MenuRow = {
   id: string
   title: string
   /** After the title, dimmer: where it is, what it is on. */
-  detail?: string
+  detail?: ReactNode
   /** Offered before a word is typed; `kept`, always, in a source that
    * offers what is used most (`Source.used`). */
   usual?: true | "kept"
@@ -553,6 +560,9 @@ export type MenuRow = {
   /** At its end, dimmer: how what it leads to stands now, as the theme in
    * force. */
   aside?: ReactNode
+  /** The keys that do it, at its end; in a search over every source its
+   * kind (`Source.kind`) stands there. */
+  keys?: ReactNode
   /** The one in force of several: ticked. */
   chosen?: boolean
   /** What `Tab` lists: what `Enter` does among them, if it says so. A
@@ -600,6 +610,9 @@ export type Source = {
   /** The heading its rows go under; none for the rows after every group,
    * as New Thread with the words. */
   label: string
+  /** What one of its rows is, "Task": at a row's end in a search, where
+   * the rows of every source stand in one list. */
+  kind?: string
   /** It says all its rows, whatever is typed: the menu finds among them,
    * by their titles and `words`, and shows this many at most beside other
    * sources'. It is drawn only while the menu is open. */

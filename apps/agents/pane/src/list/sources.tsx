@@ -5,9 +5,14 @@
  */
 import { useLayoutEffect, useMemo } from "react"
 import { Emblem } from "@banda/ui/components/emblem"
-import type { FindProps, MenuRow, Source } from "@banda/ui/module"
+import { KeyCaps } from "@banda/ui/components/kbd"
+import { useKeyOf } from "@banda/ui/hooks/use-key-of"
+import type { Key } from "@banda/ui/lib/keys"
+import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import { SquarePenIcon } from "lucide-react"
 import { useHarnesses } from "../harnesses"
+
+const ENTER: Key = { code: "Enter" }
 
 /** New Thread with the words, on the first Harness or, by `Tab`, on any;
  * in a Project gone into, a new Thread there. */
@@ -16,6 +21,7 @@ export const askSource: Source = { id: "agents.ask", label: "", Find: FindAsk }
 function FindAsk({ words, at, found }: FindProps) {
   const { engine, project, entered } = at
   const all = useHarnesses(engine)
+  const key = useKeyOf()("task.new")
   const rows = useMemo((): MenuRow[] => {
     if (!entered && !words) return []
     // A Harness turned off starts no new Thread.
@@ -30,21 +36,27 @@ function FindAsk({ words, at, found }: FindProps) {
     return [
       {
         id: entered ? `agents.ask.${project}` : "agents.ask",
-        title: words ? `New Task: “${words}”` : "New Task here",
-        icon: first ? (
-          <Emblem of={first} className="size-4" />
-        ) : (
-          <SquarePenIcon className="size-4 shrink-0" />
-        ),
-        detail: first?.name,
+        title: words && !entered ? "New Task" : "New Task here",
+        detail: words ? `“${words}”` : first?.name,
+        icon: first ? <Emblem of={first} /> : <SquarePenIcon />,
+        keys: words && key && <KeyCaps keyOf={key} />,
         run: (window) => window.run("task.new", start()),
-        acts: harnesses.map((harness) => ({
-          title: `Start on ${harness.name}`,
-          run: (window) => window.run("task.new", start(harness.id)),
-        })),
+        acts: [
+          {
+            title: "Start",
+            key: ENTER,
+            icon: <SquarePenIcon />,
+            run: (window) => window.run("task.new", start()),
+          },
+          ...harnesses.map((harness): MenuAct => ({
+            title: `Start on ${harness.name}`,
+            icon: <Emblem of={harness} />,
+            run: (window) => window.run("task.new", start(harness.id)),
+          })),
+        ],
       },
     ]
-  }, [all, entered, words, project])
+  }, [all, entered, words, project, key])
   useLayoutEffect(() => found(rows), [found, rows])
   return null
 }

@@ -30,7 +30,7 @@ async function openFromMenu(page: Page, words: string, title: string) {
   const search = menu.getByRole("combobox", { name: "Search" })
   await bandaMenu(page)
   await search.fill(words)
-  const files = menu.getByRole("group", { name: "Files" })
+  const files = menu.getByRole("group", { name: "Results" })
   await expect(files.getByRole("option").first()).toContainText(title)
   await files.getByRole("option").first().click()
   await expect(menu).toBeHidden()

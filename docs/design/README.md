@@ -139,7 +139,8 @@ block is the text at 4% and raised at 8%, over the clear tile.
 Inter (variable) for the UI and prose, JetBrains Mono for code, both in
 [`kit/fonts/`](kit/fonts/) under the OFL ([0075] d1, [0047]). The
 `macos` theme takes the system's font at 13 ([0075] d1). Words have two
-sizes, 14 and 12, and the figure ([0228] d1), on one scale ([0113] d3):
+sizes, 14 and 12, and the figure ([0228] d1); the Banda menu's field has
+its own. All are on one scale ([0113] d3):
 each level is a token of the theme, its size and its line (`--meta-size`,
 `--meta-leading`), worked out from the theme's font size, so `macos`'s 13
 and a Person's size scale every level together. Code writes the level's
@@ -152,6 +153,7 @@ class.
 | `text-code` | 12/20 | code, diffs, commands, paths | 400 |
 | `text-meta` | 12/16 | what is quiet: times, counts, captions, footers, notes, a key, a tag, a menu's label | 400 |
 | `text-figure` | 28/32 | the one number a Pane is about, as the Usage Pane's | 600 |
+| `text-search` | 18/24 | the Banda menu's field alone ([0233] d10) | 400 |
 
 - **A heading is not larger than its text.** In a reply it is prose at
   600; the head of a dialog or a page is `text-ui` at 500.
@@ -543,6 +545,9 @@ it the composer):
   popovers, dialogs), `z-carried` (50: a Pane being moved). Their order
   is written once, in `client/web/src/window/top/layers.ts`; where two
   have one value, the later lies over ([0110] step 3, [0113] d5).
+- **The Banda menu** ([0233]): 696 × 528, the tile radius; the field 64
+  high, rows 44 with signs of 20, the foot 48. `Tab`'s list is a menu, 304
+  wide, with a field at its end.
 - **A menu**: the card radius, 4 px inside, items 32 px high at the
   control's radius, a 16 px icon in muted, the key on the right in muted,
   a label at `text-meta`, separators as 1 px lines. Under the hand or the
@@ -887,6 +892,7 @@ kit's own demos. Each is a JPEG at quality 85.
 [0111]: ../adr/0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md
 [0113]: ../adr/0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md
 [0228]: ../adr/0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md
+[0233]: ../adr/0233-the-banda-menu-finds-and-does-everything-in-one-column.md
 [0117]: ../adr/0117-what-loops-forever-steps-twelve-times-a-second.md
 [0141]: ../adr/0141-banda-is-promoted-on-roma-s-word-a-person-reads-one-number-and-each-app-has-its-own-command.md
 [0143]: ../adr/0143-the-sidebar-is-one-list-of-tasks-and-panes-and-holds-search-and-plus.md
