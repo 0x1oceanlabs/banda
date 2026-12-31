@@ -4,8 +4,9 @@ import { beforeEach, expect, test, vi } from "vitest"
 import "../registry"
 import type { Shell } from "../window/actions"
 import type { InForce } from "./in-force"
-import { ranked } from "../menu/rank"
-import { actionRows, sheetRows } from "./source"
+import { addProject } from "../menu"
+import { mostUsed, ranked } from "../menu/rank"
+import { actionRows, sheetRows, suggestedRows } from "./source"
 
 const set = vi.hoisted(() => vi.fn())
 vi.mock("../settings/write", async (real) => ({
@@ -84,6 +85,35 @@ test("of the actions that fit the words as well, the usual ones come first, then
     expect(found("new")).toEqual(["New Task", "New Pane", "New tab"])
     expect(found("se")).toEqual(["Search", "Send the message", "Reset"])
   }
+})
+
+test("the empty menu has a usual action first, Add Project before it only with no Project, and a way to what calls only while something does", () => {
+  const inForce = force(
+    action("task.new", { title: "New Task", usual: true }),
+    action("calls.answer", { title: "Go to what calls you" }),
+    action("pane.new", { title: "New Pane" })
+  )
+  const shown = (
+    has: Partial<{ calls: boolean; none: boolean }>,
+    used: Record<string, number> = {}
+  ) => {
+    const at = { calls: false, none: false, ...has }
+    const rows = suggestedRows(inForce, undefined, at)
+    return mostUsed(rows, (id) => used[id] ?? 0).map((row) => row.title)
+  }
+  expect(shown({})).toEqual(["New Task", "New Pane"])
+  expect(shown({ calls: true })).toEqual([
+    "New Task",
+    "New Pane",
+    "Go to what calls you",
+  ])
+  expect(shown({ none: true })).toEqual(["Add Project", "New Task", "New Pane"])
+  const used = { [addProject.id]: 9, "action:calls.answer": 5 }
+  expect(shown({}, used)).toEqual(["New Task", "Add Project"])
+  expect(shown({}, { ...used, "action:pane.new": 1 })).toEqual([
+    "New Pane",
+    "Add Project",
+  ])
 })
 
 test("a family says its keys at once, a run of digits as one", () => {

@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { newStores, StoresContext } from "../../calls/stores"
 import { ThreadMenus } from "../../titles/ThreadMenu"
-import { countsWidget, useCounted } from "./Counts"
+import { countsWidget, useInbox } from "./Counts"
 
 // The title reads the window's naming store, which a test has none of.
 vi.mock("@banda/ui/lib/naming", () => ({
@@ -73,13 +73,13 @@ const lists: Lists = {
   ],
 }
 
-/** What `useCounted` gave last, by the Tasks' names. */
-let counted: Record<"turn" | "working", string[]>
+/** What `useInbox` gave last, by the Tasks' names. */
+let counted: Record<"turn" | "working" | "open", string[]>
 function Counted({ projects }: { projects: ProjectSummary[] }) {
-  const { turn, working } = useCounted(projects)
+  const { turn, working, open } = useInbox(projects)
   const named = (rows: typeof turn) => rows.map(({ listed }) => listed.title)
   // eslint-disable-next-line react-hooks/globals
-  counted = { turn: named(turn), working: named(working) }
+  counted = { turn: named(turn), working: named(working), open: named(open) }
   return null
 }
 
@@ -229,5 +229,6 @@ test("the Tasks counted are those that call and those at work, in the sidebar's 
   expect(counted).toEqual({
     turn: ["Sidebar for arc", "Move the settings"],
     working: ["Bench window tests"],
+    open: ["Read the logs"],
   })
 })

@@ -37,7 +37,9 @@ import {
 } from "lucide-react"
 import { ARROWS, KeyCaps } from "@banda/ui/components/kbd"
 import { addProject } from "../menu"
+import { useYourTurn } from "../sidebar"
 import { useThemeRow } from "../theme/source"
+import { useMenuProjects } from "../titles/ThreadMenu"
 import type { Shell } from "../window/actions"
 import { KEYS_FILE, writeBind } from "./actions"
 import { ActionsInForce, type InForce } from "./in-force"
@@ -91,6 +93,24 @@ export function actionRows(
     (a, b) =>
       place(a) - place(b) || (typed ? a.title.length - b.title.length : 0)
   )
+}
+
+/** What the empty menu offers of them: Add Project first while there is no
+ * Project (`none`), and no way to what calls while nothing does. */
+export function suggestedRows(
+  force: InForce,
+  theme: MenuRow | undefined,
+  { calls, none }: { calls: boolean; none: boolean }
+): MenuRow[] {
+  const rows = actionRows(force, theme, false).filter(
+    ({ id }) => calls || id !== "action:calls.answer"
+  )
+  if (!none) return rows
+  const adding = rows.find(({ id }) => id === addProject.id)
+  return [
+    ...(adding ? [{ ...adding, usual: true as const }] : []),
+    ...rows.filter((row) => row !== adding),
+  ]
 }
 
 /** The key sheet's rows: every action by section, a family as one row,
@@ -323,9 +343,33 @@ const listing = (
 
 const NONE: readonly MenuRow[] = []
 
+const everyAction = listing("window.actions", ACTIONS, actionRows)
+
+/** The empty menu's, apart from the search, which so asks at no letter
+ * what calls. */
+function FindSuggested({ found }: Pick<FindProps, "found">) {
+  const force = useContext(ActionsInForce)
+  const theme = useThemeRow()
+  const projects = useMenuProjects()
+  const calls = useYourTurn(projects) > 0
+  const none = projects.every((project) => project.scratch)
+  const rows = useMemo(
+    () => suggestedRows(force, theme, { calls, none }),
+    [force, theme, calls, none]
+  )
+  useLayoutEffect(() => found(rows), [found, rows])
+  return null
+}
+
 /** Among what the root finds, under "Actions". */
 export const actionsSource: Source = {
-  ...listing("window.actions", ACTIONS, actionRows),
+  ...everyAction,
+  Find: (props: FindProps) =>
+    props.words === "" && !props.at.entered ? (
+      <FindSuggested found={props.found} />
+    ) : (
+      <everyAction.Find {...props} />
+    ),
   kind: "Action",
   usualLabel: "Suggested",
   sift: 8,

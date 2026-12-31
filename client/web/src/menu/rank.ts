@@ -7,7 +7,9 @@ import type { Choice } from "./menu"
 
 /** What a source that offers its rows used most (`Source.used`) shows
  * before a word is typed: as many as are usual, those that weigh more
- * first, and the kept ones always, each in its place among the rest. */
+ * first, and the kept ones always, each in its place among the rest. One
+ * there by its use alone never leads: Enter in the empty menu does what is
+ * usual. */
 export function mostUsed(
   rows: readonly MenuRow[],
   weight: (id: string) => number
@@ -15,11 +17,13 @@ export function mostUsed(
   const ranked = rows
     .filter((row) => row.usual || weight(row.id) > 0)
     .toSorted((a, b) => weight(b.id) - weight(a.id))
+  const lead = ranked.find((row) => row.usual)
   const usual = rows.filter((row) => row.usual).length
-  const kept = (row: MenuRow) => row.usual === "kept"
+  const kept = (row: MenuRow) => row === lead || row.usual === "kept"
   const room = usual - ranked.filter(kept).length
   const others = new Set(ranked.filter((row) => !kept(row)).slice(0, room))
-  return ranked.filter((row) => kept(row) || others.has(row))
+  const shown = ranked.filter((row) => kept(row) || others.has(row))
+  return lead ? [lead, ...shown.filter((row) => row !== lead)] : shown
 }
 
 /**
