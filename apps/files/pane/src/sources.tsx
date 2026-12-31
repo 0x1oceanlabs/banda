@@ -79,14 +79,14 @@ function FindFiles({ words: typed, at, found }: FindProps) {
   }, [engine, copy, project, words, look])
   // The paths found last stay while the next are asked for, those that
   // fit the words typed since: Enter opens the first one shown.
+  const ours =
+    look && answer?.project === project && answer.copy === copy
+      ? answer
+      : undefined
   const shown = useMemo(
     () =>
-      !look || answer?.project !== project || answer.copy !== copy
-        ? undefined
-        : answer.words === words
-          ? answer.paths
-          : answer.paths.filter(fits(words)),
-    [look, answer, project, copy, words]
+      ours?.words === words ? ours.paths : ours?.paths.filter(fits(words)),
+    [ours, words]
   )
   // The folder they were found under: the Copy's, beside a Pane in one,
   // as the engine read it; else the Project's, as it is listed.
@@ -139,13 +139,9 @@ function FindFiles({ words: typed, at, found }: FindProps) {
       }),
     [shown, under, copy, project, line, alone]
   )
-  // Alone, no other row stands beside: none yet is not none.
-  const asking =
-    alone &&
-    look &&
-    (answer?.words !== words ||
-      answer.project !== project ||
-      answer.copy !== copy)
+  // Said alone only: beside the other sources there is always a row, and it
+  // would draw the whole menu once more for the first letter.
+  const asking = alone && look && ours?.words !== words
   useLayoutEffect(() => found(rows, asking), [found, rows, asking])
   return null
 }

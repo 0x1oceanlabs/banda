@@ -10,6 +10,7 @@ import { useAct } from "@banda/ui/hooks/use-act"
 import { toast } from "@banda/ui/components/sonner"
 import { monthDay, problem as problemOf } from "@banda/ui/lib/words"
 import { fileKey } from "../devices/seal"
+import { useActAt } from "./act-at"
 import { endingIn, isRestoreStep, type Restoring } from "./add"
 import type { Branch } from "./menu"
 
@@ -22,7 +23,8 @@ export function useRestore(
   restart: (path: Branch[], words?: string) => void,
   landed: (project: ProjectSummary, notYet: boolean) => void
 ) {
-  const { busy, problem, act, clear } = useAct()
+  const opens = useActAt(path)
+  const restores = useAct()
   const current = useRef<readonly Branch[] | undefined>(path)
   useLayoutEffect(() => {
     current.current = path
@@ -36,9 +38,15 @@ export function useRestore(
   // Keep the phrase on its own step if it fails. A device key that
   // cannot open this file leads to that step too, with the refusal.
   const open = (from: string, phrase?: string) => {
-    const ask = () =>
-      restart([...path, { kind: "phrase", id: "project.add.phrase", from }])
-    return act(async () => {
+    const ask = () => {
+      const next: Branch[] = [
+        ...path,
+        { kind: "phrase", id: "project.add.phrase", from },
+      ]
+      restart(next)
+      return next
+    }
+    return opens.act(async () => {
       let opening: Restoring["opening"] | undefined
       let peeked: Restoring["peeked"]
       try {
@@ -48,13 +56,13 @@ export function useRestore(
           // A device lookup that fails leaves the phrase, as no key does.
           const key = await fileKey(keys).catch(() => undefined)
           if (!here()) return
-          if (key === undefined) return ask()
+          if (key === undefined) return void ask()
           opening = { key }
         } else opening = { phrase }
         peeked = await engine.call("projects.peek", { from, ...opening })
       } catch (error) {
         if (!here()) return
-        if (opening && "key" in opening) ask()
+        if (opening && "key" in opening) return opens.refuse(ask(), error)
         throw error
       }
       if (!here()) return
@@ -77,7 +85,7 @@ export function useRestore(
       ])
     if (trusted === undefined)
       return restart([...path, { kind: "vouch", id: "project.add.vouch", how }])
-    const project = await act(async () => {
+    const project = await restores.act(async () => {
       try {
         return await engine.command("projects.restore", {
           from,
@@ -110,6 +118,12 @@ export function useRestore(
     endingIn(inside) !== undefined
   const progress =
     inside?.kind === "vouch" ? "Restoring the Project…" : "Opening the file…"
+  const clear = () => {
+    opens.clear()
+    restores.clear()
+  }
+  const busy = opens.busy || restores.busy
+  const problem = opens.problem ?? restores.problem
   return { here, open, advance, busy, active, clear, problem, progress }
 }
 

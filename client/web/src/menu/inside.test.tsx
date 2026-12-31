@@ -206,7 +206,7 @@ test("Tab's list finds an act by its words, and Enter does it", async () => {
   expect(acts.textContent).toBe("Dim it")
   await press("Enter", find)
   expect(document.activeElement).toBe(field())
-  expect(document.querySelector("[role=status]")?.textContent).toBe("Dimmed")
+  expect(status()).toBe("Dimmed")
 })
 
 test("the foot says and does what Enter does, in Tab's list too", async () => {
@@ -222,7 +222,7 @@ test("the foot says and does what Enter does, in Tab's list too", async () => {
       one.textContent?.startsWith("Dim it")
     )
   await act(async () => foot()?.click())
-  expect(document.querySelector("[role=status]")?.textContent).toBe("Dimmed")
+  expect(status()).toBe("Dimmed")
   expect(foot()).toBeUndefined()
 })
 
@@ -286,6 +286,28 @@ test("a folder let go by Esc holds up no other, and its late refusal is not said
   expect(status()).toBe("Looking at the folder…")
   await act(async () => ends[1]!(new Error("no such folder")))
   expect(status()).toBe("Something went wrong. Try again.")
+  await press("Escape")
+  expect(status()).toBeUndefined()
+})
+
+test("a backup file let go by Esc is no longer said to open", async () => {
+  const entry = { name: "Work.banda", path: "/home/r/Work.banda", size: 1 }
+  asked.mockImplementation((method) =>
+    method === "projects.browse"
+      ? Promise.resolve({ parent: "/home/r", exists: true, entries: [entry] })
+      : waits()
+  )
+  await show({
+    ...openingAt(),
+    path: [ADD_BRANCH, sourceBranch("file")],
+    words: "~/",
+  })
+  await type("~/Work.banda")
+  await press("Enter")
+  expect(asked.mock.calls.map(([method]) => method)).toContain(
+    "projects.sealed_to"
+  )
+  expect(status()).toBe("Opening the file…")
   await press("Escape")
   expect(status()).toBeUndefined()
 })
