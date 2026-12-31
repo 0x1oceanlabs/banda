@@ -153,16 +153,16 @@ export function Overview({
         onMouseEnter={() => setPicked(g)}
         onClick={() => go(group)}
       >
-        <span className="flex min-w-0 items-center gap-1.5">
+        <span className="flex min-w-0 items-center gap-2">
           {call ? (
             <BandaMark
               variant="agent"
               state={call}
               playful={0}
-              className="size-3.5 shrink-0"
+              className="size-4 shrink-0"
             />
           ) : (
-            Icon && <Icon className="size-3.5 shrink-0" />
+            Icon && <Icon className="size-4 shrink-0" />
           )}
           <span className="min-w-0 truncate font-medium">{title}</span>
         </span>
@@ -177,11 +177,8 @@ export function Overview({
             {rest.slice(0, NAMED).map((pane) => {
               const one = label(pane)
               return (
-                <span
-                  key={pane.id}
-                  className="flex min-w-0 items-center gap-1.5"
-                >
-                  {one.Icon && <one.Icon className="size-3 shrink-0" />}
+                <span key={pane.id} className="flex min-w-0 items-center gap-1">
+                  {one.Icon && <one.Icon className="size-3.5 shrink-0" />}
                   <span className="truncate">{one.title}</span>
                 </span>
               )

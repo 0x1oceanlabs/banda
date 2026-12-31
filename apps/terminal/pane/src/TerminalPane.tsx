@@ -206,7 +206,7 @@ function Chip({
     <div
       role="status"
       title={title}
-      className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1.5 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
+      className="absolute right-2.5 bottom-2 z-10 inline-flex h-5 items-center gap-1 rounded-small border border-input bg-popover px-1.5 text-meta whitespace-nowrap shadow-float"
     >
       {children}
     </div>
