@@ -138,6 +138,10 @@ export class Stack {
   /** Whether a part over the Panes took the keys before any Pane had them,
    * until one has. */
   #over = false
+  /** Whether such a part has just gone, and gave a Pane the keys: one that
+   * comes in its place in the same turn, as Settings chosen in the Banda
+   * menu, goes on for it (#4575). */
+  #handing = false
   /** The Pane that is only seen again (`seeAgain`), until a Pane has the
    * keys or the list comes back over it. */
   #seenAgain: string | undefined
@@ -171,11 +175,17 @@ export class Stack {
    * back where they were. */
   show(shown: Shown): () => void {
     this.#shown.push(shown)
-    this.#over ||= shown.keys && OVER.has(shown.layer) && !this.#paneHad
+    this.#over ||=
+      shown.keys && OVER.has(shown.layer) && (!this.#paneHad || this.#handing)
     this.#tell()
     return () => {
       this.#shown = this.#shown.filter((one) => one !== shown)
+      const over = this.#over
       this.#back(rootOf(shown.part))
+      if (over && !this.#over) {
+        this.#handing = true
+        queueMicrotask(() => (this.#handing = false))
+      }
       this.#places.delete(shown.part)
       this.#tell()
     }

@@ -543,7 +543,7 @@ test("the caret comes back where it was in a text edited in place, though a fiel
   expect([caret?.startContainer, caret?.startOffset]).toEqual([text, 7])
 })
 
-test("a part the Person opens with the keys before a Pane ever had them holds them from the Pane drawn after it until they come back to a Pane (#4563)", () => {
+test("a part the Person opens with the keys before a Pane ever had them holds them from the Pane drawn after it until they come back to a Pane (#4563)", async () => {
   const told = vi.fn()
   const stop = stack.subscribe(told)
   // Just after a start: Settings opens before the card is drawn.
@@ -560,11 +560,25 @@ test("a part the Person opens with the keys before a Pane ever had them holds th
   expect(document.activeElement).toBe(tile)
   expect(stack.held("t1")).toBe(false)
   expect(told).toHaveBeenCalled()
+  await Promise.resolve()
   // A Pane had the keys: Settings opened now holds nothing, so a Pane the
   // Person asks for, as the Task "Ask an Agent" starts, takes them.
   show("sheet", { layer: "sheet" })
   expect(stack.held("t1")).toBe(false)
   stop()
+})
+
+test("a part that comes in the place of one that held the keys holds them on: Settings chosen in a Banda menu older than the card (#4575)", () => {
+  const menu = show("menu", { closes: false })
+  const { tile } = pane()
+  menu.drop()
+  expect(document.activeElement).toBe(tile)
+  // In the same turn, before the Pane draws that it may take them.
+  const sheet = show("sheet", { layer: "sheet" })
+  expect(stack.held("t1")).toBe(true)
+  sheet.drop()
+  expect(document.activeElement).toBe(tile)
+  expect(stack.held("t1")).toBe(false)
 })
 
 test("the keys gone from Settings to a field of the Sidebar stay held from the card until a Pane has them (#4563)", () => {
