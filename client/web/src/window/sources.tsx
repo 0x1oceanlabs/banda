@@ -33,6 +33,8 @@ export type TasksAt = {
   entered?: ProjectId
   /** A word is typed. */
   typed: boolean
+  /** The menu shows the Tasks alone, under no heading. */
+  alone?: boolean
   projects: readonly ProjectSummary[]
   /** The clock a Task's Later is read by (ADR 0074). */
   now: number
@@ -61,7 +63,7 @@ export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
   }
   return all.map(({ project, task }, place) => ({
     ...taskRow(project, task, at),
-    ...(rootEmpty && place < RECENT && RECENTLY),
+    ...(rootEmpty && !at.alone && place < RECENT && RECENTLY),
     acts: () => taskActs(project, task, at),
   }))
 }
@@ -164,9 +166,10 @@ export const tasksSource: Source = {
     const windows = useHere((here) => here.windows)
     const typed = words !== ""
     const entered = at.entered ? at.project : undefined
+    const alone = at.only !== undefined
     const rows = useMemo(
-      () => taskRows(lists, { entered, typed, projects, now, windows }),
-      [lists, entered, typed, projects, now, windows]
+      () => taskRows(lists, { entered, typed, alone, projects, now, windows }),
+      [lists, entered, typed, alone, projects, now, windows]
     )
     useLayoutEffect(() => found(rows), [found, rows])
     return null

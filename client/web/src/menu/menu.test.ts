@@ -11,7 +11,13 @@ import type {
   WindowApi,
 } from "@banda/ui/module"
 import { viewsSource } from "../sidebar"
-import { rootRows, schemesIn, themesIn, themeSource } from "../theme/source"
+import {
+  actionRows,
+  actionsSource,
+  keySheet,
+  sheetRows,
+} from "../actions/source"
+import { schemesIn, themeRow, themesIn } from "../theme/source"
 import type { Shell } from "../window/actions"
 import {
   projectRows,
@@ -24,8 +30,6 @@ import {
   back,
   branchName,
   chipsOf,
-  chosenAt,
-  FIRST,
   type Branch,
   type Choice,
   type Found,
@@ -33,10 +37,10 @@ import {
   isOwn,
   menuOf,
   openingOf,
-  ranked,
   settingsLinkOf,
   type Sources,
 } from "./menu"
+import { chosenAt, FIRST, ranked } from "./rank"
 import {
   endingIn,
   isPathField,
@@ -82,7 +86,6 @@ const actions = [
 ]
 
 const sources = {
-  actions,
   found: [],
   weight: () => 0,
 } satisfies Sources
@@ -108,16 +111,14 @@ const alone = (id: string, rows: readonly MenuRow[]) => {
   return [inside, { found: [{ ...source, rows }] }] as const
 }
 
-/** What the sources find, as they would: the Tasks and the Projects, the
- * theme's row among the Actions, files under their heading, then New
- * Thread and the web with none. */
+/** What the sources find, as they would: the Tasks and the Projects,
+ * files under their heading, then New Thread and the web with none. */
 const foundFor = (words: string, entered?: ProjectId): Found[] => [
   {
     ...tasksSource,
     rows: taskRows(lists, { entered, typed: words !== "", projects, now: 10 }),
   },
   { ...projectsSource, rows: entered ? [] : projectRows(projects) },
-  { ...themeSource, rows: rootRows(themeNow) },
   { id: "files.find", label: "Files", rows: [] },
   {
     id: "agents.ask",
@@ -145,20 +146,12 @@ const foundFor = (words: string, entered?: ProjectId): Found[] => [
 
 function nameOf(row: Choice): string {
   switch (row.kind) {
-    case "action":
-      return row.action.title
     case "ask":
       return ["ask:", row.words, row.project && `in ${row.project}`]
         .filter(Boolean)
         .join(" ")
     case "found":
       return row.row.chosen ? `${row.row.title} ✓` : row.row.title
-    case "family":
-      return `${row.title} ›`
-    case "bind":
-      return `bind ${row.action.id}`
-    case "free":
-      return `free ${row.action.id}`
     case "add":
     case "source":
     case "locate":
@@ -187,26 +180,45 @@ function nameOf(row: Choice): string {
   }
 }
 
-/** The menu's sources for `words`, with what the modules find. */
-const sourcesFor = (
-  words: string,
-  inside?: Branch,
-  more: Partial<Sources> = {}
-): Sources => ({
-  ...sources,
-  found: foundFor(
-    words,
-    inside?.kind === "inside" ? inside.source.project : undefined
-  ),
-  ...more,
-})
+type More = Partial<Sources> & {
+  /** The Window's actions, in place of the few above. */
+  actions?: readonly Action<Shell>[]
+  /** A device with no pick of a theme has no row of it. */
+  themed?: false
+}
 
+/** The menu for `words` at its root, at the key sheet, or `inside` a
+ * branch, with what its sources find: the actions' last under a heading. */
 const menuFor = (
   words: string,
   at: "root" | "actions" = "root",
   inside?: Branch,
-  more: Partial<Sources> = {}
-) => menuOf({ words, at, inside, sources: sourcesFor(words, inside, more) })
+  { actions: all = actions, themed, found, ...more }: More = {}
+) => {
+  const into = inside?.kind === "inside" ? inside.source.project : undefined
+  const listed = [
+    { actions: all, binds: [] },
+    themed === false ? undefined : themeRow(themeNow),
+    words !== "",
+  ] as const
+  return menuOf({
+    words,
+    inside:
+      inside ??
+      (at === "actions"
+        ? { kind: "inside", id: keySheet.id, source: keySheet }
+        : undefined),
+    sources: {
+      ...sources,
+      found: [
+        ...(found ?? foundFor(words, into)),
+        { ...actionsSource, rows: into ? [] : actionRows(...listed) },
+        { ...keySheet, rows: sheetRows(...listed) },
+      ].filter((one) => one.id !== keySheet.id || at === "actions"),
+      ...more,
+    },
+  })
+}
 
 // ADR 0120, decision 1: the one door asks where first.
 const machines = machinesOn([
@@ -239,16 +251,9 @@ const labels = (...args: Parameters<typeof menuFor>) =>
   menuFor(...args).map((group) => [group.label, group.rows.map(nameOf)])
 
 test("a row chosen by hand alone is chosen only as the very row picked, wherever it stands", () => {
-  const plain: Choice = {
-    kind: "action",
-    id: "action:a",
-    action: action("a", "A"),
-  }
-  const byHand: Choice = {
-    kind: "action",
-    id: "action:b",
-    action: { ...action("b", "B"), byHand: true },
-  }
+  const found = (row: MenuRow): Choice => ({ kind: "found", id: row.id, row })
+  const plain = found(row("action:a", "A"))
+  const byHand = found({ ...row("action:b", "B"), byHand: true })
   expect(chosenAt([], FIRST)).toBe(-1)
   expect(chosenAt([plain, byHand], FIRST)).toBe(0)
   expect(chosenAt([byHand, plain], FIRST)).toBe(-1)
@@ -439,37 +444,16 @@ describe("the Banda menu", () => {
     const more = { actions: [...actions, go(1), go(2), go(3)] }
     expect(labels("", "actions", undefined, more).at(-2)).toEqual([
       "Workspaces",
-      ["Go to a workspace ›"],
+      ["Go to a workspace"],
     ])
-    const family = menuOf({
-      words: "",
-      at: "actions",
-      sources: { ...sources, ...more },
-    })
+    const family = menuFor("", "actions", undefined, more)
       .flatMap((group) => group.rows)
-      .find((row) => row.kind === "family")
-    expect(family && isBranch(family)).toBe(true)
-    expect(labels("", "actions", family as Branch, more)).toEqual([
-      ["", ["Go to workspace 1", "Go to workspace 2", "Go to workspace 3"]],
-    ])
+      .find((row) => row.id === "family:Go to a workspace")
+    expect(family).toMatchObject({
+      row: { inside: { label: "Go to a workspace" } },
+    })
     expect(labels("workspace 2", "actions", undefined, more)).toEqual([
       ["Actions", ["Go to workspace 2"]],
-    ])
-  })
-
-  test("Tab on an action runs it, binds it a key, or frees one of its keys", () => {
-    const row: Choice = {
-      kind: "action",
-      id: "action:menu.keys",
-      action: {
-        ...action("menu.keys", "Every action and its key"),
-        keys: [{ code: "KeyK", alt: true }],
-      },
-    }
-    expect(actsOf(row).map((act) => [act.title, act.row.kind])).toEqual([
-      ["Run", "action"],
-      ["Add a key…", "bind"],
-      ["Free Alt+K", "free"],
     ])
   })
 
@@ -527,8 +511,8 @@ describe("its branches and acts", () => {
   })
 
   test("a device with no pick of a theme is offered none: not at the root, not on the key sheet, not by its words (ADR 0146, decision 4)", () => {
-    const none = { found: [] }
-    expect(labels("", "root", undefined, none)[0]).toEqual([
+    const none = { themed: false as const }
+    expect(labels("", "root", undefined, none)[1]).toEqual([
       "Actions",
       ["New Task", "New browser", "Show or hide the sidebar"],
     ])
@@ -1010,7 +994,8 @@ describe("banda menu ROUTE", () => {
       viewsSource,
       projectsSource,
     ])
-    return [at, path.map((branch) => branch.id), words]
+    expect(at).toBeUndefined()
+    return [path.map((branch) => branch.id), words]
   }
   test("find.<source> shows that source alone, as quick open shows the files", () => {
     const files: Source = {
@@ -1029,29 +1014,25 @@ describe("banda menu ROUTE", () => {
     ]
     expect(labels("a", "root", path[0], { found })).toEqual([["", ["a.ts"]]])
     // No source by that id: the words are typed.
-    expect(where("find.other")).toEqual(["root", [], "find.other"])
+    expect(where("find.other")).toEqual([[], "find.other"])
   })
-  test("opens at the root, the Actions, the sidebar's view or a Project", () => {
-    expect(where("")).toEqual(["root", [], ""])
-    expect(where("actions")).toEqual(["actions", [], ""])
-    expect(where("views")).toEqual(["root", ["views"], ""])
-    expect(where("project.Banda")).toEqual(["root", ["project:s1"], ""])
-    expect(where("project.s1")).toEqual(["root", ["project:s1"], ""])
+  test("opens at the root, the sidebar's view or a Project", () => {
+    expect(where("")).toEqual([[], ""])
+    expect(where("views")).toEqual([["views"], ""])
+    expect(where("project.Banda")).toEqual([["project:s1"], ""])
+    expect(where("project.s1")).toEqual([["project:s1"], ""])
   })
   test("project.add opens Add Project, or one of its ways", () => {
-    expect(where("project.add")).toEqual(["root", ["project.add"], ""])
+    expect(where("project.add")).toEqual([["project.add"], ""])
     expect(where("project.add.folder")).toEqual([
-      "root",
       ["project.add", "project.add.folder"],
       "~/",
     ])
     expect(where("project.add.new")).toEqual([
-      "root",
       ["project.add", "project.add.new"],
       "",
     ])
     expect(where("project.add.file")).toEqual([
-      "root",
       ["project.add", "project.add.file"],
       "~/",
     ])
@@ -1086,11 +1067,11 @@ describe("banda menu ROUTE", () => {
     expect(on("project.add@mini")).toEqual([["project.add"], ""])
     expect(on("project.add@nope")).toEqual([["project.add"], ""])
     // A window that reaches no other machine has nothing to name.
-    expect(where("project.add@")).toEqual(["root", ["project.add"], ""])
+    expect(where("project.add@")).toEqual([["project.add"], ""])
   })
   test("other words, and a Project there is not, are typed in", () => {
-    expect(where(" fix the login ")).toEqual(["root", [], "fix the login"])
-    expect(where("project.nope")).toEqual(["root", [], "project.nope"])
+    expect(where(" fix the login ")).toEqual([[], "fix the login"])
+    expect(where("project.nope")).toEqual([[], "project.nope"])
   })
   test("a settings route is the settings Pane's link, not the menu's", () => {
     expect(settingsLinkOf("settings")).toBe("")

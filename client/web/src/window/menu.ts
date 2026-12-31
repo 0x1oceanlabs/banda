@@ -8,7 +8,6 @@ import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { HereStore, KeptHosts } from "@banda/core"
 import { device } from "../boot"
 import {
-  type At,
   type Branch,
   type Choice,
   type Opening,
@@ -19,7 +18,8 @@ import {
   settingsLinkOf,
 } from "../menu"
 import { sources } from "../registry"
-import { runAction, type Shell } from "./actions"
+import { keySheet } from "../actions/source"
+import type { Shell } from "./actions"
 import { askedFrom } from "./asked-from"
 import { offeredProjects } from "./sources"
 import { folderGone } from "@banda/ui/lib/projects"
@@ -37,7 +37,10 @@ export function useMenuOpening(
   const [menu, setMenu] = useState<Opening | null>(null)
   // Alt+Space or Alt+K again, or the other of them, closes the menu.
   const toggleMenu = useCallback(
-    (at: At) => setMenu((open) => (open ? null : openingAt(at))),
+    (at: "root" | "actions") =>
+      setMenu((open) =>
+        open ? null : openingAt(at === "actions" ? keySheet : undefined)
+      ),
     []
   )
   const closeMenu = useCallback(() => setMenu(null), [])
@@ -46,11 +49,13 @@ export function useMenuOpening(
   useEffect(() => {
     projectsNow.current = projects
   }, [projects])
-  // A settings route opens the settings there; any other, the menu.
+  // `actions` opens it at the key sheet, as Alt+K does; a settings route
+  // opens the settings there; any other, the menu.
   const route = useCallback(
     (route: string) => {
       const link = settingsLinkOf(route)
-      if (link === undefined)
+      if (route.trim() === "actions") setMenu(openingAt(keySheet))
+      else if (link === undefined)
         setMenu(openingIn(kept, route, projectsNow.current, menuSources))
       else settings(link)
     },
@@ -118,8 +123,6 @@ export function useChosen(
   const choose = useCallback(
     (row: Exclude<Choice, Branch | Own>) => {
       switch (row.kind) {
-        case "action":
-          return runAction(parts, row.action)
         case "ask":
           return newThreadIn(
             row.project ?? here.get().starts,

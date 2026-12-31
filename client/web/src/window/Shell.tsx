@@ -5,6 +5,7 @@ import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { openProjects } from "@banda/ui/lib/projects"
 import { HostsContext, type RunHere } from "@banda/core/react"
+import { ActionsInForce } from "../actions/in-force"
 import { Watches } from "../calls/Watches"
 import { followCalls, newStores } from "../calls/stores"
 import { LaterPicker } from "../sidebar"
@@ -160,6 +161,7 @@ export function Shell({
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   // The actions with the keys in force (keys.ts).
   const { binds, keyed, held, keys, own } = useKeys()
+  const inForce = useMemo(() => ({ actions: keyed, binds }), [keyed, binds])
   // The Sheet (ADR 0102, decision 5), in the Project the Person is in.
   const sheet = useSheet(() => projectIn(drawnNow()) ?? home)
   const { settings } = sheet
@@ -287,17 +289,17 @@ export function Shell({
                     onQuit={device.quit}
                     onClose={() => setQuitting(null)}
                   />
-                  <BandaMenu
-                    opening={menu}
-                    onClose={closeMenu}
-                    onChoose={chosen.choose}
-                    onAdded={chosen.added}
-                    engine={engine}
-                    modules={modules}
-                    projects={chosen.projects}
-                    actions={keyed}
-                    binds={binds}
-                  />
+                  <ActionsInForce.Provider value={inForce}>
+                    <BandaMenu
+                      opening={menu}
+                      onClose={closeMenu}
+                      onChoose={chosen.choose}
+                      onAdded={chosen.added}
+                      engine={engine}
+                      modules={modules}
+                      projects={chosen.projects}
+                    />
+                  </ActionsInForce.Provider>
                   {/* Each on its layer, in the layers' order (`top/layers.ts`). */}
                   <Layered
                     parts={{

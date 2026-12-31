@@ -21,11 +21,14 @@ PR.
   alone, and `menu/border.test.ts` lists what it takes of the page. A
   module gives it rows by a `Source`; one that says all its rows
   (`sift`) is drawn only while the menu is open, and the menu finds among
-  them. A row runs, or leads into another source (`inside`); one a
-  Project is (`Source.project`) has every source look in it. The Tasks'
-  and the Projects' are in `window/sources.tsx`, the machines' in
+  them. A row runs, leads into another source (`inside`), or does its
+  thing while the menu stays (`here`, `takes` for a key); one a Project is
+  (`Source.project`) has every source look in it. The Tasks' and the
+  Projects' are in `window/sources.tsx`, the machines' in
   `machines/source.tsx`, the theme's in `theme/source.tsx`, the sidebar's
-  layouts in `sidebar/list/ViewMenu.tsx`.
+  layouts in `sidebar/list/ViewMenu.tsx`. The actions and the key sheet,
+  where Alt+K opens the menu, are in `actions/source.tsx`; `menu/rank.ts`
+  alone ranks.
 - **Add Project from a backup** (`menu/restore.ts`, ADR 0184, #4500).
   One place takes the file through opening, a copy if needed, the folder
   and trust. A preview is for its own step only. A restore already sent

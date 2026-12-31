@@ -5,16 +5,17 @@
  * change.
  *
  *   draws   `BandaMenu`, which the Window mounts once
- *   opens   at its root or its Actions (`openingAt`), or at the route
+ *   opens   at its root or at a source (`openingAt`), or at the route
  *           `banda menu` names (`openingIn`, `settingsLinkOf`)
  *   says    what was chosen, which the Window runs (`Choice`)
+ *   adds    a Project, as a row leads to it (`addProject`)
  *   finds   a missing Project's folder: its route and its words
  *
  * Its rows come the other way: a module declares them (`Module.sources`),
  * and the menu knows none by name.
  */
 export {
-  type At,
+  addProject,
   type Branch,
   type Choice,
   LOCATE,

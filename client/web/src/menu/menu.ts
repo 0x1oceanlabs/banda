@@ -1,22 +1,15 @@
 /**
- * What the Banda menu lists (ADR 0017): empty, the Recent Threads and the
- * Actions run most; typed into, the Threads, Projects, what the modules'
- * sources find (ADR 0022, decision 4) and the Actions that fit the words,
- * then the sources' rows with no heading, as New Thread with them. A
- * Project is a branch the menu goes into, as Omarchy's menu does, and so
- * is what a source's row leads to (`MenuRow.inside`); `Tab` shows what can
+ * What the Banda menu lists (ADR 0017): what its sources find (ADR 0022,
+ * decision 4), under their headings, then their rows with no heading, as
+ * New Thread with the words; empty, what they say is usual. What a row
+ * leads to (`MenuRow.inside`) is a branch the menu goes into, as Omarchy's
+ * menu does; `Tab` shows what can
  * be done with a row. Plain data, so the window only draws it. It knows no
  * module.
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
-import { type Key, keyLabel, keyText } from "@banda/ui/lib/keys"
-import type {
-  Action,
-  MenuAct,
-  MenuRow,
-  Source as RowSource,
-} from "@banda/ui/module"
-import type { Shell } from "../window/actions"
+import type { Key } from "@banda/ui/lib/keys"
+import type { MenuAct, MenuRow, Source as RowSource } from "@banda/ui/module"
 import {
   ADD_BRANCH,
   ADD_BRANCHES,
@@ -37,24 +30,10 @@ import {
   wordsIn,
 } from "./add"
 import { folderGone } from "@banda/ui/lib/projects"
-
-/** Where the menu opens: its root, or its Actions, as the key sheet. */
-export type At = "root" | "actions"
+import { mostUsed, ranked } from "./rank"
 
 /** One row, and what choosing it does. */
 export type Choice =
-  | { kind: "action"; id: string; action: Action<Shell> }
-  /** A branch: a family of actions, as the key sheet folds them. */
-  | {
-      kind: "family"
-      id: string
-      title: string
-      actions: readonly Action<Shell>[]
-    }
-  /** Waits for a key and binds it to the action, in `keys.toml`. */
-  | { kind: "bind"; id: string; action: Action<Shell> }
-  /** Frees one of the action's keys, in `keys.toml`. */
-  | { kind: "free"; id: string; action: Action<Shell>; key: Key }
   /** A new Thread: with `words`, in `project` where given; the menu's own
    * Alt+Enter. */
   | { kind: "ask"; id: string; words: string; project?: ProjectId }
@@ -70,8 +49,7 @@ export type Choice =
    * there. */
   | { kind: "inside"; id: string; source: RowSource }
 
-const BRANCHES = ["family", "locate", "inside", ...ADD_BRANCHES] as const
-const OWN = ["bind", "free", ...ADD_OWN] as const
+const BRANCHES = ["locate", "inside", ...ADD_BRANCHES] as const
 
 /** A row the menu goes into rather than runs. */
 export type Branch = Extract<Choice, { kind: (typeof BRANCHES)[number] }>
@@ -80,19 +58,16 @@ export function isBranch(row: Choice): row is Branch {
   return (BRANCHES as readonly string[]).includes(row.kind)
 }
 
-/** A row the menu runs itself: a key to change, a Project to add, a folder
- * to type. */
-export type Own = Extract<Choice, { kind: (typeof OWN)[number] }>
+/** A row the menu runs itself: a Project to add, a folder to type. */
+export type Own = Extract<Choice, { kind: (typeof ADD_OWN)[number] }>
 
 export function isOwn(row: Choice): row is Own {
-  return (OWN as readonly string[]).includes(row.kind)
+  return (ADD_OWN as readonly string[]).includes(row.kind)
 }
 
 /** A branch's name, as its chip in the field shows it. */
 export function branchName(branch: Branch): string {
   switch (branch.kind) {
-    case "family":
-      return branch.title
     case "locate":
       return LOCATE
     case "inside":
@@ -130,14 +105,24 @@ export function back(path: readonly Branch[]): {
   return { path: left, words: wordsBack(path.at(-1), left) }
 }
 
-/** The branch `source` is, gone into by `id`. A Project whose folder is
- * missing goes to find it, while the menu adds Projects itself (#5863,
- * slice 5); one that did not open has its folder (#2820). */
+/** "Add Project" as a row leads to it, while the menu has its steps
+ * (#5863, slice 5). */
+export const addProject: RowSource = {
+  id: ADD_BRANCH.id,
+  label: branchName(ADD_BRANCH),
+  Find: () => null,
+}
+
+/** The branch `source` is, gone into by `id`. While the menu adds Projects
+ * itself (#5863, slice 5), `addProject` is its first step, and a Project
+ * whose folder is missing goes to find it; one that did not open has its
+ * folder (#2820). */
 export function branchInto(
   source: RowSource,
   id: string,
   projects: readonly ProjectSummary[]
 ): Branch {
+  if (source === addProject) return ADD_BRANCH
   const gone = projects.find(
     (one) => one.id === source.project && folderGone(one)
   )
@@ -151,16 +136,26 @@ export function locateRoute(project: ProjectId): string {
   return `project.locate.${project}`
 }
 
-/** Where the menu opens: at its root or its Actions, inside the
- * branches of `path`, with `words` typed. Each opening is new: the menu
- * starts again at it, though it is open. */
-export type Opening = { n: number; at: At; path: Branch[]; words: string }
+/** Where the menu opens: at its root, or at a source of its own (`at`) as
+ * the key sheet, inside the branches of `path`, with `words` typed. Each
+ * opening is new: the menu starts again at it, though it is open. */
+export type Opening = {
+  n: number
+  at?: RowSource
+  path: Branch[]
+  words: string
+}
 
 let openings = 0
 
-/** The menu as Alt+Space opens it, or Alt+K at its Actions. */
-export function openingAt(at: At, path: Branch[] = [], words = ""): Opening {
-  return { n: ++openings, at, path, words }
+/** The menu as Alt+Space opens it, or `at` a source, as Alt+K. */
+export function openingAt(at?: RowSource): Opening {
+  return { n: ++openings, at, path: [], words: "" }
+}
+
+/** The menu at its root, inside `path`. */
+function openingInside(path: Branch[], words = wordsIn(path)): Opening {
+  return { ...openingAt(), path, words }
 }
 
 /** The settings Pane's link a route names, `settings.agents.codex` as
@@ -172,7 +167,7 @@ export function settingsLinkOf(route: string): string | undefined {
 
 /**
  * Where `banda menu ROUTE` opens the menu (ADR 0017, decision 7): an
- * empty route at its root, `actions` at its Actions, `project.add` in
+ * empty route at its root, `project.add` in
  * "Add Project" (`project.add.new`,
  * `project.add.folder`, `project.add.file` at one of its ways, ADR 0026;
  * `project.add@arc` on that machine, ADR 0120), `project.locate.<id>`
@@ -191,9 +186,8 @@ export function openingOf(
   machines: readonly On[] = []
 ): Opening {
   const words = route.trim().replace(/^space\./, "project.")
-  if (words === "actions") return openingAt("actions")
   const source = sources.find((one) => words === `find.${one.id}`)
-  if (source) return openingAt("root", [{ kind: "inside", id: words, source }])
+  if (source) return openingInside([{ kind: "inside", id: words, source }])
   // `project.add@arc` is on that machine, `project.add@` on this one: a
   // machine the Window does not list, or reaches none but this, asks as
   // `project.add` does.
@@ -205,20 +199,17 @@ export function openingOf(
       host === undefined
         ? undefined
         : machines.find((one) => (one.host ?? "") === host && !one.away)
-    const path = [
+    return openingInside([
       ADD_BRANCH,
       ...(on ? [onBranch(on)] : []),
       ...(way ? [sourceBranch(way, on)] : []),
-    ]
-    return openingAt("root", path, wordsIn(path))
+    ])
   }
   for (const { route } of sources) {
     const into = route?.(words, projects)
-    if (!into) continue
-    const path = [branchInto(into, into.id, projects)]
-    return openingAt("root", path, wordsIn(path))
+    if (into) return openingInside([branchInto(into, into.id, projects)])
   }
-  return openingAt("root", [], words)
+  return openingInside([], words)
 }
 
 /** A group of rows under its heading; the fallback row has none. */
@@ -229,7 +220,6 @@ export type Group = {
 
 /** What the menu lists besides the words typed. */
 export type Sources = {
-  actions: readonly Action<Shell>[]
   /** What the modules' sources found for the words, in the modules'
    * order, each under its source's heading. */
   found: readonly Found[]
@@ -247,60 +237,19 @@ export type Sources = {
 export type Browsing = Browsed & { partial: string }
 
 /** The rows one source found, under its heading. */
-export type Found = Pick<RowSource, "id" | "label" | "sift"> & {
+export type Found = Pick<RowSource, "id" | "label" | "sift" | "used"> & {
   rows: readonly MenuRow[]
 }
 
-/** What the bar's logo does, and what the sidebar's foot held (ADR 0098,
- * decision 21): the sidebar shown or hidden, the key sheet and the theme.
- * The last two have no button left, so the empty menu always offers them
- * all: what is chosen often pushes out T3
- * Code's rows, never these. */
-const KEPT = ["sidebar.toggle", "menu.keys", "theme"]
-
-/** The window's own Actions an empty menu offers, as T3 Code's palette
- * offers its own, by the action's id or the branch's; then the kept ones. */
-const OWN_USUAL = ["pane.new", "calls.answer", "overview.toggle", ...KEPT]
-
-/** The Actions an empty menu offers: those the Apps say are usual
- * (`Action.usual`), in their order, then the window's own. The menu names
- * no App's (the window's rule 4). */
-function usualOf(actions: readonly Action<Shell>[]): string[] {
-  return [
-    ...actions.filter((action) => action.usual).map((action) => action.id),
-    ...OWN_USUAL,
-  ]
-}
-
-/** A row's id among the usual Actions: an action's own, or the branch's. */
-function rootIdOf(row: Choice): string {
-  return row.kind === "action" ? row.action.id : row.id
-}
-
-/** The Actions' heading. Until the actions are a source of their own
- * (#5863, slice 3), one that says all its rows under it has them among the
- * actions, as the theme's row. */
-const ACTIONS = "Actions"
-
-/** The key sheet's sections first, in this order; a module's own section
- * (`Action.section`) after them. */
-const SECTIONS = ["Tasks", "Panes", "Columns", "Workspaces", "Banda"]
-
-/** How many Actions a search shows. */
-const SHOWN = 8
-
 /**
- * The menu's rows for `words`: opened `at` its root or its Actions, or
- * `inside` a branch.
+ * The menu's rows for `words`: at its root, or `inside` a branch.
  */
 export function menuOf({
   words,
-  at,
   inside,
   sources,
 }: {
   words: string
-  at: At
   inside?: Branch
   sources: Sources
 }): Group[] {
@@ -312,36 +261,22 @@ export function menuOf({
     texts: (row: Row) => string[]
   ): Row[] => (query ? ranked(rows, query, texts, byWeight) : [...rows])
   const textsOf = (row: Choice) =>
-    row.kind === "action"
-      ? [row.action.title, row.action.id]
-      : row.kind === "found"
-        ? [row.row.title, ...(row.row.words ?? [])]
-        : isBranch(row)
-          ? [branchName(row)]
-          : []
+    row.kind === "found"
+      ? [row.row.title, ...(row.row.words ?? [])]
+      : isBranch(row)
+        ? [branchName(row)]
+        : []
   // A source's rows: those that fit the words, or, where it says them all,
   // found among them here, not too many at the root.
   const sifted = ({ rows, sift }: Found) =>
     sift
       ? fitting(rows.map(foundRow), textsOf).slice(0, inside ? undefined : sift)
       : rows.map(foundRow)
-  // The actions, and the branches and the sources' rows among them, as one
-  // list.
-  const isAmong = (one: Found) => one.sift && one.label === ACTIONS
-  const amongActions = found
-    .filter(isAmong)
-    .flatMap(({ rows }) => rows.map(foundRow))
-  const actions = sources.actions.filter((action) => !action.unlisted)
-  const actionRows: Choice[] = [
-    ...actions.map(actionRow),
-    ADD_BRANCH,
-    ...amongActions,
-  ]
   // What the sources found: the groups with a heading, by it in the
   // modules' order, and the rows with none.
   const sourced = () =>
     grouped(
-      found.filter((one) => one.label && !isAmong(one)),
+      found.filter((one) => one.label),
       sifted
     )
   const last = (): Group => ({
@@ -353,14 +288,12 @@ export function menuOf({
   if (inside?.kind === "inside" && inside.source.project)
     return nonEmpty([last(), ...sourced()])
   if (inside?.kind === "inside")
-    return nonEmpty([
-      {
-        label: "",
-        rows: found
-          .filter((one) => one.id === inside.source.id)
-          .flatMap(sifted),
-      },
-    ])
+    return grouped(
+      found
+        .filter((one) => one.id === inside.source.id)
+        .map((one) => ({ ...one, label: "" })),
+      sifted
+    )
   if (inside?.kind === "add") {
     const where = inside.on ? [] : (sources.machines ?? [])
     return nonEmpty([
@@ -405,92 +338,13 @@ export function menuOf({
     ])
   }
 
-  if (inside?.kind === "family")
-    return nonEmpty([
-      { label: "", rows: fitting(inside.actions.map(actionRow), textsOf) },
-    ])
-  if (at === "actions") {
-    if (query)
-      return nonEmpty([{ label: ACTIONS, rows: fitting(actionRows, textsOf) }])
-    // The key sheet: every action by section, a family as one row, and Add
-    // Project and the sources' rows among the actions with Banda's.
-    const sections = new Map<string, Choice[]>(
-      SECTIONS.map((label) => [label, []])
+  if (!query)
+    return grouped(found, ({ rows, used }) =>
+      (used ? mostUsed(rows, weight) : rows.filter((row) => row.usual)).map(
+        foundRow
+      )
     )
-    const families = new Map<string, Action<Shell>[]>()
-    for (const action of actions) {
-      if (!sections.has(action.section)) sections.set(action.section, [])
-      const rows = sections.get(action.section) ?? []
-      const { family } = action
-      if (!family) rows.push(actionRow(action))
-      else if (families.has(family)) families.get(family)?.push(action)
-      else {
-        const members = [action]
-        families.set(family, members)
-        rows.push({
-          kind: "family",
-          id: `family:${family}`,
-          title: family,
-          actions: members,
-        })
-      }
-    }
-    sections.get("Banda")?.push(ADD_BRANCH, ...amongActions)
-    return nonEmpty([...sections].map(([label, rows]) => ({ label, rows })))
-  }
-
-  if (!query) {
-    // The actions run most, then the ones T3 Code's palette offers; the
-    // kept ones keep their room, each in its place among the rest.
-    const offers = usualOf(actions)
-    const usual = (row: Choice) => {
-      const place = offers.indexOf(rootIdOf(row))
-      return place === -1 ? offers.length : place
-    }
-    const kept = (row: Choice) => KEPT.includes(rootIdOf(row))
-    const ranked = actionRows
-      .filter((row) => byWeight(row) > 0 || offers.includes(rootIdOf(row)))
-      .toSorted((a, b) => byWeight(b) - byWeight(a) || usual(a) - usual(b))
-    const room = offers.length - ranked.filter(kept).length
-    const others = ranked.filter((row) => !kept(row)).slice(0, room)
-    const offered = ranked.filter((row) => kept(row) || others.includes(row))
-    return nonEmpty([
-      ...grouped(found, ({ rows }) =>
-        rows.filter((row) => row.usual).map(foundRow)
-      ),
-      { label: ACTIONS, rows: offered },
-    ])
-  }
-
-  return nonEmpty([
-    ...sourced(),
-    {
-      label: ACTIONS,
-      rows: fitting(actionRows, textsOf).slice(0, SHOWN),
-    },
-    last(),
-  ])
-}
-
-/** The row the Person is at: its place in the list and, once the arrows or
- * the pointer took it, its id. */
-export type Picked = { index: number; id?: string }
-
-/** The list's first row, which no one picked. */
-export const FIRST: Picked = { index: 0 }
-
-/** Whether only the arrows or a click choose `row` (`Action.byHand`). */
-export function isByHand(row: Choice): boolean {
-  return row.kind === "action" && row.action.byHand === true
-}
-
-/** The place of the row Enter does, -1 for none: the one at `picked`. One
- * chosen by hand alone must be the very row picked, as what the sources
- * find later can put it where another was. */
-export function chosenAt(rows: readonly Choice[], picked: Picked): number {
-  const at = Math.min(picked.index, rows.length - 1)
-  const row = rows[at]
-  return row && isByHand(row) && row.id !== picked.id ? -1 : at
+  return nonEmpty([...sourced(), last()])
 }
 
 /** One thing that can be done with a row, as `Tab` lists them. */
@@ -501,47 +355,14 @@ export const OPEN: Key = { code: "Enter" }
 
 /** What can be done with `row`, the first as `Enter` does it. */
 export function actsOf(row: Choice): Act[] {
-  switch (row.kind) {
-    case "found":
-      return actsIn(row.row).map(({ title, key, ...does }) => ({
-        title,
-        key,
-        // One with a key counts as its row, chosen; another, as putting a
-        // Task off, as itself.
-        row: foundRow({
-          id: key ? row.id : `${row.id}:${title}`,
-          title,
-          ...does,
-        }),
-      }))
-    case "action":
-      return [
-        { title: "Run", key: OPEN, row },
-        {
-          title: "Add a key…",
-          row: {
-            kind: "bind",
-            id: `bind:${row.action.id}`,
-            action: row.action,
-          },
-        },
-        ...(row.action.keys ?? []).map((key) => ({
-          title: `Free ${keyLabel(key)}`,
-          row: {
-            kind: "free" as const,
-            id: `free:${keyText(key)}`,
-            action: row.action,
-            key,
-          },
-        })),
-      ]
-    default:
-      return []
-  }
-}
-
-function actionRow(action: Action<Shell>): Choice {
-  return { kind: "action", id: `action:${action.id}`, action }
+  if (row.kind !== "found") return []
+  return actsIn(row.row).map(({ title, key, ...does }) => ({
+    title,
+    key,
+    // One with a key counts as its row, chosen; another, as putting a Task
+    // off, as itself.
+    row: foundRow({ id: key ? row.id : `${row.id}:${title}`, title, ...does }),
+  }))
 }
 
 function foundRow(row: MenuRow): Extract<Choice, { kind: "found" }> {
@@ -566,53 +387,6 @@ function grouped(
       else headed.set(heading, [row])
     }
   return [...headed].map(([label, rows]) => ({ label, rows }))
-}
-
-/**
- * The things that fit every word of `query`, the best first: a text that
- * is the query, then one that starts with it, then one with a word that
- * starts with it, then one that holds every word. The first text counts
- * most; among equals the one that weighs more, then the list's order.
- */
-export function ranked<Thing>(
-  things: readonly Thing[],
-  query: string,
-  texts: (thing: Thing) => string[],
-  weight: (thing: Thing) => number = () => 0
-): Thing[] {
-  const lower = query.toLowerCase()
-  const words = lower.split(/\s+/).filter(Boolean)
-  const rank = (thing: Thing) => {
-    let best: number | undefined
-    texts(thing).forEach((text, place) => {
-      const found = rankOf(text.toLowerCase(), lower, words)
-      if (found === undefined) return
-      const score = found + place * 4
-      if (best === undefined || score < best) best = score
-    })
-    return best
-  }
-  return things
-    .flatMap((thing, order) => {
-      const found = rank(thing)
-      return found === undefined
-        ? []
-        : [{ thing, order, rank: found, weight: weight(thing) }]
-    })
-    .sort((a, b) => a.rank - b.rank || b.weight - a.weight || a.order - b.order)
-    .map((found) => found.thing)
-}
-
-function rankOf(
-  text: string,
-  query: string,
-  words: string[]
-): number | undefined {
-  if (text === query) return 0
-  if (text.startsWith(query)) return 1
-  if (text.includes(` ${query}`) || text.includes(`.${query}`)) return 2
-  if (words.every((word) => text.includes(word))) return 3
-  return undefined
 }
 
 function nonEmpty(groups: Group[]): Group[] {

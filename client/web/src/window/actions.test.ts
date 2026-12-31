@@ -13,9 +13,9 @@ import { arcHosts, MINE, ON_ARC, R1 } from "../tiling/testing"
 import { SIDEBAR, SIDEBAR_KEYS } from "../sidebar"
 import { handlesOf } from "../tiling/mount"
 import { placingOf } from "../tiling/opening"
-import { branchName, type Choice, isBranch, menuOf } from "../menu/menu"
+import { sheetRows } from "../actions/source"
 import { BEFORE } from "../menu/theme"
-import { rootRows, themeSource } from "../theme/source"
+import { themeRow } from "../theme/source"
 import type { ActionKeys } from "@banda/contract/look"
 import { ACTIONS, ROUTING, runAction, type Shell, windowApiOf } from "./actions"
 import { writeFlow } from "./placing"
@@ -867,32 +867,10 @@ test("no key is two actions' in one scope, so the list's order never says which 
 })
 
 /** The key sheet's rows of a section, by name, as the menu lists them. */
-function sheetOf(section: string): string[] {
-  const nameOf = (row: Choice) =>
-    row.kind === "action"
-      ? row.action.title
-      : row.kind === "family"
-        ? row.title
-        : isBranch(row)
-          ? branchName(row)
-          : row.kind === "found"
-            ? row.row.title
-            : row.id
-  return (
-    menuOf({
-      words: "",
-      at: "actions",
-      sources: {
-        actions: CARD_ACTIONS,
-        // The theme's row, as its source gives it.
-        found: [{ ...themeSource, rows: rootRows(BEFORE) }],
-        weight: () => 0,
-      },
-    })
-      .find((group) => group.label === section)
-      ?.rows.map(nameOf) ?? []
-  )
-}
+const sheetOf = (section: string): string[] =>
+  sheetRows({ actions: CARD_ACTIONS, binds: [] }, themeRow(BEFORE), false)
+    .filter((row) => row.heading === section)
+    .map((row) => row.title)
 
 test("the key sheet lists the Threads' and the Panes' rows by owner: the Apps', the Tiling's, then the Window's own (#1731)", () => {
   // Pinned, so an owner that takes its actions out moves no row unseen.

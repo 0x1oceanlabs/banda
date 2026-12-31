@@ -13,7 +13,6 @@ import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
-import type { Bind } from "@banda/contract/look"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
 import { Kbd, KbdGroup } from "@banda/ui/components/kbd"
 import {
@@ -22,14 +21,7 @@ import {
   Suggestions,
 } from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { useWrite } from "@banda/ui/hooks/use-write"
-import {
-  type Key,
-  keyLabel,
-  keyToBind,
-  matches,
-  sameKey,
-} from "@banda/ui/lib/keys"
+import { keyLabel, keyToBind, matches } from "@banda/ui/lib/keys"
 import {
   type Here,
   HostsContext,
@@ -39,11 +31,9 @@ import {
   useHereNamed,
   useHosts,
 } from "@banda/core/react"
-import type { Action, MenuAt, MenuRow, Source } from "@banda/ui/module"
+import type { MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
 import { FileIcon, GitBranchIcon, SearchIcon } from "lucide-react"
-import { writeBind } from "../actions/actions"
 import { answerOf, runs, sources as allSources } from "../registry"
-import type { Shell } from "../window/actions"
 import { useTop } from "../window/top/use-top"
 import {
   type Act,
@@ -53,10 +43,7 @@ import {
   branchInto,
   chipsOf,
   type Choice,
-  chosenAt,
-  FIRST,
   isBranch,
-  isByHand,
   isOwn,
   menuOf,
   openingOf,
@@ -64,9 +51,9 @@ import {
   type Found,
   type Opening,
   type Own,
-  type Picked,
   type Sources,
 } from "./menu"
+import { chosenAt, FIRST, isByHand, type Picked } from "./rank"
 import {
   type Adding,
   machinesOn,
@@ -97,7 +84,7 @@ import { useKeyOf } from "@banda/ui/hooks/use-key-of"
 
 /**
  * The Banda menu (ADR 0017): one window in the middle that finds and runs
- * everything, opened by Alt+Space at its root, by Alt+K at its Actions,
+ * everything, opened by Alt+Space at its root, by Alt+K at the key sheet,
  * or by `banda menu` at a route. It goes into branches itself; what else
  * is chosen, the window runs. Drawn again only as its own props change:
  * what the Apps list it reads only while open.
@@ -110,8 +97,6 @@ export const BandaMenu = memo(function BandaMenu({
   engine,
   modules,
   projects,
-  actions,
-  binds,
 }: {
   /** Where it opens; closed when none. */
   opening: Opening | null
@@ -126,9 +111,6 @@ export const BandaMenu = memo(function BandaMenu({
   /** The modules the engine runs: the sources of the others find nothing. */
   modules: readonly string[]
   projects: readonly ProjectSummary[]
-  actions: readonly Action<Shell>[]
-  /** The Person's keys in force, from keys.toml. */
-  binds: readonly Bind[]
 }) {
   // What the menu looks for, and what each source found. The sources are
   // drawn while the menu is shut too, so what they load first is there as
@@ -152,10 +134,11 @@ export const BandaMenu = memo(function BandaMenu({
   }, [modules, shown, inside])
   const found: Found[] = useMemo(
     () =>
-      finding.map(({ id, label, sift }) => ({
+      finding.map(({ id, label, sift, used }) => ({
         id,
         label,
         sift,
+        used,
         rows: rows[id] ?? NO_ROWS,
       })),
     [finding, rows]
@@ -253,8 +236,6 @@ export const BandaMenu = memo(function BandaMenu({
               engine={engine}
               opening={opening}
               projects={projects}
-              actions={actions}
-              binds={binds}
               found={found}
               onLooking={setLooking}
               escapeRef={escapeRef}
@@ -353,8 +334,6 @@ function Menu({
   engine,
   opening,
   projects,
-  actions,
-  binds,
   found,
   onLooking,
   escapeRef,
@@ -365,9 +344,6 @@ function Menu({
   engine: Engine
   opening: Opening
   projects: readonly ProjectSummary[]
-  actions: readonly Action<Shell>[]
-  /** The Person's keys in force, from keys.toml. */
-  binds: readonly Bind[]
   /** What the sources found for what it looks for. */
   found: readonly Found[]
   onLooking: (looking: Looking) => void
@@ -387,25 +363,27 @@ function Menu({
   const ask = starts === undefined ? undefined : keyOf(starts)
   const uses = useOpened()
   const [now] = useState(Date.now)
-  const { at } = opening
+  const [start] = useState<Branch | undefined>(
+    () =>
+      opening.at && { kind: "inside", id: opening.at.id, source: opening.at }
+  )
   const [words, setWords] = useState(opening.words)
   const [path, setPath] = useState<Branch[]>(opening.path)
   const query = words.trim()
   // The sources look for the words at the root, and in a Project gone into.
-  const inside = path.at(-1)
+  const inside = path.at(-1) ?? start
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
-  const atRoot = at === "root" && path.length === 0
   // Before the paint, so no row is drawn for the words before.
   const only = entered ? undefined : into
   useLayoutEffect(
     () =>
       onLooking(
-        entered || only || atRoot
+        entered || only || !inside
           ? { words: query, entered, inside: only }
           : NOWHERE
       ),
-    [onLooking, entered, only, atRoot, query]
+    [onLooking, entered, only, inside, query]
   )
   // As a layout effect, so an opening over an open menu looks after the one
   // before it has let go.
@@ -433,24 +411,22 @@ function Menu({
   const onName = onIn(path)?.name ?? (hereNamed ?? THIS_MACHINE).name
   const sources: Sources = useMemo(
     () => ({
-      actions,
       found,
       weight: (id) => weightOf(uses[id], now),
       browsed,
       machines,
     }),
-    [actions, found, machines, uses, now, browsed]
+    [found, machines, uses, now, browsed]
   )
   const [spot, setSpot] = useState<Picked>(FIRST)
   // The row's acts that Tab shows, and the one chosen among them.
   const [actAt, setActing] = useState<number>()
-  // The action that waits for a key to bind, and what the last change
-  // of the keys did.
-  const [taking, setTaking] = useState<Action<Shell>>()
+  // The row that waits for a key, and what the last thing done here did.
+  const [taking, setTaking] = useState<MenuDoes["takes"]>()
   const [note, setNote] = useState<string>()
   const groups = useMemo(
-    () => menuOf({ words, at, inside, sources }),
-    [words, at, inside, sources]
+    () => menuOf({ words, inside, sources }),
+    [words, inside, sources]
   )
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
   const active = chosenAt(rows, spot)
@@ -478,20 +454,15 @@ function Menu({
     setSpot(FIRST)
     setActing(undefined)
   }
-  // Writes `key` to keys.toml, bound to `action` or freed; the look
-  // brings the change back. What it did shows once it is written, and a
-  // key refused leaves the action waiting for another.
-  const done = useRef("")
-  const { refused, write: writing } = useWrite({
-    onWritten: () => {
-      setTaking(undefined)
-      setNote(done.current)
-    },
-  })
-  const write = (key: Key, action: Action<Shell>, did: string, to?: string) => {
-    done.current = did
+  // Does what a row does here, and says what it did; refused, a row that
+  // waits for a key waits for another.
+  const { problem: refused, act: tell } = useAct()
+  const doHere = async (what: () => Promise<string>) => {
     setNote(undefined)
-    writing(writeBind({ ...key, scope: action.scope }, to ?? action.id))
+    const did = await tell(what)
+    if (did === undefined) return
+    setTaking(undefined)
+    setNote(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -578,17 +549,6 @@ function Menu({
   const own = (row: Own) => {
     setActing(undefined)
     switch (row.kind) {
-      case "bind":
-        setTaking(row.action)
-        setNote(undefined)
-        return
-      case "free":
-        return write(
-          row.key,
-          row.action,
-          `${keyLabel(row.key)} goes to the Pane now`,
-          "none"
-        )
       case "folder":
         setWords(row.path)
         setSpot(FIRST)
@@ -611,34 +571,32 @@ function Menu({
     // A machine the Window does not reach adds nothing, and says so.
     if (row.kind === "add" && row.on?.away)
       return setNote(`${row.on.name} is away`)
-    const into = row.kind === "found" ? row.row.inside : undefined
+    const {
+      inside: into,
+      here,
+      takes,
+    }: Partial<MenuDoes> = row.kind === "found" ? row.row : {}
     if (into) restart([...path, branchInto(into, row.id, projects)])
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
-    else onChoose(row)
-    if (!isOwn(row) || row.kind === "bind" || row.kind === "free")
-      opened(row.id)
+    else if (here || takes) {
+      setActing(undefined)
+      setNote(undefined)
+      if (here) void doHere(here)
+      else setTaking(takes)
+    } else onChoose(row)
+    if (!isOwn(row)) opened(row.id)
   }
 
-  // The key pressed while an action waits for one: bound to it, unless
-  // the desktop's; `banda settings` refuses one that would be typed.
-  const take = (event: React.KeyboardEvent, action: Action<Shell>) => {
+  // The key pressed while a row waits for one, unless the desktop's.
+  const take = (
+    event: React.KeyboardEvent,
+    { take }: NonNullable<typeof taking>
+  ) => {
     event.preventDefault()
     if (event.key === "Escape") return
     const key = keyToBind(event)
-    if (!key) return
-    const had = actions.find(
-      (one) =>
-        one !== action &&
-        one.scope === action.scope &&
-        one.keys?.some((mine) => sameKey(mine, key))
-    )
-    write(
-      key,
-      action,
-      `${keyLabel(key)} runs “${action.title}” now` +
-        (had ? `, not “${had.title}”` : "")
-    )
+    if (key) void doHere(() => take(key))
   }
 
   useEffect(() => {
@@ -723,9 +681,7 @@ function Menu({
         ? file.progress
         : adding
           ? "Adding the Project…"
-          : refused.length > 0
-            ? refused.join("; ")
-            : restoreLine(inside, onName))
+          : (refused ?? restoreLine(inside, onName)))
   const From = asked?.from ? GitBranchIcon : FileIcon
   return (
     <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
@@ -766,7 +722,7 @@ function Menu({
             onKeyDown={onKeyDown}
             placeholder={
               restorePlaceholder(inside, onName) ??
-              placeholderOf(taking, inside, at, machines.length > 0)
+              placeholderOf(taking?.asks, inside, machines.length > 0)
             }
             aria-label="Search"
             role="combobox"
@@ -835,7 +791,7 @@ function Menu({
                 }
                 onClick={() => choose(row)}
               >
-                <RowView row={row} binds={binds} />
+                <RowView row={row} />
               </Suggestion>
             ))}
           </div>
@@ -865,7 +821,7 @@ function Menu({
             <span>{asked ? "Choose" : "Open"}</span>
           </KbdGroup>
         )}
-        {at === "root" && !inside && ask && (
+        {!inside && ask && (
           <KbdGroup>
             <Keys keyOf={ask} />
             <span>New Task</span>
@@ -937,21 +893,19 @@ function ActList({
 
 /** The field's words before it is typed into. */
 function placeholderOf(
-  taking: Action<Shell> | undefined,
+  asked: string | undefined,
   inside: Branch | undefined,
-  at: string,
   asksWhere: boolean
 ): string {
-  if (taking) return `Press the keys for “${taking.title}”…`
+  if (asked) return asked
   if (inside?.kind === "source" && inside.source === "new")
     return "Project name"
   if (isPathField(inside)) return PATH_PLACEHOLDER
   if (inside?.kind === "trust") return inside.how.folder
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
-  if (inside) return "Search…"
-  return at === "actions"
-    ? "Search actions…"
-    : "Search actions, Projects, Tasks and files…"
+  if (inside?.kind === "inside" && inside.source.placeholder)
+    return inside.source.placeholder
+  return inside ? "Search…" : "Search actions, Projects, Tasks and files…"
 }
 
 const NO_ROWS: readonly MenuRow[] = []

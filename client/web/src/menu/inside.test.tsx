@@ -79,8 +79,6 @@ const show = (opening: Opening | null) =>
         engine={engine}
         modules={[]}
         projects={[]}
-        actions={[]}
-        binds={[]}
       />
     )
   )
@@ -103,7 +101,7 @@ const rows = () =>
   [...document.querySelectorAll("[role=option]")].map((row) => row.textContent)
 
 test("its row is found among the Actions, leads inside, and ⌫ comes back", async () => {
-  await show(openingAt("root"))
+  await show(openingAt())
   await type("lam")
   expect(rows()).toEqual(["LampWarm now"])
   await press("Enter")
@@ -124,9 +122,9 @@ test("`banda menu` opens it alone by the route it says; any, by `find.`", async 
   await show(openingOf("lamps", [], [lamps]))
   expect(rows()).toEqual(["LampWarm now"])
   // Over a menu that is open already, as an Agent's `banda menu` may be.
-  await show(openingAt("root"))
+  await show(openingAt())
   await show({
-    ...openingAt("root"),
+    ...openingAt(),
     path: [{ kind: "inside", id: "bulbs", source: bulbs }],
   })
   expect(rows()).toEqual(["Warm", "Cold"])
@@ -138,6 +136,6 @@ test("`banda menu` opens it alone by the route it says; any, by `find.`", async 
 test("it is drawn only while the menu is open, and what it leads to only inside it", async () => {
   await show(null)
   expect(drawn).toEqual({ lamps: 0, bulbs: 0 })
-  await show(openingAt("root"))
+  await show(openingAt())
   expect(drawn).toEqual({ lamps: 1, bulbs: 0 })
 })
