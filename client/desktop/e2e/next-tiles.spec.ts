@@ -53,6 +53,36 @@ const tabWidths = (row: Locator) =>
       all.map((tab) => Math.round(tab.parentElement!.offsetWidth))
     )
 
+/** Opens a Pane by `name` from the menu of `button`, a row's +. */
+async function opens(button: Locator, name: string) {
+  const item = window.page.getByRole("menuitem", { name, exact: true })
+  // A terminal just opened takes the focus as it starts, which shuts a
+  // menu opened before: then it is opened again.
+  await expect(async () => {
+    if (!(await item.isVisible())) await button.click({ timeout: 2000 })
+    await item.click({ timeout: 2000 })
+  }).toPass()
+}
+
+/** Opens `count` terminals beside the card's Agent, one tab each. */
+async function openTerminals(card: Locator, count: number) {
+  const tabs = card.locator("[data-tabs='0'] [data-carries]")
+  const had = await tabs.count()
+  for (let n = 1; n <= count; n++) {
+    await opens(
+      card.getByRole("button", { name: "Open beside the Agent" }),
+      "Terminal"
+    )
+    await expect(tabs).toHaveCount(had + n)
+  }
+}
+
+/** The middle of what `of` finds. */
+const middle = async (of: Locator) => {
+  const box = (await of.boundingBox())!
+  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
 test("tabs are of one width, each with its × at its right in room of its own: shown in front, and on another under the pointer or the keys' focus, and nothing moves (#5842)", async () => {
   window = await startWindow()
   const { page, dir } = window
@@ -113,6 +143,65 @@ test("tabs are of one width, each with its × at its right in room of its own: s
   await shoot("widths-narrow")
 })
 
+test("closed by the mouse, a row's tabs keep their widths and the next × comes under the pointer, until it leaves the row; closed by a key they widen at once (#5851)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { card } = await cardTask(window)
+  // Room for seven tabs, none at its whole width and none out of sight.
+  await page.setViewportSize({ width: 2200, height: 900 })
+  await openTerminals(card, 6)
+  const row = card.locator("[data-tabs='0']")
+  const tabs = row.getByRole("tab")
+  const widths = () => tabWidths(row)
+  const width = (await widths())[0]!
+  expect(width).toBeLessThan(135)
+  // The × of the tab whose place is `nth` in the row.
+  const x = (nth: number) =>
+    row
+      .locator("[data-shown]")
+      .nth(nth)
+      .getByRole("button", { name: /^Close/ })
+  const at = (nth: number) => middle(x(nth))
+  // Three in a row with the pointer still: the rest stay as wide as they
+  // were, each next × where the one before was.
+  const place = await at(2)
+  await page.mouse.move(place.x, place.y)
+  for (const left of [6, 5, 4]) {
+    await page.mouse.click(place.x, place.y)
+    await expect(tabs).toHaveCount(left)
+    for (const now of await widths())
+      expect(Math.abs(now - width)).toBeLessThanOrEqual(1)
+    expect(Math.abs((await at(2)).x - place.x)).toBeLessThanOrEqual(2)
+  }
+  // The last of the row closed: the one before it ends where it did.
+  const last = await at(3)
+  await page.mouse.move(last.x, last.y)
+  await page.mouse.click(last.x, last.y)
+  await expect(tabs).toHaveCount(3)
+  expect((await widths())[0]).toBeGreaterThan(width + 4)
+  expect(Math.abs((await at(2)).x - last.x)).toBeLessThanOrEqual(2)
+  // The pointer gone, they take the room there is.
+  await page.mouse.move(400, 600)
+  await expect.poll(widths).toEqual([160, 160, 160])
+
+  // A window made narrower under the pointer narrows them too: none is cut.
+  await openTerminals(card, 4)
+  const again = await at(2)
+  await page.mouse.move(again.x, again.y)
+  await page.mouse.click(again.x, again.y)
+  await expect(tabs).toHaveCount(6)
+  const held = (await widths())[0]!
+  await page.setViewportSize({ width: 2000, height: 900 })
+  await expect.poll(async () => (await widths())[0]).toBeLessThanOrEqual(held)
+  await page.setViewportSize({ width: 2200, height: 900 })
+  // Opened and closed by the keys they take the room at once, the pointer
+  // over the row or not.
+  await tabs.last().click()
+  await page.keyboard.press("Alt+KeyW")
+  await expect(tabs).toHaveCount(5)
+  await expect.poll(async () => (await widths())[0]).toBeGreaterThan(held + 4)
+})
+
 test("a tab held at the end of a row that holds more than it shows scrolls the row, and goes past the tabs that did not show (#3883)", async () => {
   window = await startWindow()
   const { page } = window
@@ -122,17 +211,7 @@ test("a tab held at the end of a row that holds more than it shows scrolls the r
   const tabs = row.locator("[data-carries]")
   const ids = () =>
     tabs.evaluateAll((all) => all.map((tab) => tab.dataset.carries))
-  for (let n = 1; n <= 9; n++) {
-    const item = page.getByRole("menuitem", { name: "Terminal", exact: true })
-    await expect(async () => {
-      if (!(await item.isVisible()))
-        await card
-          .getByRole("button", { name: "Open beside the Agent" })
-          .click({ timeout: 2000 })
-      await item.click({ timeout: 2000 })
-    }).toPass()
-    await expect(tabs).toHaveCount(n)
-  }
+  await openTerminals(card, 9)
   await shoot("many")
   const scrolled = () => row.evaluate((element) => element.scrollLeft)
   // They narrowed together, as far as they do, and the one in front is in
@@ -209,15 +288,6 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
     row.getByRole("tab", { name, exact: true })
   const names = (row: Locator) => row.locator("[data-carries]").allInnerTexts()
   const plus = card.getByRole("button", { name: "Open beside the Agent" })
-  const opens = async (button: Locator, name: string) => {
-    const item = page.getByRole("menuitem", { name, exact: true })
-    // A terminal just opened takes the focus as it starts, which shuts a
-    // menu opened before: then it is opened again.
-    await expect(async () => {
-      if (!(await item.isVisible())) await button.click({ timeout: 2000 })
-      await item.click({ timeout: 2000 })
-    }).toPass()
-  }
   await opens(plus, "Files")
   await expect.poll(() => names(upper)).toEqual(["Work"])
   await opens(plus, "Terminal")
@@ -234,11 +304,6 @@ test("a tab is carried along its row, below to split the panel, and up again; ea
     await page.mouse.down()
     await page.mouse.move(at.x, at.y, { steps: 8 })
   }
-  const middle = async (of: Locator) => {
-    const box = (await of.boundingBox())!
-    return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-  }
-
   // Along its row: past the next one's middle it takes its place.
   const next = (await tab(upper, shell).boundingBox())!
   await carry(tab(upper, files), { x: next.x + next.width, y: next.y + 8 })
@@ -379,16 +444,11 @@ test("a Task the old window arranged, a Pane before its Thread and three columns
     )
 
   await page.setViewportSize({ width: 1440, height: 900 })
-  for (const name of ["Files", "Terminal", "Browser"]) {
-    const item = page.getByRole("menuitem", { name, exact: true })
-    await expect(async () => {
-      if (!(await item.isVisible()))
-        await card
-          .getByRole("button", { name: "Open beside the Agent" })
-          .click({ timeout: 2000 })
-      await item.click({ timeout: 2000 })
-    }).toPass()
-  }
+  for (const name of ["Files", "Terminal", "Browser"])
+    await opens(
+      card.getByRole("button", { name: "Open beside the Agent" }),
+      name
+    )
   await expect
     .poll(async () => (await columns()).flatMap(({ panes }) => panes))
     .toHaveLength(4)

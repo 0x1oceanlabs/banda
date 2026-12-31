@@ -199,6 +199,8 @@ PR.
   `PaneHeader` draws, including a Pane's own header. The Agent's head has
   no close button. A middle click closes a tab and consumes the click
   so that Linux keeps the selection out of the box that takes focus.
+  While the mouse closes tabs the rest keep their widths, and take the
+  room as it leaves the row (`card/keep-widths.ts`, #5851).
   Under the card's tabs (`card/Tabs.tsx`: icon, name, × at the right,
   all of one width) the Pane in front shows its caption and its own
   buttons (#2742, rows 36, 37, 42 and 84). A Pane alone keeps a tile's
