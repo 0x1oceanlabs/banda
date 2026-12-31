@@ -363,7 +363,7 @@ export function Settings({
           <PaneHeader
             title="Settings"
             onClose={close}
-            className="gap-1 text-muted-foreground"
+            className="gap-2 text-muted-foreground"
           >
             Settings <span>/</span>
             <b className="font-medium text-foreground">

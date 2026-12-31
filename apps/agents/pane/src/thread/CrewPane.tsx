@@ -1353,7 +1353,7 @@ export function CrewScreen({
       data-slot="crew-screen"
       className="@container/crew absolute inset-0 flex flex-col outline-none"
     >
-      <div className="flex h-11 shrink-0 items-center gap-2 px-3 text-ui">
+      <div className="flex h-8 shrink-0 items-center gap-2 px-3 text-ui">
         <Button
           variant="ghost"
           size="icon-xs"
