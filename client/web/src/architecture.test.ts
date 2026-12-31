@@ -1369,7 +1369,7 @@ test("a mark's rank is read only to pick the loudest, where the list holds", () 
  * place (SE7). Each places another machine's Threads alike (ADR 0079,
  * decision 4; #999): the list and the counts take the other machines
  * from `useElsewhere` in `useDrawn`, by its sources, and Alt+U takes them on the key,
- * through `useOrderNow`, as the empty Banda menu does. Alt+U sorts what it shows by its keys in
+ * through `useOrderNow`. Alt+U sorts what it shows by its keys in
  * `byOrder`: the sidebar list's file, the counts', Alt+U's, and a file
  * that reads a place in it, as Alt+U's start does, sort nothing by
  * themselves. What a file takes is read in each form of import and
@@ -1437,11 +1437,7 @@ test("the sidebar list, the counts and Alt+U go by one order", () => {
   )
   expect(taking(origin, "useSources")).toEqual([list])
   expect(taking(using, "useDrawn")).toEqual([counts])
-  expect(taking(ordering, "useOrderNow").toSorted()).toEqual([
-    altU,
-    // The empty Banda menu, while it shows (ADR 0233, decision 8).
-    "web/src/window/sources.tsx",
-  ])
+  expect(taking(ordering, "useOrderNow")).toEqual([altU])
   // The parts that draw the list take its order as it comes.
   const drawing = ["Sections.tsx", "SectionView.tsx", "ThreadRow.tsx"].map(
     (file) => `web/src/sidebar/list/${file}`

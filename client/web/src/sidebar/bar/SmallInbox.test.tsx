@@ -12,7 +12,7 @@ import { createRoot } from "react-dom/client"
 import { afterEach, expect, test, vi } from "vitest"
 import { newStores, StoresContext } from "../../calls/stores"
 import { ThreadMenus } from "../../titles/ThreadMenu"
-import { countsWidget } from "./Counts"
+import { countsWidget, useCounted } from "./Counts"
 
 // The title reads the window's naming store, which a test has none of.
 vi.mock("@banda/ui/lib/naming", () => ({
@@ -73,6 +73,16 @@ const lists: Lists = {
   ],
 }
 
+/** What `useCounted` gave last, by the Tasks' names. */
+let counted: Record<"turn" | "working", string[]>
+function Counted({ projects }: { projects: ProjectSummary[] }) {
+  const { turn, working } = useCounted(projects)
+  const named = (rows: typeof turn) => rows.map(({ listed }) => listed.title)
+  // eslint-disable-next-line react-hooks/globals
+  counted = { turn: named(turn), working: named(working) }
+  return null
+}
+
 /** The counts of `lists` in the Bar's middle at `NOW`, the sidebar shown
  * or not; what they run goes to `run`. */
 async function draw(
@@ -115,6 +125,7 @@ async function draw(
                 projects={[project("work")]}
                 machines={[]}
               />
+              <Counted projects={[project("work")]} />
             </ThreadMenus>
           </RunContext>
         </HereContext>
@@ -201,4 +212,22 @@ test("a click on the counts opens the small inbox: Your turn alone in the sideba
   await act(async () => here.set({ ...here.get(), sidebar: true }))
   expect(count()).toBeNull()
   expect(inbox()).toBeNull()
+})
+
+test("the Tasks counted are those that call and those at work, in the sidebar's order: none quiet, none last heard at work on a machine out of reach", async () => {
+  const [project, listed] = Object.entries(lists)[0]!
+  await draw(
+    {
+      [project]: [
+        ...listed,
+        one("Quiet", { stands: { stand: "turn", calls: "done", quiet: true } }),
+        one("Away", { mark: "working", host: "arc", away: true }),
+      ],
+    } as Lists,
+    {}
+  )
+  expect(counted).toEqual({
+    turn: ["Sidebar for arc", "Move the settings"],
+    working: ["Bench window tests"],
+  })
 })

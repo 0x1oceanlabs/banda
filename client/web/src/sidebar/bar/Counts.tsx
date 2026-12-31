@@ -32,10 +32,13 @@ import { type Here, useHere } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
 import { LoaderCircleIcon } from "lucide-react"
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useLookSidebar } from "../../look"
 import { SmallInbox } from "./SmallInbox"
 import type { SidebarInput } from "../model/drawn"
+import { jumpFor } from "../model/groups"
+import { byOrder } from "../model/order"
+import { type Row, rowKey } from "../model/rows"
 import { useDrawn } from "../list/useOrdered"
 
 /** Each count's words, after its number: the sidebar's own, its Your
@@ -64,6 +67,22 @@ const INBOX: SidebarInput["view"] = { tab: "inbox" }
  * a phone's way back to the list says it beside its chevron (SE6). */
 export function useYourTurn(projects: readonly ProjectSummary[]): number {
   return useDrawn(projects, useLookSidebar(), INBOX).drawn.yours
+}
+
+/** The Tasks the counts count, whatever `[bar]` shows of them: those that
+ * call the Person and those at work, each in the sidebar's order. */
+export function useCounted(projects: readonly ProjectSummary[]): {
+  turn: readonly Row[]
+  working: readonly Row[]
+} {
+  const { drawn } = useDrawn(projects, useLookSidebar(), INBOX)
+  return useMemo(() => {
+    const rows = byOrder(drawn.rows, drawn.keys, rowKey, () => 0)
+    return {
+      turn: rows.filter((row) => jumpFor(row) === "inbox"),
+      working: rows.filter((row) => jumpFor(row) === "working"),
+    }
+  }, [drawn])
 }
 
 /** The counts, as the top of this file says. */
