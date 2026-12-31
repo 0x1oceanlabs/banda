@@ -336,10 +336,19 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   git(folder, "add", "-A")
   git(folder, "commit", "-qm", "First")
   const says = async (head: Locator, name: string) => {
-    await head.locator("[data-where]").hover()
-    await expect(
-      head.page().locator('[data-slot="hover-card-content"]').last()
-    ).toContainText(`In a copy, ${name}`)
+    const its = head.page().locator('[data-slot="hover-card-content"]')
+    // The pointer comes again if no card opens: put once, still, on a head
+    // drawn that moment, it opened none 2 times in 36.
+    await expect(async () => {
+      await head.page().mouse.move(0, 0)
+      await head.locator("[data-where]").hover()
+      await expect(its.last()).toContainText(`In a copy, ${name}`, {
+        timeout: 3000,
+      })
+    }).toPass()
+    // Gone with the pointer, so it lies over nothing clicked next.
+    await head.page().mouse.move(0, 0)
+    await expect(its).toHaveCount(0)
     // The name is the card's alone.
     await expect(head).not.toContainText(name)
     await expect(head).not.toContainText("Work")
@@ -362,7 +371,9 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   call(window, "agents.make_arc", { task, arc: true })
   const head = thread.locator("header")
   await expect(head.locator("[data-head-mark=arc]")).toBeVisible()
-  await expect(head.getByRole("img", { name: "Work" })).toBeVisible()
+  await expect(
+    head.getByRole("img", { name: "Work", exact: true })
+  ).toBeVisible()
   await says(head, copy.name)
 
   // A Task it leads, in a Copy of its own, as a tab beside it.
@@ -373,7 +384,11 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   })
   expect(sent.isError).toBeFalsy()
   const card = page.locator("[data-next-card]")
-  await card.locator("[data-led]", { hasText: "Fix the build" }).click()
+  // Its row stands still once it is done: as it ends it goes to Done.
+  await card
+    .getByRole("region", { name: "Done", exact: true })
+    .locator("[data-led]", { hasText: "Fix the build" })
+    .click()
   const beside = card.getByRole("region", { name: "Fix the build" })
   const its = copiesOfWork().find(({ name }) => name !== copy.name)!.name
   await says(beside.locator("header"), its)
@@ -384,14 +399,18 @@ test("a Task in a Copy says so in the card of its head's signs in a window of it
   await box.press("Enter")
   await expect(drawer.getByText("You said: hello")).toBeVisible()
   const top = drawer.locator("header")
-  await expect(top.getByRole("img", { name: "Work" })).toBeVisible()
+  await expect(
+    top.getByRole("img", { name: "Work", exact: true })
+  ).toBeVisible()
   await expect(top).not.toContainText("Work")
   call(window, "agents.make_arc", {
     task: threadNamed(window, "hello")!.id,
     arc: true,
   })
   await expect(top.locator("[data-head-mark=arc]")).toBeVisible()
-  await expect(top.getByRole("img", { name: "Work" })).toHaveCount(0)
+  await expect(top.getByRole("img", { name: "Work", exact: true })).toHaveCount(
+    0
+  )
 })
 
 test("Edit from here puts a Copy's files back as they were before the message, with its box ticked (ADR 0153)", async () => {
