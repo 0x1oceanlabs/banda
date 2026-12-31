@@ -36,7 +36,13 @@ const saying = (
   },
 })
 const bulbs = saying("bulbs", "Bulbs", [
-  { id: "bulbs.warm", title: "Warm", chosen: true, run: () => ran("warm") },
+  {
+    id: "bulbs.warm",
+    title: "Warm",
+    chosen: true,
+    verb: "Use",
+    run: () => ran("warm"),
+  },
   { id: "bulbs.cold", title: "Cold", words: ["blue"], run: () => ran("cold") },
 ])
 const lamps: Source = {

@@ -7,12 +7,9 @@ import { useLayoutEffect, useMemo } from "react"
 import { Emblem } from "@banda/ui/components/emblem"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
-import type { Key } from "@banda/ui/lib/keys"
 import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import { SquarePenIcon } from "lucide-react"
 import { useHarnesses } from "../harnesses"
-
-const ENTER: Key = { code: "Enter" }
 
 /** New Thread with the words, on the first Harness or, by `Tab`, on any;
  * in a Project gone into, a new Thread there. */
@@ -41,19 +38,12 @@ function FindAsk({ words, at, found }: FindProps) {
         icon: first ? <Emblem of={first} /> : <SquarePenIcon />,
         keys: words && key && <KeyCaps keyOf={key} />,
         run: (window) => window.run("task.new", start()),
-        acts: [
-          {
-            title: "Start",
-            key: ENTER,
-            icon: <SquarePenIcon />,
-            run: (window) => window.run("task.new", start()),
-          },
-          ...harnesses.map((harness): MenuAct => ({
-            title: `Start on ${harness.name}`,
-            icon: <Emblem of={harness} />,
-            run: (window) => window.run("task.new", start(harness.id)),
-          })),
-        ],
+        verb: "Start",
+        acts: harnesses.map((harness): MenuAct => ({
+          title: `Start on ${harness.name}`,
+          icon: <Emblem of={harness} />,
+          run: (window) => window.run("task.new", start(harness.id)),
+        })),
       },
     ]
   }, [all, entered, words, project, key])

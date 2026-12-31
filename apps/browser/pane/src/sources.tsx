@@ -3,14 +3,11 @@
  * history come later. */
 import { useLayoutEffect, useMemo } from "react"
 import { useRead } from "@banda/ui/hooks/use-read"
-import type { Key } from "@banda/ui/lib/keys"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { paneOf } from "@banda/ui/pane"
 import { AppWindowIcon, GlobeIcon } from "lucide-react"
 import { isAddress, siteOf, useAddressOf } from "./address"
 import { siteArgsOf, sitePane } from "./SitePane"
-
-const ENTER: Key = { code: "Enter" }
 
 export const webSource: Source = {
   id: "browser.web",
@@ -22,8 +19,6 @@ function FindWeb({ words, at, found }: FindProps) {
   const addressOf = useAddressOf()
   const { entered, project } = at
   const rows = useMemo((): MenuRow[] => {
-    const open: MenuRow["run"] = (window) =>
-      window.run("browser.open", { address: addressOf(words), project })
     return entered || !words
       ? []
       : [
@@ -31,17 +26,17 @@ function FindWeb({ words, at, found }: FindProps) {
             id: "browser.web",
             ...(isAddress(words)
               ? { title: `Open ${words}` }
-              : { title: "Search the web", detail: `“${words}”` }),
+              : {
+                  title: "Search the web",
+                  detail: `“${words}”`,
+                  verb: "Search",
+                }),
             icon: <GlobeIcon />,
-            run: open,
-            acts: [
-              {
-                title: isAddress(words) ? "Open" : "Search",
-                key: ENTER,
-                icon: <GlobeIcon />,
-                run: open,
-              },
-            ],
+            run: (window) =>
+              window.run("browser.open", {
+                address: addressOf(words),
+                project,
+              }),
           },
         ]
   }, [entered, words, project, addressOf])

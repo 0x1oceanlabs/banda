@@ -108,6 +108,8 @@ the theme and turns on "keep awake" without leaving it.
    | `inside` | leads into another source |
    | `here` | something while the menu stays, which then says what it did or why it was refused |
 
+   What Enter does in a row is said by the row (`verb`), or is Open.
+
    The menu keeps the field, the keys, the ranking, the history and the way
    back. A field joins the contract with the first row that needs it.
 

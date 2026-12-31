@@ -8,12 +8,7 @@
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
 import { type Key, sameKey } from "@banda/ui/lib/keys"
-import type {
-  MenuAct,
-  MenuDoes,
-  MenuRow,
-  Source as RowSource,
-} from "@banda/ui/module"
+import type { MenuAct, MenuRow, Source as RowSource } from "@banda/ui/module"
 import {
   ADD_BRANCH,
   ADD_BRANCHES,
@@ -295,13 +290,10 @@ export function menuOf({
         : []
   // A source's rows: those that fit the words, or, where it says them all,
   // found among them here.
-  const sifted = ({ rows, sift }: Found) =>
-    sift
-      ? fitting(
-          rows.map((row) => foundRow(row)),
-          textsOf
-        )
-      : rows.map((row) => foundRow(row))
+  const sifted = ({ rows, sift }: Found, of?: string) => {
+    const all = rows.map((row) => foundRow(row, of))
+    return sift ? fitting(all, textsOf) : all
+  }
   // What the sources with a heading found: before a word is typed each
   // under its own, in the modules' order; for words one list, the best
   // first whatever it is, not too many of one source at the root. What a
@@ -309,31 +301,21 @@ export function menuOf({
   // comes later, and moves no row Enter is about to take.
   const results = (): Group[] => {
     const headed = found.filter((one) => one.label)
-    if (!query) return grouped(headed, sifted)
-    const room = new Map(headed.map((one) => [one, one.sift]))
-    const best = ranked(
-      headed.flatMap((one) =>
-        one.sift
-          ? one.rows.map((row) => ({ one, row: foundRow(row, one.kind) }))
-          : []
-      ),
-      query,
-      ({ row }) => textsOf(row),
-      ({ row }) => byWeight(row)
-    ).flatMap(({ one, row }) => {
-      const left = inside ? Infinity : room.get(one)!
-      room.set(one, left - 1)
-      return left > 0 ? [row] : []
-    })
-    const later = headed.flatMap((one) =>
-      one.sift ? [] : one.rows.map((row) => foundRow(row, one.kind))
+    if (!query) return grouped(headed, (one) => sifted(one))
+    const best = headed.flatMap((one) =>
+      one.sift
+        ? sifted(one, one.kind).slice(0, inside ? undefined : one.sift)
+        : []
     )
-    return [{ label: RESULTS, rows: [...best, ...later] }]
+    const later = headed.flatMap((one) =>
+      one.sift ? [] : sifted(one, one.kind)
+    )
+    return [{ label: RESULTS, rows: [...fitting(best, textsOf), ...later] }]
   }
   // The rows of the sources with none.
   const last = (label = ""): Group => ({
     label,
-    rows: found.filter((one) => !one.label).flatMap(sifted),
+    rows: found.filter((one) => !one.label).flatMap((one) => sifted(one)),
   })
 
   // In a Project, its new Thread first, as its source finds it.
@@ -344,7 +326,7 @@ export function menuOf({
       found
         .filter((one) => one.id === inside.source.id)
         .map((one) => ({ ...one, label: "" })),
-      sifted
+      (one) => sifted(one)
     )
   if (inside?.kind === "add") {
     const where = inside.on ? [] : (sources.machines ?? [])
@@ -409,38 +391,34 @@ export type Act = Pick<MenuAct, "title" | "key" | "icon"> & {
 /** The key that chooses a row. */
 export const OPEN: Key = { code: "Enter" }
 
-/** What Enter does with `row`, in a word: its act by that key, of `acts`. */
+/** What Enter does with `row`, in a word, as it says it or as its act by
+ * that key, of `acts`, does. */
 export function verbOf(row: Choice, acts: readonly Act[]): string {
   if (row.kind === "answer" || (row.kind === "restore" && row.how))
     return "Choose"
   if (row.kind === "restore") return "Cancel"
   if (row.kind === "adding")
     return "name" in row.how ? "Create" : "locate" in row.how ? "Locate" : "Add"
+  const own = row.kind === "found" ? row.row.verb : undefined
   const act = acts.find(({ key }) => key && sameKey(key, OPEN))
-  // One of several, as a theme is, is put in force.
-  const several = row.kind === "found" && row.row.chosen !== undefined
-  return act?.title ?? (several ? "Use" : "Open")
+  return own ?? act?.title ?? "Open"
 }
 
 /** What can be done with `row`, the first as `Enter` does it. */
 export function actsOf(row: Choice): Act[] {
   if (row.kind !== "found") return []
-  return actsIn(row.row).map(({ icon, ...act }) => ({
-    title: act.title,
-    key: act.key,
+  return actsIn(row.row).map(({ title, key, icon, ...does }) => ({
+    title,
+    key,
     icon,
     // One with a key counts as its row, chosen; another, as putting a Task
     // off, as itself.
-    row: foundRow(doing(row.id, act)),
+    row: foundRow({
+      id: key ? row.id : `${row.id}:${title}`,
+      title,
+      ...does,
+    }),
   }))
-}
-
-/** An act of the row `id` as a row of its own. */
-function doing(
-  id: string,
-  { title, key, ...does }: Omit<MenuAct, "icon">
-): MenuRow {
-  return { id: key ? id : `${id}:${title}`, title, ...(does as MenuDoes) }
 }
 
 function foundRow(

@@ -565,6 +565,9 @@ export type MenuRow = {
   keys?: ReactNode
   /** The one in force of several: ticked. */
   chosen?: boolean
+  /** What `Enter` does with it, in a word, as Start or Use; with none, the
+   * title of its act by that key, or Open. */
+  verb?: string
   /** What `Tab` lists: what `Enter` does among them, if it says so. A
    * function is asked for the row chosen alone. */
   acts?: readonly MenuAct[] | (() => readonly MenuAct[])

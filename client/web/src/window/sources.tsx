@@ -6,7 +6,11 @@
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { OwnWindow } from "@banda/core"
 import { useHere, useShownOf } from "@banda/core/react"
-import { MARK_WORDS, ThreadMark } from "@banda/ui/components/banda-mark"
+import {
+  callColor,
+  COLOR_CLASS,
+  ThreadMark,
+} from "@banda/ui/components/banda-mark"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { seenNamed } from "@banda/ui/hooks/use-status"
@@ -14,9 +18,9 @@ import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
 import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
-import { calls, lookOf, standOf } from "@banda/ui/status"
+import { callWordOf } from "@banda/ui/lib/stand-words"
+import { atOf, lookOf, standOf, wokeAt } from "@banda/ui/status"
 import { short } from "@banda/ui/lib/words"
-import { cn } from "@banda/ui/lib/utils"
 import {
   ArrowRightIcon,
   Columns2Icon,
@@ -125,16 +129,17 @@ function TaskSign({ task, now }: { task: Listed; now: number }) {
 /** How it stands, where it calls the Person or has woken, and since when:
  * a Question in the colour that asks, a failure in its own. */
 function TaskStand({ task, now }: { task: Listed; now: number }) {
-  const { look } = lookOf(task, now)
-  const words = (calls(look) || look === "woke") && MARK_WORDS[look]
+  const color = callColor(lookOf(task, now).look)
+  const loud = color === "attention" || color === "destructive"
+  const stand = standOf(task, now)
+  // One put off counts to when it comes back, which is no age.
+  const since =
+    stand === "later"
+      ? task.changed
+      : atOf({ listed: task, stand, woke: wokeAt(task, now) })
   return (
-    <span
-      className={cn(
-        look === "asking" && "text-attention",
-        look === "failed" && "text-destructive"
-      )}
-    >
-      {[words, short(task.changed)].filter(Boolean).join(" · ")}
+    <span className={loud ? COLOR_CLASS[color] : undefined}>
+      {[callWordOf(task, now), short(since, now)].filter(Boolean).join(" · ")}
     </span>
   )
 }

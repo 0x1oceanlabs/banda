@@ -46,6 +46,7 @@ function rowOf(row: LookRow): MenuRow {
     icon: Icon ? <Icon /> : <SwatchBookIcon />,
     aside: row.about,
     chosen: row.current,
+    verb: "Use",
     run: (window) => writeLook(window.writeSetting, row),
   }
 }

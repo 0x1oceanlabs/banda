@@ -3,7 +3,7 @@
  * its words, and at its end how it stands, its keys or what it is; the
  * question's rows over their quiet lines.
  */
-import { useState } from "react"
+import { memo, useState } from "react"
 import { cn } from "@banda/ui/lib/utils"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Switch } from "@banda/ui/components/switch"
@@ -32,7 +32,7 @@ import { bytes, monthDay } from "@banda/ui/lib/words"
 
 /** One row: its sign, its title, then dimmer where it is or what it is on,
  * and at its end how it stands, its keys or what it is. */
-export function RowView({ row }: { row: Choice }) {
+export const RowView = memo(function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
     case "found": {
       const { icon, title, detail, aside, keys, chosen } = row.row
@@ -126,7 +126,7 @@ export function RowView({ row }: { row: Choice }) {
     case "locate":
       return null
   }
-}
+})
 
 /** A row of a restore's steps, by what it goes on to. */
 function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
@@ -187,8 +187,8 @@ function Parts({
   )
 }
 
-/** A row's sign in its place of 20, or an act's of 16 (`small`), whatever
- * size its source draws it. */
+/** A row's sign in its place of 20, or an act's of 16 (`small`). An icon
+ * takes that size; what draws itself, as a Project's sign, is given it. */
 export function Sign({
   small,
   children,

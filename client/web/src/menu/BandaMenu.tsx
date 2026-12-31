@@ -12,9 +12,13 @@ import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
 import { cn } from "@banda/ui/lib/utils"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
-import { Suggestion, SuggestionList } from "@banda/ui/components/suggestions"
+import {
+  Suggestion,
+  SuggestionList,
+  SuggestionsEmpty,
+} from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { keyToBind, matches } from "@banda/ui/lib/keys"
+import { type Key, keyToBind, matches } from "@banda/ui/lib/keys"
 import {
   type Here,
   HostsContext,
@@ -50,7 +54,7 @@ import {
   type Sources,
   verbOf,
 } from "./menu"
-import { chosenAt, FIRST, isByHand, type Picked } from "./rank"
+import { chosenAt, FIRST, isByHand, type Picked, ranked } from "./rank"
 import {
   type Adding,
   machinesOn,
@@ -66,7 +70,7 @@ import {
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { ActList } from "./ActList"
-import { Foot, keepFocus } from "./Foot"
+import { type Enter, Foot, keepFocus } from "./Foot"
 import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, useOpened, weightOf } from "./opened"
@@ -433,15 +437,17 @@ function Menu({
     [words, inside, sources]
   )
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
+  // Those below the ones in view are worked out as they come into it: the
+  // key sheet has some 150. One in view would be drawn a frame late so.
+  const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
   const active = chosenAt(rows, spot)
   const current = rows[active]
-  const unchosen = rows.length > 0 && !current
   const acts = useMemo(() => (current ? actsOf(current) : []), [current])
   const acting = actsOpen?.of === current?.id ? actsOpen : undefined
   const fitting = acting
-    ? acts.filter(({ title }) =>
-        title.toLowerCase().includes(acting.words.trim().toLowerCase())
-      )
+    ? acting.words.trim()
+      ? ranked(acts, acting.words.trim(), ({ title }) => [title])
+      : acts
     : []
   const actAt = Math.min(acting?.at ?? 0, fitting.length - 1)
   const pick = (index: number) => setSpot({ index, id: rows[index]?.id })
@@ -658,9 +664,8 @@ function Menu({
     if (acting && event.key !== "Enter") return
     // → looks into the row chosen, from the end of the words; ← comes back
     // out of an empty field.
-    const plain = !event.altKey && !event.ctrlKey && !event.metaKey
     const into = current?.kind === "found" && current.row.inside
-    if (event.key === "ArrowRight" && plain && !event.shiftKey && into) {
+    if (into && matches(event, RIGHT)) {
       const { selectionStart, value } = field.current ?? {}
       if (selectionStart !== value?.length) return
       event.preventDefault()
@@ -673,7 +678,7 @@ function Menu({
       return text.scrollBy({ top: page * 0.8 * text.clientHeight })
     }
     if (
-      (event.key === "Backspace" || (event.key === "ArrowLeft" && plain)) &&
+      (event.key === "Backspace" || matches(event, LEFT)) &&
       words === "" &&
       path.length > 0
     ) {
@@ -724,14 +729,15 @@ function Menu({
   // row's; nothing while none is chosen.
   const phrase = inside?.kind === "phrase"
   const chosen = fitting[actAt]
-  const doing = acting ? chosen?.row : current
-  const verb = acting
-    ? chosen?.title
+  const enter: Enter | undefined = acting
+    ? chosen && { verb: chosen.title, run: () => choose(chosen.row) }
     : current
-      ? verbOf(current, acts)
+      ? { verb: verbOf(current, acts), run: () => choose(current) }
       : phrase
-        ? "Open"
-        : undefined
+        ? { verb: "Open", form: PHRASE_FORM }
+        : rows.length > 0
+          ? "choose"
+          : undefined
   const name = chipsOf(path).at(-1)
   return (
     <div className="relative flex h-132 max-h-[76vh] flex-col">
@@ -850,7 +856,10 @@ function Menu({
                 aria-disabled={
                   (row.kind === "add" && row.on?.away) || undefined
                 }
-                className="group/row min-h-11 gap-3 px-3 py-0"
+                className={cn(
+                  "group/row min-h-11 gap-3 px-3 py-0",
+                  below.has(row) && "[content-visibility:auto]"
+                )}
                 onMouseMove={() =>
                   row !== current &&
                   !acting &&
@@ -865,15 +874,15 @@ function Menu({
           </div>
         ))}
         {rows.length === 0 && query && !phrase && !isPathField(inside) && (
-          <p className="px-6 py-14 text-center text-ui text-muted-foreground">
+          <SuggestionsEmpty className="justify-center py-14 text-ui">
             Nothing here by that name
-          </p>
+          </SuggestionsEmpty>
         )}
       </SuggestionList>
       {asked && <Isolated cloned={asked.cloned} />}
-      {acting && current && (
+      {acting && current?.kind === "found" && (
         <ActList
-          of={titleOf(current)}
+          of={current.row.title}
           acts={fitting}
           chosen={actAt}
           words={acting.words}
@@ -886,10 +895,7 @@ function Menu({
       )}
       <Foot
         did={did}
-        verb={verb}
-        choosing={unchosen}
-        onDo={doing && (() => choose(doing))}
-        form={phrase ? PHRASE_FORM : undefined}
+        enter={enter}
         onCancel={taking && (() => setTaking(undefined))}
         onActs={acts.length > 0 ? toggleActs : undefined}
         pick={
@@ -906,11 +912,14 @@ function Menu({
  * one chosen. */
 type Acting = { of: string; words: string; at: number }
 
+/** How many rows show at once, at most. */
+const IN_VIEW = 12
+
 /** How long the foot says what was done, in ms. */
 const SAID = 2600
 
-/** A row's own name, over its acts. */
-const titleOf = (row: Choice) => (row.kind === "found" ? row.row.title : "")
+const LEFT: Key = { code: "ArrowLeft" }
+const RIGHT: Key = { code: "ArrowRight" }
 
 /** The field's words before it is typed into. */
 function placeholderOf(
