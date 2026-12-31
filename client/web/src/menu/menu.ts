@@ -611,6 +611,27 @@ export function menuOf({
   ])
 }
 
+/** The row the Person is at: its place in the list and, once the arrows or
+ * the pointer took it, its id. */
+export type Picked = { index: number; id?: string }
+
+/** The list's first row, which no one picked. */
+export const FIRST: Picked = { index: 0 }
+
+/** Whether only the arrows or a click choose `row` (`Action.byHand`). */
+export function isByHand(row: Choice): boolean {
+  return row.kind === "action" && row.action.byHand === true
+}
+
+/** The place of the row Enter does, -1 for none: the one at `picked`. One
+ * chosen by hand alone must be the very row picked, as what the sources
+ * find later can put it where another was. */
+export function chosenAt(rows: readonly Choice[], picked: Picked): number {
+  const at = Math.min(picked.index, rows.length - 1)
+  const row = rows[at]
+  return row && isByHand(row) && row.id !== picked.id ? -1 : at
+}
+
 /** One thing that can be done with a row, as `Tab` lists them. */
 export type Act = { title: string; key?: Key; row: Choice }
 

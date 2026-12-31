@@ -4,6 +4,7 @@ import { expect, test } from "@playwright/test"
 import {
   agentCalls,
   agentRuns,
+  bandaMenu,
   cardTask,
   draftTask,
   startWindow,
@@ -184,4 +185,40 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the window with th
   await expect(page.getByRole("textbox", { name: "Address" })).toHaveValue(
     "example.com"
   )
+})
+
+test('the Banda menu never turns off the Person\'s own keys by itself: "keys" and Enter leave them, ↓ and Enter do not (#5863)', async () => {
+  window = await startWindow({
+    files: { "config/keys.toml": '[binds]\n"Ctrl+Alt+Y" = "menu.keys"\n' },
+  })
+  const { page } = window
+  await cardTask(window)
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  const search = menu.getByRole("combobox", { name: "Search" })
+  const reset = menu.getByRole("option", { name: /^Banda's own keys/ })
+  // The Person's own key, which opens the key sheet.
+  const mine = async () => {
+    await page.keyboard.press("Control+Alt+KeyY")
+    await expect(search).toHaveAttribute("placeholder", "Search actions…")
+    await page.keyboard.press("Escape")
+    await expect(menu).toBeHidden()
+  }
+  await mine()
+  await bandaMenu(page)
+  await search.fill("keys")
+  await expect(reset).toHaveAttribute("aria-selected", "false")
+  await search.press("Enter")
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await mine()
+  await bandaMenu(page)
+  await search.fill("keys")
+  await search.press("ArrowDown")
+  await expect(reset).toHaveAttribute("aria-selected", "true")
+  await search.press("Enter")
+  await expect(menu).toBeHidden()
+  await page.keyboard.press("Control+Alt+KeyY")
+  await page.waitForTimeout(300)
+  await expect(menu).toBeHidden()
 })

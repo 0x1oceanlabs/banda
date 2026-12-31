@@ -11,6 +11,8 @@ import {
   back,
   branchName,
   chipsOf,
+  chosenAt,
+  FIRST,
   type Branch,
   type Choice,
   type Found,
@@ -226,6 +228,27 @@ const machines = machinesOn([
 
 const labels = (...args: Parameters<typeof menuFor>) =>
   menuFor(...args).map((group) => [group.label, group.rows.map(nameOf)])
+
+test("a row chosen by hand alone is chosen only as the very row picked, wherever it stands", () => {
+  const plain: Choice = {
+    kind: "action",
+    id: "action:a",
+    action: action("a", "A"),
+  }
+  const byHand: Choice = {
+    kind: "action",
+    id: "action:b",
+    action: { ...action("b", "B"), byHand: true },
+  }
+  expect(chosenAt([], FIRST)).toBe(-1)
+  expect(chosenAt([plain, byHand], FIRST)).toBe(0)
+  expect(chosenAt([byHand, plain], FIRST)).toBe(-1)
+  expect(chosenAt([byHand, plain], { index: 0, id: byHand.id })).toBe(0)
+  // The sources found less, and it came where another row was picked.
+  expect(chosenAt([plain, byHand], { index: 1, id: "action:c" })).toBe(-1)
+  expect(chosenAt([plain, byHand], { index: 5, id: "action:c" })).toBe(-1)
+  expect(chosenAt([byHand, plain], { index: 1, id: "action:c" })).toBe(1)
+})
 
 describe("the Banda menu", () => {
   test("empty, it shows the Recent Threads, what waits first, and Actions", () => {

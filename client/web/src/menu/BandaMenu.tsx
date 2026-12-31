@@ -58,7 +58,10 @@ import {
   type Branch,
   chipsOf,
   type Choice,
+  chosenAt,
+  FIRST,
   isBranch,
+  isByHand,
   isOwn,
   menuOf,
   openingOf,
@@ -66,6 +69,7 @@ import {
   type Found,
   type Opening,
   type Own,
+  type Picked,
   type Sources,
 } from "./menu"
 import {
@@ -511,9 +515,9 @@ function Menu({
       browsed,
     ]
   )
-  const [index, setIndex] = useState(0)
+  const [spot, setSpot] = useState<Picked>(FIRST)
   // The row's acts that Tab shows, and the one chosen among them.
-  const [acting, setActing] = useState<number>()
+  const [actAt, setActing] = useState<number>()
   // The action that waits for a key to bind, and what the last change
   // of the keys did.
   const [taking, setTaking] = useState<Action<Shell>>()
@@ -523,12 +527,20 @@ function Menu({
     [words, at, inside, sources]
   )
   const rows = useMemo(() => groups.flatMap((group) => group.rows), [groups])
-  const active = Math.min(index, rows.length - 1)
+  const active = chosenAt(rows, spot)
   const current = rows[active]
+  const unchosen = rows.length > 0 && !current
   const acts = useMemo(
     () => (current ? actsOf(current, sources) : []),
     [current, sources]
   )
+  // Shut while the row chosen has no such act, as when none is chosen.
+  const acting = actAt !== undefined && actAt < acts.length ? actAt : undefined
+  const pick = (index: number) => {
+    setSpot({ index, id: rows[index]?.id })
+    // Acts shut with their row do not open over the next one.
+    setActing(acting)
+  }
   const optionId = (row: Choice) => `banda-menu-${row.id}`
   useEffect(() => {
     if (current)
@@ -540,7 +552,7 @@ function Menu({
   const restart = (next: Branch[], typed = wordsIn(next)) => {
     setPath(next)
     setWords(typed)
-    setIndex(0)
+    setSpot(FIRST)
     setActing(undefined)
   }
   // Writes `key` to keys.toml, bound to `action` or freed; the look
@@ -656,7 +668,7 @@ function Menu({
         )
       case "folder":
         setWords(row.path)
-        setIndex(0)
+        setSpot(FIRST)
         return
       case "adding":
       case "answer":
@@ -726,8 +738,11 @@ function Menu({
       event.preventDefault()
       if (acting !== undefined)
         setActing((acting + step + acts.length) % acts.length)
-      else if (rows.length > 0)
-        setIndex((active + step + rows.length) % rows.length)
+      else if (rows.length > 0) {
+        // From no row, ↓ takes the first and ↑ the last.
+        const from = Math.max(active, step === 1 ? -1 : 0)
+        pick((from + step + rows.length) % rows.length)
+      }
       return
     }
     if (event.key === "Tab") {
@@ -820,7 +835,7 @@ function Menu({
               // out of the middle leaves `//` for a moment.
               const added = typed.length > words.length
               setWords(isPathField(inside) && added ? restarted(typed) : typed)
-              setIndex(0)
+              setSpot(FIRST)
               setActing(undefined)
             }}
             onKeyDown={onKeyDown}
@@ -890,7 +905,9 @@ function Menu({
                 aria-disabled={
                   (row.kind === "add" && row.on?.away) || undefined
                 }
-                onMouseMove={() => setIndex(rows.indexOf(row))}
+                onMouseMove={() =>
+                  row !== current && !isByHand(row) && pick(rows.indexOf(row))
+                }
                 onClick={() => choose(row)}
               >
                 <RowView
@@ -918,12 +935,17 @@ function Menu({
         <KbdGroup>
           <Kbd>↑</Kbd>
           <Kbd>↓</Kbd>
-          <span>Navigate</span>
+          {/* No row is chosen: Enter does nothing until one is. */}
+          <span className={cn(unchosen && "text-foreground")}>
+            {unchosen ? "Choose" : "Navigate"}
+          </span>
         </KbdGroup>
-        <KbdGroup>
-          <Keys keyOf={OPEN} />
-          <span>{asked ? "Choose" : "Open"}</span>
-        </KbdGroup>
+        {!unchosen && (
+          <KbdGroup>
+            <Keys keyOf={OPEN} />
+            <span>{asked ? "Choose" : "Open"}</span>
+          </KbdGroup>
+        )}
         {at === "root" && !inside && ask && (
           <KbdGroup>
             <Keys keyOf={ask} />

@@ -387,7 +387,8 @@ PR.
   takes these keys before any Pane hears them; a terminal gets every other
   key, Ctrl+W among them. `keys.toml` binds and frees keys over them (ADR
   0005, decision 11); Ctrl+Alt+Shift+K (`keys.reset`) is no file's, and
-  brings the window's own keys back until the file changes. The settings Pane's
+  brings the window's own keys back until the file changes; the Banda menu
+  never chooses it by itself (`Action.byHand`). The settings Pane's
   Keys section shows the file's lines, and opens the key sheet in the
   window for the rest. `runAction` runs each by its id, from a key, a
   menu, a widget, a Pane, and from outside the window: `banda act` and an

@@ -738,6 +738,8 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     // No file binds it, so keys bound away can always be mended.
     keys: [RESET_KEY],
     overDialogs: true,
+    // "keys" and Enter would turn off the Person's own keys.
+    byHand: true,
     run: (shell) => shell.ownKeys(),
   },
   {
