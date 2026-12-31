@@ -1,4 +1,4 @@
-import type { Engine } from "@banda/contract"
+import { type Engine, Refused } from "@banda/contract"
 import type { Listed } from "@banda/contract/look"
 import { problem } from "@banda/ui/lib/words"
 import type { SettingsWriter } from "@banda/ui/settings"
@@ -16,6 +16,14 @@ export function logged(
     },
     (error: unknown) => console.error(`banda: ${file} was not written`, error)
   )
+}
+
+/** Waits for a write of a settings file, and fails in its words where it was
+ * refused, as a row of the Banda menu says it. */
+export async function written(writing: Promise<string[]>): Promise<void> {
+  const refused = await writing
+  if (refused.length > 0)
+    throw new Refused({ code: "invalid", message: refused.join("; ") })
 }
 
 /** How a settings file's key is written: `settings.set`, through the engine. */

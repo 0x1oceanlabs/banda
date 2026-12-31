@@ -178,28 +178,24 @@ describe("the themes to pick", () => {
     ])
     expect(rows[0]).toMatchObject({ key: "theme", value: "platform" })
     const write = vi.fn(() => Promise.resolve([]))
-    writeLook(write, rows[0]!)
+    void writeLook(write, rows[0]!)
     expect(write).toHaveBeenCalledWith("look.toml", "theme", '"platform"')
   })
 })
 
-test("a row writes its key of look.toml in TOML, and what was refused goes to the console", async () => {
+test("a row writes its key of look.toml in TOML, and fails in the words it was refused with", async () => {
   const write = vi.fn(() => Promise.resolve(["no such theme"]))
-  const said = vi.spyOn(console, "error").mockImplementation(() => {})
-  writeLook(write, {
+  const dark = {
     id: "look.mode.dark",
     key: "mode",
     value: "dark",
     title: "Dark",
     current: false,
+  } as const
+  await expect(writeLook(write, dark)).rejects.toMatchObject({
+    refusal: { message: "no such theme" },
   })
   expect(write).toHaveBeenCalledWith("look.toml", "mode", '"dark"')
-  await vi.waitFor(() =>
-    expect(said).toHaveBeenCalledWith("banda: look.toml refused", [
-      "no such theme",
-    ])
-  )
-  said.mockRestore()
 })
 
 describe("the themes as cards", () => {

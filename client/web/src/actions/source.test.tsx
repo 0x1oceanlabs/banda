@@ -27,7 +27,7 @@ test("Tab on an action runs it, binds it a key, or frees one of its keys", async
     keys: [{ code: "KeyK", alt: true }],
   })
   const other = action("other", { keys: [{ code: "KeyJ", alt: true }] })
-  const row = actionRows(force(keys, other), undefined, true).find(
+  const row = actionRows(force(keys, other), [], true).find(
     ({ title }) => title === keys.title
   )!
   const acts = actsOf(row)
@@ -63,7 +63,7 @@ test("Tab on an action runs it, binds it a key, or frees one of its keys", async
 test("what is chosen by hand alone in the actions is so in the menu", () => {
   const [row] = actionRows(
     force(action("keys.reset", { byHand: true })),
-    undefined,
+    [],
     true
   )
   expect(row).toMatchObject({ id: "action:keys.reset", byHand: true })
@@ -79,7 +79,7 @@ test("of the actions that fit the words as well, the usual ones come first, then
     action("Reset")
   )
   for (const rowsOf of [actionRows, sheetRows]) {
-    const rows = rowsOf(inForce, undefined, true)
+    const rows = rowsOf(inForce, [], true)
     const found = (words: string) =>
       ranked(rows, words, (row) => [row.title]).map((row) => row.title)
     expect(found("new")).toEqual(["New Task", "New Pane", "New tab"])
@@ -98,7 +98,7 @@ test("the empty menu has a usual action first, Add Project before it only with n
     used: Record<string, number> = {}
   ) => {
     const at = { calls: false, none: false, ...has }
-    const rows = suggestedRows(inForce, undefined, at)
+    const rows = suggestedRows(inForce, [], at)
     return mostUsed(rows, (id) => used[id] ?? 0).map((row) => row.title)
   }
   expect(shown({})).toEqual(["New Task", "New Pane"])
@@ -123,7 +123,7 @@ test("a family says its keys at once, a run of digits as one", () => {
       family: "Go to",
       keys: [{ code: `Digit${n}`, alt: true }],
     })
-  const [family] = sheetRows(force(go(1), go(2), go(3)), undefined, false)
+  const [family] = sheetRows(force(go(1), go(2), go(3)), [], false)
   expect(family).toMatchObject({ title: "Go to", inside: { sift: Infinity } })
   expect(family.keys).toMatchObject({
     props: { keyOf: { code: "1–3", alt: true } },

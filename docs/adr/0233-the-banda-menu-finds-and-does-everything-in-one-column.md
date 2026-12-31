@@ -93,6 +93,8 @@ the theme and turns on "keep awake" without leaving it.
    Task, a machine. `→` at the end of the words goes in, and so does Enter
    where that is what the row does. `←` and `⌫` in an empty field, and a
    press on the name at the left of the field, come back.
+   Where one of several is in force, as the theme, it is the one chosen till
+   words are typed or another is picked: an Enter too many changes nothing.
 
 5. **`Esc` undoes one thing at a time:** it shuts Tab's list, then clears
    the words, then goes back, then shuts the menu. It goes back no further
@@ -141,6 +143,9 @@ the theme and turns on "keep awake" without leaving it.
    Question.
 
    What Enter does in a row is said by the row (`verb`), or is Open.
+   A row that is one of several says whether it is in force (`chosen`), and
+   one that is turned on and off how it stands (`on`): it is drawn as a
+   switch, and Enter turns it.
 
    The menu keeps the field, the keys, the ranking, the history and the way
    back. A field joins the contract with the first row that needs it.
@@ -165,9 +170,9 @@ the theme and turns on "keep awake" without leaving it.
 ## Not built yet
 
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
-(a key) and a Question's ready answers. Next, by #5863: the switches and the
-theme of 3, looking inside a Task and a machine, and "Ask Banda ARC" of 2,
-step 8; Settings among the rows, step 4; Add Project's
+(a key), a Question's ready answers, the theme and this machine kept awake.
+Next, by #5863: looking inside a Task and a machine, and "Ask Banda ARC" of
+2, step 8; Settings among the rows, with its other switches, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
 ## Not decided here

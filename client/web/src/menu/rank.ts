@@ -89,8 +89,18 @@ export function isByHand(row: Choice): boolean {
 /** The place of the row Enter does, -1 for none: the row picked, wherever
  * the rows found later put it, or the one now in its place. One
  * chosen by hand alone must be the very row picked, as what the sources
- * find later can put it where another was. */
-export function chosenAt(rows: readonly Choice[], picked: Picked): number {
+ * find later can put it where another was. With no words and none picked,
+ * it is the one in force (`MenuRow.chosen`): Enter there changes nothing. */
+export function chosenAt(
+  rows: readonly Choice[],
+  picked: Picked,
+  words = ""
+): number {
+  const inForce =
+    picked === FIRST && !words
+      ? rows.findIndex((row) => row.kind === "found" && row.row.chosen)
+      : -1
+  if (inForce >= 0) return inForce
   const named =
     picked.id === undefined ? -1 : rows.findIndex(({ id }) => id === picked.id)
   const at = named >= 0 ? named : Math.min(picked.index, rows.length - 1)

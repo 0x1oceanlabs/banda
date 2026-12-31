@@ -9,8 +9,7 @@
  */
 import type { Listed, Look, Preview } from "@banda/contract/look"
 import { tomlOf } from "@banda/contract/settings"
-import type { WindowApi } from "@banda/ui/module"
-import { logged } from "../settings/write"
+import { type Write, written } from "../settings/write"
 
 /** Which scheme shows: one, or the system's. */
 export type Shown = Look["mode"]
@@ -254,11 +253,7 @@ export function themeCards(
 
 const LOOK = "look.toml"
 
-/** Writes the row's key of look.toml; the look brings the change back,
- * and what went wrong goes to the console. */
-export function writeLook(
-  write: WindowApi["writeSetting"],
-  { key, value }: LookRow
-) {
-  logged(LOOK, write(LOOK, key, tomlOf(value)))
-}
+/** Writes the row's key of look.toml, or fails in the words it was refused
+ * with; the look brings the change back. */
+export const writeLook = (write: Write, { key, value }: LookRow) =>
+  written(write(LOOK, key, tomlOf(value)))

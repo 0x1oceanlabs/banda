@@ -444,7 +444,7 @@ function Menu({
   // A number alone in the field chooses its row, till another is picked.
   const place = over?.typed && spot === FIRST ? placeIn(query) : -1
   const numberedAt = rows[place] && { index: place, id: rows[place].id }
-  const active = chosenAt(rows, numberedAt ?? spot)
+  const active = chosenAt(rows, numberedAt ?? spot, query)
   const current = rows[active]
   // Tab's list keeps the row it was opened on, though what the sources find
   // may take that row out of the list meanwhile.
