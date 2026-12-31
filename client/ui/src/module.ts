@@ -580,8 +580,8 @@ export type MenuRow = {
   acts?: readonly MenuAct[] | (() => readonly MenuAct[])
 } & MenuDoes
 
-/** Where an Item leads in the Banda menu (`Module.leads`). */
-export type Led = { inside: Source; verb: string }
+/** The act that looks into an Item in the Banda menu (`Module.leads`). */
+export type Led = Pick<MenuAct, "title" | "icon"> & { inside: Source }
 
 /** Where the Banda menu looks: the Project the Person is in, or the one
  * they went into (`entered`). Not Here, where the Person is, which it
@@ -653,7 +653,9 @@ export type Source = {
    * `label`. */
   placeholder?: string
   /** Gone into, a number typed first chooses the row of that place, and
-   * does nothing yet: each row shows its own (`MenuRow.keys`). */
+   * does nothing yet: each row shows its own as its sign. What is typed or
+   * done there is over with it: no words of it start a Task, and its rows
+   * come first no other time. */
   numbered?: true
   /** The Project it looks in once gone into, on whichever machine has it;
    * with none, the one the Person is in. */
@@ -792,8 +794,8 @@ export type Module = {
    * Banda menu, in their order; actions all the same, by a key too. */
   items: readonly ItemAction[]
   /** What the Banda menu looks into of one of its Items as it stands, in
-   * place of opening it, and Enter's word for it, as the Question a Task
-   * asks (ADR 0233, decision 4); none where it leads nowhere. */
+   * place of opening it, as the Question a Task asks (ADR 0233, decision
+   * 4); none where it leads nowhere. */
   leads?: (item: Listed, project: ProjectId) => Led | undefined
   /** What it draws in the Window's Top layer, over any Pane, when one
    * of its actions asks (`WindowApi.top`): a dialog, as moving a Thread

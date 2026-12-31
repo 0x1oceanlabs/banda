@@ -23,13 +23,11 @@ import { type Pointer } from "@banda/contract/agents"
 import { useMachineOf, useRun } from "@banda/core/react"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
-import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import {
   type ReactNode,
   useCallback,
   useEffect,
   useEffectEvent,
-  useMemo,
   useRef,
   useState,
 } from "react"
@@ -50,6 +48,7 @@ import {
   rereads,
   shownOf,
 } from "./away"
+import { useQuestion } from "./live"
 import { waitsFor } from "./asking"
 import { StandsInChat, usePointsInChat } from "./InChat"
 import { questionOf } from "./in-view"
@@ -57,12 +56,6 @@ import { type Answer, Question, QuestionCard } from "./Questions"
 
 /** What of the asking Task changes what is drawn, which the engine sorts
  * out: not each piece of a reply while that Task works. */
-const CHANGES = [
-  "question.answered",
-  "question.closed",
-  "thread.renamed",
-  "thread.deleted",
-]
 
 const UNREACHED =
   "The Task of the Question pointed at here can't be reached now."
@@ -214,18 +207,9 @@ function PointedOn({
   pointer: Pointer
   entry: string
 }) {
-  const { project, task, item } = pointer
-  const source = useMemo(
-    () => ({
-      read: () =>
-        engine.call("agents.task", { thread: task, entry: item }, { project }),
-      filter: { module: "agents", subject: task, kinds: CHANGES },
-      apply: () => READ_AGAIN,
-    }),
-    [engine, project, task, item]
-  )
+  const { project, item } = pointer
   const [sent, setSent] = useState<{ question: Asked; round: number }>()
-  const live = useLive(engine, project, source, sent?.round)
+  const live = useQuestion(engine, pointer, sent?.round)
   const acting = useAct()
   if (live.state === "loading") return null
   const asked = live.state === "ready" ? live.view.items[0] : undefined

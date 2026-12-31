@@ -9,6 +9,22 @@ export const PICTURE = /!\[[^\]]*\]\([^)]*\)/
  * code is: "Run command `` echo `date` ``". */
 export const CODE = /(?<!`)(`+)(?!`)([\s\S]+?)(?<!`)\1(?!`)/
 
+/** Code as it is fenced, or words marked bold or slanted at both ends. */
+const MARKED = new RegExp(
+  `${CODE.source}|\\*\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*\\*|(?<![\\w*])\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*(?![\\w*])`,
+  "g"
+)
+
+/** Words without markdown's marks, and nothing else of them lost: code
+ * keeps every character, as one says yes to a command by it, and a mark
+ * with no other end stays. */
+export const unmarked = (words: string) =>
+  words.replace(
+    MARKED,
+    (_, fence?: string, code?: string, bold?: string, slanted?: string) =>
+      fence ? code!.trim() : (bold ?? slanted)!
+  )
+
 /** The first line of `text` with words in it, without the markup that
  * starts a heading, a list or a quote, or marks words bold or as code: a
  * plan's title, a sub-agent's report as its row says it. */

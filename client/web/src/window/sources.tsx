@@ -22,6 +22,7 @@ import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
 import type {
   FindProps,
+  Led,
   MenuAct,
   MenuDoes,
   MenuRow,
@@ -40,7 +41,6 @@ import {
   ArrowRightIcon,
   Columns2Icon,
   ExternalLinkIcon,
-  MessageCircleQuestionIcon,
   SquarePenIcon,
   Trash2Icon,
 } from "lucide-react"
@@ -176,6 +176,7 @@ function callingRow(call: Inbox["projects"][number]): MenuRow {
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
+  const led = leadsTo(task, project)
   return {
     id: `thread:${project}:${task.id}`,
     title: task.title,
@@ -188,33 +189,30 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
       ),
     aside: <TaskStand task={task} now={at.now} />,
     // A pick goes as the sidebar's does; one that asks is answered here.
-    ...(leadsTo(task, project) ?? {
-      run: (window: WindowApi) =>
-        window.run("pane.pick", { project, pane: task.pane }),
-    }),
-    acts: () => taskActs(project, task, at),
+    ...(led
+      ? { inside: led.inside }
+      : {
+          run: (window: WindowApi) =>
+            window.run("pane.pick", { project, pane: task.pane }),
+        }),
+    acts: () => taskActs(project, task, at, led),
   }
 }
 
-function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
+function taskActs(
+  project: ProjectId,
+  task: Listed,
+  at: TasksAt,
+  led?: Led
+): MenuAct[] {
   const { projects, now, windows } = at
   const args = { project, pane: task.pane }
   const known = projects.find((one) => one.id === project)
-  const led = leadsTo(task, project)
   return [
-    ...(led
-      ? [
-          {
-            title: led.verb,
-            key: OPEN,
-            icon: <MessageCircleQuestionIcon />,
-            inside: led.inside,
-          },
-        ]
-      : []),
+    ...(led ? [{ ...led, key: OPEN }] : []),
     {
       title: "Open",
-      ...(!led && { key: OPEN }),
+      key: led ? undefined : OPEN,
       icon: <ArrowRightIcon />,
       run: (window) => window.run("pane.pick", args),
     },
