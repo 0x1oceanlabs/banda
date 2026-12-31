@@ -275,7 +275,7 @@ export function Peek({
     // it takes its presses itself, beside the system's buttons.
     return (
       <div
-        className="@container/look fixed inset-0 z-peek flex animate-in flex-col bg-scrim/75 p-2 backdrop-blur-xs duration-150 fade-in-0 motion-reduce:animate-none frame:[-webkit-app-region:no-drag]"
+        className="@container/look fixed inset-0 z-peek flex animate-in flex-col bg-scrim/75 p-2 backdrop-blur-xs duration-(--dur-fast) fade-in-0 motion-reduce:animate-none frame:[-webkit-app-region:no-drag]"
         onPointerDown={(event) => {
           pressed.current = event.button === 0 && onBackdrop(event)
           if (pressed.current) event.preventDefault()

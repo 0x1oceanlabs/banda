@@ -155,7 +155,7 @@ export function Pairing({
       {asking?.state === "paired" ? (
         <>
           <div>
-            <p className="inline-flex items-center gap-1.5 text-ui font-medium">
+            <p className="inline-flex items-center gap-2 text-ui font-medium">
               <CheckIcon aria-hidden className="size-4 text-added" />
               Allowed
             </p>
@@ -238,7 +238,7 @@ function Waits({ children }: { children: string }) {
   return (
     <p
       role="status"
-      className="inline-flex items-center gap-1.5 text-meta text-muted-foreground"
+      className="inline-flex items-center gap-1 text-meta text-muted-foreground"
     >
       <Spinner aria-hidden className="size-3.5" />
       {children}

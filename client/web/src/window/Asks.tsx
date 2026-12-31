@@ -78,7 +78,7 @@ export function Asks({ asked, closing }: { asked: Asked; closing: Closing }) {
         <p className="min-w-0">
           <b className="font-medium">{ends}</b> still runs. Closing ends it.
         </p>
-        <div className="flex justify-end gap-1.5">
+        <div className="flex justify-end gap-2">
           <Button variant="outline" size="sm" onClick={keep}>
             Keep <Kbd>{keyLabel({ code: "Escape" })}</Kbd>
           </Button>

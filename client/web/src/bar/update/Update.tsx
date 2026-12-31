@@ -524,13 +524,13 @@ function MachineRow({
       data-machine={machine.host ?? "here"}
       data-row={row.kind}
       className={cn(
-        "flex h-7.5 items-center gap-2.5 rounded-control px-2",
+        "flex h-8 items-center gap-2 rounded-control px-2",
         row.kind === "away" && "opacity-55",
         lit && "bg-accent/60"
       )}
     >
       <span className="text-muted-foreground">
-        <MachineIcon icon={machine.icon} size={14} />
+        <MachineIcon icon={machine.icon} size={16} />
       </span>
       <span className="min-w-0 flex-1 truncate" title={hover}>
         {machine.name}
@@ -554,7 +554,7 @@ function RowMark({ row }: { row: Row }) {
     ) : null
   return (
     <span
-      className="inline-flex shrink-0 items-center gap-1.5 text-meta text-muted-foreground tabular-nums"
+      className="inline-flex shrink-0 items-center gap-1 text-meta text-muted-foreground tabular-nums"
       title={
         [sign && row.status, row.why].filter(Boolean).join(". ") || undefined
       }
