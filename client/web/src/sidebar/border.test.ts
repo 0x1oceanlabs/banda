@@ -74,7 +74,6 @@ const OUT: Record<string, string[]> = {
   "list/ViewMenu.tsx": ["look"],
   "list/useActs.ts": ["window/items"],
   "list/write-setting.ts": ["settings/write"],
-  "model/inbox.ts": ["calls/later-time"],
   "model/undo.ts": ["window/items"],
   // The rows' sources. The Tiling's two came with the open Panes (ADR
   // 0143, decisions 3 and 4): a Pane's row is the Tiling's, and comes in

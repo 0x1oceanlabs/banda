@@ -16,8 +16,7 @@ import type { Engine } from "@banda/contract"
 import { sameData } from "@banda/core"
 import type { Carried, Quieted, SaidQuiet } from "@banda/contract/network"
 import { type Readable, Store, useStore } from "@banda/core/react"
-import { HOUR, MINUTE, namedParts, wakes } from "@banda/ui/lib/words"
-import { dayAt } from "./later-time"
+import { dayAt, HOUR, MINUTE, namedParts, wakes } from "@banda/ui/lib/words"
 
 /** Quiet until a time, in ms; until it is turned off; or off. */
 export type Quiet = number | "on" | "off"
