@@ -81,6 +81,7 @@ import { useDoes } from "./does"
 import { ActList } from "./ActList"
 import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
+import { bare, moved, onlyOnce } from "./press"
 import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, openedNow, weightOf } from "./opened"
@@ -770,7 +771,10 @@ function Menu({
           : undefined
   const name = chipsOf(path).at(-1)
   return (
-    <div className="relative flex h-132 max-h-[76vh] flex-col">
+    <div
+      className="relative flex h-132 max-h-[76vh] flex-col"
+      onClickCapture={onlyOnce}
+    >
       <div
         className={cn(
           "flex min-h-16 shrink-0 items-center gap-3 border-b px-5",
@@ -903,14 +907,14 @@ function Menu({
                   "group/row min-h-11 gap-3 px-3 py-0",
                   below.has(row) && "[content-visibility:auto]"
                 )}
-                onMouseMove={() =>
+                onMouseMove={(event) =>
                   row !== current &&
+                  moved(event) &&
                   !acting &&
                   !isByHand(row) &&
                   pick(rows.indexOf(row))
                 }
-                // The second of a double click would land on what the first led to.
-                onClick={(event) => event.detail < 2 && choose(row)}
+                onClick={() => choose(row)}
               >
                 <RowView row={row} />
               </Suggestion>
@@ -965,10 +969,6 @@ const IN_VIEW = 12
 
 /** How long the foot says what was done, in ms. */
 const SAID = 2600
-
-/** Whether a key is pressed with none held. */
-const bare = (event: React.KeyboardEvent) =>
-  !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
 
 const LEFT: Key = { code: "ArrowLeft" }
 const RIGHT: Key = { code: "ArrowRight" }

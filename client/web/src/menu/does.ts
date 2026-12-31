@@ -2,7 +2,6 @@
 import { useLayoutEffect, useRef } from "react"
 import { Refused } from "@banda/contract"
 import { toast } from "@banda/ui/components/sonner"
-import { useAct } from "@banda/ui/hooks/use-act"
 import { problem as problemOf } from "@banda/ui/lib/words"
 import type { Did } from "@banda/ui/module"
 import { useActAt } from "./act-at"
@@ -13,10 +12,9 @@ import { useActAt } from "./act-at"
  * `problem` says what it waits for. One that leaves its source goes `back`,
  * unless the Person has gone meanwhile. */
 export function useDoes(path: object) {
-  const { busy, act } = useAct()
   const { problem, refuse, clear } = useActAt(path)
-  const sending = useRef<string>(undefined)
-  const standing = useRef<unknown>(path)
+  const sending = useRef<{ name?: string }>(undefined)
+  const standing = useRef<object | undefined>(path)
   useLayoutEffect(() => {
     standing.current = path
     // None stands once the menu is shut.
@@ -27,35 +25,28 @@ export function useDoes(path: object) {
     name: string | undefined,
     back: () => void
   ): Promise<string | undefined> => {
-    if (busy) {
-      if (name !== sending.current)
-        refuse(
-          path,
-          new Refused({
-            code: "invalid",
-            message: `“${sending.current ?? "The key"}” is still on its way`,
-          })
-        )
+    const before = sending.current
+    if (before) {
+      const message = `“${before.name ?? "The key"}” is still on its way`
+      if (name !== before.name)
+        refuse(path, new Refused({ code: "invalid", message }))
       return undefined
     }
-    sending.current = name
-    const did = await act(() =>
-      what().then(
-        (did) => {
-          clear()
-          return did
-        },
-        (error) => {
-          clear()
-          if (standing.current === path) refuse(path, error)
-          else toast.error(problemOf(error, name))
-          throw error
-        }
-      )
-    )
-    if (did === undefined || typeof did === "string") return did
-    if (standing.current === path) back()
-    return did.did
+    sending.current = { name }
+    try {
+      const did = await what()
+      clear()
+      if (typeof did === "string") return did
+      if (standing.current === path) back()
+      return did.did
+    } catch (error) {
+      clear()
+      if (standing.current === path) refuse(path, error)
+      else toast.error(problemOf(error, name))
+      return undefined
+    } finally {
+      sending.current = undefined
+    }
   }
   return { problem, does, clear }
 }

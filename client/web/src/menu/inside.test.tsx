@@ -663,6 +663,22 @@ test("looked into, the one in force is chosen till another is picked or words ar
   expect(chosen()).toBe("Bright")
 })
 
+test("rows that change under a pointer at rest choose nothing", async () => {
+  await show({ ...openingAt(), path: within })
+  const over = (movementY: number) =>
+    act(async () => {
+      document
+        .querySelector("[role=option]")!
+        .dispatchEvent(
+          new MouseEvent("mousemove", { bubbles: true, movementY })
+        )
+    })
+  await over(0)
+  expect(chosen()).toBe("Dim")
+  await over(4)
+  expect(chosen()).toBe("Bright")
+})
+
 test("a switch says how it stands and what Enter does, and is turned in place, by a click on it too", async () => {
   await show({ ...openingAt(), path: within })
   await press("ArrowUp")

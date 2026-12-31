@@ -121,7 +121,9 @@ test("the pointer passing over it chooses nothing, and what was chosen stays", a
   const m = await menu("actions")
   const over = (title: string) =>
     act(async () => {
-      m.row(title).dispatchEvent(new MouseEvent("mousemove", { bubbles: true }))
+      m.row(title).dispatchEvent(
+        new MouseEvent("mousemove", { bubbles: true, movementY: 4 })
+      )
     })
   await m.type("key")
   await over(reset.title)
