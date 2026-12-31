@@ -385,6 +385,7 @@ export class Hosts extends Context.Service<
           proved,
           provedHere: {},
           namedHere: namedBy(proved),
+          rowsHere: new Map(),
           // One handed claims no key (`provedBy`): the file's alone.
           reached: Effect.sync(() => fileHosts),
           dial: engine.dial,
@@ -924,8 +925,9 @@ export class Hosts extends Context.Service<
               const now = handedOf(name)?.hostKey
               // The file's row by that name, unless the row shown was
               // handed another machine's key.
+              const its = run.rowsHere.get(name)
               const file =
-                inFile(name) && (hostKey === undefined || hostKey === now)
+                inFile(name) && (hostKey === undefined || hostKey === its)
               const by = hostKey ?? now
               if (!file && by === undefined)
                 return yield* new Refused({

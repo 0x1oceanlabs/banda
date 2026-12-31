@@ -167,6 +167,10 @@ export type Run = {
   /** The names the machines handed were given (`joinedOf`), kept in
    * `host-names.json` beside `proved`, where there is one. */
   readonly namedHere: Named
+  /** The host key each row of `hosts.toml` was last handed with, by its
+   * name (`joinedOf`): still its own once its machine is handed no more,
+   * as one just removed from the network (#5830). */
+  readonly rowsHere: Map<string, string>
   /** The machines of `hosts.toml` now. */
   readonly reached: Effect.Effect<readonly Listed[]>
   /** The ID this device was handed last for host `name`, at this same

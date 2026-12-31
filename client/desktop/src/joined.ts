@@ -155,6 +155,9 @@ export function joinedOf(
   run: Run
 ): { hosts: Listed[]; handedAs: Map<string, Door> } {
   const handedAs = new Map<string, Door>()
+  // Another row may come by the name of one that went.
+  for (const name of run.rowsHere.keys())
+    if (!file.some((row) => row.name === name)) run.rowsHere.delete(name)
   // None handed is an engine that starts again too: it lets go of no name.
   if (handed.length === 0) return { hosts: [...file], handedAs }
   const named = run.namedHere
@@ -197,7 +200,9 @@ export function joinedOf(
   keepNamed(run)
   const rows = file.map((row) => {
     const at = handedAs.get(row.name)
-    return at ? { ...row, handed: at } : row
+    if (!at) return row
+    run.rowsHere.set(row.name, at.hostKey)
+    return { ...row, handed: at }
   })
   return { hosts: [...rows, ...more], handedAs }
 }

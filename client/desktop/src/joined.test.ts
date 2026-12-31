@@ -21,6 +21,15 @@ const machine = (name: string, letter: string, roads: object): Machine => ({
   ...roads,
 })
 
+/** A run with no file, whose machines proved `provedHere`. */
+const runOf = (provedHere: Run["provedHere"] = {}) =>
+  ({
+    proved: undefined,
+    provedHere,
+    namedHere: new Map(),
+    rowsHere: new Map(),
+  }) as unknown as Run
+
 test("a machine handed is a host at its door, or at its relay where it was handed no door Banda takes (#3045)", () => {
   const door = "https://devbox.example.ts.net"
   const hosts = handedFrom([
@@ -40,11 +49,7 @@ test("a machine handed is a host at its door, or at its relay where it was hande
 })
 
 test("a second machine handed by its relay alone under one name is numbered by that name", () => {
-  const run = {
-    proved: undefined,
-    provedHere: {},
-    namedHere: new Map(),
-  } as unknown as Run
+  const run = runOf()
   const { hosts } = joinedOf(
     [{ name: "away", ssh: "away" }],
     handedFrom([machine("away", "a", { relay })]),
@@ -53,13 +58,21 @@ test("a second machine handed by its relay alone under one name is numbered by t
   expect(hosts.map(({ name }) => name)).toEqual(["away", "away-2"])
 })
 
+test("a row keeps the key it was handed with as its machine is handed no more, and none once it went (#5830)", () => {
+  const run = runOf()
+  const door = "https://devbox.example.ts.net"
+  const handed = handedFrom([machine("devbox", "a", { door })])
+  const file = [{ name: "mine", door }]
+  joinedOf(file, handed, run)
+  joinedOf(file, [], run)
+  expect([...run.rowsHere]).toEqual([["mine", "a".repeat(43)]])
+  joinedOf([], handed, run)
+  expect([...run.rowsHere]).toEqual([])
+})
+
 test("a row is reached by what the machine its address proved last was handed, whichever was handed last (#5166)", () => {
   const [old, now] = ["a", "b"].map((one) => one.repeat(43)) as [string, string]
-  const run = {
-    proved: undefined,
-    provedHere: { [old]: "devbox", [now]: "devbox" },
-    namedHere: new Map(),
-  } as unknown as Run
+  const run = runOf({ [old]: "devbox", [now]: "devbox" })
   const handed = handedFrom([
     machine("devbox", "a", { relay }),
     machine("devbox", "b", { relay }),
@@ -79,17 +92,14 @@ test("a row is reached by what the machine its address proved last was handed, w
   const proved = {
     provedHere: { [old]: door },
     namedHere: new Map(),
+    rowsHere: new Map(),
   } as unknown as Run
   const { handedAs } = joinedOf([{ name: "devbox", door }], at, proved)
   expect(handedAs.get("devbox")?.hostKey).toBe(now)
 })
 
 test("a key proved at an ssh address is that row's, not the one's by that name (#5194)", () => {
-  const run = {
-    proved: undefined,
-    provedHere: { ["a".repeat(43)]: "arc" },
-    namedHere: new Map(),
-  } as unknown as Run
+  const run = runOf({ ["a".repeat(43)]: "arc" })
   const named = { name: "arc", ssh: "box", relay }
   const handed = handedFrom([machine("arc", "a", { relay })])
   const { handedAs } = joinedOf(
@@ -114,7 +124,8 @@ test("machines of one name keep the names they were given, in whatever order the
   const [a, b, c] = ["a", "b", "c"].map((one) =>
     machine("arc", one, { relay })
   ) as [Machine, Machine, Machine]
-  const started = () => ({ proved, namedHere: namedBy(proved) }) as Run
+  const started = () =>
+    ({ proved, namedHere: namedBy(proved), rowsHere: new Map() }) as Run
   /** Which machine has which name, as main starts or in one `run`. */
   const names = (list: Machine[], rows: Listed[] = [], run = started()) =>
     Object.fromEntries(
