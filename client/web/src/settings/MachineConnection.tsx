@@ -52,7 +52,7 @@ export function SignInClaude({
             this in a terminal here, then type /login there.
           </span>
           <div className="flex items-center gap-2">
-            <code className="min-w-0 flex-1 truncate rounded-control bg-muted px-2 py-1 font-mono text-meta">
+            <code className="min-w-0 flex-1 truncate rounded-control bg-foreground/5 px-2 py-1 font-mono text-meta">
               {line}
             </code>
             <CopyButton text={line} label="Copy the command" />
@@ -127,7 +127,7 @@ export function TestFound({
     <div
       role="status"
       className={cn(
-        "mx-2.5 mb-2 flex items-start gap-3 rounded-control bg-muted/50 px-3 py-2.5 text-ui",
+        "mx-2.5 mb-2 flex items-start gap-3 rounded-control bg-foreground/5 px-3 py-2.5 text-ui",
         !words.found && "text-muted-foreground"
       )}
     >

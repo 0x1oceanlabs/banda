@@ -15,7 +15,7 @@ export function Copyable({
 }) {
   return (
     <div className="flex items-start gap-2">
-      <code className="min-w-0 flex-1 rounded-control bg-muted px-2 py-1 font-mono text-meta break-all whitespace-pre-wrap select-text">
+      <code className="min-w-0 flex-1 rounded-control bg-foreground/5 px-2 py-1 font-mono text-meta break-all whitespace-pre-wrap select-text">
         {text}
       </code>
       {children}

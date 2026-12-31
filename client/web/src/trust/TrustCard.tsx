@@ -48,7 +48,7 @@ import {
 /** What is not built yet, beside its greyed control (ADR 0084). */
 export function Soon({ className }: { className?: string }) {
   return (
-    <Badge variant="tag" className={className}>
+    <Badge variant="tag" className={cn("bg-foreground/8", className)}>
       soon
     </Badge>
   )

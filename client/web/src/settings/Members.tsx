@@ -208,7 +208,7 @@ function MemberRow({
     >
       <span
         aria-hidden
-        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-meta font-medium"
+        className="flex size-6 shrink-0 items-center justify-center rounded-full bg-foreground/5 text-meta font-medium"
       >
         {member.called.charAt(0).toUpperCase()}
       </span>

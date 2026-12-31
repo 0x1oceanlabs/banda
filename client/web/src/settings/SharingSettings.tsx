@@ -114,7 +114,7 @@ function SentRow({ sent }: { sent: Sent }) {
   const [open, setOpen] = useState(false)
   const size = UTF8.encode(sent.json).length
   return (
-    <div className={cn("flex flex-col", open && "bg-muted/50")}>
+    <div className={cn("flex flex-col", open && "bg-foreground/5")}>
       <button
         type="button"
         aria-expanded={open}
@@ -133,7 +133,7 @@ function SentRow({ sent }: { sent: Sent }) {
         </span>
       </button>
       {open && (
-        <pre className="mx-3 mb-3 overflow-auto rounded-control bg-muted px-2.5 py-2 font-mono text-meta leading-relaxed whitespace-pre-wrap text-muted-foreground">
+        <pre className="mx-3 mb-3 overflow-auto rounded-control bg-foreground/5 px-2.5 py-2 font-mono text-meta leading-relaxed whitespace-pre-wrap text-muted-foreground">
           {sent.json}
         </pre>
       )}

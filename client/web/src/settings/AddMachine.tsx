@@ -59,7 +59,7 @@ function Installing({
   return (
     <div
       role="status"
-      className="flex items-start gap-3 rounded-control bg-muted/50 px-3 py-2.5 text-ui"
+      className="flex items-start gap-3 rounded-control bg-foreground/5 px-3 py-2.5 text-ui"
     >
       <MachineIcon
         icon="server"
