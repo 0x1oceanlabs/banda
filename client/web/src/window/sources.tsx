@@ -26,6 +26,7 @@ import type {
   MenuDoes,
   MenuRow,
   Source,
+  WindowApi,
 } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import {
@@ -39,12 +40,14 @@ import {
   ArrowRightIcon,
   Columns2Icon,
   ExternalLinkIcon,
+  MessageCircleQuestionIcon,
   SquarePenIcon,
   Trash2Icon,
 } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import { LOCATE, locateRoute } from "../menu"
+import { leadsTo } from "../registry"
 import { projectSays, useInbox } from "../sidebar"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import { offeredOf } from "./items"
@@ -184,8 +187,11 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
         <TaskWhere task={task} project={project} at={at} />
       ),
     aside: <TaskStand task={task} now={at.now} />,
-    // A pick goes as the sidebar's does.
-    run: (window) => window.run("pane.pick", { project, pane: task.pane }),
+    // A pick goes as the sidebar's does; one that asks is answered here.
+    ...(leadsTo(task, project) ?? {
+      run: (window: WindowApi) =>
+        window.run("pane.pick", { project, pane: task.pane }),
+    }),
     acts: () => taskActs(project, task, at),
   }
 }
@@ -194,10 +200,21 @@ function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
   const { projects, now, windows } = at
   const args = { project, pane: task.pane }
   const known = projects.find((one) => one.id === project)
+  const led = leadsTo(task, project)
   return [
+    ...(led
+      ? [
+          {
+            title: led.verb,
+            key: OPEN,
+            icon: <MessageCircleQuestionIcon />,
+            inside: led.inside,
+          },
+        ]
+      : []),
     {
       title: "Open",
-      key: OPEN,
+      ...(!led && { key: OPEN }),
       icon: <ArrowRightIcon />,
       run: (window) => window.run("pane.pick", args),
     },

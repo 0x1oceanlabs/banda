@@ -505,6 +505,9 @@ export function itemOf(
   return listed && { project: at.project, listed }
 }
 
+/** What an act done in the menu did, which leaves its source (`here`). */
+export type Did = { did: string; back: true }
+
 /** What choosing a row of the Banda menu, or one of its acts, does: one of
  * these. */
 type Does = {
@@ -514,8 +517,9 @@ type Does = {
    * ⌫ comes back. */
   inside: Source
   /** Does it while the menu stays, which then says what it did, or why it
-   * was refused (`Refused`). */
-  here: () => Promise<string>
+   * was refused (`Refused`); with `back`, it then goes a step back, as
+   * a Question answered is done with. */
+  here: () => Promise<string | Did>
   /** Waits for a key, `asks` for it in the field, and does with it as
    * `here`; refused, it waits for another. For the Window's "Add a key…"
    * alone, till a source draws a field of its own (#5863, slice 5). */
@@ -573,6 +577,9 @@ export type MenuRow = {
   acts?: readonly MenuAct[] | (() => readonly MenuAct[])
 } & MenuDoes
 
+/** Where an Item leads in the Banda menu (`Module.leads`). */
+export type Led = { inside: Source; verb: string }
+
 /** Where the Banda menu looks: the Project the Person is in, or the one
  * they went into (`entered`). Not Here, where the Person is, which it
  * starts from. */
@@ -592,6 +599,9 @@ export type MenuAt = {
   only?: string
 }
 
+/** What a source gone into says besides its rows (`FindProps.found`). */
+export type Over = { head?: ReactNode; placeholder?: string }
+
 export type FindProps = {
   /** What the Person typed, trimmed. */
   words: string
@@ -599,8 +609,10 @@ export type FindProps = {
   /** Says the rows that fit, now or later; each call replaces the last.
    * Said in a layout effect, they show with the words they fit. `asking`
    * where an answer for these words is still to come: with no row yet,
-   * the menu then does not say that nothing is there. */
-  found: (rows: readonly MenuRow[], asking?: boolean) => void
+   * the menu then does not say that nothing is there. `over`, of a
+   * source gone into, is what stands over its rows, and the field's words;
+   * kept the same while it says the same. */
+  found: (rows: readonly MenuRow[], asking?: boolean, over?: Over) => void
 }
 
 /**
@@ -630,6 +642,9 @@ export type Source = {
   /** The field's words, once gone into; with none, Search and its
    * `label`. */
   placeholder?: string
+  /** Gone into, a number typed first chooses the row of that place, and
+   * does nothing yet: each row shows its own (`MenuRow.keys`). */
+  numbered?: true
   /** A Project: gone into, every source looks in it, in place of this one
    * alone. */
   project?: ProjectId
@@ -763,6 +778,10 @@ export type Module = {
    * decision 12): its rows in the Thread menu, the Pane menu and the
    * Banda menu, in their order; actions all the same, by a key too. */
   items: readonly ItemAction[]
+  /** What the Banda menu looks into of one of its Items as it stands, in
+   * place of opening it, and Enter's word for it, as the Question a Task
+   * asks (ADR 0233, decision 4); none where it leads nowhere. */
+  leads?: (item: Listed, project: ProjectId) => Led | undefined
   /** What it draws in the Window's Top layer, over any Pane, when one
    * of its actions asks (`WindowApi.top`): a dialog, as moving a Thread
    * (ADR 0116, decision 7). */
@@ -804,6 +823,7 @@ export function defineModule<
   previewers?: readonly Previewer[]
   links?: readonly LinkClaim[]
   items?: readonly ItemAction[]
+  leads?: Module["leads"]
   top?: readonly TopPart[]
   settings?: Section
   goesWith?: Module["goesWith"]
@@ -826,6 +846,7 @@ export function defineModule<
     previewers: module.previewers ?? [],
     links: module.links ?? [],
     items: module.items ?? [],
+    ...(module.leads && { leads: module.leads }),
     top: module.top ?? [],
     ...(module.settings && { settings: module.settings }),
     ...(module.goesWith && { goesWith: module.goesWith }),

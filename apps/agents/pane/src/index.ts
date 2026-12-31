@@ -31,6 +31,7 @@ import { ledPane, openLed } from "./thread/LedPane"
 import { sidePane } from "./thread/SidePane"
 import { askInSide } from "./thread/side"
 import { threadsInbox, threadsWatch } from "./list/ThreadsWatch"
+import { asksIn } from "./list/asks"
 import { askSource } from "./list/sources"
 import { NEW_THREAD } from "./thread/session"
 import { draftKey, goingWith, holds, putBack } from "./composer/drafts"
@@ -292,6 +293,7 @@ export const agents = defineModule({
   ],
   sources: [askSource],
   items: threadItems,
+  leads: asksIn,
   top: [moveThread, leavingArc],
   settings: agentsSection,
   // A Project's Tasks go with it, as its removal says.

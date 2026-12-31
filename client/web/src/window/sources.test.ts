@@ -152,7 +152,9 @@ test("Tab on a Task opens it, beside, puts it off or archives it", () => {
   // One its Person only reads (#4286).
   expect(titles({ manages: false })).toEqual(["Open", "Open beside"])
   // One that asks may be put off, not archived (ADR 0098, decision 11).
-  expect(titles({ mark: "asking" })).toEqual([
+  const asks = [{ by: "q1" }] as unknown as Listed["asks"]
+  expect(titles({ mark: "asking", asks })).toEqual([
+    "Answer",
     "Open",
     "Open beside",
     "Later…",
@@ -170,6 +172,23 @@ test("Tab on a Task opens it, beside, puts it off or archives it", () => {
   const own = acts({}, { windows: "window" })[1]
   expect(own.title).toBe("Open in a new window")
   expect(asked(own)).toEqual(["pane.pop-out", where])
+})
+
+test("Enter on a Task that asks looks into its Question; on any other it opens it", () => {
+  const asks = [{ by: "q1" }] as unknown as Listed["asks"]
+  const [asking, idle] = rows({
+    s1: [task("a", { mark: "asking", asks }), task("b")],
+  })
+  expect(asking).toMatchObject({ verb: "Answer", inside: { label: "a" } })
+  expect(asking.run).toBeUndefined()
+  // Enter's key stands once in Tab's list, on what Enter does.
+  expect(
+    actsOf(asking)
+      .map((act) => !!act.key)
+      .slice(0, 2)
+  ).toEqual([true, false])
+  expect(idle.inside).toBeUndefined()
+  expect(asked(idle)?.[0]).toBe("pane.pick")
 })
 
 test("a Project is gone into, or a new Task starts there", () => {

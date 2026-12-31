@@ -77,6 +77,38 @@ const slow: Source = {
   },
 }
 
+/** A Question looked into: its answers have numbers, and answering goes back. */
+const sent = vi.fn(async (_: string) => {})
+const answer = (id: string): MenuRow => ({
+  id,
+  title: id,
+  byHand: true,
+  verb: "Answer",
+  here: async () => {
+    await sent(id)
+    return { did: `Answered: ${id}`, back: true }
+  },
+})
+const question: Source = {
+  id: "question",
+  label: "Fix the login",
+  numbered: true,
+  Find: function Find({ found }: FindProps) {
+    useLayoutEffect(
+      () =>
+        found([answer("Yes"), answer("No")], false, {
+          head: "Merge it?",
+          placeholder: "Find an answer",
+        }),
+      [found]
+    )
+    return null
+  },
+}
+const asks = [{ kind: "inside", id: "question", source: question } as const]
+const chosen = () =>
+  document.querySelector("[role=option][aria-selected=true]")?.textContent
+
 vi.mock("../registry", async (real) => ({
   ...(await real<typeof import("../registry")>()),
   get sources() {
@@ -97,6 +129,7 @@ beforeEach(() => {
   shut.mockClear()
   asked.mockReset().mockImplementation(waits)
   added.mockClear()
+  sent.mockReset().mockResolvedValue()
   Object.assign(drawn, { lamps: 0, bulbs: 0 })
   root = createRoot(document.body.appendChild(document.createElement("div")))
 })
@@ -389,4 +422,54 @@ test("it is drawn only while the menu is open, and what it leads to only inside 
   expect(drawn).toEqual({ lamps: 0, bulbs: 0 })
   await show(openingAt())
   expect(drawn).toEqual({ lamps: 1, bulbs: 0 })
+})
+
+test("a Question's answer is sent only once moved to or its number pressed; then the menu steps back and says it", async () => {
+  await show({ ...openingAt(), path: asks })
+  expect(document.body.textContent).toContain("Merge it?")
+  expect(field().placeholder).toBe("Find an answer")
+  expect(chosen()).toBeUndefined()
+  await press("Enter")
+  await press("Enter")
+  expect(sent).not.toHaveBeenCalled()
+  await press("2")
+  expect(chosen()).toBe("No")
+  expect(field().value).toBe("")
+  expect(sent).not.toHaveBeenCalled()
+  await press("ArrowUp")
+  expect(chosen()).toBe("Yes")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("Yes")
+  expect(status()).toBe("Answered: Yes")
+  expect(document.body.textContent).not.toContain("Merge it?")
+  expect(field().placeholder).toBe("Search or do anything")
+})
+
+test("an answer on its way is sent once, and one refused keeps the Question", async () => {
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledOnce()
+  await act(async () => refuse(new Error("no")))
+  expect(status()).toBeTruthy()
+  expect(document.body.textContent).toContain("Merge it?")
+})
+
+test("an answer that lands after the Person stepped back takes them no further", async () => {
+  let land!: () => void
+  sent.mockImplementation(() => new Promise((done) => (land = done)))
+  const path = [
+    { kind: "inside", id: "bulbs", source: bulbs } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await act(async () => land())
+  expect(rows()).toEqual(["Warm", "Cold"])
 })

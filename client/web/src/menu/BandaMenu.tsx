@@ -28,7 +28,7 @@ import {
   useHereNamed,
   useHosts,
 } from "@banda/core/react"
-import type { MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
+import type { Did, MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
 import {
   ChevronLeftIcon,
   FileIcon,
@@ -71,6 +71,7 @@ import {
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { useActAt } from "./act-at"
 import { ActList } from "./ActList"
+import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
 import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
@@ -142,6 +143,7 @@ export const BandaMenu = memo(function BandaMenu({
         used,
         usualLabel,
         rows: heard[id]?.rows ?? NO_ROWS,
+        over: heard[id]?.over,
       })),
     [finding, heard]
   )
@@ -184,7 +186,11 @@ export const BandaMenu = memo(function BandaMenu({
   const hear = useCallback((id: string, said?: Heard) => {
     setHeard((heard) => {
       const { [id]: before, ...others } = heard
-      if (before?.rows === said?.rows && before?.asking === said?.asking)
+      if (
+        before?.rows === said?.rows &&
+        before?.asking === said?.asking &&
+        before?.over === said?.over
+      )
         return heard
       return said ? { ...heard, [id]: said } : others
     })
@@ -300,30 +306,6 @@ function addsOn(
   ])
 }
 
-/** One source, finding for the menu; what it found leaves with it. */
-function Finder({
-  source,
-  words,
-  at,
-  hear,
-}: {
-  source: Source
-  words: string
-  at: MenuAt
-  hear: (id: string, said?: Heard) => void
-}) {
-  const { id, Find } = source
-  const found = useCallback(
-    (rows: readonly MenuRow[], asking = false) => hear(id, { rows, asking }),
-    [hear, id]
-  )
-  useEffect(() => () => hear(id), [hear, id])
-  return <Find words={words} at={at} found={found} />
-}
-
-/** What a source said last, as `FindProps.found` takes it. */
-type Heard = { rows: readonly MenuRow[]; asking: boolean }
-
 /** The Project the Person is in, as Here says it. */
 const projectOf = (here: Here) => here.project
 /** The Copy the Pane in focus works in, where it is of the Project here. */
@@ -380,6 +362,8 @@ function Menu({
   const inside = path.at(-1) ?? opening.start
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
+  const numbered = into?.numbered
+  const over = found.find((one) => one.id === into?.id)?.over
   // Before the paint, so no row is drawn for the words before.
   const only = entered ? undefined : into
   useLayoutEffect(
@@ -479,13 +463,21 @@ function Menu({
   }
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
-  const { problem: refused, act: tell, clear: untell } = useAct()
-  const doHere = async (what: () => Promise<string>) => {
+  const { busy: doing, problem: refused, act: tell, clear: untell } = useAct()
+  const standing = useRef(path)
+  useLayoutEffect(() => {
+    standing.current = path
+  }, [path])
+  const doHere = async (what: () => Promise<string | Did>) => {
+    if (doing) return
     quiet()
     const did = await tell(what)
     if (did === undefined) return
     setTaking(undefined)
-    setDid(did)
+    if (typeof did === "string") return setDid(did)
+    // Unless the Person went on meanwhile.
+    if (standing.current === path) goBack()
+    setDid(did.did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -622,7 +614,8 @@ function Menu({
       quiet()
       setTaking(takes)
     } else onChoose(row)
-    if (!isOwn(row)) opened(row.id)
+    // What a step back leaves behind, as an answer, comes no second time.
+    if (!isOwn(row) && !numbered) opened(row.id)
   }
 
   // The key pressed while a row waits for one, unless the desktop's.
@@ -688,6 +681,13 @@ function Menu({
       if (selectionStart !== value?.length) return
       event.preventDefault()
       return choose(current)
+    }
+    if (numbered && words === "" && bare(event)) {
+      const place = Number(event.key) - 1
+      if (rows[place]) {
+        event.preventDefault()
+        return pick(place)
+      }
     }
     const page = { PageDown: 1, PageUp: -1 }[event.key]
     const text = read.current?.querySelector("[data-slot=scroll-area-viewport]")
@@ -809,7 +809,8 @@ function Menu({
                 taking?.asks,
                 inside,
                 onIn(path),
-                machines.length > 0
+                machines.length > 0,
+                over?.placeholder
               )
             }
             aria-label="Search"
@@ -850,6 +851,11 @@ function Menu({
         >
           <p className="text-meta text-muted-foreground">{CAME_WITH_WORDS}</p>
           <Came words={came} />
+        </div>
+      )}
+      {over?.head && (
+        <div className="flex shrink-0 flex-col gap-1 px-5 pt-4 pb-1">
+          {over.head}
         </div>
       )}
       <SuggestionList
@@ -947,6 +953,10 @@ const IN_VIEW = 12
 /** How long the foot says what was done, in ms. */
 const SAID = 2600
 
+/** Whether a key is pressed with none held. */
+const bare = (event: React.KeyboardEvent) =>
+  !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
+
 const LEFT: Key = { code: "ArrowLeft" }
 const RIGHT: Key = { code: "ArrowRight" }
 
@@ -955,7 +965,8 @@ function placeholderOf(
   asked: string | undefined,
   inside: Branch | undefined,
   on: On | undefined,
-  asksWhere: boolean
+  asksWhere: boolean,
+  over?: string
 ): string {
   if (asked) return asked
   if (inside?.kind === "source" && inside.source === "new")
@@ -967,7 +978,7 @@ function placeholderOf(
   }
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
   if (inside?.kind === "inside")
-    return inside.source.placeholder ?? `Search ${inside.source.label}`
+    return over ?? inside.source.placeholder ?? `Search ${inside.source.label}`
   return inside ? "Search…" : "Search or do anything"
 }
 
