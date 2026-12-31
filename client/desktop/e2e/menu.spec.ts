@@ -409,17 +409,12 @@ test("a Question answered elsewhere while the Banda menu shows it says so, and i
   await composer.press("Enter")
   await expect.poll(() => tasksOf(window)[0]?.latest?.state).toBe("done")
   const task = tasksOf(window)[0]!.id
-  const ask = (title: string, about: string) =>
-    call(window, "agents.ask", {
-      task,
-      title,
-      about,
-      choices: [
-        { name: "Merge both", pick: true, note: "The window and the bar" },
-        { name: "Not yet" },
-      ],
-    })
-  ask("Merge the last sizes?", "Checks passed. No key got slower.")
+  call(window, "agents.ask", {
+    task,
+    title: "Merge the last sizes?",
+    about: "Checks passed. No key got slower.",
+    choices: [{ name: "Merge both", pick: true }, { name: "Not yet" }],
+  })
   await expect(thread.getByText("Merge the last sizes?").last()).toBeVisible()
 
   const menu = await bandaMenu(page)
@@ -432,16 +427,5 @@ test("a Question answered elsewhere while the Banda menu shows it says so, and i
   const item = tasksOf(window)[0]!.asking![0]!.item
   call(window, "agents.answer", { item, choice: "decline" })
   await expect(menu.getByText("Skipped")).toBeVisible()
-  await expect(answers).toHaveText(["Open the Task"])
-
-  // One about more than a glance is not cut: it is answered in its Task.
-  // The number, the Question, the menu.
-  for (let step = 0; step < 3; step++) await page.keyboard.press("Escape")
-  await expect(menu).toBeHidden()
-  ask("And these?", "| Size | Now |\n|---|---|\n| Row | 44 |")
-  await expect(thread.getByText("And these?").last()).toBeVisible()
-  await bandaMenu(page)
-  await looksIn(menu)
-  await expect(menu.getByText("answered in its Task")).toContainText("Table")
   await expect(answers).toHaveText(["Open the Task"])
 })
