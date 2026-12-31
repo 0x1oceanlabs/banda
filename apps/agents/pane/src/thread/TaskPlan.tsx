@@ -136,7 +136,7 @@ export function TaskPlan({
 }
 
 const STEPS = "flex flex-col gap-px"
-const MORE = "px-2 pb-1 text-meta text-muted-foreground"
+const MORE = "-mt-0.5 px-2 text-meta text-muted-foreground"
 
 function Mark({
   state,
