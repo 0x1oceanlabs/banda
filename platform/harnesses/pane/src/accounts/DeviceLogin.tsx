@@ -56,7 +56,7 @@ export function DeviceLogin({
         <span>Device code</span>
         <span>Don’t share this code</span>
       </div>
-      <div className="flex items-center gap-2 rounded-control bg-muted p-3">
+      <div className="flex items-center gap-2 rounded-control bg-foreground/5 p-3">
         <code className="min-w-0 flex-1 font-mono text-ui font-medium tracking-wide break-all select-text">
           {hidden ? "••••-••••" : code}
         </code>

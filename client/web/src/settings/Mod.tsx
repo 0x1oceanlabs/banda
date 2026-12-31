@@ -176,7 +176,7 @@ export function ModCard({ refused: still }: { refused?: string }) {
         </p>
       ))}
       {asked && (
-        <div className="flex flex-col gap-2 rounded-control border bg-muted/40 px-3 py-2 text-meta">
+        <div className="flex flex-col gap-2 rounded-control border bg-foreground/5 px-3 py-2 text-meta">
           <p>
             {asked.moves.length === 1
               ? "One of your keys holds"
@@ -262,7 +262,7 @@ function Pick({
       onClick={onClick}
       className={cn(
         "flex min-w-0 flex-col items-start gap-0.5 rounded-control border px-2.5 py-1.5 text-left text-muted-foreground hover:text-foreground",
-        on && "border-foreground/60 bg-secondary text-foreground"
+        on && "border-foreground/60 bg-foreground/8 text-foreground"
       )}
     >
       <span className="text-ui font-medium">{title}</span>

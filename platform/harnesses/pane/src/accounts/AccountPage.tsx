@@ -290,7 +290,7 @@ export function AccountRole({ roles, id }: { roles: Roles; id: string }) {
   return role ? (
     <span
       className={cn(
-        "rounded-control bg-secondary px-1.5 py-0.5 text-meta",
+        "rounded-control bg-foreground/8 px-1.5 py-0.5 text-meta",
         role === "Fallback" && "text-muted-foreground"
       )}
     >
@@ -700,7 +700,7 @@ export function Row({
   children: ReactNode
 }) {
   return (
-    <Item className={cn("rounded-none py-3", !inset && "px-0")}>
+    <Item className={cn("rounded-none", inset ? "border-0 px-3 py-3" : "px-0")}>
       <ItemContent className="min-w-40">
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription className="text-meta">{about}</ItemDescription>

@@ -25,7 +25,7 @@ function Slider({
       {...props}
     >
       <SliderPrimitive.Control className="flex h-5 w-full touch-none items-center select-none">
-        <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-muted">
+        <SliderPrimitive.Track className="relative h-1.5 w-full rounded-full bg-foreground/10">
           <SliderPrimitive.Indicator
             data-slot="slider-indicator"
             className="rounded-full bg-primary"
