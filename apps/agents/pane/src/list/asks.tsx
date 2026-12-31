@@ -4,9 +4,8 @@
  * the one door, `agents.answer`. No ready answer is chosen till the Person
  * moves to it or presses its number, so an Enter too many sends nothing.
  */
-import { type ProjectId, Refused } from "@banda/contract"
+import type { ProjectId } from "@banda/contract"
 import { KeyCaps } from "@banda/ui/components/kbd"
-import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import type {
   Did,
   FindProps,
@@ -16,18 +15,22 @@ import type {
   Over,
 } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
+import { placeIn } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { mayChange } from "@banda/ui/status"
-import { ArrowRightIcon, PencilIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  MessageCircleQuestionIcon,
+  PencilIcon,
+} from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { answeredOf, holdsOf, leadOf } from "../asking/asking"
-import { bare, readyOf, type Reply } from "../asking/ready"
+import { useQuestion } from "../asking/live"
+import { type Ready, readyOf, type Reply } from "../asking/ready"
+import { unmarked } from "../entries/parts/messageText"
 import type { QuestionBody } from "../thread/asks"
 import { useLate } from "../use-late"
 import { showTask } from "./answering"
-
-/** What of its Task changes a Question. */
-const CHANGES = ["question.answered", "question.closed", "thread.deleted"]
 
 /** The Question `item` asks, for the menu to look into; none for a Task
  * that asks nothing, whose machine is away, or that its Person only reads. */
@@ -36,7 +39,8 @@ export function asksIn(item: Listed, project: ProjectId): Led | undefined {
   if (!first || item.away || !mayChange(item)) return undefined
   const at = { task: item.id, item: first.by }
   return {
-    verb: "Answer",
+    title: "Answer",
+    icon: <MessageCircleQuestionIcon />,
     inside: {
       id: `agents.asked.${first.by}`,
       label: item.title,
@@ -56,36 +60,32 @@ function Asked({
   words,
   found,
 }: FindProps & Omit<At, "project">) {
-  const source = useMemo(
-    () => ({
-      read: () =>
-        engine.call("agents.task", { thread: task, entry: item }, { project }),
-      filter: { module: "agents", subject: task, kinds: CHANGES },
-      apply: () => READ_AGAIN,
-    }),
-    [engine, project, task, item]
-  )
-  const live = useLive(engine, project, source)
+  const live = useQuestion(engine, { project, task, item })
   const body = live.state === "ready" ? live.view.items[0]?.body : undefined
   const question = body?.kind === "question" ? body : undefined
   const loading = live.state === "loading"
   const late = useLate()
-  const why = loading
-    ? late
+  const waiting = loading && !late
+  const why = waiting
+    ? undefined
+    : loading
       ? "Still reading the Question…"
-      : undefined
-    : live.state === "refused" && live.refusal.code !== "not_found"
-      ? live.refusal.message
-      : "This Question is gone."
-  const over = useMemo(() => overOf(question, why), [question, why])
+      : live.state === "refused" && live.refusal.code !== "not_found"
+        ? live.refusal.message
+        : "This Question is gone."
+  const ready = useMemo(() => question && readyOf(question), [question])
+  const over = useMemo(
+    () => overOf(question, ready, why),
+    [question, ready, why]
+  )
   const rows = useMemo(() => {
-    if (loading && !late) return []
+    if (waiting) return []
     const send = async (reply: Reply, said: string) => {
       await engine.command("agents.answer", { item, ...reply }, project)
       return { did: `Answered: ${said}`, back: true as const }
     }
-    return askedRows(question, words, { project, task, item }, send)
-  }, [loading, late, question, words, engine, project, task, item])
+    return askedRows(ready, words, { project, task, item }, send)
+  }, [waiting, ready, words, engine, project, task, item])
   useLayoutEffect(
     () => found(rows, loading, over),
     [found, rows, loading, over]
@@ -93,15 +93,12 @@ function Asked({
   return null
 }
 
-/** The number `words` are, 1 to 9; 0 for any other words. */
-const numberIn = (words: string) => (/^[1-9]$/.test(words) ? +words : 0)
-
 type Send = (reply: Reply, said: string) => Promise<Did>
 
-/** The rows that answer `question`: its ready answers, or, once words are
+/** The rows that answer a Question: its ready answers, or, once words are
  * typed that it takes, those words; else the way to its Task. */
 export function askedRows(
-  question: QuestionBody | undefined,
+  ready: Ready | undefined,
   words: string,
   at: At,
   send: Send
@@ -111,11 +108,11 @@ export function askedRows(
     icon: <ArrowRightIcon />,
     run: (window) => showTask(window, at.project, at.task),
   }
-  const ready = question?.state === "open" ? readyOf(question) : undefined
   if (!ready) return [{ id: `agents.asked.open.${at.item}`, ...show }]
   // A number alone chooses, till a word follows it.
-  if (words && ready.own && !ready.answers[numberIn(words) - 1]) {
-    const reply = ready.own(words)
+  const { answers, own } = ready
+  // A number alone chooses, till a word follows it.
+  if (words && own && !answers[placeIn(words)])
     return [
       {
         id: `agents.asked.own.${at.item}`,
@@ -123,47 +120,39 @@ export function askedRows(
         icon: <PencilIcon />,
         whole: true,
         verb: "Answer",
-        here: async () => {
-          if ("refused" in reply)
-            throw new Refused({ code: "invalid", message: reply.refused })
-          return send(reply, words)
-        },
+        here: async () => send(own(words), words),
         acts: [show],
       },
     ]
-  }
-  const typed = ready.own ? "" : words.toLowerCase()
-  return ready.answers.flatMap((answer, place): MenuRow[] =>
-    answer.name.toLowerCase().includes(typed)
-      ? [
-          {
-            id: `agents.asked.${at.item}.${answer.id}`,
-            title: answer.name,
-            detail: answer.about,
-            // Its number is its sign: a tick would read as one given.
-            icon: place < 9 && (
-              <KeyCaps keyOf={{ code: `Digit${place + 1}` }} />
-            ),
-            aside: answer.recommended && "Recommended",
-            whole: true,
-            byHand: true,
-            verb: "Answer",
-            here: () => send(answer.reply, answer.name),
-            acts: [show],
-          },
-        ]
-      : []
-  )
+  const typed = own ? "" : words.toLowerCase()
+  return answers
+    .map((answer, place): MenuRow => ({
+      id: `agents.asked.${at.item}.${answer.id}`,
+      title: answer.name,
+      detail: answer.about,
+      // Its number is its sign: a tick would read as one given.
+      icon: place < 9 && <KeyCaps keyOf={{ code: `Digit${place + 1}` }} />,
+      aside: answer.recommended && "Recommended",
+      whole: true,
+      byHand: true,
+      verb: "Answer",
+      here: () => send(answer.reply, answer.name),
+      acts: [show],
+    }))
+    .filter(({ title }) => title.toLowerCase().includes(typed))
 }
 
 /** What stands over the rows: what is asked, whole, as one says yes to a
  * command by it, and what it is about, at a glance. */
-function overOf(question: QuestionBody | undefined, why?: string): Over {
+function overOf(
+  question: QuestionBody | undefined,
+  ready: Ready | undefined,
+  why?: string
+): Over {
   if (!question)
     return { placeholder: "Answer", head: why && <Quiet>{why}</Quiet> }
   const { title, note, about, state } = question
   const open = state === "open"
-  const ready = open ? readyOf(question) : undefined
   // Whole where it is answered here; else as its card says it folded.
   const lead = ready ? ready.about : about ? leadOf(about) : note
   const more = ["This one is answered in its Task", ...holdsOf(about ?? "")]
@@ -173,7 +162,7 @@ function overOf(question: QuestionBody | undefined, why?: string): Over {
     head: (
       <>
         <h3 className="max-h-40 overflow-y-auto text-ui font-semibold wrap-anywhere whitespace-pre-wrap">
-          {ready?.title ?? bare(title)}
+          {ready?.title ?? unmarked(title)}
         </h3>
         {ready?.decides && <Quiet>{ready.decides}</Quiet>}
         {lead && (

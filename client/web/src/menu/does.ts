@@ -1,5 +1,5 @@
 /** What a row of the Banda menu does while the menu stays (`here`). */
-import { useEffect, useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef } from "react"
 import { toast } from "@banda/ui/components/sonner"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { problem as problemOf } from "@banda/ui/lib/words"
@@ -11,15 +11,12 @@ import type { Did } from "@banda/ui/module"
  * `path`, where it was done, meanwhile. */
 export function useDoes(path: unknown) {
   const { busy, problem, act, clear } = useAct()
-  const standing = useRef(path)
+  const standing = useRef<unknown>(path)
   useLayoutEffect(() => {
     standing.current = path
+    // None stands once the menu is shut.
+    return () => void (standing.current = undefined)
   }, [path])
-  const gone = useRef(false)
-  useEffect(() => {
-    gone.current = false
-    return () => void (gone.current = true)
-  }, [])
   const does = async (
     what: () => Promise<string | Did>,
     name: string | undefined,
@@ -27,7 +24,7 @@ export function useDoes(path: unknown) {
   ): Promise<string | undefined> => {
     const did = await act(() =>
       what().catch((error) => {
-        if (gone.current) toast.error(problemOf(error, name))
+        if (standing.current === undefined) toast.error(problemOf(error, name))
         throw error
       })
     )

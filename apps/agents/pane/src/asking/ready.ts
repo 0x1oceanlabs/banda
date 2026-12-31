@@ -3,9 +3,10 @@
  * its ready answers, each whole, and the Person's own words where it takes
  * them. Pure, so plain tests cover it.
  */
-import { CODE, PICTURE } from "../entries/parts/messageText"
+import { PICTURE, unmarked } from "../entries/parts/messageText"
 import { answersOf, holdsOf, pageName } from "./asking"
 import { asked, asksOf, problem, takesDraft, type Values } from "./form"
+import { Refused } from "@banda/contract"
 import type { Field } from "@banda/contract/agents"
 import type { QuestionBody } from "../thread/asks"
 import { kept } from "../thread/kept"
@@ -31,8 +32,8 @@ export type Ready = {
   decides?: string
   /** What it is about, whole. */
   about?: string
-  /** The answer `words` are, or why they do not fit. */
-  own?: (words: string) => Reply | { refused: string }
+  /** The answer `words` are; throws why, where they do not fit. */
+  own?: (words: string) => Reply
 }
 
 /** The most of what a Question is about that is read here, in lines, and
@@ -45,24 +46,8 @@ const LINE = 90
 const NO_WORDS =
   /^(?:#{1,6}\s| {0,3}(?:\||```|~~~|\$\$|<|[-=*_]{3,}\s*$)| {4}|\t)/
 /** A picture, or words that lead elsewhere. */
-const LEADS = /!?\[[^\]]*\]\([^)]*\)/
+const LEADS = /\[[^\]]*\]\([^)]*\)/
 const LISTED = /^(?:([-*+])|(\d+[.)]))\s+/
-
-/** Code as it is fenced, or words marked bold or slanted at both ends. */
-const MARKED = new RegExp(
-  `${CODE.source}|\\*\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*\\*|(?<![\\w*])\\*(?=\\S)([^*\\n]+?)(?<=\\S)\\*(?![\\w*])`,
-  "g"
-)
-
-/** Words without markdown's marks, and nothing else of them lost: code
- * keeps every character, as one says yes to a command by it, and a mark
- * with no other end stays. */
-export const bare = (words: string) =>
-  words.replace(
-    MARKED,
-    (_, fence?: string, code?: string, bold?: string, slanted?: string) =>
-      fence ? code!.trim() : (bold ?? slanted)!
-  )
 
 /** An Agent's words where they are short and plain, whole and without
  * markdown's marks; none for any other, which are read in the Task. */
@@ -79,7 +64,7 @@ export function glanceOf(words: string): string | undefined {
   let goesOn = false
   for (const line of lines) {
     const [listed = "", dot, number] = LISTED.exec(line.trim()) ?? []
-    const text = bare(line.trim().slice(listed.length))
+    const text = unmarked(line.trim().slice(listed.length))
     const mark = dot ? "• " : number ? `${number} ` : ""
     if (text && goesOn && !mark) said.push(`${said.pop()} ${text}`)
     else if (text) said.push(mark + text)
@@ -103,14 +88,14 @@ function saidOf(question: QuestionBody, field: Field | undefined) {
   if (about === undefined || PICTURE.test(title)) return undefined
   const { on } = question
   return {
-    title: bare(title).trim(),
+    title: unmarked(title).trim(),
     ...(on && { decides: pageName(on) }),
     ...(about && { about }),
   }
 }
 
 /**
- * The ready answers of `question`; none where it takes more than a glance
+ * The ready answers of `question`; none once it ended, or where it takes more than a glance
  * and a pick, so it is answered in its Task: a plan, a Crew, a move, a
  * form of several fields, a choice with a look of its own, or one that is
  * about more than `glanceOf` reads: it is never cut. What its Harness
@@ -118,6 +103,7 @@ function saidOf(question: QuestionBody, field: Field | undefined) {
  */
 export function readyOf(question: QuestionBody): Ready | undefined {
   const { choices, form, plan, start, moves_to } = question
+  if (question.state !== "open") return undefined
   if (plan !== undefined || start || moves_to !== undefined) return undefined
   const [field, ...more] = asked(form ?? [])
   const said = saidOf(question, field)
@@ -129,7 +115,7 @@ export function readyOf(question: QuestionBody): Ready | undefined {
         .filter((choice) => !choice.always)
         .map(({ id, name }) => ({
           id,
-          name: bare(name),
+          name: unmarked(name),
           reply: { choice: id },
         })),
     }
@@ -159,9 +145,8 @@ export function readyOf(question: QuestionBody): Ready | undefined {
       takesDraft(form, field) && {
         own: (words: string) => {
           const refused = problem(other, words)
-          return refused
-            ? { refused }
-            : { choice: main.id, values: { [other.id]: words } }
+          if (refused) throw new Refused({ code: "invalid", message: refused })
+          return { choice: main.id, values: { [other.id]: words } }
         },
       }),
   }

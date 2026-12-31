@@ -73,7 +73,7 @@ test("one question of choices goes by its field, the Agent's own pick marked, or
     choice: "yes",
     values: { own: "Green" },
   })
-  expect(ready?.own?.("Purple")).toEqual({ refused: "At most 5 characters." })
+  expect(() => ready?.own?.("Purple")).toThrow("At most 5 characters.")
   // A default of a Harness's form is no word of its Agent.
   expect(
     readyOf(question({ form: [colour, own] }))?.answers[0].recommended

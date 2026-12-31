@@ -4,6 +4,7 @@ import type { WindowApi } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import type { QuestionBody } from "../thread/asks"
+import { readyOf } from "../asking/ready"
 import { askedRows, asksIn } from "./asks"
 
 const project = "p1" as ProjectId
@@ -20,7 +21,7 @@ const task = (more: Partial<Listed> = {}) =>
 
 test("a Task that asks leads to its first Question, unless it is out of reach or only read", () => {
   expect(asksIn(task(), project)).toMatchObject({
-    verb: "Answer",
+    title: "Answer",
     inside: {
       id: "agents.asked.q1",
       label: "Banda UI",
@@ -50,7 +51,7 @@ const question = {
 
 test("each ready answer has its number, is chosen by hand alone, and is sent as it is", async () => {
   const send = vi.fn(async () => ({ did: "", back: true as const }))
-  const rows = askedRows(question, "", at, send)
+  const rows = askedRows(readyOf(question), "", at, send)
   expect(rows.map(({ title, byHand }) => [title, byHand])).toEqual([
     ["Merge both", true],
     ["Not yet", true],
@@ -58,7 +59,7 @@ test("each ready answer has its number, is chosen by hand alone, and is sent as 
   await rows[0].here?.()
   expect(send).toHaveBeenCalledExactlyOnceWith({ choice: "both" }, "Merge both")
   // With no words of the Person's own to take, they find an answer.
-  const [found, ...rest] = askedRows(question, "not", at, send)
+  const [found, ...rest] = askedRows(readyOf(question), "not", at, send)
   expect([found.title, found.byHand, rest]).toEqual(["Not yet", true, []])
 })
 
@@ -69,7 +70,7 @@ test("one answered, gone or that takes more leads to its Task alone", () => {
     { ...question, state: "answered" } as QuestionBody,
     { ...question, plan: "Do it" } as QuestionBody,
   ]) {
-    const [row, ...rest] = askedRows(body, "", at, vi.fn())
+    const [row, ...rest] = askedRows(body && readyOf(body), "", at, vi.fn())
     expect([row.title, rest]).toEqual(["Open the Task", []])
     row.run?.({ open } as unknown as WindowApi)
   }
@@ -105,11 +106,11 @@ test("where own words answer, a number alone keeps the answers, and any more is 
   const send = vi.fn(async () => ({ did: "", back: true as const }))
   const asks = { ...question, form, app: "agents.asks" } as QuestionBody
   const titles = (words: string) =>
-    askedRows(asks, words, at, send).map((row) => row.title)
+    askedRows(readyOf(asks), words, at, send).map((row) => row.title)
   expect(titles("2")).toEqual(["One", "Two"])
   // No answer has that number.
   expect(titles("7")).toEqual(["“7”"])
-  const [own] = askedRows(asks, "2 days", at, send)
+  const [own] = askedRows(readyOf(asks), "2 days", at, send)
   expect(own.title).toBe("“2 days”")
   await own.here?.()
   expect(send).toHaveBeenCalledWith(
@@ -117,10 +118,9 @@ test("where own words answer, a number alone keeps the answers, and any more is 
     "2 days"
   )
   // The Agent's own pick says so, as its card does.
-  expect(askedRows(asks, "", at, send).map((row) => row.aside)).toEqual([
-    undefined,
-    "Recommended",
-  ])
+  expect(
+    askedRows(readyOf(asks), "", at, send).map((row) => row.aside)
+  ).toEqual([undefined, "Recommended"])
 })
 
 test("own words that do not fit are refused with why", async () => {
@@ -130,7 +130,7 @@ test("own words that do not fit are refused with why", async () => {
       : field
   )
   const asks = { ...question, form: short } as QuestionBody
-  const [own] = askedRows(asks, "Purple", at, vi.fn())
+  const [own] = askedRows(readyOf(asks), "Purple", at, vi.fn())
   await expect(own.here?.()).rejects.toMatchObject({
     name: "Refused",
     refusal: { message: "At most 5 characters." },

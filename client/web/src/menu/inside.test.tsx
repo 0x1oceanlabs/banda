@@ -175,10 +175,10 @@ const show = (opening: Opening | null) =>
     )
   )
 const field = () => document.querySelector<HTMLInputElement>("[role=combobox]")!
-const press = (key: string, on = field()) =>
+const press = (key: string, on = field(), more: KeyboardEventInit = {}) =>
   act(async () => {
     on.dispatchEvent(
-      new KeyboardEvent("keydown", { key, code: key, bubbles: true })
+      new KeyboardEvent("keydown", { key, code: key, bubbles: true, ...more })
     )
   })
 const type = (words: string, on = field()) =>
@@ -487,13 +487,7 @@ test("Enter held down sends once, and does nothing where the menu went back to",
   await show({ ...openingAt(), path: asks })
   await press("1")
   await press("Enter")
-  const held = new KeyboardEvent("keydown", {
-    key: "Enter",
-    code: "Enter",
-    repeat: true,
-    bubbles: true,
-  })
-  await act(async () => field().dispatchEvent(held))
+  await press("Enter", field(), { repeat: true })
   expect(sent).toHaveBeenCalledOnce()
   expect(ran).not.toHaveBeenCalled()
   expect(status()).toBe("Answered: Yes")
@@ -545,15 +539,7 @@ test("the second click of a double click answers nothing", async () => {
 test("Enter that takes what an input method offers sends nothing", async () => {
   await show({ ...openingAt(), path: asks })
   await press("1")
-  await act(async () => {
-    field().dispatchEvent(
-      new KeyboardEvent("keydown", {
-        key: "Enter",
-        isComposing: true,
-        bubbles: true,
-      })
-    )
-  })
+  await press("Enter", field(), { isComposing: true })
   expect(sent).not.toHaveBeenCalled()
 })
 

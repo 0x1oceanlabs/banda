@@ -18,7 +18,7 @@ import {
   SuggestionsEmpty,
 } from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { type Key, keyToBind, matches } from "@banda/ui/lib/keys"
+import { type Key, keyToBind, matches, placeIn } from "@banda/ui/lib/keys"
 import {
   type Here,
   HostsContext,
@@ -28,7 +28,14 @@ import {
   useHereNamed,
   useHosts,
 } from "@banda/core/react"
-import type { Did, MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
+import type {
+  Did,
+  MenuAt,
+  MenuDoes,
+  MenuRow,
+  Over,
+  Source,
+} from "@banda/ui/module"
 import {
   ChevronLeftIcon,
   FileIcon,
@@ -144,7 +151,6 @@ export const BandaMenu = memo(function BandaMenu({
         used,
         usualLabel,
         rows: heard[id]?.rows ?? NO_ROWS,
-        over: heard[id]?.over,
       })),
     [finding, heard]
   )
@@ -248,6 +254,7 @@ export const BandaMenu = memo(function BandaMenu({
               projects={projects}
               found={found}
               asking={asking}
+              over={inside && heard[inside.id]?.over}
               onLooking={setLooking}
               escapeRef={escapeRef}
               onChoose={(row) => {
@@ -326,6 +333,7 @@ function Menu({
   projects,
   found,
   asking,
+  over: says,
   onLooking,
   escapeRef,
   onChoose,
@@ -339,6 +347,8 @@ function Menu({
   found: readonly Found[]
   /** Whether a source still waits for its answer. */
   asking: boolean
+  /** What the source gone into says over its rows (`FindProps.found`). */
+  over?: Over
   onLooking: (looking: Looking) => void
   escapeRef: React.RefObject<() => boolean>
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
@@ -364,7 +374,7 @@ function Menu({
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
   const numbered = into?.numbered
-  const over = found.find((one) => one.id === into?.id)?.over
+  const over = into && says
   // Before the paint, so no row is drawn for the words before.
   const only = entered ? undefined : into
   useLayoutEffect(
@@ -432,7 +442,7 @@ function Menu({
   // key sheet has some 150. One in view would be drawn a frame late so.
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
   // A number alone in the field chooses its row, till another is picked.
-  const place = numbered && over?.typed && spot === FIRST ? placeIn(query) : -1
+  const place = over?.typed && spot === FIRST ? placeIn(query) : -1
   const numberedAt = rows[place] && { index: place, id: rows[place].id }
   const active = chosenAt(rows, numberedAt ?? spot)
   const current = rows[active]
@@ -702,7 +712,7 @@ function Menu({
       event.preventDefault()
       return goBack()
     }
-    // Words typed in a Question answer it, by whatever Enter.
+    // Words typed in a numbered source are for it alone.
     const asking = ask !== undefined && !numbered && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
@@ -959,9 +969,6 @@ const SAID = 2600
 /** Whether a key is pressed with none held. */
 const bare = (event: React.KeyboardEvent) =>
   !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey
-
-/** The place of the row a number names, 1 to 9; -1 for any other words. */
-const placeIn = (words: string) => (/^[1-9]$/.test(words) ? +words - 1 : -1)
 
 const LEFT: Key = { code: "ArrowLeft" }
 const RIGHT: Key = { code: "ArrowRight" }

@@ -8,12 +8,7 @@
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
 import { type Key, sameKey } from "@banda/ui/lib/keys"
-import type {
-  MenuAct,
-  MenuRow,
-  Over,
-  Source as RowSource,
-} from "@banda/ui/module"
+import type { MenuAct, MenuRow, Source as RowSource } from "@banda/ui/module"
 import {
   ADD_BRANCH,
   ADD_BRANCHES,
@@ -263,7 +258,6 @@ export type Found = Pick<
   "id" | "label" | "kind" | "sift" | "used" | "usualLabel"
 > & {
   rows: readonly MenuRow[]
-  over?: Over
 }
 
 /** The one list of what fits the words, whatever it is (ADR 0233,

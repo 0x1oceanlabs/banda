@@ -179,7 +179,7 @@ test("Enter on a Task that asks looks into its Question; on any other it opens i
   const [asking, idle] = rows({
     s1: [task("a", { mark: "asking", asks }), task("b")],
   })
-  expect(asking).toMatchObject({ verb: "Answer", inside: { label: "a" } })
+  expect(asking).toMatchObject({ inside: { label: "a" } })
   expect(asking.run).toBeUndefined()
   // Enter's key stands once in Tab's list, on what Enter does.
   expect(
