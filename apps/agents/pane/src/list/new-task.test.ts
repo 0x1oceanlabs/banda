@@ -1,17 +1,16 @@
 /** A new Task looked into from the Banda menu. */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { HarnessView } from "@banda/contract/harnesses"
-import type { FindProps, MenuRow, Source, WindowApi } from "@banda/ui/module"
+import type { FindProps, MenuRow, WindowApi } from "@banda/ui/module"
 import { expect, test, vi } from "vitest"
 import type { Group } from "../composer/where"
-import { newRows, newTaskIn, type Picked } from "./new-task"
+import { newRows, newTaskIn, OFFERS, type Picked } from "./new-task"
 
 const id = (one: string) => one as ProjectId
 const project = (name: string, source?: string) =>
   ({ id: name, name, folder: `/${name}`, source }) as unknown as ProjectSummary
-const harness = (name: string, enabled = true) =>
-  ({ id: name, name, enabled }) as unknown as HarnessView
-const all = [harness("claude"), harness("codex"), harness("off", false)]
+const harness = (name: string) =>
+  ({ id: name, name, enabled: true }) as unknown as HarnessView
 
 const here: Group = {
   away: false,
@@ -33,62 +32,65 @@ const placesOf = (groups: Group[]) => ({
   nameOf: ({ named }: Group) =>
     named ?? ({ name: "mac", icon: "laptop" } as const),
 })
-const rowsOf = (more: Partial<Picked> = {}, groups = [here, arc]) =>
-  newRows({ project: id("banda"), ask: "", ...more }, placesOf(groups), all)
+const known = (groups: Group[], more = {}) => ({
+  places: placesOf(groups),
+  harnesses: [harness("claude"), harness("codex")],
+  starts: "codex",
+  ...more,
+})
+const both = [here, arc]
+const picking = (more: Partial<Picked> = {}): Picked => ({
+  project: id("banda"),
+  ask: "",
+  ...more,
+})
 const named = (rows: MenuRow[]) =>
   rows.map(({ title, aside }) => (aside ? `${title}: ${String(aside)}` : title))
-/** The rows of the list row `title` leads to. */
-function inList(rows: MenuRow[], title: string): MenuRow[] {
-  const { Find } = rows.find((row) => row.title === title)!.inside as Source
-  return listed(Find as never)
-}
-vi.mock("react", async (real) => ({
-  ...(await real<typeof import("react")>()),
-  useLayoutEffect: (run: () => void) => run(),
-}))
-function listed(Find: (props: FindProps) => null): MenuRow[] {
-  let rows: readonly MenuRow[] = []
-  Find({
-    found: (said: readonly MenuRow[]) => void (rows = said),
-  } as Partial<FindProps> as FindProps)
-  return [...rows]
+/** What Enter on the first row of `rows` asks for. */
+function started(rows: MenuRow[]) {
+  const run = vi.fn()
+  rows[0]!.run?.({ run } as unknown as WindowApi)
+  return run.mock.calls[0]
 }
 
-test("it says where it starts and on which Agent, and starts once it is asked something", () => {
-  expect(named(rowsOf())).toEqual([
+test("it says where it starts and on which Agent, its machine's own unless one is picked, and starts once it is asked something", () => {
+  expect(named(newRows(picking(), known(both)))).toEqual([
     "Project: banda",
-    "Agent: claude",
+    "Agent: codex",
     "Machine: mac",
   ])
-  const run = vi.fn()
-  const window = { run } as unknown as WindowApi
-  const [start] = rowsOf({ ask: "Fix it", harness: "codex" })
-  expect(start).toMatchObject({ title: "“Fix it”", verb: "Start" })
-  start!.run?.(window)
-  expect(run).toHaveBeenLastCalledWith("task.new", {
-    project: "banda",
-    ask: "Fix it",
-    harness: "codex",
-  })
-  // One that is not on that machine leaves it to its first.
-  const [other] = rowsOf({ ask: "Fix it", harness: "gone" })
-  other!.run?.(window)
-  expect(run).toHaveBeenLastCalledWith("task.new", {
-    project: "banda",
-    ask: "Fix it",
-  })
+  const ask = "Fix it"
+  const asked = newRows(picking({ ask, harness: "claude" }), known(both))
+  expect(asked[0]).toMatchObject({ title: "“Fix it”", verb: "Start" })
+  expect(started(asked)).toEqual([
+    "task.new",
+    { project: "banda", ask, harness: "claude" },
+  ])
+  // None picked, or one that machine has not: it is that machine's to say.
+  for (const harness of [undefined, "gone"])
+    expect(started(newRows(picking({ ask, harness }), known(both)))).toEqual([
+      "task.new",
+      { project: "banda", ask },
+    ])
+})
+
+test("a pick holds while its machine has not said its Agents, and nothing untrue is said of them", () => {
+  const silent = known(both, { harnesses: undefined, starts: undefined })
+  const rows = newRows(picking({ ask: "Fix it", harness: "claude" }), silent)
+  expect(named(rows)).toContain("Agent")
+  expect(started(rows)![1]).toMatchObject({ harness: "claude" })
+  const none = known(both, { harnesses: [] })
+  expect(named(newRows(picking(), none))).toContain("Agent: None is set up")
 })
 
 test("with one machine it asks for none; in no Project it says so", () => {
-  expect(named(rowsOf({ project: id("m0") }, [here]))).toEqual([
-    "Project: No Project",
-    "Agent: claude",
-  ])
+  const rows = newRows(picking({ project: id("m0") }), known([here]))
+  expect(named(rows)).toEqual(["Project: No Project", "Agent: codex"])
 })
 
 test("a pick leads into it anew, on that Project's machine, with the words kept", () => {
-  const rows = rowsOf({ ask: "Fix it" })
-  const projects = inList(rows, "Project")
+  const picked = picking({ ask: "Fix it" })
+  const projects = OFFERS.project(picked, known(both))
   expect(projects.map(({ title, chosen }) => [title, chosen])).toEqual([
     ["No Project", false],
     ["banda", true],
@@ -100,18 +102,19 @@ test("a pick leads into it anew, on that Project's machine, with the words kept"
     "site",
     "Fix it",
   ])
-  const machines = inList(rows, "Machine")
-  expect(machines[1]!.inside?.on).toBe("banda-arc")
-  expect(inList(rows, "Agent").map(({ title }) => title)).toEqual([
-    "claude",
-    "codex",
+  expect(OFFERS.machine(picked, known(both))[1]!.inside?.on).toBe("banda-arc")
+  const agents = OFFERS.agent(picked, known(both))
+  expect(agents.map(({ title, chosen }) => [title, chosen])).toEqual([
+    ["claude", false],
+    ["codex", true],
   ])
 })
 
 test("a machine it cannot go to says why, and changes nothing", async () => {
-  const [, away] = inList(rowsOf({}, [here, { ...arc, away: true }]), "Machine")
-  expect(away).toMatchObject({ title: "arc", aside: "away" })
-  await expect(away!.here?.()).rejects.toThrow("Not on arc: away")
+  const away = known([here, { ...arc, away: true }])
+  const row = OFFERS.machine(picking(), away)[1]!
+  expect(row).toMatchObject({ title: "arc", aside: "away" })
+  await expect(row.here?.()).rejects.toThrow("Not on arc: away")
 })
 
 test("it keeps the words typed last", () => {

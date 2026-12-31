@@ -78,7 +78,12 @@ test("it is sent once and said so; refused, the words wait in the Arc's message 
   await askArc(window, to, "hi")
   expect(commandAt).toHaveBeenCalledExactlyOnceWith(
     "agents.send",
-    { thread: "a1", text: "hi", from: { machine: "arc", here: true } },
+    {
+      thread: "a1",
+      text: "hi",
+      from: { machine: "arc", here: true },
+      steer: true,
+    },
     project,
     expect.any(String),
     { once: true }
