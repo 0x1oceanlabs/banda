@@ -8,7 +8,7 @@ import { MachineIcon } from "@banda/ui/components/machine-icon"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { useLayoutEffect, useMemo } from "react"
 import { machineIn } from "./look-in"
-import { stateWords } from "./words"
+import { stateWords, THIS_MACHINE } from "./words"
 
 /** Each machine, found by its name; one out of reach says so. `here` is this
  * one, once its engine said its name. */
@@ -16,7 +16,7 @@ export const machineRows = (
   hosts: readonly Shown[],
   here?: Named
 ): MenuRow[] => [
-  ...(here ? [{ ...rowOf(here), detail: "This machine" }] : []),
+  ...(here ? [{ ...rowOf(here), detail: THIS_MACHINE.name }] : []),
   ...hosts.map(({ name, named, state }) => ({
     ...rowOf(named, name),
     aside: state.state === "live" ? undefined : stateWords(state),
