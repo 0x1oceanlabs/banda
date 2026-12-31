@@ -75,3 +75,50 @@ test("one answered, gone or that takes more leads to its Task alone", () => {
   }
   expect(open).toHaveBeenCalledTimes(3)
 })
+
+const form = [
+  {
+    id: "days",
+    title: "days",
+    required: true,
+    secret: false,
+    other: "own",
+    input: {
+      kind: "choice",
+      default: "b",
+      choices: [
+        { value: "a", name: "One" },
+        { value: "b", name: "Two" },
+      ],
+    },
+  },
+  {
+    id: "own",
+    title: "own",
+    required: false,
+    secret: false,
+    input: { kind: "text" },
+  },
+]
+
+test("where own words answer, a number alone keeps the answers, and any more is those words", async () => {
+  const send = vi.fn(async () => ({ did: "", back: true as const }))
+  const asks = { ...question, form, app: "agents.asks" } as QuestionBody
+  const titles = (words: string) =>
+    askedRows(asks, words, at, send).map((row) => row.title)
+  expect(titles("2")).toEqual(["One", "Two"])
+  // No answer has that number.
+  expect(titles("7")).toEqual(["“7”"])
+  const [own] = askedRows(asks, "2 days", at, send)
+  expect(own.title).toBe("“2 days”")
+  await own.here?.()
+  expect(send).toHaveBeenCalledWith(
+    { choice: "both", values: { own: "2 days" } },
+    "2 days"
+  )
+  // The Agent's own pick says so, as its card does.
+  expect(askedRows(asks, "", at, send).map((row) => row.aside)).toEqual([
+    undefined,
+    "Recommended",
+  ])
+})

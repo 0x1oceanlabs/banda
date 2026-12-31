@@ -3,11 +3,13 @@ import { expect, test } from "@playwright/test"
 import {
   addWork,
   bandaMenu,
+  call,
   draftTask,
   openNew,
   placeOf,
   read,
   startWindow,
+  tasksOf,
   type Window,
   terminalTile,
   ownTile,
@@ -360,12 +362,12 @@ test("an Agent's question is answered in the Banda menu, and Enter alone answers
   await page.keyboard.press("Enter")
   await expect(answers).toHaveCount(2)
   await expect(menu.getByRole("status")).toHaveCount(0)
-  // Its number chooses, and writes nothing.
+  // Its number chooses, and sends nothing.
   await page.keyboard.press("2")
   await expect(menu.getByRole("option", { selected: true })).toContainText(
     "Blue"
   )
-  await expect(field).toHaveValue("")
+  await expect(field).toHaveValue("2")
   await expect(asked).toBeVisible()
   await page.keyboard.press("Enter")
   await expect(menu.getByRole("status")).toHaveText("Answered: Blue")
@@ -380,10 +382,60 @@ test("an Agent's question is answered in the Banda menu, and Enter alone answers
   await bandaMenu(page)
   await page.keyboard.press("Enter")
   await expect(answers).toHaveCount(2)
-  await field.fill("Green")
-  await expect(answers).toHaveText(/Green/)
+  // A number they start with is not lost, and answers nothing.
+  await page.keyboard.type("2")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Blue"
+  )
+  await page.keyboard.type(" greens")
+  await expect(answers).toHaveText(/2 greens/)
   await page.keyboard.press("Enter")
-  await expect(menu.getByRole("status")).toHaveText("Answered: Green")
+  await expect(menu.getByRole("status")).toHaveText("Answered: 2 greens")
   await page.keyboard.press("Escape")
-  await expect(thread.getByText("You chose Green.")).toBeVisible()
+  await expect(thread.getByText("You chose 2 greens.")).toBeVisible()
+})
+
+test("a Question answered elsewhere while the Banda menu shows it says so, and is answered no more", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect.poll(() => tasksOf(window)[0]?.latest?.state).toBe("done")
+  const task = tasksOf(window)[0]!.id
+  const ask = (title: string, about: string) =>
+    call(window, "agents.ask", {
+      task,
+      title,
+      about,
+      choices: [
+        { name: "Merge both", pick: true, note: "The window and the bar" },
+        { name: "Not yet" },
+      ],
+    })
+  ask("Merge the last sizes?", "Checks passed. No key got slower.")
+  await expect(thread.getByText("Merge the last sizes?").last()).toBeVisible()
+
+  const menu = await bandaMenu(page)
+  const answers = menu.getByRole("option")
+  await page.keyboard.press("Enter")
+  await expect(menu.getByText("No key got slower.")).toBeVisible()
+  await expect(answers).toHaveCount(2)
+  await expect(answers.first()).toContainText("Recommended")
+  await page.keyboard.press("1")
+  const item = tasksOf(window)[0]!.asking![0]!.item
+  call(window, "agents.answer", { item, choice: "decline" })
+  await expect(menu.getByText("Skipped")).toBeVisible()
+  await expect(answers).toHaveText(["Open the Task"])
+
+  // One about more than a glance is not cut: it is answered in its Task.
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  ask("And these?", "| Size | Now |\n|---|---|\n| Row | 44 |")
+  await expect(thread.getByText("And these?").last()).toBeVisible()
+  await bandaMenu(page)
+  await page.keyboard.press("Enter")
+  await expect(menu.getByText("answered in its Task")).toContainText("Table")
+  await expect(answers).toHaveText(["Open the Task"])
 })

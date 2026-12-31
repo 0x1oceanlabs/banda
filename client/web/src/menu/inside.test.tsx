@@ -106,6 +106,21 @@ const question: Source = {
   },
 }
 const asks = [{ kind: "inside", id: "question", source: question } as const]
+/** One that takes own words: a number is written, and chooses alone. */
+const open: Source = {
+  ...question,
+  id: "open",
+  Find: function Find({ words, found }: FindProps) {
+    useLayoutEffect(() => {
+      const own = words.length > 1
+      const rows = own
+        ? [{ ...answer(words), byHand: undefined } as MenuRow]
+        : [answer("Yes"), answer("No")]
+      found(rows, false, { typed: true })
+    }, [words, found])
+    return null
+  },
+}
 const chosen = () =>
   document.querySelector("[role=option][aria-selected=true]")?.textContent
 
@@ -443,6 +458,40 @@ test("a Question's answer is sent only once moved to or its number pressed; then
   expect(status()).toBe("Answered: Yes")
   expect(document.body.textContent).not.toContain("Merge it?")
   expect(field().placeholder).toBe("Search or do anything")
+})
+
+test("where own words answer, a number is written: alone it chooses, and with more it is those words", async () => {
+  await show({
+    ...openingAt(),
+    path: [{ kind: "inside", id: "open", source: open }],
+  })
+  await type("2")
+  expect(chosen()).toBe("No")
+  await press("ArrowUp")
+  expect(chosen()).toBe("Yes")
+  await type("")
+  expect(chosen()).toBeUndefined()
+  await type("2 ")
+  expect(chosen()).toBe("No")
+  await type("2 days")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("2 days")
+})
+
+test("Enter held down sends once, and does nothing where the menu went back to", async () => {
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  const held = new KeyboardEvent("keydown", {
+    key: "Enter",
+    code: "Enter",
+    repeat: true,
+    bubbles: true,
+  })
+  await act(async () => field().dispatchEvent(held))
+  expect(sent).toHaveBeenCalledOnce()
+  expect(ran).not.toHaveBeenCalled()
+  expect(status()).toBe("Answered: Yes")
 })
 
 test("an answer on its way is sent once, and one refused keeps the Question", async () => {

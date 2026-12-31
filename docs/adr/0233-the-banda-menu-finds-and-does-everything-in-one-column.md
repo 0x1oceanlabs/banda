@@ -80,10 +80,14 @@ the theme and turns on "keep awake" without leaving it.
      as its one exception.
    - Enter on a Task that asks looks into its Question. No ready answer is
      chosen there till the Person moves to it or presses its number, and a
-     number only chooses: an Enter too many sends nothing. Words of the
-     Person's own answer it where it takes them. What needs more than a
-     pick, as a plan or several questions, is answered in its Task, and so
-     is a choice that would be kept for next time.
+     number only chooses: an Enter too many, or one held down, sends
+     nothing more. Words of the Person's own answer it where it takes them,
+     and a number they start with is theirs.
+   - What it is about stands under it whole, and is never cut: where that is
+     more than four lines of plain words, or holds a picture, a table, a
+     diagram, code or a link, the Question is answered in its Task, and the
+     menu only leads there. So is what needs more than a pick, as a plan or
+     several questions, and a choice that would be kept for next time.
 
 4. **One looks inside a row** that leads somewhere: a Project, the theme, a
    Task, a machine. `→` at the end of the words goes in, and so does Enter

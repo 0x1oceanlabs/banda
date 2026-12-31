@@ -2,7 +2,7 @@
 import type { Choice, Field } from "@banda/contract/agents"
 import { expect, test } from "vitest"
 import type { QuestionBody } from "../thread/asks"
-import { readyOf } from "./ready"
+import { glanceOf, readyOf } from "./ready"
 
 const choice = (id: string, allows: boolean, always = false): Choice => ({
   id,
@@ -48,7 +48,7 @@ test("a yes or no is answered by its choices, but none kept for next time", () =
   )
   expect(ready?.answers).toEqual([
     { id: "yes", name: "yes", reply: { choice: "yes" } },
-    { id: "no", name: "no", declines: true, reply: { choice: "no" } },
+    { id: "no", name: "no", reply: { choice: "no" } },
   ])
   expect(ready?.own).toBeUndefined()
 })
@@ -98,4 +98,52 @@ test("what takes more than a pick is answered in its Task", () => {
     { form: [own] },
   ] as Partial<QuestionBody>[])
     expect(readyOf(question(more))).toBeUndefined()
+})
+
+test("it asks by its field where its own title says nothing", () => {
+  const ready = readyOf(
+    question({
+      title: "Please answer the following questions.",
+      form: [
+        { ...colour, description: "Which colour for the **marks**?" },
+        own,
+      ],
+    })
+  )
+  expect(ready?.title).toBe("Which colour for the **marks**?")
+  // Else the field's name and help are part of what it is about.
+  const named = question({
+    form: [{ ...colour, description: "For good." }, own],
+  })
+  expect(readyOf(named)).toMatchObject({
+    title: "Merge it?",
+    about: "Colour\nFor good.",
+  })
+})
+
+test("what it is about is read here whole, where it is short plain words", () => {
+  expect(readyOf(question({ note: "It costs `5 €`." }))?.about).toBe(
+    "It costs 5 €."
+  )
+  expect(
+    glanceOf("Two PRs,\nboth **green**.\n\n- the menu\n- the bar\n\n1. now")
+  ).toBe("Two PRs, both green.\n• the menu\n• the bar\n1. now")
+  const four = "word ".repeat(70)
+  expect(glanceOf(four)).toBe(four.trim())
+})
+
+test.each([
+  ["more than four lines", "word ".repeat(75)],
+  ["a list of five", "- a\n- b\n- c\n- d\n- e"],
+  ["a picture", "See ![it](/a.png)"],
+  ["a table", "| a | b |\n|---|---|\n| 1 | 2 |"],
+  ["a table with no line at its edge", "a | b\n--- | ---\n1 | 2"],
+  ["a diagram", "```mermaid\ngraph TD\n```"],
+  ["code", "Run:\n\n```sh\nrm -rf dist\n```"],
+  ["code set in", "Run:\n\n    rm -rf dist"],
+  ["a formula", "$$\nx^2\n$$"],
+  ["a heading", "## Why\n\nIt is due."],
+  ["a link", "As [the plan](https://a.b) says."],
+])("one about %s is answered in its Task", (_, about) => {
+  expect(readyOf(question({ about }))).toBeUndefined()
 })
