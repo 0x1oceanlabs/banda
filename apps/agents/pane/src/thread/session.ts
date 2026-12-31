@@ -641,7 +641,7 @@ export function useThreadSession({
     const sent = told
       ? await run().catch((error: unknown) => void told(problem(error, what)))
       : await sending.act(named(what, run))
-    if (sent && thread) wroteTo.put(thread, true)
+    if (sent) wroteTo.put(thread ?? sent.task, true)
     if (sent && thread && discussion.discusses)
       discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {
@@ -708,6 +708,7 @@ export function useThreadSession({
     const command = newId()
     const target = destinationOf(project, thread)
     const discussion = discussing(project, thread, state?.sideOf)
+    wroteTo.put(thread, true)
     const queuedHere = queued.add(
       {
         call: {
