@@ -56,7 +56,7 @@ const OPEN: Key = { code: "Enter" }
 const BESIDE: Key = { code: "Enter", shift: true }
 
 /** How many the empty menu says at most of what needs the Person, what
- * works and, with neither, what they had open last. */
+ * works and, with neither, what changed last. */
 const MOST = { needs: 4, works: 3, recent: 3 }
 
 /** What a Task's row is said by, besides what lists it. */
@@ -93,10 +93,10 @@ export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
 /** The empty menu's Tasks, as the sidebar's Inbox has them: what calls the
  * Person, its Projects first, then what works, and no more than fit with a
  * first look at what comes under them: the sidebar has them all. With
- * neither there is room for the last ones open, to go back to (ADR 0233,
+ * neither there is room for what changed last, to go back to (ADR 0233,
  * decision 8). */
 export function nowRows(
-  { projects, turn, working, open }: Inbox,
+  { projects, turn, working, rest }: Inbox,
   at: TasksAt
 ): MenuRow[] {
   const done = ({ listed }: Row) => callWordOf(listed, at.now) === "Done"
@@ -126,7 +126,13 @@ export function nowRows(
   ]
   return now.length > 0
     ? now
-    : under("Recent Tasks", open.slice(0, MOST.recent).map(rowed))
+    : under(
+        "Recent Tasks",
+        rest
+          .toSorted((a, b) => b.listed.changed - a.listed.changed)
+          .slice(0, MOST.recent)
+          .map(rowed)
+      )
 }
 
 /** A Project that waits for the Person: Enter does its card's first act,

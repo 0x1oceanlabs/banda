@@ -6,6 +6,7 @@
  */
 import { useContext, useLayoutEffect, useMemo } from "react"
 import { Refused } from "@banda/contract"
+import { useHosts } from "@banda/core/react"
 import type { Bind } from "@banda/contract/look"
 import {
   type Key,
@@ -37,7 +38,7 @@ import {
 } from "lucide-react"
 import { ARROWS, KeyCaps } from "@banda/ui/components/kbd"
 import { addProject } from "../menu"
-import { useYourTurn } from "../sidebar"
+import { useInbox } from "../sidebar"
 import { useThemeRow } from "../theme/source"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import type { Shell } from "../window/actions"
@@ -96,7 +97,7 @@ export function actionRows(
 }
 
 /** What the empty menu offers of them: Add Project first while there is no
- * Project (`none`), and no way to what calls while nothing does. */
+ * Project on any machine (`none`), and no way to what calls while nothing does. */
 export function suggestedRows(
   force: InForce,
   theme: MenuRow | undefined,
@@ -105,12 +106,11 @@ export function suggestedRows(
   const rows = actionRows(force, theme, false).filter(
     ({ id }) => calls || id !== "action:calls.answer"
   )
-  if (!none) return rows
-  const adding = rows.find(({ id }) => id === addProject.id)
-  return [
-    ...(adding ? [{ ...adding, usual: true as const }] : []),
-    ...rows.filter((row) => row !== adding),
-  ]
+  return none
+    ? rows.map((row) =>
+        row.id === addProject.id ? { ...row, usual: "first" as const } : row
+      )
+    : rows
 }
 
 /** The key sheet's rows: every action by section, a family as one row,
@@ -351,8 +351,13 @@ function FindSuggested({ found }: Pick<FindProps, "found">) {
   const force = useContext(ActionsInForce)
   const theme = useThemeRow()
   const projects = useMenuProjects()
-  const calls = useYourTurn(projects) > 0
-  const none = projects.every((project) => project.scratch)
+  const hosts = useHosts()
+  // The Tasks alone, which it walks: a Project's card it does not go to.
+  const calls = useInbox(projects).turn.length > 0
+  const none = [
+    ...projects,
+    ...hosts.flatMap((host) => host.projects ?? []),
+  ].every((project) => project.scratch)
   const rows = useMemo(
     () => suggestedRows(force, theme, { calls, none }),
     [force, theme, calls, none]

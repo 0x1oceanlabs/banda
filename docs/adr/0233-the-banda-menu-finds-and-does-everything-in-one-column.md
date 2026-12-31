@@ -102,10 +102,10 @@ the theme and turns on "keep awake" without leaving it.
    the sidebar has them all. A Project that waits for the Person stands
    first among the four, as in Your turn. Where more call, one that is done
    is left out before one that asks or failed. One at work says what its
-   Agent does. With nothing that calls or works, "Recent Tasks" has the last
-   three open, to go back to. "Suggested" starts with a usual action, New
-   Task until another is used more; Add Project leads it only while there is
-   no Project.
+   Agent does. With nothing that calls or works, "Recent Tasks" has the
+   three that changed last, to go back to. "Suggested" starts with a usual
+   action, New Task until another is used more; Add Project leads it only
+   while there is no Project on any machine.
 
 9. **A module gives rows, and the menu knows none by name.** The contract is
    `Source`, `MenuRow` and `MenuAct` in `@banda/ui/module`:

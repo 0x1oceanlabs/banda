@@ -127,7 +127,7 @@ const foundFor = (words: string, entered?: ProjectId): Found[] => [
               ],
               projects: [],
               working: [],
-              open: [],
+              rest: [],
             },
             { projects, now: 10 }
           ),

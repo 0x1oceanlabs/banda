@@ -17,7 +17,8 @@ export function mostUsed(
   const ranked = rows
     .filter((row) => row.usual || weight(row.id) > 0)
     .toSorted((a, b) => weight(b.id) - weight(a.id))
-  const lead = ranked.find((row) => row.usual)
+  const lead =
+    rows.find((row) => row.usual === "first") ?? ranked.find((row) => row.usual)
   const usual = rows.filter((row) => row.usual).length
   const kept = (row: MenuRow) => row === lead || row.usual === "kept"
   const room = usual - ranked.filter(kept).length

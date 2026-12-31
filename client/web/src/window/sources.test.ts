@@ -48,11 +48,11 @@ const asked = (one: { run?: (window: WindowApi) => void }) => {
   return run.mock.calls[0]
 }
 
-test("the empty menu says what calls the Person, then what works, as the sidebar has them, a few of each; with neither, the last ones open", () => {
+test("the empty menu says what calls the Person, then what works, as the sidebar has them, a few of each; with neither, what changed last", () => {
   const counted = (
     turn: Listed[],
     working: Listed[] = [],
-    open: Listed[] = [],
+    rest: Listed[] = [],
     asks: ("missing" | "closed")[] = []
   ) => {
     const rowed = (stand: "turn" | "working" | "open") => (listed: Listed) => ({
@@ -65,7 +65,7 @@ test("the empty menu says what calls the Person, then what works, as the sidebar
         projects: asks.map((asks) => ({ project: gone, asks })),
         turn: turn.map(rowed("turn")),
         working: working.map(rowed("working")),
-        open: open.map(rowed("open")),
+        rest: rest.map(rowed("open")),
       },
       { projects: [banda], now: 10 }
     )
@@ -111,14 +111,14 @@ test("the empty menu says what calls the Person, then what works, as the sidebar
     "Open folder",
     "Remove…",
   ])
-  // The last open ones only while nothing calls and nothing works.
-  const open = many(5, "idle")
-  expect(counted([], [], open).map((row) => [row.heading, row.title])).toEqual([
-    ["Recent Tasks", "idle0"],
-    ["Recent Tasks", "idle1"],
+  // What changed last only while nothing calls and nothing works.
+  const calm = many(5, "idle").map((one, i) => ({ ...one, changed: i }))
+  expect(counted([], [], calm).map((row) => [row.heading, row.title])).toEqual([
+    ["Recent Tasks", "idle4"],
+    ["Recent Tasks", "idle3"],
     ["Recent Tasks", "idle2"],
   ])
-  expect(counted([], many(1, "working"), open)).toHaveLength(1)
+  expect(counted([], many(1, "working"), calm)).toHaveLength(1)
 })
 
 test("in a Project, its Tasks alone, in that order", () => {
