@@ -35,12 +35,13 @@ import { bytes, monthDay } from "@banda/ui/lib/words"
 export const RowView = memo(function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
     case "found": {
-      const { icon, title, detail, aside, keys, chosen } = row.row
+      const { icon, title, detail, aside, keys, chosen, whole } = row.row
       return (
         <Parts
           icon={icon}
           title={title}
           detail={detail}
+          whole={whole}
           end={
             <>
               {aside}
@@ -158,6 +159,7 @@ function Parts({
   detail,
   end,
   quiet,
+  whole,
 }: {
   icon: React.ReactNode
   title: string
@@ -165,22 +167,35 @@ function Parts({
   end?: React.ReactNode
   /** It is there, but not now. */
   quiet?: boolean
+  /** On the lines it needs (`MenuRow.whole`). */
+  whole?: boolean
 }) {
   return (
     <>
       <Sign>{icon}</Sign>
-      <span
-        className={cn(
-          "min-w-0 truncate",
-          detail && "max-w-3/4",
-          quiet && "text-muted-foreground"
-        )}
-      >
-        {title}
-      </span>
-      <span className="min-w-0 flex-1 truncate text-muted-foreground">
-        {detail}
-      </span>
+      {whole ? (
+        <span className="min-w-0 flex-1 py-2 wrap-anywhere">
+          {title}
+          {detail && (
+            <span className="ml-3 text-muted-foreground">{detail}</span>
+          )}
+        </span>
+      ) : (
+        <>
+          <span
+            className={cn(
+              "min-w-0 truncate",
+              detail && "max-w-3/4",
+              quiet && "text-muted-foreground"
+            )}
+          >
+            {title}
+          </span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground">
+            {detail}
+          </span>
+        </>
+      )}
       <span className="flex shrink-0 items-center gap-2 text-meta text-muted-foreground">
         {end}
       </span>

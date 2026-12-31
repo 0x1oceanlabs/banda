@@ -124,6 +124,11 @@ const open: Source = {
 const chosen = () =>
   document.querySelector("[role=option][aria-selected=true]")?.textContent
 
+const told = vi.hoisted(() => vi.fn())
+vi.mock("@banda/ui/components/sonner", async (real) => ({
+  ...(await real<typeof import("@banda/ui/components/sonner")>()),
+  toast: { error: told },
+}))
 vi.mock("../registry", async (real) => ({
   ...(await real<typeof import("../registry")>()),
   get sources() {
@@ -521,4 +526,48 @@ test("an answer that lands after the Person stepped back takes them no further",
   expect(rows()).toEqual(["Warm", "Cold"])
   await act(async () => land())
   expect(rows()).toEqual(["Warm", "Cold"])
+})
+
+test("the second click of a double click answers nothing", async () => {
+  await show({ ...openingAt(), path: asks })
+  const click = (detail: number) =>
+    act(async () => {
+      document
+        .querySelector("[role=option]")!
+        .dispatchEvent(new MouseEvent("click", { detail, bubbles: true }))
+    })
+  await click(2)
+  expect(sent).not.toHaveBeenCalled()
+  await click(1)
+  expect(sent).toHaveBeenCalledExactlyOnceWith("Yes")
+})
+
+test("Enter that takes what an input method offers sends nothing", async () => {
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await act(async () => {
+    field().dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        isComposing: true,
+        bubbles: true,
+      })
+    )
+  })
+  expect(sent).not.toHaveBeenCalled()
+})
+
+test("an answer refused once the menu is shut is told in a toast", async () => {
+  told.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  await show(null)
+  await vi.waitFor(() =>
+    expect(document.querySelector("[role=combobox]")).toBeNull()
+  )
+  await act(async () => refuse(new Error("no")))
+  expect(told).toHaveBeenCalledOnce()
 })

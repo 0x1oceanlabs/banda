@@ -4,7 +4,7 @@
  * the one door, `agents.answer`. No ready answer is chosen till the Person
  * moves to it or presses its number, so an Enter too many sends nothing.
  */
-import type { ProjectId } from "@banda/contract"
+import { type ProjectId, Refused } from "@banda/contract"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import type {
@@ -20,9 +20,10 @@ import { cn } from "@banda/ui/lib/utils"
 import { mayChange } from "@banda/ui/status"
 import { ArrowRightIcon, PencilIcon } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
-import { answeredOf, holdsOf, leadOf, plain } from "../asking/asking"
-import { readyOf, type Reply } from "../asking/ready"
+import { answeredOf, holdsOf, leadOf } from "../asking/asking"
+import { bare, readyOf, type Reply } from "../asking/ready"
 import type { QuestionBody } from "../thread/asks"
+import { useLate } from "../use-late"
 import { showTask } from "./answering"
 
 /** What of its Task changes a Question. */
@@ -68,15 +69,23 @@ function Asked({
   const body = live.state === "ready" ? live.view.items[0]?.body : undefined
   const question = body?.kind === "question" ? body : undefined
   const loading = live.state === "loading"
-  const over = useMemo(() => overOf(question, loading), [question, loading])
+  const late = useLate()
+  const why = loading
+    ? late
+      ? "Still reading the Question…"
+      : undefined
+    : live.state === "refused" && live.refusal.code !== "not_found"
+      ? live.refusal.message
+      : "This Question is gone."
+  const over = useMemo(() => overOf(question, why), [question, why])
   const rows = useMemo(() => {
-    if (loading) return []
+    if (loading && !late) return []
     const send = async (reply: Reply, said: string) => {
       await engine.command("agents.answer", { item, ...reply }, project)
       return { did: `Answered: ${said}`, back: true as const }
     }
     return askedRows(question, words, { project, task, item }, send)
-  }, [loading, question, words, engine, project, task, item])
+  }, [loading, late, question, words, engine, project, task, item])
   useLayoutEffect(
     () => found(rows, loading, over),
     [found, rows, loading, over]
@@ -112,9 +121,11 @@ export function askedRows(
         id: `agents.asked.own.${at.item}`,
         title: `“${words}”`,
         icon: <PencilIcon />,
+        whole: true,
         verb: "Answer",
         here: async () => {
-          if ("refused" in reply) throw new Error(reply.refused)
+          if ("refused" in reply)
+            throw new Refused({ code: "invalid", message: reply.refused })
           return send(reply, words)
         },
         acts: [show],
@@ -134,6 +145,7 @@ export function askedRows(
               <KeyCaps keyOf={{ code: `Digit${place + 1}` }} />
             ),
             aside: answer.recommended && "Recommended",
+            whole: true,
             byHand: true,
             verb: "Answer",
             here: () => send(answer.reply, answer.name),
@@ -146,12 +158,9 @@ export function askedRows(
 
 /** What stands over the rows: what is asked, whole, as one says yes to a
  * command by it, and what it is about, at a glance. */
-function overOf(question: QuestionBody | undefined, loading: boolean): Over {
+function overOf(question: QuestionBody | undefined, why?: string): Over {
   if (!question)
-    return {
-      placeholder: "Answer",
-      head: loading ? undefined : <Quiet>This Question is gone.</Quiet>,
-    }
+    return { placeholder: "Answer", head: why && <Quiet>{why}</Quiet> }
   const { title, note, about, state } = question
   const open = state === "open"
   const ready = open ? readyOf(question) : undefined
@@ -164,8 +173,9 @@ function overOf(question: QuestionBody | undefined, loading: boolean): Over {
     head: (
       <>
         <h3 className="max-h-40 overflow-y-auto text-ui font-semibold wrap-anywhere whitespace-pre-wrap">
-          {ready?.title ?? plain(title)}
+          {ready?.title ?? bare(title)}
         </h3>
+        {ready?.decides && <Quiet>{ready.decides}</Quiet>}
         {lead && (
           <p
             className={cn(

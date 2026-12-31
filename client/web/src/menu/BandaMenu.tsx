@@ -70,6 +70,7 @@ import {
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { useActAt } from "./act-at"
+import { useDoes } from "./does"
 import { ActList } from "./ActList"
 import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
@@ -466,21 +467,14 @@ function Menu({
   }
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
-  const { busy: doing, problem: refused, act: tell, clear: untell } = useAct()
-  const standing = useRef(path)
-  useLayoutEffect(() => {
-    standing.current = path
-  }, [path])
-  const doHere = async (what: () => Promise<string | Did>) => {
+  const { busy: doing, problem: refused, does, clear: untell } = useDoes(path)
+  const doHere = async (what: () => Promise<string | Did>, name?: string) => {
     if (doing) return
     quiet()
-    const did = await tell(what)
+    const did = await does(what, name, () => goBack())
     if (did === undefined) return
     setTaking(undefined)
-    if (typeof did === "string") return setDid(did)
-    // Unless the Person went on meanwhile.
-    if (standing.current === path) goBack()
-    setDid(did.did)
+    setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -611,7 +605,7 @@ function Menu({
     else if (isOwn(row)) own(row)
     else if (here) {
       setActing(undefined)
-      void doHere(here)
+      void doHere(here, row.kind === "found" ? row.row.title : undefined)
     } else if (takes) {
       setActing(undefined)
       quiet()
@@ -655,6 +649,8 @@ function Menu({
     setActing({ row: current, words: "", at: 0 })
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
+    // Its Enter takes what an input method offers, and no row.
+    if (event.nativeEvent.isComposing) return
     if (taking) return take(event, taking)
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     // The arrows and Enter work in the act list while it is open.
@@ -706,7 +702,8 @@ function Menu({
       event.preventDefault()
       return goBack()
     }
-    const asking = ask !== undefined && matches(event, ask)
+    // Words typed in a Question answer it, by whatever Enter.
+    const asking = ask !== undefined && !numbered && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
     // Held down, it does what the first press did and nothing after it.
@@ -902,7 +899,8 @@ function Menu({
                   !isByHand(row) &&
                   pick(rows.indexOf(row))
                 }
-                onClick={() => choose(row)}
+                // The second of a double click would land on what the first led to.
+                onClick={(event) => event.detail < 2 && choose(row)}
               >
                 <RowView row={row} />
               </Suggestion>

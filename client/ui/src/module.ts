@@ -554,6 +554,9 @@ export type MenuRow = {
   usual?: true | "kept" | "first"
   /** Chosen by the arrows or a click alone (`Action.byHand`). */
   byHand?: true
+  /** Its words are never cut: they take the lines they need, as an answer
+   * the Person gives by them. */
+  whole?: true
   /** Its heading inside its source, as the key sheet's sections. */
   heading?: string
   /** The menu finds it by these too, after its title, in a source that

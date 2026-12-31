@@ -83,7 +83,7 @@ the theme and turns on "keep awake" without leaving it.
      number only chooses: an Enter too many, or one held down, sends
      nothing more. Words of the Person's own answer it where it takes them,
      and a number they start with is theirs.
-   - What it is about stands under it whole, and is never cut: where that is
+   - Its answers and what it is about stand whole, and are never cut: where that is
      more than four lines of plain words, or holds a picture, a table, a
      diagram, code or a link, the Question is answered in its Task, and the
      menu only leads there. So is what needs more than a pick, as a plan or

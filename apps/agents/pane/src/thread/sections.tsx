@@ -42,6 +42,7 @@ import {
   Settings2Icon,
 } from "lucide-react"
 import { ARRANGE } from "./arrange"
+import { useLate } from "../use-late"
 
 /** The sections the Person folded or opened, by the id of what fills each
  * (`Section.fold`), the same for every Task on this device: one not here
@@ -425,16 +426,6 @@ export function DetailsSections({
         )}
     </div>
   )
-}
-
-/** Whether it was drawn a while ago, when what its sections hold came. */
-function useLate() {
-  const [late, setLate] = useState(false)
-  useEffect(() => {
-    const after = setTimeout(() => setLate(true), 1000)
-    return () => clearTimeout(after)
-  }, [])
-  return late
 }
 
 /** A section's ⋯: hide it, move it by one, or edit them all. */
