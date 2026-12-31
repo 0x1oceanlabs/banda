@@ -7,10 +7,8 @@ import { layoutRows, viewsSource } from "./ViewMenu"
 const views = (words: string, now: GroupBy = "none") =>
   menuOf({
     words,
-    at: "root",
     inside: { kind: "inside", id: "views", source: viewsSource },
     sources: {
-      actions: [],
       found: [{ ...viewsSource, rows: layoutRows(now) }],
       weight: () => 0,
     },

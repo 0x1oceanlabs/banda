@@ -49,10 +49,13 @@ function rowOf(row: LookRow): MenuRow {
   }
 }
 
-/** The one row at the root, among the Actions, which have no icon. */
-export const rootRows = (now: ThemeNow): MenuRow[] => [
-  { id: "theme", title: "Theme", aside: themeDetail(now), inside: schemes },
-]
+/** The one row among the actions, which have no icon. */
+export const themeRow = (now: ThemeNow): MenuRow => ({
+  id: "theme",
+  title: "Theme",
+  aside: themeDetail(now),
+  inside: schemes,
+})
 
 /** The schemes of the theme in force, then the way to the themes. */
 export const schemesIn = (now: ThemeNow): MenuRow[] => [
@@ -69,7 +72,6 @@ export const schemesIn = (now: ThemeNow): MenuRow[] => [
 export const themesIn = (now: ThemeNow, listed: readonly Listed[]): MenuRow[] =>
   themeRows(now, listed).map(rowOf)
 
-const NONE: readonly MenuRow[] = []
 const whole = (look: Look) => look
 
 /** The theme in force, as the look says it. */
@@ -94,14 +96,15 @@ const listing = (
   },
 })
 
-export const themeSource = listing("theme.menu", "Actions", () => {
+/** The theme's row, for the actions' source to list. */
+export function useThemeRow(): MenuRow | undefined {
   const now = useThemeNow()
   // A device that is not its machine's own window has no pick of a theme:
   // it shows its machine's look, and is offered no row that would only
   // refuse (ADR 0146, decision 4).
   const own = device.settings.own()
-  return useMemo(() => (own ? rootRows(now) : NONE), [own, now])
-})
+  return useMemo(() => (own ? themeRow(now) : undefined), [own, now])
+}
 
 const schemes = listing("theme", "Theme", () => {
   const now = useThemeNow()

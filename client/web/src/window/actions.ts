@@ -46,7 +46,7 @@ import { type Closing, putAwayIn } from "./closing"
 import { device } from "../boot"
 import { quiet } from "../calls/quiet"
 import { actAs, type Routing } from "../tiling/mount"
-import { type At, locateRoute } from "../menu"
+import { locateRoute } from "../menu"
 import { modules } from "../modules"
 import { answerOf, moduleAct, windowModule } from "../registry"
 import { archiving } from "./items"
@@ -116,7 +116,7 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   /** Goes to what calls the Person first (ADR 0011, decision 5). */
   answer: () => void
   /** Opens the Banda menu, or closes it when it is open (ADR 0017). */
-  menu: (at: At) => void
+  menu: (at: "root" | "actions") => void
   /** Has what peeks over the desk fill it, or float again (ADR 0073,
    * decision 7); false when nothing peeks. */
   fillPeek: () => boolean

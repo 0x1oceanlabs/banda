@@ -503,19 +503,26 @@ export function itemOf(
   return listed && { project: at.project, listed }
 }
 
-/** What choosing a row of the Banda menu, or one of its acts, does. */
-type MenuDoes =
-  | {
-      /** Runs, once the menu has closed. */
-      run: (window: WindowApi) => void
-      inside?: undefined
-    }
-  | {
-      /** Goes into this source: its rows alone, under its label in the
-       * field; ⌫ comes back. */
-      inside: Source
-      run?: undefined
-    }
+/** What choosing a row of the Banda menu, or one of its acts, does: one of
+ * these. */
+type Does = {
+  /** Runs, once the menu has closed. */
+  run: (window: WindowApi) => void
+  /** Goes into this source: its rows alone, under its label in the field;
+   * ⌫ comes back. */
+  inside: Source
+  /** Does it while the menu stays, which then says what it did, or why it
+   * was refused (`Refused`). */
+  here: () => Promise<string>
+  /** Waits for a key, `asks` for it in the field, and does with it as
+   * `here`; refused, it waits for another. */
+  takes: { asks: string; take: (key: Key) => Promise<string> }
+}
+export type MenuDoes = {
+  [One in keyof Does]: Pick<Does, One> & {
+    [Other in Exclude<keyof Does, One>]?: undefined
+  }
+}[keyof Does]
 
 /** One thing `Tab` lists for a row of the Banda menu. Its `key` there,
  * as `Enter` for the row's first, does it too, and counts the row as
@@ -530,9 +537,12 @@ export type MenuRow = {
   title: string
   /** After the title, dimmer: where it is, what it is on. */
   detail?: string
-  /** Offered before a word is typed. */
-  usual?: true
-  /** Its heading there, in place of its source's label. */
+  /** Offered before a word is typed; `kept`, always, in a source that
+   * offers what is used most (`Source.used`). */
+  usual?: true | "kept"
+  /** Chosen by the arrows or a click alone (`Action.byHand`). */
+  byHand?: true
+  /** Its heading, in place of its source's label. */
   heading?: string
   /** The menu finds it by these too, after its title, in a source that
    * says all its rows (`Source.sift`). */
@@ -593,6 +603,11 @@ export type Source = {
    * by their titles and `words`, and shows this many at most beside other
    * sources'. It is drawn only while the menu is open. */
   sift?: number
+  /** Before a word is typed it offers its rows used most among the usual
+   * ones, as many as are usual. */
+  used?: true
+  /** The field's words, once gone into. */
+  placeholder?: string
   /** A Project: gone into, every source looks in it, in place of this one
    * alone. */
   project?: ProjectId

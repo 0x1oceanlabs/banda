@@ -5,12 +5,15 @@
  * menu as the Window draws it, with the Window's own action.
  */
 import type { Engine } from "@banda/contract"
+import type { WindowApi } from "@banda/ui/module"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ACTIONS } from "../window/actions"
 import { BandaMenu } from "./BandaMenu"
-import { type At, openingAt } from "./menu"
+import { ActionsInForce } from "../actions/in-force"
+import { keySheet } from "../actions/source"
+import { openingAt } from "./menu"
 
 vi.mock("../boot", async (real) => {
   const at = await real<typeof import("../boot")>()
@@ -34,24 +37,27 @@ afterEach(async () => {
 })
 
 /** The menu open `at` its root or its Actions, with `offered` in it. */
-async function menu(at: At, offered = [reset, sheet]) {
+async function menu(at: "root" | "actions", offered = [reset, sheet]) {
   const chosen = vi.fn()
-  const opening = openingAt(at)
+  const opening = openingAt(at === "actions" ? keySheet : undefined)
   root = createRoot(document.body.appendChild(document.createElement("div")))
   const offer = (actions: typeof offered) =>
     act(async () =>
       root.render(
-        <BandaMenu
-          opening={opening}
-          onClose={() => {}}
-          onChoose={(row) => chosen(row.kind === "action" && row.action.id)}
-          onAdded={() => {}}
-          engine={engine}
-          modules={[]}
-          projects={[]}
-          actions={actions}
-          binds={[]}
-        />
+        <ActionsInForce.Provider value={{ actions, binds: [] }}>
+          <BandaMenu
+            opening={opening}
+            onClose={() => {}}
+            onChoose={(row) =>
+              row.kind === "found" &&
+              row.row.run?.({ run: chosen } as unknown as WindowApi)
+            }
+            onAdded={() => {}}
+            engine={engine}
+            modules={[]}
+            projects={[]}
+          />
+        </ActionsInForce.Provider>
       )
     )
   await offer(offered)

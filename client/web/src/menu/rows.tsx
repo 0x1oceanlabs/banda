@@ -5,18 +5,10 @@
 import { useState } from "react"
 import { MENU_KEY } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
-import type { Bind } from "@banda/contract/look"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Switch } from "@banda/ui/components/switch"
-import {
-  type Key,
-  keyCaps,
-  keyLabel,
-  keyText,
-  sameKey,
-} from "@banda/ui/lib/keys"
-import type { Action } from "@banda/ui/module"
+import { type Key, keyCaps } from "@banda/ui/lib/keys"
 import {
   ArchiveIcon,
   ArchiveRestoreIcon,
@@ -36,8 +28,6 @@ import {
   PlusIcon,
   XIcon,
 } from "lucide-react"
-import { KEYS_FILE } from "../actions/actions"
-import type { Shell } from "../window/actions"
 import { branchName, type Choice } from "./menu"
 import { restoreTitle, sourceWords } from "./add"
 import { Soon } from "../trust/TrustCard"
@@ -45,54 +35,24 @@ import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
 import { bytes, monthDay } from "@banda/ui/lib/words"
 
 /** One row's words: what it is, then where it is or its key. */
-export function RowView({
-  row,
-  binds,
-}: {
-  row: Choice
-  /** The Person's keys, which a row outlines. */
-  binds: readonly Bind[]
-}) {
+export function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
-    case "action":
-      return (
-        <>
-          <span className="min-w-0 flex-1 truncate">{row.action.title}</span>
-          {row.action.keys?.map((key) => (
-            <RowKey
-              key={keyText(key)}
-              bind={binds.find((bind) => sameKey(bind, key))}
-            >
-              {keyLabel(key)}
-            </RowKey>
-          ))}
-        </>
-      )
-    case "family":
-      return (
-        <>
-          <span className="min-w-0 flex-1 truncate">{row.title}</span>
-          <FamilyKeys actions={row.actions} />
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )
     case "found": {
       const { icon, title, detail, aside, chosen, inside } = row.row
-      // The title takes the room up to what stands at the row's end; with
-      // nothing there, what is after it does.
-      const wide = detail === undefined && (aside !== undefined || inside)
       return (
         <>
           {icon}
-          <span className={cn("min-w-0 truncate", wide && "flex-1")}>
+          <span
+            className={cn("min-w-0 truncate", detail === undefined && "flex-1")}
+          >
             {title}
           </span>
-          {!wide && (
+          {detail !== undefined && (
             <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
               {detail}
             </span>
           )}
-          {aside !== undefined && <Detail>{aside}</Detail>}
+          {aside && <Detail>{aside}</Detail>}
           {chosen && <CheckIcon className="size-4 shrink-0" />}
           {inside && (
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -101,35 +61,29 @@ export function RowView({
       )
     }
     case "add":
-      if (row.on)
-        return (
-          <>
-            <MachineIcon
-              icon={row.on.icon}
-              size={14}
-              className="shrink-0 text-muted-foreground"
-            />
-            <span
-              className={cn(
-                "min-w-0 flex-1 truncate",
-                row.on.away && "text-muted-foreground"
-              )}
-            >
-              {row.on.name}
-            </span>
-            <span className="shrink-0 text-meta text-muted-foreground">
-              {row.on.about}
-            </span>
-            {!row.on.away && (
-              <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-            )}
-          </>
-        )
+      // The first step's own row is a source's.
+      if (!row.on) return null
       return (
         <>
-          <FolderPlusIcon className="size-4 shrink-0 text-muted-foreground" />
-          <span className="min-w-0 flex-1 truncate">{branchName(row)}</span>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          <MachineIcon
+            icon={row.on.icon}
+            size={14}
+            className="shrink-0 text-muted-foreground"
+          />
+          <span
+            className={cn(
+              "min-w-0 flex-1 truncate",
+              row.on.away && "text-muted-foreground"
+            )}
+          >
+            {row.on.name}
+          </span>
+          <span className="shrink-0 text-meta text-muted-foreground">
+            {row.on.about}
+          </span>
+          {!row.on.away && (
+            <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
+          )}
         </>
       )
     case "source": {
@@ -203,8 +157,6 @@ export function RowView({
     case "ask":
     case "inside":
     case "locate":
-    case "bind":
-    case "free":
       return null
   }
 }
@@ -304,45 +256,13 @@ export function Keys({ keyOf }: { keyOf: Key }) {
   )
 }
 
-/** A row's key, as a menu's. One the Person bound in keys.toml is in the
- * text's colour, and says its line. */
-export function RowKey({
-  children,
-  bind,
-}: {
-  children: React.ReactNode
-  bind?: Bind
-}) {
+/** An act's key, as a menu's. */
+export function RowKey({ children }: { children: string }) {
   return (
-    <span
-      data-slot="menu-key"
-      title={bind && `${KEYS_FILE}, line ${bind.line}`}
-      className={cn(MENU_KEY, "shrink-0", bind && "text-foreground")}
-    >
+    <span data-slot="menu-key" className={cn(MENU_KEY, "shrink-0")}>
       {children}
     </span>
   )
-}
-
-/** A family's keys at once: its mods, then each key, `1–9` for a run of
- * digits. None when they differ in their mods. */
-function FamilyKeys({ actions }: { actions: readonly Action<Shell>[] }) {
-  // Of the family's keys; an action with none, kept for keys.toml, adds
-  // nothing.
-  const keys = actions.flatMap((action) => action.keys?.[0] ?? [])
-  const first = keys[0]
-  if (!first || keys.some((key) => !sameKey(key, { ...first, code: key.code })))
-    return null
-  const names = keys.map((key) => keyCaps({ code: key.code }).join(""))
-  const run =
-    names.every((name, n) => name === String(Number(names[0]) + n)) &&
-    names.length > 2
-  // The family's mods, then its keys, joined as any key is; a family of
-  // arrows shows them as arrows.
-  const code = run
-    ? `${names[0]}–${names.at(-1)}`
-    : names.map((name) => ARROWS[name] ?? name).join(" ")
-  return <RowKey>{keyLabel({ ...first, code })}</RowKey>
 }
 
 const ARROWS: Record<string, string> = {

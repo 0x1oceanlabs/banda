@@ -1,0 +1,91 @@
+/**
+ * Which rows of the Banda menu fit the words, in which order, and which
+ * of them Enter takes (ADR 0017, decision 5): the one place that ranks.
+ */
+import type { MenuRow } from "@banda/ui/module"
+import type { Choice } from "./menu"
+
+/** What a source that offers its rows used most (`Source.used`) shows
+ * before a word is typed: as many as are usual, those that weigh more
+ * first, and the kept ones always, each in its place among the rest. */
+export function mostUsed(
+  rows: readonly MenuRow[],
+  weight: (id: string) => number
+): MenuRow[] {
+  const ranked = rows
+    .filter((row) => row.usual || weight(row.id) > 0)
+    .toSorted((a, b) => weight(b.id) - weight(a.id))
+  const usual = rows.filter((row) => row.usual).length
+  const kept = (row: MenuRow) => row.usual === "kept"
+  const room = usual - ranked.filter(kept).length
+  const others = new Set(ranked.filter((row) => !kept(row)).slice(0, room))
+  return ranked.filter((row) => kept(row) || others.has(row))
+}
+
+/**
+ * The things that fit every word of `query`, the best first: a text that
+ * is the query, then one that starts with it, then one with a word that
+ * starts with it, then one that holds every word. The first text counts
+ * most; among equals the one that weighs more, then the list's order.
+ */
+export function ranked<Thing>(
+  things: readonly Thing[],
+  query: string,
+  texts: (thing: Thing) => string[],
+  weight: (thing: Thing) => number = () => 0
+): Thing[] {
+  const lower = query.toLowerCase()
+  const words = lower.split(/\s+/).filter(Boolean)
+  const rank = (thing: Thing) => {
+    let best: number | undefined
+    texts(thing).forEach((text, place) => {
+      const found = rankOf(text.toLowerCase(), lower, words)
+      if (found === undefined) return
+      const score = found + place * 4
+      if (best === undefined || score < best) best = score
+    })
+    return best
+  }
+  return things
+    .flatMap((thing, order) => {
+      const found = rank(thing)
+      return found === undefined
+        ? []
+        : [{ thing, order, rank: found, weight: weight(thing) }]
+    })
+    .sort((a, b) => a.rank - b.rank || b.weight - a.weight || a.order - b.order)
+    .map((found) => found.thing)
+}
+
+function rankOf(
+  text: string,
+  query: string,
+  words: string[]
+): number | undefined {
+  if (text === query) return 0
+  if (text.startsWith(query)) return 1
+  if (text.includes(` ${query}`) || text.includes(`.${query}`)) return 2
+  if (words.every((word) => text.includes(word))) return 3
+  return undefined
+}
+
+/** The row the Person is at: its place in the list and, once the arrows or
+ * the pointer took it, its id. */
+export type Picked = { index: number; id?: string }
+
+/** The list's first row, which no one picked. */
+export const FIRST: Picked = { index: 0 }
+
+/** Whether only the arrows or a click choose `row` (`MenuRow.byHand`). */
+export function isByHand(row: Choice): boolean {
+  return row.kind === "found" && row.row.byHand === true
+}
+
+/** The place of the row Enter does, -1 for none: the one at `picked`. One
+ * chosen by hand alone must be the very row picked, as what the sources
+ * find later can put it where another was. */
+export function chosenAt(rows: readonly Choice[], picked: Picked): number {
+  const at = Math.min(picked.index, rows.length - 1)
+  const row = rows[at]
+  return row && isByHand(row) && row.id !== picked.id ? -1 : at
+}
