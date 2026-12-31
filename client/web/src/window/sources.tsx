@@ -176,7 +176,7 @@ function callingRow(call: Inbox["projects"][number]): MenuRow {
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
-  const led = leadsTo(task, project)
+  const led = ledFrom(project, task)
   return {
     id: `thread:${project}:${task.id}`,
     title: task.title,
@@ -199,6 +199,20 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
   }
 }
 
+/** Where it leads, as its App says; what is looked into there has it as it
+ * stands meanwhile. */
+function ledFrom(project: ProjectId, task: Listed): Led | undefined {
+  const led = leadsTo(task, project)
+  if (!led) return undefined
+  const { Find } = led.inside
+  const Live = (props: FindProps) => {
+    const tasks = useLists()[project]
+    const now = tasks?.find(({ id }) => id === task.id)
+    return <Find {...props} of={now ?? task} />
+  }
+  return { ...led, inside: { ...led.inside, Find: Live } }
+}
+
 function taskActs(
   project: ProjectId,
   task: Listed,
@@ -209,9 +223,8 @@ function taskActs(
   const args = { project, pane: task.pane }
   const known = projects.find((one) => one.id === project)
   const first = led && !led.beside
-  const into = led && { title: led.title, icon: led.icon, inside: led.inside }
   return [
-    ...(into && first ? [{ ...into, key: OPEN }] : []),
+    ...(first ? [{ ...led, key: OPEN }] : []),
     {
       title: "Open",
       key: first ? undefined : OPEN,
@@ -225,7 +238,7 @@ function taskActs(
       run: (window) =>
         window.run(windows ? "pane.pop-out" : "pane.beside", args),
     },
-    ...(into && !first ? [into] : []),
+    ...(led?.beside ? [led] : []),
     // Its App's item actions and the sidebar list's (ADR 0087, decision
     // 12), each run by its id.
     ...offeredOf(task, { project: known, now }, "menu").map(

@@ -614,10 +614,9 @@ export type MenuAt = {
 export type Over = {
   head?: ReactNode
   placeholder?: string
-  /** What is typed is itself what a row takes, and is over with it: no words
-   * of it start a Task, and its rows come first no other time. A number
-   * typed goes into the field too, and chooses only while it stands there
-   * alone (`Source.numbered`). */
+  /** What is typed is itself what a row takes, and is over with it as in a
+   * source that is `numbered`; there a number goes into the field too, and
+   * chooses only while it stands there alone. */
   typed?: true
 }
 
@@ -625,6 +624,9 @@ export type FindProps = {
   /** What the Person typed, trimmed. */
   words: string
   at: MenuAt
+  /** Of a source an Item leads into (`Module.leads`): the Item, as the Window
+   * lists it now. */
+  of?: Listed
   /** Says the rows that fit, now or later; each call replaces the last.
    * Said in a layout effect, they show with the words they fit. `asking`
    * where an answer for these words is still to come: with no row yet,

@@ -126,6 +126,11 @@ export const NOTHING: Can = {
  * longer than another command there may hold it up, 30 s. */
 const STOP_WITHIN = 3 * PING.every
 
+/** The turn Stop stops: the one that runs, else the last that waits. */
+export const toStop = (turns: readonly TurnView[]): TurnView | undefined =>
+  turns.findLast((turn) => turn.can.stop && turn.state === "running") ??
+  turns.findLast((turn) => turn.can.stop)
+
 /**
  * Stops a turn on its machine. One held on a road gone silent does nothing
  * there once its time is past (#4764): by then the Person may have heard

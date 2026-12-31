@@ -57,7 +57,7 @@ import { draftIn } from "../thread/ask-about"
 import { forkAt } from "../thread/entry-facts"
 import { OPEN_SIDE, openSide } from "../thread/side"
 import { sidePane } from "../thread/SidePane"
-import { stopTurn } from "../thread/turns"
+import { stopTurn, toStop } from "../thread/turns"
 import { textOf } from "./answering"
 import { markdownOf } from "./copy"
 import { handWork, leaving, olderBanda, workNow } from "./leaving"
@@ -844,9 +844,7 @@ const stop: ItemAction = {
     const at = threadAt(window, args)
     if (!at) return
     withView(window, at, "Stop", true, (engine, { turns }) => {
-      const turn =
-        turns.findLast((one) => one.can.stop && one.state === "running") ??
-        turns.findLast((one) => one.can.stop)
+      const turn = toStop(turns)
       return turn && stopTurn(engine, turn.id, at.project)
     })
   },

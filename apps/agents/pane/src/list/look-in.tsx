@@ -3,24 +3,25 @@
  * decision 4): how it stands and its Plan, and what one does to it from
  * there. What is typed is written to it, by Enter on the row that says so.
  */
-import { newId, type ProjectId } from "@banda/contract"
+import type { ProjectId } from "@banda/contract"
 import type { TaskStep, ThreadId, ThreadView } from "@banda/contract/agents"
 import { useWrittenFrom } from "@banda/core/react"
-import { useItem } from "@banda/ui/hooks/use-item"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useMinute } from "@banda/ui/hooks/use-now"
-import { callWordOf, worksWords } from "@banda/ui/lib/stand-words"
+import {
+  callWordOf,
+  subagentsSaid,
+  worksWords,
+} from "@banda/ui/lib/stand-words"
 import { dayAt, hourOf, short, wakes } from "@banda/ui/lib/words"
 import type { Did, FindProps, Led, MenuRow, Over } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import {
   asleep,
-  atOf,
   doesOf,
   mayChange,
   STAND_WORDS,
   standOf,
-  wokeAt,
 } from "@banda/ui/status"
 import {
   AlarmClockIcon,
@@ -31,9 +32,10 @@ import {
   SquareIcon,
 } from "lucide-react"
 import { useLayoutEffect, useMemo, useRef } from "react"
-import { stopTurn } from "../thread/turns"
+import { sinceOf } from "../thread/led"
+import { stopTurn, toStop } from "../thread/turns"
 import { TaskPlan } from "../thread/TaskPlan"
-import { wroteTo } from "../thread/wrote-to"
+import { writeTo } from "../thread/wrote-to"
 import { showTask } from "./answering"
 
 /** The way into `item`, beside what Enter does; none for one put away, whose
@@ -48,7 +50,7 @@ export function looksIn(item: Listed, project: ProjectId): Led | undefined {
       id: `agents.in.${item.id}`,
       label: item.title,
       on: project,
-      Find: (props) => <LooksIn {...props} item={item} />,
+      Find: (props) => <LooksIn {...props} opened={item} />,
     },
   }
 }
@@ -74,11 +76,11 @@ export type Doing = {
 
 function LooksIn({
   at: { engine, project },
-  item: opened,
+  opened,
+  of: item = opened,
   words,
   found,
-}: FindProps & { item: Listed }) {
-  const item = useItem(project, opened.id) ?? opened
+}: FindProps & { opened: Listed }) {
   const thread = opened.id as ThreadId
   const source = useMemo(
     () => ({
@@ -100,16 +102,7 @@ function LooksIn({
   const now = useMinute()
   const rows = useMemo(() => {
     const doing: Doing = {
-      send: async (text) => {
-        await engine.commandAt(
-          "agents.send",
-          { thread, text, from },
-          project,
-          newId(),
-          { once: true }
-        )
-        wroteTo.put(thread, true)
-      },
+      send: (text) => writeTo(engine, project, thread, text, from),
       retry: (turn) => engine.command("agents.retry", { turn }, project),
       stop: (turn) => stopTurn(engine, turn, project),
     }
@@ -145,12 +138,7 @@ function PlanIn({ steps, working }: { steps: TaskStep[]; working: boolean }) {
   }, [steps])
   return (
     <div ref={box} className="-mx-2">
-      <TaskPlan
-        // The Task is where its steps lead.
-        steps={steps.map((step) => ({ ...step, at: undefined }))}
-        working={working}
-        onGo={() => {}}
-      />
+      <TaskPlan steps={steps} working={working} />
     </div>
   )
 }
@@ -161,13 +149,12 @@ export function standsIn(item: Listed, now: number): string {
   const until = item.later?.until
   if (stand === "later")
     return until ? `Later, until ${wakes(until, now)}` : STAND_WORDS.later
-  const since = short(
-    atOf({ listed: item, stand, woke: wokeAt(item, now) }),
-    now
-  )
+  const since = short(sinceOf(item, now), now)
   if (stand !== "working")
     return [callWordOf(item, now) ?? STAND_WORDS[stand], since].join(" · ")
-  const does = worksWords(doesOf(item), now)
+  const what = doesOf(item)
+  const does =
+    subagentsSaid(what, item.subagents?.said) ?? worksWords(what, now)
   const working = since === "now" ? "Working" : `Working for ${since}`
   return does === "Working" ? working : `${working} · ${does}`
 }
@@ -208,62 +195,47 @@ export function inRows(
   // All at once, so none comes between the Person's eye and their key.
   if (!turns) return [open]
   const again = turns.findLast((turn) => turn.can.retry)
-  const stops =
-    turns.findLast((turn) => turn.can.stop && turn.state === "running") ??
-    turns.findLast((turn) => turn.can.stop)
-  // Each comes and goes with its turn: none is done in another's place.
-  const byHand = true as const
-  const tomorrow = dayAt(now, 1, 9, 0)
-  return [
-    open,
-    ...(again
-      ? [
-          {
-            id: id("retry"),
-            byHand,
-            title: "Try again",
-            icon: <RotateCcwIcon />,
-            verb: "Try again",
-            here: async () => {
-              await retry(again.id)
-              return did("Trying again")
-            },
-          },
-        ]
-      : []),
-    ...(stops
-      ? [
-          {
-            id: id("stop"),
-            byHand,
-            title: "Stop",
-            detail: "What is written stays",
-            icon: <SquareIcon />,
-            verb: "Stop",
-            here: async () => {
-              await stop(stops.id)
-              return did("Stopped")
-            },
-          },
-        ]
-      : []),
-    ...(asleep(item, now)
-      ? []
-      : [
-          {
-            id: id("later"),
-            byHand,
-            title: "Put off until tomorrow",
-            detail: hourOf(tomorrow),
-            icon: <AlarmClockIcon />,
-            verb: "Put off",
-            run: (window) =>
-              window.run("task.later", {
-                project,
-                item: item.id,
-                until: tomorrow,
-              }),
-          } satisfies MenuRow,
-        ]),
-  ]
+  const stops = toStop(turns)
+  // Each comes and goes with its turn: by hand alone, so none is done in
+  // another's place.
+  const rows: MenuRow[] = [open]
+  if (again)
+    rows.push({
+      id: id("retry"),
+      byHand: true,
+      title: "Try again",
+      icon: <RotateCcwIcon />,
+      verb: "Try again",
+      here: async () => {
+        await retry(again.id)
+        return did("Trying again")
+      },
+    })
+  if (stops)
+    rows.push({
+      id: id("stop"),
+      byHand: true,
+      title: "Stop",
+      detail: "What is written stays",
+      icon: <SquareIcon />,
+      verb: "Stop",
+      here: async () => {
+        await stop(stops.id)
+        return did("Stopped")
+      },
+    })
+  if (!asleep(item, now)) {
+    const until = dayAt(now, 1, 9, 0)
+    rows.push({
+      id: id("later"),
+      byHand: true,
+      title: "Put off until tomorrow",
+      detail: hourOf(until),
+      icon: <AlarmClockIcon />,
+      verb: "Put off",
+      run: (window) =>
+        window.run("task.later", { project, item: item.id, until }),
+    })
+  }
+  return rows
 }
