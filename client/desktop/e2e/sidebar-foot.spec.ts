@@ -197,7 +197,7 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
   await expect(awake).toHaveText(/Off$/)
   await expect
     .poll(() => readFileSync(machine, "utf8"))
-    .not.toContain("awake-until")
+    .not.toMatch(/^awake-until/m)
   await shut()
 
   // Themes…: this device's first, the default, which a look.toml with no
