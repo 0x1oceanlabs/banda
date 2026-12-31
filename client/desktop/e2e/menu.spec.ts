@@ -487,12 +487,12 @@ test("a Task at work is looked into from the Banda menu: its Plan, words written
   const into = async () => {
     await expect(options.first()).toContainText("sort the list")
     await page.keyboard.press("ArrowRight")
+    await expect(options).toHaveCount(3)
     await expect(options.first()).toHaveText("Open the Task")
   }
   await into()
   await expect(menu.getByText("Sort it")).toBeVisible()
   await expect(menu.getByText(/^Working/)).toBeVisible()
-  await expect(options).toHaveCount(3)
   await page.keyboard.type("2 by name")
   await expect(options).toHaveText(["“2 by name”"])
   await page.keyboard.press("Enter")

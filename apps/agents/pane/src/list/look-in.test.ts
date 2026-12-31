@@ -28,7 +28,7 @@ const doing = {
   stop: vi.fn<Doing["stop"]>(async () => {}),
 }
 beforeEach(() => vi.clearAllMocks())
-const rows = (item: Listed, turns: TurnView[], words = "") =>
+const rows = (item: Listed, turns: TurnView[] | undefined, words = "") =>
   inRows(item, turns, words, now, project, doing)
 const titles = (all: { title: string }[]) => all.map(({ title }) => title)
 
@@ -51,9 +51,16 @@ test("it says how the Task stands, since when, and what its Agent does", () => {
   )
   const failed = task({ mark: "failed", changed: now - 5 * MINUTE })
   expect(standsIn(failed, now)).toBe("Failed · 5m")
+  const asleep = (later: object) =>
+    task({ mark: "rest", later: { at: now, ...later } as Listed["later"] })
+  expect(standsIn(asleep({ until: now + 5 * MINUTE }), now)).toBe(
+    "Later, until 18:35"
+  )
+  expect(standsIn(asleep({ someday: true }), now)).toBe("Later")
 })
 
 test("the way there is first; Stop takes the turn that runs, before one that waits", async () => {
+  expect(titles(rows(task(), undefined))).toEqual(["Open the Task"])
   const all = rows(task(), [
     turn("runs", "running", { stop: true }),
     turn("waits", "queued", { stop: true }),
