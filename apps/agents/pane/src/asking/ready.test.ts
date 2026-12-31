@@ -110,7 +110,7 @@ test("it asks by its field where its own title says nothing", () => {
       ],
     })
   )
-  expect(ready?.title).toBe("Which colour for the **marks**?")
+  expect(ready?.title).toBe("Which colour for the marks?")
   // Else the field's name and help are part of what it is about.
   const named = question({
     form: [{ ...colour, description: "For good." }, own],
@@ -146,4 +146,21 @@ test.each([
   ["a link", "As [the plan](https://a.b) says."],
 ])("one about %s is answered in its Task", (_, about) => {
   expect(readyOf(question({ about }))).toBeUndefined()
+})
+
+test("a command one allows keeps every character, and so does a mark with no other end", () => {
+  const ready = readyOf(question({ title: "Run ``rm `cat list` ``" }))
+  expect(ready?.title).toBe("Run rm `cat list`")
+  const about = "Delete all *.log files in __pycache__ and 5 * 3 * 2"
+  expect(glanceOf(about)).toBe(about)
+  expect(glanceOf("**All** of *them*, as `*.log`")).toBe(
+    "All of them, as *.log"
+  )
+})
+
+test("the page it decides is named, and its note stands with what it is about", () => {
+  const on = "https://github.com/o/r/pull/12"
+  expect(
+    readyOf(question({ on, note: "Soon.", about: "Green." }))
+  ).toMatchObject({ decides: "o/r#12", about: "Soon.\nGreen." })
 })

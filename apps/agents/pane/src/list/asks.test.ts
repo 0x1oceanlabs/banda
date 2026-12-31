@@ -122,3 +122,17 @@ test("where own words answer, a number alone keeps the answers, and any more is 
     "Recommended",
   ])
 })
+
+test("own words that do not fit are refused with why", async () => {
+  const short = form.map((field) =>
+    field.id === "own"
+      ? { ...field, input: { kind: "text", longest: 5 } }
+      : field
+  )
+  const asks = { ...question, form: short } as QuestionBody
+  const [own] = askedRows(asks, "Purple", at, vi.fn())
+  await expect(own.here?.()).rejects.toMatchObject({
+    name: "Refused",
+    refusal: { message: "At most 5 characters." },
+  })
+})
