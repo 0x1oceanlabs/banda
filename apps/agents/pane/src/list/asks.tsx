@@ -26,8 +26,7 @@ import {
 import { useLayoutEffect, useMemo } from "react"
 import { answeredOf, holdsOf, leadOf } from "../asking/asking"
 import { useQuestion } from "../asking/live"
-import { type Ready, readyOf, type Reply } from "../asking/ready"
-import { unmarked } from "../entries/parts/messageText"
+import { type Ready, readsOf, readyOf, type Reply } from "../asking/ready"
 import type { QuestionBody } from "../thread/asks"
 import { useLate } from "../use-late"
 import { showTask } from "./answering"
@@ -162,7 +161,7 @@ function overOf(
     head: (
       <>
         <h3 className="max-h-40 overflow-y-auto text-ui font-semibold wrap-anywhere whitespace-pre-wrap">
-          {ready?.title ?? unmarked(title)}
+          {ready?.title ?? readsOf(question, title)}
         </h3>
         {ready?.decides && <Quiet>{ready.decides}</Quiet>}
         {lead && (
