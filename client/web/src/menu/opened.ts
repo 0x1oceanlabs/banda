@@ -23,8 +23,8 @@ export function opened(id: string, now = Date.now()): void {
   uses.put(id, { times: (uses.read()[id]?.times ?? 0) + 1, at: now })
 }
 
-/** The rows chosen, kept current. */
-export const useOpened = uses.use
+/** The rows chosen till now. */
+export const openedNow = uses.read
 
 /** How much a row counts: its times, the more the later it was last. */
 export function weightOf(use: Use | undefined, now: number): number {

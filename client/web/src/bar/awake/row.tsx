@@ -12,7 +12,8 @@ import { CoffeeIcon } from "lucide-react"
 import { useMemo } from "react"
 import { device } from "../../boot"
 import { useLookSettings } from "../../look"
-import { AWAKE_UNTIL, byHandOf } from "../../machines/by-hand"
+import { AWAKE_UNTIL, type ByHand } from "../../machines/by-hand"
+import { useByHand } from "../../settings/KeepAwakeRow"
 import { FILE } from "../../settings/machine-settings"
 import { onThisDevice, written } from "../../settings/write"
 
@@ -22,19 +23,22 @@ import { onThisDevice, written } from "../../settings/write"
 export function useAwakeRow(): MenuRow | undefined {
   const name = useHereNamed()?.name ?? "this machine"
   const now = useMinute()
-  const by = byHandOf(useLookSettings()[FILE]?.[AWAKE_UNTIL]?.value, now)
+  const keyed = useLookSettings()[FILE]
+  const { by, picked } = useByHand(keyed?.[AWAKE_UNTIL], now)
   const on = by !== "off"
   const until = typeof by === "number" ? `Until ${wakes(by, now)}` : undefined
   const can = device.settings.own() && !/Windows/.test(navigator.userAgent)
   return useMemo(
-    () => (can ? awakeRow(name, on, until) : undefined),
-    [can, name, on, until]
+    () => (can ? awakeRow(name, on, picked, until) : undefined),
+    [can, name, on, picked, until]
   )
 }
 
 export const awakeRow = (
   name: string,
   on: boolean,
+  /** Hears what was written, till the look says it. */
+  picked: (by: ByHand) => void,
   until?: string
 ): MenuRow => ({
   id: "awake",
@@ -49,6 +53,7 @@ export const awakeRow = (
         ? onThisDevice.reset(FILE, AWAKE_UNTIL)
         : onThisDevice.set(FILE, AWAKE_UNTIL, tomlOf("turned-off"))
     )
+    picked(on ? "off" : "turned-off")
     return on
       ? `${name} sleeps by itself when idle`
       : `${name} stays awake until you turn it off`

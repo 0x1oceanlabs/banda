@@ -83,7 +83,7 @@ import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
 import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
-import { opened, useOpened, weightOf } from "./opened"
+import { opened, openedNow, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
 import { Came, Waits } from "../trust/TrustCard"
@@ -364,7 +364,8 @@ function Menu({
   const starts = answerOf("new.task@1")?.id
   const keyOf = useKeyOf()
   const ask = starts === undefined ? undefined : keyOf(starts)
-  const uses = useOpened()
+  // As it opened: a row turned in place stays under the pointer.
+  const [uses] = useState(openedNow)
   const [now] = useState(Date.now)
   const [words, setWords] = useState(opening.words)
   const [path, setPath] = useState<Branch[]>(opening.path)
