@@ -78,6 +78,12 @@ the theme and turns on "keep awake" without leaving it.
      row runs the same action, or the same writer, as the screen that has
      it. The window's rule 1 stays, one door for a function, and names this
      as its one exception.
+   - Enter on a Task that asks looks into its Question. No ready answer is
+     chosen there till the Person moves to it or presses its number, and a
+     number only chooses: an Enter too many sends nothing. Words of the
+     Person's own answer it where it takes them. What needs more than a
+     pick, as a plan or several questions, is answered in its Task, and so
+     is a choice that would be kept for next time.
 
 4. **One looks inside a row** that leads somewhere: a Project, the theme, a
    Task, a machine. `→` at the end of the words goes in, and so does Enter
@@ -115,6 +121,7 @@ the theme and turns on "keep awake" without leaving it.
    | `Find` | its rows, for the words and the Project looked in |
    | `label`, `kind` | its heading, and what one of its rows is |
    | `sift` | it says all its rows, and the menu finds among them |
+   | `numbered`, `on` | a number chooses the row of that place; the Project it looks in |
    | `used`, `usualLabel`, `placeholder`, `project`, `route` | what it offers with no words; its field; the Project it is; the route it answers |
 
    | A row, and an act of it, does one of | |
@@ -122,6 +129,12 @@ the theme and turns on "keep awake" without leaving it.
    | `run` | something, once the menu has closed |
    | `inside` | leads into another source |
    | `here` | something while the menu stays, which then says what it did or why it was refused |
+
+   A source gone into may say, beside its rows, what stands over them and
+   the field's words (`Over`), and what is done `here` may step back once
+   done (`back`). An App says where one of its Items leads as it stands
+   (`Module.leads`): the Agents' App, that a Task which asks leads into its
+   Question.
 
    What Enter does in a row is said by the row (`verb`), or is Open.
 
@@ -148,8 +161,9 @@ the theme and turns on "keep awake" without leaving it.
 ## Not built yet
 
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
-(a key). Next, by #5863: the rest of 3, looking inside a
-Task and a machine, and "Ask Banda ARC" of 2, step 8; Settings among the rows, step 4; Add Project's
+(a key) and a Question's ready answers. Next, by #5863: the switches and the
+theme of 3, looking inside a Task and a machine, and "Ask Banda ARC" of 2,
+step 8; Settings among the rows, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
 ## Not decided here
