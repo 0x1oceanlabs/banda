@@ -27,7 +27,7 @@ import {
   DialogTitle,
 } from "@banda/ui/components/dialog"
 import { Empty, EmptyDescription, EmptyTitle } from "@banda/ui/components/empty"
-import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
+import { Group, RowFrame } from "@banda/ui/components/setting-row"
 import { toast } from "@banda/ui/components/sonner"
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
@@ -156,65 +156,63 @@ export function DevicesSettings({ engine }: SectionProps) {
           )
         }
       >
-        <Rows>
-          {devices.length === 0 && (
-            <Empty>
-              <EmptyTitle>
-                {own
-                  ? `No device of yours has joined ${at.name} yet`
-                  : `No device has joined ${at.name} yet`}
-              </EmptyTitle>
-              {/* The engine asks an admin alone about one that asks. */}
-              {!own && (
-                <EmptyDescription>
-                  Open {at.name}'s address in a browser or on the phone. Its
-                  request shows in this window.
-                </EmptyDescription>
-              )}
-            </Empty>
-          )}
-          {devices.map((device) => {
-            const Icon = KIND_ICONS[device.kind]
-            return (
-              <div
-                key={device.id}
-                data-device={device.id}
-                className="flex items-center gap-3 px-3 py-2.5"
-              >
-                <Icon
-                  aria-hidden
-                  className="size-4 shrink-0 text-muted-foreground"
-                />
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="flex items-center gap-2">
-                    <span className="truncate text-ui font-medium">
-                      {device.name}
-                    </span>
+        {devices.length === 0 && (
+          <Empty>
+            <EmptyTitle>
+              {own
+                ? `No device of yours has joined ${at.name} yet`
+                : `No device has joined ${at.name} yet`}
+            </EmptyTitle>
+            {/* The engine asks an admin alone about one that asks. */}
+            {!own && (
+              <EmptyDescription>
+                Open {at.name}'s address in a browser or on the phone. Its
+                request shows in this window.
+              </EmptyDescription>
+            )}
+          </Empty>
+        )}
+        {devices.map((device) => {
+          const Icon = KIND_ICONS[device.kind]
+          return (
+            <div
+              key={device.id}
+              data-device={device.id}
+              className="flex items-center gap-3 px-3 py-2.5"
+            >
+              <Icon
+                aria-hidden
+                className="size-4 shrink-0 text-muted-foreground"
+              />
+              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center gap-2">
+                  <span className="truncate text-ui font-medium">
+                    {device.name}
                   </span>
-                  <span className="truncate text-meta text-muted-foreground">
-                    {pairedWords(
-                      device,
-                      now,
-                      devices.find((one) => one.id === device.added_by)?.name,
-                      calling
-                    )}
-                    {pushed?.includes(device.id) && " · takes pushes"}
-                  </span>
-                </div>
-                {removable.includes(device.id) && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-label={`Remove ${device.name}…`}
-                    onClick={() => setRemoving(device)}
-                  >
-                    Remove…
-                  </Button>
-                )}
+                </span>
+                <span className="truncate text-meta text-muted-foreground">
+                  {pairedWords(
+                    device,
+                    now,
+                    devices.find((one) => one.id === device.added_by)?.name,
+                    calling
+                  )}
+                  {pushed?.includes(device.id) && " · takes pushes"}
+                </span>
               </div>
-            )
-          })}
-        </Rows>
+              {removable.includes(device.id) && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-label={`Remove ${device.name}…`}
+                  onClick={() => setRemoving(device)}
+                >
+                  Remove…
+                </Button>
+              )}
+            </div>
+          )
+        })}
       </Group>
       <p className="px-3 text-meta text-muted-foreground">
         Each device reaches {at.name} as you, by a key of its own.{" "}
@@ -302,42 +300,38 @@ function Expected({
   return (
     <>
       <Group title="Expected, to bring a Task">
-        <Rows>
-          {guests.map((guest) => (
-            <div
-              key={guest.id}
-              data-guest={guest.id}
-              className="flex items-center gap-3 px-3 py-2.5"
-            >
-              <MonitorUpIcon
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-ui font-medium">
-                  {guest.name}
-                </span>
-                <span className="truncate text-meta text-muted-foreground">
-                  Into {nameOf(guest)} · until {clock(guest.until, now)}
-                </span>
-              </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={busy}
-                aria-label={`Remove ${guest.name}`}
-                onClick={() =>
-                  void act(async () => {
-                    await engine.command("network.remove", { device: guest.id })
-                    onRemoved()
-                  }, "Remove")
-                }
-              >
-                Remove
-              </Button>
+        {guests.map((guest) => (
+          <div
+            key={guest.id}
+            data-guest={guest.id}
+            className="flex items-center gap-3 px-3 py-2.5"
+          >
+            <MonitorUpIcon
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground"
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="truncate text-ui font-medium">{guest.name}</span>
+              <span className="truncate text-meta text-muted-foreground">
+                Into {nameOf(guest)} · until {clock(guest.until, now)}
+              </span>
             </div>
-          ))}
-        </Rows>
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={busy}
+              aria-label={`Remove ${guest.name}`}
+              onClick={() =>
+                void act(async () => {
+                  await engine.command("network.remove", { device: guest.id })
+                  onRemoved()
+                }, "Remove")
+              }
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
       </Group>
       {problem && (
         <p role="alert" className="px-3 text-meta text-destructive">
@@ -376,40 +370,38 @@ function Pushes({ at, all }: { at: Reached; all: readonly Reached[] }) {
   const fixed = PUSH_FIXED[stand]
   return (
     <Group title="This device">
-      <Rows>
-        <RowFrame
-          dataKey="push"
-          title="Pushes"
-          about={fixed ?? PUSH_WORDS}
-          wrong={problem ? [problem] : undefined}
-        >
-          {fixed ? (
-            <Switch label="Pushes" on={false} disabled />
-          ) : (
-            <Switch
-              label="Pushes"
-              on={stand === "on"}
-              onChange={(on) => !busy && void turn(on)}
-            />
-          )}
-        </RowFrame>
-        {stand === "on" && (
-          <RowFrame
-            dataKey="push-try"
-            title="Send a test push"
-            about={`From ${at.name}, to this device.`}
-          >
-            <Button
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => void send()}
-            >
-              Send
-            </Button>
-          </RowFrame>
+      <RowFrame
+        dataKey="push"
+        title="Pushes"
+        about={fixed ?? PUSH_WORDS}
+        wrong={problem ? [problem] : undefined}
+      >
+        {fixed ? (
+          <Switch label="Pushes" on={false} disabled />
+        ) : (
+          <Switch
+            label="Pushes"
+            on={stand === "on"}
+            onChange={(on) => !busy && void turn(on)}
+          />
         )}
-      </Rows>
+      </RowFrame>
+      {stand === "on" && (
+        <RowFrame
+          dataKey="push-try"
+          title="Send a test push"
+          about={`From ${at.name}, to this device.`}
+        >
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => void send()}
+          >
+            Send
+          </Button>
+        </RowFrame>
+      )}
     </Group>
   )
 }

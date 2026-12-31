@@ -118,7 +118,7 @@ export function Members({
     <>
       {/* Hidden while the owner is the one member (variant A). */}
       {shown.length > 1 && (
-        <div data-key="members" className="flex flex-col px-4 pt-3">
+        <div data-key="members" className="flex flex-col px-3 pt-3">
           <p className="pb-1 text-meta text-muted-foreground">Members</p>
           {shown.map((member) => (
             <MemberRow

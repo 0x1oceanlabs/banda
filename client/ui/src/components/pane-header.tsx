@@ -246,7 +246,7 @@ function PaneHeader({
         // panel, its signs end at the talk's right edge (#5716).
         form === "lead" &&
           "pr-3 pl-6 [&:not(:has([data-slot=pane-buttons]_button))]:pr-6",
-        form === "tab" && "pr-2.5"
+        form === "tab" && "pr-2.5 pl-3"
       )}
       onDoubleClick={(event) => {
         if (tile.onWide && !onControl(event)) tile.onWide()

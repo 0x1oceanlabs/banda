@@ -72,28 +72,26 @@ export function ProblemsSettings({
           problems.length === 1 ? "1 problem" : `${problems.length} problems`
         }
       >
-        <Rows>
-          {problems.map((problem) => (
-            <ProblemRow
-              key={problem.fingerprint}
-              engine={engine}
-              here={on === undefined}
-              problem={problem}
-              fresh={problem.first > seen}
-              open={open === problem.fingerprint}
-              onLookInto={lookInto && (() => lookInto(problem.fingerprint))}
-              onToggle={() =>
-                setPick({
-                  lit,
-                  open:
-                    open === problem.fingerprint
-                      ? undefined
-                      : problem.fingerprint,
-                })
-              }
-            />
-          ))}
-        </Rows>
+        {problems.map((problem) => (
+          <ProblemRow
+            key={problem.fingerprint}
+            engine={engine}
+            here={on === undefined}
+            problem={problem}
+            fresh={problem.first > seen}
+            open={open === problem.fingerprint}
+            onLookInto={lookInto && (() => lookInto(problem.fingerprint))}
+            onToggle={() =>
+              setPick({
+                lit,
+                open:
+                  open === problem.fingerprint
+                    ? undefined
+                    : problem.fingerprint,
+              })
+            }
+          />
+        ))}
       </Group>
       <p className="px-3 text-meta text-muted-foreground">
         A report holds what broke, where it broke, the system, and the last log
