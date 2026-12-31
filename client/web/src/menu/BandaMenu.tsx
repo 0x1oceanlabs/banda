@@ -69,6 +69,7 @@ import {
   endingIn,
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
+import { useActAt } from "./act-at"
 import { ActList } from "./ActList"
 import { type Enter, Foot, keepFocus } from "./Foot"
 import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
@@ -76,7 +77,6 @@ import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, useOpened, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
-import { problem as problemOf } from "@banda/ui/lib/words"
 import { Came, Waits } from "../trust/TrustCard"
 import { ASK, ASK_ABOUT, askedOf, CAME_WITH_WORDS } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
@@ -803,7 +803,7 @@ function Menu({
             onKeyDown={onKeyDown}
             placeholder={
               restorePlaceholder(inside, onName) ??
-              placeholderOf(taking?.asks, inside, machines.length > 0)
+              placeholderOf(taking?.asks, path, machines.length > 0)
             }
             aria-label="Search"
             role="combobox"
@@ -930,29 +930,6 @@ function Menu({
   )
 }
 
-/** `useAct` for what one `step` asks and a step back takes back: from then
- * on it is not busy, and says nothing of how that ended. */
-function useActAt(step: readonly Branch[]) {
-  const [last, setLast] = useState<{ step: typeof step; problem?: string }>()
-  const mine = last?.step === step ? last : undefined
-  const act = async <T,>(run: () => Promise<T>): Promise<T | undefined> => {
-    const asked = { step }
-    const end = (as?: typeof last) =>
-      setLast((last) => (last === asked ? as : last))
-    setLast(asked)
-    try {
-      const got = await run()
-      end()
-      return got
-    } catch (error) {
-      end({ step, problem: problemOf(error) })
-      return undefined
-    }
-  }
-  const problem = mine?.problem
-  return { busy: mine !== undefined && problem === undefined, problem, act }
-}
-
 /** The acts of the row `of` looked for by `words`, and the place of the
  * one chosen. */
 type Acting = { of: string; words: string; at: number }
@@ -969,14 +946,19 @@ const RIGHT: Key = { code: "ArrowRight" }
 /** The field's words before it is typed into. */
 function placeholderOf(
   asked: string | undefined,
-  inside: Branch | undefined,
+  path: readonly Branch[],
   asksWhere: boolean
 ): string {
+  const inside = path.at(-1)
   if (asked) return asked
   if (inside?.kind === "source" && inside.source === "new")
     return "Project name"
   if (isPathField(inside)) return PATH_PLACEHOLDER
-  if (inside?.kind === "trust") return inside.how.folder
+  if (inside?.kind === "trust") {
+    const on = onIn(path)
+    const { folder } = inside.how
+    return on?.host === undefined ? folder : `${folder} on ${on.name}`
+  }
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
   if (inside?.kind === "inside")
     return inside.source.placeholder ?? `Search ${inside.source.label}`
