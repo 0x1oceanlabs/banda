@@ -12,7 +12,7 @@ It is step 6 of the plan #5863. It amends
 finishes [ADR 0022](0022-the-module-manifest-is-its-window-code-and-a-short-toml.md),
 decision 4, adds one level to
 [ADR 0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md),
-decision 1, and changes a sentence of [the window's rules](../window.md),
+decision 1, and adds an exception to [the window's rules](../window.md),
 rule 1._
 
 On 2026-12-31 Roma asked for the Banda menu to become one deep module, and
@@ -56,9 +56,12 @@ the theme and turns on "keep awake" without leaving it.
 2. **For words, one list: "Results".** The best match stands first,
    whatever it is, and each row's end says its kind: Task, Project,
    Action. A Task says how it stands there instead. Then **"Use these
-   words"**: a new Task with them, a search of the web.
+   words"**: a new Task with them, the Arc asked them, a search of the web.
+   - "Ask Banda ARC" sends them to the Arc last spoken to, by its name.
+     With no Arc there is no such row.
    - Among equal matches, what is chosen often and lately comes first, then
-     the sources' order, as before.
+     the sources' order, as before; the actions say theirs with the
+     shortest title first.
    - What a source looks up elsewhere, as the engine finds files, stands
      after what the menu found itself. It comes later, and must move no row
      that Enter is about to take.
@@ -70,7 +73,8 @@ the theme and turns on "keep awake" without leaving it.
    the Person's are sent but by Enter on a row that says it sends them.
    - It is one more place on the screen for these and no second owner: the
      row runs the same action, or the same writer, as the screen that has
-     it. So the window's rule 1 says "one owner" where it said "one door".
+     it. The window's rule 1 stays, one door for a function, and names this
+     as its one exception.
 
 4. **One looks inside a row** that leads somewhere: a Project, the theme, a
    Task, a machine. `→` at the end of the words goes in, and so does Enter
@@ -128,13 +132,13 @@ the theme and turns on "keep awake" without leaving it.
   foot; 7, the path is the last name, pressed to go back.
 - ADR 0022, decision 4: a row leads inside, as it said and nothing did.
 - ADR 0228, decision 1: a sixth level, for the menu's field.
-- `docs/window.md`, rule 1: the sentence of decision 3.
+- `docs/window.md`, rule 1: the exception of decision 3.
 
 ## Not built yet
 
 This PR has decisions 1, 2, 4 to 7, 10, and of 3 what the menu did already
-(a key). Next, by #5863: 8 is step 7; the rest of 3, and looking inside a
-Task and a machine, step 8; Settings among the rows, step 4; Add Project's
+(a key). Next, by #5863: 8 is step 7; the rest of 3, looking inside a
+Task and a machine, and "Ask Banda ARC" of 2, step 8; Settings among the rows, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
 ## Not decided here

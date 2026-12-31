@@ -91,6 +91,7 @@ const listing = (
 ): Source => ({
   id,
   label,
+  placeholder: "Search themes",
   sift: Infinity,
   Find: function FindTheme({ found }: FindProps) {
     const rows = useRows()

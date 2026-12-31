@@ -36,6 +36,7 @@ const WAIT = 80
 export const filesSource: Source = {
   id: "files.find",
   label: "Files",
+  placeholder: "Search files",
   kind: "File",
   Find: FindFiles,
 }

@@ -292,6 +292,11 @@ function familyKeys(actions: readonly Action<Shell>[]): Key | undefined {
   return { ...first, code }
 }
 
+/** For words, of the rows that fit them as well the shortest title is the
+ * nearest: "Search" before "Send the message, as …" for "se". */
+export const shortestFirst = (rows: readonly MenuRow[]) =>
+  rows.toSorted((a, b) => a.title.length - b.title.length)
+
 /** A source of the actions that says the rows `rowsOf` makes. */
 const listing = (
   id: string,
@@ -309,10 +314,10 @@ const listing = (
     const force = useContext(ActionsInForce)
     const theme = useThemeRow()
     const typed = words !== ""
-    const rows = useMemo(
-      () => (at.entered ? NONE : rowsOf(force, theme, typed)),
-      [force, theme, typed, at.entered]
-    )
+    const rows = useMemo(() => {
+      const said = at.entered ? NONE : rowsOf(force, theme, typed)
+      return typed ? shortestFirst(said) : said
+    }, [force, theme, typed, at.entered])
     useLayoutEffect(() => found(rows), [found, rows])
     return null
   },
