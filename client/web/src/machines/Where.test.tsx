@@ -5,7 +5,9 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { renderToStaticMarkup } from "react-dom/server"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
-import { type Place, Where, WhereCard } from "./Where"
+import type { Listed } from "@banda/ui/pane"
+import { newStores, StoresContext } from "../calls/stores"
+import { HeadWhere, type Place, Where, WhereCard } from "./Where"
 
 const summary: ProjectSummary = {
   id: "p1",
@@ -140,4 +142,33 @@ test("the signs of a list share one card, which says the place of those the poin
   }
   // It goes along with them.
   expect(tops[1]! - tops[0]!).toBe(50)
+})
+
+test("a head has its Project's sign, an Arc's only in a Copy, which its list says before its Pane does", async () => {
+  const listed = (more: Partial<Listed>): Listed =>
+    ({ id: "t1", title: "Look", ...more }) as Listed
+  const head = async (of: Listed[], pane: Place = place) => {
+    const stores = newStores()
+    stores.items.set({ p1: of })
+    act(() =>
+      root.render(
+        <StoresContext value={stores}>
+          <HeadWhere place={pane} item="t1" />
+        </StoresContext>
+      )
+    )
+    const signs = document.querySelector("[data-where]")
+    if (!signs) return null
+    await rest(signs)
+    return document.querySelector(CARD)?.textContent
+  }
+  const arc = { hears: [] } as unknown as Listed["arc"]
+  expect(await head([listed({})])).toBe("Wwork~/code/work")
+  // None lists it, as in a window of its own.
+  expect(await head([])).toBe("Wwork~/code/work")
+  expect(await head([listed({ arc })])).toBeNull()
+  expect(await head([listed({ arc, copy: "c1" })])).toContain("In a copy, c1")
+  expect(await head([listed({ arc })], { ...place, copy: "c2" })).toContain(
+    "In a copy, c2"
+  )
 })

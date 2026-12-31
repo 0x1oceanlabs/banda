@@ -50,10 +50,10 @@ test("Alt+` drops the drawer: a Task over the card that stays as it was, and its
   await ask.press("Enter")
   await expect(drawer.getByText("You said: quick one")).toBeVisible()
   // Its header is a Thread's, as in the card: Threads' Mark in the icon's
-  // place, its Project, and its title, which opens the Thread menu.
+  // place, its title, which opens the Thread menu, and its Project's sign.
   await expect
     .poll(() => headerShows(drawer))
-    .toEqual(["mark", "project", "quick one", "buttons"])
+    .toEqual(["mark", "quick one", "project", "buttons"])
   await expect(
     drawer
       .locator("header")

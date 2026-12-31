@@ -228,6 +228,7 @@ export const PaneFrame = memo(function PaneFrame({
   selected = focused,
   marked,
   item: listed = false,
+  unlisted = false,
   project,
   mixed,
   frame,
@@ -250,6 +251,9 @@ export const PaneFrame = memo(function PaneFrame({
   /** It shows an Item, as its App lists what it shows: its header has the
    * Item's places for its Project and its title, which finds the Item. */
   item?: boolean
+  /** It shows an Item in a window that lists none, as a Task popped out:
+   * its header says where that works, and no more of it. */
+  unlisted?: boolean
   /** The Project it is in; none while the list is read, which names none. */
   project: ProjectSummary | undefined
   /** The workspace mixes Projects, so each header names its Project. */
@@ -346,11 +350,9 @@ export const PaneFrame = memo(function PaneFrame({
     project ??
     reach.shown?.projects.find((one) => one.id === entry.project) ??
     shows?.project
-  // Its head says where it works, by signs at its end (`HeadWhere`): a
-  // Task's, in whichever form. One popped out is told no Item, as its
-  // window lists none, so there what its kind shows says it.
-  const works = item || (card === "lead" && subject !== null)
-  const copy = copyOf(entry.pane) ?? undefined
+  // A Task's head, in whichever form, says where it works, by signs at
+  // its end (`HeadWhere`).
+  const works = item || unlisted
   // What the Slot in its header is given: the Pane alone. What fills it
   // finds the Item the Pane shows itself (#943).
   const slot = { project: entry.project, pane: entry.pane }
@@ -462,11 +464,7 @@ export const PaneFrame = memo(function PaneFrame({
               onClose={close}
               className={cn(
                 kind?.header === "bare" && "border-b-0",
-                inRow && "hidden",
-                // An Arc's head has no Project's sign (#5597, #5716), but
-                // in a Copy, which only the sign's card says (#5840).
-                copy === undefined &&
-                  "has-[[data-head-mark=arc]]:[--project-sign:none]"
+                inRow && "hidden"
               )}
             >
               {card === "lead" && back}
@@ -504,11 +502,12 @@ export const PaneFrame = memo(function PaneFrame({
                 // (`machines/Where.tsx`). 8 between them, 12 before the buttons.
                 <span className="flex shrink-0 grow items-center justify-end gap-2 text-muted-foreground empty:hidden has-[+[data-slot=pane-buttons]_button]:mr-1">
                   <HeadWhere
+                    item={subject}
                     place={{
                       project: entry.project,
                       summary: works ? summary : undefined,
                       host: paneHost(entry.pane),
-                      copy,
+                      copy: copyOf(entry.pane) ?? undefined,
                     }}
                   />
                   {card === "lead" && <PaneSlot {...slot} at="end" />}
