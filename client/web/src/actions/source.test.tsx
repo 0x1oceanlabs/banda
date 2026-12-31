@@ -4,7 +4,8 @@ import { beforeEach, expect, test, vi } from "vitest"
 import "../registry"
 import type { Shell } from "../window/actions"
 import type { InForce } from "./in-force"
-import { actionRows, sheetRows } from "./source"
+import { ranked } from "../menu/rank"
+import { actionRows, sheetRows, shortestFirst } from "./source"
 
 const set = vi.hoisted(() => vi.fn())
 vi.mock("../settings/write", async (real) => ({
@@ -62,6 +63,20 @@ test("what is chosen by hand alone in the actions is so in the menu", () => {
     true
   )
   expect(row).toMatchObject({ id: "action:keys.reset", byHand: true })
+})
+
+test("of the actions that fit the words as well, the shortest comes first", () => {
+  const rows = actionRows(
+    force(action("Send the message"), action("Search"), action("Reset")),
+    undefined,
+    true
+  )
+  const titles = ranked(shortestFirst(rows), "se", (row) => [row.title])
+  expect(titles.map((row) => row.title)).toEqual([
+    "Search",
+    "Send the message",
+    "Reset",
+  ])
 })
 
 test("a family says its keys at once, a run of digits as one", () => {

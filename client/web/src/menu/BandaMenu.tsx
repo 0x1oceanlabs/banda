@@ -832,7 +832,9 @@ function Menu({
       <SuggestionList
         id="banda-menu-list"
         aria-label="Banda menu"
-        className="min-h-0 flex-1 scroll-py-2 overflow-y-auto p-2"
+        // The bar's place is kept, so a row has 8 at both its sides whether
+        // the list scrolls or not.
+        className="min-h-0 flex-1 scroll-py-2 overflow-y-scroll p-2 pr-0.5"
       >
         {groups.map((group) => (
           <div
@@ -933,8 +935,8 @@ function placeholderOf(
   if (isPathField(inside)) return PATH_PLACEHOLDER
   if (inside?.kind === "trust") return inside.how.folder
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
-  if (inside?.kind === "inside" && inside.source.placeholder)
-    return inside.source.placeholder
+  if (inside?.kind === "inside")
+    return inside.source.placeholder ?? `Search ${inside.source.label}`
   return inside ? "Search…" : "Search or do anything"
 }
 

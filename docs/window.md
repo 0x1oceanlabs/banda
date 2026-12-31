@@ -38,9 +38,9 @@ Agent that changes one of them breaks the others.
   interface, and no other module repeats it. On the screen every function
   has one door: the Banda menu is the one search and the one list of
   commands; a Thread starts in the New Thread Pane; the Sidebar is a list.
-  The Banda menu may also do in place what another screen does, a setting
-  or a Question's answer, by that screen's own action: one owner, not one
-  door (ADR 0233, decision 3).
+  One exception: the Banda menu may also do in place a switch or a choice
+  of Settings, the theme, a key and a Question's ready answers, by the
+  same action as the screen that owns it (ADR 0233, decision 3).
 - **The check:** each border is a test with a list that only falls
   (`client/web/src/architecture.test.ts`), and each owner has a test of
   its own behaviour that the others cannot change. A PR that adds a second

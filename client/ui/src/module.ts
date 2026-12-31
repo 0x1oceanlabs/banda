@@ -625,7 +625,8 @@ export type Source = {
   /** Before a word is typed it offers its rows used most among the usual
    * ones, as many as are usual. */
   used?: true
-  /** The field's words, once gone into. */
+  /** The field's words, once gone into; with none, Search and its
+   * `label`. */
   placeholder?: string
   /** A Project: gone into, every source looks in it, in place of this one
    * alone. */

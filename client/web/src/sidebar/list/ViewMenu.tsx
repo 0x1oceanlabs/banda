@@ -136,6 +136,7 @@ export const layoutRows = (now: GroupBy): MenuRow[] =>
 export const viewsSource: Source = {
   id: "views",
   label: "Sidebar view",
+  placeholder: "Search views",
   sift: Infinity,
   route: (route) => (route === "views" ? viewsSource : undefined),
   Find: function FindViews({ at, found }: FindProps) {
