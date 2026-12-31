@@ -10,11 +10,7 @@ const views = (words: string, now: GroupBy = "none") =>
     at: "root",
     inside: { kind: "inside", id: "views", source: viewsSource },
     sources: {
-      lists: {},
-      projects: [],
       actions: [],
-      now: 0,
-      items: () => [],
       found: [{ ...viewsSource, rows: layoutRows(now) }],
       weight: () => 0,
     },

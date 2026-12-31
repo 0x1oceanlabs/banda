@@ -504,13 +504,24 @@ export function itemOf(
   return listed && { project: at.project, listed }
 }
 
+/** What choosing a row of the Banda menu, or one of its acts, does. */
+type MenuDoes =
+  | {
+      /** Runs, once the menu has closed. */
+      run: (window: WindowApi) => void
+      inside?: undefined
+    }
+  | {
+      /** Goes into this source: its rows alone, under its label in the
+       * field; ⌫ comes back. */
+      inside: Source
+      run?: undefined
+    }
+
 /** One thing `Tab` lists for a row of the Banda menu. Its `key` there,
- * as `Enter` for the row's first, does it too. */
-export type MenuAct = {
-  title: string
-  key?: Key
-  run: (window: WindowApi) => void
-}
+ * as `Enter` for the row's first, does it too, and counts the row as
+ * chosen; one with no key does something else with it, and does not. */
+export type MenuAct = { title: string; key?: Key } & MenuDoes
 
 /** A row a module's source gives the Banda menu (ADR 0022, decision 4). */
 export type MenuRow = {
@@ -520,6 +531,10 @@ export type MenuRow = {
   title: string
   /** After the title, dimmer: where it is, what it is on. */
   detail?: string
+  /** Offered before a word is typed. */
+  usual?: true
+  /** Its heading there, in place of its source's label. */
+  heading?: string
   /** The menu finds it by these too, after its title, in a source that
    * says all its rows (`Source.sift`). */
   words?: readonly string[]
@@ -530,21 +545,10 @@ export type MenuRow = {
   aside?: ReactNode
   /** The one in force of several: ticked. */
   chosen?: boolean
-  /** What `Tab` lists: what `Enter` does among them, if it says so. */
+  /** What `Tab` lists: what `Enter` does among them, if it says so. Read
+   * for the row chosen alone, so a getter says them only then. */
   acts?: readonly MenuAct[]
-} & (
-  | {
-      /** What `Enter` does, once the menu has closed. */
-      run: (window: WindowApi) => void
-      inside?: undefined
-    }
-  | {
-      /** What `Enter` goes into: this source's rows alone, under its label
-       * in the field; ⌫ comes back. */
-      inside: Source
-      run?: undefined
-    }
-)
+} & MenuDoes
 
 /** Where the Banda menu looks: the Project the Person is in, or the one
  * they went into (`entered`). Not Here, where the Person is, which it
@@ -587,9 +591,17 @@ export type Source = {
    * as New Thread with the words. */
   label: string
   /** It says all its rows, whatever is typed: the menu finds among them,
-   * this many at most, by their titles and `words`. It is drawn only while
-   * the menu is open. */
+   * by their titles and `words`, and shows this many at most beside other
+   * sources'. It is drawn only while the menu is open. */
   sift?: number
+  /** A Project: gone into, every source looks in it, in place of this one
+   * alone. */
+  project?: ProjectId
+  /** What `banda menu <route>` goes into, for a route of this source's. */
+  route?: (
+    route: string,
+    projects: readonly ProjectSummary[]
+  ) => Source | undefined
   Find: ComponentType<FindProps>
 }
 

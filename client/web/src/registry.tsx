@@ -36,6 +36,7 @@ import type { LucideIcon } from "lucide-react"
 import { memo, useCallback, useSyncExternalStore } from "react"
 import type { Kinds } from "./launcher"
 import { machineHeader } from "./window/named"
+import { machinesSource } from "./machines/source"
 import { backHeader } from "./phone"
 import { connectionWidget } from "./bar/connection/Connection"
 import { problemsWidget } from "./bar/problems/Problems"
@@ -49,6 +50,7 @@ import { countsWidget, SIDEBAR, viewsSource } from "./sidebar"
 import { themeSource } from "./theme/source"
 import type { Entry } from "./tiling/model"
 import { asideWidget } from "./tiling/widgets"
+import { projectsSource, tasksSource } from "./window/sources"
 
 /** The Settings Pane's scope: its search's key (ADR 0071, decision 1). */
 const SETTINGS: Scope = { id: "settings", title: "Settings" }
@@ -59,7 +61,8 @@ const SIDEBAR_SCOPE: Scope = { id: SIDEBAR, title: "Sidebar" }
 
 /** The window's own things, as a module of their own: the settings and
  * their search (ADR 0016), the sidebar's scope,
- * the theme and the sidebar's view as the Banda menu finds them,
+ * the Tasks, the Projects, the theme and the sidebar's view as the Banda
+ * menu finds them,
  * another machine's name in a Pane's header (ADR 0095, decision 7), and on
  * the Bar the sidebar list's counts, the set-aside pill and the Window's status. */
 export const windowModule = defineModule({
@@ -75,7 +78,7 @@ export const windowModule = defineModule({
     }),
   ],
   scopes: [SETTINGS, SIDEBAR_SCOPE],
-  sources: [themeSource, viewsSource],
+  sources: [tasksSource, projectsSource, themeSource, viewsSource],
   slots: [backHeader, machineHeader],
   bar: [
     countsWidget,
@@ -161,9 +164,14 @@ export const inboxed: readonly { inbox: Inboxed; module: Module }[] =
     module.inbox ? [{ inbox: module.inbox, module }] : []
   )
 
-/** Where the Banda menu finds the modules' rows, each with its module. */
-export const sources: readonly { source: Source; module: Module }[] =
-  all.flatMap((module) => module.sources.map((source) => ({ source, module })))
+/** Where the Banda menu finds its rows, each with its module, in the order
+ * their headings stand: the window's own, the Apps', then the machines. */
+export const sources: readonly { source: Source; module: Module }[] = [
+  ...all.flatMap((module) =>
+    module.sources.map((source) => ({ source, module }))
+  ),
+  { source: machinesSource, module: windowModule },
+]
 
 /** How the modules draw kinds of file (ADR 0073, decision 6), in their
  * order: a Pane that shows a file picks among them. */

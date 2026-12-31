@@ -4,9 +4,9 @@ import { Toaster } from "@banda/ui/components/sonner"
 import { useInFront } from "@banda/ui/hooks/use-in-front"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { openProjects } from "@banda/ui/lib/projects"
-import { HostsContext, type RunHere, useStore } from "@banda/core/react"
+import { HostsContext, type RunHere } from "@banda/core/react"
 import { Watches } from "../calls/Watches"
-import { followCalls, newStores, nowOf } from "../calls/stores"
+import { followCalls, newStores } from "../calls/stores"
 import { LaterPicker } from "../sidebar"
 import { drew } from "../safe/starts"
 import { useProblemNews } from "../problems/news"
@@ -135,7 +135,6 @@ export function Shell({
   // module tells of what calls (ADR 0056, decision 1). Laters are read by a
   // clock that moves as the next one wakes (ADR 0074).
   useEffect(() => followCalls(stores), [stores])
-  const laterClock = useStore(stores.calls, nowOf)
   // What the Tiling reads of them, the same for the Window's life.
   const [shows] = useState(() => tilingShows(stores, showsOf))
   // What worked as the Person asked to quit, while Banda asks whether to
@@ -296,7 +295,6 @@ export function Shell({
                     onAdded={chosen.added}
                     engine={engine}
                     modules={modules}
-                    laterClock={laterClock}
                     projects={chosen.projects}
                     actions={keyed}
                     binds={binds}

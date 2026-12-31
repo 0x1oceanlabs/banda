@@ -68,18 +68,16 @@ test("outside the menu, its code is taken only through its door", () => {
 const OUT: Record<string, string[]> = {
   "menu/BandaMenu.tsx": [
     "actions/actions",
-    "calls/stores",
     "machines/words",
     "registry",
     "trust/TrustCard",
     "trust/trust",
     "window/actions",
-    "window/items",
     "window/top/use-top",
   ],
   "menu/add.ts": ["settings/whose", "trust/trust"],
   "menu/browse.ts": ["boot"],
-  "menu/menu.ts": ["window/actions", "window/items"],
+  "menu/menu.ts": ["window/actions"],
   "menu/restore.ts": ["devices/seal"],
   "menu/rows.tsx": [
     "actions/actions",

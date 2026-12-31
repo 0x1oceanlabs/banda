@@ -14,7 +14,6 @@ import type { Named } from "@banda/contract/machines"
 import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { Bind } from "@banda/contract/look"
-import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
 import { Kbd, KbdGroup } from "@banda/ui/components/kbd"
 import {
@@ -43,16 +42,15 @@ import {
 import type { Action, MenuAt, MenuRow, Source } from "@banda/ui/module"
 import { FileIcon, GitBranchIcon, SearchIcon } from "lucide-react"
 import { writeBind } from "../actions/actions"
-import { useLists } from "../calls/stores"
 import { answerOf, runs, sources as allSources } from "../registry"
 import type { Shell } from "../window/actions"
 import { useTop } from "../window/top/use-top"
-import { offeredOf } from "../window/items"
 import {
   type Act,
   actsOf,
   back,
   type Branch,
+  branchInto,
   chipsOf,
   type Choice,
   chosenAt,
@@ -111,7 +109,6 @@ export const BandaMenu = memo(function BandaMenu({
   onAdded,
   engine,
   modules,
-  laterClock,
   projects,
   actions,
   binds,
@@ -128,8 +125,6 @@ export const BandaMenu = memo(function BandaMenu({
   engine: Engine
   /** The modules the engine runs: the sources of the others find nothing. */
   modules: readonly string[]
-  /** The clock a Thread's Later is read by (ADR 0074): the window's. */
-  laterClock: number
   projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
   /** The Person's keys in force, from keys.toml. */
@@ -257,7 +252,6 @@ export const BandaMenu = memo(function BandaMenu({
               key={opening.n}
               engine={engine}
               opening={opening}
-              laterClock={laterClock}
               projects={projects}
               actions={actions}
               binds={binds}
@@ -321,34 +315,6 @@ export function addsOn(
   ])
 }
 
-/** The other machines whose names fit `query`, as a source's rows under
- * "Machines" (ADR 0095, decision 8): choosing one opens its row in
- * Settings → Machines. None when none fits. */
-function machinesFound(
-  hosts: readonly Shown[],
-  query: string
-): Found | undefined {
-  const words = query.toLowerCase()
-  const rows: MenuRow[] = hosts
-    .filter(({ named }) => named.name.toLowerCase().includes(words))
-    .map(({ name, named }) => ({
-      id: `machines.${name}`,
-      title: named.name,
-      detail: "Machine settings",
-      icon: (
-        <MachineIcon
-          icon={named.icon}
-          size={14}
-          className="text-muted-foreground"
-        />
-      ),
-      run: (api) => api.run("settings.open", { link: `machines/${name}` }),
-    }))
-  return rows.length > 0
-    ? { id: "machines", label: "Machines", rows }
-    : undefined
-}
-
 /** One source, finding for the menu; what it found leaves with it. */
 function Finder({
   source,
@@ -386,7 +352,6 @@ const NOWHERE: Looking = { words: "" }
 function Menu({
   engine,
   opening,
-  laterClock,
   projects,
   actions,
   binds,
@@ -399,7 +364,6 @@ function Menu({
 }: {
   engine: Engine
   opening: Opening
-  laterClock: number
   projects: readonly ProjectSummary[]
   actions: readonly Action<Shell>[]
   /** The Person's keys in force, from keys.toml. */
@@ -413,7 +377,6 @@ function Menu({
   /** Closes it, having done nothing. */
   onCancel: () => void
 }) {
-  const lists = useLists()
   const hosts = useHosts()
   const kept = useContext(HostsContext)
   const hereNamed = useHereNamed()
@@ -430,10 +393,11 @@ function Menu({
   const query = words.trim()
   // The sources look for the words at the root, and in a Project gone into.
   const inside = path.at(-1)
-  const entered = inside?.kind === "project" ? inside.project.id : undefined
+  const into = inside?.kind === "inside" ? inside.source : undefined
+  const entered = into?.project
   const atRoot = at === "root" && path.length === 0
   // Before the paint, so no row is drawn for the words before.
-  const only = inside?.kind === "inside" ? inside.source : undefined
+  const only = entered ? undefined : into
   useLayoutEffect(
     () =>
       onLooking(
@@ -467,38 +431,15 @@ function Menu({
   )
   // The machine it lands on, by name, as a restore's steps say it.
   const onName = onIn(path)?.name ?? (hereNamed ?? THIS_MACHINE).name
-  // The other machines whose names fit the words, at the root.
-  const machinesNamed = useMemo(
-    () => (atRoot && query ? machinesFound(hosts, query) : undefined),
-    [atRoot, query, hosts]
-  )
-  const windows = useHere((here) => here.windows)
   const sources: Sources = useMemo(
     () => ({
-      lists,
-      projects,
       actions,
-      windows,
-      now: laterClock,
-      items: offeredOf,
-      found: machinesNamed ? [...found, machinesNamed] : found,
+      found,
       weight: (id) => weightOf(uses[id], now),
       browsed,
       machines,
     }),
-    [
-      lists,
-      projects,
-      actions,
-      windows,
-      laterClock,
-      found,
-      machinesNamed,
-      machines,
-      uses,
-      now,
-      browsed,
-    ]
+    [actions, found, machines, uses, now, browsed]
   )
   const [spot, setSpot] = useState<Picked>(FIRST)
   // The row's acts that Tab shows, and the one chosen among them.
@@ -515,10 +456,7 @@ function Menu({
   const active = chosenAt(rows, spot)
   const current = rows[active]
   const unchosen = rows.length > 0 && !current
-  const acts = useMemo(
-    () => (current ? actsOf(current, sources) : []),
-    [current, sources]
-  )
+  const acts = useMemo(() => (current ? actsOf(current) : []), [current])
   // Shut while the row chosen has no such act, as when none is chosen.
   const acting = actAt !== undefined && actAt < acts.length ? actAt : undefined
   const pick = (index: number) => {
@@ -669,15 +607,18 @@ function Menu({
   // A branch opens in the menu, and the menu does its own rows; any other
   // row runs. Each counts for the order next time, but a folder or a Project
   // to add, which are the Person's own.
-  const choose = (row: Choice) => {
+  // An act with a key of its own does what choosing the row does, or nearly,
+  // and counts for it; another, as putting a Task off, does not.
+  const choose = (row: Choice, act?: Act) => {
     // A machine the Window does not reach adds nothing, and says so.
     if (row.kind === "add" && row.on?.away)
       return setNote(`${row.on.name} is away`)
     const into = row.kind === "found" ? row.row.inside : undefined
-    if (into) restart([...path, { kind: "inside", id: row.id, source: into }])
+    if (into) restart([...path, branchInto(into, row.id, projects)])
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else onChoose(row)
+    if (act && !act.key && row.kind === "found") return
     if (!isOwn(row) || row.kind === "bind" || row.kind === "free")
       opened(row.id)
   }
@@ -750,7 +691,7 @@ function Menu({
     const asking = ask !== undefined && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
-    if (acting !== undefined) return choose(acts[acting].row)
+    if (acting !== undefined) return choose(acts[acting].row, acts[acting])
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -760,12 +701,12 @@ function Menu({
           kind: "ask",
           id: "ask",
           words: query,
-          ...(inside?.kind === "project" && { project: inside.project.id }),
+          ...(entered && { project: entered }),
         })
       return
     }
     const act = acts.find((one) => one.key && matches(event, one.key))
-    if (act) choose(act.row)
+    if (act) choose(act.row, act)
     else if (current) choose(current)
   }
 
@@ -897,13 +838,7 @@ function Menu({
                 }
                 onClick={() => choose(row)}
               >
-                <RowView
-                  row={row}
-                  sources={sources}
-                  hosts={hosts}
-                  inside={inside}
-                  binds={binds}
-                />
+                <RowView row={row} binds={binds} />
               </Suggestion>
             ))}
           </div>
@@ -915,7 +850,7 @@ function Menu({
           acts={acts}
           chosen={acting}
           onHover={setActing}
-          onChoose={(act) => choose(act.row)}
+          onChoose={(act) => choose(act.row, act)}
         />
       )}
       <div className="flex items-center gap-4 border-t px-3 py-2 text-meta text-muted-foreground">

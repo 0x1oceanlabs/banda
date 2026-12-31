@@ -6,13 +6,9 @@ import { useState } from "react"
 import { MENU_KEY } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { Bind } from "@banda/contract/look"
-import { ProjectSign } from "@banda/ui/components/project-sign"
-import { MARK_WORDS, ThreadMark } from "@banda/ui/components/banda-mark"
-import { calls, lookOf } from "@banda/ui/status"
-import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
+import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Kbd } from "@banda/ui/components/kbd"
 import { Switch } from "@banda/ui/components/switch"
-import { seenNamed } from "@banda/ui/hooks/use-status"
 import {
   type Key,
   keyCaps,
@@ -20,7 +16,6 @@ import {
   keyText,
   sameKey,
 } from "@banda/ui/lib/keys"
-import { namedIn, type Shown } from "@banda/core/react"
 import type { Action } from "@banda/ui/module"
 import {
   ArchiveIcon,
@@ -43,13 +38,7 @@ import {
 } from "lucide-react"
 import { KEYS_FILE } from "../actions/actions"
 import type { Shell } from "../window/actions"
-import {
-  type Branch,
-  branchName,
-  type Choice,
-  type Sources,
-  LOCATE,
-} from "./menu"
+import { branchName, type Choice } from "./menu"
 import { restoreTitle, sourceWords } from "./add"
 import { Soon } from "../trust/TrustCard"
 import { ISOLATED, RESTORED, RESTORED_WITH_WORDS } from "../trust/trust"
@@ -58,74 +47,13 @@ import { bytes, monthDay } from "@banda/ui/lib/words"
 /** One row's words: what it is, then where it is or its key. */
 export function RowView({
   row,
-  sources,
-  hosts,
-  inside,
   binds,
 }: {
   row: Choice
-  sources: Sources
-  /** The other machines, which name another machine's Threads. */
-  hosts: readonly Shown[]
   /** The Person's keys, which a row outlines. */
   binds: readonly Bind[]
-  /** The branch the menu is in: a Project's rows leave out its name. */
-  inside?: Branch
 }) {
   switch (row.kind) {
-    case "thread": {
-      const { listed } = row
-      // Another machine's names its Project and then that machine (ADR
-      // 0095, decision 8): "banda ▭ arc · waits", as the Window marked
-      // what that machine lists.
-      const { host } = listed
-      const there =
-        host === undefined ? undefined : namedIn(hosts, host, seenNamed)
-      const listing =
-        host === undefined
-          ? sources.projects
-          : hosts.find((one) => one.name === host)?.projects
-      const project =
-        inside?.kind === "project"
-          ? undefined
-          : listing?.find((one) => one.id === row.project)
-      const { look, doing } = lookOf(listed, sources.now)
-      const waiting = (calls(look) || look === "woke") && MARK_WORDS[look]
-      return (
-        <>
-          <ThreadMark listed={listed} look={look} doing={doing} />
-          <span className="min-w-0 flex-1 truncate">{listed.title}</span>
-          <Detail>
-            {there ? (
-              <span className="flex items-center gap-1">
-                {project && <span>{project.name}</span>}
-                <MachineMark named={there} form="compact" />
-                {waiting && <span>· {waiting}</span>}
-              </span>
-            ) : (
-              [project?.name, waiting].filter(Boolean).join(" · ")
-            )}
-          </Detail>
-        </>
-      )
-    }
-    case "project":
-      return (
-        <>
-          <ProjectSign project={row.project} />
-          <span className="min-w-0 flex-1 truncate">{row.project.name}</span>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )
-    case "locate":
-      return (
-        <>
-          <ProjectSign project={row.project} />
-          <span className="min-w-0 flex-1 truncate">{row.project.name}</span>
-          <Detail>Folder missing · {LOCATE}</Detail>
-          <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
-        </>
-      )
     case "action":
       return (
         <>
@@ -150,14 +78,21 @@ export function RowView({
       )
     case "found": {
       const { icon, title, detail, aside, chosen, inside } = row.row
+      // The title takes the room up to what stands at the row's end; with
+      // nothing there, what is after it does.
+      const wide = detail === undefined && (aside !== undefined || inside)
       return (
         <>
           {icon}
-          <span className="min-w-0 truncate">{title}</span>
-          <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
-            {detail}
+          <span className={cn("min-w-0 truncate", wide && "flex-1")}>
+            {title}
           </span>
-          {aside && <Detail>{aside}</Detail>}
+          {!wide && (
+            <span className="min-w-0 flex-1 truncate text-meta text-muted-foreground">
+              {detail}
+            </span>
+          )}
+          {aside !== undefined && <Detail>{aside}</Detail>}
           {chosen && <CheckIcon className="size-4 shrink-0" />}
           {inside && (
             <ChevronRightIcon className="size-4 shrink-0 text-muted-foreground" />
@@ -267,7 +202,7 @@ export function RowView({
     }
     case "ask":
     case "inside":
-    case "item":
+    case "locate":
     case "bind":
     case "free":
       return null
