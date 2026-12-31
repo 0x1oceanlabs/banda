@@ -101,17 +101,23 @@ function nowRows(
     )
   )
   const all = order.flatMap((key) => tasks.get(key) ?? [])
-  return NOW.flatMap(({ stand, heading, most }) =>
-    all
-      .filter(({ task }) => standOf(task, at.now) === stand)
-      .slice(0, most)
+  const done = ({ task }: { task: Listed }) =>
+    Number(callWordOf(task, at.now) === "Done")
+  return NOW.flatMap(({ stand, heading, most }) => {
+    const there = all.filter(({ task }) => standOf(task, at.now) === stand)
+    // Where some are left out, one that is done goes before one that asks.
+    const fit = new Set(
+      there.toSorted((a, b) => done(a) - done(b)).slice(0, most)
+    )
+    return there
+      .filter((one) => fit.has(one))
       .map(({ project, task }) => ({
         ...taskRow(project, task, at),
         ...(stand === "working" && { detail: <TaskDoes task={task} /> }),
         heading,
         usual: true as const,
       }))
-  )
+  })
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {

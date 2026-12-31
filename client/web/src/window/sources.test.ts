@@ -62,6 +62,13 @@ test("the empty menu says what calls the Person, then what works, in the sidebar
     ["Working", "w1"],
   ])
   expect(now.every((row) => row.usual)).toBe(true)
+  // Those done leave first, and no one else changes place.
+  const done = ["d0", "d1", "d2", "d3"].map((id) => task(id, { mark: "done" }))
+  const calling = rows(
+    { s1: [...done, ...asking.slice(0, 2)] },
+    { order: ["d0", "a0", "d1", "d2", "d3", "a1"].map((id) => `s1:${id}`) }
+  )
+  expect(calling.map((row) => row.title)).toEqual(["d0", "a0", "d1", "a1"])
 })
 
 test("in a Project, its Tasks alone, in that order", () => {
