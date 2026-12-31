@@ -14,8 +14,6 @@ import {
   keyText,
   sameKey,
 } from "@banda/ui/lib/keys"
-import { MENU_KEY } from "@banda/ui/lib/menu-row"
-import { cn } from "@banda/ui/lib/utils"
 import type {
   Action,
   FindProps,
@@ -24,7 +22,7 @@ import type {
   Source,
 } from "@banda/ui/module"
 import { FolderPlusIcon } from "lucide-react"
-import { addProject } from "../menu"
+import { addProject, ARROWS, RowKey } from "../menu"
 import { useThemeRow } from "../theme/source"
 import type { Shell } from "../window/actions"
 import { KEYS_FILE, writeBind } from "./actions"
@@ -59,17 +57,17 @@ export function actionRows(
   theme: MenuRow | undefined,
   typed: boolean
 ): MenuRow[] {
+  const usualOf = (id: string, action?: Action<Shell>) =>
+    KEPT.includes(id)
+      ? "kept"
+      : action?.usual || OWN_USUAL.includes(id) || undefined
   const rows = [
     ...toList(force).map((action): MenuRow => {
       const row = rowOf(action, force)
-      return action.usual ? { ...row, usual: true } : row
+      return { ...row, usual: usualOf(row.id, action) }
     }),
-    ...among(theme),
-  ].map((row): MenuRow =>
-    OWN_USUAL.includes(row.id)
-      ? { ...row, usual: KEPT.includes(row.id) ? "kept" : true }
-      : row
-  )
+    ...among(theme).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
+  ]
   if (typed) return rows
   // An App's is in no list here: -1, before the window's own.
   const place = ({ id, usual }: MenuRow) =>
@@ -100,14 +98,9 @@ export function sheetRows(
     if (!sections.has(section)) sections.set(section, [])
     if (family && families.has(family)) continue
     if (family) families.add(family)
-    sections.get(section)?.push(
-      family
-        ? familyRow(
-            family,
-            listed.filter((one) => one.family === family)
-          )
-        : rowOf(action, force)
-    )
+    sections
+      .get(section)
+      ?.push(family ? familyRow(family, force) : rowOf(action, force))
   }
   sections.get("Banda")?.push(...among(theme))
   return [...sections].flatMap(([heading, rows]) =>
@@ -135,22 +128,38 @@ function rowOf(action: Action<Shell>, force: InForce): MenuRow {
     id: `action:${action.id}`,
     title: action.title,
     words: [action.id],
-    aside: keys.length > 0 && (
-      <span className="flex items-center gap-2">
-        {keys.map((key) => (
-          <RowKey
-            key={keyText(key)}
-            bind={force.binds.find((bind) => sameKey(bind, key))}
-          >
-            {keyLabel(key)}
-          </RowKey>
-        ))}
-      </span>
-    ),
+    aside: keys.length > 0 && <ActionKeys keys={keys} binds={force.binds} />,
     ...(action.byHand && { byHand: true }),
     run: (window) => window.run(action.id),
     acts: () => actsOf(action, force),
   }
+}
+
+/** An action's keys. One the Person bound in keys.toml is in the text's
+ * colour, and says its line. */
+function ActionKeys({
+  keys,
+  binds,
+}: {
+  keys: readonly Key[]
+  binds: readonly Bind[]
+}) {
+  return (
+    <span className="flex items-center gap-2">
+      {keys.map((key) => {
+        const bind = binds.find((bind) => sameKey(bind, key))
+        return (
+          <RowKey
+            key={keyText(key)}
+            title={bind && `${KEYS_FILE}, line ${bind.line}`}
+            className={bind && "text-foreground"}
+          >
+            {keyLabel(key)}
+          </RowKey>
+        )
+      })}
+    </span>
+  )
 }
 
 function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
@@ -203,33 +212,18 @@ async function written(
   return did
 }
 
-function familyRow(family: string, actions: readonly Action<Shell>[]): MenuRow {
-  const keys = familyKeys(actions)
-  const ids = new Set(actions.map((action) => action.id))
+function familyRow(family: string, force: InForce): MenuRow {
+  const members = (force: InForce) =>
+    toList(force).filter((action) => action.family === family)
+  const keys = familyKeys(members(force))
   return {
     id: `family:${family}`,
     title: family,
     aside: keys && <RowKey>{keys}</RowKey>,
     inside: listing(`family:${family}`, family, (force) =>
-      toList(force)
-        .filter((action) => ids.has(action.id))
-        .map((action) => rowOf(action, force))
+      members(force).map((action) => rowOf(action, force))
     ),
   }
-}
-
-/** A row's key, as a menu's. One the Person bound in keys.toml is in the
- * text's colour, and says its line. */
-function RowKey({ children, bind }: { children: string; bind?: Bind }) {
-  return (
-    <span
-      data-slot="menu-key"
-      title={bind && `${KEYS_FILE}, line ${bind.line}`}
-      className={cn(MENU_KEY, "shrink-0", bind && "text-foreground")}
-    >
-      {children}
-    </span>
-  )
 }
 
 /** A family's keys at once: its mods, then each key, `1–9` for a run of
@@ -251,13 +245,6 @@ function familyKeys(actions: readonly Action<Shell>[]): string | undefined {
     ? `${names[0]}–${names.at(-1)}`
     : names.map((name) => ARROWS[name] ?? name).join(" ")
   return keyLabel({ ...first, code })
-}
-
-const ARROWS: Record<string, string> = {
-  Left: "←",
-  Right: "→",
-  Up: "↑",
-  Down: "↓",
 }
 
 /** A source of the actions that says the rows `rowsOf` makes. */

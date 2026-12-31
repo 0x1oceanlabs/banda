@@ -3,9 +3,8 @@
  * decision 4), under their headings, then their rows with no heading, as
  * New Thread with the words; empty, what they say is usual. What a row
  * leads to (`MenuRow.inside`) is a branch the menu goes into, as Omarchy's
- * menu does; `Tab` shows what can
- * be done with a row. Plain data, so the window only draws it. It knows no
- * module.
+ * menu does; `Tab` shows what can be done with a row. Plain data, so the
+ * window only draws it. It knows no module.
  */
 import type { Browsed, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Key } from "@banda/ui/lib/keys"
@@ -64,6 +63,8 @@ export type Own = Extract<Choice, { kind: (typeof ADD_OWN)[number] }>
 export function isOwn(row: Choice): row is Own {
   return (ADD_OWN as readonly string[]).includes(row.kind)
 }
+
+type Inside = Extract<Branch, { kind: "inside" }>
 
 /** A branch's name, as its chip in the field shows it. */
 export function branchName(branch: Branch): string {
@@ -136,12 +137,12 @@ export function locateRoute(project: ProjectId): string {
   return `project.locate.${project}`
 }
 
-/** Where the menu opens: at its root, or at a source of its own (`at`) as
- * the key sheet, inside the branches of `path`, with `words` typed. Each
+/** Where the menu opens: at its root, or at a source of its own (`start`)
+ * as the key sheet, inside the branches of `path`, with `words` typed. Each
  * opening is new: the menu starts again at it, though it is open. */
 export type Opening = {
   n: number
-  at?: RowSource
+  start?: Inside
   path: Branch[]
   words: string
 }
@@ -150,7 +151,12 @@ let openings = 0
 
 /** The menu as Alt+Space opens it, or `at` a source, as Alt+K. */
 export function openingAt(at?: RowSource): Opening {
-  return { n: ++openings, at, path: [], words: "" }
+  const start: Inside | undefined = at && {
+    kind: "inside",
+    id: at.id,
+    source: at,
+  }
+  return { n: ++openings, start, path: [], words: "" }
 }
 
 /** The menu at its root, inside `path`. */
@@ -167,15 +173,16 @@ export function settingsLinkOf(route: string): string | undefined {
 
 /**
  * Where `banda menu ROUTE` opens the menu (ADR 0017, decision 7): an
- * empty route at its root, `project.add` in
- * "Add Project" (`project.add.new`,
- * `project.add.folder`, `project.add.file` at one of its ways, ADR 0026;
+ * empty route at its root, `project.add` in "Add Project"
+ * (`project.add.new`, `project.add.folder`, `project.add.file` at one of
+ * its ways, ADR 0026;
  * `project.add@arc` on that machine, ADR 0120), `project.locate.<id>`
  * at "Locate folder" for a missing Project, `project.<name>` (or its ID) in
  * a Project, `find.<source>` in a module's source alone, as `find.files.find`
  * in the Project's files, or what a source says of it (`Source.route`), as
  * `views` in the sidebar's view. Any other words open it with them typed
- * in. A settings route opens the settings Pane instead (`settingsLinkOf`).
+ * in. The Window opens `actions` at the key sheet itself, and a settings
+ * route in the settings Pane (`settingsLinkOf`).
  * Before ADR 0069 the routes said `space.`, which is read as `project.`
  * for one stable release (grace).
  */
@@ -237,7 +244,10 @@ export type Sources = {
 export type Browsing = Browsed & { partial: string }
 
 /** The rows one source found, under its heading. */
-export type Found = Pick<RowSource, "id" | "label" | "sift" | "used"> & {
+export type Found = Pick<
+  RowSource,
+  "id" | "label" | "sift" | "used" | "usualLabel"
+> & {
   rows: readonly MenuRow[]
 }
 
@@ -339,10 +349,12 @@ export function menuOf({
   }
 
   if (!query)
-    return grouped(found, ({ rows, used }) =>
-      (used ? mostUsed(rows, weight) : rows.filter((row) => row.usual)).map(
-        foundRow
-      )
+    return grouped(
+      found.map((one) => ({ ...one, label: one.usualLabel ?? one.label })),
+      ({ rows, used }) =>
+        (used ? mostUsed(rows, weight) : rows.filter((row) => row.usual)).map(
+          foundRow
+        )
     )
   return nonEmpty([...sourced(), last()])
 }

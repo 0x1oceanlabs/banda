@@ -515,7 +515,8 @@ type Does = {
    * was refused (`Refused`). */
   here: () => Promise<string>
   /** Waits for a key, `asks` for it in the field, and does with it as
-   * `here`; refused, it waits for another. */
+   * `here`; refused, it waits for another. For the Window's "Add a key…"
+   * alone, till a source draws a field of its own (#5863, slice 5). */
   takes: { asks: string; take: (key: Key) => Promise<string> }
 }
 export type MenuDoes = {
@@ -542,7 +543,7 @@ export type MenuRow = {
   usual?: true | "kept"
   /** Chosen by the arrows or a click alone (`Action.byHand`). */
   byHand?: true
-  /** Its heading, in place of its source's label. */
+  /** Its heading inside its source, as the key sheet's sections. */
   heading?: string
   /** The menu finds it by these too, after its title, in a source that
    * says all its rows (`Source.sift`). */
@@ -603,6 +604,8 @@ export type Source = {
    * by their titles and `words`, and shows this many at most beside other
    * sources'. It is drawn only while the menu is open. */
   sift?: number
+  /** The heading before a word is typed, where it is another. */
+  usualLabel?: string
   /** Before a word is typed it offers its rows used most among the usual
    * ones, as many as are usual. */
   used?: true

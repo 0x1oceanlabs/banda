@@ -123,7 +123,7 @@ export const BandaMenu = memo(function BandaMenu({
   >({})
   const shown = opening !== null
   // Opened at a source, it finds in that one from the first draw.
-  const inside = looking === NOWHERE ? opening?.at : looking.inside
+  const inside = looking === NOWHERE ? opening?.start?.source : looking.inside
   const finding = useMemo(() => {
     const running = allSources
       .filter(
@@ -137,11 +137,12 @@ export const BandaMenu = memo(function BandaMenu({
   }, [modules, shown, inside])
   const found: Found[] = useMemo(
     () =>
-      finding.map(({ id, label, sift, used }) => ({
+      finding.map(({ id, label, sift, used, usualLabel }) => ({
         id,
         label,
         sift,
         used,
+        usualLabel,
         rows: rows[id] ?? NO_ROWS,
       })),
     [finding, rows]
@@ -259,9 +260,6 @@ export const BandaMenu = memo(function BandaMenu({
   )
 })
 
-/** The machines "Add Project" asks about (`machinesOn`): this one, by
- * its name and its Projects, then the Window's `hosts`, one it does not
- * reach as away. */
 /** Where `banda menu ROUTE` opens the menu (`openingOf`), with the
  * Window's machines for a route that names one, as `project.add@arc`. */
 export function openingIn(
@@ -279,7 +277,10 @@ export function openingIn(
 const counted = (projects: readonly ProjectSummary[]) =>
   projects.filter((one) => !one.archived && !one.scratch).length
 
-export function addsOn(
+/** The machines "Add Project" asks about (`machinesOn`): this one, by
+ * its name and its Projects, then the Window's `hosts`, one it does not
+ * reach as away. */
+function addsOn(
   hosts: readonly Shown[],
   here: Named | undefined,
   ours: readonly ProjectSummary[]
@@ -366,15 +367,11 @@ function Menu({
   const ask = starts === undefined ? undefined : keyOf(starts)
   const uses = useOpened()
   const [now] = useState(Date.now)
-  const [start] = useState<Branch | undefined>(
-    () =>
-      opening.at && { kind: "inside", id: opening.at.id, source: opening.at }
-  )
   const [words, setWords] = useState(opening.words)
   const [path, setPath] = useState<Branch[]>(opening.path)
   const query = words.trim()
   // The sources look for the words at the root, and in a Project gone into.
-  const inside = path.at(-1) ?? start
+  const inside = path.at(-1) ?? opening.start
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
   // Before the paint, so no row is drawn for the words before.
@@ -582,11 +579,13 @@ function Menu({
     if (into) restart([...path, branchInto(into, row.id, projects)])
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
-    else if (here || takes) {
+    else if (here) {
+      setActing(undefined)
+      void doHere(here)
+    } else if (takes) {
       setActing(undefined)
       setNote(undefined)
-      if (here) void doHere(here)
-      else setTaking(takes)
+      setTaking(takes)
     } else onChoose(row)
     if (!isOwn(row)) opened(row.id)
   }
