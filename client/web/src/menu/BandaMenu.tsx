@@ -464,6 +464,7 @@ function Menu({
     setWords(typed)
     setSpot(FIRST)
     setActing(undefined)
+    setTaking(undefined)
   }
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.

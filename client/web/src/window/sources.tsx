@@ -14,6 +14,7 @@ import {
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
 import { seenNamed } from "@banda/ui/hooks/use-status"
+import { useMinute } from "@banda/ui/hooks/use-now"
 import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
 import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
@@ -84,7 +85,11 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
     title: task.title,
     words: [task.said ?? "", task.calls ?? ""],
     icon: <TaskSign task={task} now={at.now} />,
-    detail: <TaskWhere task={task} project={project} at={at} />,
+    // In a Project gone into, only one of another machine says where.
+    detail:
+      at.entered && task.host === undefined ? undefined : (
+        <TaskWhere task={task} project={project} at={at} />
+      ),
     aside: <TaskStand task={task} now={at.now} />,
     // A pick goes as the sidebar's does.
     run: (window) => window.run("pane.pick", { project, pane: task.pane }),
@@ -129,6 +134,8 @@ function TaskSign({ task, now }: { task: Listed; now: number }) {
 /** How it stands, where it calls the Person or has woken, and since when:
  * a Question in the colour that asks, a failure in its own. */
 function TaskStand({ task, now }: { task: Listed; now: number }) {
+  // The Later clock moves only as one wakes; an age is by the minute.
+  const minute = useMinute()
   const color = callColor(lookOf(task, now).look)
   const loud = color === "attention" || color === "destructive"
   const stand = standOf(task, now)
@@ -139,7 +146,9 @@ function TaskStand({ task, now }: { task: Listed; now: number }) {
       : atOf({ listed: task, stand, woke: wokeAt(task, now) })
   return (
     <span className={loud ? COLOR_CLASS[color] : undefined}>
-      {[callWordOf(task, now), short(since, now)].filter(Boolean).join(" · ")}
+      {[callWordOf(task, now), short(since, minute)]
+        .filter(Boolean)
+        .join(" · ")}
     </span>
   )
 }

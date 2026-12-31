@@ -150,7 +150,8 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
   return <Parts icon={<Icon />} title={restoreTitle(row)} detail={detail} />
 }
 
-/** A row's parts on one line. The title is cut last. */
+/** A row's parts on one line. The detail is cut first, then the title; how
+ * it stands is whole. */
 function Parts({
   icon,
   title,
@@ -170,8 +171,8 @@ function Parts({
       <Sign>{icon}</Sign>
       <span
         className={cn(
-          "max-w-full min-w-0 shrink truncate",
-          detail && "max-w-3/4 shrink-0",
+          "min-w-0 truncate",
+          detail && "max-w-3/4",
           quiet && "text-muted-foreground"
         )}
       >
