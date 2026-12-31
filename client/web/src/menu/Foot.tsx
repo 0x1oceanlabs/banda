@@ -105,11 +105,13 @@ export function Foot({
   )
 }
 
-/** One thing the foot offers, with its key. */
+/** One thing the foot offers, with its key. The second of a double click
+ * would do what the next step offers. */
 function FootButton({
   keyOf,
   className,
   children,
+  onClick,
   ...props
 }: Omit<React.ComponentProps<typeof Button>, "className"> & {
   keyOf?: Key
@@ -121,6 +123,7 @@ function FootButton({
       tabIndex={-1}
       onMouseDown={keepFocus}
       className={cn("px-2 text-meta", className)}
+      onClick={(event) => event.detail < 2 && onClick?.(event)}
       {...props}
     >
       {children}

@@ -56,7 +56,8 @@ export function ActList({
             id={optionId(index)}
             selected={index === chosen}
             onMouseMove={() => index !== chosen && onHover(index)}
-            onClick={() => onChoose(act)}
+            // The second of a double click would land on what the first did.
+            onClick={(event) => event.detail < 2 && onChoose(act)}
             className="group/row"
           >
             <Sign small>{act.icon}</Sign>

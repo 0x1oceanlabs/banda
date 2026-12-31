@@ -108,17 +108,21 @@ export function readyOf(question: QuestionBody): Ready | undefined {
   const [field, ...more] = asked(form ?? [])
   const said = saidOf(question, field)
   if (!said) return undefined
-  if (!form)
+  if (!form) {
+    const once = choices.filter((choice) => !choice.always)
+    // One that is allowed only for good offers here no "No" alone.
+    const allows = (some: typeof choices) => some.some((one) => one.allows)
+    if (once.length === 0 || (allows(choices) && !allows(once)))
+      return undefined
     return {
       ...said,
-      answers: choices
-        .filter((choice) => !choice.always)
-        .map(({ id, name }) => ({
-          id,
-          name: unmarked(name),
-          reply: { choice: id },
-        })),
+      answers: once.map(({ id, name }) => ({
+        id,
+        name: unmarked(name),
+        reply: { choice: id },
+      })),
     }
+  }
   const { main } = answersOf(choices)
   if (!main || !field || more.length > 0 || field.secret) return undefined
   const { input } = field
