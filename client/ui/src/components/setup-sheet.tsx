@@ -96,7 +96,7 @@ export function SetupSheet({
           <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center">
             {icon}
           </span>
-          <div className="flex min-w-0 flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-2">
             <DialogTitle>{head.title}</DialogTitle>
             <DialogDescription>{head.says}</DialogDescription>
           </div>

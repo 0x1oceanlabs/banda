@@ -216,7 +216,7 @@ export function DevicesSettings({ engine }: SectionProps) {
           })}
         </Rows>
       </Group>
-      <p className="px-1 text-meta text-muted-foreground">
+      <p className="px-3 text-meta text-muted-foreground">
         Each device reaches {at.name} as you, by a key of its own.{" "}
         {removes
           ? `Remove one and it is cut from ${at.name} at once.`
@@ -240,7 +240,7 @@ export function DevicesSettings({ engine }: SectionProps) {
         />
       )}
       {!served && !own && (
-        <p className="px-1 text-meta text-muted-foreground">
+        <p className="px-3 text-meta text-muted-foreground">
           To invite a device by a link or a QR code, serve {at.name}'s door on
           your tailnet.
         </p>
@@ -340,7 +340,7 @@ function Expected({
         </Rows>
       </Group>
       {problem && (
-        <p role="alert" className="px-1 text-meta text-destructive">
+        <p role="alert" className="px-3 text-meta text-destructive">
           {problem}
         </p>
       )}

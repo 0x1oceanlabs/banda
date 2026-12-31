@@ -129,7 +129,7 @@ function Phrase({
         Write them down, or keep them in your password manager. Lose every
         device and these words, and no one can open your backups.
       </p>
-      <ol className="grid grid-cols-4 gap-x-4 gap-y-1.5 rounded-card bg-muted/50 p-3 font-mono text-ui">
+      <ol className="grid grid-cols-4 gap-x-4 gap-y-2 rounded-card bg-muted/50 p-3 font-mono text-ui">
         {words.map((word, at) => (
           <li key={at} className="flex gap-2">
             <span className="w-5 text-right text-muted-foreground">

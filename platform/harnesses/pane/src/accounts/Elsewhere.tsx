@@ -69,12 +69,12 @@ export function ElsewhereCard({
     <div
       role="group"
       aria-label={`${away.name}, on ${away.on.join(", ")}`}
-      className="flex min-w-0 flex-col gap-2.5 rounded-card border border-dashed p-3"
+      className="mx-3 flex min-w-0 flex-col gap-2 rounded-card border border-dashed p-3"
     >
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 items-center gap-3">
         <Emblem of={elsewhereEmblem(away)} className="size-6 opacity-50" />
         <div className="min-w-0 flex-1 text-muted-foreground">
-          <p className="truncate text-ui font-semibold">{away.name}</p>
+          <p className="truncate text-ui font-medium">{away.name}</p>
           <p className="truncate text-meta">
             {away.login.email ?? away.login.id}
           </p>

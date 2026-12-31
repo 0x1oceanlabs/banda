@@ -95,7 +95,7 @@ export function ProblemsSettings({
           ))}
         </Rows>
       </Group>
-      <p className="px-1 text-meta text-muted-foreground">
+      <p className="px-3 text-meta text-muted-foreground">
         A report holds what broke, where it broke, the system, and the last log
         lines. Your Panes appear by kind only, never by what they show.
       </p>
@@ -155,7 +155,7 @@ function ProblemRow({
         type="button"
         aria-expanded={open}
         onClick={onToggle}
-        className="flex items-center gap-2.5 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex items-center gap-2 px-3 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span
           aria-label={fresh ? "New" : undefined}
@@ -190,7 +190,7 @@ function ProblemRow({
               ))}
             </ol>
           )}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {onLookInto && (
               <Button size="sm" onClick={onLookInto}>
                 Look into it

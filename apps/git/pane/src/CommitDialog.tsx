@@ -116,7 +116,7 @@ export function CommitDialog({
             )
           })}
         </ul>
-        <label className="flex flex-col gap-1.5 text-ui font-medium">
+        <label className="flex flex-col gap-2 text-ui font-medium">
           {writer === null
             ? "Message"
             : `Message (optional) — ${writer} writes it`}

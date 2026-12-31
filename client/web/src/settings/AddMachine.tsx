@@ -128,7 +128,7 @@ function Chips({
     <div
       role="group"
       aria-label={label}
-      className="flex flex-wrap items-center gap-1.5 text-meta text-muted-foreground"
+      className="flex flex-wrap items-center gap-2 text-meta text-muted-foreground"
     >
       {label}:
       {chips.map(({ value, title, shown, mono }) => (
@@ -346,7 +346,7 @@ export function AddMachine({
     connect(value)
   }
   return (
-    <div className="flex flex-col gap-2.5 border-t px-(--card-spacing) pt-3 pb-1">
+    <div className="flex flex-col gap-2 border-t px-(--card-spacing) pt-3 pb-1">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-ui font-medium">Add a machine</span>
         <span className="text-meta text-muted-foreground">
@@ -524,7 +524,7 @@ export function AddMachine({
         <KeyToList refused={refusedBy} />
       )}
       {held?.address === address.trim() && problem === held.why.message && (
-        <div className="flex flex-col items-start gap-1.5">
+        <div className="flex flex-col items-start gap-2">
           <div className="flex gap-2">
             {held.why.again && (
               <Button
@@ -558,7 +558,7 @@ export function AddMachine({
  * the key is on it. */
 function KeyToList({ refused }: { refused: KeyRefused }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       <span className="text-meta text-muted-foreground">This device’s key</span>
       <Copyable text={refused.key} label="Copy the key" />
       <span className="text-meta text-muted-foreground">

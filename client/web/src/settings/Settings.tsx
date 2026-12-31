@@ -283,43 +283,46 @@ export function Settings({
       <div ref={root} className="flex h-full flex-col @3xl:flex-row">
         <nav
           aria-label="Settings sections"
-          className="flex shrink-0 flex-col gap-0.5 border-b bg-sidebar/60 p-2 @3xl:w-56 @3xl:border-r @3xl:border-b-0"
+          className="flex shrink-0 flex-col border-b bg-sidebar/60 px-2 pb-2 @3xl:w-56 @3xl:border-r @3xl:border-b-0"
         >
-          <InputGroup className="mb-1 @3xl:mb-2">
-            <InputGroupAddon>
-              <SearchIcon />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={field}
-              value={words}
-              onChange={(event) => setWords(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.key !== "Escape" || !words) return
-                // Its own: not the Sheet's, which the next one takes away.
-                event.preventDefault()
-                event.stopPropagation()
-                setWords("")
-              }}
-              placeholder="Search settings"
-              aria-label="Search settings"
-            />
-            <InputGroupAddon align="inline-end">
-              <Kbd plain>/</Kbd>
-            </InputGroupAddon>
-          </InputGroup>
-          <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:overflow-x-visible">
+          {/* On the head's line, across the border. */}
+          <div className="flex h-11 shrink-0 items-center">
+            <InputGroup>
+              <InputGroupAddon>
+                <SearchIcon />
+              </InputGroupAddon>
+              <InputGroupInput
+                ref={field}
+                value={words}
+                onChange={(event) => setWords(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key !== "Escape" || !words) return
+                  // Its own: not the Sheet's, which the next one takes away.
+                  event.preventDefault()
+                  event.stopPropagation()
+                  setWords("")
+                }}
+                placeholder="Search settings"
+                aria-label="Search settings"
+              />
+              <InputGroupAddon align="inline-end">
+                <Kbd plain>/</Kbd>
+              </InputGroupAddon>
+            </InputGroup>
+          </div>
+          <div className="flex min-h-0 flex-1 gap-0.5 overflow-x-auto @3xl:flex-col @3xl:gap-px @3xl:overflow-x-visible">
             {NAV.map((group, at) => (
               <div
                 key={group.label ?? at}
                 role="group"
                 aria-label={group.label}
                 className={cn(
-                  "flex shrink-0 gap-0.5 @3xl:flex-col",
+                  "contents @3xl:flex @3xl:shrink-0 @3xl:flex-col @3xl:gap-px",
                   group.foot && "@3xl:mt-auto"
                 )}
               >
                 {group.label && (
-                  <div className="hidden px-2 pt-3 pb-0.5 text-meta font-medium text-muted-foreground @3xl:block">
+                  <div className="hidden px-2 pt-4 pb-1 text-meta font-medium text-muted-foreground @3xl:block">
                     {group.label}
                   </div>
                 )}
@@ -333,11 +336,11 @@ export function Settings({
                       aria-current={here ? "page" : undefined}
                       onClick={() => go(entry.sections[0]!)}
                       className={cn(
-                        "flex min-h-7.5 shrink-0 items-center gap-2 rounded-control px-2 py-1 text-left text-ui text-muted-foreground hover:bg-accent/60",
+                        "flex h-8 max-w-9 min-w-7 flex-1 items-center justify-center rounded-control text-left text-ui text-muted-foreground hover:bg-accent/60 @3xl:max-w-none @3xl:flex-none @3xl:justify-start @3xl:gap-2 @3xl:px-2",
                         here && "bg-accent text-foreground"
                       )}
                     >
-                      <entry.icon className="size-4" />
+                      <entry.icon className="size-4 shrink-0" />
                       <span className="sr-only flex-1 @3xl:not-sr-only">
                         {entry.title}
                       </span>
@@ -360,7 +363,7 @@ export function Settings({
           <PaneHeader
             title="Settings"
             onClose={close}
-            className="gap-1.5 text-muted-foreground"
+            className="gap-1 text-muted-foreground"
           >
             Settings <span>/</span>
             <b className="font-medium text-foreground">
@@ -371,7 +374,7 @@ export function Settings({
             <div
               role="tablist"
               aria-label={current.title}
-              className="flex gap-0.5 border-b px-4 py-2"
+              className="flex gap-0.5 border-b px-1 py-2"
             >
               {current.sections.map((part) => (
                 <button
@@ -403,13 +406,15 @@ export function Settings({
               />
             </div>
           )}
-          <ScrollArea className="min-h-0 flex-1">
+          {/* The scrollbar's place is kept on a page that does not scroll too:
+              the column stands where it stood on the one before. */}
+          <ScrollArea className="min-h-0 flex-1 *:data-[slot=scroll-area-viewport]:pr-(--app-scrollbar-width)">
             <LitKey value={at.key}>
-              <div className="mx-auto flex max-w-2xl flex-col gap-4 px-6 py-6">
+              <div className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-6 @3xl:px-6">
                 {words ? (
                   <Rows>
                     {found.length === 0 ? (
-                      <p className="px-4 py-3 text-ui text-muted-foreground">
+                      <p className="px-3 py-3 text-ui text-muted-foreground">
                         No setting says “{words.trim()}”.
                       </p>
                     ) : (
@@ -417,7 +422,7 @@ export function Settings({
                         <button
                           key={`${s.id}:${r.key}`}
                           type="button"
-                          className="flex w-full flex-col px-4 py-2 text-left hover:bg-accent/60"
+                          className="flex w-full flex-col px-3 py-2 text-left hover:bg-accent/60"
                           onClick={() => go(s, r.key)}
                         >
                           <span className="text-ui">{r.title}</span>
@@ -430,7 +435,7 @@ export function Settings({
                   </Rows>
                 ) : (
                   <>
-                    <div className="flex items-start gap-4">
+                    <div className="flex items-start gap-4 px-3">
                       <div className="flex-1">
                         <h1 className="text-ui font-medium">{section.title}</h1>
                         <p className="text-ui text-muted-foreground">
@@ -441,7 +446,9 @@ export function Settings({
                         on === undefined &&
                         !more &&
                         section.openFile !== false && (
-                          <OpenFile file={own} words="Open file" />
+                          <div className="-mr-3">
+                            <OpenFile file={own} words="Open file" />
+                          </div>
                         )}
                       {own && on !== undefined && machine.paths[own] && (
                         <ThereFile path={machine.paths[own]} name={there} />
@@ -477,7 +484,7 @@ export function Settings({
                     {above.length > 0 && (
                       <div
                         role="alert"
-                        className="order-first rounded-control border border-destructive/40 px-4 py-2 text-meta text-destructive"
+                        className="order-first rounded-control border border-destructive/40 px-3 py-2 text-meta text-destructive"
                       >
                         {above.map((p) => (
                           <p key={problemWords(p)}>{problemWords(p)}</p>

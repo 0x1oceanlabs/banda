@@ -463,7 +463,7 @@ function AccountState({
 function LimitRows({ limits, now }: { limits: Limits; now: number }) {
   const out = outOf(limits, now)
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {limits.windows.map((window) => {
         const used = measured(window, now)
         return (
@@ -688,16 +688,19 @@ function HowItStarts({
 
 /** A setting: its name and what it does, then its control. */
 export function Row({
+  inset,
   title,
   about,
   children,
 }: {
+  /** It stands in a card, whose edges its line reaches. */
+  inset?: boolean
   title: string
   about: string
   children: ReactNode
 }) {
   return (
-    <Item className="rounded-none px-0">
+    <Item className={cn("rounded-none py-3", !inset && "px-0")}>
       <ItemContent className="min-w-40">
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription className="text-meta">{about}</ItemDescription>

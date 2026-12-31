@@ -6,14 +6,6 @@
  * say so beside another machine's.
  */
 import { Button } from "@banda/ui/components/button"
-import { Card } from "@banda/ui/components/card"
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemTitle,
-} from "@banda/ui/components/item"
 import { useFence, useStatus } from "@banda/ui/hooks/use-status"
 import { FolderOpenIcon } from "lucide-react"
 import { useLookConfig } from "../look"
@@ -21,9 +13,9 @@ import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { THIS_COMPUTER } from "@banda/ui/lib/outside"
 import { FenceRow } from "./Fence"
 import type { SectionProps } from "@banda/ui/settings"
-import { Whose } from "@banda/ui/components/setting-row"
+import { RowFrame, Rows, Whose } from "@banda/ui/components/setting-row"
 import { device } from "../boot"
-export function General({ engine, there, lit, run }: SectionProps) {
+export function General({ engine, there, run }: SectionProps) {
   const settingsKey = useKeyLabel()("settings.open")
   const status = useStatus(engine)
   const fence = useFence(engine)
@@ -31,56 +23,46 @@ export function General({ engine, there, lit, run }: SectionProps) {
   // Beside another machine's rows, this device's say whose they are.
   const ours = there !== undefined && <Whose>on {THIS_COMPUTER}</Whose>
   return (
-    <Card className="gap-0 divide-y py-0">
-      <Item className="rounded-none px-4">
-        <ItemContent>
-          <ItemTitle>Engine</ItemTitle>
-          <ItemDescription className="text-meta">
-            Banda's engine, which runs the Projects.
-          </ItemDescription>
-        </ItemContent>
-        <ItemActions className="font-mono text-meta text-muted-foreground">
+    <Rows>
+      <RowFrame
+        dataKey="engine"
+        title="Engine"
+        about="Banda's engine, which runs the Projects."
+      >
+        <span className="font-mono text-meta text-muted-foreground">
           {status.state === "open" ? status.engine : status.state}
-        </ItemActions>
-      </Item>
+        </span>
+      </RowFrame>
       {fence && (
         <FenceRow
           fence={fence}
           there={there}
-          lit={lit === "fence"}
           onAgents={run && (() => run("settings.open", { link: "agents" }))}
         />
       )}
-      <Item className="rounded-none px-4">
-        <ItemContent>
-          <ItemTitle>Settings folder {ours}</ItemTitle>
-          <ItemDescription className="font-mono text-meta break-all">
-            {folder}
-          </ItemDescription>
-        </ItemContent>
+      <RowFrame
+        dataKey="folder"
+        title={<>Settings folder {ours}</>}
+        about={<span className="font-mono break-all">{folder}</span>}
+      >
         {device.has("open_outside") && (
-          <ItemActions>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => device.settings.reveal("")}
-            >
-              <FolderOpenIcon />
-              Open folder
-            </Button>
-          </ItemActions>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => device.settings.reveal("")}
+          >
+            <FolderOpenIcon />
+            Open folder
+          </Button>
         )}
-      </Item>
-      <Item className="rounded-none px-4">
-        <ItemContent>
-          <ItemTitle>These settings {ours}</ItemTitle>
-          <ItemDescription className="text-meta">
-            Comes in over the tiles, from the Banda menu
-            {settingsKey && ` or with ${settingsKey}`}; Esc, a click on the
-            tiles or its × takes it away.
-          </ItemDescription>
-        </ItemContent>
-      </Item>
-    </Card>
+      </RowFrame>
+      <RowFrame
+        dataKey="settings"
+        title={<>These settings {ours}</>}
+        about={`Comes in over the tiles, from the Banda menu${settingsKey ? ` or with ${settingsKey}` : ""}; Esc, a click on the tiles or its × takes it away.`}
+      >
+        {null}
+      </RowFrame>
+    </Rows>
   )
 }

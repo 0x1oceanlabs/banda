@@ -31,49 +31,53 @@ export function Keys() {
   // The line that waits for a key, if one does: one at a time.
   const [asking, setAsking] = useState<string>()
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       <ModCard refused={may(KEYS_FILE, "mod")} />
-      <div className="flex items-center gap-3 px-1">
-        <p className="flex-1 text-meta text-muted-foreground">
-          Choose an action in the key sheet, press Tab, then Add a key. Assign a
-          key to another action to change what it runs. Change or reset your
-          keys below.
-        </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => device.menu.open("actions")}
-        >
-          <KeyboardIcon />
-          Open the key sheet
-        </Button>
-      </div>
-      <Card className="gap-0 divide-y py-0">
-        {keys.binds.length === 0 ? (
-          <p className="px-4 py-3 text-ui text-muted-foreground">
-            No keys of your own: Banda's are all there are.
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-3 px-3">
+          <p className="flex-1 text-meta text-muted-foreground">
+            Choose an action in the key sheet, press Tab, then Add a key. Assign
+            a key to another action to change what it runs. Change or reset your
+            keys below.
           </p>
-        ) : (
-          keys.binds.map((bind) => {
-            const path = bindPath(bind)
-            return (
-              <Line
-                key={path}
-                bind={bind}
-                action={runs(bind, keys.actions)}
-                settings={binds ? undefined : onThisDevice}
-                asking={asking === path}
-                ask={(on) => setAsking(on ? path : undefined)}
-              />
-            )
-          })
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => device.menu.open("actions")}
+          >
+            <KeyboardIcon />
+            Open the key sheet
+          </Button>
+        </div>
+        <Card className="gap-0 divide-y py-0">
+          {keys.binds.length === 0 ? (
+            <p className="px-3 py-3 text-ui text-muted-foreground">
+              No keys of your own: Banda's are all there are.
+            </p>
+          ) : (
+            keys.binds.map((bind) => {
+              const path = bindPath(bind)
+              return (
+                <Line
+                  key={path}
+                  bind={bind}
+                  action={runs(bind, keys.actions)}
+                  settings={binds ? undefined : onThisDevice}
+                  asking={asking === path}
+                  ask={(on) => setAsking(on ? path : undefined)}
+                />
+              )
+            })
+          )}
+        </Card>
+        {binds && (
+          <p className="px-3 text-meta text-muted-foreground">{binds}</p>
         )}
-      </Card>
-      {binds && <p className="px-1 text-meta text-muted-foreground">{binds}</p>}
-      <p className="px-1 text-meta text-muted-foreground">
-        <Kbd>{keyLabel(RESET_KEY)}</Kbd> brings the window's own keys back until
-        keys.toml changes, and opens this page. No file binds it.
-      </p>
+        <p className="px-3 text-meta text-muted-foreground">
+          <Kbd>{keyLabel(RESET_KEY)}</Kbd> brings the window's own keys back
+          until keys.toml changes, and opens this page. No file binds it.
+        </p>
+      </div>
     </div>
   )
 }

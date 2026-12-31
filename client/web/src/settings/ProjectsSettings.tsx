@@ -124,7 +124,7 @@ function Project({ engine, lit, run, runs }: Props) {
 
   return (
     <>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 px-3">
         <span className="text-ui font-medium">Project</span>
         <Select
           value={project.id}
@@ -232,18 +232,18 @@ function Project({ engine, lit, run, runs }: Props) {
             <RowFrame
               dataKey="trust"
               title={
-                <span className="flex items-center gap-1.5">
+                <span className="flex items-center gap-2">
                   {project.trusted ? (
-                    <BadgeCheckIcon className="size-3.5 text-muted-foreground" />
+                    <BadgeCheckIcon className="size-4 text-muted-foreground" />
                   ) : (
-                    <CircleDashedIcon className="size-3.5 text-muted-foreground" />
+                    <CircleDashedIcon className="size-4 text-muted-foreground" />
                   )}
                   Trust
                 </span>
               }
               about={trustAbout(project, fenced)}
             >
-              <span className="flex items-center gap-1.5">
+              <span className="flex items-center gap-2">
                 {(!project.trusted || saying) && (
                   <Button
                     size="sm"
@@ -263,6 +263,8 @@ function Project({ engine, lit, run, runs }: Props) {
                   <Button
                     size="sm"
                     variant={saying ? "ghost" : "outline"}
+                    // Its word ends where the switches do.
+                    className={cn(saying && "-mr-3")}
                     disabled={busy}
                     // Taken back here, it asks nothing in the sidebar.
                     onClick={() => {
@@ -278,8 +280,8 @@ function Project({ engine, lit, run, runs }: Props) {
             <RowFrame
               dataKey="isolated"
               title={
-                <span className="flex items-center gap-1.5 text-muted-foreground">
-                  <BoxIcon className="size-3.5" />
+                <span className="flex items-center gap-2 text-muted-foreground">
+                  <BoxIcon className="size-4" />
                   {ISOLATED.setting}
                   <Soon />
                 </span>
@@ -406,10 +408,10 @@ function Words({
       onCommit={onCommit}
       under={(text, over) =>
         project.instructions_wait && (
-          <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-2">
             <PauseIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 text-meta text-muted-foreground">
-              <span className="font-[550] text-foreground">
+              <span className="font-medium text-foreground">
                 Its Agents don't read these yet.
               </span>{" "}
               {wordsWait(project.trusted)}

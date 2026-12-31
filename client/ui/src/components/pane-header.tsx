@@ -237,9 +237,10 @@ function PaneHeader({
       data-handle=""
       data-form={form}
       className={cn(
-        "flex h-9 shrink-0 items-center gap-2 border-b px-2.5 text-ui",
+        "flex shrink-0 items-center gap-2 border-b px-3 text-ui",
+        CARD_HEAD,
         className,
-        form && cn(CARD_HEAD, "border-b-0"),
+        form && "border-b-0 px-2.5",
         // The Mark's place of 24 starts at 20 (its own -4), so the Mark stands over
         // the talk's left edge; with no button at its end, beside the
         // panel, its signs end at the talk's right edge (#5716).

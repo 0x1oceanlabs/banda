@@ -249,7 +249,7 @@ export function Emblem({
   )
   if (!named) return icon
   return (
-    <span className="inline-flex min-w-0 items-center gap-1.5" title={of.name}>
+    <span className="inline-flex min-w-0 items-center gap-2" title={of.name}>
       {icon}
       <span className={cn("truncate", nameClassName)}>{of.name}</span>
     </span>

@@ -403,7 +403,7 @@ export function Lines({
   })
   useEffect(() => () => commit.current(), [])
   return (
-    <div className="flex flex-col gap-1.5 pt-1">
+    <div className="flex flex-col gap-2">
       <Textarea
         aria-label={label}
         aria-invalid={over || undefined}

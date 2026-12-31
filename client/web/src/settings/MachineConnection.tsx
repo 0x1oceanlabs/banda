@@ -38,7 +38,7 @@ export function SignInClaude({
   const { open } = claude
   const line = `ssh -t ${ssh} claude`
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {open ? (
         <span className="text-meta text-muted-foreground">
           A terminal here runs Claude on {name}: type /login there.
@@ -51,7 +51,7 @@ export function SignInClaude({
               : "Run"}{" "}
             this in a terminal here, then type /login there.
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             <code className="min-w-0 flex-1 truncate rounded-control bg-muted px-2 py-1 font-mono text-meta">
               {line}
             </code>
@@ -152,7 +152,7 @@ export function TestFound({
         {children}
       </div>
       {actions && (
-        <div className="flex shrink-0 items-center gap-1.5 self-center">
+        <div className="flex shrink-0 items-center gap-2 self-center">
           {actions}
         </div>
       )}

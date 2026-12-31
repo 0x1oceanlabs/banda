@@ -76,10 +76,10 @@ export function Group({
   children: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-1.5">
+    <div className="flex flex-col gap-2">
       {title && (
-        <div className="flex items-center gap-2 px-1">
-          <h2 className="flex flex-1 flex-wrap items-center gap-x-1.5 text-meta font-medium text-muted-foreground">
+        <div className="flex items-center gap-2 px-3">
+          <h2 className="flex flex-1 flex-wrap items-center gap-x-1 text-meta font-medium text-muted-foreground">
             {title}
             {whose && (
               <>
@@ -121,6 +121,7 @@ export function RowFrame({
   onReset,
   wrong,
   wide,
+  under,
   children,
 }: {
   /** What a link names it by. */
@@ -139,15 +140,18 @@ export function RowFrame({
   /** Its control takes the row's width, under what it is: a text of
    * lines. */
   wide?: boolean
+  /** What stands under it all: more to know, or to do. */
+  under?: ReactNode
   /** Its control. */
   children: ReactNode
 }) {
   const mine = from?.layer === "file"
   return (
-    <Keyed dataKey={dataKey} className="flex flex-col gap-1 px-4 py-3">
-      <div className="flex items-center gap-3">
-        <div className="min-w-40 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-1.5 text-ui font-medium">
+    <Keyed dataKey={dataKey} className="flex flex-col gap-2 px-3 py-3">
+      {/* A control with no room beside its words goes under them. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-40 flex-1 flex-col gap-0.5">
+          <div className="flex flex-wrap items-baseline gap-x-2 text-ui font-medium">
             {title}
             {where && <Whose>{where}</Whose>}
           </div>
@@ -155,21 +159,26 @@ export function RowFrame({
             <div className="text-meta text-muted-foreground">{about}</div>
           )}
         </div>
-        {mine && onReset && (
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            className="text-muted-foreground"
-            aria-label={`Reset ${dataKey}`}
-            title={`Reset: take your line out of ${lineOf(from, file)}`}
-            onClick={onReset}
-          >
-            <Undo2Icon />
-          </Button>
+        {((mine && onReset) || !wide) && (
+          <div className="ml-auto flex max-w-full items-center gap-2">
+            {mine && onReset && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="text-muted-foreground"
+                aria-label={`Reset ${dataKey}`}
+                title={`Reset: take your line out of ${lineOf(from, file)}`}
+                onClick={onReset}
+              >
+                <Undo2Icon />
+              </Button>
+            )}
+            {!wide && children}
+          </div>
         )}
-        {!wide && <div className="flex shrink-0 items-center">{children}</div>}
       </div>
       {wide && children}
+      {under}
       {[...new Set(wrong ?? [])].map((message) => (
         <p key={message} role="alert" className="text-meta text-destructive">
           {message}
@@ -303,7 +312,7 @@ export function Many({
               )
             }
             className={cn(
-              "rounded-control border px-2 py-0.5 text-meta text-muted-foreground",
+              "flex h-6 items-center rounded-control border px-2 text-meta text-muted-foreground",
               on && "border-primary bg-accent text-foreground"
             )}
           >

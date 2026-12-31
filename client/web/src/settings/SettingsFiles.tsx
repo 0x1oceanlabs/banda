@@ -16,7 +16,7 @@ export function SettingsFiles() {
       {Object.keys(SCHEMAS).map((file) => {
         const first = wrong.get(file)?.[0]
         return (
-          <div key={file} className="flex items-center gap-3 px-4 py-3">
+          <div key={file} className="flex items-center gap-3 px-3 py-3">
             <span
               className={cn(
                 "size-1.5 rounded-full",

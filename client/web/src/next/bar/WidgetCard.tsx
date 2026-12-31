@@ -79,7 +79,7 @@ export function WidgetCard({
         size="wide"
       >
         {/* At the rows' inset, as their foot. */}
-        <PopoverHeader className="flex-row items-center gap-1.5 px-1">
+        <PopoverHeader className="flex-row items-center gap-2 px-1">
           <PopoverTitle>{name}</PopoverTitle>
           <span className="flex-1 text-meta text-muted-foreground">widget</span>
           <PopoverClose

@@ -312,7 +312,7 @@ export function IconPicker({
                           "bg-accent text-foreground ring-1 ring-ring ring-inset"
                       )}
                     >
-                      <Icon iconNode={node} size={18} aria-hidden />
+                      <Icon iconNode={node} size={16} aria-hidden />
                     </button>
                   )
                 })}
