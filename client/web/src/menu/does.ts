@@ -5,7 +5,10 @@ import { toast } from "@banda/ui/components/sonner"
 import { problem as problemOf } from "@banda/ui/lib/words"
 import type { Did } from "@banda/ui/module"
 import { useActAt } from "./act-at"
-import type { Choice } from "./menu"
+
+/** One act, told from another by its row, or by the wait whose key it takes,
+ * and by its name: that of words sent has the words. */
+export type Act = { id: string; name?: string }
 
 /** Does it, one at a time, and answers with what it did; none where it was
  * refused, which `problem` says where it was done (`path`), or a toast that
@@ -14,7 +17,7 @@ import type { Choice } from "./menu"
  * unless the Person has gone meanwhile. */
 export function useDoes(path: object) {
   const { problem, refuse, clear } = useActAt(path)
-  const sending = useRef<{ id?: string; name?: string }>(undefined)
+  const sending = useRef<Act>(undefined)
   const standing = useRef<object | undefined>(path)
   useLayoutEffect(() => {
     standing.current = path
@@ -23,20 +26,17 @@ export function useDoes(path: object) {
   }, [path])
   const does = async (
     what: () => Promise<string | Did>,
-    /** The row that does it: two of one name are two acts. */
-    row: Choice | undefined,
+    act: Act,
     back: () => void
   ): Promise<string | undefined> => {
-    const id = row?.id
-    const name = row?.kind === "found" ? row.row.title : undefined
     const before = sending.current
     if (before) {
       const message = `“${before.name ?? "The key"}” is still on its way`
-      if (id !== before.id)
+      if (act.id !== before.id || act.name !== before.name)
         refuse(path, new Refused({ code: "invalid", message }))
       return undefined
     }
-    sending.current = { id, name }
+    sending.current = act
     try {
       const did = await what()
       clear()
@@ -46,7 +46,7 @@ export function useDoes(path: object) {
     } catch (error) {
       clear()
       if (standing.current === path) refuse(path, error)
-      else toast.error(problemOf(error, name))
+      else toast.error(problemOf(error, act.name))
       return undefined
     } finally {
       sending.current = undefined

@@ -104,8 +104,11 @@ function Asked({
       : live.state === "refused" && live.refusal.code !== "not_found"
         ? live.refusal.message
         : "This Question is gone."
-  // No yes is given here to a call whose turn is not read.
-  const known = !permission || turn.state === "ready"
+  // No yes is given here to a call whose turn is not read: a notice posted
+  // since is a page of its own, with no Question on it.
+  const known =
+    !permission ||
+    (turn.state === "ready" && turn.value.items.some(({ id }) => id === item))
   const ready = useMemo(
     () => (question && known ? readyOf(question) : undefined),
     [question, known]
