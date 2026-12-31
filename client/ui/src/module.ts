@@ -597,8 +597,10 @@ export type FindProps = {
   words: string
   at: MenuAt
   /** Says the rows that fit, now or later; each call replaces the last.
-   * Said in a layout effect, they show with the words they fit. */
-  found: (rows: readonly MenuRow[]) => void
+   * Said in a layout effect, they show with the words they fit. `asking`
+   * where an answer for these words is still to come: with no row yet,
+   * the menu then does not say that nothing is there. */
+  found: (rows: readonly MenuRow[], asking?: boolean) => void
 }
 
 /**

@@ -647,7 +647,10 @@ describe("Add Project (ADR 0026)", () => {
       ["", ["on devbox"]],
     ])
     expect(labels("", "root", onDevbox, { machines })).toEqual([
-      ["", ["New Project", "Folder on devbox", "Backup file on devbox"]],
+      [
+        "",
+        ["New Project on devbox", "Folder on devbox", "Backup file on devbox"],
+      ],
     ])
     // This machine's ways are as they were.
     const here: Branch = { kind: "add", id: "project.add@", on: machines[0] }

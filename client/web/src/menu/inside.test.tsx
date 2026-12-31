@@ -12,8 +12,9 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ADD_BRANCH, sourceBranch } from "./add"
 import { BandaMenu } from "./BandaMenu"
-import { type Opening, openingAt, openingOf } from "./menu"
+import { chipsOf, type Opening, openingAt, openingOf } from "./menu"
 
+const say = vi.hoisted(() => ({ found: (() => {}) as FindProps["found"] }))
 const drawn = vi.hoisted(() => ({ lamps: 0, bulbs: 0 }))
 const ran = vi.hoisted(() => vi.fn())
 const shut = vi.hoisted(() => vi.fn())
@@ -61,6 +62,19 @@ const lamps: Source = {
     },
   ]),
   route: (route) => (route === "lamps" ? lamps : undefined),
+}
+
+/** A source that answers when the test says so. */
+const slow: Source = {
+  id: "slow",
+  label: "Slow",
+  Find: function Find({ words, found }: FindProps) {
+    useLayoutEffect(() => {
+      say.found = found
+      found([], words !== "")
+    }, [words, found])
+    return null
+  },
 }
 
 vi.mock("../registry", async (real) => ({
@@ -122,6 +136,8 @@ const type = (words: string, on = field()) =>
     )!.set!.call(on, words)
     on.dispatchEvent(new Event("input", { bubbles: true }))
   })
+const status = () =>
+  document.querySelector("[role=status]")?.textContent ?? undefined
 const rows = () =>
   [...document.querySelectorAll("[role=option]")].map((row) => row.textContent)
 
@@ -248,6 +264,62 @@ test("Esc while a folder is looked at takes it back: nothing is added and nothin
   await act(async () => say({ foreign: false, why: [] }))
   expect(added).not.toHaveBeenCalled()
   expect(field().value).toBe("~/")
+})
+
+test("a folder let go by Esc holds up no other, and its late refusal is not said", async () => {
+  const ends: ((error: Error) => void)[] = []
+  asked.mockImplementation((method) =>
+    method === "projects.foreign"
+      ? new Promise((_, refuse) => ends.push(refuse))
+      : waits()
+  )
+  const path = [ADD_BRANCH, sourceBranch("folder")]
+  await show({ ...openingAt(), path, words: "~/wrong" })
+  await press("Enter")
+  expect(status()).toBe("Looking at the folder…")
+  await press("Escape")
+  expect(status()).toBeUndefined()
+  await type("~/right")
+  await press("Enter")
+  expect(ends).toHaveLength(2)
+  await act(async () => ends[0]!(new Error("too late")))
+  expect(status()).toBe("Looking at the folder…")
+  await act(async () => ends[1]!(new Error("no such folder")))
+  expect(status()).toBe("Something went wrong. Try again.")
+  await press("Escape")
+  expect(status()).toBeUndefined()
+})
+
+test("a refusal stays with its step", async () => {
+  asked.mockImplementation((method) =>
+    method === "projects.foreign"
+      ? Promise.resolve({ foreign: false, why: [] })
+      : waits()
+  )
+  added.mockImplementationOnce(() => Promise.reject(new Error("not this one")))
+  const path = [ADD_BRANCH, sourceBranch("folder")]
+  await show({ ...openingAt(), path, words: "~/work" })
+  await press("Enter")
+  expect(status()).toBe("Something went wrong. Try again.")
+  await press("Escape")
+  expect(status()).toBeUndefined()
+})
+
+test("a Project made on another machine says which at its step", () => {
+  const arc = { host: "arc", name: "arc", icon: "laptop", about: "" } as const
+  expect(chipsOf([ADD_BRANCH, sourceBranch("new", arc)]).at(-1)).toBe(
+    "New Project on arc"
+  )
+})
+
+test("it says nothing is there only once the source has answered", async () => {
+  const path = [{ kind: "inside", id: "slow", source: slow } as const]
+  await show({ ...openingAt(), path })
+  await type("main")
+  const none = "Nothing here by that name"
+  expect(document.body.textContent).not.toContain(none)
+  await act(async () => say.found([]))
+  expect(document.body.textContent).toContain(none)
 })
 
 test("`banda menu` opens it alone by the route it says; any, by `find.`", async () => {
