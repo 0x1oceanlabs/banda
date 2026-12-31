@@ -3586,6 +3586,58 @@ it.live(
 )
 
 it.live(
+  "a row of the file goes as its machine was just removed from the network: handed no more, it goes by the key it was last handed with (#5830)",
+  () =>
+    Effect.gen(function* () {
+      const fake = fakeHosts()
+      const proved = join(fake.dir, "host-keys.json")
+      const door = "https://harbor.tail1234.ts.net"
+      const relay = "https://relay.example"
+      const rows = [
+        // Found by its door alone: it proved no key.
+        [`door = "${door}"`, {}],
+        [`ssh = "ssh"\ndoor = "${door}"`, { [HOST_KEY]: "ssh" }],
+        // Joined through its relay, and given an ssh address since.
+        [`ssh = "ssh"\nrelay = "${relay}"`, { [HOST_KEY]: "mine" }],
+      ] as const
+      for (const [goes, keys] of rows) {
+        writeFileSync(proved, JSON.stringify(keys))
+        yield* Effect.gen(function* () {
+          const hosts = yield* Hosts
+          yield* hosts.hand([
+            { name: "harbor", host_key: HOST_KEY, door, device: "d" },
+          ])
+          const [shown] = yield* hosts.current
+          expect(shown).toMatchObject({ handed: true, hostKey: HOST_KEY })
+          // As `network.remove` does, before the window takes its row out.
+          yield* hosts.hand([])
+          const let_go: string[] = []
+          yield* hosts.remove(
+            "mine",
+            (key) => Effect.sync(() => void let_go.push(key)),
+            shown!.hostKey
+          )
+          expect(let_go).toEqual([HOST_KEY])
+          expect(readFileSync(join(fake.dir, "hosts.toml"), "utf8")).toBe("")
+          expect(yield* hosts.current).toEqual([])
+        }).pipe(
+          Effect.scoped,
+          Effect.provide(
+            hostsOn(
+              fake,
+              { first: 60_000 },
+              `[[hosts]]\nname = "mine"\n${goes}\n`,
+              KEY,
+              proved
+            )
+          )
+        )
+      }
+    }).pipe(Effect.scoped),
+  20_000
+)
+
+it.live(
   "a file row and a handed row said by the same name each remove only their own, and a handed row goes by the key it showed, whatever its name is now (#3020)",
   () =>
     Effect.gen(function* () {
