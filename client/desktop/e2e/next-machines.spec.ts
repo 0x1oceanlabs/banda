@@ -116,6 +116,13 @@ test("a machine is looked into from the Banda menu: what is known of it, this on
     sidebarOf(page).getByRole("button", { name: /^Machines: / })
   ).toHaveAccessibleName("Machines: mac, this; arc, live", { timeout: 60_000 })
 
+  // A Task in front: over an unsent New, Settings shut at once (#4575).
+  const work = join(arc.code.here, "Work")
+  put(work, { "README.md": "sample" })
+  window.banda("project", "add", work)
+  await send(window, "hello")
+  await lineOf(page, "hello").click()
+
   const menu = await bandaMenu(page)
   const options = menu.getByRole("option")
   const search = menu.getByRole("combobox", { name: "Search" })
@@ -131,6 +138,9 @@ test("a machine is looked into from the Banda menu: what is known of it, this on
   await into("mac")
   const awake = menu.getByRole("option", { name: "Keep mac awake" })
   await expect(awake).toBeVisible()
+  await search.fill("settings")
+  await expect(options).toHaveText(["Settings of mac"])
+  await search.fill("")
   await shoot(window, "inside")
   await page.keyboard.press("Backspace")
   await into("arc")
@@ -141,8 +151,8 @@ test("a machine is looked into from the Banda menu: what is known of it, this on
   await expect(
     page
       .getByRole("region", { name: "Settings", exact: true })
-      .getByText("arc", { exact: true })
-      .first()
+      .locator('[data-key="arc"]')
+      .getByRole("button", { expanded: true })
   ).toBeVisible()
 })
 

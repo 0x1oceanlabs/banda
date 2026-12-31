@@ -259,15 +259,9 @@ export const BandaMenu = memo(function BandaMenu({
               over={inside && heard[inside.id]?.over}
               onLooking={setLooking}
               escapeRef={escapeRef}
-              onChoose={(row) => {
-                onClose()
-                onChoose(row)
-              }}
-              onAdded={(project, host, restored) => {
-                onClose()
-                onAdded(project, host, restored)
-              }}
-              onCancel={onClose}
+              onClose={onClose}
+              onChoose={onChoose}
+              onAdded={onAdded}
             />
           )}
         </DialogContent>
@@ -328,8 +322,9 @@ type Looking = { words: string; entered?: ProjectId; inside?: Source }
 
 const NOWHERE: Looking = { words: "" }
 
-/** The menu while it is open: it starts where it is opened, each time. */
-function Menu({
+/** The menu while it is open: it starts where it is opened, each time.
+ * Kept while a letter only goes on to the sources. */
+const Menu = memo(function Menu({
   engine,
   opening,
   projects,
@@ -338,9 +333,9 @@ function Menu({
   over: says,
   onLooking,
   escapeRef,
+  onClose,
   onChoose,
   onAdded,
-  onCancel,
 }: {
   engine: Engine
   opening: Opening
@@ -352,11 +347,10 @@ function Menu({
   /** What the source gone into says over its rows (`FindProps.found`). */
   over?: Over
   onLooking: (looking: Looking) => void
+  onClose: () => void
   escapeRef: React.RefObject<() => boolean>
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
   onAdded: (project: ProjectSummary, host?: string, restored?: boolean) => void
-  /** Closes it, having done nothing. */
-  onCancel: () => void
 }) {
   const hosts = useHosts()
   const kept = useContext(HostsContext)
@@ -428,7 +422,7 @@ function Menu({
   const [acting, setActing] = useState<Acting>()
   // The row that waits for a key, what the last thing done here did, and
   // why a row does nothing now.
-  const [taking, setTaking] = useState<MenuDoes["takes"]>()
+  const [taking, setTaking] = useState<MenuDoes["takes"] & { act: Act }>()
   const [did, setDid] = useState<string>()
   const [unable, setUnable] = useState<string>()
   useEffect(() => {
@@ -466,7 +460,7 @@ function Menu({
       document
         .getElementById(optionId(current))
         ?.scrollIntoView({ block: "nearest" })
-  }, [current])
+  }, [current, active])
 
   // What was said of the step before goes with it. A step that is refused
   // says so after, as a restore's.
@@ -478,15 +472,11 @@ function Menu({
     setActing(undefined)
     setTaking(undefined)
   }
-  // Does what a row does here, and says what it did. Words typed meanwhile
-  // are kept, so it does not go back over them.
-  const { problem: refused, does, clear: untell } = useDoes(path)
+  // Does what a row does here, and says what it did.
+  const { problem: refused, does, clear: untell } = useDoes(path, words)
   const doHere = async (what: () => Promise<string | Did>, act: Act) => {
     quiet()
-    const typed = field.current?.value
-    const did = await does(what, act, () => {
-      if (field.current?.value === typed) goBack()
-    })
+    const did = await does(what, act, () => goBack())
     if (did !== undefined) setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
@@ -547,6 +537,7 @@ function Menu({
         ),
         project,
       ])
+    onClose()
     onAdded(project, host, restored)
   }
   const file = useRestore(there, path, restart, (project, notYet) =>
@@ -596,10 +587,14 @@ function Menu({
       case "backup":
         return open(row.path)
       case "restore":
-        if (!row.how) return onCancel()
+        if (!row.how) return onClose()
         if (!busy) void file.advance(row.how)
         return
     }
+  }
+  const leave = (row: Parameters<typeof onChoose>[0]) => {
+    onClose()
+    onChoose(row)
   }
   // A branch opens in the menu, and the menu does its own rows; any other
   // row runs. Each counts for the order next time, but a folder or a Project
@@ -612,19 +607,20 @@ function Menu({
       inside: into,
       here,
       takes,
-      title,
+      title = "",
     }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
+    const act = { id: row.id, name: title }
     if (into) restart([...path, branchInto(into, row.id, projects)])
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else if (here) {
       setActing(undefined)
-      void doHere(here, { id: row.id, name: title })
+      void doHere(here, act)
     } else if (takes) {
       setActing(undefined)
       quiet()
-      setTaking(takes)
-    } else onChoose(row)
+      setTaking({ ...takes, act })
+    } else leave(row)
     // What a step back leaves behind, as an answer, comes no second time.
     if (!isOwn(row) && !theirs) opened(row.id)
   }
@@ -644,7 +640,7 @@ function Menu({
       setTaking((now) => (now === waits ? undefined : now))
       return did
     }
-    void doHere(bind, { id: waits.asks })
+    void doHere(bind, waits.act)
   }
 
   const goBack = () => {
@@ -737,7 +733,7 @@ function Menu({
     // Shift+Enter opens a Thread beside.
     if (asking) {
       if (query)
-        onChoose({
+        leave({
           kind: "ask",
           id: "ask",
           words: query,
@@ -960,7 +956,7 @@ function Menu({
       />
     </div>
   )
-}
+})
 
 /** The acts of `row` looked for by `words`, and the place of the one
  * chosen. */

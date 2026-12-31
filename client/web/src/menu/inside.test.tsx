@@ -683,7 +683,7 @@ test("a key taken late ends its own wait and no other", async () => {
   expect(field().placeholder).toBe("Press a key for Twokey")
   await press("F8")
   expect(second).not.toHaveBeenCalled()
-  expect(status()).toBe("“The key” is still on its way")
+  expect(status()).toBe("“Onekey” is still on its way")
   await act(async () => land())
   expect(field().placeholder).toBe("Press a key for Twokey")
   await press("F8")

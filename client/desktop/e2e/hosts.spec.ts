@@ -589,9 +589,8 @@ test("another machine's Tasks show among this one's with its mark; stopped there
   await menu.getByRole("combobox", { name: "Search" }).fill("arc")
   const machines = menu
     .getByRole("group", { name: "Results" })
-    .getByRole("option", { name: /Machine settings/ })
+    .getByRole("option", { name: /^arc.*Machine$/ })
   await expect(machines).toHaveCount(1)
-  await expect(machines).toContainText("Machine settings")
   await shot(page, "menu-machine")
   await menu.getByRole("combobox", { name: "Search" }).fill("bench")
   await expect(
@@ -630,6 +629,7 @@ test("another machine's Tasks show among this one's with its mark; stopped there
   await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("arc")
   await machines.click()
+  await menu.getByRole("option", { name: "Settings of arc" }).click()
   const settings = page.getByRole("region", { name: "Settings", exact: true })
   await settings.getByRole("button", { name: "Stop Banda on arc" }).click()
   const asks = page
@@ -2949,12 +2949,13 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await pick("Off")
   await expect.poll(() => readFileSync(ours, "utf8")).not.toMatch(/awake-until/)
 
-  // The Banda menu's Machine settings opens arc's row, where Test finds
+  // Inside arc in the Banda menu its settings open its row, where Test finds
   // arc, its system and its own name.
   const menu = page.getByRole("dialog", { name: "Banda menu" })
   await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("arc")
-  await menu.getByRole("option", { name: /Machine settings/ }).click()
+  await menu.getByRole("option", { name: /^arc.*Machine$/ }).click()
+  await menu.getByRole("option", { name: "Settings of arc" }).click()
   const row = settings.locator('[data-key="arc"]')
   await expect(row.getByRole("button", { expanded: true })).toBeVisible()
   await expect(row.getByRole("textbox", { name: "arc's address" })).toHaveValue(

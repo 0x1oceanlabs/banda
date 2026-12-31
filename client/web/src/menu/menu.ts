@@ -426,11 +426,17 @@ export function actsOf(row: Choice): Act[] {
   }))
 }
 
-function foundRow(
-  row: MenuRow,
-  of?: string
-): Extract<Choice, { kind: "found" }> {
-  return { kind: "found", id: row.id, row, ...(of && { of }) }
+type FoundRow = Extract<Choice, { kind: "found" }>
+const kept = new WeakMap<MenuRow, FoundRow>()
+
+/** `row` as the menu lists it: the same one while its source says the same,
+ * so the next letter draws it no second time. */
+function foundRow(row: MenuRow, of?: string): FoundRow {
+  const before = kept.get(row)
+  if (before && before.of === of) return before
+  const now: FoundRow = { kind: "found", id: row.id, row, ...(of && { of }) }
+  kept.set(row, now)
+  return now
 }
 
 function actsIn({ acts = [] }: MenuRow): readonly MenuAct[] {

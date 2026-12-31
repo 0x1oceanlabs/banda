@@ -8,23 +8,16 @@ import type { Named } from "@banda/contract/machines"
 import {
   batteryWords,
   HostsContext,
-  type Shown,
+  useNowOf,
   useShownOf,
 } from "@banda/core/react"
-import { useMinute } from "@banda/ui/hooks/use-now"
-import type { FindProps, MenuRow, Over, Source } from "@banda/ui/module"
-import { ArrowUpIcon, PlayIcon, SettingsIcon } from "lucide-react"
-import { useContext, useLayoutEffect, useMemo } from "react"
+import type { FindProps, MenuRow, Source } from "@banda/ui/module"
+import { PlayIcon, SettingsIcon } from "lucide-react"
+import { useCallback, useContext, useLayoutEffect, useMemo } from "react"
 import { useAwakeRow } from "../bar/awake/row"
-import {
-  type KeptUpdates,
-  openUpdates,
-  useKeptUpdates,
-  useMachineUpdates,
-} from "../bar/update/heard"
-import { type Row, rowOf } from "../bar/update/machines"
+import { useBandaOf } from "../bar/update/row"
 import { useTurnsOn } from "../calls/battery"
-import { useWorkingHere } from "../calls/stores"
+import { HERE } from "../calls/stores"
 import { openedEngine } from "../settings/write"
 import { usePower } from "./power"
 import { footWords } from "./words"
@@ -33,6 +26,7 @@ import { footWords } from "./words"
 export const machineIn = (named: Named, host?: string): Source => ({
   id: `machines.in.${host ?? ""}`,
   label: named.name,
+  sift: Infinity,
   Find: host
     ? (props) => <Other {...props} host={host} named={named} />
     : (props) => <Here {...props} named={named} />,
@@ -42,161 +36,128 @@ type Drawn = Pick<FindProps, "found"> & { named: Named }
 
 function Here({ found, named }: Drawn) {
   const battery = usePower(openedEngine())?.battery
-  const turns = useWorkingHere()
+  const turns = useTurnsOn(HERE)
   const awake = useAwakeRow()
-  const update = useUpdate()
+  const banda = useBandaOf()
   const rows = useMemo(
-    () => [...(awake ? [awake] : []), ...machineActs(named, update)],
-    [awake, named, update]
+    () => [awake, banda.row, settingsOf(named)].filter((row) => !!row),
+    [awake, banda.row, named]
   )
-  const facts = factsOf({ battery, turns, banda: update.row?.from })
-  useSays(found, rows, facts)
+  useSays(found, rows, { battery, turns, banda: banda.runs })
   return null
 }
 
 function Other({ found, named, host }: Drawn & { host: string }) {
   const shown = useShownOf(host)
-  const live = shown?.state.state === "live"
-  const turns = useTurnsOn(host)
-  const update = useUpdate(host)
   const kept = useContext(HostsContext)
-  const now = useMinute()
-  const start = useMemo(
-    () =>
-      shown?.state.state === "stopped" ? () => kept.start(host) : undefined,
-    [shown?.state.state, kept, host]
+  const state = shown?.state.state
+  const live = state === "live"
+  const turns = useTurnsOn(host)
+  const banda = useBandaOf(host)
+  const stands = useNowOf(
+    useCallback(
+      (now: number) =>
+        shown ? footWords(shown, now) : "This machine is no longer listed.",
+      [shown]
+    ),
+    !live
   )
+  const stopped = state === "stopped"
   const rows = useMemo(
-    () => machineActs(named, update, host, start),
-    [named, update, host, start]
+    () =>
+      [
+        stopped && startOf(named, () => kept.start(host)),
+        banda.row,
+        settingsOf(named, host),
+      ].filter((row) => !!row),
+    [stopped, kept, banda.row, named, host]
   )
-  const facts = factsOf({
+  useSays(found, rows, {
     // Away, the last heard is no longer true.
-    ...(live && { battery: shown.power?.battery, turns }),
-    banda: update.row?.from,
+    ...(live ? { battery: shown?.power?.battery, turns } : { stands }),
+    banda: banda.runs,
   })
-  useSays(found, rows, facts, live ? undefined : standsOf(shown, now))
   return null
 }
 
-const standsOf = (shown: Shown | undefined, now: number) =>
-  shown ? footWords(shown, now) : "This machine is no longer listed."
+export const startOf = ({ name }: Named, start: () => void): MenuRow => ({
+  id: "start",
+  title: "Start Banda",
+  icon: <PlayIcon />,
+  verb: "Start",
+  here: async () => {
+    start()
+    return `Starting Banda on ${name}`
+  },
+})
 
-type Update = { kept: KeptUpdates; row?: Row }
+export const settingsOf = ({ name }: Named, host?: string): MenuRow => ({
+  id: "settings",
+  title: `Settings of ${name}`,
+  icon: <SettingsIcon />,
+  run: (window) =>
+    window.run("settings.open", {
+      link: host ? `machines/${host}` : "machines",
+    }),
+})
 
-/** Its Banda, as the bar's widget has it, and that widget to open. */
-function useUpdate(host?: string): Update {
-  const kept = useKeptUpdates()
-  const machine = useMachineUpdates().find((one) => one.host === host)
-  const now = useMinute()
-  return useMemo(
-    () => ({ kept, ...(machine && { row: rowOf(machine, now) }) }),
-    [kept, machine, now]
-  )
-}
-
-type Fact = { name: string; value: string; about?: string }
-
-export function factsOf({
-  battery,
-  turns,
-  banda,
-}: {
+type Known = {
   battery?: Parameters<typeof batteryWords>[0]
+  /** How many of its Tasks work or ask. */
   turns?: number
+  /** The version it runs. */
   banda?: string
-}): Fact[] {
-  return [
-    ...(battery
-      ? [
-          {
-            name: "Battery",
-            value: `${battery.percent}%`,
-            about: batteryWords(battery),
-          },
-        ]
-      : []),
-    ...(turns === undefined
-      ? []
-      : [{ name: "Tasks at work", value: String(turns) }]),
-    ...(banda ? [{ name: "Banda", value: banda }] : []),
-  ]
+  /** Why it is not reached. */
+  stands?: string
 }
 
-/** What is done to a machine beside its switch: Banda started where it is
- * stopped, its update, which the bar's widget does, and its settings. */
-export function machineActs(
-  { name }: Named,
-  { kept, row }: Update,
-  host?: string,
-  start?: () => void
-): MenuRow[] {
-  const id = (what: string) => `machines.in.${host ?? ""}.${what}`
-  const rows: MenuRow[] = []
-  if (start)
-    rows.push({
-      id: id("start"),
-      title: "Start Banda",
-      icon: <PlayIcon />,
-      verb: "Start",
-      here: async () => {
-        start()
-        return `Starting Banda on ${name}`
-      },
-    })
-  if (row?.to && (row.kind === "ready" || row.kind === "waits"))
-    rows.push({
-      id: id("update"),
-      title: "Update Banda",
-      detail: `${row.to} is ready`,
-      icon: <ArrowUpIcon />,
-      run: () => openUpdates(kept, { host }),
-    })
-  rows.push({
-    id: id("settings"),
-    title: `Settings of ${name}`,
-    icon: <SettingsIcon />,
-    run: (window) =>
-      window.run("settings.open", {
-        link: host ? `machines/${host}` : "machines",
-      }),
-  })
-  return rows
-}
-
-/** Says `rows` under the facts, the same while they say the same. */
+/** Says `rows` under what is known. */
 function useSays(
   found: FindProps["found"],
   rows: readonly MenuRow[],
-  facts: readonly Fact[],
-  stands?: string
+  { battery, turns, banda, stands }: Known
 ) {
-  const said = JSON.stringify(facts)
-  const over = useMemo((): Over => {
-    const facts = JSON.parse(said) as Fact[]
-    return {
-      head: (
-        <>
-          {stands && <p className="text-ui text-muted-foreground">{stands}</p>}
-          {facts.length > 0 && (
-            <dl className="flex gap-2">
-              {facts.map(({ name, value, about }) => (
-                <div
-                  key={name}
-                  title={about}
-                  className="min-w-0 flex-1 rounded-control bg-secondary px-3 py-2"
-                >
-                  <dt className="text-meta text-muted-foreground">{name}</dt>
-                  <dd className="truncate text-ui font-semibold tabular-nums">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </>
-      ),
-    }
-  }, [said, stands])
+  const over = useMemo(
+    () => ({ head: <Facts {...{ battery, turns, banda, stands }} /> }),
+    [battery, turns, banda, stands]
+  )
   useLayoutEffect(() => found(rows, false, over), [found, rows, over])
 }
+
+/** What is not known has no tile. */
+export function Facts({ battery, turns, banda, stands }: Known) {
+  return (
+    <>
+      {stands && (
+        <p className="text-ui text-muted-foreground first-letter:uppercase">
+          {stands}
+        </p>
+      )}
+      <dl className="flex gap-2 empty:hidden">
+        {battery && (
+          <Fact
+            name="Battery"
+            value={`${battery.percent}%`}
+            about={batteryWords(battery)}
+          />
+        )}
+        {turns !== undefined && (
+          <Fact name="Tasks at work" value={`${turns}`} />
+        )}
+        {banda && <Fact name="Banda" value={banda} />}
+      </dl>
+    </>
+  )
+}
+
+const Fact = (fact: { name: string; value: string; about?: string }) => (
+  <div
+    title={fact.about}
+    className="min-w-0 flex-1 rounded-control bg-secondary px-3 py-2"
+  >
+    <dt className="text-meta text-muted-foreground">{fact.name}</dt>
+    <dd className="truncate text-ui font-semibold tabular-nums">
+      {fact.value}
+    </dd>
+  </div>
+)
