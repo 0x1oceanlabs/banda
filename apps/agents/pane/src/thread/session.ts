@@ -82,7 +82,7 @@ import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, starts, useDraftKey } from "../composer/drafts"
 import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
-import { wroteTo } from "../list/ask-arc"
+import { wroteTo } from "./wrote-to"
 import { sendSaying } from "./say-no"
 import {
   destinationOf,

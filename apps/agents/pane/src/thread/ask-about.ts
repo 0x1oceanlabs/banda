@@ -2,7 +2,8 @@
  * "Ask Claude about it" (ADR 0103, decision 25): a sub-agent's Pane asks
  * its Thread's to start a message about it, in this window. The Thread's
  * Pane takes the ask as it draws its composer, which puts the sub-agent's
- * chip first; one not taken yet gives way to the next. The Crew Pane's
+ * chip first; one not taken yet gives way to the next, but
+ * a ready message is put after one that waits. The Crew Pane's
  * Ask Claude to go on asks the same way, with a ready message (decision
  * 26). A selection sent to a side chat uses its own composer's Quote.
  */

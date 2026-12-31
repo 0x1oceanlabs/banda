@@ -4,7 +4,8 @@ import { arcsIn, type Started } from "@banda/ui/hooks/use-item"
 import type { WindowApi } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { beforeEach, expect, test, vi } from "vitest"
-import { askArc, lastFirst, wroteTo } from "./ask-arc"
+import { lastFirst, wroteTo } from "../thread/wrote-to"
+import { askArc } from "./ask-arc"
 import { arcRow } from "./sources"
 
 const told = vi.hoisted(() => ({
