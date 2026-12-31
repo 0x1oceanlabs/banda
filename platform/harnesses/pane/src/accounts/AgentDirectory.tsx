@@ -10,6 +10,7 @@ import type {
 import type { SectionProps } from "@banda/ui/settings"
 import { Button } from "@banda/ui/components/button"
 import { Emblem } from "@banda/ui/components/emblem"
+import { Rows } from "@banda/ui/components/setting-row"
 import { elsewhereKey, useAccountLists } from "@banda/ui/hooks/use-harnesses"
 import { useWrite } from "@banda/ui/hooks/use-write"
 import {
@@ -80,7 +81,7 @@ export function AgentDirectory({
           )
         )
       })}
-      <div className="divide-y overflow-hidden rounded-card bg-foreground/5">
+      <Rows>
         {byAgent(machines).map(([id, groups]) => (
           <Agent
             key={id}
@@ -90,7 +91,7 @@ export function AgentDirectory({
             actions={actions}
           />
         ))}
-      </div>
+      </Rows>
     </div>
   )
 }

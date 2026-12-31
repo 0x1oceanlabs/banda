@@ -32,7 +32,7 @@ const badgeVariants = cva(
          * and a line, so it reads over whatever is under it. */
         pill: `${CHIP} rounded-full border-border bg-tile text-muted-foreground`,
         /** The kit's `.b-tag`: a word that says how a thing stands. */
-        tag: "rounded-small bg-raised text-muted-foreground",
+        tag: "rounded-small bg-foreground/8 text-muted-foreground",
         /** A count on a mark: 16 px, the text's colour turned over. */
         count:
           "h-4 min-w-4 bg-foreground px-1 font-semibold text-background tabular-nums",

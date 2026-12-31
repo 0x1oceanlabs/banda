@@ -5,6 +5,7 @@
  * (`harnesses.sign_ins`), read again as an Account changes; the words are
  * `signins.ts`'.
  */
+import { CARD_GROUND } from "@banda/ui/components/card"
 import { useMemo } from "react"
 import type { Engine } from "@banda/contract"
 import type { AccountSignIn, HarnessView } from "@banda/contract/harnesses"
@@ -127,7 +128,7 @@ export function EndingStrip({
     <div
       role="status"
       aria-label="Sign-ins that end soon"
-      className="flex items-center gap-3 rounded-card bg-foreground/5 p-3"
+      className={cn(CARD_GROUND, "flex items-center gap-3 p-3")}
     >
       <ClockIcon className="size-4 shrink-0 text-warning" />
       <div className="min-w-0 flex-1">

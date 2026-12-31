@@ -142,8 +142,8 @@ export function RowFrame({
   wide?: boolean
   /** What stands under it all: more to know, or to do. */
   under?: ReactNode
-  /** Its control. */
-  children: ReactNode
+  /** Its control; none for a row that only says something. */
+  children?: ReactNode
 }) {
   const mine = from?.layer === "file"
   return (
@@ -159,23 +159,21 @@ export function RowFrame({
             <div className="text-meta text-muted-foreground">{about}</div>
           )}
         </div>
-        {((mine && onReset) || !wide) && (
-          <div className="ml-auto flex max-w-full items-center gap-2">
-            {mine && onReset && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="text-muted-foreground"
-                aria-label={`Reset ${dataKey}`}
-                title={`Reset: take your line out of ${lineOf(from, file)}`}
-                onClick={onReset}
-              >
-                <Undo2Icon />
-              </Button>
-            )}
-            {!wide && children}
-          </div>
-        )}
+        <div className="ml-auto flex max-w-full items-center gap-2 empty:hidden">
+          {mine && onReset && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="text-muted-foreground"
+              aria-label={`Reset ${dataKey}`}
+              title={`Reset: take your line out of ${lineOf(from, file)}`}
+              onClick={onReset}
+            >
+              <Undo2Icon />
+            </Button>
+          )}
+          {!wide && children}
+        </div>
       </div>
       {wide && children}
       {under}

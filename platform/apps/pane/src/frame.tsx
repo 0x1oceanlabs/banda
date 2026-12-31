@@ -1,5 +1,6 @@
 /** What stands apart in a Tree with no Card around it, and what it
  * says where there is nothing. */
+import { CARD_GROUND } from "@banda/ui/components/card"
 import {
   Empty,
   EmptyDescription,
@@ -8,7 +9,7 @@ import {
 } from "@banda/ui/components/empty"
 
 /** Its ground: a Card's own. */
-export const FRAME = "overflow-hidden rounded-card bg-foreground/5"
+export const FRAME = `overflow-hidden ${CARD_GROUND}`
 
 export function Nothing({
   title,

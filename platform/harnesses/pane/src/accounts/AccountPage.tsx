@@ -687,20 +687,17 @@ function HowItStarts({
 }
 
 /** A setting: its name and what it does, then its control. */
-export function Row({
-  inset,
+function Row({
   title,
   about,
   children,
 }: {
-  /** It stands in a card, whose edges its line reaches. */
-  inset?: boolean
   title: string
   about: string
   children: ReactNode
 }) {
   return (
-    <Item className={cn("rounded-none", inset ? "border-0 px-3 py-3" : "px-0")}>
+    <Item className="rounded-none px-0">
       <ItemContent className="min-w-40">
         <ItemTitle>{title}</ItemTitle>
         <ItemDescription className="text-meta">{about}</ItemDescription>

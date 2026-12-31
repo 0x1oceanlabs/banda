@@ -240,13 +240,13 @@ function PaneHeader({
         "flex shrink-0 items-center gap-2 border-b px-3 text-ui",
         CARD_HEAD,
         className,
-        form && "border-b-0 px-2.5",
+        form && "border-b-0",
         // The Mark's place of 24 starts at 20 (its own -4), so the Mark stands over
         // the talk's left edge; with no button at its end, beside the
         // panel, its signs end at the talk's right edge (#5716).
         form === "lead" &&
           "pr-3 pl-6 [&:not(:has([data-slot=pane-buttons]_button))]:pr-6",
-        form === "tab" && "pl-3"
+        form === "tab" && "pr-2.5"
       )}
       onDoubleClick={(event) => {
         if (tile.onWide && !onControl(event)) tile.onWide()
