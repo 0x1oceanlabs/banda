@@ -108,6 +108,7 @@ test("the empty menu has a usual action first, Add Project before it only with n
     "Go to what calls you",
   ])
   expect(shown({ none: true })).toEqual(["Add Project", "New Task", "New Pane"])
+  expect(shown({ none: true }, { "action:pane.new": 9 })[0]).toBe("Add Project")
   const used = { [addProject.id]: 9, "action:calls.answer": 5 }
   expect(shown({}, used)).toEqual(["New Task", "Add Project"])
   expect(shown({}, { ...used, "action:pane.new": 1 })).toEqual([

@@ -74,12 +74,12 @@ const lists: Lists = {
 }
 
 /** What `useInbox` gave last, by the Tasks' names. */
-let counted: Record<"turn" | "working" | "open", string[]>
+let counted: Record<"turn" | "working" | "rest", string[]>
 function Counted({ projects }: { projects: ProjectSummary[] }) {
-  const { turn, working, open } = useInbox(projects)
+  const { turn, working, rest } = useInbox(projects)
   const named = (rows: typeof turn) => rows.map(({ listed }) => listed.title)
   // eslint-disable-next-line react-hooks/globals
-  counted = { turn: named(turn), working: named(working), open: named(open) }
+  counted = { turn: named(turn), working: named(working), rest: named(rest) }
   return null
 }
 
@@ -229,6 +229,6 @@ test("the Tasks counted are those that call and those at work, in the sidebar's 
   expect(counted).toEqual({
     turn: ["Sidebar for arc", "Move the settings"],
     working: ["Bench window tests"],
-    open: ["Read the logs"],
+    rest: ["Quiet", "Read the logs", "Away"],
   })
 })

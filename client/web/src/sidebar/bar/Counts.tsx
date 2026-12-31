@@ -31,6 +31,7 @@ import {
 import { type Here, useHere } from "@banda/core/react"
 import { cn } from "@banda/ui/lib/utils"
 import type { Widget, WidgetProps } from "@banda/ui/module"
+import { isAway } from "@banda/ui/status"
 import { LoaderCircleIcon } from "lucide-react"
 import { useMemo, useState } from "react"
 import { useLookSidebar } from "../../look"
@@ -72,12 +73,12 @@ export function useYourTurn(projects: readonly ProjectSummary[]): number {
 
 /** The Inbox's parts as the counts count them, whatever `[bar]` shows of
  * them, each in the sidebar's order: this machine's Projects and the Tasks
- * that call the Person, those at work, and those open, the newest first. */
+ * that call the Person, those at work, and the rest but those put away. */
 export function useInbox(projects: readonly ProjectSummary[]): {
   projects: readonly ProjectCall[]
   turn: readonly Row[]
   working: readonly Row[]
-  open: readonly Row[]
+  rest: readonly Row[]
 } {
   const { drawn } = useDrawn(projects, useLookSidebar(), INBOX)
   return useMemo(() => {
@@ -86,7 +87,7 @@ export function useInbox(projects: readonly ProjectSummary[]): {
       projects: projectCallsOf(projects),
       turn: rows.filter((row) => jumpFor(row) === "inbox"),
       working: rows.filter((row) => jumpFor(row) === "working"),
-      open: rows.filter((row) => row.stand === "open"),
+      rest: rows.filter((row) => !jumpFor(row) && !isAway(row.stand)),
     }
   }, [drawn, projects])
 }

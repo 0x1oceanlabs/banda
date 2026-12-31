@@ -545,9 +545,9 @@ export type MenuRow = {
   title: string
   /** After the title, dimmer: where it is, what it is on. */
   detail?: ReactNode
-  /** Offered before a word is typed; `kept`, always, in a source that
-   * offers what is used most (`Source.used`). */
-  usual?: true | "kept"
+  /** Offered before a word is typed; in a source that offers what is used
+   * most (`Source.used`), `kept` is so always, and `first` leads it. */
+  usual?: true | "kept" | "first"
   /** Chosen by the arrows or a click alone (`Action.byHand`). */
   byHand?: true
   /** Its heading inside its source, as the key sheet's sections. */
