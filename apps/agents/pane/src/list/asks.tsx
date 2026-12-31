@@ -4,8 +4,7 @@
  * the one door, `agents.answer`. No ready answer is chosen till the Person
  * moves to it or presses its number, so an Enter too many sends nothing.
  */
-import type { Engine, ProjectId } from "@banda/contract"
-import { useReach } from "@banda/core/react"
+import type { ProjectId } from "@banda/contract"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import type {
@@ -33,30 +32,28 @@ const CHANGES = ["question.answered", "question.closed", "thread.deleted"]
 export function asksIn(item: Listed, project: ProjectId): Led | undefined {
   const [first] = item.mark === "asking" ? (item.asks ?? []) : []
   if (!first || item.away || !mayChange(item)) return undefined
-  const at = { project, task: item.id, item: first.by }
+  const at = { task: item.id, item: first.by }
   return {
     verb: "Answer",
     inside: {
       id: `agents.asked.${first.by}`,
       label: item.title,
       numbered: true,
-      Find: ({ words, found }) => (
-        <FindAsked at={at} words={words} found={found} />
-      ),
+      on: project,
+      Find: (props) => <Asked {...props} {...at} />,
     },
   }
 }
 
 type At = { project: ProjectId; task: string; item: string }
-type Says = Pick<FindProps, "words" | "found"> & { at: At }
 
-function FindAsked(props: Says) {
-  const { engine } = useReach(props.at.project, undefined)
-  return engine && <Asked {...props} engine={engine} />
-}
-
-function Asked({ engine, at, words, found }: Says & { engine: Engine }) {
-  const { project, task, item } = at
+function Asked({
+  at: { engine, project },
+  task,
+  item,
+  words,
+  found,
+}: FindProps & Omit<At, "project">) {
   const source = useMemo(
     () => ({
       read: () =>
@@ -77,8 +74,8 @@ function Asked({ engine, at, words, found }: Says & { engine: Engine }) {
       await engine.command("agents.answer", { item, ...reply }, project)
       return { did: `Answered: ${said}`, back: true as const }
     }
-    return askedRows(question, words, at, send)
-  }, [loading, question, words, at, engine, item, project])
+    return askedRows(question, words, { project, task, item }, send)
+  }, [loading, question, words, engine, project, task, item])
   useLayoutEffect(
     () => found(rows, loading, over),
     [found, rows, loading, over]

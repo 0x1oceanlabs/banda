@@ -645,6 +645,9 @@ export type Source = {
   /** Gone into, a number typed first chooses the row of that place, and
    * does nothing yet: each row shows its own (`MenuRow.keys`). */
   numbered?: true
+  /** The Project it looks in once gone into, on whichever machine has it;
+   * with none, the one the Person is in. */
+  on?: ProjectId
   /** A Project: gone into, every source looks in it, in place of this one
    * alone. */
   project?: ProjectId

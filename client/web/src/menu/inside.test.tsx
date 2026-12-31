@@ -78,7 +78,7 @@ const slow: Source = {
 }
 
 /** A Question looked into: its answers have numbers, and answering goes back. */
-const sent = vi.fn(async (_: string) => {})
+const sent = vi.fn<(id: string) => Promise<void>>(async () => {})
 const answer = (id: string): MenuRow => ({
   id,
   title: id,

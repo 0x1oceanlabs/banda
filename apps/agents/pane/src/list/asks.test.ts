@@ -21,7 +21,12 @@ const task = (more: Partial<Listed> = {}) =>
 test("a Task that asks leads to its first Question, unless it is out of reach or only read", () => {
   expect(asksIn(task(), project)).toMatchObject({
     verb: "Answer",
-    inside: { id: "agents.asked.q1", label: "Banda UI", numbered: true },
+    inside: {
+      id: "agents.asked.q1",
+      label: "Banda UI",
+      numbered: true,
+      on: project,
+    },
   })
   for (const more of [
     { mark: "working" },
