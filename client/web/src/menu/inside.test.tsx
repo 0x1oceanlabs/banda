@@ -522,6 +522,44 @@ test("an answer that lands after the Person stepped back takes them no further",
   expect(rows()).toEqual(["Warm", "Cold"])
 })
 
+test("an answer refused after a step back is told by its name; another act meanwhile says what it waits for", async () => {
+  told.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  const path = [
+    { kind: "inside", id: "lamps", source: lamps } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  await press("Tab")
+  await press("ArrowDown")
+  await press("Enter")
+  expect(status()).toBe("“Yes” is still on its way")
+  await act(async () => refuse(new Error("no")))
+  expect(told).toHaveBeenCalledOnce()
+  expect(status()).toBeUndefined()
+})
+
+test("the second click of a double click on the foot does nothing", async () => {
+  await show(openingAt())
+  await type("lam")
+  const foot = () =>
+    [...document.querySelectorAll("button")].find((one) =>
+      one.textContent?.startsWith("Open")
+    )!
+  const click = (detail: number) =>
+    act(async () => {
+      foot().dispatchEvent(new MouseEvent("click", { detail, bubbles: true }))
+    })
+  await click(2)
+  expect(rows()).toEqual(["LampWarm now"])
+  await click(1)
+  expect(rows()).toEqual(["Warm", "Cold"])
+})
+
 test("the second click of a double click answers nothing", async () => {
   await show({ ...openingAt(), path: asks })
   const click = (detail: number) =>

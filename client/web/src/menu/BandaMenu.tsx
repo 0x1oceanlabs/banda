@@ -477,9 +477,8 @@ function Menu({
   }
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
-  const { busy: doing, problem: refused, does, clear: untell } = useDoes(path)
+  const { problem: refused, does, clear: untell } = useDoes(path)
   const doHere = async (what: () => Promise<string | Did>, name?: string) => {
-    if (doing) return
     quiet()
     const did = await does(what, name, () => goBack())
     if (did === undefined) return

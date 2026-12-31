@@ -53,6 +53,15 @@ test("a yes or no is answered by its choices, but none kept for next time", () =
   expect(ready?.own).toBeUndefined()
 })
 
+test("one that allows only for good is answered in its Task, not by its No alone", () => {
+  const good = choice("always", true, true)
+  for (const choices of [
+    [good, choice("no", false)],
+    [good, choice("never", false, true)],
+  ])
+    expect(readyOf(question({ choices }))).toBeUndefined()
+})
+
 test("one question of choices goes by its field, the Agent's own pick marked, or by the Person's words", () => {
   const ready = readyOf(question({ form: [colour, own], app: "agents.asks" }))
   expect(ready?.answers).toEqual([
