@@ -872,7 +872,7 @@ function Menu({
         </div>
       )}
       {over?.head && (
-        <div className="flex shrink-0 flex-col gap-1 px-5 pt-4 pb-1">
+        <div className="flex max-h-1/2 shrink-0 flex-col gap-1 overflow-y-auto px-5 pt-4 pb-1">
           {over.head}
         </div>
       )}
