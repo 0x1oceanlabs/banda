@@ -60,8 +60,11 @@ the theme and turns on "keep awake" without leaving it.
    whatever it is, and each row's end says its kind: Task, Project,
    Action. A Task says how it stands there instead. Then **"Use these
    words"**: a new Task with them, the Arc asked them, a search of the web.
-   - "Ask Banda ARC" sends them to the Arc last spoken to, by its name.
-     With no Arc there is no such row.
+   - "Ask Banda ARC" sends them to the Arc last spoken to on this device,
+     by its name, else to the first in the Person's order; `Tab` has the
+     others. The menu shuts, and a toast says they went; refused, they wait
+     in that Arc's message box. With no Arc that can be reached there is no
+     such row.
    - Among equal matches, what is chosen often and lately comes first, then
      the sources' order, as before; the actions say theirs with the
      usual actions first, then the shortest title.
@@ -171,8 +174,7 @@ the theme and turns on "keep awake" without leaving it.
 
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
 (a key), a Question's ready answers, the theme and this machine kept awake.
-Next, by #5863: looking inside a Task and a machine, and "Ask Banda ARC" of
-2, step 8; Settings among the rows, with its other switches, step 4; Add Project's
+Next, by #5863: looking inside a Task and a machine, step 8; Settings among the rows, with its other switches, step 4; Add Project's
 own steps leave the menu's code, step 5.
 
 ## Not decided here
