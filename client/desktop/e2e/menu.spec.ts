@@ -429,3 +429,37 @@ test("a Question answered elsewhere while the Banda menu shows it says so, and i
   await expect(menu.getByText("Skipped")).toBeVisible()
   await expect(answers).toHaveText(["Open the Task"])
 })
+
+test("words typed in the Banda menu go to the Person's Arc, which it names; with no Arc it offers none", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await draftTask(window)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect.poll(() => tasksOf(window)[0]?.latest?.state).toBe("done")
+  const task = tasksOf(window)[0]!.id
+  let menu = await bandaMenu(page)
+  await page.keyboard.type("how is the release")
+  const uses = menu.getByRole("group", { name: "Use these words" })
+  await expect(uses.getByRole("option").first()).toContainText("New Task")
+  await expect(menu.getByRole("option", { name: /^Ask / })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+
+  call(window, "agents.rename", { thread: task, title: "Banda ARC" })
+  call(window, "agents.make_arc", { task, arc: true })
+  menu = await bandaMenu(page)
+  await page.keyboard.type("how is the release")
+  const row = uses.getByRole("option", { name: /^Ask Banda ARC/ })
+  await expect(row).toBeVisible()
+  // New Task stays the first of them, so Enter does what it did.
+  await expect(uses.getByRole("option").first()).toContainText("New Task")
+  await page.keyboard.press("ArrowDown")
+  await expect(row).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect(page.getByText("Sent to Banda ARC")).toBeVisible()
+  await expect(page.getByText("how is the release").first()).toBeVisible()
+  expect(tasksOf(window)).toHaveLength(1)
+})

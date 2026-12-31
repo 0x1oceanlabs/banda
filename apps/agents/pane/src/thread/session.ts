@@ -82,6 +82,7 @@ import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, starts, useDraftKey } from "../composer/drafts"
 import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
+import { wroteTo } from "../list/ask-arc"
 import { sendSaying } from "./say-no"
 import {
   destinationOf,
@@ -640,6 +641,7 @@ export function useThreadSession({
     const sent = told
       ? await run().catch((error: unknown) => void told(problem(error, what)))
       : await sending.act(named(what, run))
+    if (sent && thread) wroteTo.put(thread, true)
     if (sent && thread && discussion.discusses)
       discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {

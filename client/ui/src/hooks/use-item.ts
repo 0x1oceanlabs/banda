@@ -10,8 +10,9 @@
 import { createContext, useCallback, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
 import { type Readable, useStore } from "@banda/core/react"
+import { byPlace } from "../lib/arc-place"
 import type { Listed, Lists } from "../pane"
-import { noArcYet } from "../status"
+import { mayChange, noArcYet, ownArc } from "../status"
 
 const NONE: Lists = {}
 
@@ -93,6 +94,23 @@ export function useStarted(
   )
   return useStore(useContext(ItemsContext), select, sameStarted)
 }
+
+/** The Person's Arcs in `lists` that take words now: neither archived nor on
+ * a machine that is away, in their order. */
+export const arcsIn = (lists: Lists): Started[] =>
+  Object.entries(lists)
+    .flatMap(([project, listed]) =>
+      listed
+        .filter(
+          (one) => ownArc(one) && !one.archived && !one.away && mayChange(one)
+        )
+        .map((one) => ({ project: project as ProjectId, listed: one }))
+    )
+    .toSorted((a, b) => byPlace(a.listed, b.listed))
+
+/** {@link arcsIn} of this window, drawn again only as one of them changes. */
+export const useArcs = (): readonly Started[] =>
+  useStore(useContext(ItemsContext), arcsIn, sameStarted)
 
 /** The title of the Task `thread` of another machine than `host`, a
  * Pane's own (none: this one), as `lists` have it; none where no other
