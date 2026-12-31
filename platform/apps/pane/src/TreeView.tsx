@@ -249,10 +249,7 @@ function LinkNode({ link }: { link: TreeLink }) {
 
 function StatNode({ stat }: { stat: TreeStat }) {
   return (
-    <div
-      data-slot="tree-stat"
-      className={cn(FRAME, "flex flex-col gap-1 p-3")}
-    >
+    <div data-slot="tree-stat" className={cn(FRAME, "flex flex-col gap-1 p-3")}>
       <span className="text-meta text-muted-foreground">{stat.label}</span>
       <span className="text-ui font-medium tabular-nums">
         {typeof stat.value === "number"
