@@ -126,12 +126,11 @@ test("a machine is looked into from the Banda menu: what is known of it, this on
   const menu = await bandaMenu(page)
   const options = menu.getByRole("option")
   const search = menu.getByRole("combobox", { name: "Search" })
-  const atWork = menu.locator("dl > div", { hasText: "Tasks at work" })
   const into = async (name: string) => {
     await search.fill(name)
     await options.filter({ hasText: new RegExp(`^${name}.*Machine$`) }).click()
     await expect(options.last()).toHaveText(`Settings of ${name}`)
-    await expect(atWork.locator("dd")).toHaveText("0")
+    await expect(menu.getByText(/^No Tasks at work/)).toBeVisible()
   }
 
   // This machine has the switch; the other is kept awake on it alone.

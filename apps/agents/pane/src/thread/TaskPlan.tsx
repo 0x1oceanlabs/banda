@@ -20,17 +20,21 @@ import {
 } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
 import { StepMark } from "../entries/parts/Plan"
-import { progress } from "./plan"
+import { around, progress } from "./plan"
 
 export function TaskPlan({
   steps,
   working,
   onGo,
   brief = false,
+  most,
 }: {
   /** An Arc's (above). */
   brief?: boolean
   steps: TaskStep[]
+  /** Shows this many steps at most, about the one done now, and says how
+   * many more there are. */
+  most?: number
   /** The Task works: the step done now turns. */
   working: boolean
   /** Goes to the item a step last changed at; with none, they are read. */
@@ -107,6 +111,7 @@ export function TaskPlan({
   const now = steps.find(
     ({ state }) => state === "in_progress" || state === "waits"
   )
+  const shown = around(steps, most)
   return (
     <DetailsSection
       name="Plan"
@@ -119,12 +124,19 @@ export function TaskPlan({
           {count}
         </div>
       )}
-      <ol className={STEPS}>{steps.map(row)}</ol>
+      {shown.before > 0 && (
+        <p className={MORE}>
+          {shown.before} {shown.done ? "done before" : "before"}
+        </p>
+      )}
+      <ol className={STEPS}>{shown.steps.map(row)}</ol>
+      {shown.after > 0 && <p className={MORE}>{shown.after} more</p>}
     </DetailsSection>
   )
 }
 
 const STEPS = "flex flex-col gap-px"
+const MORE = "px-2 pb-1 text-meta text-muted-foreground"
 
 function Mark({
   state,

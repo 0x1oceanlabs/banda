@@ -124,31 +124,39 @@ function useSays(
   useLayoutEffect(() => found(rows, false, over), [found, rows, over])
 }
 
-/** What is not known has no tile. */
+/** What is known, in one line; three numbers stand side by side. */
 export function Facts({ battery, turns, banda, stands }: Known) {
+  if (!battery || turns === undefined || !banda) {
+    const said = [
+      stands,
+      turns !== undefined && tasksAtWork(turns),
+      battery && batteryWords(battery),
+      banda && `Banda ${banda}`,
+    ].filter(Boolean)
+    if (said.length === 0) return null
+    return (
+      <p className="text-ui text-muted-foreground first-letter:uppercase">
+        {said.join(" · ")}
+      </p>
+    )
+  }
   return (
-    <>
-      {stands && (
-        <p className="text-ui text-muted-foreground first-letter:uppercase">
-          {stands}
-        </p>
-      )}
-      <dl className="flex gap-2 empty:hidden">
-        {battery && (
-          <Fact
-            name="Battery"
-            value={`${battery.percent}%`}
-            about={batteryWords(battery)}
-          />
-        )}
-        {turns !== undefined && (
-          <Fact name="Tasks at work" value={`${turns}`} />
-        )}
-        {banda && <Fact name="Banda" value={banda} />}
-      </dl>
-    </>
+    <dl className="flex gap-2">
+      <Fact
+        name="Battery"
+        value={`${battery.percent}%`}
+        about={batteryWords(battery)}
+      />
+      <Fact name="Tasks at work" value={`${turns}`} />
+      <Fact name="Banda" value={banda} />
+    </dl>
   )
 }
+
+const tasksAtWork = (many: number) =>
+  many === 0
+    ? "No Tasks at work"
+    : `${many} ${many === 1 ? "Task" : "Tasks"} at work`
 
 const Fact = (fact: { name: string; value: string; about?: string }) => (
   <div

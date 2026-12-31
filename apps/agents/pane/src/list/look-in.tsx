@@ -4,7 +4,7 @@
  * there. What is typed is written to it, by Enter on the row that says so.
  */
 import type { ProjectId } from "@banda/contract"
-import type { TaskStep, ThreadId, ThreadView } from "@banda/contract/agents"
+import type { ThreadId, ThreadView } from "@banda/contract/agents"
 import { useWrittenFrom } from "@banda/core/react"
 import { READ_AGAIN, useLive } from "@banda/ui/hooks/use-live"
 import { useMinute } from "@banda/ui/hooks/use-now"
@@ -31,7 +31,7 @@ import {
   SendIcon,
   SquareIcon,
 } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo } from "react"
 import { sinceOf } from "../thread/led"
 import { stopTurn, toStop } from "../thread/turns"
 import { TaskPlan } from "../thread/TaskPlan"
@@ -117,7 +117,13 @@ function LooksIn({
         <>
           <p className="text-ui text-muted-foreground">{standsIn(item, now)}</p>
           {plan && plan.length > 0 && (
-            <PlanIn steps={plan} working={standOf(item, now) === "working"} />
+            <div className="-mx-2">
+              <TaskPlan
+                steps={plan}
+                most={5}
+                working={standOf(item, now) === "working"}
+              />
+            </div>
           )}
         </>
       ),
@@ -126,21 +132,6 @@ function LooksIn({
   )
   useLayoutEffect(() => found(rows, false, over), [found, rows, over])
   return null
-}
-
-/** Its Plan, to read: where it is long, the step done now is in sight. */
-function PlanIn({ steps, working }: { steps: TaskStep[]; working: boolean }) {
-  const box = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const now = box.current?.querySelector("[data-now]")
-    // Chromium answers with a promise, which is no way to undo it.
-    void now?.scrollIntoView({ block: "nearest" })
-  }, [steps])
-  return (
-    <div ref={box} className="-mx-2">
-      <TaskPlan steps={steps} working={working} />
-    </div>
-  )
 }
 
 /** How it stands and since when, and what its Agent does now. */

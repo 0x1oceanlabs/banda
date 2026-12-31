@@ -61,15 +61,21 @@ test("Banda is started where it is stopped, and the menu stays", async () => {
   expect(start).toHaveBeenCalledOnce()
 })
 
-test("only the facts that are known are said", () => {
-  const said = renderToStaticMarkup(
-    createElement(Facts, { turns: 0, banda: "6272", stands: "away" })
-  ).replace(/<[^>]*>/g, "|")
-  expect(said.split("|").filter(Boolean)).toEqual([
-    "away",
-    "Tasks at work",
-    "0",
-    "Banda",
-    "6272",
+test("what is known of it is one quiet line, and three numbers stand side by side", () => {
+  const said = (known: Parameters<typeof Facts>[0]) =>
+    renderToStaticMarkup(createElement(Facts, known))
+      .replace(/<[^>]*>/g, "|")
+      .split("|")
+      .filter(Boolean)
+  const battery = { percent: 80, charging: false, on_power: false }
+  expect(said({})).toEqual([])
+  expect(said({ turns: 0 })).toEqual(["No Tasks at work"])
+  expect(said({ turns: 1, banda: "6272" })).toEqual([
+    "1 Task at work · Banda 6272",
+  ])
+  expect(said({ turns: 2, battery })[0]).toMatch(/^2 Tasks at work · 80%/)
+  expect(said({ stands: "stopped" })).toEqual(["stopped"])
+  expect(said({ turns: 2, battery, banda: "6272" })).toEqual([
+    ...["Battery", "80%", "Tasks at work", "2", "Banda", "6272"],
   ])
 })
