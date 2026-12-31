@@ -214,9 +214,8 @@ const notHeld = () => false
  * One tile: a header with the Pane's icon and title, and its Project when the
  * workspace mixes Projects, unless the Pane draws its own; under it, the Pane
  * itself. A Pane that shows an Item, as a Thread, has what its App shows of
- * it in the icon's place, as a Thread's Mark, and where it
- * works as signs at its end (#5716, #5840); what the Apps show there is the
- * Slot `pane.header`'s (ADR 0062, decision 17). A Deck's bar of names sits
+ * it in the icon's place, as a Thread's Mark, and where it works as signs
+ * at its end (#5716, #5840); what the Apps show there is the Slot `pane.header`'s (ADR 0062, decision 17). A Deck's bar of names sits
  * over its tile, outside it (`Tabs`). It is drawn again only as its own
  * props change, so a key that moves the focus draws the two tiles it moves
  * between (ADR 0088, decision 7).
@@ -249,10 +248,10 @@ export const PaneFrame = memo(function PaneFrame({
   /** An Agent opened it, and the Person has not looked at it yet. */
   marked: boolean
   /** It shows an Item, as its App lists what it shows: its header has the
-   * Item's places for its Project and its title, which finds the Item. */
+   * Item's title, which finds the Item, and the signs of where it works. */
   item?: boolean
-  /** It shows an Item in a window that lists none, as a Task popped out:
-   * its header says where that works, and no more of it. */
+  /** The window lists no Items, as a Task's own: where it shows one, its
+   * header says where that works, and no more of it. */
   unlisted?: boolean
   /** The Project it is in; none while the list is read, which names none. */
   project: ProjectSummary | undefined
@@ -352,7 +351,7 @@ export const PaneFrame = memo(function PaneFrame({
     shows?.project
   // A Task's head, in whichever form, says where it works, by signs at
   // its end (`HeadWhere`).
-  const works = item || unlisted
+  const works = item || (unlisted && subject !== null)
   // What the Slot in its header is given: the Pane alone. What fills it
   // finds the Item the Pane shows itself (#943).
   const slot = { project: entry.project, pane: entry.pane }
@@ -494,8 +493,7 @@ export const PaneFrame = memo(function PaneFrame({
                   className={badgeVariants({ variant: "quiet" })}
                 />
               )}
-              {!item && card !== "lead" && <PaneSlot {...slot} at="project" />}
-              {(card === "lead" || works) && (
+              {card === "lead" || works ? (
                 // It takes the room the title leaves, so the buttons stand
                 // right after it. Its signs are as its row's of the list, its
                 // Project's then its machine's, with their one card
@@ -512,6 +510,8 @@ export const PaneFrame = memo(function PaneFrame({
                   />
                   {card === "lead" && <PaneSlot {...slot} at="end" />}
                 </span>
+              ) : (
+                <PaneSlot {...slot} at="project" />
               )}
             </PaneHeader>
           )}

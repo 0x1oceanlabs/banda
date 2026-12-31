@@ -52,8 +52,9 @@ export type HeaderProps = {
 } & (
   | {
       /** At the header's start, in the icon's place of a Pane that shows
-       * an Item; or after the Project's name, where the header says where
-       * the Pane is, at its end when it names no Project; or in the pill,
+       * an Item; or, of a Pane that shows none, after the Project's name,
+       * where the header says where the Pane is, at its end when it names
+       * no Project; or in the pill,
        * which is drawn over the Pane's body, not in its header, while the
        * Pane cannot reach the machine it is on: away, stopped or still
        * connecting (ADR 0095, decision 7), or where the Window has
