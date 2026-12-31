@@ -803,7 +803,12 @@ function Menu({
             onKeyDown={onKeyDown}
             placeholder={
               restorePlaceholder(inside, onName) ??
-              placeholderOf(taking?.asks, path, machines.length > 0)
+              placeholderOf(
+                taking?.asks,
+                inside,
+                onIn(path),
+                machines.length > 0
+              )
             }
             aria-label="Search"
             role="combobox"
@@ -946,16 +951,15 @@ const RIGHT: Key = { code: "ArrowRight" }
 /** The field's words before it is typed into. */
 function placeholderOf(
   asked: string | undefined,
-  path: readonly Branch[],
+  inside: Branch | undefined,
+  on: On | undefined,
   asksWhere: boolean
 ): string {
-  const inside = path.at(-1)
   if (asked) return asked
   if (inside?.kind === "source" && inside.source === "new")
     return "Project name"
   if (isPathField(inside)) return PATH_PLACEHOLDER
   if (inside?.kind === "trust") {
-    const on = onIn(path)
     const { folder } = inside.how
     return on?.host === undefined ? folder : `${folder} on ${on.name}`
   }
