@@ -21,6 +21,7 @@ import {
 import { sources } from "../registry"
 import { runAction, type Shell } from "./actions"
 import { askedFrom } from "./asked-from"
+import { offeredProjects } from "./sources"
 import { folderGone } from "@banda/ui/lib/projects"
 import { toast } from "@banda/ui/components/sonner"
 
@@ -112,10 +113,7 @@ export function useChosen(
     },
     [onCreated, startThread, route]
   )
-  const offered = useMemo(
-    () => projects.filter((project) => !project.scratch),
-    [projects]
-  )
+  const offered = useMemo(() => offeredProjects(projects), [projects])
   // What a row chosen in the menu does.
   const choose = useCallback(
     (row: Exclude<Choice, Branch | Own>) => {

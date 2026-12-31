@@ -132,8 +132,7 @@ export function Shell({
   // What the Apps list and what calls the Person (`stores`), for the Marks,
   // the rings and Alt+U, kept outside React: a list that changes draws
   // again only what reads it (ADR 0088, decision 7). The notifications
-  // module tells of what calls (ADR 0056, decision 1). Laters are read by a
-  // clock that moves as the next one wakes (ADR 0074).
+  // module tells of what calls (ADR 0056, decision 1).
   useEffect(() => followCalls(stores), [stores])
   // What the Tiling reads of them, the same for the Window's life.
   const [shows] = useState(() => tilingShows(stores, showsOf))

@@ -8,12 +8,15 @@ import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { useLayoutEffect, useMemo } from "react"
 
 /** The machines whose names hold `words`; none before a word is typed. */
-export function machineRows(hosts: readonly Shown[], words: string): MenuRow[] {
+export function machineRows(
+  hosts: readonly Shown[],
+  words: string
+): readonly MenuRow[] {
   const typed = words.toLowerCase()
-  if (!typed) return []
-  return hosts
+  if (!typed) return NONE
+  const rows = hosts
     .filter(({ named }) => named.name.toLowerCase().includes(typed))
-    .map(({ name, named }) => ({
+    .map(({ name, named }): MenuRow => ({
       id: `machines.${name}`,
       title: named.name,
       detail: "Machine settings",
@@ -27,7 +30,11 @@ export function machineRows(hosts: readonly Shown[], words: string): MenuRow[] {
       run: (window) =>
         window.run("settings.open", { link: `machines/${name}` }),
     }))
+  // The same none for each letter, so the menu is not drawn again for it.
+  return rows.length > 0 ? rows : NONE
 }
+
+const NONE: readonly MenuRow[] = []
 
 export const machinesSource: Source = {
   id: "machines",

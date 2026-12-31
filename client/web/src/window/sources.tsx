@@ -5,7 +5,7 @@
  */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { OwnWindow } from "@banda/core"
-import { namedIn, useHere, useHosts } from "@banda/core/react"
+import { useHere, useShownOf } from "@banda/core/react"
 import { MARK_WORDS, ThreadMark } from "@banda/ui/components/banda-mark"
 import { MachineMark } from "@banda/ui/components/machine-icon"
 import { ProjectSign } from "@banda/ui/components/project-sign"
@@ -17,7 +17,7 @@ import type { Listed, Lists } from "@banda/ui/pane"
 import { calls, lookOf, standOf } from "@banda/ui/status"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
-import { LOCATE } from "../menu"
+import { LOCATE, locateRoute } from "../menu"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import { offeredOf } from "./items"
 
@@ -62,10 +62,7 @@ export function taskRows(lists: Lists, at: TasksAt): MenuRow[] {
   return all.map(({ project, task }, place) => ({
     ...taskRow(project, task, at),
     ...(rootEmpty && place < RECENT && RECENTLY),
-    // Read for the row chosen alone.
-    get acts() {
-      return taskActs(project, task, at)
-    },
+    acts: () => taskActs(project, task, at),
   }))
 }
 
@@ -127,13 +124,11 @@ function TaskAside({
   project: ProjectId
   at: TasksAt
 }) {
-  const hosts = useHosts()
   const { host } = task
-  const there = host === undefined ? undefined : namedIn(hosts, host, seenNamed)
-  const listing =
-    host === undefined
-      ? at.projects
-      : hosts.find((one) => one.name === host)?.projects
+  const shown = useShownOf(host)
+  const there =
+    host === undefined ? undefined : (shown?.named ?? seenNamed(host))
+  const listing = host === undefined ? at.projects : shown?.projects
   const name = at.entered
     ? undefined
     : listing?.find((one) => one.id === project)?.name
@@ -149,10 +144,13 @@ function TaskAside({
   )
 }
 
-/** The window's Projects the menu offers: no scratch one. */
+/** The Projects the menu offers: no scratch one. */
+export const offeredProjects = (projects: readonly ProjectSummary[]) =>
+  projects.filter((one) => !one.scratch)
+
 function useOffered(): readonly ProjectSummary[] {
   const projects = useMenuProjects()
-  return useMemo(() => projects.filter((one) => !one.scratch), [projects])
+  return useMemo(() => offeredProjects(projects), [projects])
 }
 
 export const tasksSource: Source = {
@@ -194,7 +192,7 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
     if (folderGone(project))
       return {
         ...row,
-        id: `project.locate.${project.id}`,
+        id: locateRoute(project.id),
         aside: `Folder missing · ${LOCATE}`,
       }
     return {

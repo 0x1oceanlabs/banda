@@ -1,6 +1,6 @@
 /** The Tasks and the Projects as the Banda menu's sources say them. */
 import type { ProjectId, ProjectSummary } from "@banda/contract"
-import type { WindowApi } from "@banda/ui/module"
+import type { MenuRow, WindowApi } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import "../registry"
@@ -15,6 +15,9 @@ const task = (id: string, more: Partial<Listed> = {}) =>
     pane: { kind: "agents.task", args: { thread: id } },
     ...more,
   }) as Listed
+
+const actsOf = ({ acts = [] }: MenuRow) =>
+  typeof acts === "function" ? acts() : acts
 
 const s1 = "s1" as ProjectId
 const banda = { id: s1, name: "banda", folder: "/b" } as ProjectSummary
@@ -77,7 +80,7 @@ test("a Task is found by what it was asked too", () => {
 
 test("Tab on a Task opens it, beside, puts it off or archives it", () => {
   const acts = (more: Partial<Listed> = {}, at: Partial<TasksAt> = {}) =>
-    rows({ s1: [task("t2", more)] }, at)[0].acts ?? []
+    actsOf(rows({ s1: [task("t2", more)] }, at)[0])
   const titles = (more?: Partial<Listed>) => acts(more).map((act) => act.title)
   expect(titles()).toEqual([
     "Open",
@@ -113,7 +116,7 @@ test("Tab on a Task opens it, beside, puts it off or archives it", () => {
 test("a Project is gone into, or a new Task starts there", () => {
   const [row] = projectRows([banda])
   expect(row).toMatchObject({ id: "project:s1", inside: { project: s1 } })
-  const [open, start] = row.acts ?? []
+  const [open, start] = actsOf(row)
   expect([open.title, start.title]).toEqual(["Open", "New Task here"])
   expect(open.inside).toBe(row.inside)
   expect(asked(start)).toEqual(["new.task@1", { project: s1 }])

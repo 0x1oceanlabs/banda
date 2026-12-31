@@ -589,6 +589,16 @@ describe("its branches and acts", () => {
     expect(labels("mac's", "root", ...listed)).toEqual([["", ["Banda macOS"]]])
   })
 
+  test("an act with a key counts as its row, chosen; another as itself", () => {
+    const task = menuFor("").at(0)!.rows[0]
+    const ids = actsOf(task).map((act) => [act.title, act.row.id])
+    expect(ids.slice(0, 3)).toEqual([
+      ["Open", "thread:s1:t3"],
+      ["Open beside", "thread:s1:t3"],
+      ["Later…", "thread:s1:t3:Later…"],
+    ])
+  })
+
   test("Tab on New Thread lists what its source says: each Harness", () => {
     const ask = menuFor("x").at(-1)!.rows[0]
     expect(actsOf(ask).map((act) => act.title)).toEqual([
