@@ -868,7 +868,7 @@ test("no key is two actions' in one scope, so the list's order never says which 
 
 /** The key sheet's rows of a section, by name, as the menu lists them. */
 const sheetOf = (section: string): string[] =>
-  sheetRows({ actions: CARD_ACTIONS, binds: [] }, themeRow(BEFORE), false)
+  sheetRows({ actions: CARD_ACTIONS, binds: [] }, [themeRow(BEFORE)], false)
     .filter((row) => row.heading === section)
     .map((row) => row.title)
 

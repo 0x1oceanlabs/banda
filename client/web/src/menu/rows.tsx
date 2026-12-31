@@ -35,7 +35,7 @@ import { bytes, monthDay } from "@banda/ui/lib/words"
 export const RowView = memo(function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
     case "found": {
-      const { icon, title, detail, aside, keys, chosen, whole } = row.row
+      const { icon, title, detail, aside, keys, chosen, on, whole } = row.row
       return (
         <Parts
           icon={icon}
@@ -45,9 +45,13 @@ export const RowView = memo(function RowView({ row }: { row: Choice }) {
           end={
             <>
               {aside}
-              {row.of
-                ? !aside && <span className="max-sm:hidden">{row.of}</span>
-                : keys && <span className="flex max-sm:hidden">{keys}</span>}
+              {on !== undefined ? (
+                <Turned on={on} />
+              ) : row.of ? (
+                !aside && <span className="max-sm:hidden">{row.of}</span>
+              ) : (
+                keys && <span className="flex max-sm:hidden">{keys}</span>
+              )}
               {chosen && <CheckIcon className="size-4 text-foreground" />}
             </>
           }
@@ -128,6 +132,18 @@ export const RowView = memo(function RowView({ row }: { row: Choice }) {
       return null
   }
 })
+
+/** A row's switch. The row is what is pressed, so it only shows. */
+function Turned({ on }: { on: boolean }) {
+  return (
+    <>
+      <span className="sr-only">{on ? "On" : "Off"}</span>
+      <span inert className="flex">
+        <Switch label="" on={on} onChange={() => {}} />
+      </span>
+    </>
+  )
+}
 
 /** A row of a restore's steps, by what it goes on to. */
 function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {

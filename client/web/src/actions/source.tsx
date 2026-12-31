@@ -1,11 +1,10 @@
 /**
  * The actions as the Banda menu finds them (ADR 0017; ADR 0022, decision
- * 4), Add Project and the theme among them, and the key sheet: all of them
+ * 4), Add Project, this machine kept awake and the theme among them, and the key sheet: all of them
  * by section, a family as one row. Tab binds one a key or frees one of its
  * keys, in keys.toml.
  */
 import { useContext, useLayoutEffect, useMemo } from "react"
-import { Refused } from "@banda/contract"
 import { useHosts } from "@banda/core/react"
 import type { Bind } from "@banda/contract/look"
 import {
@@ -39,6 +38,8 @@ import {
 import { ARROWS, KeyCaps } from "@banda/ui/components/kbd"
 import { addProject } from "../menu"
 import { useInbox } from "../sidebar"
+import { useAwakeRow } from "../bar/awake/row"
+import { written } from "../settings/write"
 import { useThemeRow } from "../theme/source"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import type { Shell } from "../window/actions"
@@ -57,6 +58,7 @@ const KEPT = ["action:sidebar.toggle", "action:menu.keys", "theme"]
  * its own, after those the Apps say are usual (`Action.usual`), whom no
  * file of the Window names (the window's rule 4). */
 const OWN_USUAL = [
+  "awake",
   "action:pane.new",
   "action:calls.answer",
   "action:overview.toggle",
@@ -70,7 +72,7 @@ const SECTIONS = ["Tasks", "Panes", "Columns", "Workspaces", "Banda"]
 /** The rows of the menu's root. */
 export function actionRows(
   force: InForce,
-  theme: MenuRow | undefined,
+  own: readonly MenuRow[],
   typed: boolean
 ): MenuRow[] {
   const usualOf = (id: string, action?: Action<Shell>) =>
@@ -82,7 +84,7 @@ export function actionRows(
       const row = rowOf(action, force)
       return { ...row, usual: usualOf(row.id, action) }
     }),
-    ...among(theme).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
+    ...among(own).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
   ]
   // The usual ones first: an App's, in no list here, at -1, before the
   // window's own. For words, of those that fit as well, the shortest title
@@ -100,10 +102,10 @@ export function actionRows(
  * Project on any machine (`none`), and no way to what calls while nothing does. */
 export function suggestedRows(
   force: InForce,
-  theme: MenuRow | undefined,
+  own: readonly MenuRow[],
   { calls, none }: { calls: boolean; none: boolean }
 ): MenuRow[] {
-  const rows = actionRows(force, theme, false).filter(
+  const rows = actionRows(force, own, false).filter(
     ({ id }) => calls || id !== "action:calls.answer"
   )
   return none
@@ -114,15 +116,15 @@ export function suggestedRows(
 }
 
 /** The key sheet's rows: every action by section, a family as one row,
- * and Add Project and the theme with Banda's; each by itself for a
+ * and Add Project, the switch and the theme with Banda's; each by itself for a
  * search. */
 export function sheetRows(
   force: InForce,
-  theme: MenuRow | undefined,
+  own: readonly MenuRow[],
   typed: boolean
 ): MenuRow[] {
   if (typed)
-    return actionRows(force, theme, typed).map((row) => ({
+    return actionRows(force, own, typed).map((row) => ({
       ...row,
       heading: ACTIONS,
     }))
@@ -140,7 +142,7 @@ export function sheetRows(
       .get(section)
       ?.push(family ? familyRow(family, force) : rowOf(action, force))
   }
-  sections.get("Banda")?.push(...among(theme))
+  sections.get("Banda")?.push(...among(own))
   return [...sections].flatMap(([heading, rows]) =>
     rows.map((row) => ({ ...row, heading }))
   )
@@ -150,15 +152,26 @@ const toList = ({ actions }: InForce) =>
   actions.filter((action) => !action.unlisted)
 
 /** The rows among the actions that are none. */
-const among = (theme: MenuRow | undefined): MenuRow[] => [
+const among = (own: readonly MenuRow[]): MenuRow[] => [
   {
     id: addProject.id,
     title: addProject.label,
     icon: <FolderPlusIcon />,
     inside: addProject,
   },
-  ...(theme ? [theme] : []),
+  ...own,
 ]
+
+/** Those another part of the window owns: this machine kept awake, and the
+ * theme. */
+function useOwnRows(): readonly MenuRow[] {
+  const awake = useAwakeRow()
+  const theme = useThemeRow()
+  return useMemo(
+    () => [awake, theme].filter((row) => row !== undefined),
+    [awake, theme]
+  )
+}
 
 function rowOf(action: Action<Shell>, force: InForce): MenuRow {
   const { keys = [] } = action
@@ -245,7 +258,7 @@ function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
               one.scope === action.scope &&
               one.keys?.some((mine) => sameKey(mine, key))
           )
-          return written(
+          return bound(
             action,
             key,
             action.id,
@@ -259,22 +272,20 @@ function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
       title: `Free ${keyLabel(key)}`,
       icon: <KeyboardOffIcon />,
       here: () =>
-        written(action, key, "none", `${keyLabel(key)} goes to the Pane now`),
+        bound(action, key, "none", `${keyLabel(key)} goes to the Pane now`),
     })),
   ]
 }
 
 /** Writes `key` to keys.toml, running `to` where `action` works, and says
  * what it `did`; the look brings the change back. */
-async function written(
+async function bound(
   { scope }: Action<Shell>,
   key: Key,
   to: string,
   did: string
 ): Promise<string> {
-  const refused = await writeBind({ ...key, scope }, to)
-  if (refused.length > 0)
-    throw new Refused({ code: "invalid", message: refused.join("; ") })
+  await written(writeBind({ ...key, scope }, to))
   return did
 }
 
@@ -321,7 +332,7 @@ const listing = (
   label: string,
   rowsOf: (
     force: InForce,
-    theme: MenuRow | undefined,
+    own: readonly MenuRow[],
     typed: boolean
   ) => readonly MenuRow[]
 ): Source => ({
@@ -330,11 +341,11 @@ const listing = (
   sift: Infinity,
   Find: function FindActions({ words, at, found }: FindProps) {
     const force = useContext(ActionsInForce)
-    const theme = useThemeRow()
+    const own = useOwnRows()
     const typed = words !== ""
     const rows = useMemo(
-      () => (at.entered ? NONE : rowsOf(force, theme, typed)),
-      [force, theme, typed, at.entered]
+      () => (at.entered ? NONE : rowsOf(force, own, typed)),
+      [force, own, typed, at.entered]
     )
     useLayoutEffect(() => found(rows), [found, rows])
     return null
@@ -349,7 +360,7 @@ const everyAction = listing("window.actions", ACTIONS, actionRows)
  * what calls. */
 function FindSuggested({ found }: Pick<FindProps, "found">) {
   const force = useContext(ActionsInForce)
-  const theme = useThemeRow()
+  const own = useOwnRows()
   const projects = useMenuProjects()
   const hosts = useHosts()
   // The Tasks alone, which it walks: a Project's card it does not go to.
@@ -359,8 +370,8 @@ function FindSuggested({ found }: Pick<FindProps, "found">) {
     ...hosts.flatMap((host) => host.projects ?? []),
   ].every((project) => project.scratch)
   const rows = useMemo(
-    () => suggestedRows(force, theme, { calls, none }),
-    [force, theme, calls, none]
+    () => suggestedRows(force, own, { calls, none }),
+    [force, own, calls, none]
   )
   useLayoutEffect(() => found(rows), [found, rows])
   return null

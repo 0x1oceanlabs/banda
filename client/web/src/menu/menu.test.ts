@@ -3,13 +3,7 @@ import { join } from "node:path"
 import { describe, expect, test, vi } from "vitest"
 import type { ProjectId, ProjectSummary } from "@banda/contract"
 import type { Listed } from "@banda/ui/pane"
-import type {
-  Action,
-  MenuAct,
-  MenuRow,
-  Source,
-  WindowApi,
-} from "@banda/ui/module"
+import type { Action, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import { viewsSource } from "../sidebar"
 import {
   actionRows,
@@ -17,6 +11,7 @@ import {
   keySheet,
   sheetRows,
 } from "../actions/source"
+import { onThisDevice } from "../settings/write"
 import { schemesIn, themeRow, themesIn } from "../theme/source"
 import type { Shell } from "../window/actions"
 import {
@@ -213,7 +208,7 @@ const menuFor = (
   const into = inside?.kind === "inside" ? inside.source.project : undefined
   const listed = [
     { actions: all, binds: [] },
-    themed === false ? undefined : themeRow(themeNow),
+    themed === false ? [] : [themeRow(themeNow)],
     words !== "",
   ] as const
   return menuOf({
@@ -589,7 +584,7 @@ describe("its branches and acts", () => {
     ])
   })
 
-  test("Themes… holds this device's, Banda's pairs, Omarchy's with a current one, then each listed, the one look.toml names ticked, each name once", () => {
+  test("Themes… holds this device's, Banda's pairs, Omarchy's with a current one, then each listed, the one look.toml names ticked, each name once", async () => {
     const themes = alone("theme.themes", themesIn(themeNow, []))
     expect(labels("", "root", ...themes)).toEqual([
       ["", ["This device's ✓", "Banda", "Banda macOS"]],
@@ -628,9 +623,11 @@ describe("its branches and acts", () => {
       id: "look.theme.nord",
       row: { aside: "dark" },
     })
-    const writeSetting = vi.fn(() => Promise.resolve([]))
-    nord.row.run?.({ writeSetting } as unknown as WindowApi)
-    expect(writeSetting).toHaveBeenCalledWith("look.toml", "theme", '"nord"')
+    // The menu stays, and says which is in force now.
+    const set = vi.spyOn(onThisDevice, "set").mockResolvedValue([])
+    expect(await nord.row.here?.()).toBe("nord now")
+    expect(set).toHaveBeenCalledWith("look.toml", "theme", '"nord"')
+    set.mockRestore()
     // What it has finds it too, as before.
     expect(labels("mac's", "root", ...listed)).toEqual([["", ["Banda macOS"]]])
   })

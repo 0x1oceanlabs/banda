@@ -92,8 +92,19 @@ export function isByHand(row: Choice): boolean {
  * the rows found later put it, or the one now in its place. One
  * chosen by hand alone must be the very row picked, as what the sources
  * find later can put it where another was. Where that is the home folder's,
- * the first folder in it is chosen in its place. */
-export function chosenAt(rows: readonly Choice[], picked: Picked): number {
+ * the first folder in it is chosen in its place. With no words and none
+ * picked, it is the one in force (`MenuRow.chosen`): Enter there changes
+ * nothing. */
+export function chosenAt(
+  rows: readonly Choice[],
+  picked: Picked,
+  words = ""
+): number {
+  const inForce =
+    picked === FIRST && !words
+      ? rows.findIndex((row) => row.kind === "found" && row.row.chosen)
+      : -1
+  if (inForce >= 0) return inForce
   const named =
     picked.id === undefined ? -1 : rows.findIndex(({ id }) => id === picked.id)
   const at = named >= 0 ? named : Math.min(picked.index, rows.length - 1)

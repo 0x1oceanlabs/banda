@@ -28,6 +28,7 @@ import {
   themeRows,
   writeLook,
 } from "../menu/theme"
+import { onThisDevice } from "../settings/write"
 
 /** Each scheme's icon. */
 const ICONS: Record<Shown, LucideIcon> = {
@@ -36,7 +37,8 @@ const ICONS: Record<Shown, LucideIcon> = {
   system: SunMoonIcon,
 }
 
-/** A scheme's row or a theme's: it writes look.toml's key. */
+/** A scheme's row or a theme's: it writes look.toml's key, and the menu
+ * stays, for the next to be tried. */
 function rowOf(row: LookRow): MenuRow {
   const Icon = row.key === "mode" ? ICONS[row.value] : undefined
   return {
@@ -47,7 +49,10 @@ function rowOf(row: LookRow): MenuRow {
     aside: row.about,
     chosen: row.current,
     verb: "Use",
-    run: (window) => writeLook(window.writeSetting, row),
+    here: async () => {
+      await writeLook(onThisDevice.set, row)
+      return `${row.title} now`
+    },
   }
 }
 

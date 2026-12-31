@@ -570,8 +570,12 @@ export type MenuRow = {
   /** The keys that do it, at its end; in a search over every source its
    * kind (`Source.kind`) stands there. */
   keys?: ReactNode
-  /** The one in force of several: ticked. */
+  /** The one in force of several: ticked, and where the menu stands as it
+   * looks into its source. */
   chosen?: boolean
+  /** Whether it is on, for one that is turned on and off (`here`): drawn as
+   * a switch at its end. */
+  on?: boolean
   /** What `Enter` does with it, in a word, as Start or Use; with none, the
    * title of its act by that key, or Open. */
   verb?: string

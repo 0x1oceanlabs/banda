@@ -402,6 +402,8 @@ export function verbOf(row: Choice, acts: readonly Act[]): string {
   if (row.kind === "restore") return "Cancel"
   if (row.kind === "adding")
     return "name" in row.how ? "Create" : "locate" in row.how ? "Locate" : "Add"
+  if (row.kind === "found" && row.row.on !== undefined)
+    return row.row.on ? "Turn off" : "Turn on"
   const own = row.kind === "found" ? row.row.verb : undefined
   const act = acts.find(({ key }) => key && sameKey(key, OPEN))
   return own ?? act?.title ?? "Open"

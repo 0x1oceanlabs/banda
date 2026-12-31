@@ -7,7 +7,7 @@
  */
 import type { Engine } from "@banda/contract"
 import type { FindProps, MenuRow, Source, WindowApi } from "@banda/ui/module"
-import { act, useLayoutEffect } from "react"
+import { act, useLayoutEffect, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ADD_BRANCH, sourceBranch } from "./add"
@@ -118,6 +118,46 @@ const open: Source = {
         : [answer("Yes"), answer("No")]
       found(rows, false, { typed: true })
     }, [words, found])
+    return null
+  },
+}
+/** Two of which one is in force, and a switch, each set in place. */
+const lit = vi.hoisted(() => ({
+  set: (() => {}) as (title: string) => void,
+  turned: vi.fn(),
+}))
+const lights: Source = {
+  id: "lights",
+  label: "Lights",
+  sift: Infinity,
+  Find: function Find({ found }: FindProps) {
+    const [now, setNow] = useState("Dim")
+    const [on, setOn] = useState(false)
+    useLayoutEffect(() => {
+      lit.set = setNow
+      found([
+        ...["Bright", "Dim"].map((title): MenuRow => ({
+          id: `lights.${title}`,
+          title,
+          chosen: title === now,
+          verb: "Use",
+          here: async () => {
+            setNow(title)
+            return `${title} now`
+          },
+        })),
+        {
+          id: "lights.night",
+          title: "All night",
+          on,
+          here: async () => {
+            lit.turned(!on)
+            setOn(!on)
+            return on ? "Off at night" : "On all night"
+          },
+        },
+      ])
+    }, [found, now, on])
     return null
   },
 }
@@ -594,4 +634,39 @@ test("an answer refused once the menu is shut is told in a toast", async () => {
   )
   await act(async () => refuse(new Error("no")))
   expect(told).toHaveBeenCalledOnce()
+})
+
+const within = [{ kind: "inside", id: "lights", source: lights } as const]
+
+test("looked into, the one in force is chosen till another is picked or words are typed; one set in place leaves the menu there", async () => {
+  await show({ ...openingAt(), path: within })
+  expect(chosen()).toBe("Dim")
+  // Set elsewhere meanwhile, it follows.
+  await act(async () => lit.set("Bright"))
+  expect(chosen()).toBe("Bright")
+  await press("ArrowDown")
+  await press("Enter")
+  expect(status()).toBe("Dim now")
+  expect(chosen()).toBe("Dim")
+  expect(shut).not.toHaveBeenCalled()
+  // Words choose the nearest, whichever is in force.
+  await type("br")
+  expect(chosen()).toBe("Bright")
+})
+
+test("a switch says how it stands and what Enter does, and is turned in place, by a click on it too", async () => {
+  await show({ ...openingAt(), path: within })
+  await press("ArrowUp")
+  await press("ArrowUp")
+  expect(chosen()).toBe("All nightOff")
+  expect(document.body.textContent).toContain("Turn on")
+  await press("Enter")
+  expect(lit.turned).toHaveBeenLastCalledWith(true)
+  expect(chosen()).toBe("All nightOn")
+  expect(status()).toBe("On all night")
+  expect(document.body.textContent).toContain("Turn off")
+  const row = document.querySelector<HTMLElement>("[aria-selected=true]")!
+  await act(async () => row.click())
+  expect(lit.turned).toHaveBeenLastCalledWith(false)
+  expect(shut).not.toHaveBeenCalled()
 })
