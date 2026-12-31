@@ -15,6 +15,7 @@ import {
   type AnyPaneKind,
   defineModule,
   type ItemAction,
+  type Led,
   type Module,
   type Previewer,
   type Scope,
@@ -27,6 +28,7 @@ import {
   type Draft,
   type Inboxed,
   type Label,
+  type Listed,
   type PaneState,
   paneOf,
   type Watch,
@@ -223,6 +225,13 @@ export function slotsOf(engineModules: readonly string[]): Fillers {
 export function itemsOf(kind: string): readonly ItemAction[] {
   const id = kind.split(".", 1)[0]
   return all.find((module) => module.id === id)?.items ?? []
+}
+
+/** Where `item` of `project` leads in the Banda menu, as its App says
+ * (`Module.leads`). */
+export function leadsTo(item: Listed, project: ProjectId): Led | undefined {
+  const id = item.pane.kind.split(".", 1)[0]
+  return all.find((module) => module.id === id)?.leads?.(item, project)
 }
 
 /** Each module's actions and item actions, by id, with their module. */

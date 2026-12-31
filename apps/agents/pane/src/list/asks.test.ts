@@ -1,0 +1,72 @@
+/** What the Banda menu looks into of a Task that asks. */
+import type { ProjectId } from "@banda/contract"
+import type { WindowApi } from "@banda/ui/module"
+import type { Listed } from "@banda/ui/pane"
+import { expect, test, vi } from "vitest"
+import type { QuestionBody } from "../thread/asks"
+import { askedRows, asksIn } from "./asks"
+
+const project = "p1" as ProjectId
+const task = (more: Partial<Listed> = {}) =>
+  ({
+    id: "t1",
+    title: "Banda UI",
+    mark: "asking",
+    changed: 0,
+    asks: [{ by: "q1", calls: "Merge?" }, { by: "q2" }],
+    pane: { kind: "agents.task", args: {} },
+    ...more,
+  }) as Listed
+
+test("a Task that asks leads to its first Question, unless it is out of reach or only read", () => {
+  expect(asksIn(task(), project)).toMatchObject({
+    verb: "Answer",
+    inside: { id: "agents.asked.q1", label: "Banda UI", numbered: true },
+  })
+  for (const more of [
+    { mark: "working" },
+    { asks: [] },
+    { away: true },
+    { manages: false },
+  ] as Partial<Listed>[])
+    expect(asksIn(task(more), project)).toBeUndefined()
+})
+
+const at = { project, task: "t1", item: "q1" }
+const question = {
+  kind: "question",
+  title: "Merge?",
+  state: "open",
+  choices: [
+    { id: "both", name: "Merge both", allows: true, always: false },
+    { id: "wait", name: "Not yet", allows: false, always: false },
+  ],
+} as QuestionBody
+
+test("each ready answer has its number, is chosen by hand alone, and is sent as it is", async () => {
+  const send = vi.fn(async () => ({ did: "", back: true as const }))
+  const rows = askedRows(question, "", at, send)
+  expect(rows.map(({ title, byHand }) => [title, byHand])).toEqual([
+    ["Merge both", true],
+    ["Not yet", true],
+  ])
+  await rows[0].here?.()
+  expect(send).toHaveBeenCalledExactlyOnceWith({ choice: "both" }, "Merge both")
+  // With no words of the Person's own to take, they find an answer.
+  const [found, ...rest] = askedRows(question, "not", at, send)
+  expect([found.title, found.byHand, rest]).toEqual(["Not yet", true, []])
+})
+
+test("one answered, gone or that takes more leads to its Task alone", () => {
+  const open = vi.fn()
+  for (const body of [
+    undefined,
+    { ...question, state: "answered" } as QuestionBody,
+    { ...question, plan: "Do it" } as QuestionBody,
+  ]) {
+    const [row, ...rest] = askedRows(body, "", at, vi.fn())
+    expect([row.title, rest]).toEqual(["Open the Task", []])
+    row.run?.({ open } as unknown as WindowApi)
+  }
+  expect(open).toHaveBeenCalledTimes(3)
+})
