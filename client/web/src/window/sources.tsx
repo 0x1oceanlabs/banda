@@ -15,6 +15,14 @@ import { folderGone } from "@banda/ui/lib/projects"
 import type { FindProps, MenuAct, MenuRow, Source } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import { calls, lookOf, standOf } from "@banda/ui/status"
+import { short } from "@banda/ui/lib/words"
+import { cn } from "@banda/ui/lib/utils"
+import {
+  ArrowRightIcon,
+  Columns2Icon,
+  ExternalLinkIcon,
+  SquarePenIcon,
+} from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
 import { LOCATE, locateRoute } from "../menu"
@@ -72,7 +80,8 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
     title: task.title,
     words: [task.said ?? "", task.calls ?? ""],
     icon: <TaskSign task={task} now={at.now} />,
-    aside: <TaskAside task={task} project={project} at={at} />,
+    detail: <TaskWhere task={task} project={project} at={at} />,
+    aside: <TaskStand task={task} now={at.now} />,
     // A pick goes as the sidebar's does.
     run: (window) => window.run("pane.pick", { project, pane: task.pane }),
   }
@@ -86,11 +95,13 @@ function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
     {
       title: "Open",
       key: OPEN,
+      icon: <ArrowRightIcon />,
       run: (window) => window.run("pane.pick", args),
     },
     {
       title: windows ? `Open in a new ${windows}` : "Open beside",
       key: BESIDE,
+      icon: windows ? <ExternalLinkIcon /> : <Columns2Icon />,
       run: (window) =>
         window.run(windows ? "pane.pop-out" : "pane.beside", args),
     },
@@ -99,6 +110,7 @@ function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
     ...offeredOf(task, { project: known, now }, "menu").map(
       ({ action, row }): MenuAct => ({
         title: row.title,
+        icon: <row.icon />,
         run: (window) => window.run(action.id, { project, item: task.id }),
       })
     ),
@@ -110,10 +122,26 @@ function TaskSign({ task, now }: { task: Listed; now: number }) {
   return <ThreadMark listed={task} look={look} doing={doing} />
 }
 
-/** Its Project, and what it waits for. Another machine's names that
- * machine between them (ADR 0095, decision 8): "banda ▭ arc · waits", as
- * the Window marked what that machine lists. */
-function TaskAside({
+/** How it stands, where it calls the Person or has woken, and since when:
+ * a Question in the colour that asks, a failure in its own. */
+function TaskStand({ task, now }: { task: Listed; now: number }) {
+  const { look } = lookOf(task, now)
+  const words = (calls(look) || look === "woke") && MARK_WORDS[look]
+  return (
+    <span
+      className={cn(
+        look === "asking" && "text-attention",
+        look === "failed" && "text-destructive"
+      )}
+    >
+      {[words, short(task.changed)].filter(Boolean).join(" · ")}
+    </span>
+  )
+}
+
+/** Its Project; another machine's names that machine after it (ADR 0095,
+ * decision 8): "banda ▭ arc". */
+function TaskWhere({
   task,
   project,
   at,
@@ -130,14 +158,11 @@ function TaskAside({
   const name = at.entered
     ? undefined
     : listing?.find((one) => one.id === project)?.name
-  const { look } = lookOf(task, at.now)
-  const waiting = (calls(look) || look === "woke") && MARK_WORDS[look]
-  if (!there) return [name, waiting].filter(Boolean).join(" · ")
+  if (!there) return name
   return (
-    <span className="flex items-center gap-1">
-      {name && <span>{name}</span>}
+    <span className="flex items-center gap-2">
+      {name && <span className="truncate">{name}</span>}
       <MachineMark named={there} form="compact" />
-      {waiting && <span>· {waiting}</span>}
     </span>
   )
 }
@@ -154,6 +179,7 @@ function useOffered(): readonly ProjectSummary[] {
 export const tasksSource: Source = {
   id: "window.tasks",
   label: "Tasks",
+  kind: "Task",
   usualLabel: "Recent Tasks",
   sift: 8,
   Find: function FindTasks({ words, at, found }: FindProps) {
@@ -184,7 +210,7 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
   projects.map((project) => {
     const row = {
       title: project.name,
-      icon: <ProjectSign project={project} />,
+      icon: <ProjectSign project={project} size={20} />,
       inside: insideOf(project),
     }
     // One whose folder is missing finds it first (ADR 0026).
@@ -198,9 +224,15 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
       ...row,
       id: `project:${project.id}`,
       acts: [
-        { title: "Open", key: OPEN, inside: row.inside },
+        {
+          title: "Open",
+          key: OPEN,
+          icon: <ArrowRightIcon />,
+          inside: row.inside,
+        },
         {
           title: "New Task here",
+          icon: <SquarePenIcon />,
           run: (window) => window.run("new.task@1", { project: project.id }),
         },
       ],
@@ -210,6 +242,7 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
 export const projectsSource: Source = {
   id: "window.projects",
   label: "Projects",
+  kind: "Project",
   sift: 5,
   // By its name or ID.
   route: (route, projects) => {

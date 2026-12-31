@@ -213,7 +213,7 @@ pub const TOKENS: &[Token] = list! {
     Font Length [
         "prose-size", "prose-leading", "ui-size", "ui-leading", "code-size",
         "code-leading", "meta-size", "meta-leading", "figure-size",
-        "figure-leading",
+        "figure-leading", "search-size", "search-leading",
     ];
     // The elevations (ADR 0113, decision 4): what floats, the Top layer and
     // a Pane's own floating bar; what the Person carries, a Pane being

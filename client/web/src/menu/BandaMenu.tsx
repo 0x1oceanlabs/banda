@@ -1,4 +1,3 @@
-import { Badge } from "@banda/ui/components/badge"
 import {
   memo,
   useCallback,
@@ -11,17 +10,11 @@ import {
 } from "react"
 import type { Engine, ProjectId, ProjectSummary } from "@banda/contract"
 import type { Named } from "@banda/contract/machines"
-import { MENU_LABEL } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import { Dialog, DialogContent, DialogTitle } from "@banda/ui/components/dialog"
-import { Kbd, KbdGroup } from "@banda/ui/components/kbd"
-import {
-  Suggestion,
-  SuggestionList,
-  Suggestions,
-} from "@banda/ui/components/suggestions"
+import { Suggestion, SuggestionList } from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { keyLabel, keyToBind, matches } from "@banda/ui/lib/keys"
+import { keyToBind, matches } from "@banda/ui/lib/keys"
 import {
   type Here,
   HostsContext,
@@ -32,11 +25,15 @@ import {
   useHosts,
 } from "@banda/core/react"
 import type { MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
-import { FileIcon, GitBranchIcon, SearchIcon } from "lucide-react"
+import {
+  ChevronLeftIcon,
+  FileIcon,
+  GitBranchIcon,
+  SearchIcon,
+} from "lucide-react"
 import { answerOf, runs, sources as allSources } from "../registry"
 import { useTop } from "../window/top/use-top"
 import {
-  type Act,
   actsOf,
   back,
   type Branch,
@@ -47,11 +44,11 @@ import {
   isOwn,
   menuOf,
   openingOf,
-  OPEN,
   type Found,
   type Opening,
   type Own,
   type Sources,
+  verbOf,
 } from "./menu"
 import { chosenAt, FIRST, isByHand, type Picked } from "./rank"
 import {
@@ -68,13 +65,10 @@ import {
   endingIn,
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
-import { Isolated, Keys, PhraseField, RowKey, RowView } from "./rows"
-import {
-  PATH_PLACEHOLDER,
-  PICK_FOLDER,
-  useBrowsed,
-  usePickFolder,
-} from "./browse"
+import { ActList } from "./ActList"
+import { Foot, keepFocus } from "./Foot"
+import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
+import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
 import { opened, useOpened, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
@@ -137,9 +131,10 @@ export const BandaMenu = memo(function BandaMenu({
   }, [modules, shown, inside])
   const found: Found[] = useMemo(
     () =>
-      finding.map(({ id, label, sift, used, usualLabel }) => ({
+      finding.map(({ id, label, kind, sift, used, usualLabel }) => ({
         id,
         label,
+        kind,
         sift,
         used,
         usualLabel,
@@ -191,7 +186,8 @@ export const BandaMenu = memo(function BandaMenu({
       return next
     })
   }, [])
-  // Esc shuts the open act list before the menu.
+  // Esc shuts the open act list, clears the words and goes back before it
+  // shuts the menu.
   const escapeRef = useRef<() => boolean>(() => false)
   // It is on the Top layer's stack (`window/top`): a dialog, which closes
   // on its own Esc. As it closes, its field goes and the focus with it,
@@ -231,7 +227,7 @@ export const BandaMenu = memo(function BandaMenu({
           showCloseButton={false}
           // The stack gives the focus back, above.
           finalFocus={false}
-          className="top-[12%] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+          className="top-[12%] translate-y-0 gap-0 overflow-hidden rounded-tile p-0 sm:max-w-174"
         >
           <DialogTitle className="sr-only">Banda menu</DialogTitle>
           {opening && (
@@ -419,11 +415,19 @@ function Menu({
     [found, machines, uses, now, browsed]
   )
   const [spot, setSpot] = useState<Picked>(FIRST)
-  // The row's acts that Tab shows, and the one chosen among them.
-  const [actAt, setActing] = useState<number>()
-  // The row that waits for a key, and what the last thing done here did.
+  // The acts Tab shows, of the one row it was pressed on: the words they
+  // are looked for by, and the one chosen among those that fit.
+  const [actsOpen, setActing] = useState<Acting>()
+  // The row that waits for a key, what the last thing done here did, and
+  // why a row does nothing now.
   const [taking, setTaking] = useState<MenuDoes["takes"]>()
-  const [note, setNote] = useState<string>()
+  const [did, setDid] = useState<string>()
+  const [unable, setUnable] = useState<string>()
+  useEffect(() => {
+    if (did === undefined) return
+    const gone = setTimeout(() => setDid(undefined), SAID)
+    return () => clearTimeout(gone)
+  }, [did])
   const groups = useMemo(
     () => menuOf({ words, inside, sources }),
     [words, inside, sources]
@@ -433,13 +437,14 @@ function Menu({
   const current = rows[active]
   const unchosen = rows.length > 0 && !current
   const acts = useMemo(() => (current ? actsOf(current) : []), [current])
-  // Shut while the row chosen has no such act, as when none is chosen.
-  const acting = actAt !== undefined && actAt < acts.length ? actAt : undefined
-  const pick = (index: number) => {
-    setSpot({ index, id: rows[index]?.id })
-    // Acts shut with their row do not open over the next one.
-    setActing(acting)
-  }
+  const acting = actsOpen?.of === current?.id ? actsOpen : undefined
+  const fitting = acting
+    ? acts.filter(({ title }) =>
+        title.toLowerCase().includes(acting.words.trim().toLowerCase())
+      )
+    : []
+  const actAt = Math.min(acting?.at ?? 0, fitting.length - 1)
+  const pick = (index: number) => setSpot({ index, id: rows[index]?.id })
   const optionId = (row: Choice) => `banda-menu-${row.id}`
   useEffect(() => {
     if (current)
@@ -457,12 +462,16 @@ function Menu({
   // Does what a row does here, and says what it did; refused, a row that
   // waits for a key waits for another.
   const { problem: refused, act: tell } = useAct()
+  const quiet = () => {
+    setDid(undefined)
+    setUnable(undefined)
+  }
   const doHere = async (what: () => Promise<string>) => {
-    setNote(undefined)
+    quiet()
     const did = await tell(what)
     if (did === undefined) return
     setTaking(undefined)
-    setNote(did)
+    setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -476,13 +485,14 @@ function Menu({
   const read = useRef<HTMLDivElement>(null)
   const add = async (how: Adding) => {
     if (busy) return
-    setNote(undefined)
+    quiet()
     const folder = lookedAt(how)
     if (folder) {
       const foreign = await lookIn(() =>
         there.call("projects.foreign", { folder: folder.folder })
       )
-      if (!foreign) return
+      // Esc or a step back since took it back.
+      if (!foreign || !file.here()) return
       if (foreign.foreign && !foreign.project) {
         restart([...path, trustBranch(folder, foreign)], "")
         field.current?.focus()
@@ -529,7 +539,7 @@ function Menu({
   const busy = adding || file.busy || lookingIn
   const open = (from: string, phrase?: string) => {
     if (busy) return
-    setNote(undefined)
+    quiet()
     void file.open(from, phrase)
   }
   // The system's folder picker: the folder picked is added at once, as
@@ -570,7 +580,7 @@ function Menu({
   const choose = (row: Choice) => {
     // A machine the Window does not reach adds nothing, and says so.
     if (row.kind === "add" && row.on?.away)
-      return setNote(`${row.on.name} is away`)
+      return setUnable(`${row.on.name} is away`)
     const {
       inside: into,
       here,
@@ -584,7 +594,7 @@ function Menu({
       void doHere(here)
     } else if (takes) {
       setActing(undefined)
-      setNote(undefined)
+      quiet()
       setTaking(takes)
     } else onChoose(row)
     if (!isOwn(row)) opened(row.id)
@@ -601,19 +611,28 @@ function Menu({
     if (key) void doHere(() => take(key))
   }
 
-  useEffect(() => {
-    escapeRef.current = () => {
-      if (taking) setTaking(undefined)
-      else if (acting !== undefined) setActing(undefined)
-      else return false
-      return true
-    }
-  }, [escapeRef, acting, taking])
-
   const goBack = () => {
     file.clear()
     const went = back(path)
     restart(went.path, went.words)
+  }
+  useEffect(() => {
+    escapeRef.current = () => {
+      if (taking) setTaking(undefined)
+      else if (acting) setActing(undefined)
+      // A path of its own, so what this step asked for is let go.
+      else if (words !== wordsIn(path)) restart([...path])
+      else if (path.length > opening.path.length) goBack()
+      else return false
+      return true
+    }
+  })
+
+  // The row stays the one chosen, whatever is found meanwhile.
+  const toggleActs = () => {
+    if (acting || !current || acts.length === 0) return setActing(undefined)
+    pick(active)
+    setActing({ of: current.id, words: "", at: 0 })
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
     if (taking) return take(event, taking)
@@ -621,9 +640,10 @@ function Menu({
     // The arrows and Enter work in the act list while it is open.
     if (step !== undefined) {
       event.preventDefault()
-      if (acting !== undefined)
-        setActing((acting + step + acts.length) % acts.length)
-      else if (rows.length > 0) {
+      if (acting) {
+        const many = fitting.length
+        if (many > 0) setActing({ ...acting, at: (actAt + step + many) % many })
+      } else if (rows.length > 0) {
         // From no row, ↓ takes the first and ↑ the last.
         const from = Math.max(active, step === 1 ? -1 : 0)
         pick((from + step + rows.length) % rows.length)
@@ -632,8 +652,19 @@ function Menu({
     }
     if (event.key === "Tab") {
       event.preventDefault()
-      setActing(acting === undefined && acts.length > 0 ? 0 : undefined)
+      toggleActs()
       return
+    }
+    if (acting && event.key !== "Enter") return
+    // → looks into the row chosen, from the end of the words; ← comes back
+    // out of an empty field.
+    const plain = !event.altKey && !event.ctrlKey && !event.metaKey
+    const into = current?.kind === "found" && current.row.inside
+    if (event.key === "ArrowRight" && plain && !event.shiftKey && into) {
+      const { selectionStart, value } = field.current ?? {}
+      if (selectionStart !== value?.length) return
+      event.preventDefault()
+      return choose(current)
     }
     const page = { PageDown: 1, PageUp: -1 }[event.key]
     const text = read.current?.querySelector("[data-slot=scroll-area-viewport]")
@@ -641,14 +672,18 @@ function Menu({
       event.preventDefault()
       return text.scrollBy({ top: page * 0.8 * text.clientHeight })
     }
-    if (event.key === "Backspace" && words === "" && path.length > 0) {
+    if (
+      (event.key === "Backspace" || (event.key === "ArrowLeft" && plain)) &&
+      words === "" &&
+      path.length > 0
+    ) {
       event.preventDefault()
       return goBack()
     }
     const asking = ask !== undefined && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
-    if (acting !== undefined) return choose(acts[acting].row)
+    if (acting) return fitting[actAt] && choose(fitting[actAt].row)
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
@@ -674,7 +709,7 @@ function Menu({
     inside?.kind === "vouch" ? inside.how.peeked.instructions : undefined
   // A file's steps say their own refusal, not one of adding.
   const said =
-    note ??
+    unable ??
     (file.active ? file.problem : (problem ?? unseen)) ??
     picker?.problem ??
     (lookingIn
@@ -685,21 +720,43 @@ function Menu({
           ? "Adding the Project…"
           : (refused ?? restoreLine(inside, onName)))
   const From = asked?.from ? GitBranchIcon : FileIcon
+  // What Enter does, said at the foot: the act's in Tab's list, else the
+  // row's; nothing while none is chosen.
+  const phrase = inside?.kind === "phrase"
+  const chosen = fitting[actAt]
+  const doing = acting ? chosen?.row : current
+  const verb = acting
+    ? chosen?.title
+    : current
+      ? verbOf(current, acts)
+      : phrase
+        ? "Open"
+        : undefined
+  const name = chipsOf(path).at(-1)
   return (
-    <div className="relative flex max-h-[min(32rem,70vh)] flex-col">
+    <div className="relative flex h-132 max-h-[76vh] flex-col">
       <div
         className={cn(
-          "flex items-center gap-2 border-b px-3",
-          inside?.kind === "phrase" && "flex-wrap pt-2.5"
+          "flex min-h-16 shrink-0 items-center gap-3 border-b px-5",
+          phrase && "flex-wrap pt-4"
         )}
       >
-        <SearchIcon className="size-4 shrink-0 text-muted-foreground" />
-        {chipsOf(path).map((name, at) => (
-          <Badge key={at} variant="chip">
-            {name}
-          </Badge>
-        ))}
-        {inside?.kind === "phrase" ? (
+        {name === undefined ? (
+          <SearchIcon className="size-5 shrink-0 stroke-[1.6] text-muted-foreground" />
+        ) : (
+          <button
+            type="button"
+            tabIndex={-1}
+            aria-label={`Back from ${name}`}
+            onMouseDown={keepFocus}
+            onClick={goBack}
+            className="flex h-7 max-w-60 shrink-0 items-center gap-1 rounded-small bg-foreground/8 pr-2.5 pl-1.5 text-ui font-medium"
+          >
+            <ChevronLeftIcon className="size-4 shrink-0 text-muted-foreground" />
+            <span className="truncate">{name}</span>
+          </button>
+        )}
+        {phrase ? (
           <PhraseField
             onOpen={(phrase) => open(inside.from, phrase)}
             onBack={goBack}
@@ -731,14 +788,14 @@ function Menu({
             aria-expanded
             aria-controls="banda-menu-list"
             aria-activedescendant={current && optionId(current)}
-            className="h-11 min-w-0 flex-1 bg-transparent text-ui outline-none placeholder:text-muted-foreground"
+            className="h-16 min-w-0 flex-1 bg-transparent text-search outline-none placeholder:text-muted-foreground"
           />
         )}
       </div>
       {(said || asked?.line) && (
         <div
           role="status"
-          className="flex items-center gap-2 border-b px-3 py-1.5 text-meta text-muted-foreground"
+          className="flex shrink-0 items-center gap-2 border-b px-5 py-2 text-meta text-muted-foreground"
         >
           {said ?? (
             <>
@@ -749,7 +806,7 @@ function Menu({
         </div>
       )}
       {asked && (
-        <div className="flex flex-col gap-1 px-3.5 pt-3">
+        <div className="flex flex-col gap-1 px-5 pt-4">
           <h3 className="text-ui font-medium">{ASK}</h3>
           <p className="mb-1 text-meta text-muted-foreground">{ASK_ABOUT}</p>
           <Waits waits={asked.waits} />
@@ -759,8 +816,8 @@ function Menu({
         <div
           ref={read}
           // The keys stay the field's: Page Up and Page Down read on.
-          onMouseDown={(event) => event.preventDefault()}
-          className="flex flex-col gap-1.5 px-3.5 pt-3 pb-1"
+          onMouseDown={keepFocus}
+          className="flex flex-col gap-2 px-5 pt-4 pb-1"
         >
           <p className="text-meta text-muted-foreground">{CAME_WITH_WORDS}</p>
           <Came words={came} />
@@ -769,15 +826,20 @@ function Menu({
       <SuggestionList
         id="banda-menu-list"
         aria-label="Banda menu"
-        className="min-h-0 flex-1 overflow-y-auto p-1"
+        className="min-h-0 flex-1 scroll-py-2 overflow-y-auto p-2"
       >
         {groups.map((group) => (
           <div
             key={group.label || group.rows[0]?.id}
             role="group"
             aria-label={group.label || undefined}
+            className="group/part"
           >
-            {group.label && <div className={MENU_LABEL}>{group.label}</div>}
+            {group.label && (
+              <div className="px-3 pt-3 pb-1 text-meta font-medium text-muted-foreground group-first/part:pt-1">
+                {group.label}
+              </div>
+            )}
             {group.rows.map((row) => (
               <Suggestion
                 key={row.id}
@@ -788,8 +850,12 @@ function Menu({
                 aria-disabled={
                   (row.kind === "add" && row.on?.away) || undefined
                 }
+                className="group/row min-h-11 gap-3 px-3 py-0"
                 onMouseMove={() =>
-                  row !== current && !isByHand(row) && pick(rows.indexOf(row))
+                  row !== current &&
+                  !acting &&
+                  !isByHand(row) &&
+                  pick(rows.indexOf(row))
                 }
                 onClick={() => choose(row)}
               >
@@ -798,100 +864,53 @@ function Menu({
             ))}
           </div>
         ))}
+        {rows.length === 0 && query && !phrase && !isPathField(inside) && (
+          <p className="px-6 py-14 text-center text-ui text-muted-foreground">
+            Nothing here by that name
+          </p>
+        )}
       </SuggestionList>
       {asked && <Isolated cloned={asked.cloned} />}
-      {acting !== undefined && (
+      {acting && current && (
         <ActList
-          acts={acts}
-          chosen={acting}
-          onHover={setActing}
+          of={titleOf(current)}
+          acts={fitting}
+          chosen={actAt}
+          words={acting.words}
+          onType={(words) => setActing({ ...acting, words, at: 0 })}
+          onKeyDown={onKeyDown}
+          onHover={(at) => setActing({ ...acting, at })}
           onChoose={(act) => choose(act.row)}
+          onGone={() => field.current?.focus()}
         />
       )}
-      <div className="flex items-center gap-4 border-t px-3 py-2 text-meta text-muted-foreground">
-        <KbdGroup>
-          <Kbd>↑</Kbd>
-          <Kbd>↓</Kbd>
-          {/* No row is chosen: Enter does nothing until one is. */}
-          <span className={cn(unchosen && "text-foreground")}>
-            {unchosen ? "Choose" : "Navigate"}
-          </span>
-        </KbdGroup>
-        {!unchosen && (
-          <KbdGroup>
-            <Keys keyOf={OPEN} />
-            <span>{asked ? "Choose" : "Open"}</span>
-          </KbdGroup>
-        )}
-        {!inside && ask && (
-          <KbdGroup>
-            <Keys keyOf={ask} />
-            <span>New Task</span>
-          </KbdGroup>
-        )}
-        <div className="ml-auto flex items-center gap-4">
-          {isPathField(inside) && picker && (
-            <button
-              type="button"
-              disabled={picker.busy || busy}
-              onClick={() => void picker.pick()}
-              className="hover:text-foreground disabled:opacity-50"
-            >
-              {PICK_FOLDER}
-            </button>
-          )}
-          {acts.length > 0 && (
-            <KbdGroup>
-              <Kbd>Tab</Kbd>
-              <span>Actions</span>
-            </KbdGroup>
-          )}
-          {path.length > 0 && (
-            <KbdGroup>
-              <Kbd>⌫</Kbd>
-              <span>Back</span>
-            </KbdGroup>
-          )}
-          <KbdGroup>
-            <Kbd>Esc</Kbd>
-            <span>Close</span>
-          </KbdGroup>
-        </div>
-      </div>
+      <Foot
+        did={did}
+        verb={verb}
+        choosing={unchosen}
+        onDo={doing && (() => choose(doing))}
+        form={phrase ? PHRASE_FORM : undefined}
+        onCancel={taking && (() => setTaking(undefined))}
+        onActs={acts.length > 0 ? toggleActs : undefined}
+        pick={
+          isPathField(inside) && picker
+            ? { off: picker.busy || busy, run: () => void picker.pick() }
+            : undefined
+        }
+      />
     </div>
   )
 }
 
-/** What can be done with the chosen row, over the list's corner. */
-function ActList({
-  acts,
-  chosen,
-  onHover,
-  onChoose,
-}: {
-  acts: Act[]
-  chosen: number
-  onHover: (index: number) => void
-  onChoose: (act: Act) => void
-}) {
-  return (
-    <Suggestions className="absolute right-2 bottom-11 w-60">
-      <SuggestionList aria-label="Actions">
-        {acts.map((act, index) => (
-          <Suggestion
-            key={act.row.id + act.title}
-            selected={index === chosen}
-            onMouseMove={() => onHover(index)}
-            onClick={() => onChoose(act)}
-          >
-            <span className="min-w-0 flex-1 truncate">{act.title}</span>
-            {act.key && <RowKey>{keyLabel(act.key)}</RowKey>}
-          </Suggestion>
-        ))}
-      </SuggestionList>
-    </Suggestions>
-  )
-}
+/** The acts of the row `of` looked for by `words`, and the place of the
+ * one chosen. */
+type Acting = { of: string; words: string; at: number }
+
+/** How long the foot says what was done, in ms. */
+const SAID = 2600
+
+/** A row's own name, over its acts. */
+const titleOf = (row: Choice) => (row.kind === "found" ? row.row.title : "")
 
 /** The field's words before it is typed into. */
 function placeholderOf(
@@ -907,7 +926,7 @@ function placeholderOf(
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
   if (inside?.kind === "inside" && inside.source.placeholder)
     return inside.source.placeholder
-  return inside ? "Search…" : "Search actions, Projects, Tasks and files…"
+  return inside ? "Search…" : "Search or do anything"
 }
 
 const NO_ROWS: readonly MenuRow[] = []

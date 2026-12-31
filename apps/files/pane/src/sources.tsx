@@ -13,7 +13,14 @@ import { named } from "@banda/ui/lib/file-links"
 import type { Key } from "@banda/ui/lib/keys"
 import { nameAndFolder } from "@banda/ui/lib/paths"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
-import { FileIcon } from "lucide-react"
+import {
+  ArrowRightIcon,
+  CopyIcon,
+  EyeIcon,
+  FileIcon,
+  FolderIcon,
+  PaperclipIcon,
+} from "lucide-react"
 import { openFile, peekFile } from "./FilePane"
 import { fits } from "./fits"
 import { openTree } from "./TreePane"
@@ -29,6 +36,7 @@ const WAIT = 80
 export const filesSource: Source = {
   id: "files.find",
   label: "Files",
+  kind: "File",
   Find: FindFiles,
 }
 
@@ -105,20 +113,26 @@ function FindFiles({ words: typed, at, found }: FindProps) {
           id: `files.file.${project}.${copy ? `${copy}.` : ""}${path}`,
           title: line ? `${name}:${line}` : name,
           detail: inside,
-          icon: <FileIcon className="size-4 shrink-0 text-muted-foreground" />,
+          icon: <FileIcon />,
           run: open,
           acts: [
-            { title: "Open", key: OPEN, run: open },
+            { title: "Open", key: OPEN, icon: <ArrowRightIcon />, run: open },
             {
               title: "Quick Look",
+              icon: <EyeIcon />,
               run: (window) => peekFile(window, full, project),
             },
-            { title: "Show in Files", run: show },
+            { title: "Show in Files", icon: <FolderIcon />, run: show },
             {
               title: "Add to chat",
+              icon: <PaperclipIcon />,
               run: (window) => window.attach({ path: full, project }),
             },
-            { title: "Copy path", run: () => copyText(full) },
+            {
+              title: "Copy path",
+              icon: <CopyIcon />,
+              run: () => copyText(full),
+            },
           ],
         }
       }),

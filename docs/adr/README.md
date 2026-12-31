@@ -235,7 +235,8 @@ The Tiling, the sidebar, the bar, the menu, the keys, Settings, and the client.
 | [0011](0011-banda-calls-its-person-where-they-look.md) | Banda calls its Person where they look | **standing** | changed by 0087, 0096 (1), 0048, 0056 (2), 0086 (3, 6), 0079 (5), 0198 (2, 3); a terminal calls by it too, 0161 |
 | [0016](0016-settings-is-a-window-that-edits-the-files.md) | Settings is a Pane that edits the files | **standing** | built as a Pane; decision 5 changed by 0083; start defaults moved by 0040; decisions 3, 4, 6, 8 changed by 0149 |
 | [0149](0149-settings-show-what-a-person-changes-and-the-files-keep-the-rest.md) | Settings show what a Person changes, and the files keep the rest | **standing** | changes 0016 decisions 3, 4, 8 and 0100 decision 6; built whole (steps 1–4), and tidied by the settings refactor (#2296) |
-| [0017](0017-alt-space-opens-the-banda-menu.md) | Alt+Space opens the Banda menu: one place to find and run everything | done | decision 3 changed by 0067 and 0098; sources (step 5) built by 0022 |
+| [0017](0017-alt-space-opens-the-banda-menu.md) | Alt+Space opens the Banda menu: one place to find and run everything | done | decision 3 changed by 0067 and 0098; sources (step 5) built by 0022; 2, 4 to 7 amended by 0233 |
+| [0233](0233-the-banda-menu-finds-and-does-everything-in-one-column.md) | The Banda menu finds and does everything, in one column | proposed | amends 0017 (2, 4 to 7) and 0228 (1), finishes 0022 (4); 8, and most of 3, not built yet; its plan is #5863 |
 | [0020](0020-the-windows-main-process-is-written-in-effect.md) | The window's main process is written in Effect | **standing** | its rules are in AGENTS.md; bridge table added by 0028 |
 | [0024](0024-the-bar-is-quiet-and-modules-put-widgets-on-its-right.md) | The bar is quiet, and modules put widgets on its right | **standing** | changed by 0043 (4, 5.2), 0044 (5.3), 0064 (4), 0087 (3), 0035 (middle), 0076 (5.4) |
 | [0025](0025-the-workspaces-live-in-the-engine-and-the-mouse-works-them-as-niris.md) | The workspaces live in the engine, and the mouse works them as niri's | **standing** | changed by 0062, 0101 (1), 0065 (columns), 0079, 0102 (flow), 0052, 0054 (overview). 0188 keeps the engine arrangement and retires the Strip and its gestures (#5010); 5's hold near a preset amended by 0229 |
@@ -326,7 +327,7 @@ Themes, glass, tokens, Banda UI, and motion.
 | [0111](0111-the-desk-s-density-is-measured-over-the-wallpaper-banda-draws.md) | The desk's density is measured over the wallpaper Banda draws | done | Linux only; amends 0100 decision 8 and adds to 0030 decision 1 |
 | [0113](0113-banda-ui-is-one-vocabulary-the-window-and-every-app-draw-with.md) | Banda UI is one vocabulary the Window and every App draw with, and a check holds it | **standing** | check and names built; catalogue page and the SDK parts (decision 12) not built yet; 3 and 7 amended by 0228 |
 | [0117](0117-what-loops-forever-steps-twelve-times-a-second.md) | What loops forever steps twelve times a second | **standing** | supersedes 0088 decision 9; changes the gates of 0088 and 0099 |
-| [0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md) | Banda UI has two sizes of words and one set of measures | **standing** | amends 0113 (3, 7) and 0058 (1, 2); the lock for lengths is #5714's step 3 |
+| [0228](0228-banda-ui-has-two-sizes-of-words-and-one-set-of-measures.md) | Banda UI has two sizes of words and one set of measures | **standing** | amends 0113 (3, 7) and 0058 (1, 2); decision 1 gets a level for the Banda menu's field, 0233; the lock for lengths is #5714's step 3 |
 
 ### Release
 

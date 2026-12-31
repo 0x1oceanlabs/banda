@@ -47,6 +47,8 @@ pub const SCALE: &[(&str, &str, f64, f64)] = &[
     ("meta-size", "meta-leading", 12.0, 16.0),
     // The one number a Pane is about.
     ("figure-size", "figure-leading", 28.0, 32.0),
+    // What the Person types in the Banda menu's field (ADR 0233).
+    ("search-size", "search-leading", 18.0, 24.0),
 ];
 const GENERIC: [&str; 5] = ["monospace", "sans-serif", "serif", "system-ui", "cursive"];
 /// The monospace the window ships, as `@fontsource-variable` names it.

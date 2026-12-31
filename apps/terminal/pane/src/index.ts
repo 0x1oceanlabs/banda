@@ -26,6 +26,7 @@ export const terminal = defineModule({
     {
       id: "terminal.new",
       title: "New terminal",
+      icon: TerminalIcon,
       section: "Panes",
       keys: [{ code: "Enter", mod: true, more: true }],
       run: (window) => window.open(paneOf(terminalPane, NEW_TERMINAL)),

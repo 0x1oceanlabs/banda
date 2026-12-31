@@ -542,7 +542,7 @@ test("in the card a key, or the Banda menu's line, opens its Pane as a tab besid
   await said.click()
   const menu = await bandaMenu(page)
   await menu.getByRole("combobox", { name: "Search" }).fill("found.ts")
-  const files = menu.getByRole("group", { name: "Files" })
+  const files = menu.getByRole("group", { name: "Results" })
   await expect(files.getByRole("option").first()).toContainText("found.ts")
   await files.getByRole("option").first().click()
   await expect.poll(names).toHaveLength(3)

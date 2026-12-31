@@ -6,43 +6,32 @@ import { type Shown, useHosts } from "@banda/core/react"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { useLayoutEffect, useMemo } from "react"
+import { stateWords } from "./words"
 
-/** The machines whose names hold `words`; none before a word is typed. */
-export function machineRows(
-  hosts: readonly Shown[],
-  words: string
-): readonly MenuRow[] {
-  const typed = words.toLowerCase()
-  if (!typed) return NONE
-  const rows = hosts
-    .filter(({ named }) => named.name.toLowerCase().includes(typed))
-    .map(({ name, named }): MenuRow => ({
-      id: `machines.${name}`,
-      title: named.name,
-      detail: "Machine settings",
-      icon: (
-        <MachineIcon
-          icon={named.icon}
-          size={14}
-          className="text-muted-foreground"
-        />
-      ),
-      run: (window) =>
-        window.run("settings.open", { link: `machines/${name}` }),
-    }))
-  // The same none for each letter, so the menu is not drawn again for it.
-  return rows.length > 0 ? rows : NONE
-}
+/** Each machine, found by its name; one out of reach says so. */
+export const machineRows = (hosts: readonly Shown[]): MenuRow[] =>
+  hosts.map(({ name, named, state }) => ({
+    id: `machines.${name}`,
+    title: named.name,
+    detail: "Machine settings",
+    aside: state.state === "live" ? undefined : stateWords(state),
+    icon: <MachineIcon icon={named.icon} size={20} />,
+    run: (window) => window.run("settings.open", { link: `machines/${name}` }),
+  }))
 
 const NONE: readonly MenuRow[] = []
 
 export const machinesSource: Source = {
   id: "machines",
   label: "Machines",
-  Find: function FindMachines({ words, at, found }: FindProps) {
+  kind: "Machine",
+  sift: 5,
+  Find: function FindMachines({ at, found }: FindProps) {
     const hosts = useHosts()
-    const typed = at.entered ? "" : words
-    const rows = useMemo(() => machineRows(hosts, typed), [hosts, typed])
+    const rows = useMemo(
+      () => (at.entered ? NONE : machineRows(hosts)),
+      [hosts, at.entered]
+    )
     useLayoutEffect(() => found(rows), [found, rows])
     return null
   },

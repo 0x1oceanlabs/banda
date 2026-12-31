@@ -926,6 +926,8 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
     "F8 runs “New terminal” now"
   )
   await expect.poll(() => textOf(file)).toMatch(/^"?F8"? = "terminal.new"$/m)
+  // The first clears the words.
+  await search.press("Escape")
   await search.press("Escape")
   await expect(menu).toBeHidden()
   await settings
@@ -972,6 +974,8 @@ test("New terminal: Ctrl+Alt+Enter opens a shell, and its keys can be assigned, 
       .getByRole("option", { name: /^New terminal/ })
       .locator("[data-slot=menu-key]")
   ).toHaveCount(1)
+  // The first clears the words.
+  await search.press("Escape")
   await search.press("Escape")
   await expect(menu).toBeHidden()
   await composer.click()

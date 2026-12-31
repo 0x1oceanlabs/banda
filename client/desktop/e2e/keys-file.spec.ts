@@ -168,6 +168,8 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the window with th
   await expect(
     menu.getByRole("option").first().locator("[data-slot=menu-key]")
   ).toHaveCount(2)
+  // The first clears the words.
+  await search.press("Escape")
   await search.press("Escape")
   await expect(menu).toBeHidden()
   // As other tests do after the menu, the focus is the composer's again.
@@ -209,6 +211,7 @@ test('the Banda menu never turns off the Person\'s own keys by itself: "keys" an
   await expect(reset).toHaveAttribute("aria-selected", "false")
   await search.press("Enter")
   await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
   await page.keyboard.press("Escape")
   await expect(menu).toBeHidden()
   await mine()

@@ -262,6 +262,8 @@ test("a row chosen by hand alone is chosen only as the very row picked, wherever
   expect(chosenAt([plain, byHand], { index: 1, id: "action:c" })).toBe(-1)
   expect(chosenAt([plain, byHand], { index: 5, id: "action:c" })).toBe(-1)
   expect(chosenAt([byHand, plain], { index: 1, id: "action:c" })).toBe(1)
+  // They found more, and the row picked went down: it stays the one.
+  expect(chosenAt([byHand, plain], { index: 0, id: plain.id })).toBe(1)
 })
 
 describe("the Banda menu", () => {
@@ -320,27 +322,27 @@ describe("the Banda menu", () => {
       ],
     ])
     expect(labels("theme")).toEqual([
-      ["Actions", ["Theme"]],
-      ["", ["ask: theme", "web: theme"]],
+      ["Results", ["Theme"]],
+      ["Use these words", ["ask: theme", "web: theme"]],
     ])
   })
 
   test("typed into, it finds Threads, Projects and Actions, then what the sources find with no heading", () => {
     expect(labels("hello")).toEqual([
-      ["Tasks", ["hello from claude", "slow hello"]],
-      ["", ["ask: hello", "web: hello"]],
+      ["Results", ["hello from claude", "slow hello"]],
+      ["Use these words", ["ask: hello", "web: hello"]],
     ])
     expect(labels("ban")).toEqual([
-      ["Projects", ["banda"]],
-      ["", ["ask: ban", "web: ban"]],
+      ["Results", ["banda"]],
+      ["Use these words", ["ask: ban", "web: ban"]],
     ])
     expect(labels("new")).toEqual([
-      ["Actions", ["New Task", "New browser"]],
-      ["", ["ask: new", "web: new"]],
+      ["Results", ["New Task", "New browser"]],
+      ["Use these words", ["ask: new", "web: new"]],
     ])
   })
 
-  test("a source's rows go under its heading, between the Projects and the Actions; Tab lists their acts", () => {
+  test("what a source looks up elsewhere stands after what the menu found, and moves none of it; Tab lists its acts", () => {
     const open = { title: "Open", key: { code: "Enter" }, run: () => {} }
     const copy = { title: "Copy path", run: () => {} }
     const found: Found[] = [
@@ -353,11 +355,10 @@ describe("the Banda menu", () => {
       { id: "agents.ask", label: "", rows: [row("agents.ask", "ask: new")] },
     ]
     expect(labels("new", "root", undefined, { found })).toEqual([
-      ["Files", ["new.ts", "a"]],
-      ["Actions", ["New Task", "New browser"]],
-      ["", ["ask: new"]],
+      ["Results", ["New Task", "New browser", "new.ts", "a"]],
+      ["Use these words", ["ask: new"]],
     ])
-    const file = menuFor("new", "root", undefined, { found })[0].rows[0]
+    const file = menuFor("new", "root", undefined, { found })[0].rows[2]
     expect(actsOf(file).map((act) => act.title)).toEqual(["Open", "Copy path"])
     expect(actsOf(file)[0].key).toEqual({ code: "Enter" })
   })
@@ -369,7 +370,7 @@ describe("the Banda menu", () => {
     }
     const more = { actions: [...actions, opens] }
     expect(labels("open", "root", undefined, more)).toEqual([
-      ["", ["ask: open", "web: open"]],
+      ["Use these words", ["ask: open", "web: open"]],
     ])
     expect(
       labels("", "actions", undefined, more).flatMap(([, rows]) => rows)
@@ -380,7 +381,7 @@ describe("the Banda menu", () => {
     const weight = (id: string) =>
       ({ "action:browser.new": 4, "action:sidebar.toggle": 1 })[id] ?? 0
     expect(labels("new", "root", undefined, { weight })[0]).toEqual([
-      "Actions",
+      "Results",
       ["New browser", "New Task"],
     ])
     expect(labels("", "root", undefined, { weight }).at(-1)).toEqual([
@@ -422,7 +423,7 @@ describe("the Banda menu", () => {
   })
 
   test("a Thread is found by what it was asked too", () => {
-    expect(labels("button")[0]).toEqual(["Tasks", ["Fix the login form"]])
+    expect(labels("button")[0]).toEqual(["Results", ["Fix the login form"]])
   })
 
   test("opened at its Actions, it is the key sheet: every action by section, and no more", () => {
@@ -477,7 +478,7 @@ describe("its branches and acts", () => {
     ])
     expect(labels("form", "root", project)).toEqual([
       ["", ["ask: form"]],
-      ["Tasks", ["Fix the login form"]],
+      ["Results", ["Fix the login form"]],
     ])
   })
 
@@ -487,7 +488,7 @@ describe("its branches and acts", () => {
     )
     const found = [{ ...tasksSource, rows: many }]
     const shown = (inside?: Branch) =>
-      menuFor("task", "root", inside, { found })[0].rows.length
+      menuFor("task", "root", inside, { found, actions: [] })[0].rows.length
     expect(shown()).toBe(8)
     expect(shown(project)).toBe(12)
   })
@@ -619,7 +620,7 @@ describe("Add Project (ADR 0026)", () => {
   })
 
   test("it is an Action, and lists its ways", () => {
-    expect(labels("add pr")).toContainEqual(["Actions", ["Add Project"]])
+    expect(labels("add pr")).toContainEqual(["Results", ["Add Project"]])
     expect(labels("", "root", add)).toEqual([
       ["", ["New Project", "Local folder", "From a backup file"]],
     ])

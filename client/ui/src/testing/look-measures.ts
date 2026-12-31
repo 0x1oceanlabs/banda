@@ -39,13 +39,6 @@ export const MEASURES: Outside[] = [
     ],
   },
   {
-    why: "Step 4 of #5714: the Banda menu, which moves with its mock (#5856).",
-    cases: [
-      "client/web/src/menu/BandaMenu.tsx: gap-1.5",
-      "client/web/src/menu/rows.tsx: min-h-7.5",
-    ],
-  },
-  {
     why: "Step 4 of #5714: the kit's weights, with the screens a mock is drawn for.",
     cases: [
       "docs/design/kit/kit.css: font-weight: 550",

@@ -67,6 +67,9 @@ test("the phrase opens its file by Enter, and is kept nowhere: not by the page, 
   expect(said.typed).toHaveBeenCalled()
   await press(field, "Enter")
   expect(said.open).toHaveBeenCalledExactlyOnceWith(PHRASE)
+  // The menu's foot sends its form.
+  await act(async () => field.form!.requestSubmit())
+  expect(said.open).toHaveBeenCalledTimes(2)
   const kept = [
     ...Object.values({ ...localStorage }),
     ...Object.values({ ...sessionStorage }),

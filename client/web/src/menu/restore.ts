@@ -30,6 +30,7 @@ export function useRestore(
       current.current = undefined
     }
   }, [path])
+  // Whether the menu is still at the step that asked.
   const here = () => current.current === path
 
   // Keep the phrase on its own step if it fails. A device key that
@@ -109,7 +110,7 @@ export function useRestore(
     endingIn(inside) !== undefined
   const progress =
     inside?.kind === "vouch" ? "Restoring the Project…" : "Opening the file…"
-  return { open, advance, busy, active, clear, problem, progress }
+  return { here, open, advance, busy, active, clear, problem, progress }
 }
 
 /** What a step of a restore says over its rows, on the machine `on`. */

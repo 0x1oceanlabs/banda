@@ -81,11 +81,14 @@ export function isByHand(row: Choice): boolean {
   return row.kind === "found" && row.row.byHand === true
 }
 
-/** The place of the row Enter does, -1 for none: the one at `picked`. One
+/** The place of the row Enter does, -1 for none: the row picked, wherever
+ * the rows found later put it, or the one now in its place. One
  * chosen by hand alone must be the very row picked, as what the sources
  * find later can put it where another was. */
 export function chosenAt(rows: readonly Choice[], picked: Picked): number {
-  const at = Math.min(picked.index, rows.length - 1)
+  const named =
+    picked.id === undefined ? -1 : rows.findIndex(({ id }) => id === picked.id)
+  const at = named >= 0 ? named : Math.min(picked.index, rows.length - 1)
   const row = rows[at]
   return row && isByHand(row) && row.id !== picked.id ? -1 : at
 }

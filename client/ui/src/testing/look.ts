@@ -331,6 +331,7 @@ function pixelsOf(size: string): number | undefined {
  * prose's are for code and replies alone, offered for no other size. */
 const ONLY: Readonly<Record<string, string | null>> = {
   figure: "for the one number a Pane is about",
+  search: null,
   code: null,
   prose: null,
 }

@@ -40,6 +40,7 @@ export const browser = defineModule({
     {
       id: "browser.new",
       title: "New browser",
+      icon: GlobeIcon,
       section: "Panes",
       // As Omarchy's Super+Shift+Return.
       keys: [{ code: "Enter", mod: true, shift: true }],
