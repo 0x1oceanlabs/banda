@@ -20,11 +20,11 @@ const uses = kept(
 
 /** Keeps that the row `id` was chosen now. */
 export function opened(id: string, now = Date.now()): void {
-  uses.put(id, { times: (uses.read()[id]?.times ?? 0) + 1, at: now })
+  uses.put(id, { times: (uses.readAgain()[id]?.times ?? 0) + 1, at: now })
 }
 
-/** The rows chosen till now. */
-export const openedNow = uses.read
+/** The rows chosen till now, in this window or another. */
+export const openedNow = uses.readAgain
 
 /** How much a row counts: its times, the more the later it was last. */
 export function weightOf(use: Use | undefined, now: number): number {
