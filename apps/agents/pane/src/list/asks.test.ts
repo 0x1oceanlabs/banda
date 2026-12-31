@@ -1,11 +1,12 @@
 /** What the Banda menu looks into of a Task that asks. */
 import type { ProjectId } from "@banda/contract"
+import type { Item } from "@banda/contract/agents"
 import type { WindowApi } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import type { QuestionBody } from "../thread/asks"
 import { readyOf } from "../asking/ready"
-import { askedRows, asksIn } from "./asks"
+import { askedRows, asksIn, letsOf } from "./asks"
 
 const project = "p1" as ProjectId
 const task = (more: Partial<Listed> = {}) =>
@@ -135,4 +136,16 @@ test("own words that do not fit are refused with why", async () => {
     name: "Refused",
     refusal: { message: "At most 5 characters." },
   })
+})
+
+test("a yes to a call says what it lets the Agent do, as its title may be the path alone", () => {
+  const title = "src/old.ts"
+  const items = [
+    { id: "c1", turn: "u1", body: { kind: "tool", tool: "delete", title } },
+    { id: "q1", turn: "u1", body: { ...question, title } },
+  ] as unknown as Item[]
+  expect(letsOf(items, "q1", "Claude Code")).toBe(
+    "Allow Claude Code to delete a file?"
+  )
+  expect(letsOf(items, "c1", "Claude Code")).toBeUndefined()
 })

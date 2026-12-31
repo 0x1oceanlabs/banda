@@ -5,6 +5,7 @@
  * moves to it or presses its number, so an Enter too many sends nothing.
  */
 import type { ProjectId } from "@banda/contract"
+import type { Item } from "@banda/contract/agents"
 import { KeyCaps } from "@banda/ui/components/kbd"
 import type {
   Did,
@@ -15,6 +16,7 @@ import type {
   Over,
 } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
+import { useRead } from "@banda/ui/hooks/use-read"
 import { placeIn } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { mayChange } from "@banda/ui/status"
@@ -23,11 +25,17 @@ import {
   MessageCircleQuestionIcon,
   PencilIcon,
 } from "lucide-react"
-import { useLayoutEffect, useMemo } from "react"
-import { answeredOf, holdsOf, leadOf } from "../asking/asking"
+import { useCallback, useLayoutEffect, useMemo } from "react"
+import {
+  aboutOf,
+  allowsWords,
+  answeredOf,
+  holdsOf,
+  leadOf,
+} from "../asking/asking"
 import { useQuestion } from "../asking/live"
 import { type Ready, readsOf, readyOf, type Reply } from "../asking/ready"
-import type { QuestionBody } from "../thread/asks"
+import { byApp, byOther, type QuestionBody } from "../thread/asks"
 import { useLate } from "../use-late"
 import { showTask } from "./answering"
 
@@ -36,7 +44,12 @@ import { showTask } from "./answering"
 export function asksIn(item: Listed, project: ProjectId): Led | undefined {
   const [first] = item.mark === "asking" ? (item.asks ?? []) : []
   if (!first || item.away || !mayChange(item)) return undefined
-  const at = { task: item.id, item: first.by }
+  const at = {
+    task: item.id,
+    item: first.by,
+    who: item.by ?? "the Agent",
+    ...(first.asker && { asker: first.asker }),
+  }
   return {
     title: "Answer",
     icon: <MessageCircleQuestionIcon />,
@@ -51,18 +64,37 @@ export function asksIn(item: Listed, project: ProjectId): Led | undefined {
 }
 
 type At = { project: ProjectId; task: string; item: string }
+/** The Harness that asks, and the sub-agent, where one does. */
+type By = { who: string; asker?: string }
 
 function Asked({
   at: { engine, project },
   task,
   item,
+  who,
+  asker,
   words,
   found,
-}: FindProps & Omit<At, "project">) {
+}: FindProps & Omit<At, "project"> & By) {
   const live = useQuestion(engine, { project, task, item })
   const body = live.state === "ready" ? live.view.items[0]?.body : undefined
   const question = body?.kind === "question" ? body : undefined
-  const loading = live.state === "loading"
+  // A Harness's permission is a call's title, as its path alone: what the
+  // call does is in its turn, read beside it.
+  const permission =
+    question && !question.form && !byApp(question) && !byOther(question)
+  const readTurn = useCallback(
+    () => engine.call("agents.task", { thread: task, latest: 1 }, { project }),
+    [engine, project, task]
+  )
+  const turn = useRead(permission ? readTurn : null)
+  const does = useMemo(
+    () =>
+      turn.state === "ready" ? letsOf(turn.value.items, item, who) : undefined,
+    [turn, item, who]
+  )
+  const loading =
+    live.state === "loading" || (permission && turn.state === "loading")
   const late = useLate()
   const waiting = loading && !late
   const why = waiting
@@ -72,10 +104,15 @@ function Asked({
       : live.state === "refused" && live.refusal.code !== "not_found"
         ? live.refusal.message
         : "This Question is gone."
-  const ready = useMemo(() => question && readyOf(question), [question])
+  // No yes is given here to a call whose turn is not read.
+  const known = !permission || turn.state === "ready"
+  const ready = useMemo(
+    () => (question && known ? readyOf(question) : undefined),
+    [question, known]
+  )
   const over = useMemo(
-    () => overOf(question, ready, why),
-    [question, ready, why]
+    () => overOf(question, ready, why, does ?? (asker && `${asker} asks`)),
+    [question, ready, why, does, asker]
   )
   const rows = useMemo(() => {
     if (waiting) return []
@@ -90,6 +127,19 @@ function Asked({
     [found, rows, loading, over]
   )
   return null
+}
+
+/** What a yes to Question `item` of `items` lets `who` do, by the call it is
+ * about. */
+export function letsOf(
+  items: Item[],
+  item: string,
+  who: string
+): string | undefined {
+  const asked = items.find(({ id }) => id === item)
+  if (asked?.body.kind !== "question") return undefined
+  const kind = aboutOf(items, { ...asked, body: asked.body })
+  return kind && allowsWords(who, kind)
 }
 
 type Send = (reply: Reply, said: string) => Promise<Did>
@@ -146,7 +196,9 @@ export function askedRows(
 function overOf(
   question: QuestionBody | undefined,
   ready: Ready | undefined,
-  why?: string
+  why?: string,
+  /** What it lets one do, or which sub-agent asks. */
+  lets?: string
 ): Over {
   if (!question)
     return { placeholder: "Answer", head: why && <Quiet>{why}</Quiet> }
@@ -160,6 +212,7 @@ function overOf(
     placeholder: ready?.own ? "Or answer in your own words" : "Find an answer",
     head: (
       <>
+        {lets && <Quiet>{lets}</Quiet>}
         <h3 className="max-h-40 overflow-y-auto text-ui font-semibold wrap-anywhere whitespace-pre-wrap">
           {ready?.title ?? readsOf(question, title)}
         </h3>

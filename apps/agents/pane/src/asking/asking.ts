@@ -80,9 +80,15 @@ export function wordsOf(
   if (question.form || question.plan !== undefined || byApp(question))
     return { words: title }
   if (byOther(question)) return { words: title, detail: named(question.title) }
-  const does = about && ALLOWS[about]
-  if (!does) return { words: title }
-  return { words: `Allow ${name} to ${does}?`, detail: named(question.title) }
+  const words = about && allowsWords(name, about)
+  return words ? { words, detail: named(question.title) } : { words: title }
+}
+
+/** What a yes to a call of kind `tool` lets `name` do; none where the kind
+ * has no words. */
+export function allowsWords(name: string, tool: ToolKind): string | undefined {
+  const does = ALLOWS[tool]
+  return does && `Allow ${name} to ${does}?`
 }
 
 /** What a Question that waits or was answered is about, in one line: the
