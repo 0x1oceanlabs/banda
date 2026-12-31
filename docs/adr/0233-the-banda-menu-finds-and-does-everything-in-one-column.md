@@ -177,8 +177,9 @@ the theme and turns on "keep awake" without leaving it.
 
 Built: decisions 1, 2, 4 to 8, 10, and of 3 what the menu did already
 (a key), a Question's ready answers, the theme and this machine kept awake.
-Next, by #5863: looking inside a machine, step 8; Settings among the rows, with its other switches, step 4; Add Project's
-own steps leave the menu's code, step 5.
+Next, by #5863: a terminal opened from inside a machine, which has no road to
+it yet; New Task's inside, step 8; Settings among the rows, with its other
+switches, step 4; Add Project's own steps leave the menu's code, step 5.
 
 ## Not decided here
 
