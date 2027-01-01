@@ -16,6 +16,8 @@ export type Reply = { choice: string; values?: Values }
 
 export type ReadyAnswer = {
   id: string
+  /** Its number on the Question's card: one number is one answer in both. */
+  number: number
   name: string
   /** Its own line, as its Agent wrote it. */
   about?: string
@@ -124,10 +126,11 @@ export function readyOf(question: QuestionBody): Ready | undefined {
       return undefined
     return {
       ...said,
-      answers: once.map(({ id, name }) => ({
-        id,
-        name: readsOf(question, name),
-        reply: { choice: id },
+      answers: once.map((choice) => ({
+        id: choice.id,
+        number: choices.indexOf(choice) + 1,
+        name: readsOf(question, choice.name),
+        reply: { choice: choice.id },
       })),
     }
   }
@@ -145,8 +148,9 @@ export function readyOf(question: QuestionBody): Ready | undefined {
   const other = form.find(({ id }) => id === field.other)
   return {
     ...said,
-    answers: input.choices.map(({ value, name, description }) => ({
+    answers: input.choices.map(({ value, name, description }, at) => ({
       id: value,
+      number: at + 1,
       name,
       ...(description && { about: glanceOf(description) }),
       ...(kept(question) &&

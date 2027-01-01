@@ -163,7 +163,8 @@ export function askedRows(
   if (!ready) return [{ id: `agents.asked.open.${at.item}`, ...show }]
   const { answers, own } = ready
   // A number alone chooses, till a word follows it.
-  if (words && own && !answers[placeIn(words)])
+  const named = placeIn(words) + 1
+  if (words && own && !answers.some(({ number }) => number === named))
     return [
       {
         id: `agents.asked.own.${at.item}`,
@@ -177,12 +178,15 @@ export function askedRows(
     ]
   const typed = own ? "" : words.toLowerCase()
   return answers
-    .map((answer, place): MenuRow => ({
+    .map((answer): MenuRow => ({
       id: `agents.asked.${at.item}.${answer.id}`,
       title: answer.name,
       detail: answer.about,
       // Its number is its sign: a tick would read as one given.
-      icon: place < 9 && <KeyCaps keyOf={{ code: `Digit${place + 1}` }} />,
+      icon: answer.number < 10 && (
+        <KeyCaps keyOf={{ code: `Digit${answer.number}` }} />
+      ),
+      number: answer.number,
       aside: answer.recommended && "Recommended",
       whole: true,
       byHand: true,

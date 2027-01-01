@@ -554,6 +554,8 @@ export type MenuRow = {
   usual?: true | "kept" | "first"
   /** Chosen by the arrows or a click alone (`Action.byHand`). */
   byHand?: true
+  /** From 1 to 9, in a source that is `numbered`: what chooses it. */
+  number?: number
   /** Its words are never cut: they take the lines they need, as an answer
    * the Person gives by them. */
   whole?: true
@@ -668,8 +670,8 @@ export type Source = {
    * act with: the menu keeps what is typed there, as one goes on into a row
    * and as one comes back out. With none each step starts empty. */
   words?: string
-  /** Gone into, a number typed first chooses the row of that place, and
-   * does nothing yet: each row shows its own as its sign. What is typed or
+  /** Gone into, a number typed first chooses the row that has it
+   * (`MenuRow.number`), and does nothing yet: each row shows its own as its sign. What is typed or
    * done there is over with it: no words of it start a Task, and its rows
    * come first no other time. */
   numbered?: true

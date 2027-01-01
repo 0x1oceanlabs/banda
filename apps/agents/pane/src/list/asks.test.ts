@@ -64,6 +64,17 @@ test("each ready answer has its number, is chosen by hand alone, and is sent as 
   expect([found.title, found.byHand, rest]).toEqual(["Not yet", true, []])
 })
 
+test("an answer keeps its card's number where one before it is given in its Task alone", () => {
+  const always = { id: "ever", name: "Always", allows: true, always: true }
+  const [both, wait] = question.choices
+  const asks = { ...question, choices: [both, always, wait] }
+  const rows = askedRows(readyOf(asks), "", at, vi.fn())
+  expect(rows.map(({ title, number }) => [title, number])).toEqual([
+    ["Merge both", 1],
+    ["Not yet", 3],
+  ])
+})
+
 test("one answered, gone or that takes more leads to its Task alone", () => {
   const open = vi.fn()
   for (const body of [

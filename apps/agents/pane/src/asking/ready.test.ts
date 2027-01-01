@@ -44,11 +44,11 @@ const own: Field = {
 
 test("a yes or no is answered by its choices, but none kept for next time", () => {
   const ready = readyOf(
-    question({ choices: [...yesNo, choice("always", true, true)] })
+    question({ choices: [yesNo[0], choice("always", true, true), yesNo[1]] })
   )
   expect(ready?.answers).toEqual([
-    { id: "yes", name: "yes", reply: { choice: "yes" } },
-    { id: "no", name: "no", reply: { choice: "no" } },
+    { id: "yes", number: 1, name: "yes", reply: { choice: "yes" } },
+    { id: "no", number: 3, name: "no", reply: { choice: "no" } },
   ])
   expect(ready?.own).toBeUndefined()
 })
@@ -67,6 +67,7 @@ test("one question of choices goes by its field, the Agent's own pick marked, or
   expect(ready?.answers).toEqual([
     {
       id: "red",
+      number: 1,
       name: "Red",
       about: "Warm",
       recommended: true,
@@ -74,6 +75,7 @@ test("one question of choices goes by its field, the Agent's own pick marked, or
     },
     {
       id: "blue",
+      number: 2,
       name: "Blue",
       reply: { choice: "yes", values: { colour: "blue" } },
     },

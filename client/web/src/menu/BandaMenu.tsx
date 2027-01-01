@@ -18,7 +18,7 @@ import {
   SuggestionsEmpty,
 } from "@banda/ui/components/suggestions"
 import { useAct } from "@banda/ui/hooks/use-act"
-import { type Key, keyToBind, matches, placeIn } from "@banda/ui/lib/keys"
+import { type Key, keyToBind, matches } from "@banda/ui/lib/keys"
 import {
   type Here,
   HostsContext,
@@ -64,7 +64,7 @@ import {
   startsWith,
   verbOf,
 } from "./menu"
-import { chosenAt, FIRST, isByHand, type Picked, ranked } from "./rank"
+import { chosenAt, FIRST, isByHand, type Picked, placeOf, ranked } from "./rank"
 import {
   type Adding,
   machinesOn,
@@ -442,7 +442,7 @@ const Menu = memo(function Menu({
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
   // A number alone in the field chooses its row, till another is picked.
   const place =
-    into?.numbered && over?.typed && spot === FIRST ? placeIn(query) : -1
+    into?.numbered && over?.typed && spot === FIRST ? placeOf(rows, query) : -1
   const numberedAt = rows[place] && { index: place, id: rows[place].id }
   const active = chosenAt(rows, numberedAt ?? spot, query)
   const current = rows[active]
@@ -704,7 +704,7 @@ const Menu = memo(function Menu({
       return choose(leads)
     }
     if (into?.numbered && !over?.typed && words === "" && bare(event)) {
-      const place = placeIn(event.key)
+      const place = placeOf(rows, event.key)
       if (rows[place]) {
         event.preventDefault()
         return pick(place)

@@ -80,8 +80,9 @@ const slow: Source = {
 
 /** A Question looked into: its answers have numbers, and answering goes back. */
 const sent = vi.fn<(id: string) => Promise<void>>(async () => {})
-const answer = (id: string): MenuRow => ({
+const answer = (id: string, number?: number): MenuRow => ({
   id,
+  number,
   title: id,
   byHand: true,
   verb: "Answer",
@@ -97,7 +98,7 @@ const question: Source = {
   Find: function Find({ found }: FindProps) {
     useLayoutEffect(
       () =>
-        found([answer("Yes"), answer("No")], false, {
+        found([answer("Yes", 1), answer("No", 2)], false, {
           head: "Merge it?",
           placeholder: "Find an answer",
         }),
@@ -116,7 +117,7 @@ const open: Source = {
       const own = words.length > 1
       const rows = own
         ? [{ ...answer(words), byHand: undefined } as MenuRow]
-        : [answer("Yes"), answer("No")]
+        : [answer("Yes", 1), answer("No", 2)]
       found(rows, false, { typed: true })
     }, [words, found])
     return null
