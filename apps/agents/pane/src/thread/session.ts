@@ -488,23 +488,23 @@ export function useThreadSession({
     const sent = engine.commandAt(method, params, target, undefined, { once })
     return (await sent).answer
   }
-  const chose = (next: Settings, again = false) => {
-    const was = settings ?? DEFAULT_SETTINGS
-    const { options } = offer
-    setDrafts((drafts) =>
-      choseOn(harness, drafts, was, next, options, harnesses, again)
-    )
-  }
   // It is no empty New from here on.
   const keepPane = () => {
     const { thread, draft, kept } = now.current
     if (thread === null && !draft && !kept)
       update({ ...now.current, kept: true })
   }
+  const chose = (next: Settings, again = false) => {
+    const was = settings ?? DEFAULT_SETTINGS
+    const { options } = offer
+    setDrafts((drafts) =>
+      choseOn(harness, drafts, was, next, options, harnesses, again)
+    )
+    keepPane()
+  }
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
       chose(next)
-      keepPane()
       return true
     }
     return (

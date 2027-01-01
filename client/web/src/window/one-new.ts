@@ -4,6 +4,7 @@
  * empty its App says by its args (`PaneKind.empty`).
  */
 import { useEffect, useRef } from "react"
+import { making } from "./draft-folder"
 import { emptyIn } from "../registry"
 import type { Change } from "../tiling/arrange"
 import { emptyNews, focused, type Workspaces } from "../tiling/model"
@@ -46,7 +47,7 @@ export function useOneNew(
   useEffect(() => {
     if (!front) return
     for (const id of spareNews(workspaces, away)) {
-      if (asked.current.has(id)) continue
+      if (asked.current.has(id) || making.has(id)) continue
       asked.current.add(id)
       change(() => closing(id))
     }

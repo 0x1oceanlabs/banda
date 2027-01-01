@@ -6,6 +6,7 @@ import {
   type ProjectSummary,
   Refused,
 } from "@banda/contract"
+import { useMachines } from "@banda/core/react"
 import { onRestart } from "./use-file-url"
 import { READ_AGAIN, type Source, useMachineLive } from "./use-live"
 import type { Read } from "./use-read"
@@ -169,9 +170,17 @@ export function useFound(
   }, [missing, found])
 }
 
-/** Whether its engine says there is no Project at all, as on a first run:
- * then the window lists nothing because there is nothing to list. */
+/** Whether there is no Project at all, as on a first run: then the window
+ * lists nothing because there is nothing to list. So say its engine and
+ * each other machine the window knows; one not heard yet may have some. */
 export function useNoProjects(engine: Engine): boolean {
   const { listed } = useProjects(engine)
-  return listed.state === "ready" && listed.value.length === 0
+  const machines = useMachines() ?? []
+  return (
+    listed.state === "ready" &&
+    listed.value.length === 0 &&
+    machines.every(
+      ({ machine, projects }) => machine !== undefined && projects.length === 0
+    )
+  )
 }

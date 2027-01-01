@@ -203,6 +203,9 @@ export function listedOf(
     latest && mark !== "working" && tells(thread)
       ? thread.seen === latest.turn
       : undefined
+  // While its next turn runs, by what its Person saw of one before.
+  const finished =
+    seenNow === undefined ? thread.seen !== undefined : tells(thread) === "done"
   // Archived while it may be and nothing happened in it since, both by
   // its host's times (ADR 0096, decision 4); the Archive counts from it.
   // A held message from an untrusted Project can call while the Task
@@ -269,8 +272,7 @@ export function listedOf(
     ...(thread.parent ? { parent: thread.parent } : {}),
     ...(thread.was !== undefined ? { was: thread.was } : {}),
     ...(seenNow !== undefined ? { seen: seenNow } : {}),
-    // What its Person saw stands while the next turn runs.
-    ...(seenNow !== undefined || thread.seen ? { finished: true } : {}),
+    ...(finished ? { finished } : {}),
     ...(archived && { archived: scope, archivedAt: archivedAt(thread) }),
     ...(archived && closeId && { closeId }),
     pane: threadPaneOf(thread),

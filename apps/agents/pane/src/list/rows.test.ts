@@ -193,6 +193,11 @@ test("a Thread whose turn finished says whether its Person saw it, for Mark as u
   expect(listedOf(ended("stopped"), "").finished).toBeUndefined()
   expect(listedOf({ ...running, seen: undefined }, "").finished).toBeUndefined()
   expect(listedOf({ ...running, seen: "u0" }, "").finished).toBe(true)
+  expect(listedOf(ended("done"), "").finished).toBe(true)
+  // A failure is no work done.
+  expect(
+    listedOf({ ...ended("failed"), seen: "u1" }, "").finished
+  ).toBeUndefined()
   expect(listedOf(thread(), "").seen).toBeUndefined()
 })
 

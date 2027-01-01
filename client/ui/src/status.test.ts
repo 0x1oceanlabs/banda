@@ -556,6 +556,9 @@ test("nothing is done till a Task on any machine finished something, seen or not
   expect(nothingDone(lists({ finished: true }))).toBe(false)
   expect(nothingDone(lists({ finished: true, host: "mac" }))).toBe(false)
   expect(nothingDone(lists({ archived: true }))).toBe(false)
+  const anns = { arc: { of: "ann" as PersonId }, finished: true as const }
+  expect(nothingDone(lists(anns))).toBe(true)
+  expect(nothingDone(lists({ arc: {}, finished: true }))).toBe(false)
   // An open Pane that calls, as a terminal whose command ended, is no Task.
   expect(nothingDone(lists({ task: false, finished: true }))).toBe(true)
 })

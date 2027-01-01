@@ -178,9 +178,15 @@ export function StartsWhere({
       on: goes?.name ?? "",
     })
   }
-  // With no Project on any machine there is none to choose, but to add.
+  // With no Project on any machine there is none to choose, but to add:
+  // one not heard yet may have some.
   const adds =
-    run && none && shown && !groups.some((group) => group.projects.length > 0)
+    run &&
+    none &&
+    shown &&
+    groups.every(
+      (group) => group.machine !== undefined && group.projects.length === 0
+    )
   return (
     <>
       {adds ? (

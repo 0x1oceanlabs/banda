@@ -318,12 +318,17 @@ export function noArcYet(lists: Lists): boolean {
 export const noArcEver = (lists: Lists): boolean =>
   !Object.values(lists).some((items) => items?.some(ownArc))
 
-/** Whether no Task or Arc listed on any machine has finished a piece of
- * work yet, seen or not, nor is put away: then New says what an Arc and a
- * Task are (#5896). */
+/** Whether no Task or Arc of the Person's listed on any machine has done a
+ * piece of work yet, seen or not, nor is put away: then New says what an
+ * Arc and a Task are (#5896). Another member's Arc is none of theirs. */
 export const nothingDone = (lists: Lists): boolean =>
   !Object.values(lists).some((items) =>
-    items?.some((one) => one.task !== false && (one.finished || one.archived))
+    items?.some(
+      (one) =>
+        one.task !== false &&
+        (one.arc === undefined || ownArc(one)) &&
+        (one.finished || one.archived)
+    )
   )
 
 /** The other machines whose Threads stand as last heard in `lists`
