@@ -62,4 +62,8 @@ test("a New with anything of its Person's in it is no empty one: words, a file, 
   expect(spareNews(of(beside, [["b", {}]]), NONE)).toEqual([])
   expect(onEmptyNew(of(beside))).toBe(false)
   expect(onEmptyNew(of([["a", {}]]))).toBe(true)
+  // How it opened, what its frame keeps, and the command its folder would be
+  // made by are none of its Person's.
+  const own = { arc: true, first: true, details: false, scratchCommand: "c" }
+  expect(onEmptyNew(of([["a", own]]))).toBe(true)
 })

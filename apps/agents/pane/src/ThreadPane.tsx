@@ -15,8 +15,8 @@ import { draftsFolder, NEW } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
-/** The args an untouched New may have: how it opened, and what its frame
- * keeps or gives. */
+/** The args an untouched New may have: how it opened, what its frame keeps
+ * or gives, and the command its folder would be made by. */
 const UNTOUCHED: ReadonlySet<string> = new Set<keyof ThreadArgs>([
   "title",
   "arc",
@@ -24,6 +24,7 @@ const UNTOUCHED: ReadonlySet<string> = new Set<keyof ThreadArgs>([
   "details",
   "detailsAt",
   "host",
+  "scratchCommand",
 ])
 
 export const threadPane = definePane<ThreadArgs>({
