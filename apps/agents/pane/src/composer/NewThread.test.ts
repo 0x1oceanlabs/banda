@@ -48,4 +48,10 @@ test("a new Thread moved to another machine drops its Harness and its folder's m
   expect(movedArgs(lacking, false).wanted).toEqual(team)
   // One its machine chose is chosen again, there as here.
   expect(movedArgs({ ...draft, harness: "" }, true).harness).toBe("")
+  // The model and the mode chosen go along, and it knows that it went.
+  const picks = { by: { claude: { plan: true } }, planned: true }
+  expect(movedArgs({ ...draft, picks }, true).picks).toEqual({
+    ...picks,
+    went: true,
+  })
 })

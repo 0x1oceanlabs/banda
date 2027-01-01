@@ -60,7 +60,15 @@ in the Project's menu, so a Task with no Project hides where it runs.
    and dropped files go along to where the draft goes; while one
    cannot, the draft stays where it is, whole, and the line over the box
    names it, for the Person to take out. An account chosen that the new machine lacks is named in
-   the same line, with the one it starts on instead.
+   the same line, with the one it starts on instead. The model, the
+   effort, the mode and Plan chosen go along too, to another Project as to
+   another machine, and nothing is said of them: the box shows what it
+   starts with. A mode is never less strict there. Where it is not
+   offered, it is the Agent's own of the same shield, or the freest below
+   it; one of an Agent's own that Banda does not know counts as
+   Supervised. Full access alone stays on its machine, whose fence it was
+   chosen behind (ADR 0083). A message sent before the accounts there are
+   read waits for them (#5903).
 
 6. **In a narrow box** the machine's name goes first, then "copy", then
    the Project's name; then, with Plan on, the effort. The signs stay

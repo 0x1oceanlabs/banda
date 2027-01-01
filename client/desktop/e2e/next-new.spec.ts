@@ -140,6 +140,43 @@ test("its row says the Project and the copy it works in, and gives way as it nar
   await footWhole(page.locator("[data-draft]"))
 })
 
+test("the model and the mode picked stay as its Project changes, and it starts with them (#5903)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  // An Agent says its models and its modes with its first turn.
+  await send(window, "hello")
+  await draftTask(window)
+  const draft = page.locator("[data-draft]")
+  const model = draft.getByRole("button", { name: /^Model: / })
+  const mode = (name: string) =>
+    draft.getByRole("button", { name: `Mode: ${name}` })
+  await model.click()
+  const models = page.getByRole("listbox", { name: "Model" })
+  await models.getByRole("option", { name: /^Smart/ }).click()
+  await page.keyboard.press("Escape")
+  const picked = "Model: Smart, Medium"
+  await expect(model).toHaveAccessibleName(picked)
+  await draft.getByRole("button", { name: /^Mode: / }).click()
+  await page.getByRole("menuitemradio", { name: /^Accept edits/ }).click()
+  await expect(mode("Accept edits")).toBeVisible()
+
+  for (const name of ["No Project", "Work"]) {
+    await startsIn(draft, { name })
+    await expect(
+      draft.getByRole("button", { name: `Project: ${name}` })
+    ).toBeVisible()
+    await expect(model).toHaveAccessibleName(picked)
+    await expect(mode("Accept edits")).toBeVisible()
+  }
+  const box = draft.getByRole("textbox", { name: /^Message to / })
+  await box.fill("which settings")
+  await box.press("Enter")
+  await expect(
+    page.locator("[data-next-card]").getByText(/^Mode acceptEdits, model /)
+  ).toBeVisible()
+})
+
 test("sent, the box goes from the middle to the foot in one move", async () => {
   window = await startWindow()
   const { page } = window

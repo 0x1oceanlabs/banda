@@ -30,6 +30,7 @@ import { cn } from "@banda/ui/lib/utils"
 import type { PaneProps } from "@banda/ui/pane"
 import { CopyIcon, FolderPlusIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useMemo, useState } from "react"
+import { wentAway } from "../thread/drafted"
 import type { ThreadArgs } from "../thread/session"
 import { COPY_WORD, FOOTER_CONTROL, MACHINE_NAME } from "./footer"
 import {
@@ -48,7 +49,8 @@ export const EVERY_PROJECT = "Every Project"
  * machine or another, from `args`: the folder its draft made goes; on
  * another machine how that folder was made goes too, and the Harness its
  * Person chose, `chosen`, is one to find there (`ThreadArgs.wanted`). One
- * its machine chose is no choice to keep: it chooses again. They name no
+ * its machine chose is no choice to keep: it chooses again. What else was
+ * chosen goes as {@link wentAway} says. They name no
  * machine: the directory places its new Project (ADR 0106, decision 1).
  */
 export function movedArgs(
@@ -63,6 +65,7 @@ export function movedArgs(
     scratchCommand: same ? args.scratchCommand : undefined,
     harness: same ? args.harness : "",
     ...(!same && args.harness && chosen && { wanted: chosen }),
+    ...(args.picks && { picks: wentAway(args.picks, same) }),
   }
 }
 

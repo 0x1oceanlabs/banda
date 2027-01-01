@@ -1,7 +1,20 @@
-import type { HarnessOption, Settings } from "@banda/contract/agents"
+import type {
+  HarnessOption,
+  Mode,
+  OwnMode,
+  Settings,
+} from "@banda/contract/agents"
 import { expect, test } from "vitest"
-import { choseOn, type Drafted, draftedOn } from "./drafted"
-import { DEFAULT_SETTINGS } from "./state"
+import {
+  choseOn,
+  type Drafted,
+  draftedOn,
+  held,
+  pickedIn,
+  wentAway,
+} from "./drafted"
+import { DEFAULT_SETTINGS, NO_OFFER } from "./state"
+import { isRead } from "./when-read"
 
 const LISTED = [
   { id: "claude", harness: "claude" },
@@ -65,7 +78,7 @@ const set = (
 ) => {
   const was = on(id, drafted)
   const next = { ...was, ...rest, options: { ...was.options, ...options } }
-  return choseOn(id, drafted, was, next, OPTIONS[id]!, LISTED, again)
+  return choseOn(id, drafted, was, next, offers(OPTIONS[id]!), LISTED, again)
 }
 const asks = ({ picked }: Drafted) =>
   picked && [picked.harness, picked.model].join(" ")
@@ -121,7 +134,14 @@ test("a default goes along where it says which model it is, and stays picked on 
     const options = offer(says)
     const was = { ...DEFAULT_SETTINGS, options: { model: "opus" } }
     const next = { ...was, options: { model: "default" } }
-    const drafted = choseOn("claude", { by: {} }, was, next, options, LISTED)
+    const drafted = choseOn(
+      "claude",
+      { by: {} },
+      was,
+      next,
+      { options },
+      LISTED
+    )
     return ["claude", "work"].map(
       (id) => draftedOn(id, drafted, was, offers(options), LISTED).options.model
     )
@@ -192,4 +212,214 @@ test("on the fallback of another Harness, a choice that is no model leaves the p
   })
   // Back on the first, it starts on its own, as the engine asks its room.
   expect(on("claude", drafted)).toEqual(OWN.claude)
+})
+
+const ASK = { id: "ask", name: "Ask" }
+/** arc's accounts: the second of its Harness alone has every model. */
+const ARC = [
+  { id: "few", harness: "claude" },
+  { id: "ours", harness: "claude" },
+  { id: "codex", harness: "codex" },
+]
+const AT_ARC = {
+  few: { options: models("opus"), modes: [ASK], plans: true },
+  ours: { options: models("opus", "fable"), modes: [ASK], plans: true },
+}
+const EVERY = Object.fromEntries(
+  Object.entries(AT_ARC).map(([id, offer]) => [
+    id,
+    { at: 0, settings: DEFAULT_SETTINGS, offer: { ...NO_OFFER, ...offer } },
+  ])
+)
+
+test("what was chosen goes along to another Project, on the account there that has the model (#5903)", () => {
+  let drafted = set("work", { by: {} }, { model: "fable", effort: "high" })
+  drafted = set("work", drafted, {}, { mode: "supervised", own_mode: "ask" })
+  const gone = wentAway(drafted, false)
+  expect(pickedIn(gone, ARC, EVERY)).toEqual({
+    harness: "ours",
+    model: "fable",
+  })
+  const own = OWN.claude!
+  expect(draftedOn("ours", gone, own, AT_ARC.ours, ARC)).toMatchObject({
+    own_mode: "ask",
+    options: { model: "fable", effort: "high" },
+  })
+  // One that offered nothing yet may have it, where no other has.
+  const none = { ...EVERY, ours: { ...EVERY.ours!, offer: NO_OFFER } }
+  expect(pickedIn(gone, ARC, none)?.harness).toBe("ours")
+  // One without it shows its own.
+  expect(draftedOn("few", gone, OWN.team!, AT_ARC.few, ARC).options.model).toBe(
+    "opus"
+  )
+  // From there on to a third, all of it is there still.
+  expect(wentAway(gone, false)).toEqual(gone)
+  expect(wentAway(drafted, true).picked).toEqual(drafted.picked)
+})
+
+test("a mode is never less strict where it went: it goes along, or the nearest no freer one does (#5903)", () => {
+  const SHIELDED: OwnMode[] = [
+    { id: "default", name: "Manual", shield: "asks" },
+    { id: "acceptEdits", name: "Accept edits", shield: "edits" },
+    { id: "bypass", name: "Bypass", shield: "full" },
+  ]
+  const claude = { options: [], modes: SHIELDED, plans: true }
+  const free: Settings = { ...DEFAULT_SETTINGS, mode: "full_access" }
+  const pick = (own_mode: string, mode: Mode, modes = SHIELDED) =>
+    choseOn(
+      "claude",
+      { by: {} },
+      free,
+      { ...free, mode, own_mode },
+      { ...claude, modes },
+      LISTED
+    )
+  const on = (gone: Drafted, id: string, modes: OwnMode[], plans = true) =>
+    draftedOn(id, gone, free, { options: [], modes, plans }, ARC)
+
+  // Another Harness, by the shield of its own modes.
+  const codex: OwnMode[] = [
+    { id: "read-only", name: "Read only", shield: "asks" },
+    { id: "full", name: "Full", shield: "full" },
+  ]
+  const edits = wentAway(pick("acceptEdits", "accept_edits"), false)
+  expect(on(edits, "codex", codex)).toMatchObject({
+    mode: "supervised",
+    own_mode: "read-only",
+  })
+  // One with no modes, or none Banda knows, runs by Banda's word.
+  for (const modes of [[], [{ id: "yolo", name: "Yolo" }]])
+    expect(on(edits, "codex", modes)).toMatchObject({
+      mode: "accept_edits",
+      own_mode: undefined,
+    })
+  // Its own Harness has it, or has the nearest.
+  expect(on(edits, "ours", SHIELDED).own_mode).toBe("acceptEdits")
+  const two = SHIELDED.filter((one) => one.id !== "acceptEdits")
+  expect(on(edits, "ours", two).own_mode).toBe("default")
+  expect(on(wentAway(edits, true), "ours", two).own_mode).toBe("default")
+  // One Banda does not know asks, where it is not there.
+  const mine = pick("mine", "full_access", [{ id: "mine", name: "Mine" }])
+  expect(on(wentAway(mine, false), "codex", codex).own_mode).toBe("read-only")
+  expect(on(wentAway(mine, true), "ours", SHIELDED).own_mode).toBe("default")
+
+  // Before its modes are read, it says no freer one beside.
+  expect(on(wentAway(mine, false), "ours", [])).toMatchObject({
+    mode: "supervised",
+    own_mode: "mine",
+  })
+
+  // Banda's mode picked there lets it go, and is the one that holds.
+  const unread = on(edits, "ours", [])
+  const asks = choseOn(
+    "ours",
+    edits,
+    unread,
+    { ...unread, mode: "supervised" },
+    { options: [] },
+    ARC
+  )
+  expect(on(asks, "ours", [])).toMatchObject({
+    mode: "supervised",
+    own_mode: undefined,
+  })
+
+  // Another choice there leaves it; another mode there is the new one.
+  const offer = { options: [], modes: codex, plans: true }
+  const now = on(edits, "codex", codex)
+  const planned = choseOn(
+    "codex",
+    edits,
+    now,
+    { ...now, plan: true },
+    offer,
+    ARC
+  )
+  expect(on(planned, "codex", codex).own_mode).toBe("read-only")
+  const freed = choseOn(
+    "codex",
+    edits,
+    now,
+    { ...now, mode: "full_access", own_mode: "full" },
+    offer,
+    ARC
+  )
+  expect(on(freed, "codex", codex).own_mode).toBe("full")
+  // Full access gives way to what its account there starts with.
+  expect(
+    draftedOn(
+      "codex",
+      wentAway(pick("bypass", "full_access"), false),
+      DEFAULT_SETTINGS,
+      offer,
+      ARC
+    ).mode
+  ).toBe("supervised")
+
+  // Plan goes along, where plans are made.
+  const plans = wentAway(
+    choseOn(
+      "claude",
+      { by: {} },
+      free,
+      { ...free, plan: true },
+      claude,
+      LISTED
+    ),
+    false
+  )
+  expect(on(plans, "codex", codex).plan).toBe(true)
+  expect(on(plans, "codex", codex, false).plan).toBe(false)
+  // As it was chosen last, on whichever Harness.
+  const at = on(plans, "codex", codex)
+  const off = choseOn("codex", plans, at, { ...at, plan: false }, offer, ARC)
+  expect(on(off, "ours", SHIELDED).plan).toBe(false)
+})
+
+test("full access stays on its machine and in its page; an own mode not known goes along without it (#5903)", () => {
+  const offer = {
+    options: [],
+    modes: [ASK, { id: "bypass", name: "Bypass", shield: "full" as const }],
+  }
+  const was: Settings = { ...DEFAULT_SETTINGS, mode: "full_access" }
+  const pick = (own_mode: string) =>
+    choseOn("claude", { by: {} }, was, { ...was, own_mode }, offer, LISTED)
+  const full = pick("bypass")
+  expect(wentAway(full, true).by.claude!.own_mode).toBe("bypass")
+  expect(wentAway(full, false).by.claude).toEqual({ options: {} })
+  expect(held(full)).toBe(full)
+  expect(held({ ...full, page: "before" }).by.claude).toEqual({ options: {} })
+  const asks = wentAway(pick("ask"), false)
+  expect(asks.by.claude).toEqual({ options: {}, own_mode: "ask" })
+  expect(held({ ...wentAway(asks, false), page: "before" }).by).toEqual(asks.by)
+})
+
+test("a message waits till the accounts there say who has what was chosen (#5903)", () => {
+  const near = set("work", { by: {} }, { model: "fable" })
+  const gone = wentAway(near, false)
+  const known = { starts: {}, waiting: false }
+  expect(isRead(undefined, "loading", undefined, known)).toBe(true)
+  expect(isRead(near, "loading", EVERY, known)).toBe(false)
+  expect(isRead(near, "ready", undefined, known)).toBe(true)
+  expect(isRead(gone, "ready", undefined, known)).toBe(false)
+  expect(isRead(gone, "ready", EVERY, { ...known, waiting: true })).toBe(false)
+  expect(isRead(gone, "ready", EVERY, known)).toBe(true)
+  // None starts there, or its accounts are refused: it goes.
+  expect(isRead(gone, "loading", undefined, { waiting: false })).toBe(true)
+  expect(isRead(gone, "refused", undefined, known)).toBe(true)
+})
+
+test("a default is the model of its name there, on the account that has it (#5903)", () => {
+  const picked = {
+    harness: "claude",
+    of: "claude",
+    model: "default",
+    option: "model",
+    named: "fable",
+  }
+  const gone = wentAway({ by: {}, picked }, false)
+  expect(pickedIn(gone, ARC, EVERY)).toEqual({
+    harness: "ours",
+    model: "fable",
+  })
 })
