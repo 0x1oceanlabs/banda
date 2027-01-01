@@ -1,9 +1,12 @@
 ---
-status: proposed
+status: accepted
 date: 2026-12-31
 ---
 
 # The Banda menu finds and does everything, in one column
+
+_Accepted by Roma on 2027-01-01, who saw it built beside the mock (#5884):
+«Вливай» (merge it)._
 
 _It serves [what we build](../what-we-build.md), principle 3 (everything is
 an App: a module gives the menu its rows, and the menu knows none by name).
