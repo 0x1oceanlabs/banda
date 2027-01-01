@@ -26,25 +26,34 @@ const empty = (id: string) => ({
   focus: 0,
   id: `w-${id}`,
 })
-const two = () =>
-  ({ list: [empty("a"), empty("b")], current: 1 }) as unknown as Workspaces
+const of = (...ids: string[]) =>
+  ({ list: ids.map(empty), current: ids.length - 1 }) as unknown as Workspaces
 
-test("a spare New is asked to go once, by the window in front alone: refused, it is not asked again at each change", async () => {
-  let asked = 0
-  const change = () => void asked++
+test("as another New comes the spare one is asked to go, once, by the window in front alone; those there as the page starts stay till then", async () => {
+  const asked: number[] = []
+  let draws = 0
+  const change = () => void asked.push(draws)
   const none = new Set<string>()
   const One = ({ on, front }: { on: Workspaces; front: boolean }) => {
     useOneNew(on, none, front, change)
     return null
   }
   const root = createRoot(document.createElement("div"))
-  const draw = (front: boolean) =>
-    act(() => root.render(<One on={two()} front={front} />))
-  await draw(false)
-  expect(asked).toBe(0)
-  await draw(true)
-  await draw(true)
-  await draw(true)
-  expect(asked).toBe(1)
+  const draw = (front: boolean, ...ids: string[]) => {
+    draws++
+    return act(() => root.render(<One on={of(...ids)} front={front} />))
+  }
+  await draw(true, "a", "b")
+  await draw(true, "a", "b")
+  expect(asked).toEqual([])
+  await draw(false, "a", "b", "c")
+  expect(asked).toEqual([])
+  // In front again: "c" is new to it, and "a" and "b" are spare.
+  await draw(true, "a", "b", "c")
+  expect(asked).toEqual([4, 4])
+  // Drawn gone, then refused and back: not asked again.
+  await draw(true, "c")
+  await draw(true, "a", "b", "c")
+  expect(asked).toEqual([4, 4])
   await act(() => root.unmount())
 })

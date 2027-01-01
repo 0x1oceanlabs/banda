@@ -113,8 +113,9 @@ export function useStarting(
       disabled: sending || moving || joining,
       onMove: move,
       onAdd: run && adds,
-      // Once its files are in the draft, as a pick waits for them.
-      added: going?.is === "added" && !joining ? going : undefined,
+      // As a pick waits: once its files are in the draft, and no send is on
+      // its way.
+      added: going?.is === "added" && !joining && !sending ? going : undefined,
     },
     moving,
     // Till what stayed is out of the message.
