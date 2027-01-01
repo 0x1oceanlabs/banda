@@ -1416,6 +1416,33 @@ async fn a_device_let_in_hears_so_once_the_roads_let_it_in() {
     assert_eq!(hears.await.1["type"], "paired");
 }
 
+/// Removed, or kept no more, while it waits for the roads, a device never
+/// hears it is paired.
+#[tokio::test]
+async fn a_device_that_went_as_it_was_let_in_is_not_told_it_is_paired() {
+    for (kept, code) in [(true, "revoked"), (false, "busy")] {
+        let world = world().await;
+        let phone = key();
+        world.paired.roads.send_replace(false);
+        let mut hears = std::pin::pin!(invited(&world, &phone, world.owner, None));
+        let soon = tokio::time::timeout(Duration::from_millis(300), &mut hears);
+        assert!(soon.await.is_err(), "not before the roads do");
+        let device = {
+            let known = world.paired.known.lock().unwrap();
+            let its = |one: &Device| one.key == public(&phone);
+            *known.iter().find(|(_, one)| its(one)).unwrap().0
+        };
+        match kept {
+            true => world.paired.remove(device),
+            false => world.paired.forget(device),
+        }
+        world.paired.roads.send_replace(true);
+        let said = hears.await.1;
+        assert_eq!(said["type"], "goodbye", "{said}");
+        assert_eq!(said["reason"]["code"], code, "{said}");
+    }
+}
+
 /// The members as `world`'s owner lists them: each Person with their role.
 async fn members(world: &World) -> Value {
     let owner = banda_kernel::Participant::Person(world.owner);

@@ -320,7 +320,9 @@ invitation: CallMethod<InvitationId, Link>,
  * Drops an invitation no device used, by its `id`, so it lets
  * none in: its maker's to drop, and one with a role an admin's.
  * One gone already is dropped; one a device used is refused, as
- * that device is in.
+ * that device is in. One whose device is being taken in now is
+ * answered once it is in or not, or `busy` where that takes longer
+ * than ten seconds: it lets in no one after that device either way.
  */
 uninvite: CommandMethod<InvitationId, null>, 
 /**

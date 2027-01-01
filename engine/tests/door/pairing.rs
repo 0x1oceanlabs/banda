@@ -432,7 +432,7 @@ async fn an_invitation_of_a_machine_with_a_relay_goes_through_it() {
 
 /// The first file under `dir` that holds `what`.
 #[cfg(unix)]
-fn holding(dir: &std::path::Path, what: &[u8]) -> Option<std::path::PathBuf> {
+pub(super) fn holding(dir: &std::path::Path, what: &[u8]) -> Option<std::path::PathBuf> {
     for entry in std::fs::read_dir(dir).ok()?.flatten() {
         let path = entry.path();
         if path.is_dir() {

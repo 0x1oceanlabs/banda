@@ -204,10 +204,13 @@ pub trait Devices: Send + Sync + 'static {
     /// The asking kept under `code` waits no more at the door: its device
     /// went, or its time ran out. Said after its answer is let go of.
     fn left(&self, _code: &str) {}
-    /// Ends once the roads to this machine let `device` in, just paired
-    /// at the door, or have had their time to: the door waits for it
-    /// before it says `paired`, as the device dials by its own key
-    /// from then. The member it brings is one by then (#5168).
+    /// The kernel took in `device`, just paired at the door: the yes to
+    /// which [`Devices::unpaired`] is the no, and said by this alone. The
+    /// member it brings is one by then (#5168). The port keeps the device
+    /// from now, and its record says whether it is in: one that could not
+    /// be kept is gone. Ends once the roads to this machine let it in, or
+    /// have had their time to: the door waits for it before it says
+    /// `paired`, as the device dials by its own key from then.
     fn reaches(&self, _device: DeviceId) -> BoxFuture<'static, ()> {
         Box::pin(std::future::ready(()))
     }

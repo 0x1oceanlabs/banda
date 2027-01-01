@@ -4,7 +4,7 @@
 
 use super::{
     Asked, Asking, Came, DeviceFrame, Door, DoorFrame, Place, ask_message, code, fits, left,
-    paired_message,
+    paired_message, revoked,
 };
 use crate::{Code, Refusal, api};
 use axum::extract::ws::WebSocket;
@@ -220,9 +220,25 @@ pub(super) async fn asked(
         },
         answered => answered.map(|came| came.device),
     };
-    match answered {
+    // It hears it is paired only as it is, once the roads let it in: it may
+    // be removed meanwhile, or the port did not keep it.
+    let answered = match answered {
         Ok(device) => {
             door.devices.reaches(device).await;
+            let now = door.devices.device(door.devices.stands_for(device));
+            match now.map(|one| one.removed) {
+                Some(false) => Ok(device),
+                Some(true) => Err(Some(revoked())),
+                None => Err(Some(Refusal::new(
+                    Code::Busy,
+                    "Banda couldn’t save this device. Try connecting again in a moment.",
+                ))),
+            }
+        }
+        refused => refused,
+    };
+    match answered {
+        Ok(device) => {
             let said = paired_message(door_nonce, &key, device);
             let sig = URL_SAFE_NO_PAD.encode(door.devices.sign(said.as_bytes()));
             api::last(sink, api::text(&DoorFrame::Paired { device, sig })).await;

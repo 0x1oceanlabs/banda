@@ -165,6 +165,14 @@ impl Engine {
         let _ = self.child.wait();
         self.dir
     }
+
+    /// As [`Engine::stop`], with no time for a last word.
+    #[cfg(unix)]
+    fn killed(mut self) -> tempfile::TempDir {
+        self.child.kill().unwrap();
+        let _ = self.child.wait();
+        self.dir
+    }
 }
 
 /// `banda` on places of the test's own, as their owner.
