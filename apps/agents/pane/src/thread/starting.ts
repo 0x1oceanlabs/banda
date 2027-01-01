@@ -47,13 +47,16 @@ export function useStarting(
     if (joining) keeps()
   }, [joining])
 
-  /** Its args in the Project it moves `to`, as they are now. */
-  const argsAt = (to: MovesTo) =>
-    movedArgs(
+  /** Its args in the Project it moves `to`, as they are now. Where it
+   * starts is its Person's choice from here: it is no empty New. */
+  const argsAt = (to: MovesTo): ThreadArgs => ({
+    ...movedArgs(
       to.task ? { ...asArc(args, false), scratchCommand: undefined } : args,
       to.same,
       harnesses.find(({ id }) => id === args.harness)
-    )
+    ),
+    kept: true,
+  })
 
   const asks = (
     to: MovesTo,
@@ -78,9 +81,7 @@ export function useStarting(
     if (going?.is === "going") return
     if (run && hasOwn(draft, project)) return asks(to)
     goes(draft)
-    // Where it starts is its Person's choice from here: it is no empty New.
-    const next = { ...argsAt(to), kept: true as const }
-    open(paneOf(threadPane, next), "instead", to.project)
+    open(paneOf(threadPane, argsAt(to)), "instead", to.project)
   }
 
   // It is there with all it has by then: words written, an account picked

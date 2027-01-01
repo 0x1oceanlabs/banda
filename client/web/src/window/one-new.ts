@@ -7,7 +7,7 @@ import { useEffect, useRef } from "react"
 import { making } from "./draft-folder"
 import { emptyIn } from "../registry"
 import type { Change } from "../tiling/arrange"
-import { current, emptyNews, focused, type Workspaces } from "../tiling/model"
+import { emptyNews, focused, type Workspaces } from "../tiling/model"
 import { closing } from "../tiling/opening"
 
 /** The IDs of the empty News, in windows of their own too. */
@@ -30,7 +30,7 @@ export function spareNews(
  * list shows as the open one, as it has no line of its own. */
 export function onEmptyNew(workspaces: Workspaces): boolean {
   const at = focused(workspaces)?.id
-  return emptyNews(current(workspaces).columns, emptyIn).some((id) => id === at)
+  return newsOf(workspaces).some((id) => id === at)
 }
 
 /** As another New comes the spare ones go, by the window in front alone, as

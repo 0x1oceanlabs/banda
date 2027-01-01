@@ -1056,7 +1056,11 @@ export async function newProject(
   name: string,
   mod?: string
 ): Promise<void> {
-  const menu = await addProject(page, mod)
+  await namesProject(await addProject(page, mod), name)
+}
+
+/** Makes it from the `menu` that asks which Project to add. */
+export async function namesProject(menu: Locator, name: string): Promise<void> {
   await menu.getByRole("option", { name: /New Project/ }).click()
   await menu.getByRole("combobox").fill(name)
   await menu.getByRole("combobox").press("Enter")

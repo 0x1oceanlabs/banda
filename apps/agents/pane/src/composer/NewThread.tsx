@@ -158,12 +158,14 @@ export function StartsWhere({
           name: group.host,
           icon: THIS_MACHINE.icon,
         })
+  /** Moves it to a Project of the machine `at`. */
+  const moves = (project: ProjectId, none: boolean, at: string | undefined) => {
+    const group = groups.find((one) => one.host === at)
+    const on = group ? nameOf(group).name : ""
+    onMove({ project, none, same: at === host, on })
+  }
   const picksAdded = useEffectEvent(() => {
-    if (!added) return
-    const at = groups.find((group) => group.host === added.host)
-    const same = added.host === host
-    const on = (at && nameOf(at).name) ?? ""
-    onMove({ project: added.project, none: false, same, on })
+    if (added) moves(added.project, false, added.host)
   })
   useEffect(() => picksAdded(), [added])
   if (machine === undefined) return null
@@ -183,13 +185,7 @@ export function StartsWhere({
   const runners = machinesOffered(groups, host, none ? null : picked)
   const to = (id: string) => {
     const other = offered.find((one) => one.project.id === id)?.on
-    const goes = other ? nameOf(other) : on
-    onMove({
-      project: id as ProjectId,
-      none: id === machine,
-      same: !other,
-      on: goes?.name ?? "",
-    })
+    moves(id as ProjectId, id === machine, other ? other.host : host)
   }
   return (
     <>
