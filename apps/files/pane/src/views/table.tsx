@@ -4,7 +4,8 @@
  * numbers on the right; its source a toggle away. Its delimiter is
  * sniffed. The file is looked through once, in ranges of the file host,
  * for where its rows start, and only the rows in view are read again and
- * parsed, so a file of a million rows scrolls as one of ten.
+ * parsed, so a file of a million rows scrolls as one of ten. A reply's
+ * table, which is small, shows its cells' words whole instead (`kept.wholeCells`).
  */
 import {
   type CSSProperties,
@@ -17,6 +18,7 @@ import {
 } from "react"
 import { InHeader } from "@banda/ui/components/pane-header"
 import { VirtualList } from "@banda/ui/components/virtual-list"
+import { numericColumns } from "@banda/ui/lib/number-columns"
 import { extensionOf } from "@banda/ui/lib/previewers"
 import { cn } from "@banda/ui/lib/utils"
 import { problem } from "@banda/ui/lib/words"
@@ -32,7 +34,6 @@ import { HeaderButton } from "../HeaderButton"
 import {
   type Delimiter,
   delimiterWord,
-  numericColumns,
   parseRows,
   RowStarts,
   type Sort,
@@ -64,6 +65,11 @@ const MOST_COLUMNS = 500
 const WHOLE_LEAST = 608
 /** The room a sort's arrow takes beside a header's name, in px. */
 const ARROW = 18
+/** The most cells drawn all at once, their rows as tall as their words. */
+const WRAP_MOST = 20_000
+/** How narrow a column whose words wrap may get, in px, near a
+ * reply's. */
+const WRAP_LEAST = 160
 /** The largest table sorted, in bytes: it is read and sorted whole. */
 const SORT_MOST = 8 * 1024 * 1024
 
@@ -140,6 +146,7 @@ function Csv({ file, read, kept, keep }: PreviewProps) {
       row={shown ? (index) => shown[index] : rows.row}
       want={shown ? noWant : rows.want}
       first={rows.first}
+      wrap={kept.wholeCells === true}
       sort={shown && sort}
       onSort={
         sortable
@@ -370,6 +377,7 @@ export function Table({
   want,
   first,
   foot,
+  wrap = false,
   sort = null,
   onSort,
 }: {
@@ -380,6 +388,10 @@ export function Table({
   want: (first: number, last: number) => void
   first: readonly (readonly string[])[] | null
   foot: ReactNode
+  /** Its cells' words show whole, each row as tall as them, as a reply's
+   * table (#5915): all rows are drawn then, so only of a table of
+   * {@link WRAP_MOST} cells or fewer. */
+  wrap?: boolean
   /** How the rows are sorted, shown on their column's header. */
   sort?: Sort | null
   /** Sorts by a column, as a click on its header asks; none where the
@@ -388,6 +400,10 @@ export function Table({
 }) {
   const measure = useMeasure()
   const sortable = onSort !== undefined
+  const wraps = wrap && count * (first?.[0]?.length ?? 1) <= WRAP_MOST
+  useEffect(() => {
+    if (wraps) want(0, count - 1)
+  }, [wraps, want, count])
   const widths = useMemo(
     () =>
       first
@@ -408,7 +424,12 @@ export function Table({
   const numeric = useMemo(() => (first ? numericColumns(first) : []), [first])
   // The row numbers' column, as wide as the last's.
   const numbers = Math.ceil(measure(String(count))) + 4
-  const width = `calc(var(--numbers) + ${widths.reduce((sum, one) => sum + one, 0)}px)`
+  const across = (columns: number[]) =>
+    `calc(var(--numbers) + ${columns.reduce((sum, one) => sum + one, 0)}px)`
+  const width = across(widths)
+  // Columns whose words wrap give way to what the view has, to a least.
+  const leasts = widths.map((one) => Math.min(one, WRAP_LEAST))
+  const rowWidth = wraps ? { minWidth: across(leasts) } : { width }
   const header = first?.[0] ?? []
   // The list's rows are the table's past its header.
   const wanted = useCallback(
@@ -416,6 +437,7 @@ export function Table({
     [want]
   )
 
+  const shown = wraps ? (text: string) => text : shownCell
   const cells = (
     cells: readonly string[] | undefined,
     head: boolean
@@ -438,10 +460,17 @@ export function Table({
                 : "none"
               : undefined
           }
-          title={text.length > 24 || text.includes("\n") ? text : undefined}
-          style={{ width }}
+          title={
+            !wraps && (text.length > 24 || text.includes("\n"))
+              ? text
+              : undefined
+          }
+          style={{ width, minWidth: wraps ? leasts[column] : undefined }}
           className={cn(
-            "shrink-0 truncate border-r border-border/50 px-2 in-data-whole:grow in-data-whole:border-r-0",
+            "border-r border-border/50 px-2 in-data-whole:grow in-data-whole:border-r-0",
+            wraps
+              ? "self-stretch py-1 wrap-anywhere whitespace-pre-wrap"
+              : "shrink-0 truncate",
             numeric[column] && "text-right",
             numeric[column] && !head && "tabular-nums",
             sorts && "self-stretch p-0"
@@ -456,11 +485,13 @@ export function Table({
                 numeric[column] && "flex-row-reverse"
               )}
             >
-              <span className="truncate">{shownCell(text)}</span>
+              <span className={wraps ? undefined : "truncate"}>
+                {shown(text)}
+              </span>
               {sorted && <Arrow className="size-3 shrink-0" />}
             </button>
           ) : (
-            shownCell(text)
+            shown(text)
           )}
         </div>
       )
@@ -470,14 +501,18 @@ export function Table({
     const cellsOf = row(index + 1)
     return (
       <div
+        key={index}
         role="row"
         aria-rowindex={index + 2}
-        style={{ ...style, width }}
+        style={{ ...style, ...rowWidth }}
         className="flex items-center border-b border-border/40 hover:bg-muted/40 in-data-whole:min-w-full"
       >
         <div
           role="rowheader"
-          className="sticky left-0 flex w-(--numbers) shrink-0 items-center justify-end self-stretch bg-background pr-2 text-muted-foreground tabular-nums in-data-whole:hidden"
+          className={cn(
+            "sticky left-0 flex w-(--numbers) shrink-0 items-center justify-end self-stretch bg-background pr-2 text-muted-foreground tabular-nums in-data-whole:hidden",
+            wraps && "items-start py-1"
+          )}
         >
           {index + 1}
         </div>
@@ -491,6 +526,24 @@ export function Table({
   }
 
   if (!first) return <Loading />
+  const head = (
+    <div
+      role="row"
+      aria-rowindex={1}
+      style={rowWidth}
+      className="flex min-h-7 items-center border-b bg-background font-medium in-data-whole:min-w-full"
+    >
+      <div className="sticky left-0 w-(--numbers) shrink-0 self-stretch bg-background in-data-whole:hidden" />
+      {cells(header, true)}
+    </div>
+  )
+  const table = {
+    role: "table",
+    "aria-label": label,
+    "aria-rowcount": count,
+    tabIndex: 0,
+    className: "min-h-0 flex-1 text-meta outline-none select-text",
+  }
   return (
     <div
       data-own-size=""
@@ -504,29 +557,26 @@ export function Table({
       }
       className="flex min-h-0 flex-1 flex-col in-data-whole:m-auto in-data-whole:max-h-full in-data-whole:w-(--wide) in-data-whole:max-w-full in-data-whole:flex-none in-data-whole:overflow-hidden in-data-whole:rounded-card in-data-whole:bg-background in-data-whole:[--numbers:0px]! in-data-whole:[zoom:1.25]"
     >
-      <VirtualList
-        role="table"
-        aria-label={label}
-        aria-rowcount={count}
-        tabIndex={0}
-        count={Math.max(0, count - 1)}
-        rowHeight={HEIGHT}
-        width={width}
-        row={line}
-        onRange={wanted}
-        header={
-          <div
-            role="row"
-            aria-rowindex={1}
-            style={{ width }}
-            className="flex h-7 items-center border-b bg-background font-medium in-data-whole:min-w-full"
-          >
-            <div className="sticky left-0 w-(--numbers) shrink-0 self-stretch bg-background in-data-whole:hidden" />
-            {cells(header, true)}
+      {wraps ? (
+        <div {...table} className={cn(table.className, "overflow-auto")}>
+          <div style={rowWidth}>
+            <div className="sticky top-0 z-raised">{head}</div>
+            {Array.from({ length: Math.max(0, count - 1) }, (_, index) =>
+              line(index, { minHeight: HEIGHT })
+            )}
           </div>
-        }
-        className="flex-1 text-meta outline-none select-text"
-      />
+        </div>
+      ) : (
+        <VirtualList
+          {...table}
+          count={Math.max(0, count - 1)}
+          rowHeight={HEIGHT}
+          width={width}
+          row={line}
+          onRange={wanted}
+          header={head}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 border-t px-3 py-1 text-meta text-muted-foreground in-data-whole:has-[>:only-child]:hidden">
         {foot}
       </div>

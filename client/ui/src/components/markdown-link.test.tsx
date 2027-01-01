@@ -24,6 +24,32 @@ test("web links retain the full destination and explain both ways to open", () =
   expect(bare).not.toContain("(github.com)")
 })
 
+test("a link whose words name its pull request or issue says no site, and every other does (#5915)", () => {
+  const site = (words: string, url: string) =>
+    draw(`[${words}](${url})`).includes("select-none")
+  const pull = "https://github.com/o/r/pull/63"
+  for (const words of ["PR #63", "**#63**", "o/r#63", "r#63", "Fix it (#63)"])
+    expect(site(words, pull), words).toBe(false)
+  expect(site("Issue #7", "https://github.com/o/r/issues/7#note")).toBe(false)
+  for (const words of [
+    "PR 63",
+    "PR #6",
+    "PR #635",
+    "#63 and #64",
+    "other/r#63",
+    "my.site #63",
+  ])
+    expect(site(words, pull), words).toBe(true)
+  for (const url of [
+    "https://github.com.evil.test/o/r/pull/63",
+    "https://user@evil.test/o/r/pull/63",
+    "http://github.com/o/r/pull/63",
+    "https://github.com/o/r/pull/63/files",
+    "https://github.com/o/r/discussions/63",
+  ])
+    expect(site("PR #63", url), url).toBe(true)
+})
+
 test("only absolute HTTP(S) links enter web navigation", () => {
   for (const url of [
     "https://example.com/a",

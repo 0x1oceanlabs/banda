@@ -82,7 +82,9 @@ export type PreviewProps = {
   run?: (action: string, args?: { [key: string]: JsonValue }) => void
   /** Whether an action runs from its Pane, as the router answers it. */
   runs?: (action: string, args?: { [key: string]: JsonValue }) => Runs
-  /** What the view keeps with its Pane, as markdown its Source shown. */
+  /** What the view keeps with its Pane, as markdown its Source shown. Who
+   * shows it may ask the same way: a reply's table, its cells' words whole
+   * (`wholeCells`, Files' table). */
   kept: { [key: string]: JsonValue }
   keep: (kept: { [key: string]: JsonValue }) => void
   /** False where nothing is kept, as of a reply's block, whose source the

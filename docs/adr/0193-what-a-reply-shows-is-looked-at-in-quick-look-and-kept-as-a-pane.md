@@ -53,6 +53,11 @@ on overlays) and two live mocks; the plan is #3467.
    always shown. In a Question's card a picture's buttons stand over the
    picture the same way, and on a touch screen they are always shown._
 
+   _Amended (#5915), accepted by Roma on 2027-01-01 ("Строить всё"): the
+   buttons are muted, and only the one under the pointer takes the text's
+   colour. A table's column name that stands under them fades while they
+   show._
+
 3. **Quick Look steps through the Thread** (_decided_). ← and → go to
    the Thread's previous and next image, table, diagram or Visual, as
    the arrows go to the next file in Files. Esc closes it, ↵ keeps it as
@@ -72,6 +77,15 @@ on overlays) and two live mocks; the plan is #3467.
    rest scroll inside the block, its header and first column kept. Under
    it, its size ("48 rows · 10 columns") and **Expand all rows**, which
    grows it in the Thread, and folds it back.
+
+   _Amended (#5915), accepted by Roma on 2027-01-01 ("Строить всё"): a
+   table does not scroll up and down inside the Thread. Its words wrap to
+   the talk's width, a short value stays on one line, and only a table of
+   many columns scrolls, sideways and whole, its first column too; its
+   edge fades where more columns follow. Of a longer one ten rows show,
+   and under it "Show all 48 rows", then "Show less"; its size is not
+   said. A column of numbers stands at the right, unless the Markdown
+   aligns it. Quick Look and the Pane show a cell's words whole._
 
 6. **Agents write as they write** (_decided_). Banda tells no Agent to
    move a large table into a file: Banda shows what it is given.

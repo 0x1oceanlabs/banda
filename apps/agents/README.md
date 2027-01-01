@@ -1994,17 +1994,17 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   two ways, its buttons above it; the chat draws no viewer of its own.
   Until a message is sent, Quick Look counts and steps through its
   attachments separately. Once sent, the pictures join the Thread's blocks.
-- **A reply's table shows about ten rows in the Thread** (ADR 0193,
-  decision 1; `MarkdownTable` of `@banda/ui`): it scrolls inside, its
-  header and first column kept, Copy above it (TSV and HTML), and under a
-  longer one its size and Expand all rows, which grows it in place.
+- **A reply's table shows ten rows in the Thread** (ADR 0193, decision
+  5; `MarkdownTable` of `@banda/ui`): its words wrap to the talk's width,
+  one of many columns scrolls sideways, Copy stands in its corner (TSV and
+  HTML, of all rows), and under a longer one "Show all" grows it in place.
   Streamdown's own table controls are off. Larger, its Quick Look and
   Open as Pane above it are the Pane `agents.table` (its Task, message and
   which table of it), which the action `agents.table.show` peeks or keeps:
   it reads the message with `agents.task`, finds the table again in its
   Markdown (`tableOf`) by the order of the body tables after HTML parsing
   and sanitizing, and draws its rows as CSV with the window's CSV
-  previewer, Files' table.
+  previewer, Files' table, its cells' words whole (`kept.wholeCells`).
   A proposed plan and a Question use the same action. In a Question
   `part` names the Markdown containing the table, such as `about` or
   the preview of a choice. A pointer to a Question is read through
