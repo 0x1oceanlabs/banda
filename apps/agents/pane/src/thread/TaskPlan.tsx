@@ -20,7 +20,7 @@ import {
 } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
 import { StepMark } from "../entries/parts/Plan"
-import { around, progress } from "./plan"
+import { around, isNow, progress } from "./plan"
 
 export function TaskPlan({
   steps,
@@ -53,7 +53,8 @@ export function TaskPlan({
       {far.done} of {far.of}
     </span>
   )
-  const row = ({ text, state, needs, at }: TaskStep, index: number) => {
+  const row = (step: TaskStep, index: number) => {
+    const { text, state, needs, at } = step
     const look =
       "flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left"
     const inner = (
@@ -86,7 +87,7 @@ export function TaskPlan({
         data-state={state}
         // The step done now and one that waits stand out; a state's
         // underscore is a space in a class, so they share a mark.
-        data-now={state === "in_progress" || state === "waits" ? "" : undefined}
+        data-now={isNow(step) ? "" : undefined}
         className="text-ui text-muted-foreground data-now:text-foreground"
       >
         {at && onGo ? (
@@ -108,9 +109,7 @@ export function TaskPlan({
       </li>
     )
   }
-  const now = steps.find(
-    ({ state }) => state === "in_progress" || state === "waits"
-  )
+  const now = steps.find(isNow)
   const shown = around(steps, most)
   return (
     <DetailsSection

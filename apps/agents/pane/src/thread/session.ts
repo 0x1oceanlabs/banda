@@ -63,10 +63,10 @@ import {
   held,
   modelsOf,
   pickedIn,
+  sameThere,
 } from "./drafted"
 import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
 import { useWhenRead } from "./when-read"
-import { sameThere } from "../composer/where"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { keepFile } from "@banda/ui/lib/upload"

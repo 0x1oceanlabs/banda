@@ -80,11 +80,13 @@ const slow: Source = {
 
 /** A Question looked into: its answers have numbers, and answering goes back. */
 const sent = vi.fn<(id: string) => Promise<void>>(async () => {})
+const unsent = vi.fn()
 const answer = (id: string, number?: number): MenuRow => ({
   id,
   number,
   title: id,
   byHand: true,
+  unsent,
   verb: "Answer",
   here: async () => {
     await sent(id)
@@ -513,11 +515,11 @@ test("a Question's answer is sent only once moved to or its number pressed; then
   await press("Enter")
   expect(sent).not.toHaveBeenCalled()
   await press("2")
-  expect(chosen()).toBe("No")
+  expect(chosen()).toBe("2No")
   expect(field().value).toBe("")
   expect(sent).not.toHaveBeenCalled()
   await press("ArrowUp")
-  expect(chosen()).toBe("Yes")
+  expect(chosen()).toBe("1Yes")
   await press("Enter")
   expect(sent).toHaveBeenCalledExactlyOnceWith("Yes")
   expect(status()).toBe("Answered: Yes")
@@ -531,13 +533,13 @@ test("where own words answer, a number is written: alone it chooses, and with mo
     path: [{ kind: "inside", id: "open", source: open }],
   })
   await type("2")
-  expect(chosen()).toBe("No")
+  expect(chosen()).toBe("2No")
   await press("ArrowUp")
-  expect(chosen()).toBe("Yes")
+  expect(chosen()).toBe("1Yes")
   await type("")
   expect(chosen()).toBeUndefined()
   await type("2 ")
-  expect(chosen()).toBe("No")
+  expect(chosen()).toBe("2No")
   await type("2 days")
   await press("Enter")
   expect(sent).toHaveBeenCalledExactlyOnceWith("2 days")
@@ -647,12 +649,12 @@ test("an answer refused after a step back is told by its name; another act meanw
 })
 
 /** One whose words are kept, with a list a pick leads back into it from. */
-const draft = (color: string, ask = ""): Source => {
-  const colors = (kept: string): Source => {
+const draft = (color: string): Source => {
+  const colors = (): Source => {
     const into = (title: string): MenuRow => ({
       id: `draft.${title}`,
       title,
-      inside: draft(title, kept),
+      inside: draft(title),
     })
     const picks = [into("Red"), into("Blue")]
     return {
@@ -668,12 +670,12 @@ const draft = (color: string, ask = ""): Source => {
   return {
     id: "draft",
     label: "Draft",
-    words: ask,
-    Find: function Find({ words, found }: FindProps) {
+    words: "",
+    Find: function Find({ found }: FindProps) {
       useLayoutEffect(() => {
         const row = { id: "draft.color", title: `Color ${color}` }
-        found([{ ...row, inside: colors(words) }], false, { typed: true })
-      }, [words, found])
+        found([{ ...row, inside: colors() }], false, { typed: true })
+      }, [found])
       return null
     },
   }
@@ -800,8 +802,13 @@ test("an answer refused once the menu is shut is told in a toast", async () => {
   told.mockClear()
   let refuse!: (error: Error) => void
   sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  unsent.mockClear()
   await show({ ...openingAt(), path: asks })
   await press("1")
+  await press("Enter")
+  await act(async () => refuse(new Error("no")))
+  // Refused there, the field has the words still.
+  expect(unsent).not.toHaveBeenCalled()
   await press("Enter")
   await show(null)
   await vi.waitFor(() =>
@@ -809,6 +816,7 @@ test("an answer refused once the menu is shut is told in a toast", async () => {
   )
   await act(async () => refuse(new Error("no")))
   expect(told).toHaveBeenCalledOnce()
+  expect(unsent).toHaveBeenCalledOnce()
 })
 
 const within = [{ kind: "inside", id: "lights", source: lights } as const]

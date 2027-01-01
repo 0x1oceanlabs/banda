@@ -17,12 +17,14 @@ export function progress(plan: TaskStep[] | undefined): PlanProgress | null {
   }
 }
 
+/** Whether `step` is the one done now, or one that waits. */
+export const isNow = ({ state }: TaskStep) =>
+  state === "in_progress" || state === "waits"
+
 /** At most `most` steps of `plan` in a row, the one done now, or that waits,
  * or that is next, among them, and how many come before and after. */
 export function around(plan: TaskStep[], most = plan.length) {
-  const doing = plan.findIndex(
-    ({ state }) => state === "in_progress" || state === "waits"
-  )
+  const doing = plan.findIndex(isNow)
   const next = plan.findIndex(({ state }) => state === "pending")
   const now = doing >= 0 ? doing : next >= 0 ? next : plan.length
   const last = Math.max(0, plan.length - most)

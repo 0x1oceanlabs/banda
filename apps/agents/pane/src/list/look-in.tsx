@@ -31,7 +31,7 @@ import {
   SendIcon,
   SquareIcon,
 } from "lucide-react"
-import { useLayoutEffect, useMemo, useRef } from "react"
+import { useLayoutEffect, useMemo } from "react"
 import { draftIn } from "../thread/ask-about"
 import { sinceOf } from "../thread/led"
 import { stopTurn, toStop } from "../thread/turns"
@@ -75,21 +75,6 @@ export type Doing = {
   stop: (turn: string) => Promise<unknown>
 }
 
-/** Words on their way, `sent`. Refused, the field has them still; once the
- * Person is not `here`, `keep` has them. */
-export async function keptUnsent(
-  sent: Promise<void>,
-  here: () => boolean,
-  keep: () => void
-): Promise<void> {
-  try {
-    await sent
-  } catch (error) {
-    if (!here()) keep()
-    throw error
-  }
-}
-
 function LooksIn({
   at: { engine, project },
   opened,
@@ -116,19 +101,9 @@ function LooksIn({
   const view = live.state === "ready" ? live.view : undefined
   const from = useWrittenFrom(project, opened.pane)
   const now = useMinute()
-  const here = useRef(true)
-  useLayoutEffect(() => {
-    here.current = true
-    return () => void (here.current = false)
-  }, [])
   const rows = useMemo(() => {
     const doing: Doing = {
-      send: (text) =>
-        keptUnsent(
-          writeTo(engine, project, thread, text, from),
-          () => here.current,
-          () => draftIn(project, thread, text)
-        ),
+      send: (text) => writeTo(engine, project, thread, text, from),
       retry: (turn) => engine.command("agents.retry", { turn }, project),
       stop: (turn) => stopTurn(engine, turn, project),
     }
@@ -201,6 +176,7 @@ export function inRows(
           await send(words)
           return did(`Sent to ${item.title}`)
         },
+        unsent: () => draftIn(project, item.id, words),
       },
     ]
   const open: MenuRow = {

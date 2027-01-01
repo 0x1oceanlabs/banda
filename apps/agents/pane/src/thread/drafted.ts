@@ -286,3 +286,13 @@ export const modelsOf = (every: Record<string, Defaults> | undefined) =>
       pickedOf(offer.options).model,
     ])
   )
+
+/** The account chosen on another machine, as this one has it, by its name
+ * and its Harness: its ID may be another there. */
+export const sameThere = <T extends { name: string; harness: string }>(
+  offered: readonly T[],
+  wanted: { name: string; harness: string }
+) =>
+  offered.find(
+    (one) => one.name === wanted.name && one.harness === wanted.harness
+  )

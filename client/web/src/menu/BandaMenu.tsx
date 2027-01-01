@@ -611,8 +611,9 @@ const Menu = memo(function Menu({
       here,
       takes,
       title = "",
+      unsent,
     }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
-    const act = { id: row.id, name: title }
+    const act = { id: row.id, name: title, unsent }
     if (into) restart(goneInto(path, branchInto(into, row.id, projects), words))
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)

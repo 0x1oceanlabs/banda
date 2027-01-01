@@ -192,7 +192,7 @@ export function addName(
 }
 
 /** Each way to add a Project, by its row's words. */
-export const SOURCES: Record<Source, string> = {
+const SOURCES: Record<Source, string> = {
   new: "New Project",
   folder: "Local folder",
   file: "From a backup file",

@@ -14,14 +14,14 @@ import { NO_PROJECT } from "@banda/ui/lib/projects"
 import type { FindProps, MenuRow, Source } from "@banda/ui/module"
 import { BotIcon, SquarePenIcon } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
-import { usePlaces } from "../composer/NewThread"
+import { usePlaces } from "../composer/use-places"
 import {
   machinesOffered,
   offerDetail,
   projectsOffered,
-  sameThere,
 } from "../composer/where"
 import { useAccounts } from "../harnesses"
+import { sameThere } from "../thread/drafted"
 import { useAgentsTold, useStartsOn } from "../thread/starts-on"
 
 /** A new Task as picked so far. */
@@ -30,18 +30,16 @@ export type Picked = {
   /** The Harness picked; with none, or where that machine has it not, the
    * one that machine starts it on. */
   harness?: HarnessView
-  /** What is typed: what it is asked. */
-  ask: string
 }
 
-/** A new Task as `picked`, looked into. A pick leads into it anew, on that
- * Project's machine. */
-export function newTaskIn(picked: Picked): Source {
+/** A new Task as `picked`, looked into, asked `words`. A pick leads into it
+ * anew, on that Project's machine, with the words typed. */
+export function newTaskIn(picked: Picked, words = ""): Source {
   return {
     id: "agents.new",
     label: "New Task",
     on: picked.project,
-    words: picked.ask,
+    words,
     Find: (props) => <NewTask {...props} picked={picked} />,
   }
 }
@@ -55,8 +53,11 @@ type Known = {
   starts?: string
 }
 
+const usePlacesAt = (engine: Engine, project: ProjectId) =>
+  usePlaces(engine, project, usePlaced(project, undefined).host)
+
 function useKnown(engine: Engine, project: ProjectId): Known {
-  const places = usePlaces(engine, project, usePlaced(project, undefined).host)
+  const places = usePlacesAt(engine, project)
   const accounts = useAccounts(engine)?.accounts
   const told = useAgentsTold(engine, true).count
   const starts = useStartsOn(engine, told).starts?.id
@@ -70,6 +71,13 @@ function useKnown(engine: Engine, project: ProjectId): Known {
   )
 }
 
+/** What a list of Projects or of machines needs: it asks no machine of its
+ * Harnesses. */
+function useWhere(engine: Engine, project: ProjectId): Known {
+  const places = usePlacesAt(engine, project)
+  return useMemo(() => ({ places }), [places])
+}
+
 function NewTask({
   at: { engine },
   words,
@@ -78,7 +86,7 @@ function NewTask({
 }: FindProps & { picked: Picked }) {
   const known = useKnown(engine, picked.project)
   const rows = useMemo(
-    () => newRows({ ...picked, ask: words }, known),
+    () => newRows(picked, words, known),
     [picked, words, known]
   )
   useLayoutEffect(() => found(rows, false, OVER), [found, rows])
@@ -95,17 +103,16 @@ const pickedOn = ({ harness }: Picked, { harnesses }: Known) =>
       sameThere(harnesses, harness))
     : harness
 
-/** The Harness it starts on: the one picked, else its machine's own. */
-const harnessOf = (picked: Picked, known: Known) =>
-  pickedOn(picked, known) ??
-  known.harnesses?.find(({ id }) => id === known.starts)
+/** The Harness its machine starts it on, where none is picked. */
+const startsOn = ({ harnesses, starts }: Known) =>
+  harnesses?.find(({ id }) => id === starts)
 
 /** The Task to start, once it is asked something, then what is picked. */
-export function newRows(picked: Picked, known: Known): MenuRow[] {
-  const { project, ask } = picked
+export function newRows(picked: Picked, ask: string, known: Known): MenuRow[] {
+  const { project } = picked
   const { groups, mine, machine, projectOf, nameOf } = known.places
-  const harness = harnessOf(picked, known)
   const own = pickedOn(picked, known)
+  const harness = own ?? startsOn(known)
   const none = project === machine
   const now = none ? undefined : projectOf(project)
   const on = mine && nameOf(mine)
@@ -143,7 +150,7 @@ export function newRows(picked: Picked, known: Known): MenuRow[] {
     verb: "Start",
     // Its ID may be another's on a machine that has not said its own yet.
     ...(own && !known.harnesses
-      ? { here: () => notYet(on?.name ?? "This machine") }
+      ? { here: refuses(`${on?.name ?? "This machine"} has not answered yet`) }
       : {
           run: (window) =>
             window.run("task.new", {
@@ -157,31 +164,29 @@ export function newRows(picked: Picked, known: Known): MenuRow[] {
   return [start, ...rows]
 }
 
-const notYet = (machine: string) =>
-  Promise.reject(
-    new Refused({
-      code: "invalid",
-      message: `${machine} has not answered yet`,
-    })
-  )
+const refuses = (message: string) => () =>
+  Promise.reject(new Refused({ code: "invalid", message }))
 
 const LISTS = { project: "Project", agent: "Agent", machine: "Machine" }
 
 /** A list to pick one of: what it offers follows what its machine says. */
-const listIn = (of: keyof typeof LISTS, picked: Picked): Source => ({
-  id: `agents.new.${of}`,
-  label: LISTS[of],
-  placeholder: `Search ${LISTS[of]}s`,
-  on: picked.project,
-  sift: Infinity,
-  Find: function FindList({ at: { engine }, found }: FindProps) {
-    const known = useKnown(engine, picked.project)
-    const rows = useMemo(() => OFFERS[of](picked, known), [known])
-    const asking = of === "agent" && !known.harnesses
-    useLayoutEffect(() => found(rows, asking), [found, rows, asking])
-    return null
-  },
-})
+const listIn = (of: keyof typeof LISTS, picked: Picked): Source => {
+  const useIts = of === "agent" ? useKnown : useWhere
+  return {
+    id: `agents.new.${of}`,
+    label: LISTS[of],
+    placeholder: `Search ${LISTS[of]}s`,
+    on: picked.project,
+    sift: Infinity,
+    Find: function FindList({ at: { engine }, found }: FindProps) {
+      const known = useIts(engine, picked.project)
+      const rows = useMemo(() => OFFERS[of](picked, known), [known])
+      const asking = of === "agent" && !known.harnesses
+      useLayoutEffect(() => found(rows, asking), [found, rows, asking])
+      return null
+    },
+  }
+}
 
 /** One to pick, which leads back into the Task with it. */
 const pick = (
@@ -231,7 +236,7 @@ export const OFFERS: Record<
     ]
   },
   agent(picked, known) {
-    const now = harnessOf(picked, known)
+    const now = pickedOn(picked, known) ?? startsOn(known)
     return (known.harnesses ?? []).map((one) => ({
       ...pick(picked, `agent.${one.id}`, { harness: one }, one === now),
       title: one.name,
@@ -251,12 +256,11 @@ export const OFFERS: Record<
             ...pick(picked, id, { project: to ?? project }, !to),
             ...row,
           }
-        const message = `Not on ${name}: ${why}`
         return {
           ...row,
           id: `agents.new.${id}`,
           aside: why,
-          here: () => Promise.reject(new Refused({ code: "invalid", message })),
+          here: refuses(`Not on ${name}: ${why}`),
         }
       }
     )

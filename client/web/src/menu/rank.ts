@@ -2,7 +2,6 @@
  * Which rows of the Banda menu fit the words, in which order, and which
  * of them Enter takes (ADR 0017, decision 5): the one place that ranks.
  */
-import { placeIn } from "@banda/ui/lib/keys"
 import type { MenuRow } from "@banda/ui/module"
 import { addsHome } from "./add"
 import type { Choice } from "./menu"
@@ -119,5 +118,5 @@ export function chosenAt(
 /** The place of the row `number` chooses (`MenuRow.number`), -1 for none. */
 export const placeOf = (rows: readonly Choice[], number: string): number =>
   rows.findIndex(
-    (row) => row.kind === "found" && row.row.number === placeIn(number) + 1
+    (row) => row.kind === "found" && row.row.number?.toString() === number
   )

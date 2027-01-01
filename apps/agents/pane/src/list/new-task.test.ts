@@ -41,9 +41,14 @@ const known = (groups: Group[], more = {}) => ({
 const both = [here, arc]
 const picking = (more: Partial<Picked> = {}): Picked => ({
   project: id("banda"),
-  ask: "",
   ...more,
 })
+/** The rows of one picked so, asked `ask`. */
+const rowsOf = (
+  more: Partial<Picked>,
+  its: Parameters<typeof newRows>[2],
+  ask = ""
+) => newRows(picking(more), ask, its)
 const named = (rows: MenuRow[]) =>
   rows.map(({ title, aside }) => (aside ? `${title}: ${String(aside)}` : title))
 /** What Enter on the first row of `rows` asks for. */
@@ -54,16 +59,13 @@ function started(rows: MenuRow[]) {
 }
 
 test("it says where it starts and on which Agent, its machine's own unless one is picked, and starts once it is asked something", () => {
-  expect(named(newRows(picking(), known(both)))).toEqual([
+  expect(named(rowsOf({}, known(both)))).toEqual([
     "Project: banda",
     "Agent: codex",
     "Machine: mac",
   ])
   const ask = "Fix it"
-  const asked = newRows(
-    picking({ ask, harness: harness("claude") }),
-    known(both)
-  )
+  const asked = rowsOf({ harness: harness("claude") }, known(both), ask)
   expect(asked[0]).toMatchObject({ title: "“Fix it”", verb: "Start" })
   expect(started(asked)).toEqual([
     "task.new",
@@ -71,40 +73,41 @@ test("it says where it starts and on which Agent, its machine's own unless one i
   ])
   // None picked, or one that machine has not: it is that machine's to say.
   for (const one of [undefined, harness("gone")])
-    expect(
-      started(newRows(picking({ ask, harness: one }), known(both)))
-    ).toEqual(["task.new", { project: "banda", ask }])
+    expect(started(rowsOf({ harness: one }, known(both), ask))).toEqual([
+      "task.new",
+      { project: "banda", ask },
+    ])
 })
 
 test("a pick holds while its machine has not said its Agents, starts on none there, and nothing untrue is said of them", async () => {
   const silent = known(both, { harnesses: undefined, starts: undefined })
-  const rows = newRows(
-    picking({ ask: "Fix it", harness: harness("claude") }),
-    silent
-  )
+  const rows = rowsOf({ harness: harness("claude") }, silent, "Fix it")
   expect(named(rows)).toContain("Agent: claude")
-  expect(named(newRows(picking(), silent))).toContain("Agent")
+  expect(named(rowsOf({}, silent))).toContain("Agent")
   // Its ID may be another Agent's there.
   await expect(rows[0]!.here?.()).rejects.toThrow("has not answered yet")
   const none = known(both, { harnesses: [] })
-  expect(named(newRows(picking(), none))).toContain("Agent: None is set up")
+  expect(named(rowsOf({}, none))).toContain("Agent: None is set up")
 })
 
 test("an Agent picked is found on another machine by its name, where its ID is another", () => {
   const there = { ...harness("claude"), id: "claude-2" }
-  const picked = picking({ ask: "Fix it", harness: harness("claude") })
-  expect(started(newRows(picked, known(both, { harnesses: [there] })))).toEqual(
-    ["task.new", { project: "banda", ask: "Fix it", harness: "claude-2" }]
-  )
+  const picked = { harness: harness("claude") }
+  expect(
+    started(rowsOf(picked, known(both, { harnesses: [there] }), "Fix it"))
+  ).toEqual([
+    "task.new",
+    { project: "banda", ask: "Fix it", harness: "claude-2" },
+  ])
 })
 
 test("with one machine it asks for none; in no Project it says so", () => {
-  const rows = newRows(picking({ project: id("m0") }), known([here]))
+  const rows = rowsOf({ project: id("m0") }, known([here]))
   expect(named(rows)).toEqual(["Project: No Project", "Agent: codex"])
 })
 
-test("a pick leads into it anew, on that Project's machine, with the words kept", () => {
-  const picked = picking({ ask: "Fix it" })
+test("a pick leads into it anew, on that Project's machine", () => {
+  const picked = picking()
   const projects = OFFERS.project(picked, known(both))
   expect(projects.map(({ title, chosen }) => [title, chosen])).toEqual([
     ["No Project", false],
@@ -112,11 +115,8 @@ test("a pick leads into it anew, on that Project's machine, with the words kept"
     ["site", false],
   ])
   const site = projects[2]!.inside!
-  expect([site.id, site.on, site.words]).toEqual([
-    "agents.new",
-    "site",
-    "Fix it",
-  ])
+  // The words typed are the menu's to keep.
+  expect([site.id, site.on, site.words]).toEqual(["agents.new", "site", ""])
   expect(OFFERS.machine(picked, known(both))[1]!.inside?.on).toBe("banda-arc")
   const agents = OFFERS.agent(picked, known(both))
   expect(agents.map(({ title, chosen }) => [title, chosen])).toEqual([

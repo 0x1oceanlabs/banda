@@ -5,6 +5,7 @@
  */
 import { type ComponentProps, memo, useState } from "react"
 import { cn } from "@banda/ui/lib/utils"
+import { KeyCaps } from "@banda/ui/components/kbd"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
 import { Switch } from "@banda/ui/components/switch"
 import {
@@ -41,10 +42,13 @@ import { bytes, monthDay } from "@banda/ui/lib/words"
 export const RowView = memo(function RowView({ row }: { row: Choice }) {
   switch (row.kind) {
     case "found": {
-      const { icon, title, detail, aside, keys, chosen, on, whole } = row.row
+      const { number, title, detail, aside, keys, chosen, on, whole } = row.row
       return (
         <Parts
-          icon={icon}
+          icon={
+            row.row.icon ??
+            (number && <KeyCaps keyOf={{ code: `Digit${number}` }} />)
+          }
           title={title}
           detail={detail}
           whole={whole}

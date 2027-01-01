@@ -159,24 +159,35 @@ export function branchInto(
 
 /** `path`, where `words` are typed, with `branch` gone into: in place of the
  * same source where it is on the way there, as what was picked in a list
- * changes what led to it. A source that keeps its words has them there. */
+ * changes what led to it. A source that keeps its words has them there, and
+ * its anew too. */
 export function goneInto(
   path: readonly Branch[],
   branch: Branch,
   words: string
 ): Branch[] {
+  if (branch.kind !== "inside") return [...path, branch]
   const same = path.findIndex(
-    (one) =>
-      one.kind === "inside" &&
-      branch.kind === "inside" &&
-      one.source.id === branch.source.id
+    (one) => one.kind === "inside" && one.source.id === branch.source.id
   )
-  const way = path.slice(0, same < 0 ? undefined : same)
-  const last = way.at(-1)
-  if (same < 0 && last?.kind === "inside" && keptIn(way) !== undefined)
-    way.splice(-1, 1, { ...last, source: { ...last.source, words } })
-  return [...way, branch]
+  if (same >= 0) {
+    const kept = keptIn(path.slice(0, same + 1))
+    return [
+      ...path.slice(0, same),
+      kept === undefined ? branch : keeping(branch, kept),
+    ]
+  }
+  const last = path.at(-1)
+  return last?.kind === "inside" && last.source.words !== undefined
+    ? [...path.slice(0, -1), keeping(last, words), branch]
+    : [...path, branch]
 }
+
+/** `branch`, its source with these words in its field. */
+const keeping = (branch: Inside, words: string): Inside => ({
+  ...branch,
+  source: { ...branch.source, words },
+})
 
 /** The route of "Locate folder" for a missing Project. */
 export function locateRoute(project: ProjectId): string {

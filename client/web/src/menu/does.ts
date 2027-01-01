@@ -7,8 +7,8 @@ import type { Did } from "@banda/ui/module"
 import { useActAt } from "./act-at"
 
 /** One act, told from another by its row and by its name: that of words sent
- * has the words. */
-export type Act = { id: string; name: string }
+ * has the words, and `unsent` keeps them (`MenuRow.unsent`). */
+export type Act = { id: string; name: string; unsent?: () => void }
 
 /** Does it, one at a time, and answers with what it did; none where it was
  * refused, which `problem` says where it was done (`path`), or a toast that
@@ -49,7 +49,10 @@ export function useDoes(path: object, words: string) {
     } catch (error) {
       clear()
       if (standing.current === path) refuse(path, error)
-      else toast.error(problemOf(error, act.name))
+      else {
+        act.unsent?.()
+        toast.error(problemOf(error, act.name))
+      }
       return undefined
     } finally {
       sending.current = undefined

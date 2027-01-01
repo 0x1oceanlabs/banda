@@ -554,7 +554,8 @@ export type MenuRow = {
   usual?: true | "kept" | "first"
   /** Chosen by the arrows or a click alone (`Action.byHand`). */
   byHand?: true
-  /** From 1 to 9, in a source that is `numbered`: what chooses it. */
+  /** From 1 to 9, in a source that is `numbered`: what chooses it, and its
+   * sign where it has no `icon`. */
   number?: number
   /** Its words are never cut: they take the lines they need, as an answer
    * the Person gives by them. */
@@ -578,6 +579,9 @@ export type MenuRow = {
   /** Whether it is on, for one that is turned on and off (`here`): drawn as
    * a switch at its end. */
   on?: boolean
+  /** Keeps the words `here` sent, where it was refused once the Person had
+   * left the step they typed them in: before that the field has them. */
+  unsent?: () => void
   /** What `Enter` does with it, in a word, as Start or Use; with none, the
    * title of its act by that key, or Open. */
   verb?: string
@@ -668,10 +672,11 @@ export type Source = {
   placeholder?: string
   /** The words the field starts with, `""` too, where they are what its rows
    * act with: the menu keeps what is typed there, as one goes on into a row
-   * and as one comes back out. With none each step starts empty. */
+   * and as one comes back out, and where a row leads into the same source
+   * anew. With none each step starts empty. */
   words?: string
   /** Gone into, a number typed first chooses the row that has it
-   * (`MenuRow.number`), and does nothing yet: each row shows its own as its sign. What is typed or
+   * (`MenuRow.number`), and does nothing yet. What is typed or
    * done there is over with it: no words of it start a Task, and its rows
    * come first no other time. */
   numbered?: true

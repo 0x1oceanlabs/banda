@@ -6,7 +6,6 @@
  */
 import type { ProjectId } from "@banda/contract"
 import type { Item } from "@banda/contract/agents"
-import { KeyCaps } from "@banda/ui/components/kbd"
 import type {
   Did,
   FindProps,
@@ -17,7 +16,6 @@ import type {
 } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { useRead } from "@banda/ui/hooks/use-read"
-import { placeIn } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { mayChange } from "@banda/ui/status"
 import {
@@ -167,8 +165,11 @@ export function askedRows(
   if (!ready) return [{ id: `agents.asked.open.${at.item}`, ...show }]
   const { answers, own } = ready
   // A number alone chooses, till a word follows it.
-  const named = placeIn(words) + 1
-  if (words && own && !answers.some(({ number }) => number === named))
+  if (
+    words &&
+    own &&
+    !answers.some(({ number }) => number?.toString() === words)
+  )
     return [
       {
         id: `agents.asked.own.${at.item}`,
@@ -186,10 +187,6 @@ export function askedRows(
       id: `agents.asked.${at.item}.${answer.id}`,
       title: answer.name,
       detail: answer.about,
-      // Its number is its sign: a tick would read as one given.
-      icon: answer.number < 10 && (
-        <KeyCaps keyOf={{ code: `Digit${answer.number}` }} />
-      ),
       number: answer.number,
       aside: answer.recommended && "Recommended",
       whole: true,

@@ -5,7 +5,10 @@ import { dayAt, MINUTE } from "@banda/ui/lib/words"
 import type { WindowApi } from "@banda/ui/module"
 import type { Listed } from "@banda/ui/pane"
 import { beforeEach, expect, test, vi } from "vitest"
-import { type Doing, inRows, keptUnsent, looksIn, standsIn } from "./look-in"
+import { draftIn } from "../thread/ask-about"
+import { type Doing, inRows, looksIn, standsIn } from "./look-in"
+
+vi.mock("../thread/ask-about", () => ({ draftIn: vi.fn() }))
 
 const project = "p1" as ProjectId
 const now = new Date(2026, 11, 31, 18, 30).getTime()
@@ -100,15 +103,7 @@ test("words typed are sent to it, and nothing else is offered with them", async 
   ])
   expect(await row!.here?.()).toEqual({ did: "Sent to Banda UI", back: true })
   expect(doing.send).toHaveBeenCalledExactlyOnceWith("2 more pictures")
-})
-
-test("words refused once the Person left are kept; before that the field has them", async () => {
-  const keep = vi.fn()
-  const refused = () => Promise.reject(new Error("refused"))
-  await expect(keptUnsent(refused(), () => true, keep)).rejects.toThrow()
-  expect(keep).not.toHaveBeenCalled()
-  await expect(keptUnsent(refused(), () => false, keep)).rejects.toThrow()
-  expect(keep).toHaveBeenCalledOnce()
-  await keptUnsent(Promise.resolve(), () => false, keep)
-  expect(keep).toHaveBeenCalledOnce()
+  // Refused once the Person left, they wait in its message box.
+  row!.unsent?.()
+  expect(draftIn).toHaveBeenCalledExactlyOnceWith("p1", "t1", "2 more pictures")
 })

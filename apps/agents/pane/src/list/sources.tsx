@@ -98,10 +98,7 @@ function FindAsk({ words, at, found }: FindProps) {
           {
             title: "Choose where it starts",
             icon: <SlidersHorizontalIcon />,
-            inside: newTaskIn({
-              project: entered ? project : starts,
-              ask: words,
-            }),
+            inside: newTaskIn({ project: entered ? project : starts }, words),
           },
           ...harnesses.map((harness): MenuAct => ({
             title: `Start on ${harness.name}`,

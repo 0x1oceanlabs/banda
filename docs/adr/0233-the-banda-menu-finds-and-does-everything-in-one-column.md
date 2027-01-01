@@ -82,8 +82,8 @@ the theme and turns on "keep awake" without leaving it.
      it. The window's rule 1 stays, one door for a function, and names this
      as its one exception.
    - Enter on a Task that asks looks into its Question. No ready answer is
-     chosen there till the Person moves to it or presses its number, and a
-     number only chooses: an Enter too many, or one held down, sends
+     chosen there till the Person moves to it or presses its number, and a number only
+     chooses, the same answer as on the Question's card: an Enter too many, or one held down, sends
      nothing more. Words of the Person's own answer it where it takes them,
      and a number they start with is theirs.
    - Its answers and what it is about stand whole, and are never cut: where that is

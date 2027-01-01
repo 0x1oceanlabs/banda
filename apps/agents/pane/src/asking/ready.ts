@@ -16,8 +16,9 @@ export type Reply = { choice: string; values?: Values }
 
 export type ReadyAnswer = {
   id: string
-  /** Its number on the Question's card: one number is one answer in both. */
-  number: number
+  /** Its number on the Question's card, 1 to 9: one number is one answer in
+   * both. */
+  number?: number
   name: string
   /** Its own line, as its Agent wrote it. */
   about?: string
@@ -84,6 +85,8 @@ export const readsOf = (
   words: string
 ) => (form || app ? unmarked(words).trim() : words)
 
+const numberAt = (place: number) => (place < 9 ? place + 1 : undefined)
+
 /** What `question` asks and is about, both whole; none where either is more
  * than words to read at a glance. */
 function saidOf(question: QuestionBody, field: Field | undefined) {
@@ -128,7 +131,7 @@ export function readyOf(question: QuestionBody): Ready | undefined {
       ...said,
       answers: once.map((choice) => ({
         id: choice.id,
-        number: choices.indexOf(choice) + 1,
+        number: numberAt(choices.indexOf(choice)),
         name: readsOf(question, choice.name),
         reply: { choice: choice.id },
       })),
@@ -150,7 +153,7 @@ export function readyOf(question: QuestionBody): Ready | undefined {
     ...said,
     answers: input.choices.map(({ value, name, description }, at) => ({
       id: value,
-      number: at + 1,
+      number: numberAt(at),
       name,
       ...(description && { about: glanceOf(description) }),
       ...(kept(question) &&
