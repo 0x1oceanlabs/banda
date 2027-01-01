@@ -310,8 +310,11 @@ export function Many({
               )
             }
             className={cn(
-              "flex h-6 items-center rounded-control border px-2 text-meta text-muted-foreground",
-              on && "border-primary bg-accent text-foreground"
+              "flex h-6 items-center rounded-control px-2 text-meta hover:text-foreground",
+              // Chosen as a `Segment` is, each on its own.
+              on
+                ? "bg-background text-foreground inset-ring inset-ring-border"
+                : "bg-foreground/6 text-muted-foreground"
             )}
           >
             {wordsOf(option)}

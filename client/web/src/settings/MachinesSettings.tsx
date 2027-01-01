@@ -23,13 +23,7 @@ import type { Serving } from "@banda/contract/network"
 import type { MachineIcon as Icon, Named } from "@banda/contract/machines"
 import { tomlOf } from "@banda/contract/settings"
 import { Button } from "@banda/ui/components/button"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@banda/ui/components/card"
+import { Card } from "@banda/ui/components/card"
 import { Input } from "@banda/ui/components/input"
 import { MachineIcon, MachineMark } from "@banda/ui/components/machine-icon"
 import {
@@ -40,6 +34,7 @@ import {
 import { Spinner } from "@banda/ui/components/spinner"
 import { Switch } from "@banda/ui/components/switch"
 import { BusySwitch, Stands, SwitchRow } from "./SwitchRow"
+import { whoseWords } from "./whose"
 import { useAccount } from "@banda/ui/hooks/use-harnesses"
 import { useProjects, useShellProject } from "@banda/ui/hooks/use-projects"
 import { useRead } from "@banda/ui/hooks/use-read"
@@ -93,7 +88,6 @@ import {
   NAME_MOST,
   pluggedInThere,
   powerRow,
-  renameWords,
   shellLine,
   showRows,
   shownOn,
@@ -111,10 +105,11 @@ import {
   factsWords,
   routeWords,
   stateWords,
+  whyWords,
 } from "../machines/words"
 import type { CustomRow, SectionProps } from "@banda/ui/settings"
 import { RemoveMachine } from "./RemoveMachine"
-import { Keyed, RowFrame } from "@banda/ui/components/setting-row"
+import { Group, Keyed, RowFrame } from "@banda/ui/components/setting-row"
 import { SettingRow } from "./SettingRow"
 import { AWAKE_UNTIL } from "../machines/by-hand"
 import { KeepAwakeRow } from "./KeepAwakeRow"
@@ -183,16 +178,10 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
   return (
     <>
       <ThisMachine engine={engine} named={here} hosts={hosts} lit={lit} />
-      <Card size="sm" role="group" aria-label="Other machines">
-        <CardHeader>
-          <CardTitle>Other machines</CardTitle>
-          <CardDescription>
-            Whose Projects this window shows. Changes apply at once.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex flex-col border-t px-0">
+      <div role="group" aria-label="Other machines">
+        <Group title="Other machines">
           {hosts.length === 0 && (
-            <p className="px-(--card-spacing) py-3 text-ui text-muted-foreground">
+            <p className="px-3 py-3 text-ui text-muted-foreground">
               No other machine yet. Add one below, and its Projects show under
               its name.
             </p>
@@ -214,8 +203,8 @@ export function MachinesSettings({ engine, lit, run }: SectionProps) {
             hosts={hosts}
             claude={claude}
           />
-        </CardContent>
-      </Card>
+        </Group>
+      </div>
       {hosts.length > 0 && <ShowCard name={here?.name} />}
     </>
   )
@@ -231,14 +220,8 @@ function ShowCard({ name }: { name?: string }) {
   )
   const here = name ?? "this machine"
   return (
-    <Card size="sm" role="group" aria-label="Show" className="pb-0">
-      <CardHeader>
-        <CardTitle>Show</CardTitle>
-        <CardDescription>
-          How windows on {here} show the machines.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col divide-y border-t px-0 *:px-(--card-spacing)">
+    <div role="group" aria-label="Show">
+      <Group title="Show" whose={whoseWords("machine", here)}>
         {showRows(here).map((row) => (
           <SettingRow
             key={row.key}
@@ -248,8 +231,8 @@ function ShowCard({ name }: { name?: string }) {
             Custom={row.key === "machines.rows" ? OnTasks : undefined}
           />
         ))}
-      </CardContent>
-    </Card>
+      </Group>
+    </div>
   )
 }
 
@@ -317,26 +300,16 @@ function ThisMachine({
     ? (["name", "icon"] as const).filter((key) => now[key] !== found[key])
     : []
   return (
-    <Card
-      size="sm"
+    <div
       role="group"
       aria-label="This machine"
       data-key="this"
-      className={cn("pb-0", lit === "this" && "ring-2 ring-primary/60")}
+      className={cn(lit === "this" && "rounded-card ring-2 ring-primary/60")}
     >
-      <CardHeader>
-        <CardTitle>This machine</CardTitle>
-        <CardDescription>
-          {withRefused(
-            "Every window shows this machine by this name and icon.",
-            refused
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col border-t px-0 pt-3">
+      <Group title="This machine">
         <Keyed
           dataKey="name"
-          className="flex flex-wrap items-center gap-3 px-(--card-spacing) pb-3"
+          className="flex flex-wrap items-center gap-3 px-3 py-3"
         >
           {refused ? (
             <span className="flex items-center gap-2 text-ui font-medium">
@@ -410,10 +383,11 @@ function ThisMachine({
               </div>
             )}
           </div>
+          {refused && (
+            <p className="w-full text-meta text-muted-foreground">{refused}</p>
+          )}
         </Keyed>
-        <div className="divide-y border-t empty:hidden [&>[data-key]]:px-(--card-spacing)">
-          <Members engine={engine} name={now.name} {...members} />
-        </div>
+        <Members engine={engine} name={now.name} {...members} />
         {AWAKE_ROWS.map(({ key, title, about }) => (
           <SwitchRow
             key={key}
@@ -424,23 +398,18 @@ function ThisMachine({
             busy={busy}
             refused={refused}
             onChange={(on) => awake.turn(key, on)}
-            className="border-t px-(--card-spacing) py-3"
           />
         ))}
-        <div className="border-t [&>[data-key]]:px-(--card-spacing)">
-          <KeepAwakeRow
-            name={now.name}
-            system={got?.system}
-            setting={keyed?.[AWAKE_UNTIL]}
-            busy={busy}
-            refused={refused}
-            onPick={(value) =>
-              ask(() =>
-                writeMachine(engine, AWAKE_UNTIL, value).then(() => true)
-              )
-            }
-          />
-        </div>
+        <KeepAwakeRow
+          name={now.name}
+          system={got?.system}
+          setting={keyed?.[AWAKE_UNTIL]}
+          busy={busy}
+          refused={refused}
+          onPick={(value) =>
+            ask(() => writeMachine(engine, AWAKE_UNTIL, value).then(() => true))
+          }
+        />
         <ServeDoor
           engine={engine}
           name={now.name}
@@ -452,27 +421,21 @@ function ThisMachine({
           }
           dataKey="serve-door"
           refused={refused}
-          className="border-t px-(--card-spacing) py-3"
         />
-        <div className="border-t [&>[data-key]]:px-(--card-spacing)">
-          <UpdatesRow named={now} engine={engine} live refused={refused} />
-        </div>
+        <UpdatesRow named={now} engine={engine} live refused={refused} />
         {got?.battery === true && (
-          <p className="flex items-center gap-2 border-t px-(--card-spacing) py-2.5 text-meta text-muted-foreground">
+          <p className="flex items-center gap-2 px-3 py-2.5 text-meta text-muted-foreground">
             <LaptopIcon className="size-3.5 shrink-0" />
             {lidWords(now.name, got.system)}
           </p>
         )}
         {problem && (
-          <p
-            role="alert"
-            className="px-(--card-spacing) pt-2 pb-3 text-meta text-destructive"
-          >
+          <p role="alert" className="px-3 pt-2 pb-3 text-meta text-destructive">
             {problem}
           </p>
         )}
-      </CardContent>
-    </Card>
+      </Group>
+    </div>
   )
 }
 
@@ -641,7 +604,7 @@ function HostRow({
       return true
     })
   const rename = (field: "name" | "icon", value: string | null) =>
-    writeThere(field, value, renameWords(name))
+    writeThere(field, value, awayWords(name))
   const pick = usePicks((icon: Icon) => rename("icon", icon))
   const test = () =>
     void ask(async () => {
@@ -682,13 +645,13 @@ function HostRow({
   const words = shownTest && testWords(shownTest, name)
   const found = shownTest && foundNamed(shownTest, name)
   return (
-    <div data-key={key} className="flex flex-col border-b last:border-b-0">
+    <div data-key={key} className="flex flex-col">
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setToggled({ lit, open: !open })}
         className={cn(
-          "flex min-h-11 items-center gap-2 px-(--card-spacing) text-left text-ui hover:bg-accent/40",
+          "flex min-h-11 items-center gap-2 px-3 text-left text-ui hover:bg-accent/40",
           lit === key && "bg-accent/60"
         )}
       >
@@ -723,8 +686,8 @@ function HostRow({
         <div className="flex flex-col pb-1 pl-6">
           {why && (
             <p className="flex items-center gap-3 px-3 pt-1 pb-2 text-meta text-muted-foreground">
-              <span className="min-w-0 flex-1">
-                {name}: {why}
+              <span className="min-w-0 flex-1" title={why}>
+                {whyWords(name, why)}
               </span>
               {state.state === "away" && (
                 <Button
@@ -751,7 +714,7 @@ function HostRow({
               about={withRefused(
                 live
                   ? `Set on ${name}. Every window shows it the same.`
-                  : `${renameWords(name)}.`,
+                  : `${awayWords(name)}.`,
                 refused
               )}
             >
@@ -765,7 +728,7 @@ function HostRow({
                           size="sm"
                           variant="outline"
                           disabled={!live || busy}
-                          title={live ? undefined : renameWords(name)}
+                          title={live ? undefined : awayWords(name)}
                         />
                       }
                     >
@@ -777,7 +740,7 @@ function HostRow({
                         about={
                           live
                             ? `Written on ${name}, for every window.`
-                            : `${renameWords(name)}.`
+                            : `${awayWords(name)}.`
                         }
                         taken={takenBy(others)}
                         project={host.projects.at(0)}
@@ -1102,7 +1065,6 @@ function ServeDoor({
   refused,
   row,
   dataKey,
-  className,
 }: {
   engine: Engine
   name: string
@@ -1114,7 +1076,6 @@ function ServeDoor({
   /** Drawn as a row of another machine's, not this one's card. */
   row?: boolean
   dataKey: string
-  className?: string
 }) {
   const [serving, setServing] = useState<Serving>()
   // Why the machine does not say, as one whose Banda is older than this.
@@ -1167,7 +1128,6 @@ function ServeDoor({
       busy={busy || !ready}
       refused={refused}
       onChange={onTurn}
-      className={className}
     />
   )
 }

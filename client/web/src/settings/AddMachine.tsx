@@ -346,7 +346,7 @@ export function AddMachine({
     connect(value)
   }
   return (
-    <div className="flex flex-col gap-2 border-t px-(--card-spacing) pt-3 pb-1">
+    <div className="flex flex-col gap-2 px-3 py-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <span className="text-ui font-medium">Add a machine</span>
         <span className="text-meta text-muted-foreground">

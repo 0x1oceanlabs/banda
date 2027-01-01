@@ -166,6 +166,23 @@ export const whereWhy = ({ name, state }: Shown): string | undefined =>
     ? state.why
     : undefined
 
+/** The words of `text` alone, a space at each end: for one in another. */
+const wordsIn = (text: string) =>
+  ` ${text.replace(/[^\p{L}\p{N}-]+/gu, " ").trim()} `
+
+/** Why machine `name` is out of reach, `why` as its road says it ("it
+ * stopped answering through ssh: it answered no ping twice"), in one
+ * sentence of the machine; the whole of it is its tooltip. It reads the
+ * engine's English (`ended` in the network's holding.rs) until the cause
+ * comes as a type (#5904). */
+export function whyWords(name: string, why: string): string {
+  if (/\bstopped answering\b/.test(why)) return `${name} stopped answering.`
+  if (why.startsWith("it ")) return `${name}${why.slice(2)}`
+  // Its door's address names it too, and not as who it is about.
+  const named = !why.startsWith("its ") && wordsIn(why).includes(wordsIn(name))
+  return named ? why : `${name}: ${why}`
+}
+
 /** The two Bandas of a live machine whose engine said what this window
  * cannot read (#2026): its build and version, and this window's. */
 export type Bandas = Pick<

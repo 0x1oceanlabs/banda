@@ -240,8 +240,8 @@ test("what went wrong is Settings' own words, the window's, main's over the brid
   ).toBe("Too long.")
   expect(failedWords(new Error("x"))).toBe("Something went wrong. Try again.")
   // Settings' own words, and the window's without the desktop.
-  expect(failedWords(new Told("Rename arc when it is back"))).toBe(
-    "Rename arc when it is back"
+  expect(failedWords(new Told("Set it on arc when it is back"))).toBe(
+    "Set it on arc when it is back"
   )
   expect(failedWords(new Error(ELSEWHERE))).toBe(
     "Only Banda's app reaches other machines."
