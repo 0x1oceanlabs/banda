@@ -188,7 +188,8 @@ export const stricter = (one: Mode, other: Mode): Mode =>
   freely(other) < freely(one) ? other : one
 
 /** `settings` in `mode`, by an Agent of its own `modes`: its own one of that
- * shield, or else the freest below it, as its engine runs it. Where Banda
+ * shield, or else the freest below it, as its engine runs it (the test
+ * `a_mode_the_harness_lacks_falls_to_the_freest_one_below_it`). Where Banda
  * knows none of them, Banda's word alone. */
 export function inMode(
   settings: Settings,
