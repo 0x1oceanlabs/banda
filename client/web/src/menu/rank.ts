@@ -3,6 +3,7 @@
  * of them Enter takes (ADR 0017, decision 5): the one place that ranks.
  */
 import type { MenuRow } from "@banda/ui/module"
+import { addsHome } from "./add"
 import type { Choice } from "./menu"
 
 /** What a source that offers its rows used most (`Source.used`) shows
@@ -81,19 +82,24 @@ export type Picked = { index: number; id?: string }
 /** The list's first row, which no one picked. */
 export const FIRST: Picked = { index: 0 }
 
-/** Whether only the arrows or a click choose `row` (`MenuRow.byHand`). */
+/** Whether only the arrows or a click choose `row` (`MenuRow.byHand`), as
+ * the one that makes the whole home folder a Project. */
 export function isByHand(row: Choice): boolean {
-  return row.kind === "found" && row.row.byHand === true
+  return (row.kind === "found" && row.row.byHand === true) || addsHome(row)
 }
 
 /** The place of the row Enter does, -1 for none: the row picked, wherever
  * the rows found later put it, or the one now in its place. One
  * chosen by hand alone must be the very row picked, as what the sources
- * find later can put it where another was. */
+ * find later can put it where another was. Where that is the home folder's,
+ * the first folder in it is chosen in its place. */
 export function chosenAt(rows: readonly Choice[], picked: Picked): number {
   const named =
     picked.id === undefined ? -1 : rows.findIndex(({ id }) => id === picked.id)
   const at = named >= 0 ? named : Math.min(picked.index, rows.length - 1)
   const row = rows[at]
-  return row && isByHand(row) && row.id !== picked.id ? -1 : at
+  if (!row || !isByHand(row) || row.id === picked.id) return at
+  return addsHome(row)
+    ? rows.findIndex((one) => one.kind === "folder" && !one.up)
+    : -1
 }

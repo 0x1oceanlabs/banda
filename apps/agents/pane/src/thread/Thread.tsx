@@ -947,6 +947,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           first={newArc !== undefined && args.first === true}
           disabled={sending}
           onAccount={startOn}
+          onConnect={choice.setConnecting}
           onTry={(words) => composer.current?.example(words)}
           instead={props.instead}
         />

@@ -292,6 +292,16 @@ export function pathAdding(
   return create ? undefined : { locate: inside.project.id, folder }
 }
 
+/** Whether `row` adds the home folder as the path field starts in it, where
+ * one Enter too many would (#5778). One typed by its whole path is meant. */
+export function addsHome(row: Choice): boolean {
+  return (
+    row.kind === "adding" &&
+    "create" in row.how &&
+    /^~\/*$/.test(row.how.folder)
+  )
+}
+
 /** The folder on disk adding `how` looks at first, there or to be made,
  * as the Person has not said whether to trust it yet. A new Project from
  * a name, under Banda's root, asks nothing, and a located one keeps its
@@ -363,7 +373,12 @@ export function addRows(
     return fileRows(query, browsed)
   const { create, folders } = folderRows(query, browsed)
   const how = query ? pathAdding(inside, query, create) : undefined
-  return how ? [{ kind: "adding", id: "adding", how }, ...folders] : folders
+  if (!how) return folders
+  const adding: Choice = { kind: "adding", id: "adding", how }
+  // Enter goes into the first folder there: not one of the path before,
+  // while the home folder is read.
+  if (addsHome(adding) && browsed?.partial !== query) return [adding]
+  return [adding, ...folders]
 }
 
 /** The rows of a Project's file's path field: the folder above, then the

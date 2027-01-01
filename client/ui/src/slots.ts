@@ -203,6 +203,9 @@ export type ConnectProps = {
   startsOn?: string
   /** Hears which account was made ready. */
   onReady: (account: string) => void
+  /** Hears whether its rows show: no Agent is ready then, and they say so
+   * of each. One function for as long as it is there. */
+  onRows?: (show: boolean) => void
   otherwise: ReactNode
 }
 

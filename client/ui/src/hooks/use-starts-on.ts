@@ -74,7 +74,9 @@ export const stopWords = (stop: AccountStop | undefined) => stop && STOPS[stop]
  * the default has room. */
 export function startsOnWords(
   starts: StartsOn,
-  harnesses: readonly HarnessView[]
+  harnesses: readonly HarnessView[],
+  /** The fallback chosen in the settings, with room or not. */
+  fallback: string | undefined
 ): string | undefined {
   if (!starts.out) return undefined
   const name = (id: string) => harnesses.find((h) => h.id === id)?.name ?? id
@@ -86,7 +88,7 @@ export function startsOnWords(
       ? `${name(starts.default)}'s account ${stop.is}`
       : `${name(starts.default)} is out${until === undefined ? "" : ` until ${clock(until)}`}`
   if (!starts.fallback)
-    return `${out}: new Tasks start on it still, as no signed-in fallback has room.`
+    return `${out}: new Tasks start on it still${fallback ? ", as no signed-in fallback has room" : ""}.`
   const till = starts.out.signed_out
     ? ` till ${name(starts.default)} signs in again`
     : stop

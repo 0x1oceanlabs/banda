@@ -108,6 +108,14 @@ From the audit (`2-code.md`):
    waits for the pointer to leave. There is no ghost line and no dimmed
    card, no hold by a key, a popup or check mode, and no motion of the
    list's own but a fade in._
+
+   _Amended 2027-01-01 (#5778, finding 4): a new card no longer waits
+   where it can come in below the pointer. It comes at once at its part's
+   end, and its part with it where that was not drawn, while every other
+   card keeps its place; as its Task goes on, it goes to its next part's
+   end. It waits as before where it would move the row at the pointer or
+   one above it; so do a child at work, an Arc's line, and what is put off
+   or archived._
 7. **One view, grouped or not.**
 
    _Amended 2026-12-21 by Roma (#4976). The new window offers Inbox

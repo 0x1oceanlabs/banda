@@ -136,6 +136,7 @@ export function Under({
   first,
   disabled,
   onAccount,
+  onConnect,
   onTry,
   instead,
 }: {
@@ -146,6 +147,8 @@ export function Under({
   first: boolean
   disabled: boolean
   onAccount: (account: string) => void
+  /** Hears whether what sets an Agent up shows. */
+  onConnect: (show: boolean) => void
   /** Puts an example's words in the message box, for the Person to send. */
   onTry: (words: string) => void
   /** What the Window offers in its place, as a new tile's first screen
@@ -180,6 +183,7 @@ export function Under({
           startsOn={account}
           // The Thread starts on the one the Person made ready.
           onReady={(ready) => ready !== account && onAccount(ready)}
+          onRows={onConnect}
           otherwise={tries}
         />
       ) : (

@@ -84,6 +84,13 @@ export const inBlock = (item: Item | undefined): boolean =>
     ? item.open !== undefined
     : item?.piece.kind === "pane" && item.piece.under === "block"
 
+/** Whether `item` is the head of what follows it in its region. */
+export const isHead = (item: Item): boolean =>
+  item.kind === "piece" &&
+  (item.piece.kind === "head" ||
+    item.piece.kind === "group" ||
+    item.piece.kind === "section")
+
 /** Between two rows of one part, and between two regions, in px. The open
  * Task's block has no gap of its own: a row chosen moves no other. */
 export const ROW_GAP = 1
