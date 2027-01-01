@@ -189,7 +189,7 @@ export function DevicesSettings({ engine }: SectionProps) {
                   <span className="truncate text-ui font-medium">
                     {device.name}
                   </span>
-                  <span className="text-meta text-muted-foreground">
+                  <span className="text-meta wrap-anywhere text-muted-foreground">
                     {pairedWords(
                       device,
                       now,
