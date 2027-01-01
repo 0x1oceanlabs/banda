@@ -180,6 +180,28 @@ export function pickOwn(
   return { ...settings, own_mode: id, ...(shield && { mode: SHIELDS[shield] }) }
 }
 
+/** How freely the Agent acts in `mode`, in the order of {@link MODES}. */
+const freely = (mode: Mode) => MODES.findIndex((one) => one.id === mode)
+
+/** The one of two modes that lets the Agent act less freely. */
+export const stricter = (one: Mode, other: Mode): Mode =>
+  freely(other) < freely(one) ? other : one
+
+/** `settings` in `mode`, by an Agent of its own `modes`: its own one of that
+ * shield, or else the freest below it, as its engine runs it. Where Banda
+ * knows none of them, Banda's word alone. */
+export function inMode(
+  settings: Settings,
+  modes: readonly OwnMode[],
+  mode: Mode
+): Settings {
+  for (const { id } of MODES.slice(0, freely(mode) + 1).reverse()) {
+    const own = modes.find((one) => one.shield && SHIELDS[one.shield] === id)
+    if (own) return pickOwn(settings, modes, own.id)
+  }
+  return { ...settings, mode, own_mode: undefined }
+}
+
 /** A mode's name, as its menu says it. */
 export function modeName(mode: Mode): string {
   return modeOf(mode).name

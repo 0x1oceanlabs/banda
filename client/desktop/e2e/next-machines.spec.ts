@@ -5,11 +5,13 @@
  * settings. Its pictures are `next-machines-*.png`, in the dark and the
  * light.
  */
-import { renameSync, writeFileSync } from "node:fs"
+import { readFileSync, renameSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
+  addWork,
+  draftTask,
   GLASS,
   git,
   leaveSidebar,
@@ -17,6 +19,7 @@ import {
   send,
   sidebarOf,
   sized,
+  startsIn,
   wallpaper,
   type Window,
 } from "./window"
@@ -160,4 +163,49 @@ test("a shared Project follows a changed origin on another machine and its menu 
   await expect(task).toHaveAttribute("aria-selected", "true")
   await expect(list).toBeFocused()
   await expect(list).toHaveAttribute("data-keyed", "")
+})
+
+test("a mode picked in New goes along to a machine with another Agent, never to a freer one, and Send waits till its accounts are read (#5903)", async () => {
+  test.setTimeout(240_000)
+  arc = newArc()
+  const harnesses = join(arc.dir, "config/harnesses.toml")
+  const theirs = readFileSync(harnesses, "utf8")
+  writeFileSync(
+    harnesses,
+    theirs.replace('"fake"', '"other"').replace('"Fake AI"', '"Other AI"')
+  )
+  stopArc = await arc.start()
+  window = await withArc(arc)
+  const { page } = window
+  await sized(window, 1440)
+  await addWork(window)
+  // Each Agent says its modes with its first turn.
+  await send(window, "hello")
+  await draftTask(window)
+  const draft = page.locator("[data-draft]")
+  const mode = draft.getByRole("button", { name: /^Mode: / })
+  await mode.click()
+  await page.getByRole("menuitemradio", { name: /^Accept edits/ }).click()
+  await expect(mode).toHaveAccessibleName("Mode: Accept edits")
+  await startsIn(draft, { name: "No Project" })
+  await startsIn(draft, { on: "arc" })
+  // Sent at once, it starts there by Banda's word for that mode.
+  const box = draft.getByRole("textbox", { name: /^Message to / })
+  await box.fill("which settings")
+  await box.press("Enter")
+  await expect(
+    page.locator("[data-next-card]").getByText(/^Mode acceptEdits, model /)
+  ).toBeVisible()
+
+  // Its Agent said its own modes by now: the one of that shield shows.
+  await draftTask(window)
+  await mode.click()
+  await page.getByRole("menuitemradio", { name: /^Accept edits/ }).click()
+  await startsIn(draft, { name: "No Project" })
+  await startsIn(draft, { on: "arc" })
+  await expect(
+    draft.getByRole("textbox", { name: "Message to Other AI" })
+  ).toBeVisible()
+  await expect(mode).toHaveAccessibleName("Mode: Accept edits")
+  await shoot(window, "mode")
 })

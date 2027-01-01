@@ -28,10 +28,9 @@ export function useStarting(
     sending,
     images,
     keep,
-    keepPane,
   }: Pick<
     ReturnType<typeof useThreadSession>,
-    "works" | "harness" | "draft" | "sending" | "images" | "keep" | "keepPane"
+    "works" | "harness" | "draft" | "sending" | "images" | "keep"
   >
 ) {
   const harnesses = useHarnesses(engine)
@@ -42,7 +41,11 @@ export function useStarting(
   // they are in the draft.
   const [keeping, setKeeping] = useState(0)
   const joining = images.busy || keeping > 0
-  const keeps = useEffectEvent(keepPane)
+  // It is no empty New from then on.
+  const keeps = useEffectEvent(() => {
+    if (args.thread === null && !args.draft && !args.kept)
+      update({ ...args, kept: true })
+  })
   useEffect(() => {
     if (joining) keeps()
   }, [joining])

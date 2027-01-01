@@ -56,8 +56,16 @@ import { attachImage } from "../composer/images"
 import type { Values } from "../asking/form"
 import { harnessName, harnessShort, useHarnesses } from "../harnesses"
 import { useDefaultsProject, useHarnessDefaults, useOwnOffer } from "./defaults"
-import { choseOn, type Drafted, draftedOn, modelsOf } from "./drafted"
+import {
+  choseOn,
+  type Drafted,
+  draftedOn,
+  held,
+  modelsOf,
+  pickedIn,
+} from "./drafted"
 import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
+import { useWhenRead } from "./when-read"
 import { useThread } from "./live-thread"
 import { useImageReader } from "../entries/parts/MessageImages"
 import { keepFile } from "@banda/ui/lib/upload"
@@ -124,9 +132,8 @@ export type ThreadArgs = {
    * the draft is there after a restart (#838). */
   draft?: string
   /** Something of its Person's is in a new Thread before its draft has a
-   * key: where it starts or its model is chosen, a file is on its way, or
-   * its first message is being sent. So it is no empty New
-   * (`PaneKind.empty`, #5795). */
+   * key: where it starts is chosen, a file is on its way, or its first
+   * message is being sent: no empty New (`PaneKind.empty`, #5795). */
   kept?: true
   /** A Thread not yet started will work in a Copy of its Project's folder
    * (ADR 0145), or in the folder, as its Person chose for it: kept with
@@ -137,6 +144,8 @@ export type ThreadArgs = {
    * and its Harness, as the one it goes to may have it by another ID: it
    * starts on it there, or says that it cannot (ADR 0231, decision 4). */
   wanted?: { name: string; harness: string }
+  /** The model and the mode its Person chose, kept as `copy` is (#5903). */
+  picks?: Drafted
   /** A Task not yet started will be an Arc from its first message, which
    * hears the Project it starts in, or every one in none (#3842). */
   arc?: true
@@ -369,8 +378,10 @@ export function useThreadSession({
   const machineChooses = thread === null && !args.harness
   // What its Person chose so far; a model picked has its say in which
   // account it starts on, while its machine chooses that.
-  const [drafts, setDrafts] = useState<Drafted>({ by: {} })
-  const picked = machineChooses ? drafts.picked : undefined
+  const drafts = held(args.picks)
+  const picked = machineChooses
+    ? pickedIn(drafts, offered, everyDefaults)
+    : undefined
   const models = useMemo(() => modelsOf(everyDefaults), [everyDefaults])
   const first = useStartsOn(engine, `${told.count} ${models}`, {
     waitForChanges: machineChooses && !!writes,
@@ -471,7 +482,7 @@ export function useThreadSession({
   )
   const ownOffer = useOwnOffer(
     engine,
-    readIn,
+    readIn ?? undefined,
     thread === null && none ? harness : null,
     defaults?.offer
   )
@@ -488,19 +499,10 @@ export function useThreadSession({
     const sent = engine.commandAt(method, params, target, undefined, { once })
     return (await sent).answer
   }
-  // It is no empty New from here on.
-  const keepPane = () => {
-    const { thread, draft, kept } = now.current
-    if (thread === null && !draft && !kept)
-      update({ ...now.current, kept: true })
-  }
   const chose = (next: Settings, again = false) => {
     const was = settings ?? DEFAULT_SETTINGS
-    const { options } = offer
-    setDrafts((drafts) =>
-      choseOn(harness, drafts, was, next, options, harnesses, again)
-    )
-    keepPane()
+    const picks = choseOn(harness, drafts, was, next, offer, harnesses, again)
+    update({ ...args, picks })
   }
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
@@ -671,6 +673,8 @@ export function useThreadSession({
   // drawn again as its machine shows away.
   const { state: reach } = useStatus(engine)
   const out = reach === "away" || reach === "refused" || engine.stale
+  const reading = { out, readIn, every: everyDefaults, first }
+  const whenRead = useWhenRead(engine, args.picks, reading, go)
   const [unsent, setUnsent] = useState<{ text: string }>()
   const took = useRef<string>(undefined)
   useEffect(() => {
@@ -863,14 +867,13 @@ export function useThreadSession({
     canPick: everyDefaults !== undefined,
     modeShown: !unplaced || everyDefaults?.[harness] !== undefined,
     /** Whether the Thread plans first, when its Harness offers plans. */
-    plan: offer.plans ? settings?.plan : undefined,
+    plan: offer.plans || settings?.plan ? settings?.plan : undefined,
     setPlan: (plan: boolean) => settings && configure({ ...settings, plan }),
     /** Where the composer keeps its draft (`useDraftKey`). */
     draft,
     /** What the Person sent, for ↑ in the composer. */
     history: () => (state ? sent(state) : []),
     images,
-    keepPane,
     findFiles,
     keep,
     asking,
@@ -901,9 +904,9 @@ export function useThreadSession({
         void (told ?? toast)(why)
         return false
       }
-      return whenBack === undefined
-        ? go(text, images, steer, undefined, undefined, replies, told, went)
-        : sendWhenBack(text, images, replies)
+      if (whenBack) return sendWhenBack(text, images, replies)
+      const say = whenRead ? ((await sending.act(whenRead)) ?? go) : go
+      return say(text, images, steer, undefined, undefined, replies, told, went)
     },
     /** Send's tooltip at `now` while a message waits for the machine, as
      * Send then does: "Sends once arc is back, until 14:42 ↵"; none while

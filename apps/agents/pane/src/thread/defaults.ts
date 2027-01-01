@@ -12,18 +12,21 @@ import { useProjects } from "@banda/ui/hooks/use-projects"
 import { openProjects } from "@banda/ui/lib/projects"
 
 /** Where a new Thread's defaults are read: its own `project`; in No
- * Project, which has none, the first open Project of its machine; none
- * while there is no such Project. */
+ * Project, which has none, the first open Project of its machine; `null`
+ * where there is no such Project, and none while its list is not read. */
 export function useDefaultsProject(
   engine: Engine,
   project: ProjectId | undefined
-): ProjectId | undefined {
+): ProjectId | null | undefined {
   const { listed } = useProjects(engine)
   if (project) return project
-  return listed.state === "ready"
-    ? openProjects(listed.value).find((one) => !one.archived)?.id
-    : undefined
+  if (listed.state === "loading") return undefined
+  if (listed.state !== "ready") return null
+  const first = openProjects(listed.value).find((one) => !one.archived)
+  return first?.id ?? null
 }
+
+const NONE: Record<string, Defaults> = {}
 
 /** The facts that say a Harness offers something new. */
 const OFFERED = {
@@ -36,7 +39,8 @@ const OFFERED = {
  * fence allows, or agents.toml's, what the Harness last offered, such as
  * its models, and the accounts its machine starts one on. Read again as
  * that machine's agents.toml is `told` to read otherwise. One its engine
- * refuses is left out, and hides none of the others.
+ * refuses is left out, and hides none of the others: with each refused it
+ * is empty.
  */
 export function useHarnessDefaults(
   engine: Engine,
@@ -80,6 +84,7 @@ export function useHarnessDefaults(
         }
   }, [engine, project, ids])
   const live = useLive(engine, project, source, told)
+  if (live.state === "refused") return NONE
   return live.state === "ready" ? live.view.each : undefined
 }
 

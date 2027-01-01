@@ -1209,11 +1209,17 @@ test("a new Thread's Project picker lists its machine's Projects, then those onl
   await expect(
     draft.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
+  // The mode picked here goes along to arc (#5903).
+  const mode = draft.getByRole("button", { name: /^Mode: / })
+  await mode.click()
+  await menu.getByRole("menuitemradio", { name: /^Accept edits/ }).click()
+  const picked = (await mode.getAttribute("aria-label"))!
   await startsIn(draft, { on: "arc" })
   await expect(onArc).toBeVisible()
   await expect(
     draft.getByRole("button", { name: "Project: No Project" })
   ).toBeVisible()
+  await expect(mode).toHaveAttribute("aria-label", picked)
   const scratch = draft.getByRole("textbox", { name: "Message to Fake AI" })
   await scratch.fill("Scratch on arc")
   await scratch.press("Enter")
