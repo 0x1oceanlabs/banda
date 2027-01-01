@@ -55,7 +55,10 @@ test("the row names the Arc, and Tab any other; with no Arc or no words there is
   expect(arcRow([], "hi")).toBeUndefined()
   expect(arcRow(arcs, "")).toBeUndefined()
   const row = arcRow(arcs, "hi")
+  // Never in the place of another that was picked.
   expect(row).toMatchObject({
+    id: "agents.ask.arc.Banda ARC",
+    byHand: true,
     title: "Ask Banda ARC",
     detail: "“hi”",
     verb: "Send",

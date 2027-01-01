@@ -90,6 +90,7 @@ function askOf(asking: Asking, project?: ProjectId): ListedAsk {
     by: asking.item,
     calls: headline(asking.held ?? asking.title),
     ...(asking.asker ? { asker: asking.asker } : {}),
+    ...(asking.side ? { side: asking.side } : {}),
     ...(asking.held ? { heldMessage: true as const } : {}),
     ...(answers.length ? { answers } : {}),
   }

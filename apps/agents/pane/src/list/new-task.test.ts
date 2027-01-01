@@ -76,7 +76,7 @@ test("it says where it starts and on which Agent, its machine's own unless one i
     ).toEqual(["task.new", { project: "banda", ask }])
 })
 
-test("a pick holds while its machine has not said its Agents, and nothing untrue is said of them", () => {
+test("a pick holds while its machine has not said its Agents, starts on none there, and nothing untrue is said of them", async () => {
   const silent = known(both, { harnesses: undefined, starts: undefined })
   const rows = newRows(
     picking({ ask: "Fix it", harness: harness("claude") }),
@@ -84,7 +84,8 @@ test("a pick holds while its machine has not said its Agents, and nothing untrue
   )
   expect(named(rows)).toContain("Agent: claude")
   expect(named(newRows(picking(), silent))).toContain("Agent")
-  expect(started(rows)![1]).toMatchObject({ harness: "claude" })
+  // Its ID may be another Agent's there.
+  await expect(rows[0]!.here?.()).rejects.toThrow("has not answered yet")
   const none = known(both, { harnesses: [] })
   expect(named(newRows(picking(), none))).toContain("Agent: None is set up")
 })

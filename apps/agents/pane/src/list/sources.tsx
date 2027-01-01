@@ -43,7 +43,10 @@ export function arcRow(
   })
   return {
     ...act(first),
-    id: "agents.ask.arc",
+    // By hand alone, and by its Arc: where another comes first meanwhile, as
+    // one's machine goes away, the words go to none that was not picked.
+    id: `agents.ask.arc.${first.listed.id}`,
+    byHand: true,
     detail: `“${words}”`,
     verb: "Send",
     acts: arcs.map((arc) => ({

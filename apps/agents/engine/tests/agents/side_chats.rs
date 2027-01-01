@@ -1103,8 +1103,16 @@ async fn what_a_side_chat_asks_stands_on_its_tasks_row() {
     let listed = world.listed(&task).await;
     let found = &listed.asking[0];
     assert_eq!(
-        (found.item, found.asker.as_deref()),
-        (question, Some("Side chat"))
+        (
+            found.item,
+            found.asker.as_deref(),
+            found.side.map(|id| id.to_string())
+        ),
+        (
+            question,
+            Some("Side chat"),
+            side.as_str().map(str::to_owned)
+        )
     );
     // The engine says it after the change: answered before that, the row
     // would stand as it did, with nothing to say.

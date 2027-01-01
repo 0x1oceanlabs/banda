@@ -97,6 +97,7 @@ pub fn asking_rows(sql: &Connection, thread: ThreadId) -> Result<Vec<AskingRow>,
             title: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
             choices,
             asker: None,
+            side: None,
             held: row.get(5)?,
             // The rule's own test is `own_asks::asked_with_ask`; a store
             // names its constant and calls no rule.

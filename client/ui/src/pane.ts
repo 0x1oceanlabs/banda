@@ -727,10 +727,12 @@ export type Need = {
 
 /** A Question that waits, as `Listed` says the first; `by` names it as
  * `Stands.by` does. */
-export type ListedAsk = { by: string } & Pick<
-  Listed,
-  "calls" | "asker" | "heldMessage" | "answers"
->
+export type ListedAsk = {
+  by: string
+  /** What it is read in, by its id, where that is not the Item itself: a side
+   * chat of it. */
+  side?: string
+} & Pick<Listed, "calls" | "asker" | "heldMessage" | "answers">
 
 /** One way to answer a call: an action, by its id, with its args. */
 export type Answering = {

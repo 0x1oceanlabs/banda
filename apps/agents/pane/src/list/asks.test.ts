@@ -39,6 +39,14 @@ test("a Task that asks leads to its first Question, unless it is out of reach or
     expect(asksIn(task(more), project)).toBeUndefined()
 })
 
+test("what a side chat asks is read in it, and opens its Task", () => {
+  const asks = [{ by: "q1", calls: "Run it?", side: "s1" }]
+  const Find = asksIn(task({ asks }), project)!.inside.Find as (
+    props: object
+  ) => { props: object }
+  expect(Find({}).props).toMatchObject({ task: "t1", thread: "s1", item: "q1" })
+})
+
 const at = { project, task: "t1", item: "q1" }
 const question = {
   kind: "question",

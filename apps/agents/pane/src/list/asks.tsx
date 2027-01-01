@@ -46,6 +46,8 @@ export function asksIn(item: Listed, project: ProjectId): Led | undefined {
   if (!first || item.away || !mayChange(item)) return undefined
   const at = {
     task: item.id,
+    // What a side chat asks is in no page of its Task's.
+    thread: first.side ?? item.id,
     item: first.by,
     who: item.by ?? "the Agent",
     ...(first.asker && { asker: first.asker }),
@@ -64,19 +66,21 @@ export function asksIn(item: Listed, project: ProjectId): Led | undefined {
 }
 
 type At = { project: ProjectId; task: string; item: string }
-/** The Harness that asks, and the sub-agent, where one does. */
-type By = { who: string; asker?: string }
+/** The Thread it is asked in, the Harness that asks, and the sub-agent or
+ * the side chat, where one does. */
+type By = { thread: string; who: string; asker?: string }
 
 function Asked({
   at: { engine, project },
   task,
+  thread,
   item,
   who,
   asker,
   words,
   found,
 }: FindProps & Omit<At, "project"> & By) {
-  const live = useQuestion(engine, { project, task, item })
+  const live = useQuestion(engine, { project, task: thread, item })
   const body = live.state === "ready" ? live.view.items[0]?.body : undefined
   const question = body?.kind === "question" ? body : undefined
   // A Harness's permission is a call's title, as its path alone: what the
@@ -84,8 +88,8 @@ function Asked({
   const permission =
     question && !question.form && !byApp(question) && !byOther(question)
   const readTurn = useCallback(
-    () => engine.call("agents.task", { thread: task, latest: 1 }, { project }),
-    [engine, project, task]
+    () => engine.call("agents.task", { thread, latest: 1 }, { project }),
+    [engine, project, thread]
   )
   const turn = useRead(permission ? readTurn : null)
   const does = useMemo(

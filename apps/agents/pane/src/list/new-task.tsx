@@ -141,16 +141,29 @@ export function newRows(picked: Picked, known: Known): MenuRow[] {
     whole: true,
     icon: harness ? <Emblem of={harness} /> : <SquarePenIcon />,
     verb: "Start",
-    run: (window) =>
-      window.run("task.new", {
-        project,
-        ask,
-        // One not picked is its machine's to choose, as it starts.
-        ...(own && { harness: own.id }),
-      }),
+    // Its ID may be another's on a machine that has not said its own yet.
+    ...(own && !known.harnesses
+      ? { here: () => notYet(on?.name ?? "This machine") }
+      : {
+          run: (window) =>
+            window.run("task.new", {
+              project,
+              ask,
+              // One not picked is its machine's to choose, as it starts.
+              ...(own && { harness: own.id }),
+            }),
+        }),
   }
   return [start, ...rows]
 }
+
+const notYet = (machine: string) =>
+  Promise.reject(
+    new Refused({
+      code: "invalid",
+      message: `${machine} has not answered yet`,
+    })
+  )
 
 const LISTS = { project: "Project", agent: "Agent", machine: "Machine" }
 
