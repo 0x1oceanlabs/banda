@@ -36,17 +36,7 @@ export const MEASURES: Outside[] = [
       "client/web/src/next/bar/Bar.tsx: min-h-8.5",
       "client/web/src/next/bar/Bar.tsx: size-6.5",
       "client/web/src/settings/SignField.tsx: font-bold",
-    ],
-  },
-  {
-    why: "Step 4 of #5714: the kit's weights, with the screens a mock is drawn for.",
-    cases: [
-      "docs/design/kit/kit.css: font-weight: 550",
       "docs/design/kit/kit.css: font-weight: 700",
-      "docs/design/kit/sub.css: font-weight: 450",
-      "docs/design/kit/sub.css: font-weight: 550",
-      "docs/design/kit/sub.css: font-weight: 550",
-      "docs/design/kit/sub.css: font-weight: 700",
     ],
   },
 ]
