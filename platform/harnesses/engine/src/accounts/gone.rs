@@ -6,7 +6,7 @@
 
 use super::*;
 use crate::module::Removed;
-use banda_kernel::{Effect, Event, EventFilter, Listener, Outcome, Retry, Tx};
+use banda_kernel::{Effect, Event, EventFilter, Listener, Outcome, PersonId, Retry, Tx};
 use serde_json::{Value, json};
 
 /// The listener that hears it, as `app.toml` declares it.

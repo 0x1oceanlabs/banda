@@ -2293,7 +2293,6 @@ mod tests {
         ("kernel/src/projects.rs", 1500),
         ("kernel/src/store.rs", 1250),
         ("platform/fence/src/linux/launch.rs", 1050),
-        ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
         ("platform/network/engine/src/lib.rs", 2000),
     ];
 
