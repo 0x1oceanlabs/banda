@@ -59,6 +59,7 @@ function PopoverContent({
   side = "bottom",
   sideOffset = 4,
   anchor,
+  collisionAvoidance,
   variant = "card",
   size = "default",
   keepMounted,
@@ -70,7 +71,12 @@ function PopoverContent({
 } & Pick<PopoverPrimitive.Portal.Props, "keepMounted"> &
   Pick<
     PopoverPrimitive.Positioner.Props,
-    "align" | "alignOffset" | "side" | "sideOffset" | "anchor"
+    | "align"
+    | "alignOffset"
+    | "side"
+    | "sideOffset"
+    | "anchor"
+    | "collisionAvoidance"
   >) {
   return (
     <PopoverPrimitive.Portal keepMounted={keepMounted}>
@@ -82,6 +88,7 @@ function PopoverContent({
         alignOffset={alignOffset}
         side={side}
         sideOffset={sideOffset}
+        collisionAvoidance={collisionAvoidance}
       >
         <PopoverPrimitive.Popup
           data-slot="popover-content"

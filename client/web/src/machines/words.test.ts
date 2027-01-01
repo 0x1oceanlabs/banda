@@ -14,6 +14,7 @@ import {
   unfitTip,
   whereWhy,
   whereWords,
+  whyWords,
 } from "./words"
 
 const live = (version: string | null, build = "abc1234ff"): HostState => ({
@@ -240,4 +241,26 @@ test("where a Task works: how its machine stands, and why it is out of reach (#5
   )
   const back = at({ ...here, state: "away", why: "Banda is restarting" })
   expect(whereWhy(back)).toBe("Banda is restarting")
+})
+
+test("why a machine is away is one sentence of it, with no road in it", () => {
+  for (const why of [
+    "it stopped answering through ssh: it answered no ping twice",
+    "its door on the tailnet stopped answering: it closed the session",
+  ])
+    expect(whyWords("arc", why)).toBe("arc stopped answering.")
+  expect(whyWords("arc", "it refused this device")).toBe(
+    "arc refused this device"
+  )
+  expect(whyWords("arc", "ssh could not reach arc")).toBe(
+    "ssh could not reach arc"
+  )
+  expect(whyWords("mac", "This device was removed from this machine.")).toBe(
+    "mac: This device was removed from this machine."
+  )
+  const door = "its door on the tailnet, https://arc.ts.net, took too long"
+  expect(whyWords("arc", door)).toBe(`arc: ${door}`)
+  expect(whyWords("arc", "Tailscale is off here")).toBe(
+    "arc: Tailscale is off here"
+  )
 })

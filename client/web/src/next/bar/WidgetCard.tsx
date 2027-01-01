@@ -36,6 +36,42 @@ const NAMES: Record<Part, string> = {
   right: "Right",
 }
 
+/** Between the widget, or the tray, and the card, in px. */
+const GAP = 6
+
+/** As near as a popover comes to the window's edge, in px: Base UI's own. */
+const EDGE = 5
+
+/** As near as this to the tray's middle, the card stands in it, so their
+ * edges are one. */
+const NEAR = 24
+
+/** How far from under the widget the card, `width` wide, stands to be
+ * clear of the tray: below it (`down`), its edges on the tray's where
+ * they nearly are (`along`); nothing where the two stand side by side. */
+function clearOf(
+  widget: HTMLElement | null,
+  tray: HTMLElement | null,
+  width: number
+): { down: number; along: number } {
+  const none = { down: 0, along: 0 }
+  if (!widget || !tray) return none
+  const at = widget.getBoundingClientRect()
+  const over = tray.getBoundingClientRect()
+  const middle = (at.left + at.right) / 2
+  // The window's edge holds the card in, towards the tray.
+  const left = Math.max(
+    EDGE,
+    Math.min(middle - width / 2, innerWidth - EDGE - width)
+  )
+  if (left + width <= over.left || left >= over.right) return none
+  const off = (over.left + over.right) / 2 - middle
+  return {
+    down: Math.max(0, over.bottom - at.bottom),
+    along: Math.abs(off) <= NEAR ? off : 0,
+  }
+}
+
 export function WidgetCard({
   of: { name, when, settings },
   zone,
@@ -52,7 +88,8 @@ export function WidgetCard({
   onGo: (to: Zone) => void
   /** The widget, which the card hangs under. */
   under: RefObject<HTMLElement | null>
-  /** What has the keys once it closed. */
+  /** Edit bar's tray, which has the keys once it closed: the card never
+   * stands over its Done. */
   back: RefObject<HTMLElement | null>
 }) {
   return (
@@ -74,13 +111,21 @@ export function WidgetCard({
       <PopoverContent
         anchor={under}
         align="center"
-        sideOffset={6}
+        sideOffset={({ positioner }) =>
+          GAP + clearOf(under.current, back.current, positioner.width).down
+        }
+        alignOffset={({ positioner }) =>
+          clearOf(under.current, back.current, positioner.width).along
+        }
+        // In a low window it scrolls, and goes to no other side, where the
+        // tray is.
+        collisionAvoidance={{ side: "none" }}
+        className="max-h-(--available-height) overflow-y-auto"
         finalFocus={back}
         size="wide"
       >
         <PopoverHeader className="flex-row items-center gap-2">
-          <PopoverTitle>{name}</PopoverTitle>
-          <span className="flex-1 text-meta text-muted-foreground">widget</span>
+          <PopoverTitle className="flex-1">{name}</PopoverTitle>
           <PopoverClose
             render={
               <Button

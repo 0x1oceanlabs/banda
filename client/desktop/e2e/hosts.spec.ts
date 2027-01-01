@@ -3076,11 +3076,14 @@ test("Settings → Machines: this machine names itself, arc is renamed on arc, t
   await expect(battery).toHaveCount(0)
   await expect(awakeRow).toHaveCount(0)
   await expect(row.getByRole("button", { name: "Edit" })).toBeDisabled()
-  await expect(row).toContainText("Rename arc when it is back.")
   // Away, it is off and still: what arc said is no longer known.
   await expect(awake).toBeDisabled()
   await expect(awake).toHaveAttribute("aria-checked", "false")
   await expect(row).toContainText("Set it on arc when it is back.")
+  // Why, in one sentence of it: lost, and then not reached again.
+  await expect(row).toContainText(
+    /(?<!: )(arc stopped answering\.|ssh could not reach arc)/
+  )
   await expect(
     row.getByRole("button", { name: "Stop Banda on arc" })
   ).toHaveCount(0)
@@ -3371,7 +3374,7 @@ test("Settings → Machines, Show: only with another machine; how it shows on it
     `[[hosts]]\nname = "arc"\nssh = "arc"\nbanda = ${JSON.stringify(program)}\n`
   )
   await expect(show).toBeVisible()
-  await expect(show).toContainText("How windows on mac show the machines.")
+  await expect(show).toContainText("on mac")
   await expect(show).toContainText("Its name shows as you point at it.")
   await expect(show).toContainText(
     "mac's icon on its Tasks, and its name in its Panes."

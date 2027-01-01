@@ -118,8 +118,8 @@ export function Members({
     <>
       {/* Hidden while the owner is the one member (variant A). */}
       {shown.length > 1 && (
-        <div data-key="members" className="flex flex-col px-3 pt-3">
-          <p className="pb-1 text-meta text-muted-foreground">Members</p>
+        <div data-key="members" className="flex flex-col pt-3">
+          <p className="px-3 pb-1 text-meta text-muted-foreground">Members</p>
           {shown.map((member) => (
             <MemberRow
               key={member.person}
@@ -204,7 +204,7 @@ function MemberRow({
   return (
     <div
       data-member={member.role}
-      className="flex items-center gap-3 border-t py-2 first-of-type:border-t-0"
+      className="flex items-center gap-3 border-t px-3 py-2 first-of-type:border-t-0"
     >
       <span
         aria-hidden

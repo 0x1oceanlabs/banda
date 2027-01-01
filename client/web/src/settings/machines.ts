@@ -268,10 +268,6 @@ export function expelledWords(
   return all.length > 0 ? all.join(" ") : undefined
 }
 
-/** Why another machine's name and icon cannot be changed now: only its
- * engine writes them, and only while it is live. */
-export const renameWords = (name: string) => `Rename ${name} when it is back`
-
 /** Why machine `name` did not take the icon picked (`lacksIcon`). */
 export const olderWords = (name: string) =>
   `${name} runs an older Banda, which does not have this icon. Update it there first.`
@@ -291,8 +287,9 @@ const OLDER_ADDED =
 export const OLDER_HERE =
   "Banda has not restarted on its update here yet. Pick this icon once it has."
 
-/** Why whether another machine stays awake on power cannot be set now, as
- * its name cannot (ADR 0097). */
+/** Why nothing of another machine can be set now, its name or whether it
+ * stays awake (ADR 0097): only its engine writes it, and only while it is
+ * live. */
 export const awayWords = (name: string) => `Set it on ${name} when it is back`
 
 /** The name and icon a Test found the machine has, cleaned again as a

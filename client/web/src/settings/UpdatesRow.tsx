@@ -26,6 +26,7 @@ import { rowOf, TAKES } from "../bar/update/machines"
 import { StopButton, useUpdateThere } from "../bar/update/Update"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { withRefused } from "./machine-settings"
+import { awayWords } from "./machines"
 
 /** The line of machine `host`'s updates, this machine's where none:
  * "1751 → 1763. Updates by itself once 2 Agents finish." */
@@ -85,7 +86,10 @@ export function UpdatesRow({
       .catch((error: Error) => setProblem(error.message))
       .finally(() => setBusy(false))
   }
-  const line = updatesLine(row)
+  // One away still names the version it last said.
+  const line = updatesLine(
+    live ? row : { ...row, why: `${awayWords(named.name)}.` }
+  )
   return (
     <RowFrame
       dataKey={host ? `${host}.updates` : "updates"}

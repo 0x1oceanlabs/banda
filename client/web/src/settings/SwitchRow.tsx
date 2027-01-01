@@ -16,7 +16,6 @@ export function SwitchRow({
   busy,
   refused,
   onChange,
-  className,
 }: {
   dataKey: string
   title: string
@@ -27,13 +26,9 @@ export function SwitchRow({
    * of `about`, and no switch. */
   refused?: string
   onChange: (on: boolean) => void
-  className?: string
 }) {
   return (
-    <Keyed
-      dataKey={dataKey}
-      className={cn("flex items-center gap-3", className)}
-    >
+    <Keyed dataKey={dataKey} className="flex items-center gap-3 px-3 py-3">
       <div className="min-w-0 flex-1">
         <div className="text-ui font-medium">{title}</div>
         <div className="text-meta text-muted-foreground">

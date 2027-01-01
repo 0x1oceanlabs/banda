@@ -315,6 +315,39 @@ test("a click on a widget in Edit bar opens its card: its own settings, written 
   await expect(card("Clock")).toHaveCount(0)
   await expect(tray).toBeVisible()
 
+  // It never covers the tray: in the middle it stands under it, and so
+  // does one the window's edge holds in, in a narrow or a low window.
+  const clear = async () => {
+    await expect(card("Clock")).toBeVisible()
+    await expect
+      .poll(async () => {
+        const over = (await tray.boundingBox())!
+        const box = (await card("Clock").boundingBox())!
+        return (
+          box.y >= over.y + over.height ||
+          box.x >= over.x + over.width ||
+          box.x + box.width <= over.x
+        )
+      })
+      .toBe(true)
+  }
+  const was = page.viewportSize()!
+  await clock.click()
+  await clear()
+  await page.setViewportSize({ width: 1000, height: 420 })
+  await clear()
+  await page.setViewportSize(was)
+  await card("Clock").getByRole("button", { name: "Move to Centre" }).click()
+  await clock.click()
+  await clear()
+  await page.setViewportSize({ width: 1000, height: 420 })
+  await clear()
+  await expect(
+    card("Clock").getByRole("button", { name: "Take off the bar" })
+  ).toBeInViewport()
+  await page.setViewportSize(was)
+  await card("Clock").getByRole("button", { name: "Move to Right" }).click()
+
   // It goes where its card says, off the Bar and back.
   await clock.click()
   await card("Clock").getByRole("button", { name: "Move to Left" }).click()
