@@ -206,7 +206,8 @@ test("one whose folder is missing says so, and offers nothing else", () => {
   const [row] = projectRows([gone])
   expect(row).toMatchObject({
     id: "project.locate.s2",
-    aside: "Folder missing · Locate folder",
+    aside: "Folder missing",
+    verb: "Locate…",
   })
   expect(row.acts).toBeUndefined()
 })

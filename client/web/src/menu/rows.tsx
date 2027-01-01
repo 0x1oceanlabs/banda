@@ -25,7 +25,7 @@ import {
   XIcon,
 } from "lucide-react"
 import { branchName, type Choice } from "./menu"
-import { restoreTitle, sourceWords } from "./add"
+import { restoreTitle } from "./add"
 import { Soon, Waits } from "../trust/TrustCard"
 import {
   ASK,
@@ -82,13 +82,7 @@ export const RowView = memo(function RowView({ row }: { row: Choice }) {
           : row.source === "file"
             ? ArchiveRestoreIcon
             : FolderOpenIcon
-      return (
-        <Parts
-          icon={<Icon />}
-          title={branchName(row)}
-          detail={sourceWords(row).about}
-        />
-      )
+      return <Parts icon={<Icon />} title={branchName(row)} />
     }
     case "answer":
       return (
@@ -168,7 +162,7 @@ function RestoreRow({ row }: { row: Extract<Choice, { kind: "restore" }> }) {
     )
   const [Icon, detail] =
     row.id === "restore.copy"
-      ? [CopyIcon, "A new Project with an id of its own"]
+      ? [CopyIcon]
       : [create ? FolderPlusIcon : FolderIcon, how.folder]
   return <Parts icon={<Icon />} title={restoreTitle(row)} detail={detail} />
 }

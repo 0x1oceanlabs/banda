@@ -46,7 +46,7 @@ import {
 } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
-import { LOCATE, locateRoute } from "../menu"
+import { locateRoute } from "../menu"
 import { leadsTo } from "../registry"
 import { projectSays, useInbox } from "../sidebar"
 import { useMenuProjects } from "../titles/ThreadMenu"
@@ -389,7 +389,8 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
       return {
         ...row,
         id: locateRoute(project.id),
-        aside: `Folder missing · ${LOCATE}`,
+        aside: "Folder missing",
+        verb: "Locate…",
       }
     return {
       ...row,

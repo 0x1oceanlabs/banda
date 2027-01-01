@@ -12,7 +12,7 @@ const key = { file: "machine.toml", key: "awake-until" }
 test("off, it is kept awake until turned off; on, the line goes, and each says so", async () => {
   const off = awakeRow(engine, "arc", false, picked)
   expect(off).toMatchObject({ title: "Keep arc awake", on: false })
-  expect(await off.here?.()).toBe("arc stays awake until you turn it off")
+  expect(await off.here?.()).toBe("arc stays awake")
   expect(command).toHaveBeenLastCalledWith("keys.settings_set", {
     ...key,
     value: '"turned-off"',
@@ -21,7 +21,7 @@ test("off, it is kept awake until turned off; on, the line goes, and each says s
 
   const on = awakeRow(engine, "arc", true, picked, "Until 18:00")
   expect(on).toMatchObject({ on: true, aside: "Until 18:00" })
-  expect(await on.here?.()).toBe("arc sleeps by itself when idle")
+  expect(await on.here?.()).toBe("arc sleeps when idle")
   expect(command).toHaveBeenLastCalledWith("keys.settings_reset", key)
   expect(picked).toHaveBeenLastCalledWith("off")
 })

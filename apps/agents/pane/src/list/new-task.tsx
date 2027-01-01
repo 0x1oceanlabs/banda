@@ -18,7 +18,6 @@ import { usePlaces } from "../composer/NewThread"
 import {
   machinesOffered,
   offerDetail,
-  OWN_FOLDER,
   projectsOffered,
   sameThere,
 } from "../composer/where"
@@ -213,7 +212,6 @@ export const OFFERS: Record<
       {
         ...none,
         title: NO_PROJECT,
-        detail: OWN_FOLDER,
         icon: <ProjectSign project={undefined} size={20} />,
       },
       ...rows,

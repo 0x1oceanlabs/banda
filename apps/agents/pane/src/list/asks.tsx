@@ -161,7 +161,6 @@ export function askedRows(
     run: (window) => showTask(window, at.project, at.task),
   }
   if (!ready) return [{ id: `agents.asked.open.${at.item}`, ...show }]
-  // A number alone chooses, till a word follows it.
   const { answers, own } = ready
   // A number alone chooses, till a word follows it.
   if (words && own && !answers[placeIn(words)])
@@ -209,7 +208,7 @@ function overOf(
   const open = state === "open"
   // Whole where it is answered here; else as its card says it folded.
   const lead = ready ? ready.about : about ? leadOf(about) : note
-  const more = ["This one is answered in its Task", ...holdsOf(about ?? "")]
+  const holds = holdsOf(about ?? "")
   return {
     ...(ready?.own && { typed: true as const }),
     placeholder: ready?.own ? "Or answer in your own words" : "Find an answer",
@@ -233,7 +232,7 @@ function overOf(
         {!open ? (
           <Quiet>{endedWords(question)}</Quiet>
         ) : (
-          !ready && <Quiet>{more.join(" · ")}</Quiet>
+          !ready && holds.length > 0 && <Quiet>{holds.join(" · ")}</Quiet>
         )}
       </>
     ),

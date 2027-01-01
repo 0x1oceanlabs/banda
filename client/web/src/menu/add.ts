@@ -177,7 +177,7 @@ export function addName(
     case "add":
       return branch.on ? `on ${branch.on.name}` : ADD_PROJECT
     case "source":
-      return sourceWords(branch).title
+      return sourceTitle(branch)
     case "trust":
       return folderName(branch.how.folder)
     case "phrase":
@@ -191,32 +191,20 @@ export function addName(
   }
 }
 
-/** Each way to add a Project: its row's words. */
-export const SOURCES: Record<Source, { title: string; about: string }> = {
-  new: { title: "New Project", about: "Start a new Project from a name" },
-  folder: { title: "Local folder", about: "Browse a folder on disk" },
-  file: {
-    title: "From a backup file",
-    about: "Restore a Project from its .banda file",
-  },
+/** Each way to add a Project, by its row's words. */
+export const SOURCES: Record<Source, string> = {
+  new: "New Project",
+  folder: "Local folder",
+  file: "From a backup file",
 }
 
 /** A way's words on machine `on`: another machine's folders are its
  * own, not this disk's, and its name stays with the step, as the field
  * names the last one alone. */
-export function sourceWords({ source, on }: { source: Source; on?: On }): {
-  title: string
-  about: string
-} {
+export function sourceTitle({ source, on }: { source: Source; on?: On }) {
   if (on?.host === undefined) return SOURCES[source]
-  if (source === "new")
-    return { ...SOURCES.new, title: `${SOURCES.new.title} on ${on.name}` }
-  return source === "folder"
-    ? { title: `Folder on ${on.name}`, about: `Browse ${on.name}'s folders` }
-    : {
-        title: `Backup file on ${on.name}`,
-        about: `Restore a Project from a .banda file on ${on.name}`,
-      }
+  const named = { new: SOURCES.new, folder: "Folder", file: "Backup file" }
+  return `${named[source]} on ${on.name}`
 }
 
 /** "Add Project", as the branch the menu goes into. */

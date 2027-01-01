@@ -207,7 +207,6 @@ export function inRows(
       id: id("stop"),
       byHand: true,
       title: "Stop",
-      detail: "What is written stays",
       icon: <SquareIcon />,
       verb: "Stop",
       here: async () => {

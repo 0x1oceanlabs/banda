@@ -59,8 +59,6 @@ export const awakeRow = (
     const to = on ? "off" : "turned-off"
     await writeMachine(engine, AWAKE_UNTIL, byHandValue(to))
     picked(to)
-    return on
-      ? `${name} sleeps by itself when idle`
-      : `${name} stays awake until you turn it off`
+    return on ? `${name} sleeps when idle` : `${name} stays awake`
   },
 })
