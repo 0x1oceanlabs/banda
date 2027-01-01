@@ -4,9 +4,11 @@ import { renderToString } from "react-dom/server"
 import { expect, test } from "vitest"
 import {
   ItemsContext,
+  ItemsWholeContext,
   startedBy,
   titleElsewhere,
   useNoArcYet,
+  useNothingDone,
 } from "./use-item"
 
 const task = (id: string, more: Partial<Listed> = {}): Listed => ({
@@ -75,4 +77,33 @@ test("no one knows whether the Person has an Arc until a Project is listed, as i
   expect(said(lists({ p1: [task("t1")] }))).toBe("true")
   expect(said(lists({ p1: [task("t1", { arc: {} })] }))).toBe("false")
   expect(renderToString(createElement(Said))).toBe("undefined")
+})
+
+test("whether nothing is done yet is said only once every list was read, as the next may have a finished Task", () => {
+  const says = (whole: boolean, all: Record<string, Listed[]>) => {
+    let said: boolean | undefined
+    const Reads = () => {
+      said = useNothingDone()
+      return null
+    }
+    const of = <T>(value: T) => ({
+      get: () => value,
+      subscribe: () => () => undefined,
+    })
+    renderToString(
+      createElement(
+        ItemsContext,
+        { value: of(lists(all)) },
+        createElement(
+          ItemsWholeContext,
+          { value: of(whole) },
+          createElement(Reads)
+        )
+      )
+    )
+    return said
+  }
+  expect(says(false, { p1: [] })).toBeUndefined()
+  expect(says(true, { p1: [] })).toBe(true)
+  expect(says(true, { p1: [], p2: [task("a", { seen: true })] })).toBe(false)
 })

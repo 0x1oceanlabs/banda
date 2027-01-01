@@ -195,8 +195,13 @@ function counting() {
   }
 }
 
-/** Twenty Projects' Watches on `engine`, with `modules`. */
-async function twenty(engine: Engine, modules: readonly string[]) {
+/** Twenty Projects' Watches on `engine`, with `modules`: arc's, or this
+ * machine's, where `host` is null. */
+async function twenty(
+  engine: Engine,
+  modules: readonly string[],
+  host: string | null = "arc"
+) {
   const stores = newStores()
   const projects = Array.from({ length: 20 }, (_, i) => `p${i}` as ProjectId)
   const root = createRoot(
@@ -209,7 +214,7 @@ async function twenty(engine: Engine, modules: readonly string[]) {
           engine={engine}
           modules={modules}
           projects={projects.map((id) => project(id))}
-          host="arc"
+          host={host ?? undefined}
         />
       </StoresContext>
     )
@@ -279,6 +284,21 @@ test("an inbox that says it carries the terminals' calls too leaves no Watch rea
     list: [task("a")],
   })
   expect(terminals().length).toBe(20)
+  await act(() => now.root.unmount())
+})
+
+test("the lists are whole once each Project's every Watch listed, and not before", async () => {
+  const after = counting()
+  const now = await twenty(after.engine, ["agents", "terminal", "calls"], null)
+  const takes = ["agents", "terminal"]
+  const pieces = now.projects.flatMap((project) =>
+    takes.map((module) => ({ project, module }))
+  )
+  for (const [i, piece] of pieces.entries()) {
+    expect(now.stores.whole.get(), String(i)).toBe(false)
+    await after.say({ type: "listed", ...piece, list: [], takes })
+  }
+  expect(now.stores.whole.get()).toBe(true)
   await act(() => now.root.unmount())
 })
 

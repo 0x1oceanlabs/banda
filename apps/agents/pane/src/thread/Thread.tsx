@@ -949,7 +949,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
         <Under
           engine={engine}
           account={harness || undefined}
-          first={newArc !== undefined && args.first === true}
+          args={args}
           disabled={sending}
           onAccount={startOn}
           onTry={(words) => composer.current?.example(words)}

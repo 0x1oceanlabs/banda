@@ -3,25 +3,40 @@
  * message box stands in the middle and says itself where it starts and
  * who works. Over the box the switch between the two, and a line where
  * something needs saying ({@link Over}); under it, quiet, what connects an
- * Agent while none is ready, or on a first run what one may ask, and what
- * else the tab may be ({@link Under}). Neither moves the box.
+ * Agent while none is ready, or on a first run what each of the two is and
+ * what one may ask, and what else the tab may be ({@link Under}). Neither moves the box.
  */
 import type { Engine } from "@banda/contract"
 import { ArcOrb } from "@banda/ui/components/banda-mark"
 import { Button } from "@banda/ui/components/button"
 import { Segment, Segments } from "@banda/ui/components/segments"
+import { useNothingDone } from "@banda/ui/hooks/use-item"
+import { useNoProjects } from "@banda/ui/hooks/use-projects"
 import { useSlot } from "@banda/ui/slots"
 import { CircleAlertIcon, MessageSquareIcon } from "lucide-react"
 import { cn } from "@banda/ui/lib/utils"
 import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { CHAT } from "./chat-layout"
+import type { ThreadArgs } from "./session"
 
-/** What a Person may ask of their first Arc (#5597). */
-const TRIES = [
-  "Lead the launch of my site",
-  "Tell me every morning what waits for me",
-  "Watch my pull requests and tell me what matters",
-] as const
+/** What an Arc and a Task are, and what a Person may ask of their first
+ * ones (#5597, #5896). */
+const ARC = {
+  is: "Tell it what you work on. It starts Tasks, leads them, and tells you here.",
+  tries: [
+    "Lead the launch of my site",
+    "Tell me every morning what waits for me",
+    "Watch my pull requests and tell me what matters",
+  ],
+}
+const TASK = {
+  is: "One piece of work. It is done when you say so.",
+  tries: [
+    "Explain how this project works",
+    "Find a bug and fix it",
+    "Make a small page about my shop",
+  ],
+}
 
 export function Over({
   arc,
@@ -107,7 +122,7 @@ function Said({ children }: { children: React.ReactNode }) {
 export function Under({
   engine,
   account,
-  first,
+  args,
   disabled,
   onAccount,
   onTry,
@@ -116,8 +131,8 @@ export function Under({
   engine: Engine
   /** The account it starts on. */
   account: string | undefined
-  /** It is its Person's first Arc. */
-  first: boolean
+  /** Its Pane's: whether it is an Arc, and its Person's first. */
+  args: Pick<ThreadArgs, "arc" | "first">
   disabled: boolean
   onAccount: (account: string) => void
   /** Puts an example's words in the message box, for the Person to send. */
@@ -129,19 +144,30 @@ export function Under({
   // While no Agent is ready, what sets one up stands in place of the
   // examples.
   const [connect] = useSlot("task.connect")
-  const tries = first && (
-    <div className="flex flex-col items-center gap-px">
-      {TRIES.map((words) => (
-        <Button
-          key={words}
-          variant="ghost"
-          className="font-normal text-muted-foreground"
-          disabled={disabled}
-          onClick={() => onTry(words)}
-        >
-          {words}
-        </Button>
-      ))}
+  // Until the Person has one finished piece of work, it says what it is.
+  const none = useNoProjects(engine)
+  const learns = useNothingDone() ?? none
+  const kind = args.arc ? ARC : TASK
+  const first = (
+    <div className="flex flex-col items-center gap-2 empty:hidden">
+      {learns && (
+        <p className="text-center text-meta text-muted-foreground">{kind.is}</p>
+      )}
+      {(args.arc ? args.first : learns) && (
+        <div className="flex flex-col items-center gap-px">
+          {kind.tries.map((words) => (
+            <Button
+              key={words}
+              variant="ghost"
+              className="font-normal text-muted-foreground"
+              disabled={disabled}
+              onClick={() => onTry(words)}
+            >
+              {words}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   )
   return (
@@ -154,10 +180,10 @@ export function Under({
           startsOn={account}
           // The Thread starts on the one the Person made ready.
           onReady={(ready) => ready !== account && onAccount(ready)}
-          otherwise={tries}
+          otherwise={first}
         />
       ) : (
-        tries
+        first
       )}
       {instead}
     </div>

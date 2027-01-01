@@ -549,6 +549,12 @@ export function unsentIn(pane: PaneState): boolean {
   return told(() => kindOf(pane.kind)?.unsent?.(pane.args) ?? false, false)
 }
 
+/** Whether a Pane is a new one with nothing of its Person's in it, as its
+ * kind says (`PaneKind.empty`). */
+export function emptyIn(pane: PaneState): boolean {
+  return told(() => kindOf(pane.kind)?.empty?.(pane.args) ?? false, false)
+}
+
 /** Whether `module` runs: always, with no engine part; else while the
  * engine runs it. */
 export function runs(module: Module, engineModules: readonly string[]) {

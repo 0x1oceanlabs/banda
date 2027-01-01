@@ -46,6 +46,9 @@ export type Stores = {
    * that call, as a terminal (ADR 0161). Only the calls read it, so
    * nothing that lists Tasks takes one. */
   panes: Store<Lists>
+  /** Whether every Watch of this machine's Projects has listed: until then
+   * what `items` lack may be only unread. */
+  whole: Store<boolean>
   calls: Store<Calls>
   /** The Tasks each host's Watches listed last, by its name, this
    * machine's as `HERE`: `items` merges them. */
@@ -107,6 +110,7 @@ export function newStores(now = Date.now()): Stores {
   return {
     items: new Store<Lists>({}),
     panes: new Store<Lists>({}),
+    whole: new Store(false),
     calls: new Store<Calls>({ attention: QUIET, now, list: [] }),
     hosts: new Map(),
     beside: new Map(),

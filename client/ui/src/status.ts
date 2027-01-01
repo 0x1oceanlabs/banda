@@ -318,6 +318,16 @@ export function noArcYet(lists: Lists): boolean {
 export const noArcEver = (lists: Lists): boolean =>
   !Object.values(lists).some((items) => items?.some(ownArc))
 
+/** Whether no Task or Arc listed on any machine has finished a piece of
+ * work yet, seen or not, nor is put away: then New says what an Arc and a
+ * Task are (#5896). */
+export const nothingDone = (lists: Lists): boolean =>
+  !Object.values(lists).some((items) =>
+    items?.some(
+      (one) => one.task !== false && (one.seen !== undefined || one.archived)
+    )
+  )
+
 /** The other machines whose Threads stand as last heard in `lists`
  * (`Listed.away`), by their keys. */
 export function hostsAway(lists: Lists): ReadonlySet<string> {

@@ -11,7 +11,7 @@ import { createContext, useCallback, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
 import { type Readable, useStore } from "@banda/core/react"
 import type { Listed, Lists } from "../pane"
-import { noArcYet } from "../status"
+import { noArcYet, nothingDone } from "../status"
 
 const NONE: Lists = {}
 
@@ -19,6 +19,12 @@ const NONE: Lists = {}
  * gives none. */
 export const ItemsContext = createContext<Readable<Lists>>({
   get: () => NONE,
+  subscribe: () => () => undefined,
+})
+
+/** Whether the Window has read every list of this machine's Projects once. */
+export const ItemsWholeContext = createContext<Readable<boolean>>({
+  get: () => false,
   subscribe: () => () => undefined,
 })
 
@@ -44,6 +50,16 @@ export const useNoArcYet = (asked = true): boolean | undefined =>
 const noArcIn = (lists: Lists) =>
   Object.keys(lists).length === 0 ? undefined : noArcYet(lists)
 const notAsked = () => undefined
+
+const itself = (whole: boolean) => whole
+
+/** {@link nothingDone} of what this window lists; none until each Project
+ * of this machine was read, as a finished one may be in the next. */
+export function useNothingDone(): boolean | undefined {
+  const whole = useStore(useContext(ItemsWholeContext), itself)
+  const nothing = useStore(useContext(ItemsContext), nothingDone)
+  return whole ? nothing : undefined
+}
 
 /** A Task an Agent started, and the Project that has it. */
 export type Started = { project: ProjectId; listed: Listed }

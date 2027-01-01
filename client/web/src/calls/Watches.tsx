@@ -196,6 +196,8 @@ export const Watches = memo(function Watches({
     takeLists(stores, lists, host, (project, { pane }) =>
       silent.has(viewKey(moduleOf(pane.kind), project))
     )
+    if (host === undefined && asked.length > 0 && silent.size === 0)
+      stores.whole.set(true)
   }, [stores, asked, reports, lists, host, says])
 
   return (

@@ -1613,7 +1613,12 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   gives. One that cannot go is named over the box, and the draft stays
   where it was, whole (#5772). An account chosen that the new machine
   lacks is named there too (`ThreadArgs.wanted`). Under the box stand
-  "Connect an Agent", a first run's examples and the Window's other Panes.
+  "Connect an Agent", a beginner's line and examples and the Window's other
+  Panes. The line says what an Arc or a Task is, until one piece of work is
+  finished on any machine the window reads (`useNothingDone`), and a Task's
+  examples stand as long; an Arc's stand for the first Arc. While there is
+  no Project at all, the row has "Add a Project", which opens what the
+  menu's line opens (#5896).
   Sent, the box goes to the foot in one move (`thread/to-foot.ts`).
 - **A Person makes an Arc in two ways** (#3842). New Arc
   (`agents.arc.new`, which answers `new.arc@1`) opens New with

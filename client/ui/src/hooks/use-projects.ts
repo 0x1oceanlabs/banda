@@ -168,3 +168,10 @@ export function useFound(
     if (missing !== undefined) was.current = missing
   }, [missing, found])
 }
+
+/** Whether its engine says there is no Project at all, as on a first run:
+ * then the window lists nothing because there is nothing to list. */
+export function useNoProjects(engine: Engine): boolean {
+  const { listed } = useProjects(engine)
+  return listed.state === "ready" && listed.value.length === 0
+}

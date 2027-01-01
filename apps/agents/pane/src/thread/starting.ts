@@ -6,6 +6,7 @@
  */
 import { newId } from "@banda/contract"
 import { useNoArcYet } from "@banda/ui/hooks/use-item"
+import { useNoProjects } from "@banda/ui/hooks/use-projects"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
@@ -34,7 +35,8 @@ export function useStarting(
   >
 ) {
   const harnesses = useHarnesses(engine)
-  const noArc = useNoArcYet(args.thread === null)
+  const none = useNoProjects(engine)
+  const noArc = useNoArcYet(args.thread === null) ?? none
   const going = useGoing(draft)
   const machine = useMachine(engine)
   // The files still on their way to its Project: it goes nowhere before
@@ -73,7 +75,9 @@ export function useStarting(
     if (going?.is === "going") return
     if (run && hasOwn(draft, project)) return asks(to)
     goes(draft)
-    open(paneOf(threadPane, argsAt(to)), "instead", to.project)
+    // Where it starts is its Person's choice from here: it is no empty New.
+    const next = { ...argsAt(to), draft: args.draft ?? newId() }
+    open(paneOf(threadPane, next), "instead", to.project)
   }
 
   // It is there with all it has by then: words written, an account picked

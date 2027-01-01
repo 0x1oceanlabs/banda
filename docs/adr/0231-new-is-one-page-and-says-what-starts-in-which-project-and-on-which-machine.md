@@ -70,6 +70,12 @@ in the Project's menu, so a Task with no Project hides where it runs.
 
 Which Project and machine a New starts on does not change.
 
+_Added 2027-01-01 (#5896, its direction approved by Roma on a mock): under
+the box one quiet line says what an Arc or a Task is, until the Person has
+one finished piece of work; a Task has examples as an Arc has; and while
+there is no Project at all, the row has "Add a Project", which opens what
+the menu's line opens._
+
 ## What it amends
 
 - [ADR 0114](0114-a-new-thread-says-whom-it-writes-to-and-where-and-the-message-box-says-who-and-how.md):

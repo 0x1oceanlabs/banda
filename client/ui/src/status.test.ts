@@ -18,6 +18,7 @@ import {
   may,
   mayChange,
   noArcEver,
+  nothingDone,
   noArcYet,
   sameDoes,
   type Stand,
@@ -545,4 +546,16 @@ test("the Arc offered is the first where no Arc of the Person's is listed, on an
   // The first run's draft comes unasked, so an archived one counts there.
   expect(noArcEver(lists({ arc: {}, archived: true }))).toBe(false)
   expect(noArcEver(lists({ arc: { of: "ann" as PersonId } }))).toBe(true)
+})
+
+test("nothing is done till a Task on any machine finished something, seen or not, or was put away (#5896)", () => {
+  const lists = (...items: Partial<Listed>[]) =>
+    ({ p1: [thing()], p2: items.map(thing) }) as Lists
+  expect(nothingDone({})).toBe(true)
+  expect(nothingDone(lists({ mark: "working" }, { mark: "asking" }))).toBe(true)
+  expect(nothingDone(lists({ seen: false }))).toBe(false)
+  expect(nothingDone(lists({ seen: true, host: "mac" }))).toBe(false)
+  expect(nothingDone(lists({ archived: true }))).toBe(false)
+  // An open Pane that calls, as a terminal whose command ended, is no Task.
+  expect(nothingDone(lists({ task: false, seen: false }))).toBe(true)
 })

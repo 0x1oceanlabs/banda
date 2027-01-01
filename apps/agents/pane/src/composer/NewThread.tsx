@@ -124,7 +124,8 @@ export function StartsWhere({
     run,
     harness,
   })
-  const projects = useShownProjects(engine)
+  const shown = useShownProjects(engine)
+  const projects = shown ?? NONE
   const said = useMachine(engine)
   const seen = useSeenNamed(host)
   const machines = useMachines()
@@ -177,104 +178,131 @@ export function StartsWhere({
       on: goes?.name ?? "",
     })
   }
+  // With no Project on any machine there is none to choose, but to add.
+  const adds =
+    run && none && shown && !groups.some((group) => group.projects.length > 0)
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger
+      {adds ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          data-starts="project"
+          className={cn(FOOTER_CONTROL, "min-w-7 shrink-0 text-foreground")}
           disabled={disabled}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              data-starts="project"
-              className={cn(
-                FOOTER_CONTROL,
-                "min-w-7 text-foreground",
-                // What it hears where it is in none is whole or not there;
-                // a Project's name gives way first of all in the row.
-                none ? "shrink-0" : "shrink-[1000] overflow-hidden"
-              )}
-              aria-label={`${arc ? "Hears" : "Project"}: ${name}`}
-              title={tip}
-            />
-          }
+          aria-label="Add a Project"
+          title={tip}
+          onClick={() => run("project.add", { project })}
         >
-          <ProjectSign project={picked} size={14} />
-          {none ? (
-            <span className="hidden @min-[20rem]/box:inline">{name}</span>
-          ) : (
-            // One line, clipped: a name with no room for three of its
-            // letters wraps out of it whole, and its sign says it.
-            <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
-              <span className="h-[1lh]" />
-              <FadeText className="max-w-fit grow basis-[3ch]">{name}</FadeText>
-            </span>
-          )}
-          {inCopy && (
-            <span
-              data-copy
-              className="ml-1 hidden shrink-0 items-center gap-1 text-muted-foreground @min-[20rem]/box:flex"
-            >
-              <CopyIcon />
-              <span className={COPY_WORD}>copy</span>
-            </span>
-          )}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" className="w-72">
-          <DropdownMenuGroup>
-            <DropdownMenuLabel>
-              {arc ? "It hears" : "Project"}
-            </DropdownMenuLabel>
-            <DropdownMenuRadioGroup
-              value={now}
-              onValueChange={(id: string) => {
-                if (id !== now) to(id)
-              }}
-            >
-              <DropdownMenuRadioItem value={machine} closeOnClick>
-                <ProjectSign project={undefined} />
-                {nothing}
-                {!arc && <span className={MENU_KEY}>A folder of its own</span>}
-              </DropdownMenuRadioItem>
-              {offered.map(({ project: one, on: other, twin }) => (
-                <DropdownMenuRadioItem
-                  key={one.id}
-                  value={one.id}
-                  closeOnClick
-                  title={one.folder}
-                >
-                  <ProjectSign project={one} />
-                  <span className="min-w-0 truncate">{one.name}</span>
-                  {(other || twin) && (
-                    <span className={cn(MENU_KEY, "min-w-0 truncate pl-4")}>
-                      {[twin && one.folder, other && `on ${nameOf(other).name}`]
-                        .filter(Boolean)
-                        .join(" \u00b7 ")}
-                    </span>
+          <FolderPlusIcon />
+          <span className="hidden @min-[20rem]/box:inline">Add a Project</span>
+        </Button>
+      ) : (
+        <DropdownMenu open={open} onOpenChange={setOpen}>
+          <DropdownMenuTrigger
+            disabled={disabled}
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                data-starts="project"
+                className={cn(
+                  FOOTER_CONTROL,
+                  "min-w-7 text-foreground",
+                  // What it hears where it is in none is whole or not there;
+                  // a Project's name gives way first of all in the row.
+                  none ? "shrink-0" : "shrink-[1000] overflow-hidden"
+                )}
+                aria-label={`${arc ? "Hears" : "Project"}: ${name}`}
+                title={tip}
+              />
+            }
+          >
+            <ProjectSign project={picked} size={14} />
+            {none ? (
+              <span className="hidden @min-[20rem]/box:inline">{name}</span>
+            ) : (
+              // One line, clipped: a name with no room for three of its
+              // letters wraps out of it whole, and its sign says it.
+              <span className="flex h-[1lh] min-w-0 flex-wrap overflow-hidden">
+                <span className="h-[1lh]" />
+                <FadeText className="max-w-fit grow basis-[3ch]">
+                  {name}
+                </FadeText>
+              </span>
+            )}
+            {inCopy && (
+              <span
+                data-copy
+                className="ml-1 hidden shrink-0 items-center gap-1 text-muted-foreground @min-[20rem]/box:flex"
+              >
+                <CopyIcon />
+                <span className={COPY_WORD}>copy</span>
+              </span>
+            )}
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" className="w-72">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>
+                {arc ? "It hears" : "Project"}
+              </DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={now}
+                onValueChange={(id: string) => {
+                  if (id !== now) to(id)
+                }}
+              >
+                <DropdownMenuRadioItem value={machine} closeOnClick>
+                  <ProjectSign project={undefined} />
+                  {nothing}
+                  {!arc && (
+                    <span className={MENU_KEY}>A folder of its own</span>
                   )}
                 </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-          </DropdownMenuGroup>
-          {((works && !none) || run) && <DropdownMenuSeparator />}
-          {works && !none && (
-            <WorksIn
-              works={works}
-              name={picked?.name}
-              close={() => setOpen(false)}
-            />
-          )}
-          {run && (
-            // On its Project's machine: the menu asks no more (ADR 0120,
-            // decision 1).
-            <DropdownMenuItem onClick={() => run("project.add", { project })}>
-              <FolderPlusIcon />
-              Add Project…
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+                {offered.map(({ project: one, on: other, twin }) => (
+                  <DropdownMenuRadioItem
+                    key={one.id}
+                    value={one.id}
+                    closeOnClick
+                    title={one.folder}
+                  >
+                    <ProjectSign project={one} />
+                    <span className="min-w-0 truncate">{one.name}</span>
+                    {(other || twin) && (
+                      <span className={cn(MENU_KEY, "min-w-0 truncate pl-4")}>
+                        {[
+                          twin && one.folder,
+                          other && `on ${nameOf(other).name}`,
+                        ]
+                          .filter(Boolean)
+                          .join(" \u00b7 ")}
+                      </span>
+                    )}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+            {((works && !none) || run) && <DropdownMenuSeparator />}
+            {works && !none && (
+              <WorksIn
+                works={works}
+                name={picked?.name}
+                close={() => setOpen(false)}
+              />
+            )}
+            {run && (
+              // On its Project's machine: the menu asks no more (ADR 0120,
+              // decision 1).
+              <DropdownMenuItem onClick={() => run("project.add", { project })}>
+                <FolderPlusIcon />
+                Add Project…
+              </DropdownMenuItem>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {on && groups.length > 1 && (
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -349,7 +377,8 @@ export function StartsWhere({
   )
 }
 
-function useShownProjects(engine: Engine): ProjectSummary[] {
+/** The Projects it may start in; none known until its engine says. */
+function useShownProjects(engine: Engine): ProjectSummary[] | undefined {
   const { listed } = useProjects(engine)
   // As the window lists them: pinned first, archived ones not at all;
   // nor one whose folder is missing, where no Thread starts.
@@ -357,7 +386,7 @@ function useShownProjects(engine: Engine): ProjectSummary[] {
     () =>
       listed.state === "ready"
         ? openProjects(shownProjects(listed.value))
-        : NONE,
+        : undefined,
     [listed]
   )
 }

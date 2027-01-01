@@ -39,6 +39,7 @@ import { Drawer, useDrawer } from "./Drawer"
 import { Peek, usePeek } from "./Peek"
 import { Sheet, useSheet, useSheetTilesGo } from "./Sheet"
 import { usePanesFollow } from "./moved"
+import { useOneNew } from "./one-new"
 import { usePlacing } from "./placing"
 import { PageLayer } from "./PageLayer"
 import { placed } from "../tiling/opening"
@@ -158,6 +159,7 @@ export function Shell({
   const { away, awayNow, popOut, togglePopOut } = popped
   // The Panes that left, or are in windows of their own, are let go of.
   usePanesLetGo(standing, away, kept)
+  useOneNew(workspaces, away, front, change)
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   // The actions with the keys in force (keys.ts).
   const { binds, keyed, held, keys, own } = useKeys()

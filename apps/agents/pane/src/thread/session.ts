@@ -121,7 +121,8 @@ export type ThreadArgs = {
    * stays off, until the Thread's slices take this away. */
   host?: string
   /** A new Thread's draft's key, kept once something is written in it, so
-   * the draft is there after a restart (#838). */
+   * the draft is there after a restart (#838), or its Project is chosen:
+   * with none, nothing of its Person's is in it (`PaneKind.empty`). */
   draft?: string
   /** A Thread not yet started will work in a Copy of its Project's folder
    * (ADR 0145), or in the folder, as its Person chose for it: kept with

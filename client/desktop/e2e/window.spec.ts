@@ -121,7 +121,9 @@ test("a Person makes a Project, starts a Thread in it, and works with it", async
 test("a page whose process is killed loads again, as it was (#343)", async () => {
   window = await startWindow()
   const { app, page } = window
-  await draftTask(window)
+  const { composer } = await draftTask(window)
+  // Of News with nothing in them only one stays (#5896).
+  await composer.fill("words")
   await newTile(page)
 
   // Killed from outside, as Banda Dev's was: the window had its colour

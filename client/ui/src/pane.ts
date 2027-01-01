@@ -465,6 +465,14 @@ export type PaneKind<A extends { [key: string]: JsonValue }> = {
    */
   unsent?: (args: A) => boolean
   /**
+   * Whether it is a new one with nothing of its Person's in it yet: no
+   * words, no file, no Project they chose (#5896). Its args say it, the
+   * same on every device. The Window then draws no line for it, and keeps
+   * one such at most, so a kind says it only where nothing would be lost.
+   * None for a kind that always holds something.
+   */
+  empty?: (args: A) => boolean
+  /**
    * What it shows once the Task it stands beside, in its Group, moved to
    * another Project (ADR 0150, decision 8): its args there, whose `copy`
    * the Window sets to the Copy of that Project's folder the Task works in

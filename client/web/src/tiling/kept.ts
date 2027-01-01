@@ -75,6 +75,8 @@ export type Naming = {
    * are listed, by the Group's id: its owner's row, by its key, as the
    * Window has it now. */
   tasks: (columns: readonly Column[]) => ReadonlyMap<string, string>
+  /** Whether a Pane is a new one with nothing in it (`PaneKind.empty`). */
+  empty: (pane: PaneState) => boolean
   /** What the Pane of `entry` is called now, drawn again only as it says
    * another name: a hook. */
   useNamed: (entry: Pick<Entry, "id" | "pane">) => Named
@@ -84,6 +86,7 @@ export type Naming = {
 export const NamingContext = createContext<Naming>({
   shows: () => null,
   tasks: () => new Map(),
+  empty: () => false,
   useNamed: ({ pane }) => ({ title: pane.kind, detail: null }),
 })
 

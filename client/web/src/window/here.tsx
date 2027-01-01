@@ -23,7 +23,7 @@ import {
   type Shown,
 } from "@banda/core/react"
 import { inFront } from "@banda/ui/hooks/use-in-front"
-import { ItemsContext } from "@banda/ui/hooks/use-item"
+import { ItemsContext, ItemsWholeContext } from "@banda/ui/hooks/use-item"
 import { KeysHeldContext } from "@banda/ui/hooks/use-key-return"
 import { paneHost } from "@banda/ui/pane"
 import { type ReactNode, useContext, useEffect, useMemo, useState } from "react"
@@ -33,7 +33,7 @@ import { usePhone } from "../phone"
 import { top } from "./top/stack"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
-import { copyOf, nameOf, showsOf, useLabel } from "../registry"
+import { copyOf, emptyIn, nameOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   KeptNamesContext,
@@ -212,6 +212,7 @@ export function useTiled(drawn: () => Workspaces): Readable<Workspaces> {
 export const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
+  empty: emptyIn,
   useNamed: ({ id, pane }) => {
     const said = useLabel(id)
     return nameOf(pane, said, useKeptName(id, said === undefined))
@@ -248,25 +249,27 @@ export function Kept({
   return (
     <StoresContext value={stores}>
       <ItemsContext value={stores.items}>
-        <HereContext value={here}>
-          <TilingContext value={tiled.store}>
-            <KeptNamesContext value={tiled.names}>
-              <AsideContext value={tiled.aside}>
-                <NamingContext value={naming}>
-                  <PaneMenusContext value={tiled.menus}>
-                    <RunContext value={run}>
-                      <RunsContext value={runs}>
-                        <KeysHeldContext value={top}>
-                          {children}
-                        </KeysHeldContext>
-                      </RunsContext>
-                    </RunContext>
-                  </PaneMenusContext>
-                </NamingContext>
-              </AsideContext>
-            </KeptNamesContext>
-          </TilingContext>
-        </HereContext>
+        <ItemsWholeContext value={stores.whole}>
+          <HereContext value={here}>
+            <TilingContext value={tiled.store}>
+              <KeptNamesContext value={tiled.names}>
+                <AsideContext value={tiled.aside}>
+                  <NamingContext value={naming}>
+                    <PaneMenusContext value={tiled.menus}>
+                      <RunContext value={run}>
+                        <RunsContext value={runs}>
+                          <KeysHeldContext value={top}>
+                            {children}
+                          </KeysHeldContext>
+                        </RunsContext>
+                      </RunContext>
+                    </PaneMenusContext>
+                  </NamingContext>
+                </AsideContext>
+              </KeptNamesContext>
+            </TilingContext>
+          </HereContext>
+        </ItemsWholeContext>
       </ItemsContext>
     </StoresContext>
   )

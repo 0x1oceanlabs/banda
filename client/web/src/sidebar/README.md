@@ -132,7 +132,8 @@ Later, Fork nor Move; Rename… opens the field in the line. As one goes, its
 App, or for Delete… `DeleteDialog`, asks what becomes of its work
 (`useLeaves`; the agents' README). A line is a
 stop of the pick, and Enter opens it as a click does. A new Arc's draft is
-a row of "Panes", as a new Task's is, and has its line once it is sent.
+a row of "Panes" once something is in it, as a new Task's is, and has its
+line once it is sent.
 
 Another member's Arcs (#5370; `ownArc`) stand after the Person's own
 under one more line, "Other members' · 6", folded at first (its fold is a
@@ -222,6 +223,14 @@ inside it (ADR 0134), never what a key opened beside it.
 Every other open Pane stands in the Panes section, in workspace and
 column order. Its row shows its kind's icon, current name, detail and
 Project's Sign (`list/PaneRow.tsx`).
+
+A New with nothing in it has no row (#5896): a Pane says so by its kind and
+args (`PaneKind.empty`, `Naming.empty`), and a New is empty until the first
+letter, file or picked Project or machine keeps its draft's key in its args
+(`ThreadArgs.draft`). One in a Group with other Panes keeps its row. While an
+empty one has the focus, the button "New" is drawn as the current row, and at
+most one is open: as another opens, the Window closes the rest
+(`window/one-new.ts`), and never one with something in it.
 
 A click on a row or an icon, or Enter on a row picked, goes to the Pane
 by its id (`pane.pick` with `entry`), as one that shows no one thing, a
