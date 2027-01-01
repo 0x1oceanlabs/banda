@@ -9,6 +9,7 @@ import type { Engine, ProjectId } from "@banda/contract"
 import type { Asking, Item, ThreadId } from "@banda/contract/agents"
 import { type Asked, byApp, byHarness } from "../thread/asks"
 import { crewAsker } from "../thread/crew"
+import { numberIn } from "../composer/drafts"
 import { type DetailsSwitch, FOR_YOU } from "../thread/Details"
 import { kept } from "../thread/kept"
 import { followDiscussions } from "../thread/Outcome"
@@ -172,6 +173,12 @@ export function useThreadAsks({
         }))
   const waits = [...onLine, ...beside]
   const inChat = (id: string) => onDesk(id)?.item ?? id
+  /** Shows the first that waits: whether there is one. */
+  const toFirst = () => {
+    const first = open[0]?.id ?? pointed[0]?.id
+    if (first !== undefined) onGo(first)
+    return first !== undefined
+  }
   return {
     go,
     /** For the entries in the chat: the card of Question `id`, and the
@@ -210,13 +217,16 @@ export function useThreadAsks({
       const answer = press && keyAnswer(press)
       if (!answer || (answer === "decline" && stops)) return false
       // With none in sight, Enter shows the first, and answers nothing.
-      if (!asks.stillInSight()) {
-        const first = open[0]?.id ?? pointed[0]?.id
-        if (answer !== "main" || first === undefined) return false
-        onGo(first)
-        return true
-      }
+      if (!asks.stillInSight()) return answer === "main" && toFirst()
       return keys.current?.(answer) ?? false
+    },
+    /** What Enter and Send do with a number alone in the message box,
+     * before they send it: they give the answer it marks (#5759), or with
+     * none in sight show the first. Whether they did. */
+    marked: (): boolean => {
+      if (thread === null || !numberIn(thread)) return false
+      if (asks.stillInSight()) return keys.current?.("marked") ?? false
+      return toFirst()
     },
   }
 }

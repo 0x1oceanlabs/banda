@@ -21,6 +21,7 @@ import {
 import { newId, Refused } from "@banda/contract"
 import type { Image } from "@banda/contract/agents"
 import { type Kept, kept as keptIn } from "@banda/ui/lib/kept"
+import { placeIn } from "@banda/ui/lib/keys"
 import type { ThreadArgs } from "../thread/session"
 import type { Brought } from "./carry"
 import type { Comment } from "./comments"
@@ -341,14 +342,37 @@ export function useDraftComments(thread: string | null) {
   return useDraftList(comments, thread)
 }
 
+/** Whether the draft under `key` holds an image or a comment. */
+const holdsMore = (key: string): boolean =>
+  (images.read()[key]?.length ?? 0) > 0 ||
+  (comments.read()[key]?.length ?? 0) > 0
+
 /** Whether `thread`'s draft holds a message to send: text, an image, or
  * a comment. */
 export function drafted(thread: string): boolean {
-  return (
-    read(thread).trim() !== "" ||
-    (images.read()[thread]?.length ?? 0) > 0 ||
-    (comments.read()[thread]?.length ?? 0) > 0
-  )
+  return read(thread).trim() !== "" || holdsMore(thread)
+}
+
+/** The text of `thread`'s draft where it is a number alone, 1 to 9, with
+ * no image or comment: it may mark a Question's answer (#5759). Empty for
+ * any other. */
+export function numberIn(thread: string): string {
+  const key = at(thread)
+  const text = read(key)
+  return placeIn(text) >= 0 && !holdsMore(key) ? text : ""
+}
+
+/** {@link numberIn}, drawn again as it changes, not with each letter. */
+export function useNumberIn(thread: string | null): string {
+  images.use()
+  comments.use()
+  const now = () => (thread === null ? "" : numberIn(thread))
+  return useSyncExternalStore(listen, now, () => "")
+}
+
+/** Takes the number out of `thread`'s draft: it was an answer's. */
+export function takeNumber(thread: string): void {
+  if (numberIn(thread)) keep(at(thread), "")
 }
 
 /** What goes as the Tasks `threads` do, in words: how many, and how many

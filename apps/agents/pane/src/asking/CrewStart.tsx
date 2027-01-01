@@ -19,11 +19,14 @@ import { START_NOTE } from "../thread/crew"
 export function CrewStartBody({
   start,
   choices,
+  marked,
   answering,
   onAnswer,
 }: {
   start: CrewStart
   choices: Choice[]
+  /** The one a number in the message box marks. */
+  marked?: Choice
   answering: boolean
   onAnswer: Answer
 }) {
@@ -84,11 +87,13 @@ export function CrewStartBody({
           numbered={choices}
           main={
             main && {
+              choice: main,
               name: "Start",
               key: numberOf(choices, main),
               onClick: () => onAnswer(main.id),
             }
           }
+          marked={marked}
           answering={answering}
           onAnswer={(choice) => onAnswer(choice.id)}
         />
