@@ -1,5 +1,6 @@
 //! Per-member backups, accounts, GitHub tokens, marks, secrets and agent rights.
 
+use super::pairing::holding;
 use super::*;
 
 /// A member connects a Harness account of their own on a team's machine,
@@ -1079,4 +1080,88 @@ async fn another_admin_pairs_their_own_leaves_the_owners_network_be_and_a_person
     invited_in(&engine, &secret, &carol, "Carol's").await;
     let members = engine.banda(&["call", "members.list"])["ok"].clone();
     assert_eq!(members.as_array().unwrap().len(), 3, "{members}");
+}
+
+/// An engine killed before its kernel's word on a device an invitation
+/// paired has it nowhere once it starts again, whether it brings a Person in
+/// or is a member's further one; killed after the word, it has it in.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_comes_in_after_a_kill_only_where_the_kernel_had_taken_it_in() {
+    let mut engine = Engine::start_served();
+    let (bo, phone) = (key(), key());
+    let (person, device, session) = a_member_comes_in(&engine, &bo).await;
+    drop(session);
+    let members = |engine: &Engine| {
+        let members = engine.banda(&["call", "members.list"])["ok"].clone();
+        members.as_array().unwrap().len()
+    };
+    // What a Person new here comes in by, and the member's further device.
+    let secrets = async |engine: &Engine| {
+        let params = r#"{"role":"member","name":"Cy"}"#;
+        let made = engine.banda(&["call", "network.invite", "--params", params]);
+        let (mut session, welcome) = come_in_from(engine.door(), &device, &bo, Some(BROWSER)).await;
+        assert_eq!(welcome["type"], "welcome", "{welcome}");
+        let further = commanded(&mut session, "network.invite", None, json!({})).await;
+        let further = secret_in(&mut session, &further).await;
+        [secret_of(engine, &made), further]
+    };
+    let asks = async |engine: &Engine, secret: &str, key: &Ed25519KeyPair| {
+        let holds = |nonce: &str| proof(secret, nonce, key);
+        let asked = ask_invited(engine.door(), key, "New", Some(&holds)).await;
+        assert_eq!(asked.2["type"], "asked", "{}", asked.2);
+        asked.0
+    };
+
+    // The new Person's word waits for the machine's log, and the next word
+    // for that one.
+    let [new, further] = secrets(&engine).await;
+    let log = engine.dir.path().join("state/machine/project.sqlite3");
+    let log = rusqlite::Connection::open(log).unwrap();
+    log.busy_timeout(Duration::from_secs(10)).unwrap();
+    log.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let tablet = key();
+    let waits = async |socket: &mut Socket| {
+        let said = tokio::time::timeout(Duration::from_millis(400), next(socket)).await;
+        assert!(said.is_err(), "no word yet: {said:?}");
+    };
+    let mut first = asks(&engine, &new, &phone).await;
+    waits(&mut first).await;
+    let mut second = asks(&engine, &further, &tablet).await;
+    waits(&mut second).await;
+    let dir = engine.killed();
+    // Nothing on the disk says so, for this Banda or an older one to find.
+    // Read only now: a process that closes a file of SQLite's lets go of its
+    // own locks on it, `log`'s too.
+    for (which, key) in [("phone", &phone), ("tablet", &tablet)] {
+        let found = holding(&dir.path().join("state"), public(key).as_bytes());
+        assert!(found.is_none(), "{which}: {found:?}");
+    }
+    drop((log, first, second));
+
+    engine = Engine::start_served_in(dir);
+    assert_eq!(members(&engine), 2);
+    for key in [&phone, &tablet] {
+        // One that is paired would hear so at once.
+        let (mut socket, _, said) = ask(engine.door(), key, "New").await;
+        assert_eq!(said["type"], "asked", "{said}");
+        waits(&mut socket).await;
+    }
+    let listed = engine.banda(&["devices", "list"]);
+    let devices = listed["ok"]["devices"].as_array().unwrap();
+    assert_eq!(devices.len(), 1, "{listed}");
+
+    // Each comes in by an invitation made now, and is in after a kill.
+    let [new, further] = secrets(&engine).await;
+    let phones = invited_in(&engine, &new, &phone, "New").await;
+    let tablets = invited_in(&engine, &further, &tablet, "New").await;
+    engine = Engine::start_served_in(engine.killed());
+    assert_eq!(members(&engine), 3);
+    for (id, key) in [(&phones, &phone), (&tablets, &tablet)] {
+        let (_, said) = come_in_from(engine.door(), id, key, Some(BROWSER)).await;
+        assert_eq!(said["type"], "welcome", "{said}");
+    }
+    let kept = std::fs::read(engine.dir.path().join("state/members-devices.json")).unwrap();
+    let kept: Vec<Value> = serde_json::from_slice(&kept).unwrap();
+    let tablets = (kept.into_iter()).find(|one| one["id"] == tablets);
+    assert_eq!(tablets.unwrap()["person"], person);
 }

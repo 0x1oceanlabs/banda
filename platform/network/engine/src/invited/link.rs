@@ -231,7 +231,7 @@ mod tests {
             tokio::pin!(read);
             assert!(timeout(soon, &mut read).await.is_err());
             match why {
-                "dropped" => paired.uninvite(&id).unwrap(),
+                "dropped" => drop(paired.uninvite(&id).unwrap()),
                 "used" => {
                     invitations.lock().unwrap().last_mut().unwrap().used_by =
                         Some("phone".to_owned())

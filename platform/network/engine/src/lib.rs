@@ -315,6 +315,11 @@ pub struct PairedDevice {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[ts(optional)]
     pub seal: Option<String>,
+    /// What the kernel has yet to say of a member's device: until then it is
+    /// said to no one, and in no file.
+    #[serde(skip)]
+    #[ts(skip)]
+    pub(crate) pending: Option<invited::Pending>,
 }
 
 struct Kept {
@@ -323,7 +328,8 @@ struct Kept {
     /// The invitations made and not used yet.
     invitations: invited::Invitations,
     /// The devices of Persons new here whom the kernel has not said are
-    /// members yet: no telling of the members lets go of them meanwhile.
+    /// members yet: no telling of the members lets go of them meanwhile,
+    /// one from before the kernel took them in that comes after it neither.
     coming: Mutex<Vec<DeviceId>>,
     /// The same as the Person's windows hear them.
     asking: watch::Sender<Vec<Ask>>,
@@ -994,6 +1000,7 @@ fn read_through<'a>(
                 },
                 person: None,
                 seal: None,
+                pending: None,
             }
         })
         .collect()
@@ -1181,23 +1188,17 @@ impl Devices for Paired {
     fn ask(&self, asking: Asking) -> Result<Asked, Refusal> {
         self.tidy();
         let invalid = || Refusal::invalid("A device is a desktop, a browser, a phone or a cli.");
-        let kind = serde_json::from_value(Value::String(asking.kind)).map_err(|_| invalid())?;
+        let kind =
+            serde_json::from_value(Value::String(asking.kind.clone())).map_err(|_| invalid())?;
         let key = URL_SAFE_NO_PAD.encode(asking.key);
         let now = now_ms();
         let until = now + ASKING_FOR;
         let (answer, heard) = oneshot::channel();
         // A device of the network is let in by the log (ADR 0164,
         // decision 7): it proved its key, and is told who it is here.
-        if let Some(device) = self.paired_as(&key, Some(&asking.origin)) {
-            // It needs no invitation, yet one it holds is used by it: the
-            // window that made it hears who came, and no other device
-            // comes in by it.
-            if let Some(proof) = &asking.invited
-                && self.invited(proof, &asking.nonce, &key).is_ok()
-            {
-                self.came(&key, device);
-            }
-            let _ = answer.send(Ok(device.into()));
+        let known = |one: &PairedDevice| invited::paired_from(one, &key, Some(&asking.origin));
+        if self.recorded(known).is_some() {
+            self.asked_again(key, asking, answer);
             return Ok(Asked {
                 until,
                 answer: heard,
@@ -1244,8 +1245,14 @@ impl Devices for Paired {
     }
 
     fn reaches(&self, device: DeviceId) -> BoxFuture<'static, ()> {
+        // The door asks for it once the kernel took the device in, which is
+        // written off the async workers.
         let paired = self.clone();
-        Box::pin(async move { paired.relay_knows(device).await })
+        Box::pin(async move {
+            let here = paired.clone();
+            let _ = tokio::task::spawn_blocking(move || here.taken_in(device)).await;
+            paired.relay_knows(device).await
+        })
     }
 
     fn unpaired(&self, device: DeviceId) {
@@ -1503,7 +1510,9 @@ banda_kernel::methods! {
         /// Drops an invitation no device used, by its `id`, so it lets
         /// none in: its maker's to drop, and one with a role an admin's.
         /// One gone already is dropped; one a device used is refused, as
-        /// that device is in.
+        /// that device is in. One whose device is being taken in now is
+        /// answered once it is in or not, or `busy` where that takes longer
+        /// than ten seconds: it lets in no one after that device either way.
         command uninvite(InvitationId) -> (), Read;
         /// Lets in, by the invitation told by `id`, the device it was
         /// refused by as this machine knows its `person` by another
@@ -1924,6 +1933,12 @@ impl Module for NetworkModule {
         Self::method_kind(method)
     }
 
+    /// Calling an invitation back waits for the kernel's word on the device
+    /// that comes in by it, up to ten seconds.
+    fn runs_on(&self, method: &str) -> bool {
+        method == "uninvite"
+    }
+
     fn guests_reach(&self, method: &str) -> bool {
         Self::method_guests(method)
     }
@@ -1990,6 +2005,39 @@ mod tests {
             .open()
             .await
             .unwrap()
+    }
+
+    /// Waits until `holds`, which takes `what` to come.
+    pub(crate) async fn until(what: &str, mut holds: impl FnMut() -> bool) {
+        for _ in 0..1000 {
+            if holds() {
+                return;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        panic!("not in time: {what}");
+    }
+
+    /// Keeps the file of the members' devices from being written, as a folder
+    /// stands in its place, till it is put back as it was.
+    pub(crate) struct Unwritten {
+        file: PathBuf,
+        was: Vec<u8>,
+    }
+
+    impl Unwritten {
+        pub(crate) fn of(paired: &Paired) -> Unwritten {
+            let file = paired.0.members_devices_file.clone();
+            let was = std::fs::read(&file).unwrap();
+            std::fs::remove_file(&file).unwrap();
+            std::fs::create_dir(&file).unwrap();
+            Unwritten { file, was }
+        }
+
+        pub(crate) fn back(self) {
+            std::fs::remove_dir(&self.file).unwrap();
+            std::fs::write(&self.file, &self.was).unwrap();
+        }
     }
 
     /// A device's asking: its key `byte` over, named `name`, with `code`.
@@ -2737,6 +2785,7 @@ mod tests {
             machines: Vec::new(),
             person: None,
             seal: None,
+            pending: None,
         };
         let window = PairedDevice {
             here: true,
@@ -3687,6 +3736,7 @@ mod tests {
             (Role::Member, Some(owner), Some("Ann"))
         );
         assert_ne!(ann.person, owner);
+        paired.reaches(phone.device).await;
         assert_eq!(paired.device(phone.device).unwrap().person, ann.person);
         // Her device is not in the network's log, the owner's own network.
         assert!(!in_log(&paired, phone.device));
@@ -3695,6 +3745,9 @@ mod tests {
         let (_, secret, _) = (paired.invite(Some(phone.device), ann.person, None, None)).unwrap();
         let laptop = came(holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret)).await;
         assert_eq!((laptop.by, laptop.member), (Some(ann.person), None));
+        // It is in once the kernel took it in.
+        assert!(paired.device(laptop.device).is_none());
+        paired.reaches(laptop.device).await;
         assert_eq!(paired.device(laptop.device).unwrap().person, ann.person);
         assert!(!in_log(&paired, laptop.device));
         // Asked again with no invitation, it is told who it is here.
@@ -3786,10 +3839,13 @@ mod tests {
         let carol = asking(8, "Carol's phone", "AAAA-0008");
         let answer = bare(paired.ask(holding(carol.clone(), &secret)));
         let came = answer.await.unwrap().unwrap();
-        // Told the members before the kernel took her in, her device stays.
+        // Told the members before the kernel took her in, her device stays,
+        // and is no device of this machine's yet.
         paired.members_now(&BTreeSet::from([owner])).unwrap();
-        assert!(paired.device(came.device).is_some_and(|one| !one.removed));
+        assert!(paired.recorded(|one| one.id == came.device).is_some());
+        assert!(paired.device(came.device).is_none());
         paired.unpaired(came.device);
+        assert!(paired.recorded(|one| one.id == came.device).is_none());
         assert!(paired.device(came.device).is_none());
         assert!(!paired.comes(&[8u8; 32]));
         let answer = bare(paired.ask(holding(carol, &secret)));
@@ -3921,6 +3977,7 @@ mod tests {
         let came = answer.await.unwrap().unwrap();
         let ann = came.member.unwrap().person;
         assert_ne!(ann, on_arc);
+        arc.taken_in(came.device);
         assert_eq!(arc.device(came.device).unwrap().person, ann);
         assert_eq!(*arc.whose_network().borrow(), [on_arc, on_mac]);
     }

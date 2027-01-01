@@ -1394,6 +1394,7 @@ mod tests {
             .unwrap()
             .unwrap();
         assert!(ann.member.is_some());
+        arc.taken_in(ann.device);
         assert!(arc.vouches().devices.contains(&key));
 
         let phone = endpoint(&seed, url.clone(), vec![]).await.unwrap();

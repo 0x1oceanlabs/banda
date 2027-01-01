@@ -229,11 +229,27 @@ a viewer lets none in. One with a role, `admin` or `member`
 Person new to this machine (ADR 0179, decision 15), by the name it gives them, needed with a role
 (trimmed, `MEMBER_NAME_MOST` characters at most). Its maker drops one
 no device used with `network.uninvite`, and only an admin one with a
-role. The network's log is the owner's own network: a
-device of another member, and the one a new member comes in on, are
-kept apart in `members-devices.json` in the state, with the member each
-acts as (`person` in `network.list`, which names the owner on the
-owner's devices too, #2869), and removed as any device is.
+role. While the kernel is asked whether the device it paired may come in,
+that waits for the kernel's word: refused as the device is in, or dropped.
+Its time may run out meanwhile: who waits hears that word all the same, and
+one whose device came in so is kept five minutes more from it. With no word
+in ten seconds it answers `busy`; the invitation opens for no one again all
+the same. A device that asks again meanwhile hears the same
+word. Until that word the device's record has a mark
+(`engine/src/invited/pending.rs`): no list names it, nothing comes in by its
+key, and the window does not say it joined. It is in memory alone till then,
+so a no holds though a file does not write, and neither a start nor an older
+Banda finds a device the kernel had yet to take in. A further device of a
+member's is in its file before it hears it is paired; where that does not
+write, it is not in and may ask again. A Person new here is a member by the
+kernel's yes alone: a file that does not write is tried again until it does,
+and where the machine stops before their device is in it, they are one with
+no device, to be removed and invited anew. The
+network's log is the owner's own network: a device of another member, and
+the one a new member comes in on, are kept apart in `members-devices.json`
+in the state, with the member each acts as (`person` in `network.list`,
+which names the owner on the owner's devices too, #2869), and removed as any
+device is.
 `network.list` (Settings), removing one and asking again by its key see
 them, and each takes its own Person's pushes and says where they look
 (ADR 0196, decision 7); nothing else of the owner's network does:

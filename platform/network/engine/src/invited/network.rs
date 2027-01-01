@@ -61,7 +61,7 @@ struct Claims {
 }
 
 /// Who a device is by the network it brought.
-struct Brought {
+pub(super) struct Brought {
     person: PersonId,
     root: String,
     /// This machine knows the ID by another root, or by none.
@@ -96,7 +96,8 @@ pub struct Claimed {
     pub(crate) person: PersonId,
 }
 
-/// Why a device waits while another connection may bring a network.
+/// Why a device waits while another connection may bring a network, and
+/// who calls an invitation back until its device is in or not.
 pub(super) fn busy() -> Refusal {
     Refusal::new(
         banda_kernel::Code::Busy,
@@ -208,6 +209,19 @@ impl Paired {
         })
     }
 
+    /// Whether `person` may be a member as their device is paired: they
+    /// are, the kernel took them in or may and has not said so yet, or it
+    /// said of no one. What it says of this device would be read as said of
+    /// the other, and the other way round.
+    pub(super) fn may_be_in(&self, person: PersonId) -> bool {
+        // One look: the members may be told at any time.
+        let may = {
+            let members = &self.0.persons.lock().unwrap().members;
+            members.is_empty() || members.contains_key(&person)
+        };
+        may || self.brought_already(person)
+    }
+
     /// The invitations that wait for an admin to let their device in.
     pub(crate) fn claimed(&self) -> Vec<Claimed> {
         let now = now_ms();
@@ -267,8 +281,9 @@ impl Invited {
     /// Who the device of `key` comes in as by `who`, what its network
     /// says, and none where it brought none. One refused counts, but where
     /// it is a member's, told so, the read broke here, or the device waits
-    /// for an admin, and the invitation waits for a device again.
-    fn came_as(
+    /// for an admin, and the invitation waits for a device again, but where
+    /// its key is being paired by it meanwhile, on another connection.
+    pub(super) fn came_as(
         &mut self,
         who: Result<Option<Brought>, Refusal>,
         key: &str,
@@ -283,7 +298,7 @@ impl Invited {
                 Err(why)
             }
         };
-        if who.is_err() {
+        if who.is_err() && !self.is_asked() {
             self.reopen(key);
         }
         who

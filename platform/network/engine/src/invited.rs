@@ -9,10 +9,12 @@ use super::*;
 
 mod link;
 mod network;
+mod pending;
 mod used;
 
 pub(crate) use network::Persons;
 pub use network::{Claimed, LetIn};
+pub(crate) use pending::Pending;
 pub use used::Used;
 
 /// A device `network.add` pairs: by its key, as the Person or a program
@@ -72,7 +74,7 @@ pub(super) struct Invitations {
     pub(crate) told: watch::Sender<vouched::Latest>,
     /// Held while a device is paired by one, from the look that it still
     /// lets that device in until it is used: no two come in by one at
-    /// once.
+    /// once. So is it while one the kernel did not take in is taken back.
     pairing: Mutex<()>,
 }
 
@@ -99,11 +101,30 @@ pub(super) struct Invited {
     pub(super) used_by: Option<String>,
     /// That device, once it is paired: `network.list` says it.
     pub(super) device: Option<DeviceId>,
+    /// The kernel has yet to say whether that device may come in
+    /// (`Members::admit`), from before its record is written: paired, it is
+    /// not in yet. Never for the owner's own, whose right nobody takes.
+    asked: Option<Word>,
+    /// When that word came; 0 before it.
+    word_at: i64,
+    /// It was called back, or dropped, while the kernel was asked: it is kept
+    /// until the kernel's word, and lets no one in by it again.
+    called_back: bool,
     /// That device came in by its own key, so it heard it is paired: its
     /// pass is told no more.
     pub(super) answered: bool,
     /// What it keeps of the networks devices bring by it.
     network: network::Networks,
+}
+
+/// Who waits for the kernel's word on the device of an invitation.
+#[derive(Default)]
+struct Word {
+    /// Who asked again as that device meanwhile.
+    hears: Vec<oneshot::Sender<Result<Came, Refusal>>>,
+    /// Who calls it back meanwhile, or another its device holds: each told
+    /// whether the device is in, whatever is left here by then.
+    calls: Vec<oneshot::Sender<Result<(), Refusal>>>,
 }
 
 impl Holds {
@@ -122,15 +143,16 @@ impl Holds {
 
 impl Invited {
     /// Whether the machine keeps it at `now`: until its time is out, and
-    /// one a device used as long again, for the window that made it to
-    /// read who came at its last moment.
+    /// one a device used as long again, from the kernel's word where that
+    /// came later, for the window that made it to read who came at its last
+    /// moment, and who calls it back to hear that one did; and one the kernel
+    /// is asked by till its word, as that is known by it alone.
     pub(super) fn kept(&self, now: i64) -> bool {
-        let read_for = if self.used_by.is_some() {
-            INVITED_FOR
-        } else {
-            0
+        let until = match self.used_by {
+            Some(_) => self.until.max(self.word_at) + INVITED_FOR,
+            None => self.until,
         };
-        self.until + read_for > now
+        self.is_asked() || until > now
     }
 }
 
@@ -286,6 +308,9 @@ impl Paired {
             holds,
             used_by: None,
             device: None,
+            asked: None,
+            word_at: 0,
+            called_back: false,
             answered: false,
             network: network::Networks::default(),
         });
@@ -342,7 +367,7 @@ impl Paired {
         if one.network.coming {
             return Err(network::busy());
         }
-        if one.used_by.as_deref().is_some_and(|used| used != key) {
+        if one.called_back || one.used_by.as_deref().is_some_and(|used| used != key) {
             return Err(used_up());
         }
         one.used_by = Some(key.to_owned());
@@ -466,10 +491,8 @@ impl Paired {
     /// The device paired now by `key`, the network's or a member's, from
     /// `origin` where it names one.
     pub(super) fn paired_as(&self, key: &str, origin: Option<&Option<String>>) -> Option<DeviceId> {
-        let it = |one: &PairedDevice| {
-            paired_by(one, key) && origin.is_none_or(|origin| one.origin == *origin)
-        };
-        self.find(it).map(|one| one.id)
+        self.find(|one| paired_from(one, key, origin))
+            .map(|one| one.id)
     }
 
     /// The device paired now by `key`, the network's or a member's.
@@ -488,15 +511,9 @@ impl Paired {
 
     /// The first device `it` picks, the network's or else a member's:
     /// each store is read under its own lock in turn, and only the one
-    /// found is copied.
+    /// found is copied. None the kernel has yet to take in ([`Pending`]).
     pub(super) fn find(&self, it: impl Fn(&PairedDevice) -> bool) -> Option<PairedDevice> {
-        let known = (self.0.known.lock().unwrap().iter())
-            .find(|one| it(one))
-            .cloned();
-        known.or_else(|| {
-            let apart = self.0.members_devices.lock().unwrap();
-            apart.iter().find(|one| it(one)).cloned()
-        })
+        self.recorded(|one| !one.is_pending() && it(one))
     }
 
     /// The device `id` as it is paired now, the network's or a member's;
@@ -517,8 +534,8 @@ impl Paired {
     /// between.
     pub(super) fn not_removed(&self, add: &Add) -> Result<(), Refusal> {
         let removed = |one: &PairedDevice| one.key == add.key && one.removed_at.is_some();
-        let live = || self.paired_as(&add.key, None).is_some();
-        if add.again || add.here || self.find(removed).is_none() || live() {
+        let live = || self.recorded(|one| paired_by(one, &add.key)).is_some();
+        if add.again || add.here || self.recorded(removed).is_none() || live() {
             return Ok(());
         }
         Err(Refusal::conflict(removed_words(add)))
@@ -547,25 +564,31 @@ impl Paired {
     ) -> Result<PairedDevice, Refusal> {
         match self.owner_of(person) {
             Some(owner) => self.pair(owner, add, by, invited),
-            None => self.pair_apart(add, by, person, invited),
+            None => {
+                // An invitation's is the kernel's to take in; a device of
+                // theirs they pair by its key is in as it is paired.
+                let pending = invited.then_some(Pending::Device);
+                self.pair_apart(add, by, person, pending)
+            }
         }
     }
 
     /// Pairs the device `add` describes as `person`'s, a member other
     /// than the owner, as an invitation `by` made let it in: kept apart
-    /// from the network's log, which is the owner's own network.
+    /// from the network's log, which is the owner's own network, and
+    /// `pending` till the kernel takes it in.
     fn pair_apart(
         &self,
         add: Add,
         by: Option<DeviceId>,
         person: PersonId,
-        invited: bool,
+        pending: Option<Pending>,
     ) -> Result<PairedDevice, Refusal> {
         let (name, origin) = fitting(&add)?;
         let _changing = self.0.changing.lock().unwrap();
         self.no_machine(&add.key)?;
         self.not_removed(&add)?;
-        if self.paired_as(&add.key, None).is_some() {
+        if self.recorded(|one| paired_by(one, &add.key)).is_some() {
             return Err(Refusal::conflict(
                 "This key is paired already. Remove that device first.",
             ));
@@ -579,11 +602,12 @@ impl Paired {
             here: false,
             added_at: now_ms(),
             added_by: by,
-            invited,
+            invited: pending.is_some(),
             removed_at: None,
             machines: Vec::new(),
             person: Some(person),
             seal: None,
+            pending,
         };
         let mut apart = self.0.members_devices.lock().unwrap().clone();
         apart.push(device.clone());
@@ -592,10 +616,13 @@ impl Paired {
         Ok(device)
     }
 
-    /// Writes the members' devices' file, whole, and only then has the
-    /// door read them so.
+    /// Writes the members' devices' file, whole but for those the kernel has
+    /// yet to take in ([`Pending`]), and only then has the door read them so.
     fn keep_apart(&self, apart: Vec<PairedDevice>) -> Result<(), Refusal> {
-        keep_json(&self.0.members_devices_file, &apart).map_err(internal)?;
+        // Written for one not taken in yet too: where it would not write, the
+        // kernel is not asked.
+        let taken: Vec<_> = apart.iter().filter(|one| !one.is_pending()).collect();
+        keep_json(&self.0.members_devices_file, &taken).map_err(internal)?;
         *self.0.members_devices.lock().unwrap() = apart;
         self.0.kept.send_modify(|kept| *kept += 1);
         Ok(())
@@ -642,10 +669,16 @@ impl Paired {
             None => (self.pair_for(add, by, person, true)?.id, None),
             Some(role) => {
                 let (id, root) = match who {
+                    // They are a member by now, another device of theirs is
+                    // on its way in, or the kernel has yet to say who the
+                    // members are: it is asked about one of them at a time.
+                    Some((id, _)) if self.may_be_in(id) => {
+                        return Err(network::busy());
+                    }
                     Some((id, root)) => (id, Some(root)),
                     None => (PersonId::new(), None),
                 };
-                let device = self.pair_apart(add, by, id, true)?.id;
+                let device = self.pair_apart(add, by, id, Some(Pending::Person))?.id;
                 self.0.coming.lock().unwrap().push(device);
                 let member = NewMember {
                     person: id,
@@ -663,39 +696,13 @@ impl Paired {
         })
     }
 
-    /// Takes back the member's device `device`, which the door did not
-    /// let in after all: its record goes, and the invitation it used waits
-    /// for a device again, so its key may come in by another.
-    pub(super) fn unpaired(&self, device: DeviceId) {
-        self.0.coming.lock().unwrap().retain(|one| *one != device);
-        let it = |one: &PairedDevice| one.id == device;
-        let taken = self.change_apart(it, |apart| {
-            let at = apart.iter().position(it).expect("the device is there");
-            apart.remove(at)
-        });
-        match taken {
-            Ok(Some(one)) => {
-                // Its admission failed. A removal while the door
-                // waited for it was already reported by that write.
-                if one.removed_at.is_none() {
-                    one.report("device removed", "door");
-                }
-                self.uninvited(&one.key);
-                // A session it opened before the door said no ends.
-                self.0.removals.send_modify(|removed| *removed += 1);
-            }
-            Ok(None) => {}
-            Err(refusal) => {
-                tracing::warn!(?refusal, "a member's device not let in stays in its file");
-            }
-        }
-    }
-
     /// Lets go of what any Person who is not one of `members` had here:
     /// their devices are removed, each told so, and the invitations they
     /// made let in no one. A device whose Person the door is taking in
     /// now stays, and is coming no more once they are a member.
     pub(super) fn members_now(&self, members: &BTreeSet<PersonId>) -> Result<(), Refusal> {
+        // No device is paired, or taken back, meanwhile.
+        let _one = self.0.invitations.pairing.lock().unwrap();
         let member = |one: &PairedDevice| one.person.is_some_and(|one| members.contains(&one));
         let coming = {
             let mut coming = self.0.coming.lock().unwrap();
@@ -769,11 +776,16 @@ impl Paired {
         let _ = self.0.pushes.keep(device, None);
     }
 
-    /// Drops the invitations `out` picks: their passes are told no more.
+    /// Drops the invitations `out` picks: their passes are told no more. One
+    /// whose device the kernel is asked about goes by that word.
     fn drop_invitations(&self, out: impl Fn(&Invited) -> bool) {
         let mut invitations = self.0.invitations.lock().unwrap();
         let before = invitations.len();
-        invitations.retain(|one| !out(one));
+        invitations.retain_mut(|one| {
+            let goes = out(one);
+            one.called_back |= goes;
+            !goes || one.is_asked()
+        });
         let dropped = invitations.len() < before;
         drop(invitations);
         if dropped {
@@ -788,11 +800,13 @@ impl Paired {
     }
 }
 
-/// The devices of `all` paired now, in their order.
+/// The devices of `all` paired now, in their order: none the kernel has yet
+/// to take in ([`Pending`]).
 pub(super) fn live(all: &[PairedDevice]) -> Vec<PairedDevice> {
-    (all.iter().filter(|one| one.removed_at.is_none()))
-        .cloned()
-        .collect()
+    (all.iter()
+        .filter(|one| one.removed_at.is_none() && !one.is_pending()))
+    .cloned()
+    .collect()
 }
 
 /// The proof that a change of the network's log is its owner's: every
@@ -896,9 +910,8 @@ impl NetworkModule {
                 "Only who made this invitation drops it.",
             ));
         }
-        // It waits while a device is being paired.
-        let paired = self.paired.clone();
-        written(move || paired.uninvite(&id)).await
+        // It waits while a device is being paired, and taken in.
+        self.paired.call_back(id).await
     }
 }
 
@@ -959,6 +972,11 @@ impl PairedDevice {
 /// Whether `one` is paired now by `key`.
 pub(crate) fn paired_by(one: &PairedDevice, key: &str) -> bool {
     one.removed_at.is_none() && one.key == key
+}
+
+/// As [`paired_by`], and from `origin` where one is named.
+pub(crate) fn paired_from(one: &PairedDevice, key: &str, origin: Option<&Option<String>>) -> bool {
+    paired_by(one, key) && origin.is_none_or(|origin| one.origin == *origin)
 }
 
 #[cfg(test)]
@@ -1049,6 +1067,14 @@ mod tests {
             told_members(&paired, member.then_some((ann, ann)), &roots);
         };
 
+        // Who is a member is not known as the door starts: none comes yet
+        // by a network, as its Person may be one.
+        let (_, secret) = invite();
+        let (entries, _) = her_network(ann, 1, &paired);
+        let early = comes(1, &secret, Some(Some(entries))).await;
+        assert_eq!(early.unwrap_err().code, banda_kernel::Code::Busy);
+        told_members(&paired, None, &BTreeMap::new());
+
         // Her own network: she is its Person, by its root.
         let (id, secret) = invite();
         let (entries, root) = her_network(ann, 1, &paired);
@@ -1061,6 +1087,21 @@ mod tests {
             (ann, Some(root.as_str()))
         );
         assert!(open(&id), "used, and kept to be read");
+        // Another device of hers, by another invitation, waits for the
+        // kernel's word on this one, removed meanwhile or not.
+        paired.remove_apart(came.device, None).unwrap();
+        let (_, other) = invite();
+        let (too, _) = her_network(ann, 11, &paired);
+        let second = comes(11, &other, Some(Some(too))).await;
+        assert_eq!(second.unwrap_err().code, banda_kernel::Code::Busy);
+        paired.taken_in(came.device);
+        // So it does till the members are told with her; told so as its
+        // network was read already, it waits all the same.
+        assert!(paired.may_be_in(ann), "on her way in");
+        knows(true, Some(root.clone()));
+        assert!(paired.may_be_in(ann), "a member");
+        knows(false, Some(root));
+        assert!(!paired.may_be_in(ann), "one no more");
 
         // None: a Person new here, as before.
         let (_, secret) = invite();
@@ -1213,7 +1254,7 @@ mod tests {
         // The device went before it heard: it is let in still. The kernel
         // did not take it in: an admin is asked again.
         let device = comes(1, &secret, &hers).await.unwrap().device;
-        assert!(paired.uses(|_| true).0.iter().all(|one| *one != id));
+        assert!(paired.uses(|_| true).1.is_empty(), "not in yet");
         paired.unpaired(device);
         let device = comes(1, &secret, &hers).await.unwrap().device;
         banda_kernel::devices::Devices::unpaired(&paired, device);
@@ -1461,6 +1502,10 @@ mod tests {
         let phone = holding(asking(1, "Ann's phone", "AAAA-0001"), &secret);
         let phone = bare(paired.ask(phone)).await.unwrap().unwrap();
         let ann = phone.member.expect("a new member").person;
+        // Once the kernel took it in, and not before.
+        assert!(paired.vouches().devices.is_empty());
+        assert!(paired.uses(|_| true).1.is_empty());
+        paired.taken_in(phone.device);
         assert_eq!(paired.vouches().devices, [[1; 32]]);
         paired.members_now(&BTreeSet::from([owner, ann])).unwrap();
         assert_eq!(paired.uses(|_| true).1[0].device, phone.device);
@@ -1471,6 +1516,8 @@ mod tests {
         assert_eq!(paired.vouches().pass_keys(), [pass_of(&secret)]);
         let laptop = holding(asking(2, "Ann's laptop", "AAAA-0002"), &secret);
         let laptop = bare(paired.ask(laptop)).await.unwrap().unwrap();
+        assert_eq!(paired.vouches().devices, [[1; 32]]);
+        paired.taken_in(laptop.device);
         assert_eq!(paired.vouches().devices, [[1; 32], [2; 32]]);
         assert!(paired.listed().is_empty(), "none is in the network's log");
 
@@ -1522,7 +1569,7 @@ mod tests {
         let key = URL_SAFE_NO_PAD.encode([1; 32]);
         paired.heard_in(&key);
         assert!(!told().contains(&pass), "come by its own key");
-        paired.uninvited(&key);
+        paired.word_came(came.device, false);
         assert!(told().contains(&pass), "open again");
 
         let mut vouching = paired.vouching();
@@ -1588,7 +1635,9 @@ mod tests {
             let name = role.map(|_| "Ann".to_owned());
             let (_, secret, _) = paired.invite(None, owner, role, name).unwrap();
             let asking = holding(asking(key, "Phone", &format!("AAAA-000{key}")), &secret);
-            bare(paired.ask(asking)).await.unwrap().unwrap().device
+            let device = bare(paired.ask(asking)).await.unwrap().unwrap().device;
+            paired.taken_in(device);
+            device
         };
 
         for (key, role) in [(1, None), (2, Some(Role::Member))] {

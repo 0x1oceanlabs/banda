@@ -73,7 +73,7 @@ impl Paired {
             let live = |one: &&log::Member| one.removed_at.is_none() && one.device.key == add.key;
             (log.read().devices.iter()).any(|one| live(&one) && one.only_at.is_some())
         };
-        let already = self.find(|one| one.removed_at.is_none() && one.key == add.key);
+        let already = self.recorded(|one| invited::paired_by(one, &add.key));
         if let Some(already) = already.filter(|_| add.here || !own_alone()) {
             if already.person.is_some() {
                 return Err(Refusal::conflict(
