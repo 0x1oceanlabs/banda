@@ -238,7 +238,7 @@ test("Add Project asks in the menu whether to trust a folder that looks foreign,
   expect(listed("mine")?.trusted).toBe(true)
   expect(listed("mine")?.trust_said).toBeFalsy()
   await projectSettings("mine")
-  const trust = page.locator('[data-key="trust"]')
+  const trust = page.locator('[data-key$=".trust"]')
   await expect(trust).toContainText(
     "Trusted, as nothing marked it foreign: its settings, hooks and MCP servers load. Its Agents get your ssh-agent once you say you trust it."
   )

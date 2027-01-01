@@ -6,21 +6,6 @@
  */
 import type { Section, SectionFile } from "@banda/ui/settings"
 import { aboutOf, type Row, rowsOf, titleOf } from "@banda/contract/settings"
-import {
-  BellIcon,
-  BugIcon,
-  Columns3Icon,
-  FileCogIcon,
-  FoldersIcon,
-  KeyboardIcon,
-  MonitorSmartphoneIcon,
-  PaletteIcon,
-  PanelLeftIcon,
-  SettingsIcon,
-  Share2Icon,
-  ShieldIcon,
-  TabletSmartphoneIcon,
-} from "lucide-react"
 import { DevicesSettings } from "../devices/Settings"
 import { modules } from "../modules"
 import { device } from "../boot"
@@ -31,6 +16,7 @@ import { Keys } from "./Keys"
 import { MachinesSettings } from "./MachinesSettings"
 import { ProblemsSettings } from "./ProblemsSettings"
 import { hasMachinePart } from "./machine-settings"
+import { LINES, named, NAMES } from "./names"
 import { showRows } from "./machines"
 import { LinesPerCard, PlaySound } from "./rows"
 import { SharingSettings } from "./SharingSettings"
@@ -48,9 +34,7 @@ import { RULES_ROW, Shares, TilingRules, Width } from "./Tiling"
  */
 export function appearanceFor(own: boolean): Section {
   const section = {
-    id: "appearance",
-    title: "Appearance",
-    icon: PaletteIcon,
+    ...named("appearance"),
     about: "How Banda looks on this device.",
   }
   if (!own) return { ...section, Body: ShownLook }
@@ -63,17 +47,13 @@ export function appearanceFor(own: boolean): Section {
 
 export const SECTIONS: Section[] = [
   {
-    id: "general",
-    title: "General",
-    icon: SettingsIcon,
+    ...named("general"),
     about: "Banda's engine, its fence, and where its settings files are.",
     machine: true,
     Body: General,
   },
   {
-    id: "projects",
-    title: "Projects",
-    icon: FoldersIcon,
+    ...named("projects"),
     about:
       "The folders you and your Agents work in. Banda's engine keeps them, not a file.",
     machine: true,
@@ -82,9 +62,7 @@ export const SECTIONS: Section[] = [
   {
     // ADR 0095, decision 9: this machine's machine.toml, which its engine
     // writes, and the other machines of hosts.toml, which main does.
-    id: "machines",
-    title: "Machines",
-    icon: MonitorSmartphoneIcon,
+    ...named("machines"),
     // sidebar.toml's [machines] shows here alone, in its Show card, and
     // with another machine in hosts.toml.
     files: [
@@ -115,9 +93,7 @@ export const SECTIONS: Section[] = [
   },
   {
     // ADR 0124, decision 3: each machine keeps its own devices.
-    id: "devices",
-    title: "Devices",
-    icon: TabletSmartphoneIcon,
+    ...named("devices"),
     about:
       "Where you sit: each device reaches a machine as you, by its own key.",
     machine: true,
@@ -129,9 +105,7 @@ export const SECTIONS: Section[] = [
     // How the Tiling behaves (ADR 0127, decision 4): the Person's, one
     // for every device. What of the columns is this screen's stays in
     // Appearance, in look.toml.
-    id: "tiling",
-    title: "Tiling",
-    icon: Columns3Icon,
+    ...named("tiling"),
     files: [
       // The Flow, and any key the file gains; the rules are the Foot's.
       { name: "tiling.toml", drawn: ["rule"], found: [RULES_ROW] },
@@ -149,17 +123,13 @@ export const SECTIONS: Section[] = [
     Foot: TilingRules,
   },
   {
-    id: "sidebar",
-    title: "Sidebar",
-    icon: PanelLeftIcon,
+    ...named("sidebar"),
     // Five rows in one card, where a table of one row made a card each.
     files: [{ name: "sidebar.toml", title: "" }],
     about: aboutOf("sidebar.toml"),
   },
   {
-    id: "sounds",
-    title: "Notifications",
-    icon: BellIcon,
+    ...named("sounds"),
     files: [{ name: "look.toml", tables: ["sound", "notify"] }],
     about: "Banda's sounds, and how it tells you a Task calls for you.",
     custom: {
@@ -172,27 +142,21 @@ export const SECTIONS: Section[] = [
   // Each App's own, as it declares it.
   ...modules.flatMap((module) => module.settings ?? []),
   {
-    id: "keys",
-    title: "Keys",
-    icon: KeyboardIcon,
+    ...named("keys"),
     files: [{ name: "keys.toml", drawn: true }],
     about:
       "Your keys over Banda's own, as Hyprland's binds: each line a key and the action it runs, or none, so the key goes to the Pane.",
     Body: Keys,
   },
   {
-    id: "problems",
-    title: "Problems",
-    icon: BugIcon,
+    ...named("problems"),
     about:
       "What broke in Banda itself, kept on the machine it broke on. Sharing sends a report only if you turn it on.",
     machine: true,
     Body: ProblemsSettings,
   },
   {
-    id: "sharing",
-    title: "Sharing",
-    icon: Share2Icon,
+    ...named("sharing"),
     files: [{ name: "sharing.toml", title: "What Banda sends" }],
     about:
       "What Banda sends to its makers, and only what you turn on. It goes to PostHog (US) with a random ID that is not you: no IP, no location, no profile.",
@@ -202,9 +166,7 @@ export const SECTIONS: Section[] = [
   {
     // Not `files`: that is the Files App's section above, and a link
     // opens the first section with its id.
-    id: "settings-files",
-    title: "Settings files",
-    icon: FileCogIcon,
+    ...named("settings-files"),
     about:
       "Every file Banda reads its settings from, and whether it reads. Edit one by hand and this window follows.",
     Body: SettingsFiles,
@@ -224,11 +186,13 @@ const one = (id: string): Entry => {
   const section = sectionBy(id)
   return { title: section.title, icon: section.icon, sections: [section] }
 }
-const several = (
-  title: string,
-  icon: Section["icon"],
-  ...ids: string[]
-): Entry => ({ title, icon, sections: ids.map(sectionBy) })
+const several = ({
+  ids,
+  ...line
+}: Omit<Entry, "sections"> & { ids: readonly string[] }): Entry => ({
+  ...line,
+  sections: ids.map(sectionBy),
+})
 
 /** Show the settings the card uses. The steps and heights are reached
  * through a search or a link (ADR 0149). */
@@ -300,7 +264,7 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   {
     entries: [
       one("appearance"),
-      several("Layout", Columns3Icon, "sidebar"),
+      several(LINES.layout),
       one("sounds"),
       one("keys"),
     ],
@@ -313,7 +277,7 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
         .filter((section) => section.work)
         .map((section) => one(section.id)),
       one("projects"),
-      several("Machines", MonitorSmartphoneIcon, "machines", "devices"),
+      several({ ...NAMES.machines, ids: ["machines", "devices"] }),
     ],
   },
   {
@@ -325,16 +289,7 @@ export const NAV: { label?: string; foot?: boolean; entries: Entry[] }[] = [
   },
   {
     foot: true,
-    entries: [
-      several(
-        "About & privacy",
-        ShieldIcon,
-        "general",
-        "sharing",
-        "problems",
-        "settings-files"
-      ),
-    ],
+    entries: [several(LINES.about)],
   },
 ]
 

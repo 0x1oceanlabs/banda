@@ -6,7 +6,6 @@
  */
 import { useContext, useLayoutEffect, useMemo } from "react"
 import { Refused } from "@banda/contract"
-import { useHosts } from "@banda/core/react"
 import type { Bind } from "@banda/contract/look"
 import {
   type Key,
@@ -19,6 +18,7 @@ import type {
   Action,
   FindProps,
   MenuAct,
+  MenuDoes,
   MenuRow,
   Source,
 } from "@banda/ui/module"
@@ -40,7 +40,7 @@ import { ARROWS, KeyCaps } from "@banda/ui/components/kbd"
 import { addProject } from "../menu"
 import { useInbox } from "../sidebar"
 import { useThemeRow } from "../theme/source"
-import { useMenuProjects } from "../titles/ThreadMenu"
+import { useEveryProject, useMenuProjects } from "../titles/ThreadMenu"
 import type { Shell } from "../window/actions"
 import { KEYS_FILE, writeBind } from "./actions"
 import { ActionsInForce, type InForce } from "./in-force"
@@ -77,10 +77,13 @@ export function actionRows(
     KEPT.includes(id)
       ? "kept"
       : action?.usual || OWN_USUAL.includes(id) || undefined
+  // What has nowhere to run here is no row of the menu: words for it are
+  // only known to be (`MenuRow.elsewhere`).
   const rows = [
-    ...toList(force).map((action): MenuRow => {
+    ...toList(force).flatMap((action): MenuRow[] => {
       const row = rowOf(action, force)
-      return { ...row, usual: usualOf(row.id, action) }
+      if (!row.run) return typed ? [{ ...row, elsewhere: true }] : []
+      return [{ ...row, usual: usualOf(row.id, action) }]
     }),
     ...among(theme).map((row): MenuRow => ({ ...row, usual: usualOf(row.id) })),
   ]
@@ -124,6 +127,7 @@ export function sheetRows(
   if (typed)
     return actionRows(force, theme, typed).map((row) => ({
       ...row,
+      elsewhere: undefined,
       heading: ACTIONS,
     }))
   const listed = toList(force)
@@ -160,17 +164,31 @@ const among = (theme: MenuRow | undefined): MenuRow[] => [
   ...(theme ? [theme] : []),
 ]
 
+/** Whether the menu runs `action` from where the focus was: the window's
+ * own it does, a scope's only in it or as it does from outside it. */
+const runsIn = (
+  { scope, outside, sheetOnly }: Action<Shell>,
+  { scopes }: InForce
+) =>
+  !sheetOnly &&
+  (scope === undefined || outside !== undefined || !!scopes?.includes(scope))
+
+/** One that has nowhere to run here is in the key sheet for its key: Enter
+ * takes one for it. */
 function rowOf(action: Action<Shell>, force: InForce): MenuRow {
   const { keys = [] } = action
+  const does: MenuDoes = runsIn(action, force)
+    ? { run: (window) => window.run(action.id) }
+    : { takes: keyFor(action, force) }
   return {
     id: `action:${action.id}`,
     title: action.title,
-    words: [action.id],
+    ids: [action.id],
     icon: <SignOf action={action} />,
     keys: keys.length > 0 && <ActionKeys keys={keys} binds={force.binds} />,
     ...(action.byHand && { byHand: true }),
-    run: (window) => window.run(action.id),
-    acts: () => actsOf(action, force),
+    ...does,
+    acts: () => actsOf(action, force, does),
   }
 }
 
@@ -225,35 +243,44 @@ function ActionKeys({
   )
 }
 
-function actsOf(action: Action<Shell>, { actions }: InForce): MenuAct[] {
+/** A key for `action`, as the next one pressed. */
+const keyFor = (
+  action: Action<Shell>,
+  { actions }: InForce
+): NonNullable<MenuDoes["takes"]> => ({
+  asks: `Press the keys for “${action.title}”…`,
+  take: (key) => {
+    const had = actions.find(
+      (one) =>
+        one.id !== action.id &&
+        one.scope === action.scope &&
+        one.keys?.some((mine) => sameKey(mine, key))
+    )
+    return written(
+      action,
+      key,
+      action.id,
+      `${keyLabel(key)} runs “${action.title}” now` +
+        (had ? `, not “${had.title}”` : "")
+    )
+  },
+})
+
+function actsOf(
+  action: Action<Shell>,
+  force: InForce,
+  does: MenuDoes
+): MenuAct[] {
+  const enter = { code: "Enter" }
   return [
-    {
-      title: "Run",
-      key: { code: "Enter" },
-      icon: <PlayIcon />,
-      run: (window) => window.run(action.id),
-    },
+    ...(does.run
+      ? [{ title: "Run", key: enter, icon: <PlayIcon />, run: does.run }]
+      : []),
     {
       title: "Add a key…",
+      ...(!does.run && { key: enter }),
       icon: <KeyboardIcon />,
-      takes: {
-        asks: `Press the keys for “${action.title}”…`,
-        take: (key) => {
-          const had = actions.find(
-            (one) =>
-              one.id !== action.id &&
-              one.scope === action.scope &&
-              one.keys?.some((mine) => sameKey(mine, key))
-          )
-          return written(
-            action,
-            key,
-            action.id,
-            `${keyLabel(key)} runs “${action.title}” now` +
-              (had ? `, not “${had.title}”` : "")
-          )
-        },
-      },
+      takes: keyFor(action, force),
     },
     ...(action.keys ?? []).map((key): MenuAct => ({
       title: `Free ${keyLabel(key)}`,
@@ -351,13 +378,10 @@ function FindSuggested({ found }: Pick<FindProps, "found">) {
   const force = useContext(ActionsInForce)
   const theme = useThemeRow()
   const projects = useMenuProjects()
-  const hosts = useHosts()
+  const every = useEveryProject()
   // The Tasks alone, which it walks: a Project's card it does not go to.
   const calls = useInbox(projects).turn.length > 0
-  const none = [
-    ...projects,
-    ...hosts.flatMap((host) => host.projects ?? []),
-  ].every((project) => project.scratch)
+  const none = every.every((project) => project.scratch)
   const rows = useMemo(
     () => suggestedRows(force, theme, { calls, none }),
     [force, theme, calls, none]

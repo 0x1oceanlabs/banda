@@ -28,6 +28,7 @@ import type { PaneProps } from "@banda/ui/pane"
 import type { Section, SectionProps } from "@banda/ui/settings"
 import { useScope } from "@banda/ui/hooks/use-scope"
 import { SearchIcon } from "lucide-react"
+import { SEARCH } from "./names"
 import { problemWords } from "../bar/problems/Problems"
 import { useLookConfig, useLookSettings } from "../look"
 import {
@@ -92,6 +93,19 @@ export function Settings({
       drawn.disconnect()
     }
   }, [at])
+  // Asked from outside for its search (`Action.outside`), it takes the keys
+  // there and lets the link go, so the next ask is heard too. Asked for a
+  // page, the same one again too, it shows that, not what was searched for.
+  const was = useRef(args)
+  useEffect(() => {
+    const { on } = was.current
+    const again = args !== was.current && args.on === on
+    was.current = args
+    if (args.link === SEARCH) {
+      field.current?.focus()
+      update({ ...args, link: "" })
+    } else if (again && args.link) setWords("")
+  }, [args, update])
   // While the Pane has the focus, / searches (`settings.search`, ADR
   // 0071), but in a field; Esc in the search clears it, and only then
   // takes the Sheet away.

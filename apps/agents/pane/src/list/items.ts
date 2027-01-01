@@ -481,13 +481,13 @@ const wake: ItemAction = {
   },
 }
 
-/** Stop waiting (#3323): every wait of the Thread ends on its host, of
- * a fact and of a time, and its Agent reads so; the row is there only
- * while it waits on something. What the engine refuses, a toast says. */
+/** Stop waiting (#3323): every wait of the Thread ends on its host, and its
+ * Agent reads so; the row is there only while it waits on something. */
 const stopWaiting: ItemAction = {
   id: "agents.task.stop-waiting",
   section: "Tasks",
   title: "Stop the Task you look at waiting",
+  sheetOnly: true,
   args: itemArgs(),
   group: "other",
   does: "stop-waiting",

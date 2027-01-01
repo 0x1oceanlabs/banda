@@ -58,11 +58,12 @@ import { Group, RowFrame, Rows } from "@banda/ui/components/setting-row"
 import { Field, Lines } from "./SettingRow"
 import { SignField, signAbout } from "./SignField"
 import { notNow } from "@banda/ui/lib/not-now"
+import { TRUST } from "./names"
 import { Soon, TrustCard, type Trusting } from "../trust/TrustCard"
 import { ISOLATED, offersSaying, trustAbout, wordsWait } from "../trust/trust"
 
 /** `engine`: of the machine whose Projects it shows; `lit`: the Project a
- * link names, `projects/<id>`. */
+ * link names, `projects/<id>`, or a row of it, `projects/<id>.trust`. */
 type Props = Pick<SectionProps, "engine" | "there" | "lit" | "run" | "runs">
 
 /** The Projects, and the workspaces set aside while some are (ADR 0039):
@@ -81,7 +82,7 @@ function Project({ engine, lit, run, runs }: Props) {
   const { listed } = useProjects(engine)
   // The Project picked here, until a link names another.
   const [pick, setPick] = useState<{ lit?: string; id: string }>()
-  const picked = pick && pick.lit === lit ? pick.id : lit
+  const picked = pick && pick.lit === lit ? pick.id : lit?.split(".")[0]
   const { busy, problem, act } = useAct()
   const [removing, setRemoving] = useState<Removing>()
   // The Project whose trust a card by its button asks about.
@@ -230,7 +231,7 @@ function Project({ engine, lit, run, runs }: Props) {
               />
             </RowFrame>
             <RowFrame
-              dataKey="trust"
+              dataKey={TRUST.key(project.id)}
               title={
                 <span className="flex items-center gap-2">
                   {project.trusted ? (
@@ -238,7 +239,7 @@ function Project({ engine, lit, run, runs }: Props) {
                   ) : (
                     <CircleDashedIcon className="size-4 text-muted-foreground" />
                   )}
-                  Trust
+                  {TRUST.title}
                 </span>
               }
               about={trustAbout(project, fenced)}

@@ -157,6 +157,9 @@ const draftMessage: Action = {
  * with `part`, shown with that part of its rows open, as git's Switch
  * branch asks for its picker (ADR 0034, decision 4). The Thread in focus
  * takes it, or else the focused Pane's, when that is a Thread. */
+const showDetails: Action["run"] = (_, args) =>
+  void actOnTile(THREAD, "agents.task.details", args)
+
 const details: Action = {
   id: "agents.task.details",
   title: "Show or hide the Task's details",
@@ -166,26 +169,33 @@ const details: Action = {
   args: takes({
     part: "a part of its rows to open, as git's branch picker, git.branch",
   }),
-  run: (_, args) => void actOnTile(THREAD, "agents.task.details", args),
+  run: showDetails,
+  // The Task in front, from the sidebar too.
+  outside: showDetails,
 }
 
 /** A key of one of its scopes (ADR 0071, decision 1), `agents.<scope>.<id>`,
  * which keys.toml binds in that scope's table. */
 const own =
-  (scope: string, section: string) => (id: string, title: string, key: Key) =>
+  (scope: string, section: string, sheetOnly?: true) =>
+  (id: string, title: string, key: Key) =>
     scoped(scope, {
       id: `agents.${scope}.${id}`,
       title,
       section,
       keys: [key],
+      ...(sheetOnly && { sheetOnly }),
     })
 
 /** The composer's keys: its element runs them (`Composer`); a key its
- * suggestions or its text take, as Enter in code, stays theirs. */
-const composer = own(COMPOSER, "Composer")
+ * suggestions or its text take, as Enter in code, stays theirs. They act on
+ * the message at the caret, so no word of the Banda menu's sends it. */
+const composer = own(COMPOSER, "Composer", true)
 
 /** A Thread's keys: its details card and its find are T3 Code's. */
 const thread = own(THREAD, "Task")
+/** What costs the Task something, so no word of the Banda menu's does it. */
+const account = own(THREAD, "Task", true)
 
 /** A sub-agent's Pane's key, and its screen's: Esc, one level up. */
 const subagent = own(SUBAGENT, "Sub-agent")
@@ -257,12 +267,12 @@ export const agents = defineModule({
     }),
     // T3 Code's keys for the provider, on Ctrl (⌘): Banda's Mod+Shift+↑/↓
     // move the Pane (ADR 0078, decision 11).
-    thread(
+    account(
       "account-previous",
       "Move the Task to the previous account of its Agent",
       { code: "ArrowUp", primary: true, shift: true }
     ),
-    thread("account-next", "Move the Task to the next account of its Agent", {
+    account("account-next", "Move the Task to the next account of its Agent", {
       code: "ArrowDown",
       primary: true,
       shift: true,

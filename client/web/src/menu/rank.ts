@@ -30,8 +30,9 @@ export function mostUsed(
 
 /**
  * The things that fit every word of `query`, the best first: a text that
- * is the query, then one that starts with it, then one with a word that
- * starts with it, then one that holds every word. The first text counts
+ * is the query, then one that starts with it or, of two words, ends with
+ * it, as "New browser" with "browser", then one with a word that starts
+ * with it, then one that holds every word. The first text counts
  * most; among equals the one that weighs more, then the list's order.
  */
 export function ranked<Thing>(
@@ -63,6 +64,20 @@ export function ranked<Thing>(
     .map((found) => found.thing)
 }
 
+/** Whether `text` is two words, its articles aside. */
+const isShort = (text: string) =>
+  text.split(" ").filter((word) => !ARTICLES.has(word)).length === 2
+const ARTICLES = new Set(["the", "a", "an"])
+
+/** Whether one of `texts` fits `query`, as `ranked` has it. */
+export function fits(texts: readonly string[], query: string): boolean {
+  const lower = query.toLowerCase()
+  const words = lower.split(/\s+/).filter(Boolean)
+  return texts.some(
+    (text) => rankOf(text.toLowerCase(), lower, words) !== undefined
+  )
+}
+
 function rankOf(
   text: string,
   query: string,
@@ -70,6 +85,7 @@ function rankOf(
 ): number | undefined {
   if (text === query) return 0
   if (text.startsWith(query)) return 1
+  if (text.endsWith(` ${query}`) && isShort(text)) return 1
   if (text.includes(` ${query}`) || text.includes(`.${query}`)) return 2
   if (words.every((word) => text.includes(word))) return 3
   return undefined

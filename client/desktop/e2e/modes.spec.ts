@@ -196,7 +196,7 @@ test("where the fence holds whole, a new Thread starts Full access, with the Per
   // the GitHub token and the ssh-agent only once the Person says they
   // trust it.
   await toSection(settings, "Projects")
-  const trust = settings.locator('[data-key="trust"]')
+  const trust = settings.locator('[data-key$=".trust"]')
   await expect(trust).toContainText(
     "Its Agents get your GitHub token and ssh-agent once you say you trust it."
   )

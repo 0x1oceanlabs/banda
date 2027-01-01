@@ -21,7 +21,7 @@ import {
 } from "@banda/ui/components/dropdown-menu"
 import { useKeyLabel } from "@banda/ui/hooks/use-key-of"
 import { useNow } from "@banda/ui/hooks/use-now"
-import { useRun } from "@banda/core/react"
+import { useHosts, useRun } from "@banda/core/react"
 import type { Listed } from "@banda/ui/pane"
 import { rowsOf, type Shown } from "../window/items"
 import { ArcAsk, ArcItem, useArcOffer } from "./MakeArc"
@@ -55,6 +55,13 @@ export function ThreadMenus({
 
 /** The window's Projects, as the Thread menus have them. */
 export const useMenuProjects = () => useContext(ProjectsContext)
+
+/** Those, and the other machines' after them. */
+export function useEveryProject(): readonly ProjectSummary[] {
+  const projects = useMenuProjects()
+  const hosts = useHosts()
+  return [...projects, ...hosts.flatMap((host) => host.projects ?? [])]
+}
 
 /** One row of a Thread's menu: its icon, its title, and its key in force,
  * where it has one, at its right. */

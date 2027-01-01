@@ -32,6 +32,7 @@ import { RowFrame } from "@banda/ui/components/setting-row"
 import { useAct } from "@banda/ui/hooks/use-act"
 import { EllipsisIcon } from "lucide-react"
 import { InviteDialog } from "../devices/InviteDialog"
+import { PLACES } from "./names"
 import {
   removeWords,
   ROLE_WORDS,
@@ -150,8 +151,8 @@ export function Members({
       )}
       {admin && (
         <RowFrame
-          dataKey="members.invite"
-          title="Invite a member"
+          dataKey={PLACES.invite.key}
+          title={PLACES.invite.title}
           about="A link for one Person, with the role you give."
         >
           <Button size="sm" variant="outline" onClick={() => setInviting(true)}>

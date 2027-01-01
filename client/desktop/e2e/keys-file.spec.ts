@@ -189,7 +189,7 @@ test("an Agent binds Banda's keys for its Person: Alt+M fills the window with th
   )
 })
 
-test('the Banda menu never turns off the Person\'s own keys by itself: "keys" and Enter leave them, ↓ and Enter do not (#5863)', async () => {
+test('the Banda menu never turns off the Person\'s own keys by itself: "own keys" and Enter leave them, "keys" opens their settings, ↓ and Enter do not (#5863)', async () => {
   window = await startWindow({
     files: { "config/keys.toml": '[binds]\n"Ctrl+Alt+Y" = "menu.keys"\n' },
   })
@@ -208,6 +208,14 @@ test('the Banda menu never turns off the Person\'s own keys by itself: "keys" an
   await mine()
   await bandaMenu(page)
   await search.fill("keys")
+  await search.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect(page.locator("[data-sheet]")).toContainText("Keys")
+  await page.keyboard.press("Escape")
+  await expect(page.locator("[data-sheet]")).toBeHidden()
+  await mine()
+  await bandaMenu(page)
+  await search.fill("own keys")
   await expect(reset).toHaveAttribute("aria-selected", "false")
   await search.press("Enter")
   await expect(menu).toBeVisible()
@@ -216,7 +224,7 @@ test('the Banda menu never turns off the Person\'s own keys by itself: "keys" an
   await expect(menu).toBeHidden()
   await mine()
   await bandaMenu(page)
-  await search.fill("keys")
+  await search.fill("own keys")
   await search.press("ArrowDown")
   await expect(reset).toHaveAttribute("aria-selected", "true")
   await search.press("Enter")

@@ -17,7 +17,7 @@ import { keepWindow } from "./ended"
  * the last change left it, as Mod+D pressed right after Alt+→. */
 const toggleDiff: Action = {
   id: "git.diff",
-  title: "Show the Diff, or hide it",
+  title: "Show or hide the Git diff",
   section: "Git",
   keys: [{ code: "KeyD", mod: true }],
   run: (window, args) =>
@@ -35,7 +35,7 @@ const toggleDiff: Action = {
  * its rows. */
 const switchBranch: Action = {
   id: "git.branch",
-  title: "Switch branch",
+  title: "Switch to another Git branch",
   section: "Git",
   keys: [{ code: "KeyG", mod: true, shift: true }],
   run: (window) => window.run("agents.task.details", { part: PICKER }),

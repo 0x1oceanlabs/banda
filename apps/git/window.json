@@ -12,7 +12,7 @@
   "actions": [
     {
       "id": "git.diff",
-      "title": "Show the Diff, or hide it",
+      "title": "Show or hide the Git diff",
       "section": "Git",
       "keys": [
         {
@@ -23,7 +23,7 @@
     },
     {
       "id": "git.branch",
-      "title": "Switch branch",
+      "title": "Switch to another Git branch",
       "section": "Git",
       "keys": [
         {

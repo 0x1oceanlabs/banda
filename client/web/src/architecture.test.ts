@@ -188,6 +188,32 @@ test("a file that no longer reaches a module leaves the list", () => {
   )
 })
 
+/** The settings' pages load with the settings alone (ADR 0016): what the
+ * Banda menu finds of them it reads in `names.ts`, with no page. */
+test("only the settings take their pages in", () => {
+  const src = join(app, "web/src")
+  const pages = join(src, "settings/sections")
+  const taking = sources(src, { tests: false }).filter((file) =>
+    imports(readFileSync(file, "utf8")).some(
+      (name) => name.startsWith(".") && join(dirname(file), name) === pages
+    )
+  )
+  expect(taking.length).toBeGreaterThan(0)
+  expect(
+    taking
+      .map((file) => relative(src, file))
+      .filter((file) => !file.startsWith("settings/"))
+  ).toEqual([])
+  const light = ["names.ts", "source.tsx"].flatMap((file) =>
+    imports(readFileSync(join(src, "settings", file), "utf8"))
+  )
+  expect(light.filter((name) => name.startsWith("."))).toEqual([
+    "../modules",
+    "../titles/ThreadMenu",
+    "./names",
+  ])
+})
+
 /**
  * What the Tiling still imports of the Window, its Bar, the sidebar list,
  * a Thread's titles, the menu, the device's adapter, the keys of the

@@ -1178,12 +1178,12 @@ test("Alt+D shows the Diff beside the Thread and hides it, and Alt+Shift+G opens
   await expect(aside).toBeVisible()
   await expect(search).toBeHidden()
 
-  // Both are in the Banda menu, as any action: Switch branch there opens
+  // Both are in the Banda menu, as any action: Switch to another Git branch there opens
   // the focused Thread's picker, as its key does.
   await bandaMenu(page)
   await page.keyboard.type("switch branch")
   await expect(
-    page.getByRole("option", { name: /Switch branch/ })
+    page.getByRole("option", { name: /Switch to another Git branch/ })
   ).toBeVisible()
   await page.keyboard.press("Enter")
   await expect(search).toBeFocused()

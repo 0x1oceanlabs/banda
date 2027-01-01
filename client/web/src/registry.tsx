@@ -46,7 +46,9 @@ import { updateWidget } from "./bar/update/Update"
 import { bellWidget } from "./bar/bell/Bell"
 import { modules } from "./modules"
 import { keepProblem } from "./problems/keep"
+import { SEARCH } from "./settings/names"
 import { settingsPane } from "./settings/pane"
+import { settingsSource } from "./settings/source"
 import { countsWidget, SIDEBAR, viewsSource } from "./sidebar"
 import type { Entry } from "./tiling/model"
 import { asideWidget } from "./tiling/widgets"
@@ -75,6 +77,7 @@ export const windowModule = defineModule({
       title: "Search the settings",
       section: "Settings",
       keys: [{ code: "Slash" }],
+      outside: (window) => window.run("settings.open", { link: SEARCH }),
     }),
   ],
   scopes: [SETTINGS, SIDEBAR_SCOPE],
@@ -165,13 +168,13 @@ export const inboxed: readonly { inbox: Inboxed; module: Module }[] =
   )
 
 /** Where the Banda menu finds its rows, each with its module, in the order
- * their headings stand: the window's own, the Apps', then the machines and
- * the actions. */
+ * their headings stand: the window's own, the Apps', then the machines,
+ * the actions and the settings. */
 export const sources: readonly { source: Source; module: Module }[] = [
   ...all.flatMap((module) =>
     module.sources.map((source) => ({ source, module }))
   ),
-  ...[machinesSource, actionsSource].map((source) => ({
+  ...[machinesSource, actionsSource, settingsSource].map((source) => ({
     source,
     module: windowModule,
   })),
