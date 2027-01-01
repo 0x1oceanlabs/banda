@@ -52,7 +52,7 @@ impl Native {
                 variable: String::new(),
                 minimum: self.minimum.map(str::to_owned),
             }),
-            ..super::built_in(
+            ..super::file::built_in(
                 self.row.id,
                 self.name,
                 self.short,
