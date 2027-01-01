@@ -185,10 +185,8 @@ export function DevicesSettings({ engine }: SectionProps) {
                 className="size-4 shrink-0 text-muted-foreground"
               />
               <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="flex items-center gap-2">
-                  <span className="truncate text-ui font-medium">
-                    {device.name}
-                  </span>
+                <span className="truncate text-ui font-medium">
+                  {device.name}
                 </span>
                 <span className="truncate text-meta text-muted-foreground">
                   {pairedWords(
