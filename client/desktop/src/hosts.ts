@@ -56,7 +56,6 @@ import { moved, wasOf } from "./doors-moved"
 import {
   addedTo,
   addressRefusal,
-  DESTINATION,
   hostsIn,
   noHostWords,
   reachedBy,
@@ -97,10 +96,10 @@ import {
   diffOf,
   handedFrom,
   joinedOf,
-  machineOf,
   namedBy,
   nameFrom,
 } from "./joined"
+import { suggestionsOf } from "./ssh-config"
 
 /** `hosts.toml`'s `text` with `machine` added (`addedTo`), and the entry
  * written: its name made from `ssh`, or from its door's address, when it
@@ -130,40 +129,6 @@ export function addOf(
   if (why) return { why }
   const added = addedTo(text, entry)
   return "why" in added ? added : { text: added.text, value: entry }
-}
-
-/** The Hosts of an ssh config's `text` to suggest for Add, in their
- * order, once each: no pattern (`*`, `?`, `!`), none that is not a
- * destination Banda takes, and none of a machine `taken` reaches already.
- * A Match names no Host. */
-export function suggestionsOf(
-  text: string,
-  taken: readonly Listed[]
-): string[] {
-  const reached = new Set(
-    taken.flatMap(({ ssh }) => (ssh === undefined ? [] : [machineOf(ssh)]))
-  )
-  const found = new Set<string>()
-  for (const line of text.split(/\r?\n/)) {
-    const [, keyword, rest = ""] =
-      /^\s*(\w+)(?:\s*=\s*|\s+)(.*)$/.exec(line) ?? []
-    if (keyword?.toLowerCase() !== "host") continue
-    // A quoted name is one word, as ssh reads it; one with a space or a
-    // quote left is no destination.
-    for (const [word, quoted] of rest
-      .replace(/\s#.*$/, "")
-      .matchAll(/"([^"]*)"|\S+/g)) {
-      const alias = quoted ?? word
-      if (
-        alias &&
-        !/[*?!]/.test(alias) &&
-        DESTINATION.test(alias) &&
-        !reached.has(machineOf(alias))
-      )
-        found.add(alias)
-    }
-  }
-  return [...found]
 }
 
 /** How long `hosts.toml` is left alone after a change before it is read,
