@@ -3,7 +3,7 @@
  * #4702): the accounts of Settings → Agents, and a Task's sign-in and
  * setup. The agents App names none of it; it draws the slots.
  */
-import { useMemo } from "react"
+import { useEffect, useMemo } from "react"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useAccounts } from "@banda/ui/hooks/use-harnesses"
 import { useProjects } from "@banda/ui/hooks/use-projects"
@@ -63,8 +63,19 @@ function Accounts({
 
 /** While no Harness is ready, a row for each one Banda can set up, under
  * a new Task's message box. */
-function Connect({ engine, startsOn, onReady, otherwise }: ConnectProps) {
+function Connect({
+  engine,
+  startsOn,
+  onReady,
+  onRows,
+  otherwise,
+}: ConnectProps) {
   const connect = useConnect(engine, startsOn, useAccounts(engine))
+  const show = connect !== undefined
+  useEffect(() => {
+    onRows?.(show)
+    return () => onRows?.(false)
+  }, [onRows, show])
   if (!connect) return otherwise
   return <ConnectAgent engine={engine} {...connect} onReady={onReady} />
 }

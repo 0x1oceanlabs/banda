@@ -12,7 +12,7 @@ import { type CardView, LATER_BY_AGENT } from "../cards/model"
 import { type CardAct, CardsShare, SignMenu } from "../cards/ThreadCard"
 import { ChildArrow, EDGE } from "../cards/parts"
 import { EmptyPlace } from "./Empty"
-import { gapAbove, inBlock, type Item } from "../model/flat"
+import { gapAbove, inBlock, isHead, type Item } from "../model/flat"
 import { itemActionOf } from "../../window/items"
 import { keyId } from "../model/keys"
 import { blockKey } from "../model/panes"
@@ -328,11 +328,7 @@ export function SectionView({
         const gap = gapAbove(items[i - 1], item)
         // The scroller keeps what is read in place as rows come above
         // it, by a card, never by a head.
-        const head =
-          item.kind === "piece" &&
-          (item.piece.kind === "head" ||
-            item.piece.kind === "group" ||
-            item.piece.kind === "section")
+        const head = isHead(item)
         return (
           <div
             key={item.key}

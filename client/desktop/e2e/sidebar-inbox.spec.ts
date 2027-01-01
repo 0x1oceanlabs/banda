@@ -5,8 +5,8 @@
  * each tab empty. Each state is screenshot in the dark and the light, on
  * glass and on a solid desk, at 1440×900, as `sidebar-s5b-*.png`. And the
  * list's order kept under the pointer (ADR 0098, decision 6, as amended
- * 2026-11-14): what comes waits for the pointer to leave, and what left
- * goes at once.
+ * 2027-01-01): what comes stands below the pointer or waits for it to
+ * leave, and what left goes at once.
  * And a card's acts under the pointer (ADR 0098, S7a): Archive at once,
  * with the toast that takes it back, Later's picker at the card, an
  * asking card's Later alone; each place's card at rest and under the
@@ -220,7 +220,7 @@ test("the list's sections: Your turn oldest first, Open newest first, every Task
   await expect(rowsIn(sidebar, "Archive")).toHaveCount(4)
 })
 
-test("under the pointer the list keeps its order: a call that comes waits, a card that left goes at once, and off the list the new order shows; no pill counts it (ADR 0098, decision 6)", async () => {
+test("under the pointer the list keeps its order: a call that comes stands at its part's end where that is below the pointer, or else waits; a card that left goes at once, and off the list the new order shows; no pill counts it (ADR 0098, decision 6)", async () => {
   test.setTimeout(180_000)
   window = await startWindow()
   const { page } = window
@@ -228,34 +228,93 @@ test("under the pointer the list keeps its order: a call that comes waits, a car
   await wide(window)
   const calls = ["call one", "call two", "call three"]
   for (const text of calls) await send(window, text)
+  await send(window, "wait one")
   const sidebar = page.getByRole("complementary", { name: "Sidebar" })
   const rows = rowsIn(sidebar, "Your turn")
+  const working = rowsIn(sidebar, "Working")
   const titled = (title: string) => rows.filter({ hasText: title })
   const pill = sidebar.getByText(/\d+ updates?/)
   await landed(sidebar, calls)
+  await expect(working).toHaveText([/wait one/])
 
-  // The pointer rests on the list: the call that comes waits, and no
-  // card moves.
+  // The pointer rests on the last card: the call that comes stands under
+  // it, and no card above moves.
   await titled("call three").hover()
   const held = await topsOf(rows)
   await send(window, "call four")
-  await page.waitForTimeout(1_000)
-  await expect(titled("call four")).toHaveCount(0)
-  expect(await topsOf(rows)).toEqual(held)
+  await expect(rows).toHaveText([...calls, "call four"].map((t) => RegExp(t)))
+  expect((await topsOf(rows)).slice(0, 3)).toEqual(held)
   await expect(pill).toHaveCount(0)
 
+  // On a card at work, one more there stands under it, and a call would
+  // come above it: done, its card stays where it came.
+  await working.first().hover()
+  const at = await topsOf(working)
+  await send(window, "wait two")
+  await expect(working).toHaveText([/wait one/, /wait two/])
+  await send(window, "call five")
+  await page.waitForTimeout(1_000)
+  await expect(titled("call five")).toHaveCount(0)
+  await expect(rows).toHaveCount(4)
+  expect((await topsOf(working)).slice(0, 1)).toEqual(at)
+
   // Archived on another machine, a card goes at once, with no word in its
-  // place; the rest keep their order, and the call still waits.
+  // place; the rest keep their order.
+  await titled("call two").hover()
   call(window, "agents.archive", { thread: idOf(window, "call one") })
   await expect(titled("call one")).toHaveCount(0)
-  await expect(rows).toHaveText([/call two/, /call three/])
   await expect(sidebar.getByText("Archived", { exact: true })).toHaveCount(0)
-  await expect(titled("call four")).toHaveCount(0)
+  await expect(rows.first()).toHaveText(/call two/)
 
   // Away, the list is drawn as it is, as silently.
   await leaveSidebar(page)
-  await expect(rows).toHaveText([/call two/, /call three/, /call four/])
+  await expect(rows).toHaveText([
+    /call two/,
+    /call three/,
+    /call four/,
+    /call five/,
+  ])
   await expect(pill).toHaveCount(0)
+})
+
+test("a Task begun while the pointer rests on New is in the list at once (#5778)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  await wide(window)
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  await send(window, "call one")
+  await landed(sidebar, ["call one"])
+  await sidebar.getByRole("button", { name: /^New/ }).first().hover()
+  await send(window, "wait one")
+  await expect(rowsIn(sidebar, "Working")).toHaveText([/wait one/])
+  await send(window, "call two")
+  await landed(sidebar, ["call one", "call two"])
+})
+
+test("the list lets go of its order as the pointer leaves, though the button under it went in the same moment (#4867)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  await wide(window)
+  const sidebar = page.getByRole("complementary", { name: "Sidebar" })
+  await send(window, "call one")
+  await send(window, "call two")
+  await landed(sidebar, ["call one", "call two"])
+  call(window, "agents.later", {
+    thread: idOf(window, "call one"),
+    someday: true,
+  })
+  await placeOf(sidebar, "Later").first().click()
+  const put = rowsIn(sidebar, "Later").filter({ hasText: "call one" })
+  await put.hover()
+  // Both in one go, as a hand that is away before the card is.
+  const wake = await actOf(sidebar, "call one", "Wake").boundingBox()
+  await page.mouse.move(wake!.x + 4, wake!.y + 4)
+  await page.mouse.down()
+  await Promise.all([page.mouse.up(), page.mouse.move(1_000, 450)])
+  await expect(rowsIn(sidebar, "Later")).toHaveCount(0)
+  await expect(rowsIn(sidebar, "Your turn")).toHaveCount(2)
 })
 
 /** The window in `mode`, on its glass, with no motion, so what the

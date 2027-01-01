@@ -557,9 +557,9 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
     // The sidebar list as an Agent's day moves it (ADR 0098, S5c): ten
     // Threads at work; six that call come while the pointer is away; one,
     // open in a Pane, archived by its key; and eight changes under the
-    // pointer, four done, two archived on another machine and two come,
-    // which wait for it to leave. A row that comes fades in, by CSS, and
-    // the list has no motion of its own besides.
+    // pointer, four done, two archived on another machine and two come.
+    // A row that comes fades in, by CSS, and the list has no motion of its
+    // own besides.
     const sidebar = sidebarOf(page)
     const rows = sidebar
       .getByRole("listbox", { name: "Tasks" })
@@ -582,7 +582,8 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
         await expect(opened).toBeHidden()
         await expect(row("read me")).toHaveCount(0)
         // With the pointer on the list, its order stays while the eight
-        // changes come: what left goes at once, and what comes waits.
+        // changes come: what left goes at once, and what comes stands at
+        // its part's end at once, below the pointer (ADR 0098, decision 6).
         await rows.first().hover()
         for (let i = 1; i <= 4; i++)
           call(window, "agents.send", {
@@ -609,12 +610,12 @@ test.describe("how the Tiling moves, against motion-budget.json", () => {
             .toHaveProperty("archived")
         await expect(placeOf(sidebar, "Archive").first()).toHaveText("Archive")
         await expect(rows.filter({ hasText: /call [12]/ })).toHaveCount(0)
-        expect(await row("call 7").count(), "sidebar: a call come, held").toBe(
-          0
-        )
-        // The pointer leaves: what waited is drawn.
+        await expect(
+          rows.filter({ hasText: /call [78]/ }),
+          "sidebar: the calls come under the pointer"
+        ).toHaveCount(2)
+        // The pointer leaves: the order that waited is drawn.
         await leaveSidebar(page)
-        await expect(row("call 7")).toHaveCount(1)
         await page.waitForTimeout(800)
       },
       { browser: false }

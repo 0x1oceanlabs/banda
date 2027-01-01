@@ -37,6 +37,8 @@ export type Choice = {
   /** Why a new Task starts on the account it does, when that needs
    * saying. */
   why?: string
+  /** Hears whether what sets an Agent up shows, which says it then. */
+  setConnecting: (show: boolean) => void
   /** Its "how" (decisions 5 to 7), and what a pick there does. */
   how?: How
   howActs?: HowActs
@@ -135,6 +137,8 @@ export function useChoice({
     }
   }, [thread, state, harness, harnesses, limits, now, title, picked, model])
   const [handoff, setHandoff] = useState<Move>()
+  // With no Agent ready, its row under the box says what it lacks.
+  const [connecting, setConnecting] = useState(false)
 
   const who = useMemo(
     () =>
@@ -156,7 +160,10 @@ export function useChoice({
     moves,
     who,
     why:
-      startsOn?.id === harness ? startsOnWords(startsOn, harnesses) : undefined,
+      !connecting && startsOn?.id === harness
+        ? startsOnWords(startsOn, harnesses, accounts?.fallback)
+        : undefined,
+    setConnecting,
     how,
     howActs,
     allModels,

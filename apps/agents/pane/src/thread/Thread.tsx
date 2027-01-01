@@ -55,12 +55,12 @@ import { Handoff, WhoPicker } from "../composer/WhoPicker"
 import { useChoice } from "../composer/choice"
 import { holdsOf } from "./holds"
 import { ARC_ASKS, TASK_ASKS } from "./new-arc"
-import { Lacks, Over, Under } from "./Start"
+import { Lacks, Over, Troubles, Under } from "./Start"
 import { useStarting } from "./starting"
 import { useToFoot } from "./to-foot"
 import { stepped } from "./moves"
 import { ModeMenu, TrustLine } from "../settings/ThreadSettings"
-import { SignIn, Warning } from "./signs-in"
+import { SignIn } from "./signs-in"
 import { LaterLine, useSeeWoke } from "./Later"
 import { MovingLine, useMoving } from "./Moving"
 import { useReplying } from "./Reply"
@@ -511,16 +511,10 @@ export function Thread(props: PaneProps<ThreadArgs>) {
   // What is said over its box, of a new one as of a started one.
   const lines = (
     <>
-      {offer.outdated && (
-        <div className="px-1">
-          <Warning>{offer.outdated}</Warning>
-        </div>
-      )}
-      {(problem ?? starting.problem) && (
-        <p role="alert" className="px-1 text-meta text-destructive">
-          {problem ?? starting.problem}
-        </p>
-      )}
+      <Troubles
+        outdated={offer.outdated}
+        problem={problem ?? starting.problem}
+      />
       {thread === null && (
         <>
           <Lacks
@@ -952,6 +946,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           first={newArc !== undefined && args.first === true}
           disabled={sending}
           onAccount={startOn}
+          onConnect={choice.setConnecting}
           onTry={(words) => composer.current?.example(words)}
           instead={props.instead}
         />

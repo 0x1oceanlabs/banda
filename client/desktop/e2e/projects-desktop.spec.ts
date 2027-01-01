@@ -2,7 +2,14 @@
  * Run in the desktop's window alone. Those that run at a door too are in
  * `projects.spec.ts` (`AT_THE_DOOR`, playwright.config.ts).
  */
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { expect, test } from "@playwright/test"
 import {
@@ -59,6 +66,51 @@ test("Add Project adds a folder on disk from the Banda menu, and one banda proje
   await expect(menu.getByRole("group", { name: "Results" })).toContainText(
     "cli"
   )
+})
+
+test("Enter in Local folder goes into the first folder, and the home folder is a Project only by choosing it (#5778)", async () => {
+  const home = mkdtempSync(join(tmpdir(), "banda-home-"))
+  for (const folder of ["code", "docs"]) mkdirSync(join(home, folder))
+  window = await startWindow({ env: { HOME: home } })
+  const { page } = window
+  await draftTask(window)
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  const search = menu.getByRole("combobox", { name: "Search" })
+  const picked = menu.getByRole("option", { selected: true })
+  await addProject(page)
+  await search.fill("local")
+  await search.press("Enter")
+  await expect(search).toHaveValue("~/")
+  await expect(menu.getByRole("option").first()).toHaveText(/^Add/)
+  await expect(picked).toHaveText("code")
+  await page.screenshot({ path: "test-results/home-folder.png" })
+  await search.press("Enter")
+  await expect(search).toHaveValue("~/code/")
+  await expect(picked).toHaveText(/^Add/)
+  await search.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect(
+    page.getByRole("button", { name: "Project: code" })
+  ).toBeVisible()
+})
+
+test("with no Agent installed, a first start says so of each, and not that one is signed out (#5778)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "banda-none-"))
+  for (const folder of ["home", "clean", "bin"]) mkdirSync(join(dir, folder))
+  symlinkSync(process.execPath, join(dir, "bin/node"))
+  window = await startWindow({
+    dir,
+    asked: false,
+    env: {
+      HOME: join(dir, "home"),
+      BANDA_CONFIG: join(dir, "clean"),
+      PATH: `${join(dir, "bin")}:/usr/bin:/bin`,
+    },
+  })
+  const { page } = window
+  const connect = page.getByRole("region", { name: "Connect an Agent" })
+  await expect(connect.getByText(/^Not installed/).first()).toBeVisible()
+  await expect(page.getByText(/is signed out/)).toHaveCount(0)
 })
 
 test("Add Project asks in the menu whether to trust a folder that looks foreign, Not yet puts its card off, and its settings change it later", async () => {

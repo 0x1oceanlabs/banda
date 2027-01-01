@@ -42,6 +42,7 @@ import {
 } from "./menu"
 import { chosenAt, FIRST, ranked } from "./rank"
 import {
+  addRows,
   endingIn,
   isPathField,
   lookedAt,
@@ -264,6 +265,55 @@ test("a row chosen by hand alone is chosen only as the very row picked, wherever
   expect(chosenAt([byHand, plain], { index: 1, id: "action:c" })).toBe(1)
   // They found more, and the row picked went down: it stays the one.
   expect(chosenAt([byHand, plain], { index: 0, id: plain.id })).toBe(1)
+})
+
+test("while the home folder is read, no folder of the path before stands under it", () => {
+  const inside = { kind: "source", id: "s", source: "folder" } as const
+  const before = {
+    partial: "~/code/",
+    parent: "/home/ann/code",
+    exists: true,
+    entries: [{ name: "app", path: "/home/ann/code/app" }],
+  }
+  expect(addRows(inside, "~/", before).map(({ id }) => id)).toEqual(["adding"])
+  const read = { ...before, partial: "~/", parent: "/home/ann" }
+  expect(addRows(inside, "~/", read).map(({ id }) => id)).toEqual([
+    "adding",
+    "folder:..",
+    "folder:app",
+  ])
+})
+
+test("the home folder is added only by choosing it: the first folder in it is picked, and none while they are read", () => {
+  const rowsAt = (folder: string, names: string[]): Choice[] => [
+    { kind: "adding", id: "adding", how: { folder, create: false } },
+    { kind: "folder", id: "folder:..", name: "..", path: "/home/", up: true },
+    ...names.map((name): Choice => ({
+      kind: "folder",
+      id: `folder:${name}`,
+      name,
+      path: `${folder}${name}/`,
+    })),
+  ]
+  for (const home of ["~", "~/"]) {
+    expect(chosenAt(rowsAt(home, ["code", "docs"]), FIRST)).toBe(2)
+    expect(chosenAt(rowsAt(home, []), FIRST)).toBe(-1)
+    const chosen = { index: 0, id: "adding" }
+    expect(chosenAt(rowsAt(home, ["code"]), chosen)).toBe(0)
+  }
+  for (const typed of [
+    "~/code/",
+    "/home/ann/",
+    "/home/shared",
+    "/Users/Shared",
+  ])
+    expect(chosenAt(rowsAt(typed, ["app"]), FIRST)).toBe(0)
+  const locate: Choice = {
+    kind: "adding",
+    id: "adding",
+    how: { locate: "p" as ProjectId, folder: "~/" },
+  }
+  expect(chosenAt([locate], FIRST)).toBe(0)
 })
 
 describe("the Banda menu", () => {

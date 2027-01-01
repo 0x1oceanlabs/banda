@@ -15,6 +15,7 @@ import { CircleAlertIcon, MessageSquareIcon } from "lucide-react"
 import { cn } from "@banda/ui/lib/utils"
 import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { CHAT } from "./chat-layout"
+import { Warning } from "./signs-in"
 
 /** What a Person may ask of their first Arc (#5597). */
 const TRIES = [
@@ -68,6 +69,31 @@ export function Over({
   )
 }
 
+/** What is wrong, over the box of a new Task as of a started one: its
+ * Agent is `outdated`, or what was asked last was refused. */
+export function Troubles({
+  outdated,
+  problem,
+}: {
+  outdated?: string
+  problem?: React.ReactNode
+}) {
+  return (
+    <>
+      {outdated && (
+        <div className="px-1">
+          <Warning>{outdated}</Warning>
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="px-1 text-meta text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
+  )
+}
+
 /** Why it starts on another account than one chose: the one chosen is not
  * on the machine it moved to, or what the choice itself says. */
 export function Lacks({
@@ -110,6 +136,7 @@ export function Under({
   first,
   disabled,
   onAccount,
+  onConnect,
   onTry,
   instead,
 }: {
@@ -120,6 +147,8 @@ export function Under({
   first: boolean
   disabled: boolean
   onAccount: (account: string) => void
+  /** Hears whether what sets an Agent up shows. */
+  onConnect: (show: boolean) => void
   /** Puts an example's words in the message box, for the Person to send. */
   onTry: (words: string) => void
   /** What the Window offers in its place, as a new tile's first screen
@@ -154,6 +183,7 @@ export function Under({
           startsOn={account}
           // The Thread starts on the one the Person made ready.
           onReady={(ready) => ready !== account && onAccount(ready)}
+          onRows={onConnect}
           otherwise={tries}
         />
       ) : (
