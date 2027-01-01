@@ -246,17 +246,24 @@ icon.
 A Person a machine lets in, with a role: an admin, who administers the
 machine itself (who is let in, its devices, accounts, files and updates);
 a member, who does all the work of its Projects; or a viewer, who reads.
-One admin is the machine's owner: the Person who set it up, whom no one
-lowers or removes, and who may hand it over. An organisation in Banda's
-account says owner, admin and member in the same sense, of the
-organisation; the machine keeps and decides its own roles (ADR 0192).
-A Person's own machine has one member, them, its owner. An Agent stands
-as its Person does, and never above them (ADR 0179).
-_Avoid_: user, owner (the Person whose engine it is, who made its
-Projects, is no role).
+One admin is the machine's owner, initially the Person who set it up.
+The owner can hand it over to an existing machine member (ADR 0192).
+ADR 0240 adds emergency transfer at the system console of an organization
+server. An Agent never has more rights than its Person (ADR 0179).
+_Avoid_: user. Say whose role it is and where it applies.
+
+**Organization**:
+In the Cloud design, the people who share a set of servers. An
+organization has an owner, admins and members. A **team** inside it is
+an optional group of members. The organization chooses who may connect
+to each server. Each machine decides admission and roles (ADR 0240).
+A team can also run a server independently without a Banda account.
 
 **Banda account**:
 What one signs in to Banda Cloud with (ADR 0179, decision 12).
+Signing in does not make the computer reachable. **Bind** is the
+separate act that connects a machine to an account (ADR 0238) or
+organization (ADR 0240). A Harness Account is separate.
 
 **Computer**:
 The hardware, which may hold several machines, each its own
@@ -624,9 +631,9 @@ be dropped: 10 minutes by default, 7 days at most (ADR 0082). A Task's
 Queue is another thing.
 
 **Route**:
-One way a client reaches a machine's door: loopback, tailnet, ssh; direct
-and iroh later. It decides only which road, never who is a member (ADR
-0081, ADR 0124, ADR 0164).
+One way a client reaches a machine's door, such as loopback, a tailnet,
+SSH or a relay. The same machine can have several routes. A route
+decides no rights (ADR 0124, ADR 0164, ADR 0239).
 
 ## Trust
 
@@ -717,8 +724,10 @@ Stable and Dev are two networks (ADR 0164).
 _Avoid_: tailnet, for this; account, for what Banda Cloud adds.
 
 **Member**:
-A machine or a device the network's log has added and not removed. A key
-removed never comes back (ADR 0164).
+A machine or a device the network's log has added and not removed.
+A removed machine needs a new host key. A Person can pair a removed
+device again. Automatic pairing of a machine's own window applies only
+there (ADR 0164, decision 5) and restores no organization access (ADR 0240).
 
 **Recovery code**:
 Shown once. It brings the Person key back when every device is lost (ADR

@@ -7,6 +7,10 @@ It is n0's `iroh-relay`, pinned by version, and Banda runs it at
 `relay.banda.so`. It is Banda Cloud's, and this page is how we run
 ours (ADR 0180, decision 4).
 
+This page describes the existing relay. The planned managed relay
+([ADR 0239](../../docs/adr/0239-a-managed-relay-grant-only-carries-traffic.md))
+has a separate access check and deployment.
+
 It sees which keys talk to which, when, and how many bytes. It never
 sees what they say: the connection is QUIC with TLS end to end, keyed by
 the machine and the device. It keeps no state, so a relay lost is a
