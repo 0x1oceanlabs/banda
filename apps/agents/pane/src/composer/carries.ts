@@ -10,6 +10,7 @@
  */
 import type { ProjectId } from "@banda/contract"
 import { problem as wordsOf } from "@banda/ui/lib/words"
+import { INTENTS } from "@banda/ui/intents"
 import type { Action, WindowApi } from "@banda/ui/module"
 import { draftsFolder } from "../thread/new-arc"
 import type { ThreadArgs } from "../thread/session"
@@ -64,6 +65,28 @@ async function take(
         : wordsOf(error, "the move")
     answers(key, { is: "stayed", why })
   }
+}
+
+/** The Project added for a draft, from its own message box, goes to its
+ * Pane, which moves there as by a pick (`useStarting`). */
+export const placesDraft: Action = {
+  id: "agents.draft.place",
+  answers: "place.draft@1",
+  args: INTENTS["place.draft@1"].args,
+  title: "Start a new Task in the Project just added for it",
+  section: "Tasks",
+  unlisted: true,
+  // It moves the Person's own unsent words and files.
+  runsAsPerson: true,
+  run: (_, args) => {
+    const { draft, project, host } = args ?? {}
+    if (typeof draft !== "string" || typeof project !== "string") return
+    answers(draft, {
+      is: "added",
+      project: project as ProjectId,
+      ...(typeof host === "string" && { host }),
+    })
+  },
 }
 
 export const carries: Action = {

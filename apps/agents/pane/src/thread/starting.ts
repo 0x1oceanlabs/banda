@@ -28,9 +28,10 @@ export function useStarting(
     sending,
     images,
     keep,
+    keepPane,
   }: Pick<
     ReturnType<typeof useThreadSession>,
-    "works" | "harness" | "draft" | "sending" | "images" | "keep"
+    "works" | "harness" | "draft" | "sending" | "images" | "keep" | "keepPane"
   >
 ) {
   const harnesses = useHarnesses(engine)
@@ -41,6 +42,10 @@ export function useStarting(
   // they are in the draft.
   const [keeping, setKeeping] = useState(0)
   const joining = images.busy || keeping > 0
+  const keeps = useEffectEvent(keepPane)
+  useEffect(() => {
+    if (joining) keeps()
+  }, [joining])
 
   /** Its args in the Project it moves `to`, as they are now. */
   const argsAt = (to: MovesTo) =>
@@ -73,7 +78,9 @@ export function useStarting(
     if (going?.is === "going") return
     if (run && hasOwn(draft, project)) return asks(to)
     goes(draft)
-    open(paneOf(threadPane, argsAt(to)), "instead", to.project)
+    // Where it starts is its Person's choice from here: it is no empty New.
+    const next = { ...argsAt(to), kept: true as const }
+    open(paneOf(threadPane, next), "instead", to.project)
   }
 
   // It is there with all it has by then: words written, an account picked
@@ -91,7 +98,12 @@ export function useStarting(
   })
   useEffect(() => arrives(), [going, joining])
 
-  const moving = going !== undefined && going.is !== "stayed"
+  const adds = () => {
+    goes(draft, { is: "adding" })
+    run?.("project.add", { project, draft })
+  }
+
+  const moving = going?.is === "going" || going?.is === "there"
   return {
     /** Where it starts, for its box's row, and how that changes. */
     where: {
@@ -100,6 +112,9 @@ export function useStarting(
       run,
       disabled: sending || moving || joining,
       onMove: move,
+      onAdd: run && adds,
+      // Once its files are in the draft, as a pick waits for them.
+      added: going?.is === "added" && !joining ? going : undefined,
     },
     moving,
     // Till what stayed is out of the message.

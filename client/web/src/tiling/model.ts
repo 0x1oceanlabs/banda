@@ -165,6 +165,19 @@ export function entries(state: Workspaces): Entry[] {
   )
 }
 
+/** The IDs of the new Panes of `columns` that hold nothing, as `empty`
+ * says, each alone in its Group: one beside another Pane is not (#5795). */
+export function emptyNews(
+  columns: readonly Column[],
+  empty: (pane: PaneState) => boolean
+): string[] {
+  return columns.flatMap(({ entries }, c) => {
+    const { start, end } = runOf(columns, c)
+    const alone = end - start === 1 && entries.length === 1
+    return alone && empty(entries[0].pane) ? [entries[0].id] : []
+  })
+}
+
 /** Whether an entry shows the thing, as `shows` says what a Pane shows. */
 export function isShowing(
   entry: { project: ProjectId; pane: PaneState },

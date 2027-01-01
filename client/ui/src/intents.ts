@@ -52,6 +52,17 @@ export const INTENTS = {
       ["project", "task", "arc"]
     ),
   },
+  "place.draft@1": {
+    asks: "A Project just added, for the new Task or Arc it was added for",
+    args: takes(
+      {
+        draft: "the draft, by the key its page gave `project.add`",
+        project: "the Project, by its ID",
+        host: "the other machine it is on, by its key; none for this one",
+      },
+      ["draft", "project"]
+    ),
+  },
   "draft.message@1": {
     asks: "Words in a Task's composer, for the Person to read and send",
     args: takes({

@@ -33,7 +33,7 @@ import { usePhone } from "../phone"
 import { top } from "./top/stack"
 import type { Shows } from "../calls/sight"
 import { type Stores, StoresContext } from "../calls/stores"
-import { copyOf, nameOf, showsOf, useLabel } from "../registry"
+import { copyOf, emptyIn, nameOf, showsOf, useLabel } from "../registry"
 import {
   AsideContext,
   KeptNamesContext,
@@ -212,6 +212,7 @@ export function useTiled(drawn: () => Workspaces): Readable<Workspaces> {
 export const namingOf = (stores: Stores): Naming => ({
   shows: showsOf,
   tasks: (columns) => groupTasks(stores.items.get(), columns, showsOf),
+  empty: emptyIn,
   useNamed: ({ id, pane }) => {
     const said = useLabel(id)
     return nameOf(pane, said, useKeptName(id, said === undefined))

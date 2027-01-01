@@ -122,7 +122,7 @@ export type Shell = Omit<WindowApi, "open" | "peek" | "run"> & {
   fillPeek: () => boolean
   /** Opens the Banda menu at a route, or the settings at theirs, as
    * `banda menu ROUTE` does (ADR 0017, decision 7). */
-  route: (route: string) => void
+  route: (route: string, draft?: string) => void
   /** The window's own keys again, until keys.toml changes; the settings
    * open at Keys to mend it (ADR 0005, decision 11). */
   ownKeys: () => void
@@ -567,13 +567,19 @@ export const WINDOW_ACTIONS: readonly Action<Shell>[] = [
     // there: on the machine that has `project`, where a door knows its
     // own, as a new Thread's Project list (ADR 0120, decision 1).
     unlisted: true,
-    args: takes({ project: "a Project of the machine it adds on" }),
+    args: takes({
+      project: "a Project of the machine it adds on",
+      draft: "the new Task or Arc it is added for, by its draft's key",
+    }),
     run: (shell, args) => {
       const host =
         typeof args?.project === "string"
           ? shell.hosts.hostOf(args.project as ProjectId)
           : null
-      shell.route(host === null ? "project.add" : `project.add@${host ?? ""}`)
+      shell.route(
+        host === null ? "project.add" : `project.add@${host ?? ""}`,
+        typeof args?.draft === "string" ? args.draft : undefined
+      )
     },
   },
   // A Project's verbs, as its line in the sidebar list and its menu run

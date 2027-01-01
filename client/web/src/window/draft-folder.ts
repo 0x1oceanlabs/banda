@@ -45,6 +45,10 @@ export type FolderFirst = (
   open: (project: ProjectId, at: Where) => void
 ) => Promise<void> | undefined
 
+/** The drafts whose folder is being made for a Pane to open beside them, by
+ * their Panes' IDs: none is an empty New meanwhile (`window/one-new.ts`). */
+export const making = new Set<string>()
+
 export const folderFirst =
   (
     kept: Pick<
@@ -63,6 +67,7 @@ export const folderFirst =
     )
     const make = none ? kindOf(entry.pane.kind)?.folder : undefined
     if (!make) return undefined
+    making.add(entry.id)
     return (async () => {
       const engine = kept.sessionOf(entry.project, entry.pane)
       const made = await make(entry.pane.args, engine)
@@ -80,11 +85,13 @@ export const folderFirst =
       const host = kept.hostOf(entry.project, paneHost(entry.pane))
       kept.paneOn(made.project, pane, host ?? undefined)
       open(made.project, there ? at : { ...at, sent: true })
-    })().catch((error: unknown) => {
-      toast.error(`${labelOf(pane).title} did not open`, {
-        description: problem(error),
+    })()
+      .catch((error: unknown) => {
+        toast.error(`${labelOf(pane).title} did not open`, {
+          description: problem(error),
+        })
       })
-    })
+      .finally(() => making.delete(entry.id))
   }
 
 /** The Task the tile `from` is, or the one in focus, else the lead of the

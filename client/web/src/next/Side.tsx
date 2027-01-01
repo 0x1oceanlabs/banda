@@ -39,8 +39,10 @@ import {
 import { PushAsk } from "../devices/PushAsk"
 import { Bell } from "../bar/bell/Bell"
 import { usePhone } from "../phone"
+import { useTiled } from "../tiling/kept"
 import { AskedTrust } from "../trust/TrustCard"
 import { FLOATING } from "../window/Peek"
+import { onEmptyNew } from "../window/one-new"
 import { useTopStands } from "../window/top"
 import type { Sides } from "./sides"
 import { pointerSlide } from "./slide"
@@ -169,6 +171,7 @@ const List = memo(function List({
   const run = useOpen()
   const keyFor = useKeyLabel()
   const key = keyFor("pane.new")
+  const current = useTiled(onEmptyNew)
   return (
     <aside
       data-next-side=""
@@ -197,9 +200,10 @@ const List = memo(function List({
           <button
             type="button"
             onClick={() => run("pane.new")}
+            data-current={current || undefined}
             {...rowLook(
-              {},
-              "group/new flex min-w-0 flex-1 items-center gap-2 px-2 text-ui text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 in-data-phone:min-h-(--touch-row)"
+              { current },
+              "group/new flex min-w-0 flex-1 items-center gap-2 px-2 text-ui text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 data-current:text-foreground in-data-phone:min-h-(--touch-row)"
             )}
           >
             <PlusIcon className="size-4 shrink-0" />

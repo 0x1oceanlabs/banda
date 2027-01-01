@@ -15,6 +15,7 @@ import {
   addWork,
   call,
   leaveSidebar,
+  newProject,
   pictures,
   send,
   projectId,
@@ -72,14 +73,16 @@ test("an Arc made by '+' is named by the Project it hears, and has its line once
   )
   // Under the pointer the list takes no new line.
   await leaveSidebar(page)
-  // Its draft is an open Pane's row as a Task's is, and no Arc yet.
+  // With words its draft is an open Pane's row as a Task's is, and no Arc
+  // yet; with none it has no line (#5795).
   const draft = sidebar.locator("[data-pane-row]").filter({ hasText: /^New/ })
-  await expect(draft).toHaveCount(1)
+  await expect(draft).toHaveCount(0)
   await expect(lines).toHaveCount(1)
   await pictures(window, "next-arc-new")
 
   // The row goes back to the draft, with its words.
   await box.fill("watch the")
+  await expect(draft).toHaveCount(1)
   await task.click()
   await expect(card.getByText("You said: read one")).toBeVisible()
   await draft.click()
@@ -256,6 +259,59 @@ test("the Person drags an Arc's line to its place among the Arcs, which its engi
   await pictures(window, "next-arcs-folded")
 })
 
+test("a Project added from New's own box is put into that page: an Arc stays one, with its words and its picture (#5795)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const card = page.locator("[data-next-card]")
+  const arc = card.getByRole("radio", { name: "Arc" })
+  await expect(arc).toBeChecked()
+  const box = card.getByRole("textbox", { name: /^Message to / })
+  const words = "I build a landing page"
+  await box.fill(words)
+  const adds = async (name: string) => {
+    const menu = page.getByRole("dialog", { name: "Banda menu" })
+    await menu.getByRole("option", { name: /New Project/ }).click()
+    await menu.getByRole("combobox").fill(name)
+    await menu.getByRole("combobox").press("Enter")
+    await expect(menu).toBeHidden()
+  }
+  const stays = async (name: string) => {
+    await expect(
+      card.getByRole("button", { name: `Hears: ${name}` })
+    ).toBeVisible()
+    await expect(arc).toBeChecked()
+    await expect(box).toHaveText(words)
+    await expect(page.locator("[data-draft]")).toHaveCount(1)
+  }
+  const add = page.getByRole("menuitem", { name: "Add Project…" })
+  await card.getByRole("button", { name: "Hears: Every Project" }).click()
+  await add.click()
+  await adds("My shop")
+  await stays("My shop")
+
+  // A picture goes along.
+  await card.locator('input[type="file"]').setInputFiles({
+    name: "shot.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  })
+  const picture = card.getByRole("button", { name: "Quick Look shot.png" })
+  await expect(picture).toBeVisible()
+  await card.getByRole("button", { name: "Hears: My shop" }).click()
+  await add.click()
+  await adds("My blog")
+  await stays("My blog")
+  await expect(picture).toBeVisible()
+
+  // The Banda menu's own starts a Task in it, and the Arc's page is kept.
+  await newProject(page, "My book")
+  await expect(
+    card.getByRole("button", { name: "Project: My book" })
+  ).toBeVisible()
+  await expect(card.getByRole("radio", { name: "Task" })).toBeChecked()
+  await expect(page.locator("[data-draft]")).toHaveCount(2)
+})
+
 test("a first run is the first Arc's: its draft in the card, and its first message makes the Project Arc it lives in, and its line (#3892)", async () => {
   window = await startWindow()
   const { page } = window
@@ -273,6 +329,12 @@ test("a first run is the first Arc's: its draft in the card, and its first messa
   await expect(
     card.getByRole("button", { name: "Hears: Every Project" })
   ).toBeVisible()
+  // Empty, it has no line: "New" above the list is it (#5795).
+  await expect(sidebar.locator("[data-pane-row]")).toHaveCount(0)
+  await expect(sidebar.getByRole("button", { name: /^New/ })).toHaveAttribute(
+    "data-current",
+    "true"
+  )
   await leaveSidebar(page)
   await pictures(window, "next-arc-first")
 

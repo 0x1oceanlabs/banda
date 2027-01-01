@@ -35,7 +35,12 @@ import {
   useTiled,
   useTiledNow,
 } from "../tiling/kept"
-import { type Column, focused, type Workspaces } from "../tiling/model"
+import {
+  type Column,
+  emptyNews,
+  focused,
+  type Workspaces,
+} from "../tiling/model"
 import { projectCallsOf, projectsMark } from "./model/inbox"
 import { useElsewhere } from "./model/order"
 import type { Open, Opened, PaneRow } from "./model/panes"
@@ -117,7 +122,7 @@ export function useOpenPanes(): Opened {
   const lists = useLists()
   const columns = useDeferredValue(useTiled(columnsOf, same))
   const focus = useDeferredValue(useTiled(focusOf))
-  const { shows, tasks } = useContext(NamingContext)
+  const { shows, tasks, empty } = useContext(NamingContext)
   const all = useMemo(
     () =>
       openOf(
@@ -128,7 +133,11 @@ export function useOpenPanes(): Opened {
       ),
     [columns, lists, shows, tasks]
   )
-  const open = useMemo(() => all.map((one) => one.open), [all])
+  // A new one with nothing in it has no line: "New" above the list is it.
+  const open = useMemo(() => {
+    const none = new Set(columns.flatMap((of) => emptyNews(of, empty)))
+    return all.map((one) => one.open).filter(({ id }) => !none.has(id))
+  }, [all, columns, empty])
   const task = taskIn(all, focus)
   return useMemo(() => ({ open, ...(task ? { task } : {}) }), [open, task])
 }
