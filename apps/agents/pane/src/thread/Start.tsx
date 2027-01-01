@@ -146,7 +146,7 @@ export function Under({
   const [connect] = useSlot("task.connect")
   // Until the Person has one finished piece of work, it says what it is.
   const none = useNoProjects(engine)
-  const learns = useNothingDone() ?? none
+  const learns = useNothingDone(none) ?? false
   const kind = args.arc ? ARC : TASK
   const first = (
     <div className="flex flex-col items-center gap-2 empty:hidden">

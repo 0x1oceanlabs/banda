@@ -3,7 +3,7 @@
  * any other with nothing in it goes, whatever opened the two. What is
  * empty its App says by its args (`PaneKind.empty`).
  */
-import { useEffect } from "react"
+import { useEffect, useRef } from "react"
 import { emptyIn } from "../registry"
 import type { Change } from "../tiling/arrange"
 import { emptyNews, focused, type Workspaces } from "../tiling/model"
@@ -40,8 +40,15 @@ export function useOneNew(
   front: boolean,
   change: (how: Change) => unknown
 ): void {
+  // Each is asked to go once: refused, it stays, and is not asked again at
+  // the change its refusal is.
+  const asked = useRef(new Set<string>())
   useEffect(() => {
     if (!front) return
-    for (const id of spareNews(workspaces, away)) change(() => closing(id))
+    for (const id of spareNews(workspaces, away)) {
+      if (asked.current.has(id)) continue
+      asked.current.add(id)
+      change(() => closing(id))
+    }
   }, [front, workspaces, away, change])
 }

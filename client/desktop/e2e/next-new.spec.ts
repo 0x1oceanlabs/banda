@@ -209,6 +209,8 @@ test("one New with nothing in it at most, and no line for it; with words, a file
   for (let press = 0; press < 3; press++) await opens()
   await expect(drafts).toHaveCount(1)
   await expect(lines).toHaveCount(0)
+  // With a Project, and nothing finished in any, it says what a Task is.
+  await expect(shown.getByText(/^One piece of work\./)).toBeVisible()
 
   // One letter, and New at once.
   await page.keyboard.type("a")

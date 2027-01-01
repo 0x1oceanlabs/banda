@@ -225,9 +225,10 @@ column order. Its row shows its kind's icon, current name, detail and
 Project's Sign (`list/PaneRow.tsx`).
 
 A New with nothing in it has no row (#5896): a Pane says so by its kind and
-args (`PaneKind.empty`, `Naming.empty`), and a New is empty until the first
-letter, file or picked Project or machine keeps its draft's key in its args
-(`ThreadArgs.draft`). One in a Group with other Panes keeps its row. While an
+args (`PaneKind.empty`, `Naming.empty`). A New's first letter or file keeps
+its draft's key there (`ThreadArgs.draft`), and a Project, machine, account or
+model picked for it, a file on its way or a first message being sent marks it
+too (`kept`). One in a Group with other Panes keeps its row. While an
 empty one has the focus, the button "New" is drawn as the current row, and at
 most one is open: as another opens, the Window closes the rest
 (`window/one-new.ts`), and never one with something in it.

@@ -652,6 +652,9 @@ export type Listed = {
    * calls them, true once seen, which "Mark as unread" takes back (ADR
    * 0077, decision 6). None while it has nothing finished to see. */
   seen?: boolean
+  /** It finished something its Person was told of, though it may be at work
+   * again. None while it has not. */
+  finished?: true
   /** In Archive (ADR 0096). `mine` is only the reader's, `closed` is
    * closed for everyone until Reopen (#3425). A plain archive, as on
    * an older engine, is true. */

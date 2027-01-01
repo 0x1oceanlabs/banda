@@ -323,9 +323,7 @@ export const noArcEver = (lists: Lists): boolean =>
  * Task are (#5896). */
 export const nothingDone = (lists: Lists): boolean =>
   !Object.values(lists).some((items) =>
-    items?.some(
-      (one) => one.task !== false && (one.seen !== undefined || one.archived)
-    )
+    items?.some((one) => one.task !== false && (one.finished || one.archived))
   )
 
 /** The other machines whose Threads stand as last heard in `lists`

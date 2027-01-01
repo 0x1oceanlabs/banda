@@ -80,10 +80,14 @@ test("no one knows whether the Person has an Arc until a Project is listed, as i
 })
 
 test("whether nothing is done yet is said only once every list was read, as the next may have a finished Task", () => {
-  const says = (whole: boolean, all: Record<string, Listed[]>) => {
+  const says = (
+    whole: boolean,
+    all: Record<string, Listed[]>,
+    none = false
+  ) => {
     let said: boolean | undefined
     const Reads = () => {
-      said = useNothingDone()
+      said = useNothingDone(none)
       return null
     }
     const of = <T>(value: T) => ({
@@ -105,5 +109,10 @@ test("whether nothing is done yet is said only once every list was read, as the 
   }
   expect(says(false, { p1: [] })).toBeUndefined()
   expect(says(true, { p1: [] })).toBe(true)
-  expect(says(true, { p1: [], p2: [task("a", { seen: true })] })).toBe(false)
+  expect(says(true, { p1: [], p2: [task("a", { finished: true })] })).toBe(
+    false
+  )
+  // With no Project here, another machine's are asked all the same.
+  expect(says(false, {}, true)).toBe(true)
+  expect(says(false, { p2: [task("a", { finished: true })] }, true)).toBe(false)
 })

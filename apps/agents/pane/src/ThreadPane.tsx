@@ -32,12 +32,20 @@ export const threadPane = definePane<ThreadArgs>({
   // no detail beside the title: the card of its signs says it (#5839).
   copy: (args) => args.worksIn ?? null,
   // A new Task's args keep its draft's key once something is written in
-  // it or its Project is chosen, and alone find it: on every device, though one has the words.
+  // it, and alone find it: on every device, though one has the words.
   unsent: (args) => !args.thread && args.draft !== undefined,
-  // Words, a file or a Project chosen keep the draft's key; a folder made
-  // for it may hold what a Pane beside it put there.
+  // Words or a file keep the draft's key, and what its Person chose its own
+  // arg or `kept`; a folder made for it may hold what a Pane beside it put
+  // there.
   empty: (args) =>
-    !args.thread && !args.ask && !args.scratch && args.draft === undefined,
+    !args.thread &&
+    !args.ask &&
+    !args.scratch &&
+    !args.kept &&
+    !args.harness &&
+    !args.wanted &&
+    args.copy === undefined &&
+    args.draft === undefined,
   // In No Project its folder is its own, made before its first message
   // where a terminal, the Diff or Files opens beside it.
   folder: (args, engine) => draftsFolder(engine, args),

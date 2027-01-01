@@ -553,9 +553,9 @@ test("nothing is done till a Task on any machine finished something, seen or not
     ({ p1: [thing()], p2: items.map(thing) }) as Lists
   expect(nothingDone({})).toBe(true)
   expect(nothingDone(lists({ mark: "working" }, { mark: "asking" }))).toBe(true)
-  expect(nothingDone(lists({ seen: false }))).toBe(false)
-  expect(nothingDone(lists({ seen: true, host: "mac" }))).toBe(false)
+  expect(nothingDone(lists({ finished: true }))).toBe(false)
+  expect(nothingDone(lists({ finished: true, host: "mac" }))).toBe(false)
   expect(nothingDone(lists({ archived: true }))).toBe(false)
   // An open Pane that calls, as a terminal whose command ended, is no Task.
-  expect(nothingDone(lists({ task: false, seen: false }))).toBe(true)
+  expect(nothingDone(lists({ task: false, finished: true }))).toBe(true)
 })

@@ -189,6 +189,10 @@ test("a Thread whose turn finished says whether its Person saw it, for Mark as u
   expect(listedOf(ended("stopped"), "").seen).toBeUndefined()
   const running = thread({ latest: { turn: "u1", state: "running", began: 3 } })
   expect(listedOf(running, "").seen).toBeUndefined()
+  // It finished one before, which its Person saw: it says so at work too.
+  expect(listedOf(ended("stopped"), "").finished).toBeUndefined()
+  expect(listedOf({ ...running, seen: undefined }, "").finished).toBeUndefined()
+  expect(listedOf({ ...running, seen: "u0" }, "").finished).toBe(true)
   expect(listedOf(thread(), "").seen).toBeUndefined()
 })
 

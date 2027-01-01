@@ -269,6 +269,8 @@ export function listedOf(
     ...(thread.parent ? { parent: thread.parent } : {}),
     ...(thread.was !== undefined ? { was: thread.was } : {}),
     ...(seenNow !== undefined ? { seen: seenNow } : {}),
+    // What its Person saw stands while the next turn runs.
+    ...(seenNow !== undefined || thread.seen ? { finished: true } : {}),
     ...(archived && { archived: scope, archivedAt: archivedAt(thread) }),
     ...(archived && closeId && { closeId }),
     pane: threadPaneOf(thread),

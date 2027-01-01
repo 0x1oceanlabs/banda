@@ -121,9 +121,13 @@ export type ThreadArgs = {
    * stays off, until the Thread's slices take this away. */
   host?: string
   /** A new Thread's draft's key, kept once something is written in it, so
-   * the draft is there after a restart (#838), or its Project is chosen:
-   * with none, nothing of its Person's is in it (`PaneKind.empty`). */
+   * the draft is there after a restart (#838). */
   draft?: string
+  /** Something of its Person's is in a new Thread before its draft has a
+   * key: where it starts or its model is chosen, a file is on its way, or
+   * its first message is being sent. So it is no empty New
+   * (`PaneKind.empty`, #5896). */
+  kept?: true
   /** A Thread not yet started will work in a Copy of its Project's folder
    * (ADR 0145), or in the folder, as its Person chose for it: kept with
    * the draft, so a reload does not take the choice back. None while
@@ -491,9 +495,16 @@ export function useThreadSession({
       choseOn(harness, drafts, was, next, options, harnesses, again)
     )
   }
+  // It is no empty New from here on.
+  const keepPane = () => {
+    const { thread, draft, kept } = now.current
+    if (thread === null && !draft && !kept)
+      update({ ...now.current, kept: true })
+  }
   const configure = async (next: Settings): Promise<boolean> => {
     if (thread === null) {
       chose(next)
+      keepPane()
       return true
     }
     return (
@@ -666,7 +677,7 @@ export function useThreadSession({
     if (thread !== null || !args.ask) return
     if ((unplaced ? !startsOn : !defaults) && !out) return
     const { ask, ...rest } = args
-    update(rest)
+    update({ ...rest, kept: true })
     // Once, though the Pane is drawn again before its args lose them.
     if (took.current === ask) return
     took.current = ask
@@ -859,6 +870,7 @@ export function useThreadSession({
     /** What the Person sent, for ↑ in the composer. */
     history: () => (state ? sent(state) : []),
     images,
+    keepPane,
     findFiles,
     keep,
     asking,

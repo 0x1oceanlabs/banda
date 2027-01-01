@@ -29,9 +29,10 @@ export function useStarting(
     sending,
     images,
     keep,
+    keepPane,
   }: Pick<
     ReturnType<typeof useThreadSession>,
-    "works" | "harness" | "draft" | "sending" | "images" | "keep"
+    "works" | "harness" | "draft" | "sending" | "images" | "keep" | "keepPane"
   >
 ) {
   const harnesses = useHarnesses(engine)
@@ -43,6 +44,10 @@ export function useStarting(
   // they are in the draft.
   const [keeping, setKeeping] = useState(0)
   const joining = images.busy || keeping > 0
+  const keeps = useEffectEvent(keepPane)
+  useEffect(() => {
+    if (joining) keeps()
+  }, [joining])
 
   /** Its args in the Project it moves `to`, as they are now. */
   const argsAt = (to: MovesTo) =>
@@ -76,7 +81,7 @@ export function useStarting(
     if (run && hasOwn(draft, project)) return asks(to)
     goes(draft)
     // Where it starts is its Person's choice from here: it is no empty New.
-    const next = { ...argsAt(to), draft: args.draft ?? newId() }
+    const next = { ...argsAt(to), kept: true as const }
     open(paneOf(threadPane, next), "instead", to.project)
   }
 

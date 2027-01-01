@@ -42,8 +42,16 @@ test("of the empty News the one in focus stays, else the last, and those in wind
   expect(spareNews(of([["a", {}]], started), NONE)).toEqual([])
 })
 
-test("a New with anything of its Person's in it is no empty one: words, a file or a Project chosen (its draft's key), its folder, a first message on its way, a Pane beside it", () => {
-  for (const held of [{ draft: "d1" }, { scratch: "p2" }, { ask: "go" }]) {
+test("a New with anything of its Person's in it is no empty one: words, a file, its place, account or model chosen, its folder, a first message on its way, a Pane beside it", () => {
+  for (const held of [
+    { draft: "d1" },
+    { scratch: "p2" },
+    { ask: "go" },
+    { kept: true },
+    { harness: "second" },
+    { wanted: { name: "Second", harness: "fake" } },
+    { copy: false },
+  ]) {
     expect(spareNews(of([["a", held]], [["b", {}]]), NONE)).toEqual([])
     expect(onEmptyNew(of([["a", held]]))).toBe(false)
   }
