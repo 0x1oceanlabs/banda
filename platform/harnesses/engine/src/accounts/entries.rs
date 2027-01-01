@@ -609,25 +609,33 @@ mod tests {
     #[test]
     fn the_list_works_out_nothing_of_an_account_itself() {
         let list = include_str!("../list.rs");
-        let (code, _tests) = list.split_once("#[cfg(test)]\nmod tests").unwrap();
-        for own in [
-            "fn account_of",
-            "fn looks",
-            "fn views",
-            "fn keeping",
-            "fn retired",
-            "fn free_id",
-            "fn may_take",
-            "fn replacement",
-            "fn from_omarchy",
-            "fn discovered",
-            ".merge(",
-            "COLOURS",
-        ] {
-            assert!(
-                !code.contains(own),
-                "`{own}` is an Account's: accounts/entries.rs"
-            );
+        let (list_code, _tests) = list.split_once("#[cfg(test)]\nmod tests").unwrap();
+        let files = [
+            ("list.rs", list_code),
+            ("list/file.rs", include_str!("../list/file.rs")),
+            ("list/limits.rs", include_str!("../list/limits.rs")),
+            ("list/native.rs", include_str!("../list/native.rs")),
+        ];
+        for (file, code) in files {
+            for own in [
+                "fn account_of",
+                "fn looks",
+                "fn views",
+                "fn keeping",
+                "fn retired",
+                "fn free_id",
+                "fn may_take",
+                "fn replacement",
+                "fn from_omarchy",
+                "fn discovered",
+                ".merge(",
+                "COLOURS",
+            ] {
+                assert!(
+                    !code.contains(own),
+                    "`{own}` in {file} is an Account's: accounts/entries.rs"
+                );
+            }
         }
     }
 
