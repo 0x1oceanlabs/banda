@@ -4,7 +4,8 @@
  * who works. Over the box the switch between the two, and a line where
  * something needs saying ({@link Over}); under it, quiet, what connects an
  * Agent while none is ready, or on a first run what each of the two is and
- * what one may ask, and what else the tab may be ({@link Under}). Neither moves the box.
+ * what one may ask, and what else the tab may be ({@link Under}). Neither
+ * moves the box.
  */
 import type { Engine } from "@banda/contract"
 import { ArcOrb } from "@banda/ui/components/banda-mark"
@@ -145,8 +146,7 @@ export function Under({
   // examples.
   const [connect] = useSlot("task.connect")
   // Until the Person has one finished piece of work, it says what it is.
-  const none = useNoProjects(engine)
-  const learns = useNothingDone(none) ?? false
+  const learns = useNothingDone(useNoProjects(engine))
   const kind = args.arc ? ARC : TASK
   const first = (
     <div className="flex flex-col items-center gap-2 empty:hidden">

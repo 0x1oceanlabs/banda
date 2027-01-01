@@ -53,13 +53,13 @@ const notAsked = () => undefined
 
 const itself = (whole: boolean) => whole
 
-/** {@link nothingDone} of what this window lists; none until each Project
- * of this machine was read, as a finished one may be in the next, or while
- * its engine says it has `none`. */
-export function useNothingDone(none: boolean): boolean | undefined {
+/** {@link nothingDone} of what this window lists: not said before each
+ * Project of this machine was read, as a finished one may be in the next,
+ * but where its engine says it has `none`. */
+export function useNothingDone(none: boolean): boolean {
   const whole = useStore(useContext(ItemsWholeContext), itself)
   const nothing = useStore(useContext(ItemsContext), nothingDone)
-  return whole || none ? nothing : undefined
+  return (whole || none) && nothing
 }
 
 /** A Task an Agent started, and the Project that has it. */

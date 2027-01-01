@@ -107,7 +107,7 @@ test("whether nothing is done yet is said only once every list was read, as the 
     )
     return said
   }
-  expect(says(false, { p1: [] })).toBeUndefined()
+  expect(says(false, { p1: [] })).toBe(false)
   expect(says(true, { p1: [] })).toBe(true)
   expect(says(true, { p1: [], p2: [task("a", { finished: true })] })).toBe(
     false
