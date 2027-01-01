@@ -566,7 +566,7 @@ test("the door's switch says how the machine's door on the tailnet stands, as it
   )
   expect(servedWords("arc", true, off)).toContain("reaches arc.")
   expect(servedWords("arc", true, undefined)).toBe("Asking…")
-  expect(servedWords("arc", false, undefined)).toBe(awayWords("arc"))
+  expect(servedWords("arc", false, undefined)).toBe(`${awayWords("arc")}.`)
 })
 
 test("a machine added says the devices it let in there, its window let in on the others, and the machines that did not answer or refused (ADR 0152, decision 6)", () => {
