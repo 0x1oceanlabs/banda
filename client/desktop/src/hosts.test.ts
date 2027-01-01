@@ -22,7 +22,7 @@ import { diffOf, nameFrom } from "./joined"
 import { doorHosts } from "./hosts"
 import { type DialBy, OwnEngine } from "./engine"
 import type { BySsh, ToBring } from "./by-ssh"
-import { addOf, Hosts, onBack, suggestionsOf } from "./hosts"
+import { addOf, Hosts, onBack } from "./hosts"
 import {
   addedTo,
   hostsOf,
@@ -40,6 +40,7 @@ import {
   type Times,
 } from "./routes"
 import { terminalArgs } from "./ssh"
+import { suggestionsOf } from "./ssh-config"
 import type { DeviceKey } from "./key"
 import { Program } from "./program"
 import { script } from "./testing"
