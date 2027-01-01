@@ -505,6 +505,19 @@ test("other keys answer nothing from the Pane", () => {
   expect(keyAnswer(press({ key: "a", on: "composer" }))).toBeUndefined()
 })
 
+test("a number in the empty composer goes to the Question, and is the Person's own anywhere else (#5759)", () => {
+  const two = (over: Partial<Press>) =>
+    keyAnswer(press({ key: "2", on: "composer", ...over }))
+  expect(two({})).toEqual({ number: "2" })
+  expect(two({ written: true })).toBeUndefined()
+  expect(two({ mods: true })).toBeUndefined()
+  expect(two({ composing: true })).toBeUndefined()
+  // A menu of the composer's.
+  expect(two({ taken: true })).toBeUndefined()
+  expect(two({ on: "field" })).toBeUndefined()
+  expect(two({ key: "0" })).toBeUndefined()
+})
+
 test("the Question to start a Crew waits and folds as the Crew, not Claude's tool for it (ADR 0103, decision 30)", () => {
   const start = {
     title: "audit-routes",

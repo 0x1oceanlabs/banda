@@ -106,6 +106,7 @@ export function Composer({
   findFiles,
   keep,
   onEditLast,
+  onMarked,
   onSend,
   onCommand,
   onStop,
@@ -182,6 +183,9 @@ export function Composer({
   keep: (file: File) => Promise<string | undefined>
   /** Opens the last message that waits. Up gives the editor a way back. */
   onEditLast?: (back: () => void) => void
+  /** Gives a Question the answer its number marks, where the text is that
+   * number (#5759): whether it did, and nothing is to send. */
+  onMarked: () => boolean
   /** Sends the text and the images, into the turn that runs if `steer`;
    * resolves whether it went. */
   onSend: (
@@ -304,6 +308,8 @@ export function Composer({
     // A repeat is still the same press, even if an edit or a change
     // of Question cleared the hint while the key was down.
     if (pressed?.repeat) return
+    // An image on its way makes the number a message's.
+    if (images.adding.length === 0 && onMarked()) return
     if (!ready) {
       if (held && discussion && written && over <= 0)
         setEarly({ question: discussion.id, message })

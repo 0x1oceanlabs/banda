@@ -3,6 +3,7 @@
  * in words with the command it is about apart, its answers and their keys,
  * and its line once answered (#3439). Pure, so plain tests cover it.
  */
+import { placeIn } from "@banda/ui/lib/keys"
 import type {
   Choice,
   Decision,
@@ -381,9 +382,13 @@ export type Press = {
  * composer's text takes every Enter and Esc, but does nothing with Enter
  * when nothing is written, nor with Esc when no menu of its is open: its
  * Esc stops a turn only while no Question waits. An open menu keeps its
- * Esc from the Pane.
+ * Esc from the Pane. A number in the empty composer goes to the Question
+ * too, which takes only that of its own words: any other is written, and
+ * marks its answer ({@link useMarked}, #5759).
  */
-export function keyAnswer(press: Press): "decline" | "main" | undefined {
+export function keyAnswer(
+  press: Press
+): "decline" | "main" | { number: string } | undefined {
   if (press.mods || press.composing) return undefined
   switch (press.key) {
     case "Escape":
@@ -392,13 +397,18 @@ export function keyAnswer(press: Press): "decline" | "main" | undefined {
       if (press.on === "composer") return press.written ? undefined : "main"
       return press.taken || press.on !== "other" ? undefined : "main"
     default:
-      return undefined
+      return placeIn(press.key) >= 0 &&
+        press.on === "composer" &&
+        !press.written &&
+        !press.taken
+        ? { number: press.key }
+        : undefined
   }
 }
 
 /** The choice key `key` picks, 1–9 in the Harness's order. */
 export function choiceAt(choices: Choice[], key: string): Choice | undefined {
-  return /^[1-9]$/.test(key) ? choices[Number(key) - 1] : undefined
+  return choices[placeIn(key)]
 }
 
 /** The key that picks `choice`, if one does: `choiceAt` the other way. */

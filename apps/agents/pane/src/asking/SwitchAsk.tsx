@@ -17,6 +17,7 @@ import { useLimitsNow } from "../thread/starts-on"
 import { answersOf } from "./asking"
 import { Foot } from "./Foot"
 import type { Answer } from "./Questions"
+import type { FormKeys } from "./QuestionForm"
 import {
   accountLine,
   accountsOf,
@@ -30,6 +31,7 @@ export function SwitchAskBody({
   to,
   form,
   choices,
+  marked,
   answering,
   onAnswer,
   enter,
@@ -39,10 +41,12 @@ export function SwitchAskBody({
   to: string
   form?: Field[]
   choices: Choice[]
+  /** A number in the message box marks its one answer. */
+  marked: boolean
   answering: boolean
   onAnswer: Answer
   /** What Enter does from anywhere in the Pane: it moves them. */
-  enter?: React.Ref<() => boolean>
+  enter?: React.Ref<FormKeys>
 }) {
   const harnesses = useHarnesses(engine)
   const { limits, now, warn } = useLimitsNow(engine)
@@ -61,7 +65,12 @@ export function SwitchAskBody({
     onAnswer(main.id, { [field]: ticked })
     return true
   }
-  useImperativeHandle(enter, () => move)
+  useImperativeHandle(enter, () => ({
+    enter: move,
+    marked,
+    has: (place) => place === 0,
+    giveMarked: move,
+  }))
   const tick = (task: string, on: boolean) =>
     setTicked((was) =>
       rows
@@ -120,12 +129,14 @@ export function SwitchAskBody({
           decline={decline}
           main={
             main && {
+              choice: main,
               name: moveWords(ticked.length, nameOf(to)),
               key: "1",
               off: ticked.length === 0,
               onClick: move,
             }
           }
+          marked={marked ? main : undefined}
           answering={answering}
           onAnswer={(choice) => onAnswer(choice.id)}
         />

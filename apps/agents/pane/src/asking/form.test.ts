@@ -5,6 +5,7 @@ import {
   asksOf,
   draftOf,
   filled,
+  pickIn,
   problem,
   ready,
   summary,
@@ -188,6 +189,19 @@ test("a side chat appends to the current answer and clears only an exclusive pic
     note: "blue",
   })
   expect(writeOwn(draft, FORM[0], "ignore", true)).toBe(draft)
+})
+
+test("a pick takes the place of the own words, and of several ticks one or unticks it", () => {
+  const one = { ...FORM[0]!, other: "note" }
+  const draft = { colour: "red", note: "neither" }
+  expect(pickIn(draft, one, "blue")).toEqual({ colour: "blue", note: "" })
+  const many: Field = {
+    ...one,
+    input: { kind: "choices", choices: colours, default: [] },
+  }
+  const ticked = pickIn({ colour: ["red"], note: "and it" }, many, "blue")
+  expect(ticked).toEqual({ colour: ["red", "blue"], note: "and it" })
+  expect(pickIn(ticked, many, "red").colour).toEqual(["blue"])
 })
 
 test("a draft goes only to plain words, including a choice's paired field", () => {

@@ -40,6 +40,26 @@ export function writeOwn(
   }
 }
 
+/** `draft` with `value` picked in `field`, as its number picks it: the one
+ * of one choice, whose own words were another answer and go; of several it
+ * is ticked, or no longer. */
+export function pickIn(draft: Draft, field: Field, value: string): Draft {
+  const { id, input, other } = field
+  if (input.kind !== "choices")
+    return {
+      ...draft,
+      [id]: value,
+      ...(other !== undefined && { [other]: "" }),
+    }
+  const picks = Array.isArray(draft[id]) ? draft[id] : []
+  return {
+    ...draft,
+    [id]: picks.includes(value)
+      ? picks.filter((one) => one !== value)
+      : [...picks, value],
+  }
+}
+
 /** What the Person filled in, by field. */
 export type Values = Record<string, FieldValue>
 

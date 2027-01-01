@@ -765,3 +765,150 @@ for (const elsewhere of [false, true]) {
     expect(await release()).toBeGreaterThan(0)
   })
 }
+
+test("a number in the empty message box marks an answer, and Enter gives it (#5759)", async () => {
+  const { task, card, box, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  const layout = question("Which layout stays?")
+  const keep = layout.getByRole("radio", { name: /^Keep both/ })
+  const drop = layout.getByRole("radio", { name: /^Drop the old one/ })
+  await expect(keep).toBeChecked()
+  await box.press("2")
+  await expect(drop).toBeChecked()
+  await expect(box).toHaveText("2")
+  // A word after it makes it words, and the card is as it was.
+  await box.press("x")
+  await expect(keep).toBeChecked()
+  await box.press("Backspace")
+  await expect(drop).toBeChecked()
+  await box.press("Backspace")
+  await expect(keep).toBeChecked()
+  // The number of the own words goes to them, and is not written.
+  await box.press("3")
+  const own = layout.getByLabel("In your own words")
+  await expect(own).toBeFocused()
+  await expect(own).toHaveValue("")
+  await expect(box).toHaveText("")
+  await box.click()
+  await box.press("2")
+  await expect(drop).toBeChecked()
+  await box.press("Enter")
+  await expect(layout).toHaveCount(0)
+  await expect(box).toHaveText("")
+  await expect(
+    card.getByRole("button", { name: /^Which layout stays\?.*Drop/ })
+  ).toBeVisible()
+  await expect(card.getByText("You said: 2")).toHaveCount(0)
+})
+
+test("a message that starts with a number is sent, and one written before the Question marks nothing (#5759)", async () => {
+  const { task, card, box, question } = await nextWindow("hello")
+  await box.press("2")
+  ask(task, "Which layout stays?")
+  const layout = question("Which layout stays?")
+  await expect(layout.getByRole("radio", { name: /^Keep both/ })).toBeChecked()
+  await box.pressSequentially(" files are left")
+  await box.press("ControlOrMeta+Enter")
+  await expect(card.getByText("You said: 2 files are left")).toBeVisible()
+})
+
+test("a number marks a permission's answer and allows nothing by itself (#5759)", async () => {
+  const { card, box } = await nextWindow("please ask first")
+  const asked = card.getByRole("group").filter({
+    has: window.page.getByRole("button", { name: /^Allow/ }),
+  })
+  const allow = asked.getByRole("button", { name: /^Allow/ }).first()
+  await expect(allow).toBeVisible()
+  const number = await allow.evaluate(
+    (button) => /\d/.exec(button.getAttribute("aria-keyshortcuts") ?? "")?.[0]
+  )
+  await box.press(number ?? "1")
+  await expect(box).toHaveText(number ?? "1")
+  await expect(allow).toBeVisible()
+  await box.press("Enter")
+  await expect(allow).toHaveCount(0)
+  await expect(box).toHaveText("")
+})
+
+test("a press on the answer a number marks gives it (#5759)", async () => {
+  const { box, question } = await nextWindow("choose")
+  const colour = question("Which colour?")
+  const second = colour.getByRole("radio").nth(1)
+  await expect(second).not.toBeChecked()
+  await box.press("2")
+  await expect(second).toBeChecked()
+  await second.click()
+  await expect(colour).toHaveCount(0)
+  await expect(box).toHaveText("")
+})
+
+test("a number marks the Question it was written for, and no other once that one is answered elsewhere (#5759)", async () => {
+  const { task, box, question } = await nextWindow("hello")
+  // Room for both, whole.
+  await window.page.setViewportSize({ width: 1200, height: 1300 })
+  ask(task, "One?", "Both are built.")
+  const item = threadNamed(window, "hello")!.asking![0]!.item
+  ask(task, "Two?", "Both are built.")
+  const second = (title: string) =>
+    question(title).getByRole("radio", { name: /^Drop the old one/ })
+  await expect(second("One?")).toBeInViewport()
+  await expect(second("Two?")).toBeInViewport()
+  // The keys are the first's.
+  await box.press("2")
+  await expect(second("One?")).toBeChecked()
+  await expect(second("Two?")).not.toBeChecked()
+  call(window, "agents.answer", {
+    item,
+    choice: "accept",
+    values: { answer: "1" },
+  })
+  await expect(question("One?")).toHaveCount(0)
+  await expect(box).toHaveText("2")
+  await expect(second("Two?")).not.toBeChecked()
+})
+
+test("with the Question out of sight a number shows it, and is no message (#5759)", async () => {
+  const { task, card, chat, box, question } = await nextWindow("hello")
+  ask(task, "Which layout stays?")
+  const layout = question("Which layout stays?")
+  await past(card, box)
+  await away(layout)
+  await expect(layout).not.toBeInViewport()
+  await box.press("2")
+  await box.press("Enter")
+  await expect(layout).toBeInViewport()
+  await expect.poll(inView(chat, layout)).toBe(true)
+  // Shown, it is marked by one more Enter, and given by another.
+  const drop = layout.getByRole("radio", { name: /^Drop the old one/ })
+  await expect(drop).not.toBeChecked()
+  await expect(box).toHaveText("2")
+  await box.press("Enter")
+  await expect(drop).toBeChecked()
+  await box.press("Enter")
+  await expect(layout).toHaveCount(0)
+  await expect(box).toHaveText("")
+  await expect(card.getByText("You said: 2")).toHaveCount(0)
+})
+
+test("through several questions the numbers go on from the message box (#5759)", async () => {
+  const { card, box } = await nextWindow("choose with drinks")
+  const pick = (name: string) =>
+    card.getByRole(name === "Red" ? "radio" : "checkbox", { name })
+  await expect(pick("Red")).toBeVisible()
+  await box.press("1")
+  await expect(pick("Red")).toBeChecked()
+  await box.press("Enter")
+  await expect(pick("Coffee")).toBeVisible()
+  await expect(box).toBeFocused()
+  await expect(box).toHaveText("")
+  await window.page.keyboard.press("2")
+  await expect(pick("Coffee")).toBeChecked()
+  await expect(pick("Tea")).not.toBeChecked()
+  // What shows picked stays so as the question is left and come back to.
+  await card.getByRole("button", { name: "Previous" }).click()
+  await expect(pick("Red")).toBeChecked()
+  await card.getByRole("button", { name: "Next" }).click()
+  await expect(pick("Coffee")).toBeChecked()
+  await card.getByRole("button", { name: /^Submit/ }).click()
+  await expect(pick("Coffee")).toHaveCount(0)
+})

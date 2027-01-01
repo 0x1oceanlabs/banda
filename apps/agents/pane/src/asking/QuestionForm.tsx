@@ -1,4 +1,11 @@
-import { useId, useImperativeHandle, useMemo, useState } from "react"
+import {
+  useId,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react"
 import type {
   Choice,
   Field as FormField,
@@ -28,6 +35,7 @@ import {
   QuestionnaireTitle,
 } from "@banda/ui/components/questionnaire"
 import { useHold } from "@banda/ui/hooks/use-hold"
+import { placeIn } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { CheckIcon, Undo2Icon } from "lucide-react"
 import { PartTables } from "../table/look"
@@ -40,6 +48,7 @@ import {
   type Draft,
   draftOf,
   filled,
+  pickIn,
   problem,
   ready,
   saysNothing,
@@ -50,6 +59,30 @@ import {
 import { useAnswerDraft, type Discussion } from "../thread/Outcome"
 import { answersOf, isPicture } from "./asking"
 import { Foot, FootButton } from "./Foot"
+
+/** A form as filled in, and what a reply put into it goes back to. */
+type Filled = {
+  draft: Draft
+  undo?: { before: Draft; page: number; reply: string }
+}
+
+/** The page of a number that marks nothing till Enter asks it to. */
+const UNMARKED = -1
+
+/** What the keys outside a form do to it. */
+export type FormKeys = {
+  /** What Enter does from outside it: whether it did. */
+  enter: () => boolean
+  /** Whether a number in the message box marks an answer of it. */
+  marked: boolean
+  /** Whether a number may mark what stands at `place`. */
+  has: (place: number) => boolean
+  /** Gives the one it marks, or marks it. */
+  giveMarked: () => void
+  /** Goes to the Person's own words, if `place` is theirs: whether it
+   * did. */
+  toWords?: (place: number) => boolean
+}
 
 /** A Question that asks for a form, as shadcn's Questionnaire asks (ADR
  * 0010, decision 5; #1513): one question at a time, its choices as plates
@@ -70,6 +103,8 @@ export function QuestionForm({
   choices,
   agentAsk,
   escStops,
+  mark,
+  onUnmark,
   answering,
   onAnswer,
   enter,
@@ -84,33 +119,60 @@ export function QuestionForm({
   agentAsk?: boolean
   /** Skip stays clickable while Esc belongs to the running turn. */
   escStops?: boolean
+  /** The place of the answer a number in the message box marks, -1 for
+   * none; and how to take that number, as another answer is given. */
+  mark: number
+  onUnmark: () => void
   answering: boolean
   onAnswer: (choice: string, values?: Values) => void
-  /** Gets what Enter does from outside the form: whether it did. */
-  enter?: React.Ref<() => boolean>
+  /** Gets what the keys outside the form do to it. */
+  enter?: React.Ref<FormKeys>
   /** What the card says under the title: what it is about. */
   children?: React.ReactNode
 }) {
   const [untouched] = useState(() => draftOf(form))
   // Keep one undo until the Person edits the form. It restores the
   // previous pick too, which the inserted words may have cleared.
-  const [{ draft, undo }, edit] = useState<{
-    draft: Draft
-    undo?: { before: Draft; page: number; reply: string }
-  }>({ draft: untouched })
+  const [{ draft: filledIn, undo }, setFilled] = useState<Filled>({
+    draft: untouched,
+  })
   // Answers picked and not sent are nowhere but here.
-  useHold(draft !== untouched)
+  useHold(filledIn !== untouched)
   const [page, setPage] = useState(0)
   // Its fields ask, each in the title's place, or its own title does.
   const asks = saysNothing(title)
-  const set = (changes: Draft) =>
-    edit(({ draft }) => ({ draft: { ...draft, ...changes } }))
   const shown = useMemo(() => asked(form), [form])
+  const field = shown[page]
+  // A number is of the question it was written on: one that marks nothing
+  // there marks nothing on the next.
+  const [written, setWritten] = useState({ mark, page })
+  if (written.mark !== mark) setWritten({ mark, page })
+  const options =
+    field?.input.kind === "choice" || field?.input.kind === "choices"
+      ? field.input.choices
+      : []
+  const count = options.length
+  const marked = written.page === page ? options[mark]?.value : undefined
+  // A mark is a pick not given yet: the card shows it, and what is done
+  // next in the card goes on from there.
+  const draft =
+    field && marked !== undefined ? pickIn(filledIn, field, marked) : filledIn
+  const edit = (draft: Draft) => {
+    if (marked !== undefined) onUnmark()
+    setFilled({ draft })
+  }
+  // What shows picked stays so, by its number too.
+  const keepMark = () => {
+    if (marked !== undefined) edit(draft)
+  }
+  const goTo = (page: number) => {
+    keepMark()
+    setPage(page)
+  }
   const values = filled(form, draft)
   const complete = ready(form, draft)
   const pages = shown.length
   const last = page >= pages - 1
-  const field = shown[page]
   const { decline, main, others, kept } = answersOf(choices)
   // One question of one choice: its pick is the answer. With previews,
   // or with one picked as it comes, a pick is a look, and the main answer
@@ -138,20 +200,50 @@ export function QuestionForm({
   // Next, or on the last question the main answer.
   const onward = () => {
     if (answering) return true
+    keepMark()
     if (!goes) return false
     if (!last) setPage(page + 1)
     else if (!submit(draft)) return false
     return true
   }
-  useImperativeHandle(enter, () => onward)
+  const box = useRef<HTMLDivElement>(null)
+  // The place after the choices is the own words', which the
+  // Questionnaire gives no key.
+  const toWords = (place: number) => {
+    if (answering || field?.other === undefined || place !== count) return false
+    const words = box.current?.querySelector<HTMLElement>(
+      "fieldset[data-active] [data-slot=questionnaire-input]"
+    )
+    words?.focus()
+    return !!words
+  }
+  // The next question takes the focus as it comes, where a number answers
+  // at once. From the message box the numbers go on as they began.
+  const stays = useRef<Element>(null)
+  useLayoutEffect(() => {
+    if (stays.current instanceof HTMLElement) stays.current.focus()
+    stays.current = null
+  }, [page])
+  useImperativeHandle(enter, () => ({
+    enter: onward,
+    giveMarked: () => {
+      if (toWords(mark)) return onUnmark()
+      // Written on another question of the form, it is marked first.
+      if (marked === undefined) return setWritten({ mark, page })
+      if (!answering && !last && goes) stays.current = document.activeElement
+      // One that cannot go yet, as the first of two to tick, is ticked.
+      onward()
+    },
+    has: (place) => place >= 0 && place < count + (field?.other ? 1 : 0),
+    marked: marked !== undefined,
+    toWords,
+  }))
   // A pick of one choice moves on; of the only question, it answers.
-  // Of choices with previews it is a look, and stays.
+  // Of choices with previews it is a look, and stays; of several, a tick.
   const pick = (at: FormField, value: string) => {
-    const changes: Draft = { [at.id]: value }
-    // One of one choice: the own words were another answer, and go.
-    if (at.other !== undefined) changes[at.other] = ""
-    const next = { ...draft, ...changes }
-    edit({ draft: next })
+    const next = pickIn(draft, at, value)
+    edit(next)
+    if (at.input.kind === "choices") return
     if (picked) submit(next)
     else if (!last && !looks) setPage(page + 1)
   }
@@ -160,18 +252,21 @@ export function QuestionForm({
     if (answering || !takesDraft(form, target)) return undefined
     return {
       field: page + 1,
-      append: (text: string, reply: string) =>
-        edit(({ draft }) => ({
+      append: (text: string, reply: string) => {
+        // The words that come show, over a mark: one more Enter marks.
+        setWritten(({ mark }) => ({ mark, page: UNMARKED }))
+        setFilled(({ draft }) => ({
           draft: writeOwn(draft, target, text, true),
           undo: { before: draft, page, reply },
-        })),
+        }))
+      },
     }
   }, [answering, form, shown, page])
   const added = undo?.page === page ? undo : undefined
   useAnswerDraft(discussion, writer, added?.reply)
-  // The key after the choices goes to the own words, which the
-  // Questionnaire gives no key; Enter in a field of text moves on, as in a
-  // form, or in the own words sends them. Its choices take theirs.
+  // The key after the choices goes to the own words; Enter in a field of
+  // text moves on, as in a form, or in the own words sends them. Its
+  // choices take theirs.
   const keys = (event: React.KeyboardEvent<HTMLElement>) => {
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (event.nativeEvent.isComposing) return
@@ -186,23 +281,9 @@ export function QuestionForm({
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLInputElement &&
         !["checkbox", "radio"].includes(target.type))
-    const choices =
-      field?.input.kind === "choice" || field?.input.kind === "choices"
-        ? field.input.choices.length
-        : 0
-    if (
-      !typing &&
-      field?.other !== undefined &&
-      choices < 9 &&
-      event.key === String(choices + 1)
-    ) {
-      const words = event.currentTarget.querySelector<HTMLElement>(
-        "fieldset[data-active] [data-slot=questionnaire-input]"
-      )
-      if (!words) return
+    if (!typing && toWords(placeIn(event.key))) {
       event.preventDefault()
       event.stopPropagation()
-      words.focus()
       return
     }
     if (event.key !== "Enter" || !typing) return
@@ -211,12 +292,12 @@ export function QuestionForm({
     onward()
   }
   return (
-    <div onKeyDownCapture={keys}>
+    <div ref={box} onKeyDownCapture={keys}>
       <Questionnaire
         item={field?.id}
         onItemChange={(name) => {
           const at = shown.findIndex((f) => f.id === name)
-          if (at >= 0) setPage(at)
+          if (at >= 0) goTo(at)
         }}
         shortcuts="numbers"
         // The rooms between its parts are the card's, each its own.
@@ -233,7 +314,7 @@ export function QuestionForm({
             page={page}
             values={values}
             disabled={answering}
-            onPage={setPage}
+            onPage={goTo}
           />
         )}
         {!asks && <AskTitle>{title}</AskTitle>}
@@ -267,13 +348,12 @@ export function QuestionForm({
               field={at}
               grows={!!discussion && takesDraft(form, at)}
               draft={draft}
+              marked={at === field ? marked : undefined}
               agentAsk={agentAsk}
               disabled={answering}
-              onChange={(value) => set({ [at.id]: value })}
+              onChange={(value) => edit({ ...draft, [at.id]: value })}
               onPick={(value) => pick(at, value)}
-              onWrite={(text) =>
-                edit(({ draft }) => ({ draft: writeOwn(draft, at, text) }))
-              }
+              onWrite={(text) => edit(writeOwn(draft, at, text))}
             />
           </QuestionnaireItem>
         ))}
@@ -287,7 +367,7 @@ export function QuestionForm({
               variant="ghost"
               type="button"
               disabled={answering}
-              onClick={() => edit({ draft: added.before })}
+              onClick={() => edit(added.before)}
             >
               <Undo2Icon />
               Undo
@@ -301,7 +381,7 @@ export function QuestionForm({
             others={last ? others : []}
             kept={last ? kept : []}
             main={
-              !last || (main && (!picked || own))
+              !last || (main && (!picked || own || marked !== undefined))
                 ? {
                     name: last ? (main?.name ?? "") : "Next",
                     off: !goes,
@@ -315,10 +395,7 @@ export function QuestionForm({
             }
           >
             {page > 0 && (
-              <FootButton
-                disabled={answering}
-                onClick={() => setPage(page - 1)}
-              >
+              <FootButton disabled={answering} onClick={() => goTo(page - 1)}>
                 Previous
               </FootButton>
             )}
@@ -498,6 +575,7 @@ function FormInput({
   field,
   grows,
   draft,
+  marked,
   agentAsk,
   disabled,
   onChange,
@@ -507,6 +585,8 @@ function FormInput({
   field: FormField
   grows: boolean
   draft: Draft
+  /** The choice a number in the message box marks. */
+  marked?: string
   agentAsk?: boolean
   disabled: boolean
   onChange: (value: Draft[string]) => void
@@ -563,12 +643,6 @@ function FormInput({
       const many = input.kind === "choices"
       const picks = Array.isArray(value) ? value : []
       const words = other === undefined ? undefined : draft[other]
-      const toggle = (choice: OptionChoice) =>
-        onChange(
-          picks.includes(choice.value)
-            ? picks.filter((v) => v !== choice.value)
-            : [...picks, choice.value]
-        )
       // What the choice looked at looks like, or else the one picked,
       // or else the first: of those, the first that says.
       const checked = (choice: OptionChoice) =>
@@ -598,7 +672,17 @@ function FormInput({
               className={
                 choice.preview && choice === preview ? "bg-foreground/5" : ""
               }
-              onChange={() => (many ? toggle(choice) : onPick(choice.value))}
+              onChange={() => onPick(choice.value)}
+              // One that is checked says no change: one a number marks is
+              // picked by a press too.
+              onClick={({ target }) => {
+                if (
+                  !many &&
+                  marked === choice.value &&
+                  target instanceof HTMLInputElement
+                )
+                  onPick(choice.value)
+              }}
               onPointerEnter={() => setLooked(choice.value)}
               onFocus={() => setLooked(choice.value)}
             >

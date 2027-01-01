@@ -274,3 +274,7 @@ export function saidByAPage<E extends Event>(event: E): E {
 export function aPageSaid(event: Event): boolean {
   return PAGES.has(event)
 }
+
+/** The place of the row a number names, 1 to 9; -1 for any other words. */
+export const placeIn = (words: string): number =>
+  /^[1-9]$/.test(words) ? +words - 1 : -1

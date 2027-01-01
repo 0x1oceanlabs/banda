@@ -14,7 +14,7 @@ import { stopFollowing } from "@banda/ui/components/message-scroller"
 import { useNow } from "@banda/ui/hooks/use-now"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { watchWidth } from "@banda/ui/hooks/use-wider-than"
-import { FIELDS } from "@banda/ui/lib/keys"
+import { FIELDS, placeIn } from "@banda/ui/lib/keys"
 import { cn } from "@banda/ui/lib/utils"
 import { short } from "@banda/ui/lib/words"
 import { outsideHint } from "@banda/ui/lib/links"
@@ -57,7 +57,15 @@ import {
 } from "./asking"
 import type { Values } from "./form"
 import { EDGED, Foot, KeysReach } from "./Foot"
-import { AskTitle, QuestionForm, TITLE, Words } from "./QuestionForm"
+import {
+  AskTitle,
+  type FormKeys,
+  QuestionForm,
+  TITLE,
+  Words,
+} from "./QuestionForm"
+import { useMarked } from "./useMarked"
+import { takeNumber } from "../composer/drafts"
 import { kept } from "../thread/kept"
 import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
 
@@ -65,9 +73,14 @@ import { type Asked, byHarness, type QuestionBody } from "../thread/asks"
  * holds. */
 export type Answer = (choice: string, values?: Values) => void
 
-/** What a key free in the Pane does to the Question in the drawer: Esc
- * says no, Enter gives the main answer; whether it did. */
-export type AnswerKeys = (answer: "decline" | "main") => boolean
+/** What a key free in the Pane does to the Question the keys answer: Esc
+ * says no, Enter gives the main answer, a number goes to the Person's own
+ * words if it is theirs; and what Enter and Send do in the message box
+ * before they send, `marked`: they give the answer its number marks, or go
+ * to those words (#5759). Whether it did. */
+export type AnswerKeys = (
+  answer: "decline" | "main" | "marked" | { number: string }
+) => boolean
 
 /**
  * A Question in the Thread. While it waits it is `card`, where its Thread
@@ -166,7 +179,7 @@ export function QuestionCard({
   name,
   short: shortName = name,
   answering,
-  onAnswer,
+  onAnswer: give,
   keys,
   escStops,
 }: {
@@ -203,6 +216,20 @@ export function QuestionCard({
     on,
   } = item.body
   const agentAsk = kept(item.body)
+  // The message box under it, whose number marks an answer of the card the
+  // keys answer.
+  const { thread } = useThreadAround()
+  const { mark, named, take } = useMarked(thread, !!keys)
+  const marked = form ? undefined : choices[mark]
+  const formKeys = useRef<FormKeys>(null)
+  const unmark = () => {
+    if (thread !== null) takeNumber(thread)
+  }
+  const onAnswer: Answer = (choice, values) => {
+    // A number that marks nothing here is words.
+    if (marked || formKeys.current?.marked) unmark()
+    give(choice, values)
+  }
   const now = useNow(MINUTE)
   // What the Person answered last on the page it decides (#3445): the
   // engine's pick, read once as it opens, and nothing while it reads.
@@ -218,10 +245,21 @@ export function QuestionCard({
   const { words, detail } = wordsOf(item.body, about, name)
   const answers = answersOf(choices)
   // A form's Enter goes to its field shown: Next, or Submit on the last.
-  const formEnter = useRef<() => boolean>(null)
   useImperativeHandle(keys, () => (answer) => {
-    if (answer === "main" && form) return formEnter.current?.() ?? false
-    const choice = answer === "decline" ? answers.decline : answers.main
+    const inForm = formKeys.current
+    if (typeof answer === "object")
+      return inForm?.toWords?.(placeIn(answer.number)) ?? false
+    if (answer === "marked") {
+      if (!(inForm?.has(named) ?? choices[named])) return false
+      // Enter never sends it, nor gives an answer not seen marked.
+      if (mark < 0) take()
+      else if (inForm) inForm.giveMarked()
+      else if (marked && !answering) onAnswer(marked.id)
+      return true
+    }
+    if (answer === "main" && form) return inForm?.enter() ?? false
+    const choice =
+      answer === "decline" ? answers.decline : (marked ?? answers.main)
     if (!choice) return false
     if (!answering) onAnswer(choice.id)
     return true
@@ -232,7 +270,7 @@ export function QuestionCard({
     // A move's first answer takes what is ticked; a form's answers go
     // with what it was filled with.
     if (moves_to !== undefined && choice === choices[0]) {
-      if (!formEnter.current?.()) return
+      if (!formKeys.current?.enter()) return
     } else {
       if (!choice || form) return
       if (!answering) onAnswer(choice.id)
@@ -313,6 +351,7 @@ export function QuestionCard({
         <CrewStartBody
           start={start}
           choices={choices}
+          marked={marked}
           answering={answering}
           onAnswer={onAnswer}
         />
@@ -326,9 +365,11 @@ export function QuestionCard({
             choices={choices}
             agentAsk={agentAsk}
             discussion={address}
+            mark={mark}
+            onUnmark={unmark}
             answering={answering}
             onAnswer={onAnswer}
-            enter={formEnter}
+            enter={formKeys}
           >
             {says}
           </QuestionForm>
@@ -348,9 +389,10 @@ export function QuestionCard({
                 to={moves_to}
                 form={form}
                 choices={choices}
+                marked={mark === 0}
                 answering={answering}
                 onAnswer={onAnswer}
-                enter={formEnter}
+                enter={formKeys}
               />
             ) : (
               <div className="mt-4">
@@ -358,8 +400,10 @@ export function QuestionCard({
                   {...answers}
                   // Each also takes its number, in the Harness's order.
                   numbered={choices}
+                  marked={marked}
                   main={
                     answers.main && {
+                      choice: answers.main,
                       name: plain(answers.main.name),
                       onClick: () => answers.main && onAnswer(answers.main.id),
                     }

@@ -15,6 +15,7 @@ import { CircleAlertIcon, MessageSquareIcon } from "lucide-react"
 import { cn } from "@banda/ui/lib/utils"
 import { DOCK_LINE, Docked } from "../entries/parts/Card"
 import { CHAT } from "./chat-layout"
+import { Warning } from "./signs-in"
 
 /** What a Person may ask of their first Arc (#5597). */
 const TRIES = [
@@ -65,6 +66,31 @@ export function Over({
       {row && <div className="@container/box flex justify-center">{row}</div>}
       {children}
     </div>
+  )
+}
+
+/** What is wrong, over the box of a new Task as of a started one: its
+ * Agent is `outdated`, or what was asked last was refused. */
+export function Troubles({
+  outdated,
+  problem,
+}: {
+  outdated?: string
+  problem?: React.ReactNode
+}) {
+  return (
+    <>
+      {outdated && (
+        <div className="px-1">
+          <Warning>{outdated}</Warning>
+        </div>
+      )}
+      {problem && (
+        <p role="alert" className="px-1 text-meta text-destructive">
+          {problem}
+        </p>
+      )}
+    </>
   )
 }
 

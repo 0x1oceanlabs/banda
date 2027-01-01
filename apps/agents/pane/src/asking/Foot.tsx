@@ -25,6 +25,7 @@ export function Foot({
   kept = [],
   main,
   numbered,
+  marked,
   escStops,
   answering,
   onAnswer,
@@ -35,6 +36,8 @@ export function Foot({
   kept?: Choice[]
   main?: {
     name: string
+    /** The answer it gives, where a number may mark it. */
+    choice?: Choice
     /** The keys that give it beside Enter, "1". */
     key?: string
     /** Nothing to send yet. */
@@ -43,6 +46,9 @@ export function Foot({
   }
   /** The answers 1–9 pick, in their order, where those keys pick answers. */
   numbered?: Choice[]
+  /** The answer a number in the message box marks: Enter gives it in the
+   * main one's place, and has the ring a button with the focus has. */
+  marked?: Choice
   /** Skip stays clickable while Esc belongs to the running turn. */
   escStops?: boolean
   answering: boolean
@@ -51,6 +57,9 @@ export function Foot({
   children?: React.ReactNode
 }) {
   const keyOf = useKeyOf()
+  const onMain = marked !== undefined && marked === main?.choice
+  // Marked, one is seen before it is given: More holds it unseen.
+  const seen = marked && kept.includes(marked) ? [...others, marked] : others
   return (
     <div className="flex flex-wrap items-center gap-2">
       {decline && (
@@ -58,17 +67,19 @@ export function Foot({
           choice={decline}
           keys={escStops ? undefined : "Escape"}
           hint="Esc"
+          marked={marked === decline}
           disabled={answering}
           onAnswer={onAnswer}
         />
       )}
       <span className="flex-1" />
       {children}
-      {others.map((choice) => (
+      {seen.map((choice) => (
         <AnswerButton
           key={choice.id}
           choice={choice}
           keys={numbered && numberOf(numbered, choice)}
+          marked={marked === choice}
           disabled={answering}
           onAnswer={onAnswer}
         />
@@ -115,13 +126,13 @@ export function Foot({
       {main && (
         <Button
           type="button"
-          className={cn(CUTS, CAPPED)}
+          className={cn(CUTS, CAPPED, onMain && MARKED)}
           aria-keyshortcuts={keyOf(main.key ? `${main.key} Enter` : "Enter")}
           disabled={answering || main.off}
           onClick={main.onClick}
         >
           <Name>{main.name}</Name>
-          <EnterHint />
+          <EnterHint off={marked !== undefined && !onMain} />
         </Button>
       )}
     </div>
@@ -133,12 +144,15 @@ function AnswerButton({
   choice,
   keys,
   hint = keys,
+  marked,
   disabled,
   onAnswer,
 }: {
   choice: Choice
   keys?: string
   hint?: string
+  /** Enter gives it now. */
+  marked?: boolean
   disabled: boolean
   onAnswer: (choice: Choice) => void
 }) {
@@ -147,13 +161,13 @@ function AnswerButton({
     <Button
       type="button"
       variant="outline"
-      className={cn(CUTS, EDGED, keys && CAPPED)}
+      className={cn(CUTS, EDGED, keys && CAPPED, marked && MARKED)}
       aria-keyshortcuts={keys && keyOf(keys)}
       disabled={disabled}
       onClick={() => onAnswer(choice)}
     >
       <Name>{plain(choice.name)}</Name>
-      {keys && <KeyHint>{hint}</KeyHint>}
+      {marked ? <EnterHint /> : keys && <KeyHint>{hint}</KeyHint>}
     </Button>
   )
 }
@@ -165,6 +179,8 @@ export const EDGED =
   "border-foreground/12 bg-transparent hover:bg-foreground/5 dark:border-foreground/12 dark:bg-transparent dark:hover:bg-foreground/5"
 /** Its key's cap stands as far from its end as from its top. */
 const CAPPED = "pr-1.5 pointer-coarse:pr-3"
+/** What Enter gives now, as the button with the focus is ringed. */
+const MARKED = "ring-3 ring-ring/50"
 const Name = ({ children }: { children: string }) => (
   <span className="truncate">{children}</span>
 )
@@ -195,10 +211,10 @@ function useKeyOf(): (keys: string) => string | undefined {
   return (keys) => (reach ? keys : undefined)
 }
 
-/** The hint of Enter on a card's main button. */
-function EnterHint() {
+/** The hint of Enter on the button it presses; `off`, it keeps its room. */
+function EnterHint({ off }: { off?: boolean }) {
   return (
-    <KeyHint>
+    <KeyHint off={off}>
       <CornerDownLeftIcon data-enter="" className="size-3" />
     </KeyHint>
   )
@@ -208,7 +224,13 @@ function EnterHint() {
  * button's own colour. Its button says it by {@link useKeyOf}. Where
  * the key would answer another Question it keeps its room and is not
  * seen, so no button moves as the keys go from one to the other. */
-function KeyHint({ children }: { children: React.ReactNode }) {
+function KeyHint({
+  off,
+  children,
+}: {
+  off?: boolean
+  children: React.ReactNode
+}) {
   const reach = useContext(KeysReach)
   return (
     <Kbd
@@ -217,7 +239,7 @@ function KeyHint({ children }: { children: React.ReactNode }) {
         // A hint of a key to press: none where a finger is the only
         // pointer, as on a phone, which has none (#4513).
         "border-current/30 bg-transparent font-normal text-current opacity-70 pointer-coarse:hidden",
-        !reach && "invisible"
+        (!reach || off) && "invisible"
       )}
     >
       {children}
