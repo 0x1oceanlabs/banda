@@ -281,6 +281,9 @@ test("an Arc's screen has two sizes, one grey line at one edge and one clock (#5
   const until = card.getByRole("button", { name: /^Wait until / })
   await expect(until).toBeVisible({ timeout: 30_000 })
   await until.click()
+  // Put off, it leaves the front, as any Task does: the Pane beside it, of
+  // its Tasks, is there then.
+  await expect(card.locator("[data-chat=talk]")).toHaveCount(0)
   await sidebar.locator("[data-arc]").click()
   await leaveSidebar(page)
   await expect(card.getByText(/^Paused until /)).toBeVisible()
