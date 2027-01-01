@@ -2296,7 +2296,6 @@ mod tests {
         ("platform/harnesses/engine/src/accounts/mod.rs", 1300),
         ("platform/harnesses/engine/src/list.rs", 1350),
         ("platform/network/engine/src/lib.rs", 2000),
-        ("tools/fake-agent/src/subagents.rs", 1100),
     ];
 
     /// The step of the deep refactor plan that cuts a listed file, where it
