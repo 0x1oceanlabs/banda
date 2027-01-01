@@ -322,7 +322,7 @@ function ThisMachine({
       role="group"
       aria-label="This machine"
       data-key="this"
-      className={cn(lit === "this" && "ring-2 ring-primary/60")}
+      className={cn("pb-0", lit === "this" && "ring-2 ring-primary/60")}
     >
       <CardHeader>
         <CardTitle>This machine</CardTitle>
@@ -424,7 +424,7 @@ function ThisMachine({
             busy={busy}
             refused={refused}
             onChange={(on) => awake.turn(key, on)}
-            className="border-t px-(--card-spacing) py-3 last:pb-0"
+            className="border-t px-(--card-spacing) py-3"
           />
         ))}
         <div className="border-t [&>[data-key]]:px-(--card-spacing)">
@@ -458,7 +458,7 @@ function ThisMachine({
           <UpdatesRow named={now} engine={engine} live refused={refused} />
         </div>
         {got?.battery === true && (
-          <p className="flex items-center gap-2 border-t px-(--card-spacing) pt-2.5 text-meta text-muted-foreground">
+          <p className="flex items-center gap-2 border-t px-(--card-spacing) py-2.5 text-meta text-muted-foreground">
             <LaptopIcon className="size-3.5 shrink-0" />
             {lidWords(now.name, got.system)}
           </p>
@@ -466,7 +466,7 @@ function ThisMachine({
         {problem && (
           <p
             role="alert"
-            className="px-(--card-spacing) pt-2 text-meta text-destructive"
+            className="px-(--card-spacing) pt-2 pb-3 text-meta text-destructive"
           >
             {problem}
           </p>

@@ -138,87 +138,89 @@ export function DevicesSettings({ engine }: SectionProps) {
   // its doors says none.
   const served = (doors?.length ?? 0) > 0 || relay !== undefined
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-6">
       <Pushes at={at} all={[at, ...others]} />
-      <Group
-        title={own ? `Yours on ${at.name}` : `On ${at.name}`}
-        action={
-          served &&
-          works && (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => setInviting(true)}
-            >
-              <PlusIcon />
-              Invite a device…
-            </Button>
-          )
-        }
-      >
-        {devices.length === 0 && (
-          <Empty>
-            <EmptyTitle>
-              {own
-                ? `No device of yours has joined ${at.name} yet`
-                : `No device has joined ${at.name} yet`}
-            </EmptyTitle>
-            {/* The engine asks an admin alone about one that asks. */}
-            {!own && (
-              <EmptyDescription>
-                Open {at.name}'s address in a browser or on the phone. Its
-                request shows in this window.
-              </EmptyDescription>
-            )}
-          </Empty>
-        )}
-        {devices.map((device) => {
-          const Icon = KIND_ICONS[device.kind]
-          return (
-            <div
-              key={device.id}
-              data-device={device.id}
-              className="flex items-center gap-3 px-3 py-2.5"
-            >
-              <Icon
-                aria-hidden
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              <div className="flex min-w-0 flex-1 flex-col gap-0.5">
-                <span className="truncate text-ui font-medium">
-                  {device.name}
-                </span>
-                <span className="truncate text-meta text-muted-foreground">
-                  {pairedWords(
-                    device,
-                    now,
-                    devices.find((one) => one.id === device.added_by)?.name,
-                    calling
-                  )}
-                  {pushed?.includes(device.id) && " · takes pushes"}
-                </span>
-              </div>
-              {removable.includes(device.id) && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  aria-label={`Remove ${device.name}…`}
-                  onClick={() => setRemoving(device)}
-                >
-                  Remove…
-                </Button>
+      <div className="flex flex-col gap-3">
+        <Group
+          title={own ? `Yours on ${at.name}` : `On ${at.name}`}
+          action={
+            served &&
+            works && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setInviting(true)}
+              >
+                <PlusIcon />
+                Invite a device…
+              </Button>
+            )
+          }
+        >
+          {devices.length === 0 && (
+            <Empty>
+              <EmptyTitle>
+                {own
+                  ? `No device of yours has joined ${at.name} yet`
+                  : `No device has joined ${at.name} yet`}
+              </EmptyTitle>
+              {/* The engine asks an admin alone about one that asks. */}
+              {!own && (
+                <EmptyDescription>
+                  Open {at.name}'s address in a browser or on the phone. Its
+                  request shows in this window.
+                </EmptyDescription>
               )}
-            </div>
-          )
-        })}
-      </Group>
-      <p className="px-3 text-meta text-muted-foreground">
-        Each device reaches {at.name} as you, by a key of its own.{" "}
-        {removes
-          ? `Remove one and it is cut from ${at.name} at once.`
-          : `An admin of ${at.name} sees every device, and removes one.`}
-        {own && removes && ` An admin of ${at.name} sees every device.`}
-      </p>
+            </Empty>
+          )}
+          {devices.map((device) => {
+            const Icon = KIND_ICONS[device.kind]
+            return (
+              <div
+                key={device.id}
+                data-device={device.id}
+                className="flex items-center gap-3 px-3 py-2.5"
+              >
+                <Icon
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="truncate text-ui font-medium">
+                    {device.name}
+                  </span>
+                  <span className="text-meta text-muted-foreground">
+                    {pairedWords(
+                      device,
+                      now,
+                      devices.find((one) => one.id === device.added_by)?.name,
+                      calling
+                    )}
+                    {pushed?.includes(device.id) && " · takes pushes"}
+                  </span>
+                </div>
+                {removable.includes(device.id) && (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-label={`Remove ${device.name}…`}
+                    onClick={() => setRemoving(device)}
+                  >
+                    Remove…
+                  </Button>
+                )}
+              </div>
+            )
+          })}
+        </Group>
+        <p className="px-3 text-meta text-muted-foreground">
+          Each device reaches {at.name} as you, by a key of its own.{" "}
+          {removes
+            ? `Remove one and it is cut from ${at.name} at once.`
+            : `An admin of ${at.name} sees every device, and removes one.`}
+          {own && removes && ` An admin of ${at.name} sees every device.`}
+        </p>
+      </div>
       {/* The phrase is its maker's alone: the engine says who (#4210). */}
       {makes_recovery && (
         <Recovery

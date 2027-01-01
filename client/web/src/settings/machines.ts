@@ -527,7 +527,7 @@ export function servedWords(
   live: boolean,
   serving: Serving | undefined
 ): string {
-  if (!live) return awayWords(name)
+  if (!live) return `${awayWords(name)}.`
   if (!serving) return "Asking…"
   const { wanted, pending, at, why } = serving
   if (pending)
