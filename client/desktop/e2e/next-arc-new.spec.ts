@@ -15,6 +15,7 @@ import {
   addWork,
   call,
   leaveSidebar,
+  namesProject,
   newProject,
   pictures,
   send,
@@ -268,13 +269,8 @@ test("a Project added from New's own box is put into that page: an Arc stays one
   const box = card.getByRole("textbox", { name: /^Message to / })
   const words = "I build a landing page"
   await box.fill(words)
-  const adds = async (name: string) => {
-    const menu = page.getByRole("dialog", { name: "Banda menu" })
-    await menu.getByRole("option", { name: /New Project/ }).click()
-    await menu.getByRole("combobox").fill(name)
-    await menu.getByRole("combobox").press("Enter")
-    await expect(menu).toBeHidden()
-  }
+  const adds = (name: string) =>
+    namesProject(page.getByRole("dialog", { name: "Banda menu" }), name)
   const stays = async (name: string) => {
     await expect(
       card.getByRole("button", { name: `Hears: ${name}` })
