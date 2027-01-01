@@ -41,7 +41,7 @@ import { moveThread } from "./list/MoveThread"
 import { threadHeader } from "./list/header"
 import { usageTask } from "./list/usage"
 import { waitingThreads } from "./list/waiting"
-import { carries } from "./composer/carries"
+import { carries, placesDraft } from "./composer/carries"
 import { answering, showTask, textOf } from "./list/answering"
 import { agentsSection } from "./settings/Section"
 import { startsWith } from "./settings/StartsWith"
@@ -216,6 +216,7 @@ export const agents = defineModule({
     draftMessage,
     ...answering,
     carries,
+    placesDraft,
     openBeside,
     openCrew,
     openLed,

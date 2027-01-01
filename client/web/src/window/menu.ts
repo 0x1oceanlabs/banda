@@ -52,16 +52,19 @@ export function useMenuOpening(
   // `actions` opens it at the key sheet, as Alt+K does; a settings route
   // opens the settings there; any other, the menu.
   const route = useCallback(
-    (route: string) => {
+    (route: string, draft?: string) => {
       const link = settingsLinkOf(route)
       if (route.trim() === "actions") setMenu(openingAt(keySheet))
       else if (link === undefined)
-        setMenu(openingIn(kept, route, projectsNow.current, menuSources))
+        setMenu({
+          ...openingIn(kept, route, projectsNow.current, menuSources),
+          draft,
+        })
       else settings(link)
     },
     [settings, kept]
   )
-  useEffect(() => device.menu.listen(route), [route])
+  useEffect(() => device.menu.listen((at) => route(at)), [route])
   // Whether a Project's folder is missing, as the list has it now: one
   // that did not open has its folder (#2820).
   const missing = useCallback((project: ProjectId) => {
@@ -79,9 +82,10 @@ export function useChosen(
   parts: Shell,
   here: Pick<HereStore, "get">,
   {
+    menu,
     route,
     missing,
-  }: Pick<ReturnType<typeof useMenuOpening>, "route" | "missing">,
+  }: Pick<ReturnType<typeof useMenuOpening>, "menu" | "route" | "missing">,
   projects: readonly ProjectSummary[],
   onCreated: (project: ProjectSummary) => void
 ) {
@@ -102,10 +106,19 @@ export function useChosen(
   // A Project the menu added, as the engine answered it: the list may not
   // know it yet. The menu offers no scratch Space's. One restored from its
   // file brings its Tasks at rest: it says so, and starts none (ADR 0184).
+  // One added from a new Task's own message box is for that one (#5896).
+  const draft = menu?.draft
   const added = useCallback(
     (project: ProjectSummary, host?: string, restored?: boolean) => {
       if (host === undefined) onCreated(project)
-      if (!restored) return startThread(project.id)
+      if (draft !== undefined)
+        parts.run("place.draft@1", {
+          draft,
+          project: project.id,
+          ...(host !== undefined && { host }),
+        })
+      else if (!restored) startThread(project.id)
+      if (!restored) return
       // Another machine's Project is not this one's route to open.
       toast(`Restored ${project.name}`, {
         ...(host === undefined && {
@@ -116,7 +129,7 @@ export function useChosen(
         }),
       })
     },
-    [onCreated, startThread, route]
+    [onCreated, startThread, route, draft, parts]
   )
   const offered = useMemo(() => offeredProjects(projects), [projects])
   // What a row chosen in the menu does.

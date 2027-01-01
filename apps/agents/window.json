@@ -213,6 +213,36 @@
       "runsAsPerson": true
     },
     {
+      "id": "agents.draft.place",
+      "title": "Start a new Task in the Project just added for it",
+      "section": "Tasks",
+      "keys": [],
+      "unlisted": true,
+      "args": {
+        "type": "object",
+        "properties": {
+          "draft": {
+            "type": "string",
+            "description": "the draft, by the key its page gave `project.add`"
+          },
+          "project": {
+            "type": "string",
+            "description": "the Project, by its ID"
+          },
+          "host": {
+            "type": "string",
+            "description": "the other machine it is on, by its key; none for this one"
+          }
+        },
+        "required": [
+          "draft",
+          "project"
+        ],
+        "additionalProperties": false
+      },
+      "answers": "place.draft@1"
+    },
+    {
       "id": "agents.subagent.open",
       "title": "Open a sub-agent beside its Task",
       "section": "Tasks",

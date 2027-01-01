@@ -151,6 +151,9 @@ export type Opening = {
   start?: Inside
   path: Branch[]
   words: string
+  /** The draft its added Project is for (`place.draft@1`), by its key;
+   * none, and a new Task starts in it. */
+  draft?: string
 }
 
 let openings = 0

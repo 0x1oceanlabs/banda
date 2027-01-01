@@ -74,7 +74,9 @@ _Added 2027-01-01 (#5896, its direction approved by Roma on a mock): under
 the box one quiet line says what an Arc or a Task is, until the Person has
 one finished piece of work; a Task has examples as an Arc has; and while
 there is no Project at all, the row has "Add a Project", which opens what
-the menu's line opens._
+the menu's line opens. A Project added from the box is picked for that page,
+and its words, files and switch stay; one added from the Banda menu starts a
+Task in it, as before._
 
 ## What it amends
 

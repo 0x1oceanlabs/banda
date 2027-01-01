@@ -98,7 +98,12 @@ export function useStarting(
   })
   useEffect(() => arrives(), [going, joining])
 
-  const moving = going !== undefined && going.is !== "stayed"
+  const adds = () => {
+    goes(draft, { is: "adding" })
+    run?.("project.add", { project, draft })
+  }
+
+  const moving = going?.is === "going" || going?.is === "there"
   return {
     /** Where it starts, for its box's row, and how that changes. */
     where: {
@@ -107,6 +112,9 @@ export function useStarting(
       run,
       disabled: sending || moving || joining,
       onMove: move,
+      onAdd: run && adds,
+      // Once its files are in the draft, as a pick waits for them.
+      added: going?.is === "added" && !joining ? going : undefined,
     },
     moving,
     // Till what stayed is out of the message.

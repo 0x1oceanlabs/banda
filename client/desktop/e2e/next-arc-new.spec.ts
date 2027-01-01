@@ -15,6 +15,7 @@ import {
   addWork,
   call,
   leaveSidebar,
+  newProject,
   pictures,
   send,
   projectId,
@@ -256,6 +257,58 @@ test("the Person drags an Arc's line to its place among the Arcs, which its engi
   ).toBeVisible()
   await leaveSidebar(page)
   await pictures(window, "next-arcs-folded")
+})
+
+test("a Project added from New's own box is put into that page: an Arc stays one, with its words and its picture (#5896)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const card = page.locator("[data-next-card]")
+  const arc = card.getByRole("radio", { name: "Arc" })
+  await expect(arc).toBeChecked()
+  const box = card.getByRole("textbox", { name: /^Message to / })
+  const words = "I build a landing page"
+  await box.fill(words)
+  const adds = async (name: string) => {
+    const menu = page.getByRole("dialog", { name: "Banda menu" })
+    await menu.getByRole("option", { name: /New Project/ }).click()
+    await menu.getByRole("combobox").fill(name)
+    await menu.getByRole("combobox").press("Enter")
+    await expect(menu).toBeHidden()
+  }
+  const stays = async (name: string) => {
+    await expect(
+      card.getByRole("button", { name: `Hears: ${name}` })
+    ).toBeVisible()
+    await expect(arc).toBeChecked()
+    await expect(box).toHaveText(words)
+    await expect(page.locator("[data-draft]")).toHaveCount(1)
+  }
+  await card.getByRole("button", { name: "Add a Project" }).click()
+  await adds("My shop")
+  await stays("My shop")
+
+  // The line of the box's own menu puts it there as well, and a picture
+  // goes along.
+  await card.locator('input[type="file"]').setInputFiles({
+    name: "shot.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  })
+  const picture = card.getByRole("button", { name: "Quick Look shot.png" })
+  await expect(picture).toBeVisible()
+  await card.getByRole("button", { name: "Hears: My shop" }).click()
+  await page.getByRole("menuitem", { name: "Add Project…" }).click()
+  await adds("My blog")
+  await stays("My blog")
+  await expect(picture).toBeVisible()
+
+  // The Banda menu's own starts a Task in it, and the Arc's page is kept.
+  await newProject(page, "My book")
+  await expect(
+    card.getByRole("button", { name: "Project: My book" })
+  ).toBeVisible()
+  await expect(card.getByRole("radio", { name: "Task" })).toBeChecked()
+  await expect(page.locator("[data-draft]")).toHaveCount(2)
 })
 
 test("a first run is the first Arc's: its draft in the card, and its first message makes the Project Arc it lives in, and its line (#3892)", async () => {
