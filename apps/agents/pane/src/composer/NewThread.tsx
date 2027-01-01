@@ -29,7 +29,7 @@ import { MENU_KEY } from "@banda/ui/lib/menu-row"
 import { cn } from "@banda/ui/lib/utils"
 import type { PaneProps } from "@banda/ui/pane"
 import { CopyIcon, FolderPlusIcon } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useEffectEvent, useMemo, useState } from "react"
 import type { ThreadArgs } from "../thread/session"
 import { COPY_WORD, FOOTER_CONTROL, MACHINE_NAME } from "./footer"
 import {
@@ -96,6 +96,8 @@ export function StartsWhere({
   run,
   disabled,
   onMove,
+  onAdd,
+  added,
 }: {
   engine: Engine
   project: ProjectId
@@ -114,6 +116,10 @@ export function StartsWhere({
   run?: PaneProps<unknown>["run"]
   disabled: boolean
   onMove: (to: MovesTo) => void
+  /** Adds a Project to start in; none where no window runs actions. */
+  onAdd?: () => void
+  /** The Project added so, and the other machine it is on: it is picked. */
+  added?: { project: ProjectId; host?: string }
 }) {
   const [open, setOpen] = useState(false)
   const works = useWorks({
@@ -152,6 +158,14 @@ export function StartsWhere({
           name: group.host,
           icon: THIS_MACHINE.icon,
         })
+  const picksAdded = useEffectEvent(() => {
+    if (!added) return
+    const at = groups.find((group) => group.host === added.host)
+    const same = added.host === host
+    const on = (at && nameOf(at).name) ?? ""
+    onMove({ project: added.project, none: false, same, on })
+  })
+  useEffect(() => picksAdded(), [added])
   if (machine === undefined) return null
   const on = mine && nameOf(mine)
   const now = none ? machine : project
@@ -257,7 +271,7 @@ export function StartsWhere({
               ))}
             </DropdownMenuRadioGroup>
           </DropdownMenuGroup>
-          {((works && !none) || run) && <DropdownMenuSeparator />}
+          {((works && !none) || onAdd) && <DropdownMenuSeparator />}
           {works && !none && (
             <WorksIn
               works={works}
@@ -265,10 +279,10 @@ export function StartsWhere({
               close={() => setOpen(false)}
             />
           )}
-          {run && (
+          {onAdd && (
             // On its Project's machine: the menu asks no more (ADR 0120,
             // decision 1).
-            <DropdownMenuItem onClick={() => run("project.add", { project })}>
+            <DropdownMenuItem onClick={onAdd}>
               <FolderPlusIcon />
               Add Project…
             </DropdownMenuItem>

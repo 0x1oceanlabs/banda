@@ -17,6 +17,7 @@ import {
   nextCard,
   pictures,
   send,
+  sidebarOf,
   startsIn,
   startWindow,
   type Window,
@@ -186,4 +187,67 @@ test("a menu goes as its Pane gives way to another, a new Task's and a started o
         .getByRole("textbox")
     ).toBeFocused()
   }
+})
+
+test("one New with nothing in it at most, and no line for it; with words, a file or a Project chosen it has its line, and none is lost as New opens (#5795)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  const sidebar = sidebarOf(page)
+  const lines = sidebar.locator("[data-pane-row]")
+  const drafts = page.locator("[data-draft]")
+  const shown = nextCard(page)
+    .getByRole("region", { name: "New", exact: true })
+    .filter({ visible: true })
+  const box = shown.getByRole("textbox")
+  const opens = async () => {
+    await page.keyboard.press("Alt+KeyN")
+    await expect(box).toBeFocused()
+    await expect(box).toHaveText("")
+  }
+  // However often it is pressed.
+  for (let press = 0; press < 3; press++) await opens()
+  await expect(drafts).toHaveCount(1)
+  await expect(lines).toHaveCount(0)
+
+  // One letter, and New at once.
+  await page.keyboard.type("a")
+  await page.keyboard.press("Alt+KeyN")
+  await expect(lines).toHaveCount(1)
+  await expect(drafts).toHaveCount(2)
+  await expect(box).toBeFocused()
+
+  await shown.locator('input[type="file"]').setInputFiles({
+    name: "shot.png",
+    mimeType: "image/png",
+    buffer: await page.screenshot(),
+  })
+  const picture = page.getByRole("button", { name: "Quick Look shot.png" })
+  await expect(picture).toBeVisible()
+  await expect(lines).toHaveCount(2)
+  await opens()
+
+  await startsIn(shown, { name: "No Project" })
+  await expect(
+    shown.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  await expect(lines).toHaveCount(3)
+  await opens()
+  await expect(drafts).toHaveCount(4)
+  await expect(lines).toHaveCount(3)
+
+  // Each is where its line goes, with what it had.
+  await lines.nth(0).click()
+  await expect(box).toHaveText("a")
+  await lines.nth(1).click()
+  await expect(picture.filter({ visible: true })).toBeVisible()
+  await lines.nth(2).click()
+  await expect(
+    shown.getByRole("button", { name: "Project: No Project" })
+  ).toBeVisible()
+  // And after a reload.
+  await page.reload()
+  await expect(lines).toHaveCount(3)
+  await lines.nth(0).click()
+  await expect(box).toHaveText("a")
 })

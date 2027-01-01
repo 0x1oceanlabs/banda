@@ -1612,7 +1612,11 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   `agents.draft.carry`, as each engine is the one the Window's directory
   gives. One that cannot go is named over the box, and the draft stays
   where it was, whole (#5772). An account chosen that the new machine
-  lacks is named there too (`ThreadArgs.wanted`). Under the box stand
+  lacks is named there too (`ThreadArgs.wanted`). A Project added from the
+  Project menu's own line is picked for that draft: it gives `project.add` the
+  draft's key, the Window answers with `place.draft@1` (`agents.draft.place`)
+  in place of a new Task, and the page whose draft it is hears it as it hears
+  how its files went. Under the box stand
   "Connect an Agent", a first run's examples and the Window's other Panes.
   Sent, the box goes to the foot in one move (`thread/to-foot.ts`).
 - **A Person makes an Arc in two ways** (#3842). New Arc

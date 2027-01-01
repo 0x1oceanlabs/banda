@@ -18,7 +18,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
-import { newId, Refused } from "@banda/contract"
+import { newId, type ProjectId, Refused } from "@banda/contract"
 import type { Image } from "@banda/contract/agents"
 import { type Kept, kept as keptIn } from "@banda/ui/lib/kept"
 import type { ThreadArgs } from "../thread/session"
@@ -123,6 +123,9 @@ export function moves(
  * `to`, and what its Pane's args keep of the folder made for it. */
 export type Going =
   | { is: "going" }
+  /** Its Person adds a Project for it in the Banda menu; then, added. */
+  | { is: "adding" }
+  | { is: "added"; project: ProjectId; host?: string }
   | { is: "stayed"; why: string }
   | {
       is: "there"
@@ -154,7 +157,8 @@ pages?.addEventListener(
 
 /** Only the page whose Pane asked takes the answer. */
 function answered(key: string, how: Going): boolean {
-  if (ways.get(key)?.is !== "going") return false
+  const asked = how.is === "added" ? "adding" : "going"
+  if (ways.get(key)?.is !== asked) return false
   goes(key, how)
   return true
 }

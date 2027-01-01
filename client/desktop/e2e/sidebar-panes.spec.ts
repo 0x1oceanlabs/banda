@@ -26,7 +26,10 @@ test("the open Panes that are no Task's close the Inbox, each stands once, and a
   const { composer } = await draftTask(window)
   const sidebar = sidebarOf(page)
   const panes = sidebar.locator("[data-pane]")
-  // A Task not started is a Pane still, with its kind's name.
+  // A Task not started is a Pane still, with its kind's name, once
+  // something is in it (#5795).
+  await expect(panes).toHaveCount(0)
+  await composer.fill("hel")
   await expect(panes).toHaveCount(1)
   await expect(panes).toHaveText(/New/)
 
@@ -92,7 +95,8 @@ async function expectTerminalName(window: Window, id: string) {
 test("what a Pane says it shows is its own by the engine, and names it where it says nothing (ADR 0143, decision 5)", async () => {
   window = await startWindow()
   const { page } = window
-  await draftTask(window)
+  const { composer } = await draftTask(window)
+  await composer.fill("words")
   const sidebar = sidebarOf(page)
   const focused = page.locator('section[data-tile][data-focused="true"]')
   const task = (await focused.getAttribute("data-tile"))!
@@ -124,7 +128,8 @@ test("what a Pane says it shows is its own by the engine, and names it where it 
 test("a Pane's row closes it by its ×, and a right click or Shift+F10 opens its header's own menu (ADR 0143, decision 3)", async () => {
   window = await startWindow()
   const { page } = window
-  await draftTask(window)
+  const { composer } = await draftTask(window)
+  await composer.fill("words")
   const sidebar = sidebarOf(page)
   const panes = sidebar.locator("[data-pane]")
   await openTerminal(page)

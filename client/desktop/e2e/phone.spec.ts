@@ -94,6 +94,13 @@ test("the new window on a phone: a row's acts stand beside its Project's sign, a
     list.getByRole("button", { name: /^(Notifications|Quiet)/ })
   ).toBeAttached()
 
+  // Something in it, its New has a row (#5795).
+  await list.getByRole("button", { name: /^New/ }).dispatchEvent("click")
+  const box = tab.getByRole("textbox", { name: "Message to Fake AI" })
+  await box.fill("words")
+  const back = tab.getByRole("button", { name: "Back to the list" })
+  await back.last().dispatchEvent("click")
+  await expect(list).toBeAttached()
   // Each act is a thumb wide, at its row's end: no sign is under one, and
   // no row's × reaches into the row beside it.
   for (const [rows, name, wide] of [

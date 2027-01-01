@@ -71,6 +71,10 @@ the stages of the work are issue #2036.
    inside it. What the Person opens by a key, the Banda menu or + stands
    in "Panes".
 
+   _Amended 2027-01-01 (#5795): a New with nothing in it has no row, and at most one is open. It has its
+   row with its first words, a file, or a Project or machine picked for it,
+   and is then never closed but by the Person._
+
    A Pane's row is one line: its kind's icon, its name as its header says
    it, and Close under the pointer. A click brings it to the front, on
    its workspace.

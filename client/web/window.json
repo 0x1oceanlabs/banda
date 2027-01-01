@@ -340,6 +340,10 @@
           "project": {
             "type": "string",
             "description": "a Project of the machine it adds on"
+          },
+          "draft": {
+            "type": "string",
+            "description": "the new Task or Arc it is added for, by its draft's key"
           }
         },
         "additionalProperties": false
