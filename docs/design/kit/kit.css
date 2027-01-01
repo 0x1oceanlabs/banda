@@ -1061,7 +1061,7 @@
   padding: 6px 8px 6px 12px;
 }
 .b-block-head > .b-icon { width: 15px; height: 15px; color: var(--muted-foreground); }
-.b-block-title { font-weight: 550; min-width: 0; }
+.b-block-title { font-weight: 500; min-width: 0; }
 .b-block-head .b-end { margin-left: auto; display: flex; align-items: center; gap: 2px; }
 .b-block-rows > * {
   display: flex;

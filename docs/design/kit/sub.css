@@ -183,7 +183,7 @@
   mask-image: linear-gradient(to bottom, #000 calc(100% - 2.5rem), transparent);
 }
 .s-dacts { display: flex; align-items: center; gap: 2px; margin-left: -10px; }
-.s-dacts .b-btn { font-weight: 450; }
+.s-dacts .b-btn { font-weight: 400; }
 
 /* ------------------------------------------------------------------ */
 /* 3. A group: 2–6 sub-agents started by one message (§5.2)             */
@@ -263,7 +263,7 @@
   line-height: var(--ui-leading);
 }
 .s-crew-head { display: flex; align-items: center; gap: 8px; min-width: 0; padding-right: 4px; white-space: nowrap; }
-.s-crew-title { flex: none; font-weight: 550; }
+.s-crew-title { flex: none; font-weight: 500; }
 .s-crew-word { font-weight: 500; color: var(--muted-foreground); }
 .s-crew-desc { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--muted-foreground); }
 .s-narr { display: flex; align-items: center; gap: 4px; min-width: 0; margin-top: -2px; font-size: var(--meta-size); line-height: 16px; color: var(--muted-foreground); white-space: nowrap; }
@@ -283,7 +283,7 @@
 /* 6. What docks on the composer, naming who asks (§5.6)                */
 /* ------------------------------------------------------------------ */
 .s-ask-head { display: flex; align-items: center; gap: 6px; }
-.s-ask-head b { font-weight: 700; }
+.s-ask-head b { font-weight: 600; }
 .s-ask-head > span:last-child { min-width: 0; }
 .s-ask-head .s-sat { margin-right: 1px; }
 .s-cmd {
@@ -304,7 +304,7 @@
 .b-choice.is-hl { background: var(--hover); box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent); }
 /* Claude wants to start a Crew. */
 .s-crewask-title { display: flex; align-items: center; gap: 8px; min-width: 0; white-space: nowrap; }
-.s-crewask-title b { font-weight: 550; flex: none; }
+.s-crewask-title b { font-weight: 500; flex: none; }
 .s-crewask-title .s-crew-desc { font-size: var(--ui-size); }
 .s-phases { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; font-size: var(--ui-size); color: var(--foreground); }
 .s-phases > span { display: inline-flex; align-items: baseline; gap: 6px; }
