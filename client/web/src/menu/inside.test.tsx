@@ -720,6 +720,35 @@ test("words typed while others are sent stay, and Enter on them says what they w
   expect(status()).toBe("Answered: run the tests")
 })
 
+test("words refused once others stand in the field are kept, and why is said there", async () => {
+  unsent.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementationOnce(() => new Promise((_, no) => (refuse = no)))
+  const path = [{ kind: "inside", id: "open", source: open } as const]
+  await show({ ...openingAt(), path })
+  await type("run the tests")
+  await press("Enter")
+  await type("then push")
+  await act(async () => refuse(new Error("no")))
+  expect(unsent).toHaveBeenCalledOnce()
+  expect(field().value).toBe("then push")
+})
+
+test("a key held down takes no step in or out", async () => {
+  await show(openingAt())
+  await type("lamp")
+  const end = field().value.length
+  field().setSelectionRange(end, end)
+  await press("ArrowRight", field(), { repeat: true })
+  expect(field().value).toBe("lamp")
+  await press("ArrowRight")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("Backspace", field(), { repeat: true })
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("Backspace")
+  expect(rows()).not.toEqual(["Warm", "Cold"])
+})
+
 test("a key taken late ends its own wait and no other", async () => {
   let land!: () => void
   const waits = (name: string, take: () => Promise<string>): MenuRow => ({

@@ -6,7 +6,10 @@ import type { Listed } from "@banda/ui/pane"
 import { expect, test, vi } from "vitest"
 import type { QuestionBody } from "../thread/asks"
 import { readyOf } from "../asking/ready"
+import { draftIn } from "../thread/ask-about"
 import { askedRows, asksIn, letsOf } from "./asks"
+
+vi.mock("../thread/ask-about", () => ({ draftIn: vi.fn() }))
 
 const project = "p1" as ProjectId
 const task = (more: Partial<Listed> = {}) =>
@@ -137,6 +140,9 @@ test("where own words answer, a number alone keeps the answers, and any more is 
     { choice: "both", values: { own: "2 days" } },
     "2 days"
   )
+  // Refused once the Person left, they wait in the Task's message box.
+  own.unsent?.()
+  expect(draftIn).toHaveBeenCalledExactlyOnceWith("p1", "t1", "2 days")
   // The Agent's own pick says so, as its card does.
   expect(
     askedRows(readyOf(asks), "", at, send).map((row) => row.aside)

@@ -579,8 +579,8 @@ export type MenuRow = {
   /** Whether it is on, for one that is turned on and off (`here`): drawn as
    * a switch at its end. */
   on?: boolean
-  /** Keeps the words `here` sent, where it was refused once the Person had
-   * left the step they typed them in: before that the field has them. */
+  /** Keeps the words `here` sent, where it was refused once the field had
+   * them no more: the Person typed others, or left. */
   unsent?: () => void
   /** What `Enter` does with it, in a word, as Start or Use; with none, the
    * title of its act by that key, or Open. */

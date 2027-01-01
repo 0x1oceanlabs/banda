@@ -48,11 +48,10 @@ export function useDoes(path: object, words: string) {
       return did.did
     } catch (error) {
       clear()
-      if (standing.current === path) refuse(path, error)
-      else {
-        act.unsent?.()
-        toast.error(problemOf(error, act.name))
-      }
+      const there = standing.current === path
+      if (!there || typed.current !== sent) act.unsent?.()
+      if (there) refuse(path, error)
+      else toast.error(problemOf(error, act.name))
       return undefined
     } finally {
       sending.current = undefined

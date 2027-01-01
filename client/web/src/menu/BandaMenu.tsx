@@ -694,13 +694,12 @@ const Menu = memo(function Menu({
     }
     if (acting && event.key !== "Enter") return
     // → looks into the row chosen, from the end of the words; ← comes back
-    // out of an empty field.
+    // out of an empty field. A key held down takes no step.
     const leads = [current, ...acts.map(({ row }) => row)].find(
       (row) => row?.kind === "found" && row.row.inside
     )
-    if (leads && matches(event, RIGHT)) {
-      const { selectionStart, value } = field.current ?? {}
-      if (selectionStart !== value?.length) return
+    if (leads && !event.repeat && matches(event, RIGHT)) {
+      if (field.current?.selectionStart !== words.length) return
       event.preventDefault()
       return choose(leads)
     }
@@ -720,7 +719,8 @@ const Menu = memo(function Menu({
     if (
       (event.key === "Backspace" || matches(event, LEFT)) &&
       words === "" &&
-      path.length > 0
+      path.length > 0 &&
+      !event.repeat
     ) {
       event.preventDefault()
       return goBack()

@@ -34,6 +34,7 @@ import {
 import { useQuestion } from "../asking/live"
 import { type Ready, readsOf, readyOf, type Reply } from "../asking/ready"
 import { byApp, byOther, type QuestionBody } from "../thread/asks"
+import { draftIn } from "../thread/ask-about"
 import { useLate } from "../use-late"
 import { showTask } from "./answering"
 
@@ -178,6 +179,7 @@ export function askedRows(
         whole: true,
         verb: "Answer",
         here: async () => send(own(words), words),
+        unsent: () => draftIn(at.project, at.task, words),
         acts: [show],
       },
     ]
