@@ -10,7 +10,6 @@ import { newId } from "@banda/contract"
 import type {
   Defaults,
   HarnessOption,
-  Mode,
   Offer,
   OptionChoice,
   OptionValue,
@@ -24,27 +23,25 @@ import { chosen } from "./state"
 /** What was chosen so far. */
 export type Drafted = {
   /** The settings chosen but the model, by the Harness of the account they
-   * were chosen on. */
+   * were chosen on. Beside an Agent's own mode that Banda does not know, the
+   * mode is Supervised. */
   by: Record<string, Partial<Settings>>
   /** The model picked last, the one there is: any other Harness starts on
    * its own, as the engine reads a pick. None while it is the account's. */
   picked?: PickedHere
-  /** The mode chosen last in Banda's word, and the Harness it was chosen
-   * on. One of an Agent's own that Banda does not know is Supervised. */
-  asked?: { mode: Mode; on: string }
+  /** The Harness the mode was last chosen on. */
+  asked?: string
   /** Whether Plan was on, as chosen last. */
   planned?: boolean
   /** It went to another Project, where its mode and Plan still hold
    * ({@link asAsked}). */
   went?: true
-  /** The page the last choice was made in, and the Agent's own modes picked
-   * that are its full access ({@link held}). */
+  /** The page the last choice was made in ({@link held}). */
   page?: string
-  full?: string[]
 }
 
 /** Nothing chosen yet. */
-export const NO_PICKS: Drafted = { by: {} }
+const NO_PICKS: Drafted = { by: {} }
 
 /** This page, till it is loaded again. */
 const PAGE = newId()
@@ -96,26 +93,22 @@ export function choseOn(
   listed: Listed,
   again = false
 ): Drafted {
-  const { by, picked, full = [] } = before
+  const { by, picked } = before
   // A mode of Banda's picked lets the Agent's own one go, as in the engine.
   const lets = to.mode !== was.mode && to.own_mode === was.own_mode
   const next = lets ? { ...to, own_mode: undefined } : to
   const harness = harnessOf(id, listed)
   const changed = changes(was, next)
+  const own = modes?.find((one) => one.id === next.own_mode)
+  const stale = next.own_mode !== undefined && next.mode === was.mode
+  if (changed.mode && stale && !own?.shield) changed.mode = "supervised"
   const settings = set(by[harness] ?? {}, changed)
-  const mode = modes?.find((one) => one.id === next.own_mode)
-  const known = next.own_mode === undefined || mode?.shield !== undefined
-  const word: Mode = known ? next.mode : "supervised"
   const chose: Drafted = {
     ...before,
-    ...(changed.mode && { asked: { mode: word, on: harness } }),
+    ...(changed.mode && { asked: harness }),
     ...(changed.plan !== undefined && { planned: changed.plan }),
     by: { ...by, [harness]: settings },
     page: PAGE,
-    full:
-      mode?.shield === "full" && !full.includes(mode.id)
-        ? [...full, mode.id]
-        : full,
   }
   const { model } = pickedOf(options)
   if (!model) return { ...chose, picked }
@@ -131,14 +124,16 @@ export function choseOn(
 }
 
 /** `by` with no full access: it is given where this machine's fence holds,
- * or does not (ADR 0083). An own mode Banda does not know stays, as its
- * `mode` is only the one before it. */
-const noFull = ({ by, full }: Drafted): Drafted["by"] =>
+ * or does not (ADR 0083). */
+const noFull = ({ by }: Drafted): Drafted["by"] =>
   Object.fromEntries(
-    Object.entries(by).map(([harness, { mode, own_mode, ...rest }]) => {
-      if (mode !== "full_access") return [harness, by[harness]!]
-      const other = own_mode !== undefined && !full?.includes(own_mode)
-      return [harness, { ...rest, ...(other && { own_mode }) }]
+    Object.entries(by).map(([harness, chosen]) => {
+      const kept = { ...chosen }
+      if (chosen.mode === "full_access") {
+        delete kept.mode
+        delete kept.own_mode
+      }
+      return [harness, kept]
     })
   )
 
@@ -200,15 +195,13 @@ function asAsked(
 ): Settings {
   if (!went) return next
   const over = by[harness] ?? {}
-  const plan = lacksPlan(modes, plans)
-    ? next.plan
-    : (planned ?? over.plan ?? next.plan)
+  const plan = lacksPlan(modes, plans) ? next.plan : (planned ?? next.plan)
   // Full access is where it was chosen alone; elsewhere its own says.
-  if (!asked || asked.mode === "full_access") return { ...next, plan }
+  const last = asked && by[asked]?.mode
+  if (!last || last === "full_access") return { ...next, plan }
   const there = !lacksMode(modes, over.own_mode)
-  // Its `mode` is ours to say beside one of its own Banda does not know.
-  if (asked.on === harness && there) return { ...next, plan, mode: asked.mode }
-  const mode = stricter(asked.mode, (there && over.mode) || asked.mode)
+  if (asked === harness && there) return { ...next, plan }
+  const mode = stricter(last, (there && over.mode) || last)
   return { ...inMode(next, modes, mode), plan }
 }
 

@@ -384,7 +384,7 @@ test("a mode is never less strict where it went: it goes along, or the nearest n
   expect(on(off, "ours", SHIELDED).plan).toBe(false)
 })
 
-test("full access stays on its machine and in its page; an own mode not known goes along without it (#5903)", () => {
+test("full access stays on its machine and in its page; an own mode not known goes along as Supervised (#5903)", () => {
   const offer = {
     options: [],
     modes: [ASK, { id: "bypass", name: "Bypass", shield: "full" as const }],
@@ -398,7 +398,11 @@ test("full access stays on its machine and in its page; an own mode not known go
   expect(held(full)).toBe(full)
   expect(held({ ...full, page: "before" }).by.claude).toEqual({ options: {} })
   const asks = wentAway(pick("ask"), false)
-  expect(asks.by.claude).toEqual({ options: {}, own_mode: "ask" })
+  expect(asks.by.claude).toEqual({
+    options: {},
+    mode: "supervised",
+    own_mode: "ask",
+  })
   expect(held({ ...wentAway(asks, false), page: "before" }).by).toEqual(asks.by)
 })
 
