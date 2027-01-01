@@ -240,6 +240,7 @@
         ],
         "additionalProperties": false
       },
+      "runsAsPerson": true,
       "answers": "place.draft@1"
     },
     {

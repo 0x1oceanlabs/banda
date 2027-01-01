@@ -76,6 +76,8 @@ export const placesDraft: Action = {
   title: "Start a new Task in the Project just added for it",
   section: "Tasks",
   unlisted: true,
+  // It moves the Person's own unsent words and files.
+  runsAsPerson: true,
   run: (_, args) => {
     const { draft, project, host } = args ?? {}
     if (typeof draft !== "string" || typeof project !== "string") return
