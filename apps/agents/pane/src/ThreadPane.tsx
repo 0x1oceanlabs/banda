@@ -15,6 +15,17 @@ import { draftsFolder, NEW } from "./thread/new-arc"
 import { NEW_THREAD, threadArgs, type ThreadArgs } from "./thread/session"
 import { Thread } from "./thread/Thread"
 
+/** The args an untouched New may have: how it opened, and what its frame
+ * keeps or gives. */
+const UNTOUCHED: ReadonlySet<string> = new Set<keyof ThreadArgs>([
+  "title",
+  "arc",
+  "first",
+  "details",
+  "detailsAt",
+  "host",
+])
+
 export const threadPane = definePane<ThreadArgs>({
   kind: "agents.task",
   name: "Task",
@@ -34,18 +45,12 @@ export const threadPane = definePane<ThreadArgs>({
   // A new Task's args keep its draft's key once something is written in
   // it, and alone find it: on every device, though one has the words.
   unsent: (args) => !args.thread && args.draft !== undefined,
-  // Words or a file keep the draft's key, and what its Person chose its own
-  // arg or `kept`; a folder made for it may hold what a Pane beside it put
-  // there.
+  // Any arg but what one has as it opens is its Person's: words or a file
+  // (`draft`), a folder that may hold something, a choice.
   empty: (args) =>
-    !args.thread &&
-    !args.ask &&
-    !args.scratch &&
-    !args.kept &&
-    !args.harness &&
-    !args.wanted &&
-    args.copy === undefined &&
-    args.draft === undefined,
+    Object.entries(args).every(
+      ([key, value]) => UNTOUCHED.has(key) || (value ?? "") === ""
+    ),
   // In No Project its folder is its own, made before its first message
   // where a terminal, the Diff or Files opens beside it.
   folder: (args, engine) => draftsFolder(engine, args),

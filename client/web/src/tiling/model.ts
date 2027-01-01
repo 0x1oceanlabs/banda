@@ -171,17 +171,11 @@ export function emptyNews(
   columns: readonly Column[],
   empty: (pane: PaneState) => boolean
 ): string[] {
-  return columns
-    .filter(
-      ({ entries, group }) =>
-        entries.length === 1 &&
-        empty(entries[0].pane) &&
-        (group === undefined ||
-          columns.every(
-            (one) => one.group !== group || one.entries === entries
-          ))
-    )
-    .map(({ entries }) => entries[0].id)
+  return columns.flatMap(({ entries }, c) => {
+    const { start, end } = runOf(columns, c)
+    const alone = end - start === 1 && entries.length === 1
+    return alone && empty(entries[0].pane) ? [entries[0].id] : []
+  })
 }
 
 /** Whether an entry shows the thing, as `shows` says what a Pane shows. */

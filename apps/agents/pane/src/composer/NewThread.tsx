@@ -190,20 +190,11 @@ export function StartsWhere({
   return (
     <>
       {adds ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          data-starts="project"
-          className={cn(FOOTER_CONTROL, "min-w-7 shrink-0 text-foreground")}
+        <AddProject
           disabled={disabled}
-          aria-label="Add a Project"
-          title={tip}
-          onClick={() => run("project.add", { project })}
-        >
-          <FolderPlusIcon />
-          <span className="hidden @min-[20rem]/box:inline">Add a Project</span>
-        </Button>
+          tip={tip}
+          onAdd={() => run("project.add", { project })}
+        />
       ) : (
         <DropdownMenu open={open} onOpenChange={setOpen}>
           <DropdownMenuTrigger
@@ -380,6 +371,34 @@ export function StartsWhere({
         </DropdownMenu>
       )}
     </>
+  )
+}
+
+/** Where the Project stands while there is none at all (#5896). */
+function AddProject({
+  disabled,
+  tip,
+  onAdd,
+}: {
+  disabled: boolean
+  tip: string
+  onAdd: () => void
+}) {
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      data-starts="project"
+      className={cn(FOOTER_CONTROL, "min-w-7 shrink-0 text-foreground")}
+      disabled={disabled}
+      aria-label="Add a Project"
+      title={tip}
+      onClick={onAdd}
+    >
+      <FolderPlusIcon />
+      <span className="hidden @min-[20rem]/box:inline">Add a Project</span>
+    </Button>
   )
 }
 

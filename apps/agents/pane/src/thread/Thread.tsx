@@ -665,7 +665,7 @@ export function Thread(props: PaneProps<ThreadArgs>) {
           {thread === null ? (
             <Over
               arc={newArc !== undefined}
-              disabled={sending || starting.moving}
+              {...starting.over}
               row={
                 place && (
                   <>
@@ -674,8 +674,8 @@ export function Thread(props: PaneProps<ThreadArgs>) {
                   </>
                 )
               }
-              onArc={(arc, pointed) => {
-                starting.setArc(arc)
+              onArc={(arc, pointed, none) => {
+                starting.setArc(arc, none)
                 if (pointed) composer.current?.focus()
               }}
             >

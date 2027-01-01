@@ -40,30 +40,33 @@ const TASK = {
 }
 
 export function Over({
+  engine,
   arc,
   disabled,
   row,
   onArc,
   children,
 }: {
+  engine: Engine
   arc: boolean
   disabled: boolean
   /** What its box's row says, where a place writes, as the phone, and no
    * box is drawn. */
   row?: React.ReactNode
   /** Sets it to an Arc, or back; `pointed`, by a click, after which the
-   * keys are the message box's. */
-  onArc: (arc: boolean, pointed: boolean) => void
+   * keys are the message box's; `none`, no Project is anywhere. */
+  onArc: (arc: boolean, pointed: boolean, none: boolean) => void
   /** The lines over the box: they lift the switch alone. */
   children?: React.ReactNode
 }) {
+  const none = useNoProjects(engine)
   const kind = (is: boolean, name: string, icon: React.ReactNode) => (
     <Segment
       checked={arc === is}
       disabled={disabled}
       // The caret stays where it is in the words.
       onMouseDown={(event) => event.preventDefault()}
-      onClick={(event) => onArc(is, event.detail > 0)}
+      onClick={(event) => onArc(is, event.detail > 0, none)}
     >
       {icon}
       {name}
@@ -148,12 +151,13 @@ export function Under({
   // Until the Person has one finished piece of work, it says what it is.
   const learns = useNothingDone(useNoProjects(engine))
   const kind = args.arc ? ARC : TASK
-  const first = (
-    <div className="flex flex-col items-center gap-2 empty:hidden">
+  const tries = args.arc ? args.first : learns
+  const first = (learns || tries) && (
+    <div className="flex flex-col items-center gap-2">
       {learns && (
         <p className="text-center text-meta text-muted-foreground">{kind.is}</p>
       )}
-      {(args.arc ? args.first : learns) && (
+      {tries && (
         <div className="flex flex-col items-center gap-px">
           {kind.tries.map((words) => (
             <Button

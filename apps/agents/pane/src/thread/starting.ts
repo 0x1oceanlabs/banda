@@ -6,7 +6,6 @@
  */
 import { newId } from "@banda/contract"
 import { useNoArcYet } from "@banda/ui/hooks/use-item"
-import { useNoProjects } from "@banda/ui/hooks/use-projects"
 import { useMachine } from "@banda/ui/hooks/use-status"
 import { NO_PROJECT } from "@banda/ui/lib/projects"
 import { paneOf, type PaneProps } from "@banda/ui/pane"
@@ -36,8 +35,7 @@ export function useStarting(
   >
 ) {
   const harnesses = useHarnesses(engine)
-  const none = useNoProjects(engine)
-  const noArc = useNoArcYet(args.thread === null) ?? none
+  const noArc = useNoArcYet(args.thread === null)
   const going = useGoing(draft)
   const machine = useMachine(engine)
   // The files still on their way to its Project: it goes nowhere before
@@ -119,7 +117,10 @@ export function useStarting(
       setKeeping((all) => all + 1)
       return keep(file).finally(() => setKeeping((all) => all - 1))
     },
-    setArc: (arc: boolean) => {
+    /** What its switch reads: shown, as no started one is. */
+    over: { engine, disabled: sending || moving },
+    /** With `none`, no Project is anywhere: its Arc is the first. */
+    setArc: (arc: boolean, none: boolean) => {
       if ((args.arc === true) === arc) return
       if (args.first && args.scratch && machine)
         return move({
@@ -129,7 +130,7 @@ export function useStarting(
           on: NO_PROJECT,
           task: true,
         })
-      update(asArc(args, arc, noArc))
+      update(asArc(args, arc, noArc ?? none))
     },
   }
 }
