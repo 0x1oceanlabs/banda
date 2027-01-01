@@ -176,7 +176,7 @@ export function pickedIn(
   }
   const unread = listed.find(
     ({ id, harness }) =>
-      harness === picked.of && every?.[id]?.offer.options.length === 0
+      harness === picked.of && every && !every[id]?.offer.options.length
   )
   return unread && { harness: unread.id, model: picked.model }
 }
@@ -247,10 +247,13 @@ export function draftedOn(
 ): Settings {
   const harness = harnessOf(id, listed)
   const { by, picked } = drafted
+  // Of a Harness not known yet, none of its choices is found, as elsewhere.
+  const went = drafted.went || !listed.some((one) => one.id === id) || undefined
   const pick = picked?.of === harness ? picked : undefined
   const over = by[harness] ?? {}
   const next = set(own, over)
-  const done = () => asAsked(next, harness, drafted, { modes, plans })
+  const done = () =>
+    asAsked(next, harness, { ...drafted, went }, { modes, plans })
   if (options.length === 0) {
     if (pick) next.options[pick.option] = pick.model
     return done()
