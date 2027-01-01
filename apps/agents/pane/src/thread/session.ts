@@ -379,9 +379,8 @@ export function useThreadSession({
   // What its Person chose so far; a model picked has its say in which
   // account it starts on, while its machine chooses that.
   const drafts = held(args.picks)
-  const picked = machineChooses
-    ? pickedIn(drafts, offered, everyDefaults)
-    : undefined
+  const every = readIn === null ? {} : everyDefaults
+  const picked = machineChooses ? pickedIn(drafts, offered, every) : undefined
   const models = useMemo(() => modelsOf(everyDefaults), [everyDefaults])
   const first = useStartsOn(engine, `${told.count} ${models}`, {
     waitForChanges: machineChooses && !!writes,
@@ -673,7 +672,7 @@ export function useThreadSession({
   // drawn again as its machine shows away.
   const { state: reach } = useStatus(engine)
   const out = reach === "away" || reach === "refused" || engine.stale
-  const reading = { out, readIn, every: everyDefaults, first }
+  const reading = { out, every, first }
   const whenRead = useWhenRead(engine, args.picks, reading, go)
   const [unsent, setUnsent] = useState<{ text: string }>()
   const took = useRef<string>(undefined)

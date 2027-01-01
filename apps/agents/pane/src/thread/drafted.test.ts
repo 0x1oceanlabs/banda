@@ -248,6 +248,8 @@ test("what was chosen goes along to another Project, on the account there that h
   // One that offered nothing yet may have it, where no other has.
   const none = { ...EVERY, ours: { ...EVERY.ours!, offer: NO_OFFER } }
   expect(pickedIn(gone, ARC, none)?.harness).toBe("ours")
+  expect(pickedIn(gone, ARC, {})?.harness).toBe("few")
+  expect(pickedIn(gone, ARC, undefined)).toBeUndefined()
   // One without it shows its own.
   expect(draftedOn("few", gone, OWN.team!, AT_ARC.few, ARC).options.model).toBe(
     "opus"
@@ -323,6 +325,12 @@ test("a mode is never less strict where it went: it goes along, or the nearest n
     mode: "supervised",
     own_mode: undefined,
   })
+
+  // Nor is it freer while the account's Harness is not known.
+  const here = pick("acceptEdits", "accept_edits")
+  expect(
+    draftedOn("work", here, free, { options: [], modes: [], plans: true }, [])
+  ).toMatchObject({ mode: "accept_edits" })
 
   // Another choice there leaves it; another mode there is the new one.
   const offer = { options: [], modes: codex, plans: true }
@@ -404,6 +412,8 @@ test("a message waits till the accounts there say who has what was chosen (#5903
   expect(isRead(gone, "ready", undefined, known)).toBe(false)
   expect(isRead(gone, "ready", EVERY, { ...known, waiting: true })).toBe(false)
   expect(isRead(gone, "ready", EVERY, known)).toBe(true)
+  // Where it starts is not said yet.
+  expect(isRead(near, "ready", EVERY, { waiting: true })).toBe(false)
   // None starts there, or its accounts are refused: it goes.
   expect(isRead(gone, "loading", undefined, { waiting: false })).toBe(true)
   expect(isRead(gone, "refused", undefined, known)).toBe(true)

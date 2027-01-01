@@ -1,4 +1,4 @@
-import type { Engine, ProjectId } from "@banda/contract"
+import type { Engine } from "@banda/contract"
 import type { Defaults } from "@banda/contract/agents"
 import { useAccountList } from "@banda/ui/hooks/use-harnesses"
 import { useOnceReady } from "@banda/ui/hooks/use-once-ready"
@@ -15,7 +15,8 @@ export function isRead(
   { starts, waiting }: { starts?: unknown; waiting: boolean }
 ): boolean {
   if (!picks || list === "refused" || (!starts && !waiting)) return true
-  return list === "ready" && (!picks.went || (!!every && !waiting))
+  if (list !== "ready" || !starts) return false
+  return !picks.went || (!!every && !waiting)
 }
 
 /** A new Task's `send` once the accounts it may start on are read, as it is
@@ -25,21 +26,17 @@ export function useWhenRead<T>(
   picks: Drafted | undefined,
   {
     out,
-    readIn,
     every,
     first,
   }: {
     out: boolean
-    /** Where the defaults are read; null for nowhere. */
-    readIn: ProjectId | null | undefined
     every: Record<string, Defaults> | undefined
     first: { starts?: unknown; waiting: boolean }
   },
   send: T
 ): (() => Promise<T>) | undefined {
   const { state } = useAccountList(engine)
-  const all = readIn === null ? {} : every
-  const ready = out || isRead(picks, state, all, first)
+  const ready = out || isRead(picks, state, every, first)
   const once = useOnceReady(ready, send)
   return ready ? undefined : once
 }
