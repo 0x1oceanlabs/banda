@@ -213,6 +213,10 @@ let go of on this machine's engine too (`network.unhand`); a machine of
 your network, which every window of yours shows while it is one, is
 removed from the network.
 
+The invitation flow here uses the existing relay (ADR 0214).
+[Managed relay access](adr/0239-a-managed-relay-grant-only-carries-traffic.md)
+will also require the visitor's Banda account.
+
 An invitation of a machine whose `machine.toml` names a `relay` has a
 link at that relay before those at its doors on the tailnet,
 `https://relay.banda.so/#<host key>.<secret>` (ADR 0177, decision 5):

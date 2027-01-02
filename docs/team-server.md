@@ -6,6 +6,11 @@ reach from their own devices. It is a machine with members, each with a
 role ([ADR 0179](adr/0179-a-machine-has-members-and-a-role-says-what-each-may-do.md)):
 up to ten people, admins and members.
 
+This guide covers a server the team administers without a Banda
+account. [Organization access](adr/0240-an-organization-assigns-access-and-the-server-enforces-it.md)
+is a separate design for later. The Harness accounts in step 6 are
+for the Agents.
+
 From a clean machine to a first member, in seven steps. Run every
 command but the two `sudo` ones as the team's user.
 

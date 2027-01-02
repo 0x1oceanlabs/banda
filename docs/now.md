@@ -14,7 +14,7 @@ the slice stands. A PR names its track and closes its slice.
 | 1.0 needs | Built by | It is done when |
 | --- | --- | --- |
 | 1. A green `main`, and builds a Person installs on Linux, macOS and Windows | `ground` | a red `main` is seen the hour it goes red, and a Stable comes out on the three systems, signed on macOS; Linux asks no signature of its AppImage, and Windows' signing comes after 1.0, by Roma's word of 2026-12-13 ([#3095](https://github.com/0x1oceanlabs/banda/issues/3095#issuecomment-7664074264)) |
-| 2. Banda Cloud: the relay, joining and reaching machines, then the account | `cloud` | a laptop on another network opens a machine by an invitation alone, and Roma's walk of it finds nothing |
+| 2. Banda Cloud: the relay, joining and reaching machines, then the account | `cloud` | a laptop on another network opens a machine by invitation alone on the existing relay ([0214](adr/0214-an-invitation-lets-a-new-device-reach-a-machine-through-the-relay.md)), and Roma's walk of it finds nothing |
 | 3. The window redesigned, with its spaces | `client`, then `ux` | a browser at a door does what the desktop does, and the redesign's mocks are chosen and built |
 | 4. The kernel and a team: Tasks, the move, the backup, members and rights | `server`, `agents` | two people work in one Project on a company's computer, and a Project packed on one machine opens on another |
 | 5. A phone, over the relay and the redesign | `phone` | its plan says |
@@ -27,7 +27,7 @@ strength"), and of 2026-12-13 for `ux`, the fifth:
 | --- | --- | --- |
 | **`ground`** | full strength | [#2563](https://github.com/0x1oceanlabs/banda/issues/2563) |
 | **`quality`** | across all six goals, check that everyday work survives an update on Linux, macOS and Windows | [#5720](https://github.com/0x1oceanlabs/banda/issues/5720) |
-| **`cloud`** | full strength | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
+| **`cloud`** | full strength. The personal alpha uses [account sign-in](adr/0238-signing-in-does-not-bind-a-machine.md) and [managed transport](adr/0239-a-managed-relay-grant-only-carries-traffic.md). [Organization servers](adr/0240-an-organization-assigns-access-and-the-server-enforces-it.md) follow later. | [#2569](https://github.com/0x1oceanlabs/banda/issues/2569) |
 | **`client`** | full strength: what `ux` and `phone` stand on comes first | [#2571](https://github.com/0x1oceanlabs/banda/issues/2571) |
 | **`server`**, **`agents`** | full strength, to finish and mend what is built: no new line of work starts | [#2567](https://github.com/0x1oceanlabs/banda/issues/2567), [#2565](https://github.com/0x1oceanlabs/banda/issues/2565) |
 | **`ux`** | The Task card is the Window's layout ([ADR 0188](adr/0188-the-new-window-is-built-beside-the-old-one-behind-a-switch-and-the-old-one-goes-after.md), #5010). Roma tried it in daily work and approved the move on 2026-12-21. The [interface review](https://github.com/0x1oceanlabs/banda/issues/4085) and all five changes are complete. New designs still start with mocks. | [#2742](https://github.com/0x1oceanlabs/banda/issues/2742) |
