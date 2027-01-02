@@ -2285,10 +2285,7 @@ mod tests {
     const LONG_ROOM: usize = 20;
     const LONG_SLACK: usize = 50;
     // list: rust-long-files
-    const LONG_FILES: &[(&str, usize)] = &[
-        ("kernel/src/project.rs", 1800),
-        ("platform/network/engine/src/lib.rs", 2000),
-    ];
+    const LONG_FILES: &[(&str, usize)] = &[("platform/network/engine/src/lib.rs", 2000)];
 
     /// The step of the deep refactor plan that cuts a listed file, where it
     /// names one: a failure says it.

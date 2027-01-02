@@ -4,33 +4,25 @@
 //! folder, the SQLite, the lock, and the modules' files.
 
 use crate::access::Members;
-use crate::cursors::{Cursor, Listener};
 use crate::environment::Environment;
-use crate::events::{self, Event, EventFilter};
 use crate::kernel::Entry;
-use crate::listens;
 use crate::module::Module;
-use crate::outbox::{self, Boot, Claim, Lease, Outcome};
+use crate::outbox::{self, Boot};
 use crate::passes::{Pass, Passes};
 use crate::running::Running;
 use crate::sign::{Kept, Picked, Sign};
-use crate::store::{Receipt, Store};
-use crate::tables::Tables;
+use crate::store::Store;
 use crate::window::Window;
 use crate::{
-    AgentId, CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, Tx,
-    now_ms,
+    AgentId, CommandId, Error, Participant, PersonId, ProjectId, ProjectSummary, Refusal, now_ms,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Display;
 use std::fs::{File, TryLockError};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
-use tokio::sync::RwLock;
-use tokio::sync::{broadcast, watch};
+use std::time::Instant;
+use tokio::sync::{RwLock, watch};
 use uuid::Uuid;
 
 mod arrival;
@@ -38,10 +30,16 @@ mod asks;
 mod came;
 mod discovery;
 mod landed;
+mod log;
+mod modules;
 mod opening;
 mod reads;
 mod settled;
 pub(crate) use arrival::{Arrival, Coming, arrive};
+use log::Reaction;
+pub use log::{Committed, Tally};
+pub use modules::ReadEverywhere;
+use opening::opened_store;
 pub(crate) use reads::read_here;
 
 pub(crate) const MANIFEST: &str = "project.json";
@@ -251,19 +249,6 @@ pub(crate) fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     crate::host::rename(Path::new(&aside), path)
 }
 
-/// What a module of the machine counts in every Project's log: see
-/// [`ModuleProject::tally`].
-#[derive(Clone, Debug, Default)]
-pub struct Tally {
-    pub module: String,
-    pub kind: String,
-    /// The payload's field it counts by; none counts them all as one.
-    pub by: Option<String>,
-    /// From when, and till when, in ms since the epoch.
-    pub from: i64,
-    pub to: i64,
-}
-
 /// What a Project shares with the engine and every other Project.
 pub(crate) struct Shared {
     /// Who may do what here (ADR 0179): the machine's, one for every
@@ -387,21 +372,6 @@ pub struct Project {
     boot: Boot,
     /// Held while the Project is open, so one engine at a time writes it.
     lock: Option<File>,
-}
-
-/// The store in a Project's `data`, with the tables of `modules`, first
-/// brought back from the version `back_from`, if one is taken back.
-fn opened_store(
-    data: &Path,
-    modules: &[Arc<dyn Module>],
-    back_from: Option<&str>,
-) -> Result<Store, Error> {
-    let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
-    let path = data.join(DATABASE);
-    if let Some(from) = back_from {
-        crate::store::back(&path, &tables, from)?;
-    }
-    Store::open(&path, &tables)
 }
 
 impl Project {
@@ -566,17 +536,6 @@ impl Project {
         (manifest.author, manifest.command)
     }
 
-    /// Its data, now at `data`, is deleted once the last holder lets go
-    /// of the Project: its turns and terminals have stopped.
-    pub(crate) fn delete_when_closed(&self, data: PathBuf, hold: Option<Arc<()>>) {
-        *self.removed.lock().unwrap() = Some((data, hold));
-    }
-
-    /// Whether it was removed, and is deleted as it closes.
-    pub(crate) fn removed(&self) -> bool {
-        self.removed.lock().unwrap().is_some()
-    }
-
     pub fn owner(&self) -> PersonId {
         self.members.owner()
     }
@@ -661,61 +620,6 @@ impl Project {
         manifest.write(&self.data)?;
         std::fs::remove_file(journal)?;
         Ok(manifest.summary(false))
-    }
-
-    /// The log's position now.
-    async fn head(&self) -> Result<i64, Error> {
-        self.store.read(|sql| Ok(events::head(sql)?)).await
-    }
-
-    /// Closes with this Project, without keeping it open.
-    pub(crate) fn while_open(&self) -> watch::Receiver<()> {
-        self.open.subscribe()
-    }
-
-    /// Committed events from now on, in order.
-    pub fn subscribe(&self) -> broadcast::Receiver<Arc<Event>> {
-        self.store.subscribe()
-    }
-
-    /// Stored events after `after` that match `filter`, at most `limit`.
-    pub async fn events_after(
-        &self,
-        after: i64,
-        filter: EventFilter,
-        limit: usize,
-    ) -> Result<Vec<Event>, Error> {
-        let renamed = self.store.renamed();
-        self.store
-            .read(move |sql| Ok(events::after(sql, after, &filter, limit, &renamed)?))
-            .await
-    }
-
-    /// The listener `key` of this log, handled up to `after`: an effect
-    /// that waits for the reactions ([`ModuleProject::reacted`]) waits for
-    /// it until its sender says it handled more, or is dropped, or `home`,
-    /// the Project of the module that listens, closes. Refused as
-    /// `conflict` while another listener hears this log under its key.
-    pub(crate) fn listening(
-        &self,
-        key: &str,
-        after: i64,
-        home: Option<watch::Receiver<()>>,
-    ) -> Result<watch::Sender<i64>, Refusal> {
-        let mut reactions = self.reactions.lock().unwrap();
-        reactions.retain(|_, reaction| reaction.live());
-        if reactions.contains_key(key) {
-            return Err(Refusal::conflict(format!(
-                "The listener {key} hears this log already: one name is one listener."
-            )));
-        }
-        let (handled, reaction) = watch::channel(after);
-        let reaction = Reaction {
-            handled: reaction,
-            home,
-        };
-        reactions.insert(key.to_owned(), reaction);
-        Ok(handled)
     }
 
     /// This Project as one module sees it.
@@ -861,99 +765,6 @@ impl Project {
         self.change(|manifest| manifest.copies.retain(|one| one.name != name))?;
         Ok(())
     }
-
-    pub(crate) fn store(&self) -> &Store {
-        &self.store
-    }
-
-    /// The modules that run here now: every one of its scope but those
-    /// turned off here ([`Project::available`]).
-    pub(crate) fn modules(&self) -> Arc<[Arc<dyn Module>]> {
-        self.running.modules()
-    }
-
-    /// The module `name` as this Project runs it now; none when it is
-    /// turned off here, or was taken away. One put in another's place
-    /// while the engine runs is each Project's as that Project took it,
-    /// so a call here never runs the old one over tables the new one's
-    /// steps changed.
-    pub(crate) fn serving(&self, name: &str) -> Option<Arc<dyn Module>> {
-        self.running.serving(name)
-    }
-
-    /// Takes `module`, added while the engine runs, or put in the place of
-    /// the one of its name: its tables come up to date here
-    /// ([`Store::add`]), and it is told it opened, as when the Project
-    /// does. One it replaces has ended its calls here first, and none
-    /// begins meanwhile: a module new here waits for nothing. Why it is
-    /// turned off here, when its tables do not come up to date or it does
-    /// not open.
-    pub(crate) async fn add(self: &Arc<Self>, module: &Arc<dyn Module>) -> Option<String> {
-        let name = module.name();
-        let _still = match self.serving(name) {
-            Some(_) => Some(self.moving.write().await),
-            None => None,
-        };
-        let taken = async {
-            if let Some(off) = self.store.add(Tables::of(&**module)).await? {
-                return Ok::<_, Error>(Some(off.words()));
-            }
-            // What the Project's file carried for it, it hears first, as it
-            // would have as the Project opened.
-            outbox::hear(self, std::slice::from_ref(module)).await?;
-            // It is not among those that run here yet: what it declares
-            // is read of it, not of one it takes the place of.
-            let taken = ModuleProject {
-                taken: Some(module.clone()),
-                ..self.module(name)
-            };
-            module.opened(taken).await?;
-            Ok(None)
-        };
-        let off = match taken.await {
-            Ok(off) => off,
-            Err(error) => Some(Refusal::from(error).message),
-        };
-        let runs = off.is_none().then(|| module.clone());
-        self.running.put(name, runs);
-        match &off {
-            None => {
-                // What waited while it was off, or not there, may run.
-                self.store.outbox_signal().notify_one();
-            }
-            Some(why) => {
-                tracing::error!(
-                    module = name, project = %self.id, why,
-                    "a module added is turned off in a Project"
-                );
-            }
-        }
-        off
-    }
-
-    /// Lets go of the module `name`, taken away while the engine runs,
-    /// once its calls here have ended: it runs nothing here from then,
-    /// and what it kept stays.
-    pub(crate) async fn remove(&self, name: &str) {
-        let _still = self.moving.write().await;
-        self.running.put(name, None);
-    }
-
-    /// Refuses `app_unavailable`, with why, when `module` is turned off
-    /// here: its tables did not come up to date as this opened.
-    pub(crate) fn available(&self, module: &str) -> Result<(), Refusal> {
-        match self.store.off_of(module) {
-            None => Ok(()),
-            Some(off) => Err(Refusal::app_unavailable(format!(
-                "{module} is turned off in this Project. {}",
-                off.words()
-            ))),
-        }
-    }
-
-    pub(crate) fn boot(&self) -> &Boot {
-        &self.boot
-    }
 }
 
 /// Takes the lock at `path`, which one engine at a time holds.
@@ -969,68 +780,6 @@ pub(crate) fn locked(path: &Path) -> Result<File, Error> {
             Err(Refusal::conflict("This Project is open in another Banda.").into())
         }
         Err(TryLockError::Error(error)) => Err(error.into()),
-    }
-}
-
-impl Drop for Project {
-    fn drop(&mut self) {
-        // Wake the worker so it sees the Project is gone and ends.
-        self.store.outbox_signal().notify_one();
-        let (lock, removed) = (self.lock.take(), self.removed.get_mut().unwrap().take());
-        self.store.close(move || {
-            drop(lock);
-            let Some((data, hold)) = removed else { return };
-            let delete = move || {
-                let _hold = hold;
-                if let Err(error) = crate::host::remove_all(&data) {
-                    let data = data.display();
-                    tracing::warn!(%data, %error, "a removed Project's data was not deleted");
-                }
-            };
-            match tokio::runtime::Handle::try_current() {
-                Ok(runtime) => drop(runtime.spawn_blocking(delete)),
-                Err(_) => delete(),
-            }
-        });
-    }
-}
-
-/// A module's events as they are committed: see [`ModuleProject::committed`].
-pub struct Committed {
-    events: broadcast::Receiver<Arc<Event>>,
-    filter: EventFilter,
-}
-
-impl Committed {
-    /// Returns once one is committed, or when some were missed, so the
-    /// caller reads again. Once the Project closes it never returns: the
-    /// caller bounds the wait.
-    pub async fn next(&mut self) {
-        loop {
-            match self.events.recv().await {
-                Ok(event) if self.filter.matches(&event) => return,
-                Ok(_) => {}
-                Err(broadcast::error::RecvError::Lagged(_)) => return,
-                Err(broadcast::error::RecvError::Closed) => std::future::pending().await,
-            }
-        }
-    }
-}
-
-/// How far one listener of a Project's log has reacted, while it listens.
-struct Reaction {
-    handled: watch::Receiver<i64>,
-    /// Whether the Project of the module that listens is open, when it
-    /// hears another scope's log.
-    home: Option<watch::Receiver<()>>,
-}
-
-impl Reaction {
-    /// It reacts no more once its listener is gone or ended, or the
-    /// Project of its module closed.
-    fn live(&self) -> bool {
-        self.handled.has_changed().is_ok()
-            && (self.home.as_ref()).is_none_or(|home| home.has_changed().is_ok())
     }
 }
 
@@ -1078,10 +827,6 @@ impl WeakModuleProject {
 }
 
 impl ModuleProject {
-    pub fn id(&self) -> ProjectId {
-        self.project.id
-    }
-
     /// This Project held weakly, for what a module keeps of it past one
     /// call, in a task or a cache of its own. A strong hold there keeps the
     /// Project open after it is removed or let go of, its store, its lock
@@ -1094,20 +839,6 @@ impl ModuleProject {
         }
     }
 
-    /// The Project as the call of a caller that stands as a member at
-    /// most sees it.
-    pub(crate) fn at_most_member(self, at_most_member: bool) -> Self {
-        Self {
-            at_most_member,
-            ..self
-        }
-    }
-
-    /// Whether the call it is seen by stands as a member at most.
-    pub(crate) fn capped(&self) -> bool {
-        self.at_most_member
-    }
-
     /// The Project's work folder; seen in a Copy, the Copy's (ADR 0145,
     /// decision 7). A module of this machine gets the machine's state
     /// folder: no work of a Person's is there.
@@ -1116,11 +847,6 @@ impl ModuleProject {
             Some(copy) => copy.folder.clone(),
             None => self.project.folder(),
         }
-    }
-
-    /// The Project's own folder, in a Copy too.
-    pub fn own_folder(&self) -> PathBuf {
-        self.project.folder()
     }
 
     /// The Project as it is seen in no Copy: for what is the whole
@@ -1178,211 +904,14 @@ impl ModuleProject {
         self.project.uncopy(name, all).await
     }
 
-    /// Where this module may keep files of its own for the Project, outside
-    /// its folder: `projects/<id>/`, beside the Project's SQLite.
-    pub fn data(&self) -> &Path {
-        &self.project.data
-    }
-
     pub fn owner(&self) -> PersonId {
         self.project.owner()
-    }
-
-    /// Whether the Person trusts the Project now
-    /// ([`ProjectSummary::trusted`]);
-    /// [`Module::trust_changed`](crate::Module::trust_changed) tells when it
-    /// changes.
-    pub fn trusted(&self) -> bool {
-        self.project.trusted()
-    }
-
-    /// Whether the Person said they trust the Project
-    /// ([`ProjectSummary::trust_said`]): only then do its Harnesses' programs
-    /// get the Person's GitHub token (ADR 0083).
-    pub fn trust_said(&self) -> bool {
-        self.project.trust_said()
-    }
-
-    /// The Project's name as the Person sees it; empty for one in No
-    /// Project.
-    pub fn name(&self) -> String {
-        self.project.manifest.lock().unwrap().name.clone()
-    }
-
-    /// Whether it is one Thread's Project, in No Project (ADR 0046).
-    pub fn scratch(&self) -> bool {
-        self.project.scratch()
     }
 
     /// Whether what starts in it starts in a Copy of its folder, as its
     /// Person set it (ADR 0145, decision 1).
     pub fn starts_in_copy(&self) -> bool {
         self.project.manifest.lock().unwrap().starts_in_copy
-    }
-
-    /// Its words to its Agents, as its Person or a trusted Agent wrote them
-    /// (`projects.update`); none when it says none, as in No Project.
-    pub fn instructions(&self) -> Option<String> {
-        Some(self.project.instructions()).filter(|words| !words.is_empty())
-    }
-
-    /// Carries `method`, a command of this module named without its
-    /// prefix, to the same module in `to`, another open Project of this
-    /// machine, for `author`: what an effect of this Project delivers
-    /// there, as an Agent's message to a Task of another Project (ADR
-    /// 0166, decisions 3 and 6). The way is the router's for a command:
-    ///
-    /// - only a method the module says arrives so ([`Module::arrives`]);
-    /// - it keeps a receipt there under `command`, so an effect run again
-    ///   delivers once, and gets the answer it got;
-    /// - the access rule runs there, by `author`'s rights in `to` with no
-    ///   trust, and the module's handler decides the rest;
-    /// - the call is walled in `to`, and says it came from here
-    ///   ([`Call::delivered_from`](crate::Call::delivered_from)).
-    ///
-    /// An Agent's word is its Person's whose turn it works on now, or, where
-    /// the module says `whose` it is, as of one that waited, theirs: by them it
-    /// is judged in `to`, and another machine is told them first, if its Task
-    /// is for them (#5369).
-    ///
-    /// A word of this machine's own (`Participant::Machine`, ADR 0182)
-    /// goes only to another machine, which names it by its key there.
-    ///
-    /// A Project this machine does not have is one of another machine of
-    /// the Person's network: an Agent's command goes to it by the road
-    /// the engine gave ([`Machines`](crate::Machines)), and arrives there
-    /// by the same way (`Kernel::carried`); one older there holds it
-    /// (`Undelivered::Held`, ADR 0183). With no road, no such Project,
-    /// which is final; as the engine starts, one not opened yet, or any not
-    /// here before that road is given, is refused `app_unavailable`.
-    ///
-    /// [`Module::arrives`]: crate::Module::arrives
-    pub async fn deliver(
-        &self,
-        to: ProjectId,
-        command: CommandId,
-        method: &str,
-        author: Participant,
-        whose: Option<PersonId>,
-        params: Value,
-    ) -> Result<Value, crate::Undelivered> {
-        let arrival = match (author, self.machine_projects()) {
-            (Participant::Machine(_), Some(here)) if here.read().await.contains_key(&to) => {
-                let refused = "A machine's own word goes only to another machine.";
-                return Err(Refusal::invalid(refused).into());
-            }
-            (Participant::Machine(_), _) => Err(crate::no_project()),
-            _ => {
-                let learned = self.learns(author);
-                let by = (author, whose);
-                (self.arrival(to, method, by, &params, Some(command), learned)).await
-            }
-        };
-        match arrival {
-            Ok(arrival) => Ok(arrival.run(method, params, Ok(())).await?),
-            // Not of this machine: by the road, if it takes this one's word.
-            Err(refused) if refused == crate::no_project() => {
-                (self.by_road(to, method, Some(command), (author, whose), params)).await
-            }
-            Err(refused) => Err(refused.into()),
-        }
-    }
-
-    /// This machine's own scope.
-    pub(crate) fn machine(&self) -> &Project {
-        self.project.machine.as_deref().unwrap_or(&self.project)
-    }
-
-    /// Reads with `method`, a call of this module named without its
-    /// prefix, in the same module in every other open Project, for
-    /// `author`, by the way [`ModuleProject::deliver`] takes with a
-    /// command, under no receipt: what an Agent finds of the others, as
-    /// their Tasks (ADR 0166, decision 4). This machine's Projects first,
-    /// then those of the Person's other machines, by the road the engine
-    /// gave ([`Machines::gather`](crate::Machines::gather)), for an
-    /// Agent's reading alone, as what goes between machines is never a
-    /// Person's word. This machine's are read once its first opening
-    /// ended ([`read_here`]); one that gives no answer is a null, and in
-    /// `unanswered`. A machine away gives none (`Gathered`).
-    pub async fn read_everywhere(
-        &self,
-        method: &str,
-        author: Participant,
-        params: Value,
-    ) -> ReadEverywhere {
-        // Read once for them all, and not at all where none asks.
-        let learned = futures::FutureExt::shared(self.learns(author));
-        let here = async {
-            // A machine's own word reads nothing here (ADR 0182).
-            let not_a_machine = |_: &_| !matches!(author, Participant::Machine(_));
-            let Some(projects) = self.machine_projects().filter(not_a_machine) else {
-                return Default::default();
-            };
-            let read = |to| {
-                let (params, learned) = (params.clone(), learned.clone());
-                async move {
-                    let arrival = self.arrival(to, method, (author, None), &params, None, learned);
-                    let arrival = arrival.await?;
-                    arrival.read(method, params).await
-                }
-            };
-            let peers = self.machine().peers.as_deref();
-            read_here(&projects, peers, Some(self.id()), read).await
-        };
-        let elsewhere = async {
-            let Participant::Agent(_) = author else {
-                return Ok(Vec::new());
-            };
-            let by = (author, None);
-            let Some((road, carried)) = self.road_for(method, by, learned.clone()).await? else {
-                return Ok(Vec::new());
-            };
-            let speaks = carried.speaks();
-            let gather = crate::peers::Gather {
-                method: format!("{}.{method}", self.module),
-                carried,
-                params: params.clone(),
-            };
-            Ok(road.gather(gather, speaks).await)
-        };
-        let ((here, unanswered), elsewhere) = futures::join!(here, elsewhere);
-        ReadEverywhere {
-            here,
-            elsewhere,
-            unanswered,
-        }
-    }
-
-    /// The other open Projects of this machine, every one its members', by ID and name, where
-    /// [`ModuleProject::deliver`] and [`ModuleProject::read_everywhere`] reach (ADR 0166,
-    /// decision 4), from a module of the machine too; one in No Project by an empty name.
-    pub async fn neighbours(&self) -> Vec<(ProjectId, String)> {
-        let Some(projects) = self.machine_projects() else {
-            return Vec::new();
-        };
-        let projects = projects.read().await;
-        let open = reads::answering(&projects, Some(self.id()));
-        let named = |open: &Arc<Project>| (open.id, open.manifest.lock().unwrap().name.clone());
-        open.map(named).collect()
-    }
-
-    /// This machine's Projects.
-    fn machine_projects(&self) -> Option<crate::kernel::Projects> {
-        self.machine().projects.as_ref()?.upgrade()
-    }
-
-    /// The same module in `other`, as a call that reaches it from this
-    /// Project sees it ([`Call::other`](crate::Call::other)).
-    /// Refused when the module is turned off there.
-    pub(crate) fn beside(&self, other: Arc<Project>) -> Result<ModuleProject, Refusal> {
-        Ok(beside(other, self.module)?.at_most_member(self.at_most_member))
-    }
-
-    /// Where the Project's programs run (ADR 0084): a module starts each
-    /// one there, never by itself. The machine's scope has the engine's,
-    /// for what its modules start.
-    pub fn environment(&self) -> Arc<dyn Environment> {
-        self.project.environment.clone()
     }
 
     /// A new pass that names `agent` in this Project, and works only in it:
@@ -1407,355 +936,6 @@ impl ModuleProject {
         let copy = copy.map(|copy| copy.name.as_str());
         (self.project.passes).issue(agent, self.project.id, thread, runs, copy)
     }
-
-    /// Asks a window that can do `need` `what`, under this module's name,
-    /// for `by` in this Project (ADR 0029, decision 2): a window of the
-    /// Person `by` stands as ([`Members::own`]: an Agent's, the Person who
-    /// started what it works on), never another member's (#3375).
-    pub async fn ask_window(
-        &self,
-        by: Participant,
-        need: crate::Can,
-        what: &str,
-        params: Value,
-        within: Duration,
-    ) -> Result<Value, Refusal> {
-        let method = format!("{}.{what}", self.module);
-        let window = &self.project.window;
-        (window.ask(need, method, self.project.id, by, params, within)).await
-    }
-
-    /// Watches `dirs`, each by itself, until the [`Watch`](banda_system::Watch)
-    /// is dropped: the engine's one watcher, shared by every module (ADR
-    /// 0073, decision 14). Fails only when the system gives no watcher.
-    pub fn watch(&self, dirs: impl IntoIterator<Item = PathBuf>) -> std::io::Result<crate::Watch> {
-        banda_system::kernel::watch(dirs)
-    }
-
-    /// Whether a window that can do `need` is open to ask: a module's own
-    /// work that only a window does, or that only a window shows, waits
-    /// for one, anyone's; a call's asks of `by`'s, the one
-    /// [`Call::ask_window`] asks (#3375).
-    pub fn window_open(&self, need: crate::Can, by: Option<&crate::Participant>) -> bool {
-        self.project.window.open(need, by)
-    }
-
-    /// Takes for `worker`, a worker outside the engine, the first ready
-    /// effect of this module's `kinds` queued for one
-    /// ([`Tx::enqueue_for_worker`]): due, and the first of its key, with
-    /// nothing of its key running. Its lease lasts `term`, at most
-    /// [`LONGEST_LEASE`](crate::LONGEST_LEASE): the worker renews it before
-    /// it runs out, and settles the effect under its claim. One that runs
-    /// out is cut short, as a restart cuts the engine's own runs
-    /// ([`Module::on_restart`](crate::Module::on_restart)). None when
-    /// nothing is ready (ADR 0082, A6).
-    pub async fn lease(
-        &self,
-        worker: &str,
-        kinds: &[&str],
-        term: Duration,
-    ) -> Result<Option<Lease>, Error> {
-        outbox::lease(&self.project, self.module, worker, kinds, term).await
-    }
-
-    /// Renews the lease of `claim` for `term` from now. Refused as
-    /// `conflict` once the effect was taken again, after its lease ran out,
-    /// or settled: its worker stops, and writes nothing.
-    pub async fn renew(&self, claim: Claim, term: Duration) -> Result<(), Refusal> {
-        outbox::renew(&self.project, self.module, claim, term).await
-    }
-
-    /// Settles a run a worker held under `claim`, as a run in the engine
-    /// ends: done, with what this module writes of it; to retry, as its
-    /// kind's [`Retry`](crate::Retry) says; or failed. Refused as
-    /// `conflict`, writing nothing, once the effect was taken again, after
-    /// its lease ran out, or settled. A write that fails leaves the lease
-    /// as it was, for the worker to finish again.
-    pub async fn finish(&self, claim: Claim, outcome: Outcome) -> Result<(), Refusal> {
-        outbox::finish_leased(&self.project, self.module, claim, outcome).await
-    }
-
-    /// One change in one transaction, outside any command: what a module
-    /// writes as its effects run. Its events go out after commit.
-    pub async fn write<T: Send + 'static>(
-        &self,
-        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error> + Send + 'static,
-    ) -> Result<T, Error> {
-        self.project.store.write(self.module, change).await
-    }
-
-    /// The name the kernel keeps this module's rows by at rest here: see
-    /// [`kept`](crate::tables::kept).
-    fn kept(&self) -> &'static str {
-        self.project.store.kept(self.module)
-    }
-
-    /// This module's events of `kinds` about `subject`, from now on, as
-    /// each is committed: a module waits on them for what was written, in
-    /// place of reading again. Made before the read it waits after, so
-    /// nothing committed between the two is missed.
-    pub fn committed(&self, subject: impl Display, kinds: &[&str]) -> Committed {
-        Committed {
-            events: self.project.subscribe(),
-            filter: EventFilter {
-                module: Some(self.module.to_owned()),
-                subject: Some(subject.to_string()),
-                kinds: Some(kinds.iter().map(|&kind| kind.to_owned()).collect()),
-            },
-        }
-    }
-
-    /// Every module's stored events after `after` that match `filter`, at
-    /// most `limit`.
-    pub async fn events_after(
-        &self,
-        after: i64,
-        filter: EventFilter,
-        limit: usize,
-    ) -> Result<Vec<Event>, Error> {
-        self.project.events_after(after, filter, limit).await
-    }
-
-    /// The log's position as it stood at `at`, in ms since the epoch: its
-    /// last event made before then, or 0. With [`ModuleProject::events_after`],
-    /// what the log took in a span of time.
-    pub async fn position_at(&self, at: i64) -> Result<i64, Error> {
-        (self.project.store)
-            .read(move |sql| Ok(events::position_at(sql, at)?))
-            .await
-    }
-
-    /// The newest of every module's stored events before `before` in the
-    /// log that matches `filter`.
-    pub async fn event_before(
-        &self,
-        before: i64,
-        filter: EventFilter,
-    ) -> Result<Option<Event>, Error> {
-        let renamed = self.project.store.renamed();
-        (self.project.store)
-            .read(move |sql| Ok(events::before(sql, before, &filter, &renamed)?))
-            .await
-    }
-
-    /// This module's listener `name` of this scope's log: the events that
-    /// match `filter`, its own or those of the part its manifest declares
-    /// for `name` ([`ModuleProject::hears`]), from where it last acked, and
-    /// then each
-    /// as it is committed (ADR 0082, decision 6). How a module reacts to
-    /// what another did, as git keeps a checkpoint as a turn starts (ADR
-    /// 0034). A listener new to the log hears from now on. Its reaction
-    /// acks each fact in the transaction that writes it
-    /// ([`Listener::react`]), so it runs once; or, its work outside the
-    /// store, once that is done ([`Listener::ack_through`]), so after a
-    /// crash it may run again, and looks before it acts. After a restart
-    /// it hears again only what it did not ack. An effect that waits for
-    /// the reactions ([`ModuleProject::reacted`]) waits until it has
-    /// handled each one before. `name` is lowercase letters, digits and
-    /// dashes, fixed in the module's code, and names what it does: another
-    /// name is another listener, which starts from the head. A second
-    /// listener under a name that hears already is refused as `conflict`.
-    pub async fn listen(&self, name: &'static str, filter: EventFilter) -> Result<Listener, Error> {
-        self.listen_from(name, filter, None).await
-    }
-
-    /// [`ModuleProject::listen`], begun at `carried` when the listener has
-    /// no cursor yet: where the module heard up to with a cursor of its
-    /// own, from before the kernel kept them, so no fact is heard twice or
-    /// lost as it moves over.
-    pub async fn listen_from(
-        &self,
-        name: &'static str,
-        filter: EventFilter,
-        carried: Option<i64>,
-    ) -> Result<Listener, Error> {
-        let published = listens::admits(&*self.itself()?, name, &filter)?;
-        let cursor = Cursor::new(self.module, self.kept(), name, self.project.id, None)?;
-        let listener = Listener::begin(&self.project, cursor, filter, carried, None).await?;
-        Ok(match published {
-            true => listener.of_published(),
-            false => listener,
-        })
-    }
-
-    /// What this module's listener `name` hears of another part, as its
-    /// `app.toml` declares it in `[needs.listens.<name>]`: the part, and
-    /// the kinds of its facts ([`Module::manifest`]). A listener takes it
-    /// for its filter, so the module's code names no other part. Refused
-    /// as `forbidden` when the manifest declares no such listener.
-    pub fn hears(&self, name: &str) -> Result<EventFilter, Refusal> {
-        listens::declared(&*self.itself()?, name)
-    }
-
-    /// This module, as it is taken here now, or as it runs here.
-    pub(crate) fn itself(&self) -> Result<Arc<dyn Module>, Refusal> {
-        (self.taken.clone())
-            .or_else(|| self.project.serving(self.module))
-            .ok_or_else(|| Refusal::conflict(format!("{} does not run here.", self.module)))
-    }
-
-    /// This module's listener `name` of this machine's log: its events that
-    /// match `filter`, as [`ModuleProject::listen`] hears this scope's. How
-    /// a module of a Project reacts to what this computer did, as `agents`
-    /// lets go of its Harness processes after a sign-in (ADR 0040, decision
-    /// 3). Its cursor is kept in the machine's store, beside the log it
-    /// reads, so what it writes in this Project goes through
-    /// [`Listener::once`], and work outside any store acks by itself. The
-    /// machine's [`ModuleProject::reacted`] waits for it. It ends as this
-    /// Project closes, and its cursor goes as this Project is removed.
-    /// None for a module of the machine, or while the engine has none.
-    pub async fn listen_to_machine(
-        &self,
-        name: &'static str,
-        filter: EventFilter,
-    ) -> Result<Option<Listener>, Error> {
-        listens::admits_of_machine(&*self.itself()?, name, &filter)?;
-        let Some(machine) = &self.project.machine else {
-            return Ok(None);
-        };
-        let cursor = Cursor::new(
-            self.module,
-            self.kept(),
-            name,
-            machine.id,
-            Some(&self.project),
-        )?;
-        let home = Some(self.project.while_open());
-        let listener = Listener::begin(machine, cursor, filter, None, home).await?;
-        Ok(Some(listener))
-    }
-
-    /// The machine's Projects, once each one found as the engine started was
-    /// tried. None for a module of a Project.
-    async fn every(&self) -> Option<crate::kernel::Projects> {
-        self.project.peers.as_ref()?.opened().await;
-        self.project.projects.as_ref()?.upgrade()
-    }
-
-    /// How many Projects this machine has, the missing too. It waits as
-    /// [`tally`](Self::tally) does. None for a module of a Project.
-    pub async fn projects(&self) -> Option<usize> {
-        Some(self.every().await?.read().await.len())
-    }
-
-    /// How many events of `tally.module`'s `tally.kind` every open Project's
-    /// log took in `tally.from..tally.to`, in ms since the epoch, by the
-    /// text of their payload's `tally.by` field, or `""` without one. Only
-    /// these numbers cross the wall, for a module of the machine, which
-    /// never hears a Project's log (ADR 0040, decision 3, as ADR 0039 amends
-    /// it): no Project, subject, author or word. So `by` names a field whose
-    /// values are a few names, such as a Harness's. Another part's facts it
-    /// counts only as its manifest declares them (`[needs.listens]`), and
-    /// is refused the rest. As the engine starts it waits until each Project
-    /// found was tried: a module never waits for it as it opens. None for a
-    /// module of a Project.
-    pub async fn tally(&self, tally: Tally) -> Result<Option<BTreeMap<String, u64>>, Error> {
-        listens::counts(&*self.itself()?, &tally.module, &tally.kind)?;
-        let Some(projects) = self.every().await else {
-            return Ok(None);
-        };
-        let by = tally.by.clone().unwrap_or_default();
-        if !by.chars().all(|c| c.is_ascii_lowercase() || c == '_') {
-            return Err(Refusal::invalid("A tally is by a plain field of the payload.").into());
-        }
-        let open: Vec<Arc<Project>> = (projects.read().await.values())
-            .filter_map(|entry| match entry {
-                Entry::Open(project) => Some(project.clone()),
-                Entry::Closed { .. } => None,
-            })
-            .collect();
-        // The payload itself is no text: all of it counts as one.
-        let path = match by.as_str() {
-            "" => "$".to_owned(),
-            by => format!("$.{by}"),
-        };
-        let mut all = BTreeMap::new();
-        for project in open {
-            let (tally, path, renamed) = (tally.clone(), path.clone(), project.store.renamed());
-            let read =
-                move |sql: &rusqlite::Connection| Ok(events::tally(sql, &tally, &path, &renamed)?);
-            for (by, count) in project.store.read(read).await? {
-                *all.entry(by).or_default() += count;
-            }
-        }
-        Ok(Some(all))
-    }
-
-    /// Waits until every module reacting to the log has handled what is
-    /// in it now, at most `within`, and says whether they all did: an
-    /// effect about to change the world lets them react first, as an
-    /// Agent's turn lets git keep the work tree as it began.
-    pub async fn reacted(&self, within: Duration) -> bool {
-        let Ok(at) = self.at().await else {
-            return false;
-        };
-        let reactions: Vec<_> = {
-            let mut reactions = self.project.reactions.lock().unwrap();
-            reactions.retain(|_, reaction| reaction.live());
-            let handled = reactions.values().map(|reaction| &reaction.handled);
-            handled.cloned().collect()
-        };
-        let all = async {
-            for mut reaction in reactions {
-                let _ = reaction.wait_for(|handled| *handled >= at).await;
-            }
-        };
-        tokio::time::timeout(within, all).await.is_ok()
-    }
-
-    /// A read of this module's own tables, on the Project's reader
-    /// connection: SQL that reaches another table is refused.
-    pub async fn read<T: Send + 'static>(
-        &self,
-        query: impl FnOnce(&rusqlite::Connection) -> Result<T, Error> + Send + 'static,
-    ) -> Result<T, Error> {
-        self.project.store.read_as(self.module, query).await
-    }
-
-    /// Reads a view of this module's own tables together with the log
-    /// position it is current at, in one read transaction. A window shows
-    /// the view, then follows the events after that position (ADR 0002,
-    /// decision 5).
-    pub async fn view<T: Send + 'static>(
-        &self,
-        query: impl FnOnce(&rusqlite::Connection) -> Result<T, Error> + Send + 'static,
-    ) -> Result<(i64, T), Error> {
-        self.project.store.view(self.module, query).await
-    }
-
-    /// The log position now: what a view read now is current at, for an
-    /// answer read outside the Project's data, as git's.
-    pub async fn at(&self) -> Result<i64, Error> {
-        self.project.head().await
-    }
-
-    /// The receipt of `command`, made by `author` for `method` with
-    /// `params`.
-    pub(crate) fn receipt(
-        &self,
-        command: CommandId,
-        method: &str,
-        author: Participant,
-        params: &Value,
-    ) -> Receipt {
-        Receipt {
-            command,
-            module: self.module,
-            kept: self.kept(),
-            method: method.to_owned(),
-            author,
-            params: Receipt::hash(params),
-            source: crate::events::current(),
-        }
-    }
-
-    pub(crate) async fn command<T: Send + 'static>(
-        &self,
-        receipt: Receipt,
-        change: impl FnOnce(&mut Tx<'_>) -> Result<T, Error> + Send + 'static,
-    ) -> Result<T, Refusal> {
-        self.project.store.command(receipt, change).await
-    }
 }
 
 /// The same module in `other`, seen from another Project. Refused when
@@ -1769,17 +949,4 @@ fn beside(other: Arc<Project>, module: &'static str) -> Result<ModuleProject, Re
         copy: None,
         at_most_member: false,
     })
-}
-
-/// What [`ModuleProject::read_everywhere`] read: what this machine's
-/// other Projects answered, and each of the Person's other machines.
-#[derive(Debug)]
-pub struct ReadEverywhere {
-    pub here: Vec<Value>,
-    /// Refused where this machine kept the Agent from the others, as
-    /// `busy` where that could not be read ([`ModuleProject::road_for`]).
-    pub elsewhere: Result<Vec<crate::Gathered>, Refusal>,
-    /// The Projects here that gave no answer, each a null in `here`:
-    /// refused, late, missing, or not opened yet (#3186).
-    pub unanswered: Vec<ProjectId>,
 }
