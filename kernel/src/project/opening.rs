@@ -1,9 +1,66 @@
-//! How long a Project takes to open, said in the engine's log where it
-//! takes long (#3528): times and its id alone, so a log that is quiet
-//! stays so.
+//! Opening and closing a Project: bringing its store up (`opened_store`),
+//! logging slow opens (#3528), and closing its store, lock and removed data
+//! on drop.
 
-use crate::ProjectId;
+use super::{DATABASE, Project};
+use crate::module::Module;
+use crate::store::Store;
+use crate::tables::Tables;
+use crate::{Error, ProjectId};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+/// The store in a Project's `data`, with the tables of `modules`, first
+/// brought back from the version `back_from`, if one is taken back.
+pub(super) fn opened_store(
+    data: &Path,
+    modules: &[Arc<dyn Module>],
+    back_from: Option<&str>,
+) -> Result<Store, Error> {
+    let tables: Vec<_> = modules.iter().map(|m| Tables::of(&**m)).collect();
+    let path = data.join(DATABASE);
+    if let Some(from) = back_from {
+        crate::store::back(&path, &tables, from)?;
+    }
+    Store::open(&path, &tables)
+}
+
+impl Project {
+    /// Its data, now at `data`, is deleted once the last holder lets go
+    /// of the Project: its turns and terminals have stopped.
+    pub(crate) fn delete_when_closed(&self, data: PathBuf, hold: Option<Arc<()>>) {
+        *self.removed.lock().unwrap() = Some((data, hold));
+    }
+
+    /// Whether it was removed, and is deleted as it closes.
+    pub(crate) fn removed(&self) -> bool {
+        self.removed.lock().unwrap().is_some()
+    }
+}
+
+impl Drop for Project {
+    fn drop(&mut self) {
+        // Wake the worker so it sees the Project is gone and ends.
+        self.store.outbox_signal().notify_one();
+        let (lock, removed) = (self.lock.take(), self.removed.get_mut().unwrap().take());
+        self.store.close(move || {
+            drop(lock);
+            let Some((data, hold)) = removed else { return };
+            let delete = move || {
+                let _hold = hold;
+                if let Err(error) = crate::host::remove_all(&data) {
+                    let data = data.display();
+                    tracing::warn!(%data, %error, "a removed Project's data was not deleted");
+                }
+            };
+            match tokio::runtime::Handle::try_current() {
+                Ok(runtime) => drop(runtime.spawn_blocking(delete)),
+                Err(_) => delete(),
+            }
+        });
+    }
+}
 
 /// How long a Project may take to open, its steps and what the last boot
 /// left picked up, before the engine's log says how long each part took.
