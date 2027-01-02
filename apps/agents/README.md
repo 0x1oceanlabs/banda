@@ -2523,8 +2523,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
   a turn of its own.
 - Its methods and their rights are the `methods!` table in
   `apps/agents/engine/src/lib.rs`, and its facts in `model/fact.rs`.
-  `lib.rs` keeps the table and the dispatch; each command lives in its
-  owner's module (P5-3, #4595).
+  `lib.rs` keeps the table and the dispatch (`drive/{params,module,reads,commands}.rs`
+  hold its wire types, `Module` lifecycle and handler dispatch); each command
+  lives in its owner's module (P5-3, #4595).
 
 ## Harnesses
 
