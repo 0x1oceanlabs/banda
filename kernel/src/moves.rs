@@ -25,6 +25,7 @@ use crate::{DeviceId, Error, LeftOut, Participant, ProjectId, ProjectSummary, Re
 use banda_system::host::pieces::{self, PIECE};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
+use futures::FutureExt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -150,11 +151,15 @@ impl Kernel {
         if !moved.held.is_empty() {
             return Err(Refusal::conflict(moved.held.join(" ")));
         }
+        // Who is of the network is read now, before the wait for a move before
+        // this and the packing.
+        let mut left = mover.until_left(&to.door);
         let _moving = self.moving.lock().await;
         let _handing = project.handing.lock().await;
         // A move before to the same machine that was not heard of is
         // settled first, by asking it there.
         let fence = project.store().read(crate::handed::fence_of).await?;
+        let mut taken_back = false;
         if let Some(fence) = fence.filter(|fence| !fence.doubled && fence.to == to.to) {
             match self.landed_there(&*mover, &to, &fence).await {
                 Ok(true) => {
@@ -162,11 +167,25 @@ impl Kernel {
                     moved.left_out = self.would_leave(&project).await;
                     return Ok(moved);
                 }
-                Ok(false) => self.take_back(to.project, fence.epoch, by).await?,
+                Ok(false) => {
+                    self.take_back(to.project, fence.epoch, by).await?;
+                    taken_back = true;
+                }
                 Err(asked) => return Err(unheard(&to, None, &asked)),
             }
         }
-        // Before the fence, so that failing here leaves none up.
+        let stays = |why: Refusal| {
+            Refusal::conflict(format!(
+                "The Project did not leave for {} ({}): it is here as it was.",
+                to.name, why.message
+            ))
+        };
+        // Before the fence, so that failing here leaves none up. One may be up
+        // for another machine: the Project is said to be here only where this
+        // took it back.
+        if let Some(left) = (&mut left).now_or_never() {
+            return Err(if taken_back { stays(left) } else { left });
+        }
         let id = uuid::Uuid::new_v4().to_string();
         let file = self.outgoing()?.join(format!("{id}.banda"));
         let handed = (self.hand_off(to.project, to.to.clone(), to.name.clone(), by)).await?;
@@ -175,7 +194,7 @@ impl Kernel {
             Ok((mut arrive, left_out)) => {
                 arrive["asks"] = json!(landed_ask(to.project, &handed));
                 moved.left_out = left_out;
-                mover.carry(&to.door, &id, &file, arrive).await
+                mover.carry(&to.door, &id, &file, arrive, left).await
             }
             Err(refused) => Err((refused, false)),
         };
@@ -188,10 +207,7 @@ impl Kernel {
             // Not there: the fence is lifted.
             Err((cut, false)) => {
                 self.take_back(to.project, handed.epoch, by).await?;
-                return Err(Refusal::conflict(format!(
-                    "The Project did not leave for {} ({}): it is here as it was.",
-                    to.name, cut.message
-                )));
+                return Err(stays(cut));
             }
             Err((cut, true)) => cut,
         };

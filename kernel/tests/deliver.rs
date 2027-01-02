@@ -9,6 +9,7 @@ use banda_kernel::{
     AgentId, Call, Code, CommandId, Error, Kernel, Kind, Module, ModuleProject, Participant,
     PersonId, ProjectId, ProjectSummary, Refusal, Right, Scope, decode,
 };
+use futures::future::BoxFuture;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -1534,7 +1535,18 @@ struct NoMoves;
 
 #[async_trait::async_trait]
 impl banda_kernel::Mover for NoMoves {
-    async fn carry(&self, _: &Value, _: &str, _: &Path, _: Value) -> Result<bool, (Refusal, bool)> {
+    fn until_left(&self, _: &Value) -> BoxFuture<'static, Refusal> {
+        panic!("nothing moves here")
+    }
+
+    async fn carry(
+        &self,
+        _: &Value,
+        _: &str,
+        _: &Path,
+        _: Value,
+        _: BoxFuture<'static, Refusal>,
+    ) -> Result<bool, (Refusal, bool)> {
         panic!("nothing moves here")
     }
 

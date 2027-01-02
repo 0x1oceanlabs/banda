@@ -34,6 +34,8 @@ use banda_kernel::{
 use banda_network::ssh::BySsh;
 use banda_network::{Gone, Paired, Pinged, door_at};
 use banda_system::host::pieces;
+use futures::FutureExt;
+use futures::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::HashMap;
@@ -643,6 +645,21 @@ impl Watch for Steady {
     async fn not_there(&self, _: Uuid) {}
 }
 
+/// Runs `sent` until `left` ends, which drops it where it is: a piece on its
+/// way, or a wait for a road. Where both end in one poll, `left` wins.
+async fn unless<T>(
+    mut left: BoxFuture<'static, Refusal>,
+    sent: impl Future<Output = Result<T, Refusal>>,
+) -> Result<T, Refusal> {
+    let sent = tokio::select! {
+        biased;
+        left = &mut left => return Err(left),
+        sent = sent => sent,
+    };
+    // Both may have ended in that poll.
+    left.now_or_never().map_or(sent, Err)
+}
+
 /// How a refused carry is said to the kernel.
 fn refused(stayed: Stayed) -> Refusal {
     match stayed {
@@ -658,12 +675,27 @@ fn refused(stayed: Stayed) -> Refusal {
 /// [`There`] it answered), and lands it there.
 #[async_trait::async_trait]
 impl banda_kernel::Mover for Roads {
+    fn until_left(&self, door: &Value) -> BoxFuture<'static, Refusal> {
+        let to = match said::<There>(door.clone()) {
+            Ok(to) => to,
+            Err(refusal) => return std::future::ready(refusal).boxed(),
+        };
+        let gone = format!("{} is no longer in this machine's network", to.machine);
+        let left = self.paired.until_left(&to.host_key);
+        // Unconstrained: a task that spent its budget must not hide a removal
+        // from the one look before that machine is asked to land.
+        tokio::task::unconstrained(left)
+            .map(|()| Refusal::conflict(gone))
+            .boxed()
+    }
+
     async fn carry(
         &self,
         door: &Value,
         id: &str,
         file: &std::path::Path,
         mut arrive: Value,
+        left: BoxFuture<'static, Refusal>,
     ) -> Result<bool, (Refusal, bool)> {
         // Till it is asked to land, nothing landed there.
         let sent = async {
@@ -681,7 +713,10 @@ impl banda_kernel::Mover for Roads {
             sent.await.map_err(refused)?;
             Ok::<_, Refusal>(door)
         };
-        let mut door = sent.await.map_err(|refusal| (refusal, false))?;
+        let sent = unless(left, sent).await;
+        let mut door = sent.map_err(|refusal| (refusal, false))?;
+        // From here it may land, so this goes through, whoever left: only that
+        // machine's word says whether it did.
         let asks = arrive.as_object_mut().and_then(|ask| ask.remove("asks"));
         let landed = door.call("projects.arrive", arrive).await;
         // Refused, it is asked at once whether it landed all the same: a guest
@@ -890,6 +925,8 @@ async fn carry_there(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::peers::tests::{InMemory, machine};
+    use banda_kernel::Mover;
 
     #[test]
     fn a_piece_s_base64_says_how_many_bytes_it_holds() {
@@ -904,18 +941,20 @@ mod tests {
     /// its `hosts.toml` names no machine.
     async fn fails(paired: &Paired, to: &There) -> Unreached {
         paired.goes_by(Arc::new(crate::hello::Lent));
-        let config = tempfile::tempdir().unwrap();
-        let name = "arc".to_owned();
-        let roads = Roads {
-            paired: paired.clone(),
-            config: config.path().to_owned(),
-            named: watch::channel(Named {
-                name,
-                icon: "laptop".into(),
-            })
-            .1,
+        roads(paired).there(to).await.err().expect("no road")
+    }
+
+    /// The roads of the machine of `paired`, arc, with no `hosts.toml`.
+    fn roads(paired: &Paired) -> Roads {
+        let named = Named {
+            name: "arc".to_owned(),
+            icon: "laptop".into(),
         };
-        roads.there(to).await.err().expect("no road")
+        Roads {
+            paired: paired.clone(),
+            config: PathBuf::from("/nowhere"),
+            named: watch::channel(named).1,
+        }
     }
 
     /// The machine of `host_key`, whose door is at `doors` on the tailnet.
@@ -936,7 +975,6 @@ mod tests {
     /// here, or for a machine of no network of this one's, it has no road.
     #[tokio::test]
     async fn a_move_waits_for_a_machine_only_a_relay_may_reach() {
-        use crate::peers::tests::machine;
         let owner = PersonId::new();
         let (arc, other) = (machine(owner).await, machine(owner).await);
         let to = devbox(other.paired.host_key_text(), &[]);
@@ -970,5 +1008,154 @@ mod tests {
             why.contains("has no relay set"),
             "no relay was asked: {why}"
         );
+    }
+
+    /// Arc carries a Project's file of three pieces to devbox, a machine of
+    /// its network, which arc removes as devbox answers: the first piece, and
+    /// no answer comes any more; or, `landing`, the ask to land it. What the
+    /// carry answered, and how many bytes of the file devbox had.
+    async fn carries(landing: bool) -> ((Refusal, bool), u64) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let owner = PersonId::new();
+        let (arc, there) = (machine(owner).await, machine(owner).await);
+        let (arc, there) = (Arc::new(arc), Arc::new(there));
+        arc.joins(&there).await;
+        let mut to = devbox(
+            there.paired.host_key_text(),
+            &["https://devbox.example.ts.net"],
+        );
+        let expect = json!({
+            "key": arc.paired.host_key_text(), "name": "arc", "project": to.project, "moves": true,
+        });
+        let expected = there.call("network.expect", expect).await;
+        to.device = said(expected["guest"]["id"].clone()).unwrap();
+
+        // The way between the two, where devbox's answers are looked at.
+        let (door, mut pipes) = tokio::sync::mpsc::channel(1);
+        arc.paired.goes_by(Arc::new(InMemory(door)));
+        let (here, devbox) = (arc.clone(), there.clone());
+        tokio::spawn(async move {
+            let (near, _) = pipes.recv().await.unwrap();
+            let (far, at_door) = tokio::io::duplex(1 << 16);
+            devbox.door.send((Box::new(at_door), None)).await.unwrap();
+            let (mut asks, mut hears) = tokio::io::split(near);
+            let (mut answers, mut asked) = tokio::io::split(far);
+            tokio::spawn(async move { tokio::io::copy(&mut asks, &mut asked).await });
+            let (mut answer, mut came, mut removed) = (vec![0; 1 << 16], false, false);
+            while let Ok(size @ 1..) = answers.read(&mut answer).await {
+                // Its file waits from its first piece until it was asked to land.
+                let waits = !devbox.moves().is_empty();
+                came |= waits;
+                if !removed && came && waits != landing {
+                    removed = true;
+                    let gone = json!({ "host_key": devbox.paired.host_key_text() });
+                    here.call("network.remove_machine", gone).await;
+                    if !landing {
+                        return std::future::pending().await;
+                    }
+                    // Long enough for a carry that would end by it.
+                    tokio::time::sleep(Duration::from_millis(200)).await;
+                }
+                let _ = hears.write_all(&answer[..size]).await;
+            }
+        });
+
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.banda");
+        std::fs::write(&file, vec![7; 2 * pieces::PIECE + 1]).unwrap();
+        let id = Uuid::new_v4().to_string();
+        let arrive = json!({
+            "project": to.project, "move": id, "sha256": "another file's", "folder": "/nowhere",
+            "trusted": true, "asks": ["projects.landed", { "project": to.project, "epoch": 1 }],
+        });
+        let door = serde_json::to_value(&to).unwrap();
+        let roads = roads(&arc.paired);
+        let (left, removed) = (roads.until_left(&door), roads.until_left(&door));
+        let carried = roads.carry(&door, &id, &file, arrive, left);
+        let carried = tokio::time::timeout(Duration::from_secs(20), carried).await;
+        let refused = carried.expect("it ends").unwrap_err();
+        assert!(removed.now_or_never().is_some(), "it was removed meanwhile");
+        let size = |one: PathBuf| std::fs::metadata(one).unwrap().len();
+        let had = there.moves().into_iter().map(size).sum();
+        (refused, had)
+    }
+
+    /// A Project's move ends as its machine is removed, a piece on its way
+    /// too: nothing more goes there, and it was not asked to land it.
+    #[tokio::test]
+    async fn a_projects_move_ends_as_its_machine_is_removed() {
+        let ((refusal, may_be_there), had) = carries(false).await;
+        assert_eq!(
+            refusal.message,
+            "devbox is no longer in this machine's network"
+        );
+        assert!(!may_be_there);
+        assert_eq!(had, pieces::PIECE as u64, "the first piece alone");
+    }
+
+    /// Asked to land it, that machine's word alone says whether it did: its
+    /// removal then cuts nothing.
+    #[tokio::test]
+    async fn a_move_asked_to_land_hears_the_answer_of_a_machine_removed() {
+        let ((refusal, may_be_there), _) = carries(true).await;
+        assert!(
+            refusal.message.contains("did not come whole"),
+            "{refusal:?}"
+        );
+        assert!(!may_be_there, "it says it has none");
+    }
+
+    /// A machine removed just as the last piece went is not asked to land
+    /// it, and nothing goes to it after. One from outside is moved to as ever.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_machine_removed_as_the_last_piece_went_is_asked_nothing() {
+        let owner = PersonId::new();
+        let (arc, other) = (machine(owner).await, machine(owner).await);
+        let to = devbox(other.paired.host_key_text(), &[]);
+        let (roads, door) = (roads(&arc.paired), serde_json::to_value(&to).unwrap());
+        let goes = async |left| unless(left, async { Ok(1) }).await;
+        let outside = roads.until_left(&door);
+        assert_eq!(goes(roads.until_left(&door)).await, Ok(1));
+        arc.joins(&other).await;
+        assert_eq!(goes(roads.until_left(&door)).await, Ok(1));
+        // Its removal and the last of what is sent, in one poll, by a task
+        // that has polled all it may for now.
+        let last = async {
+            let gone = json!({ "host_key": to.host_key });
+            let runtime = tokio::runtime::Handle::current();
+            let removal = || runtime.block_on(arc.call("network.remove_machine", gone));
+            std::thread::scope(|scope| scope.spawn(removal).join().map(drop).unwrap());
+            while tokio::task::consume_budget().now_or_never().is_some() {}
+            Ok(1)
+        };
+        let left = unless(roads.until_left(&door), last).await.unwrap_err();
+        assert_eq!(
+            left.message,
+            "devbox is no longer in this machine's network"
+        );
+        assert_eq!(goes(roads.until_left(&door)).await, Err(left), "removed");
+        assert_eq!(goes(outside).await, Ok(1), "from outside as it began");
+    }
+
+    /// A machine leaves this one's network as another machine removes both,
+    /// and this one hears it at once: it begins a network of its own, whose
+    /// log says nothing of the other.
+    #[tokio::test]
+    async fn a_machine_removed_with_this_one_left_its_network() {
+        let owner = PersonId::new();
+        let (arc, devbox) = (machine(owner).await, machine(owner).await);
+        let mac = machine(owner).await;
+        devbox.joins(&mac).await;
+        arc.joins(&mac).await;
+        let left = arc.paired.until_left(&devbox.paired.host_key_text());
+        let mut left = Box::pin(left);
+        for gone in [&devbox, &arc] {
+            let gone = json!({ "host_key": gone.paired.host_key_text() });
+            mac.call("network.remove_machine", gone).await;
+        }
+        assert!((&mut left).now_or_never().is_none());
+        let log = mac.call("network.log", json!({})).await;
+        arc.call("network.take", json!({ "entries": log })).await;
+        assert!(left.now_or_never().is_some());
     }
 }
