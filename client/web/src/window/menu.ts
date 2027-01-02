@@ -19,8 +19,9 @@ import {
 } from "../menu"
 import { sources } from "../registry"
 import { keySheet } from "../actions/source"
-import type { Shell } from "./actions"
+import { ACTIONS, type Shell } from "./actions"
 import { askedFrom } from "./asked-from"
+import { type Focused, focusedNow } from "@banda/ui/hooks/use-scope"
 import { offeredProjects } from "./sources"
 import { folderGone } from "@banda/ui/lib/projects"
 import { toast } from "@banda/ui/components/sonner"
@@ -34,16 +35,22 @@ export function useMenuOpening(
   /** Opens the settings at a link. */
   settings: (link: string) => void
 ) {
-  const [menu, setMenu] = useState<Opening | null>(null)
+  const [shown, setShown] = useState<{ menu: Opening; from: Focused }>()
+  // It remembers where the focus was, for a Pane's own actions (#865): as
+  // it came, though it goes from a row of its own to another opening.
+  const show = useCallback((opening: Opening, toggle = false) => {
+    const from = focusedNow()
+    setShown((was) =>
+      was && toggle ? undefined : { menu: opening, from: was?.from ?? from }
+    )
+  }, [])
   // Alt+Space or Alt+K again, or the other of them, closes the menu.
   const toggleMenu = useCallback(
     (at: "root" | "actions") =>
-      setMenu((open) =>
-        open ? null : openingAt(at === "actions" ? keySheet : undefined)
-      ),
-    []
+      show(openingAt(at === "actions" ? keySheet : undefined), true),
+    [show]
   )
-  const closeMenu = useCallback(() => setMenu(null), [])
+  const closeMenu = useCallback(() => setShown(undefined), [])
   // `banda menu ROUTE` opens the menu there (ADR 0017, decision 7).
   const projectsNow = useRef(projects)
   useEffect(() => {
@@ -54,15 +61,15 @@ export function useMenuOpening(
   const route = useCallback(
     (route: string, draft?: string) => {
       const link = settingsLinkOf(route)
-      if (route.trim() === "actions") setMenu(openingAt(keySheet))
+      if (route.trim() === "actions") show(openingAt(keySheet))
       else if (link === undefined)
-        setMenu({
+        show({
           ...openingIn(kept, route, projectsNow.current, menuSources),
           draft,
         })
       else settings(link)
     },
-    [settings, kept]
+    [settings, kept, show]
   )
   useEffect(() => device.menu.listen((at) => route(at)), [route])
   // Whether a Project's folder is missing, as the list has it now: one
@@ -71,7 +78,14 @@ export function useMenuOpening(
     const found = projectsNow.current.find((one) => one.id === project)
     return found !== undefined && folderGone(found)
   }, [])
-  return { menu, toggleMenu, closeMenu, route, missing }
+  return {
+    menu: shown?.menu ?? null,
+    from: shown?.from,
+    toggleMenu,
+    closeMenu,
+    route,
+    missing,
+  }
 }
 
 /**
@@ -83,9 +97,13 @@ export function useChosen(
   here: Pick<HereStore, "get">,
   {
     menu,
+    from,
     route,
     missing,
-  }: Pick<ReturnType<typeof useMenuOpening>, "menu" | "route" | "missing">,
+  }: Pick<
+    ReturnType<typeof useMenuOpening>,
+    "menu" | "from" | "route" | "missing"
+  >,
   projects: readonly ProjectSummary[],
   onCreated: (project: ProjectSummary) => void
 ) {
@@ -132,6 +150,30 @@ export function useChosen(
     [onCreated, startThread, route, draft, parts]
   )
   const offered = useMemo(() => offeredProjects(projects), [projects])
+  // A Pane's own action runs there, once the menu has shut and given the
+  // focus back: one that takes it, as a find, would lose it otherwise.
+  const once = useRef<() => void>(undefined)
+  useEffect(() => {
+    if (menu) return
+    once.current?.()
+    once.current = undefined
+  }, [menu])
+  const inMenu = useMemo((): Shell => {
+    const shell = askedFrom(parts)
+    return {
+      ...shell,
+      run: (id, args, ...more) => {
+        const action = ACTIONS.find((one) => one.id === id)
+        if (action?.scope !== undefined && from?.scopes.includes(action.scope))
+          once.current = () => {
+            if (!from.act(action.scope!, id, args))
+              toast(`“${action.title}” has nothing to act on now`)
+          }
+        else if (action?.outside) action.outside(shell, args)
+        else shell.run(id, args, ...more)
+      },
+    }
+  }, [parts, from])
   // What a row chosen in the menu does.
   const choose = useCallback(
     (row: Exclude<Choice, Branch | Own>) => {
@@ -143,10 +185,10 @@ export function useChosen(
           )
         case "found":
           // As the menu's other lines: where a key opens it (#4635).
-          return row.row.run?.(askedFrom(parts))
+          return row.row.run?.(inMenu)
       }
     },
-    [newThreadIn, parts, here]
+    [newThreadIn, inMenu, here]
   )
   return { choose, added, projects: offered }
 }

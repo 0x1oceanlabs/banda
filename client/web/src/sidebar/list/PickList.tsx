@@ -233,7 +233,11 @@ export function useSidebarKeys(
       },
     ])
   )
-  const scope = useScope(SIDEBAR, handlers)
+  const scope = useScope(SIDEBAR, handlers, {
+    // As its keys: from the list itself, for the card its ring is on.
+    picked: (from) =>
+      from === listbox.current ? (picking.at()?.id ?? "") : null,
+  })
   // In Projects the first matching card can be inside a folded group.
   // Otherwise show the section and pick its first card (#4252).
   const show = (asked: Tab) => {

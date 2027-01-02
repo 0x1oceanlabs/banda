@@ -281,6 +281,13 @@ export type Action<Context = WindowApi> = {
    * as the pointer passes over it: the arrows or a click do. For what
    * costs the Person something by an Enter meant for another row. */
   byHand?: true
+  /** Only the key sheet has it, never the Banda menu's search: what a word
+   * meant for something else must not do, as sending the message. */
+  sheetOnly?: true
+  /** An action of a scope: what it does from outside it, as `/` in the
+   * settings opens them at their search. With none, the Banda menu offers
+   * it only where the focus was in its scope. */
+  outside?: (context: Context, args?: Args) => void
   /** The verb of Banda's it answers (ADR 0157): who asks for `new.task@1`
    * gets this action and names no App. One action answers a verb, and it
    * declares the verb's args as its own, or none. */
@@ -555,6 +562,15 @@ export type MenuRow = {
   /** The menu finds it by these too, after its title, in a source that
    * says all its rows (`Source.sift`). */
   words?: readonly string[]
+  /** The name the menu finds it by, where its title says less than the row
+   * does: "Keys settings" of Keys among the settings. */
+  name?: string
+  /** What it answers to and does not show, as an action's id: found so only
+   * while no title fits the words, and then never chosen by itself. */
+  ids?: readonly string[]
+  /** Not offered here, as an action of a Pane the focus was not in: words
+   * it fits are no words for an Agent, so Enter alone sends them to none. */
+  elsewhere?: true
   /** Before the title. */
   icon?: ReactNode
   /** At its end, dimmer: how what it leads to stands now, as the theme in

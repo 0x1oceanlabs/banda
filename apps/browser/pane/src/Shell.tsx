@@ -229,7 +229,7 @@ export function Shell({
       ...zoomHandlers(BROWSER, (step) => body.zoom?.(step)),
       [LEND]: (_?: unknown, pressed?: Event) => lendKey(pressed),
     },
-    { tile: true }
+    { tile: true, picked: () => tab.id }
   )
   const heldIds = pages.map((each) => each.id).join(" ")
   useEffect(() => {

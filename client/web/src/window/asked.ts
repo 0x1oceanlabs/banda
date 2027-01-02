@@ -24,7 +24,8 @@ import { ACTIONS, actOf, fromHere, runAction, type Shell } from "./actions"
  *
  * - the Window has no such action, as one of a newer Banda's;
  * - it is a scope's (ADR 0071, decision 1), and the focus is not in that
- *   scope: it runs for the Pane in focus, when that Pane is of the scope;
+ *   scope: it runs for the Pane in focus, when that Pane is of the scope,
+ *   or as it does from outside it (`Action.outside`);
  * - its Project's machine is not reached now: its act would only show
  *   that machine's pill, which an asker from outside never sees, and do
  *   nothing (`notReached`);
@@ -48,8 +49,10 @@ export async function act(
       ? NO_PROJECT
       : went.said
   }
-  if (!scopesOf(document.activeElement).includes(scope))
+  if (!scopesOf(document.activeElement).includes(scope)) {
+    if (action.outside) return void action.outside(shell, args)
     return `${id} runs in the scope "${scope}", and the focus is not there now.`
+  }
   return actInScope(scope, id, args)
     ? undefined
     : `${id} did nothing where the focus is now.`

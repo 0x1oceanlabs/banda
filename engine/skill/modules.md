@@ -174,8 +174,8 @@ The Project's folder as git sees it: its branch, its changes, and the diff again
 
 Its actions, which `keys.toml` binds by id, with their keys under Banda's own mod, Alt; `keys.toml`'s `mod` moves them:
 
-- Show the Diff, or hide it (`git.diff`), Alt+D
-- Switch branch (`git.branch`), Alt+Shift+G
+- Show or hide the Git diff (`git.diff`), Alt+D
+- Switch to another Git branch (`git.branch`), Alt+Shift+G
 
 Its methods, `banda call git.<method>`: `status`, `diff`, `refs`, `commits`, `repos`, `named`, `contents`, `stage`, `unstage`, `revert`, `rewindable`, `rewind`, `watch`, `act`, `switch`, `branch`, `init`, `prompt`, `written`, `folder_for`, `pack_folder`, `unpack_folder`.
 

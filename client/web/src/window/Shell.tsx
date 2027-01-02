@@ -163,14 +163,18 @@ export function Shell({
   usePanesFollow(projects, stores, placing, tiling, away, drawer)
   // The actions with the keys in force (keys.ts).
   const { binds, keyed, held, keys, own } = useKeys()
-  const inForce = useMemo(() => ({ actions: keyed, binds }), [keyed, binds])
   // The Sheet (ADR 0102, decision 5), in the Project the Person is in.
   const sheet = useSheet(() => projectIn(drawnNow()) ?? home)
   const { settings } = sheet
   useSheetTilesGo(ready, drawnNow, change)
   // The Banda menu, opened by its keys or by a route (menu.ts).
   const opening = useMenuOpening(kept, projects, settings)
-  const { menu, closeMenu } = opening
+  const { menu, from, closeMenu } = opening
+  const scopes = from?.scopes
+  const inForce = useMemo(
+    () => ({ actions: keyed, binds, scopes }),
+    [keyed, binds, scopes]
+  )
 
   // The action context (ADR 0088, decision 7), of what the areas hold.
   const parts = useParts({

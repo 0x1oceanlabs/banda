@@ -33,9 +33,11 @@ import { awayTo, useTop } from "./top"
 /** What the Sheet shows: a Pane of a Project. */
 export type Sheeted = { project: ProjectId; pane: PaneState }
 
-/** Puts the keys in the Sheet's `panel`. A toast's button gives them back
+/** Puts the keys in the Sheet's `panel`, unless a part of it took them as
+ * it came, as the settings' search. A toast's button gives them back
  * where they were as it blurs, so they come in again. */
 export function take(panel: HTMLElement | null) {
+  if (panel?.contains(document.activeElement)) return
   panel?.focus({ preventScroll: true })
   if (panel && !panel.contains(document.activeElement))
     panel.focus({ preventScroll: true })

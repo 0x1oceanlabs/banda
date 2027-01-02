@@ -337,3 +337,112 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
   await expect(fading).toHaveCount(1)
   await letGo()
 })
+
+test("a Pane's own action runs from the Banda menu where the focus was, and is no row elsewhere (#865)", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect(thread).not.toHaveAccessibleName(/^New( Task)?$/)
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  const search = menu.getByRole("combobox", { name: "Search" })
+  const find = menu.getByRole("option", { name: /^Find in the Task/ })
+
+  // From the message box: the find opens in the Task and keeps the keys.
+  await composer.click()
+  await page.keyboard.type("a draft")
+  await page.keyboard.press("Alt+Space")
+  await search.fill("find in the task")
+  await expect(find).toHaveAttribute("aria-selected", "true")
+  await search.press("Enter")
+  await expect(menu).toBeHidden()
+  await page.keyboard.type("hel")
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        document.activeElement instanceof HTMLInputElement
+          ? document.activeElement.value
+          : document.activeElement?.outerHTML.slice(0, 200)
+      )
+    )
+    .toBe("hel")
+  await expect(composer).toHaveText("a draft")
+  await page.keyboard.press("Escape")
+
+  // Sending is the message box's key's alone: no word of the menu's sends
+  // the draft, nor goes to an Agent.
+  await composer.click()
+  await page.keyboard.press("Alt+Space")
+  await search.fill("send the message")
+  await expect(menu.getByRole("option").first()).toContainText("New Task")
+  await search.press("Enter")
+  await expect(menu).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(composer).toHaveText("a draft")
+
+  // From a terminal the Task's find has nowhere to run.
+  await openNew(page, "Terminal")
+  const screen = terminalTile(page).getByRole("region", {
+    name: "Terminal screen",
+  })
+  await expect(screen).toHaveAttribute("data-state", "running")
+  await screen.click()
+  await page.keyboard.press("Alt+Space")
+  await search.fill("find in the task")
+  await expect(menu.getByRole("option", { name: /New Task/ })).toBeVisible()
+  await expect(find).toHaveCount(0)
+})
+
+test("the Banda menu finds the settings by their pages' names, and opens them there or at their search", async () => {
+  window = await startWindow()
+  const { page } = window
+  await draftTask(window)
+  const menu = page.getByRole("dialog", { name: "Banda menu" })
+  const search = menu.getByRole("combobox", { name: "Search" })
+  const sheet = page.locator("[data-sheet]")
+  await bandaMenu(page)
+  await search.fill("sharing")
+  await search.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect(sheet).toContainText("What Banda sends")
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+
+  // A place of a page: its row comes lit.
+  await bandaMenu(page)
+  await search.fill("trust")
+  await search.press("Enter")
+  await expect(sheet.locator('[data-key$=".trust"]')).toHaveAttribute(
+    "data-lit",
+    "true"
+  )
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+
+  // The search, with the settings shut; asked again over them,
+  // and a page asked for shows over what was searched for.
+  const field = sheet.getByRole("textbox", { name: "Search settings" })
+  const asked = async () => {
+    await bandaMenu(page)
+    await search.fill("search the settings")
+    await search.press("Enter")
+    await expect(menu).toBeHidden()
+    await expect(field).toBeFocused()
+  }
+  await asked()
+  await page.keyboard.type("door")
+  await expect(field).toHaveValue("door")
+  await bandaMenu(page)
+  await search.fill("sharing")
+  await search.press("Enter")
+  await expect(sheet).toContainText("What Banda sends")
+  await expect(field).toHaveValue("")
+  await sheet.focus()
+  await asked()
+  await page.keyboard.press("Escape")
+  await expect(sheet).toBeHidden()
+  await asked()
+})

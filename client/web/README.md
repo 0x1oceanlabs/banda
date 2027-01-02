@@ -27,7 +27,13 @@ PR.
   Projects' are in `window/sources.tsx`, the machines' in
   `machines/source.tsx`, the theme's in `theme/source.tsx`, the sidebar's
   layouts in `sidebar/list/ViewMenu.tsx`. The actions and the key sheet,
-  where Alt+K opens the menu, are in `actions/source.tsx`; `menu/rank.ts`
+  where Alt+K opens the menu, are in `actions/source.tsx`; the settings'
+  sections and a few places of their pages in `settings/source.tsx`, by the
+  names `settings/names.ts` gives both, so the menu loads no settings page.
+  `window/menu.ts` remembers where the focus was: a Pane's own action is a
+  row only from there and runs there, once the menu has shut
+  (`focusedNow`); one marked `Action.sheetOnly` is in the key sheet alone,
+  and one with `Action.outside` is offered from anywhere. `menu/rank.ts`
   alone ranks. `BandaMenu.tsx` has the field, the keys and the way back,
   `rows.tsx` a row's look, `ActList.tsx` what Tab lists, `Foot.tsx` the
   line that says what Enter does and what was just done.

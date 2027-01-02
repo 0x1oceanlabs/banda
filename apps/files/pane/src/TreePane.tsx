@@ -1028,7 +1028,10 @@ function FolderView({
       ),
     [does]
   )
-  const scope = useScope(FILES, handlers, { tile: true })
+  const scope = useScope(FILES, handlers, {
+    tile: true,
+    picked: () => JSON.stringify(rowsFor()),
+  })
 
   // Follow: the pick and the file opened go where the turn goes, once the
   // Person is still. Where it went last, and whether out of sight: seen

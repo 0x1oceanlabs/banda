@@ -29,7 +29,7 @@ import {
   wordsIn,
 } from "./add"
 import { folderGone } from "@banda/ui/lib/projects"
-import { mostUsed, ranked } from "./rank"
+import { fits, mostUsed, ranked } from "./rank"
 
 /** One row, and what choosing it does. */
 export type Choice =
@@ -263,6 +263,8 @@ export type Found = Pick<
 /** The one list of what fits the words, whatever it is (ADR 0233,
  * decision 2). */
 export const RESULTS = "Results"
+/** How many found only by an id show, where no title fits. */
+const IDS = 8
 /** What the words themselves can do: a new Task, a search of the web. */
 export const USE_WORDS = "Use these words"
 
@@ -278,25 +280,48 @@ export function menuOf({
   inside?: Branch
   sources: Sources
 }): Group[] {
-  const { found, weight } = sources
+  const { weight } = sources
   const query = words.trim()
+  // What is not offered here is no row: only its words are known.
+  const away = sources.found.flatMap(({ rows }) =>
+    rows.filter((row) => row.elsewhere)
+  )
+  const found = sources.found.map((one) => ({
+    ...one,
+    rows: one.rows.filter((row) => !row.elsewhere),
+  }))
   const byWeight = (row: Choice) => weight(row.id)
   const fitting = <Row extends Choice>(
     rows: readonly Row[],
     texts: (row: Row) => string[]
   ): Row[] => (query ? ranked(rows, query, texts, byWeight) : [...rows])
-  const textsOf = (row: Choice) =>
+  const nameOf = (row: Choice) =>
     row.kind === "found"
-      ? [row.row.title, ...(row.row.words ?? [])]
+      ? [row.row.name ?? row.row.title]
       : isBranch(row)
         ? [branchName(row)]
         : []
+  const textsOf = (row: Choice) => [
+    ...nameOf(row),
+    ...((row.kind === "found" && row.row.words) || []),
+  ]
   // A source's rows: those that fit the words, or, where it says them all,
   // found among them here.
   const sifted = ({ rows, sift }: Found, of?: string) => {
     const all = rows.map((row) => foundRow(row, of))
     return sift ? fitting(all, textsOf) : all
   }
+  // Those that fit the words by what they do not show: Enter takes none of
+  // them by itself.
+  const byId = ({ rows, sift }: Found, of?: string) =>
+    query && sift
+      ? fitting(
+          rows
+            .filter((row) => row.ids)
+            .map((row) => foundRow({ ...row, byHand: true }, of)),
+          ({ row }) => [...(row.ids ?? [])]
+        )
+      : []
   // What the sources with a heading found: before a word is typed each
   // under its own, in the modules' order; for words one list, the best
   // first whatever it is, not too many of one source at the root. What a
@@ -313,13 +338,31 @@ export function menuOf({
     const later = headed.flatMap((one) =>
       one.sift ? [] : sifted(one, one.kind)
     )
-    return [{ label: RESULTS, rows: [...fitting(best, textsOf), ...later] }]
+    const titled = best.some((row) => fits(nameOf(row), query))
+    const ids = titled ? [] : headed.flatMap((one) => byId(one, one.kind))
+    return [
+      {
+        label: RESULTS,
+        rows: [...fitting(best, textsOf), ...ids.slice(0, IDS), ...later],
+      },
+    ]
   }
-  // The rows of the sources with none.
-  const last = (label = ""): Group => ({
-    label,
-    rows: found.filter((one) => !one.label).flatMap((one) => sifted(one)),
-  })
+  // The rows of the sources with none. Words that name what has nowhere to
+  // run here were meant for it: Enter alone gives them to no Agent.
+  const last = (label = ""): Group => {
+    const meant =
+      query !== "" &&
+      away.some(({ title, ids = [] }) => fits([title, ...ids], query))
+    return {
+      label,
+      rows: found
+        .filter((one) => !one.label)
+        .flatMap((one) => sifted(one))
+        .map((one) =>
+          meant ? { ...one, row: { ...one.row, byHand: true } } : one
+        ),
+    }
+  }
 
   // In a Project, its new Thread first, as its source finds it.
   if (inside?.kind === "inside" && inside.source.project)
@@ -329,7 +372,11 @@ export function menuOf({
       found
         .filter((one) => one.id === inside.source.id)
         .map((one) => ({ ...one, label: "" })),
-      (one) => sifted(one)
+      (one) => {
+        const rows = sifted(one)
+        const named = new Set(rows.map(({ id }) => id))
+        return [...rows, ...byId(one).filter(({ id }) => !named.has(id))]
+      }
     )
   if (inside?.kind === "add") {
     const where = inside.on ? [] : (sources.machines ?? [])

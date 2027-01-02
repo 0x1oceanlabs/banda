@@ -1021,15 +1021,23 @@ describe("Add Project (ADR 0026)", () => {
 })
 
 describe("ranking", () => {
-  const titles = ["a slow hello", "hello world", "hello", "say hellos", "help"]
-  test("the text itself, then its start, then a word's start, then every word in it", () => {
+  const titles = [
+    "a very slow hello",
+    "hello world",
+    "hello",
+    "say hellos",
+    "help",
+  ]
+  test("the text itself, then its start or a short one's end, then a word's start, then every word in it", () => {
     expect(ranked(titles, "hello", (t) => [t])).toEqual([
       "hello",
       "hello world",
-      "a slow hello",
+      "a very slow hello",
       "say hellos",
     ])
-    expect(ranked(titles, "slow hel", (t) => [t])).toEqual(["a slow hello"])
+    expect(ranked(titles, "slow hel", (t) => [t])).toEqual([
+      "a very slow hello",
+    ])
   })
   test("among equal matches the one that weighs more comes first", () => {
     expect(

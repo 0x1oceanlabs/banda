@@ -12,6 +12,7 @@ import type { Named } from "@banda/contract/machines"
 import { Button } from "@banda/ui/components/button"
 import { Input } from "@banda/ui/components/input"
 import { MachineIcon } from "@banda/ui/components/machine-icon"
+import { Keyed } from "@banda/ui/components/setting-row"
 import { Spinner } from "@banda/ui/components/spinner"
 import { useRead } from "@banda/ui/hooks/use-read"
 import { useAsk } from "./machine-settings"
@@ -25,6 +26,7 @@ import {
   type Shown,
 } from "@banda/core/react"
 import { device } from "../boot"
+import { PLACES } from "./names"
 import { join, type Joining, Kept, KeyRefused, Stopped } from "./join"
 import { Copyable } from "@banda/ui/components/copyable"
 import {
@@ -346,9 +348,9 @@ export function AddMachine({
     connect(value)
   }
   return (
-    <div className="flex flex-col gap-2 px-3 py-3">
+    <Keyed dataKey={PLACES.add.key} className="flex flex-col gap-2 px-3 py-3">
       <div className="flex flex-wrap items-baseline gap-x-2">
-        <span className="text-ui font-medium">Add a machine</span>
+        <span className="text-ui font-medium">{PLACES.add.title}</span>
         <span className="text-meta text-muted-foreground">
           Banda reads its name and icon.
         </span>
@@ -549,7 +551,7 @@ export function AddMachine({
           </span>
         </div>
       )}
-    </div>
+    </Keyed>
   )
 }
 

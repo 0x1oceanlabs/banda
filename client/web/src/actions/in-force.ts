@@ -8,6 +8,9 @@ import type { Shell } from "../window/actions"
 export type InForce = {
   actions: readonly Action<Shell>[]
   binds: readonly Bind[]
+  /** The scopes the focus was in as the Banda menu opened: whose actions
+   * have somewhere to run. */
+  scopes?: readonly string[]
 }
 
 export const ActionsInForce = createContext<InForce>({ actions: [], binds: [] })

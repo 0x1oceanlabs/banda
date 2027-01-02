@@ -90,9 +90,10 @@ async function menu(at: "root" | "actions", offered = [reset, sheet]) {
 }
 
 for (const at of ["root", "actions"] as const) {
-  test(`from ${at}, "keys" and Enter leave the Person's keys; ↓ then Enter, and a click, do not`, async () => {
+  test(`from ${at}, its words and Enter leave the Person's keys; ↓ then Enter, and a click, do not`, async () => {
     const m = await menu(at)
-    await m.type("keys")
+    // "keys" alone finds their settings first, from the root.
+    await m.type("own keys")
     expect(m.row(reset.title)).toBeDefined()
     expect(m.selected()).toBeUndefined()
     expect(m.says("Choose")).toBe(true)
@@ -106,7 +107,7 @@ for (const at of ["root", "actions"] as const) {
     expect(m.selected()).toBe(
       [...document.querySelectorAll("[role=option]")].at(-1)?.textContent
     )
-    await m.type("keys")
+    await m.type("own keys")
     await m.press("ArrowDown")
     expect(m.selected()).toContain(reset.title)
     await m.press("Enter")
@@ -116,6 +117,15 @@ for (const at of ["root", "actions"] as const) {
     expect(m.chosen).toHaveBeenCalledTimes(2)
   })
 }
+
+test('from the root, "keys" and Enter open their settings', async () => {
+  const m = await menu("root")
+  await m.type("keys")
+  await m.press("Enter")
+  expect(m.chosen).toHaveBeenCalledExactlyOnceWith("settings.open", {
+    link: "keys",
+  })
+})
 
 test("the pointer passing over it chooses nothing, and what was chosen stays", async () => {
   const m = await menu("actions")
