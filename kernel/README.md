@@ -1018,7 +1018,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `peek.rs` | What a Project's file says before it lands: the keys it is sealed to, and its Project's name, a free folder and whether it is here (`projects.peek`) |
 | `peers.rs` | The road to the Person's other machines, for what a module carries there (ADR 0166) |
 | `project.rs` | A Project: its folder, its data in the engine's, and what is delivered to it. Its sign and source are found in its folder (`project/discovery.rs`). Data that came whole put in place once it opens here and is on the disk (`project/landed.rs`, `project/settled.rs`); an open past `SLOW_OPEN` says its parts' times in the log (`project/opening.rs`, [the engine's page](../engine/README.md#what-it-does), #3528) |
-| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/trust.rs` says whether the Person trusts one, `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes |
+| `projects.rs` | The kernel's `projects.*`: Projects added, made, trusted, changed, located, removed; `projects/trust.rs` says whether the Person trusts one, `projects/closed.rs` opens a closed one once it can, `projects/folders.rs` reads the folder a Person writes, `projects/signs.rs` discovers and picks a Project's sign, `projects/lifecycle.rs` lists, browses, locates and removes Projects |
 | `pty.rs` | The terminal a program runs on, as the environment hands it back |
 | `reach.rs` | The path guard: where a path really is, and whether its caller may reach it (ADR 0073) |
 | `registry.rs` | What the apps module asks of the kernel for an App from outside the build |
