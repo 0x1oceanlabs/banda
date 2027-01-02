@@ -90,6 +90,9 @@ PR.
   minutes, and after failures each 15, 30, then 60 minutes, saying
   nothing. A turn counts as work while it runs, a wait for the Person
   in it too.
+  Claude Code's account of an API key is never read: it has no limits,
+  whatever plan its folder is signed in to. Codex says itself whether it
+  runs on a key.
 - **A machine says what its Accounts are in one answer** (ADR 0108,
   decision 4): `harnesses.accounts` gives each entry, the Harnesses they
   are accounts of with their title and what a new one is called, and the

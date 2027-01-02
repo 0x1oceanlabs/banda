@@ -26,7 +26,9 @@ pub(crate) use antigravity::login_status as antigravity_login_status;
 use crate::accounts::answered::Answered;
 use crate::accounts::of_models::rooms;
 use crate::accounts::refused::{Began, Shows};
-use crate::model::{LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind};
+use crate::model::{
+    AccountKind, LimitId, LimitWindow, Limits, LimitsFailed, SubscriptionId, WindowKind,
+};
 use crate::module::Fact;
 use crate::{Harness, Harnesses, LimitsSettings, account_changed};
 use banda_kernel::{Error, ModuleProject, Participant};
@@ -291,7 +293,7 @@ impl Reader {
         let (harnesses, settings) = self.harnesses.followed();
         let read = |harness: &Harness| {
             harness.enabled
-                && harness.kind != crate::model::AccountKind::Gateway
+                && harness.kind != AccountKind::Gateway
                 && matches!(
                     Kind::of(harness),
                     Some(Kind::Claude | Kind::Codex | Kind::Antigravity)
@@ -322,16 +324,21 @@ impl Reader {
         let mut kept = project.read(move |tx| kept_all(tx, &ids)).await?;
         let now = banda_kernel::now_ms();
         for (limits, harness) in kept.iter_mut().zip(&harnesses) {
+            if beside_a_plan(harness) {
+                *limits = Limits {
+                    note: Some("An API key has no limits.".into()),
+                    ..unread(&harness.id)
+                };
+            }
+            if harness.kind == AccountKind::Api {
+                limits.unlimited = true;
+                limits.subscription = None;
+            }
             limits.name.clone_from(&harness.name);
             limits.kind = Kind::of(harness).map(|kind| kind.id().to_owned());
             limits.title = (limits.kind.as_deref())
                 .and_then(crate::list::program)
                 .map(str::to_owned);
-            // Billed by its key, whatever plan its folder is signed in to.
-            if harness.kind == crate::model::AccountKind::Api {
-                limits.unlimited = true;
-                limits.subscription = None;
-            }
             for window in &mut limits.windows {
                 if window.resets_at.is_some_and(|at| at <= now) {
                     window.used = 0.0;
@@ -350,7 +357,7 @@ impl Reader {
     /// open, also unless its Agents worked since, and within
     /// [`alone_due`]. One a turn was refused on since is read anew within a
     /// minute, whichever it is. A window of it at `warn` or over it is
-    /// warned of.
+    /// warned of. One [`beside_a_plan`] is not read.
     fn read(
         &self,
         project: &ModuleProject,
@@ -359,7 +366,7 @@ impl Reader {
         warn: u8,
         alone: bool,
     ) {
-        let Some(kind) = Kind::of(&harness) else {
+        let Some(kind) = Kind::of(&harness).filter(|_| !beside_a_plan(&harness)) else {
             return;
         };
         let refusals = self.harnesses.refusals();
@@ -416,6 +423,14 @@ impl Reader {
             tried.failed = if good { 0 } else { tried.failed + 1 };
         });
     }
+}
+
+/// Whether `harness` is an API key's account whose folder may be signed in to
+/// a plan as well, which it is not billed by: Claude Code keeps the two
+/// apart, and its limits are read with the plan's. Codex and Antigravity
+/// say themselves what they run on.
+fn beside_a_plan(harness: &Harness) -> bool {
+    harness.kind == AccountKind::Api && Kind::of(harness) == Some(Kind::Claude)
 }
 
 /// Keeps a read of Harness `id`'s limits and says so; and each window of it
