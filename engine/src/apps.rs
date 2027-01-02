@@ -2286,7 +2286,6 @@ mod tests {
     const LONG_SLACK: usize = 50;
     // list: rust-long-files
     const LONG_FILES: &[(&str, usize)] = &[
-        ("apps/agents/engine/src/lib.rs", 2950),
         ("kernel/src/project.rs", 1800),
         ("kernel/src/projects.rs", 1500),
         ("platform/network/engine/src/lib.rs", 2000),
@@ -2294,7 +2293,7 @@ mod tests {
 
     /// The step of the deep refactor plan that cuts a listed file, where it
     /// names one: a failure says it.
-    const LONG_CUT_BY: &[(&str, &str)] = &[("apps/agents/engine/src/lib.rs", "P5-3")];
+    const LONG_CUT_BY: &[(&str, &str)] = &[];
 
     /// What is wrong with `name`'s `lines` against its `ceiling`: over it,
     /// with the `road` out; or more than `slack` above `long_ceiling` of

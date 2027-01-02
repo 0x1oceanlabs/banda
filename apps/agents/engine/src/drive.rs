@@ -3,6 +3,11 @@
 //! (`between.rs`) run the same way. What the session says is written into the Thread, and the turn ends as its Harness says;
 //! when what it says cannot be written, the turn stops and fails.
 
+pub(crate) mod commands;
+pub(crate) mod module;
+pub(crate) mod params;
+pub(crate) mod reads;
+
 use crate::acp::Said;
 use crate::live::TurnRun;
 use crate::model::Failure;
