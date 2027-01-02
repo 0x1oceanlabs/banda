@@ -145,7 +145,12 @@ export const TIMES: Times = {
  * `next` ends the wait before, as `link` (connecting, or stopped for the
  * wait before the first go). */
 export type Tell = {
-  readonly set: (link: Link, address?: EngineAt) => Effect.Effect<void>
+  readonly set: (
+    link: Link,
+    address?: EngineAt,
+    /** The machine whose door proved it removed this device. */
+    revokedBy?: string
+  ) => Effect.Effect<void>
   readonly begin: (
     next: Deferred.Deferred<void>,
     link?: Link
@@ -302,7 +307,13 @@ export const keep = (
               : reach.state === "away" || reach.state === "refused"
                 ? { state: reach.state, why: reach.why }
                 : { state: "connecting" }
-          yield* set(link)
+          // Only a door that proved its key is told apart so (`revoked`): a
+          // relay or ssh refuses in words of its own.
+          const removed =
+            reach.state === "refused" &&
+            reach.code === "revoked" &&
+            link.state === "refused"
+          yield* set(link, undefined, removed ? hostKey : undefined)
           if (link.state === "stopped" && before.state !== "stopped")
             yield* Console.error(stoppedWords(host))
           if (reach.state === "refused" && link.state === "refused")
@@ -351,8 +362,9 @@ export const keep = (
             : link.state === "away" || link.state === "refused"
               ? link
               : away("this machine's engine holds it no more")
+        // As it was told last, with who removed this device, where it stays.
+        if (left !== link) yield* set(left)
         link = left
-        yield* set(left)
         const pause = left.state === "refused" ? times.refused : times.first
         yield* Console.error(
           `banda: ${host.name} is ${left.state}${"why" in left ? ` (${left.why})` : ""}; Banda holds it again in ${pause} ms, or when asked`
