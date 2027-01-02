@@ -573,6 +573,7 @@ mod tests {
             title: "Let in a message?".to_owned(),
             choices: Vec::new(),
             asker: None,
+            side: None,
             held: held.map(str::to_owned),
             ask: false,
         };
@@ -608,6 +609,7 @@ mod tests {
             title: title.to_owned(),
             choices: Vec::new(),
             asker: None,
+            side: None,
             held: held.map(str::to_owned),
             ask: false,
         };
@@ -717,6 +719,7 @@ mod tests {
                 title: "Go on?".to_owned(),
                 choices: Vec::new(),
                 asker: None,
+                side: None,
                 held: None,
                 ask: true,
             }],

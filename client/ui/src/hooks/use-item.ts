@@ -10,8 +10,9 @@
 import { createContext, useCallback, useContext } from "react"
 import type { ProjectId } from "@banda/contract"
 import { type Readable, useStore } from "@banda/core/react"
+import { byPlace } from "../lib/arc-place"
 import type { Listed, Lists } from "../pane"
-import { noArcYet } from "../status"
+import { mayChange, noArcYet, ownArc } from "../status"
 
 const NONE: Lists = {}
 
@@ -48,16 +49,20 @@ const notAsked = () => undefined
 /** A Task an Agent started, and the Project that has it. */
 export type Started = { project: ProjectId; listed: Listed }
 
+/** Every Item of `lists`, with its Project. */
+export const all = (lists: Lists): Started[] =>
+  Object.entries(lists).flatMap(([project, items]) =>
+    (items ?? []).map((listed) => ({ project: project as ProjectId, listed }))
+  )
+
 /** The Tasks the Agent of Thread `thread` started, of all `lists` tell, in
  * every Project and on every machine; none while nothing lists `thread`
  * itself, as before its list was read: then no one knows yet. */
 export function startedBy(lists: Lists, thread: string): Started[] | undefined {
-  const all = Object.entries(lists).flatMap(([project, listed]) =>
-    listed.map((one) => ({ project: project as ProjectId, listed: one }))
-  )
-  if (!all.some(({ listed }) => listed.id === thread)) return undefined
+  const items = all(lists)
+  if (!items.some(({ listed }) => listed.id === thread)) return undefined
   // What another App lists on a Task is that Task's row, not a Task.
-  return all.filter(
+  return items.filter(
     ({ listed }) => listed.parent === thread && listed.on === undefined
   )
 }
@@ -93,6 +98,23 @@ export function useStarted(
   )
   return useStore(useContext(ItemsContext), select, sameStarted)
 }
+
+/** The Person's Arcs in `lists` that take words now: neither archived nor on
+ * a machine that is away, in their order. */
+export const arcsIn = (lists: Lists): Started[] =>
+  all(lists)
+    .filter(
+      ({ listed }) =>
+        ownArc(listed) && !listed.archived && !listed.away && mayChange(listed)
+    )
+    .toSorted((a, b) => byPlace(a.listed, b.listed))
+
+/** {@link arcsIn} of this window, drawn again only as one of them changes;
+ * looked for only while `asked`. */
+export const useArcs = (asked: boolean): readonly Started[] =>
+  useStore(useContext(ItemsContext), asked ? arcsIn : noArcs, sameStarted)
+const NO_ARCS: readonly Started[] = []
+const noArcs = () => NO_ARCS
 
 /** The title of the Task `thread` of another machine than `host`, a
  * Pane's own (none: this one), as `lists` have it; none where no other

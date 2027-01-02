@@ -20,21 +20,25 @@ import {
 } from "@banda/ui/components/thread-details"
 import { cn } from "@banda/ui/lib/utils"
 import { StepMark } from "../entries/parts/Plan"
-import { progress } from "./plan"
+import { around, isNow, progress } from "./plan"
 
 export function TaskPlan({
   steps,
   working,
   onGo,
   brief = false,
+  most,
 }: {
   /** An Arc's (above). */
   brief?: boolean
   steps: TaskStep[]
+  /** Shows this many steps at most, about the one done now, and says how
+   * many more there are. */
+  most?: number
   /** The Task works: the step done now turns. */
   working: boolean
-  /** Goes to the item a step last changed at. */
-  onGo: (at: string) => void
+  /** Goes to the item a step last changed at; with none, they are read. */
+  onGo?: (at: string) => void
 }) {
   const bare = useContext(SectionFold) === null
   const far = progress(steps)
@@ -49,7 +53,8 @@ export function TaskPlan({
       {far.done} of {far.of}
     </span>
   )
-  const row = ({ text, state, needs, at }: TaskStep, index: number) => {
+  const row = (step: TaskStep, index: number) => {
+    const { text, state, needs, at } = step
     const look =
       "flex w-full items-start gap-2 rounded-control px-2 py-1.5 text-left"
     const inner = (
@@ -82,10 +87,10 @@ export function TaskPlan({
         data-state={state}
         // The step done now and one that waits stand out; a state's
         // underscore is a space in a class, so they share a mark.
-        data-now={state === "in_progress" || state === "waits" ? "" : undefined}
+        data-now={isNow(step) ? "" : undefined}
         className="text-ui text-muted-foreground data-now:text-foreground"
       >
-        {at ? (
+        {at && onGo ? (
           <button
             type="button"
             title="Show in the Task"
@@ -104,9 +109,8 @@ export function TaskPlan({
       </li>
     )
   }
-  const now = steps.find(
-    ({ state }) => state === "in_progress" || state === "waits"
-  )
+  const now = steps.find(isNow)
+  const shown = around(steps, most)
   return (
     <DetailsSection
       name="Plan"
@@ -119,12 +123,19 @@ export function TaskPlan({
           {count}
         </div>
       )}
-      <ol className={STEPS}>{steps.map(row)}</ol>
+      {shown.before > 0 && (
+        <p className={MORE}>
+          {shown.before} {shown.done ? "done before" : "before"}
+        </p>
+      )}
+      <ol className={STEPS}>{shown.steps.map(row)}</ol>
+      {shown.after > 0 && <p className={MORE}>{shown.after} more</p>}
     </DetailsSection>
   )
 }
 
 const STEPS = "flex flex-col gap-px"
+const MORE = "-mt-0.5 px-2 text-meta text-muted-foreground"
 
 function Mark({
   state,

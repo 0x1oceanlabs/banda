@@ -7,7 +7,7 @@
  */
 import type { Engine } from "@banda/contract"
 import type { FindProps, MenuRow, Source, WindowApi } from "@banda/ui/module"
-import { act, useLayoutEffect } from "react"
+import { act, useLayoutEffect, useState } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, test, vi } from "vitest"
 import { ADD_BRANCH, sourceBranch } from "./add"
@@ -48,19 +48,20 @@ const bulbs = saying("bulbs", "Bulbs", [
   },
   { id: "bulbs.cold", title: "Cold", words: ["blue"], run: () => ran("cold") },
 ])
+const lampRows: MenuRow[] = [
+  {
+    id: "lamps.pick",
+    title: "Lamp",
+    aside: "Warm now",
+    inside: bulbs,
+    acts: [
+      { title: "Brighten", run: () => ran("bright") },
+      { title: "Dim it", here: async () => "Dimmed" },
+    ],
+  },
+]
 const lamps: Source = {
-  ...saying("lamps", "Actions", [
-    {
-      id: "lamps.pick",
-      title: "Lamp",
-      aside: "Warm now",
-      inside: bulbs,
-      acts: [
-        { title: "Brighten", run: () => ran("bright") },
-        { title: "Dim it", here: async () => "Dimmed" },
-      ],
-    },
-  ]),
+  ...saying("lamps", "Actions", lampRows),
   route: (route) => (route === "lamps" ? lamps : undefined),
 }
 
@@ -77,6 +78,101 @@ const slow: Source = {
   },
 }
 
+/** A Question looked into: its answers have numbers, and answering goes back. */
+const sent = vi.fn<(id: string) => Promise<void>>(async () => {})
+const unsent = vi.fn()
+const answer = (id: string, number?: number): MenuRow => ({
+  id,
+  number,
+  title: id,
+  byHand: true,
+  unsent,
+  verb: "Answer",
+  here: async () => {
+    await sent(id)
+    return { did: `Answered: ${id}`, back: true }
+  },
+})
+const question: Source = {
+  id: "question",
+  label: "Fix the login",
+  numbered: true,
+  Find: function Find({ found }: FindProps) {
+    useLayoutEffect(
+      () =>
+        found([answer("Yes", 1), answer("No", 2)], false, {
+          head: "Merge it?",
+          placeholder: "Find an answer",
+        }),
+      [found]
+    )
+    return null
+  },
+}
+const asks = [{ kind: "inside", id: "question", source: question } as const]
+/** One that takes own words: a number is written, and chooses alone. */
+const open: Source = {
+  ...question,
+  id: "open",
+  Find: function Find({ words, found }: FindProps) {
+    useLayoutEffect(() => {
+      const own = words.length > 1
+      const rows = own
+        ? [{ ...answer(words), byHand: undefined } as MenuRow]
+        : [answer("Yes", 1), answer("No", 2)]
+      found(rows, false, { typed: true })
+    }, [words, found])
+    return null
+  },
+}
+/** Two of which one is in force, and a switch, each set in place. */
+const lit = vi.hoisted(() => ({
+  set: (() => {}) as (title: string) => void,
+  turned: vi.fn(),
+}))
+const lights: Source = {
+  id: "lights",
+  label: "Lights",
+  sift: Infinity,
+  Find: function Find({ found }: FindProps) {
+    const [now, setNow] = useState("Dim")
+    const [on, setOn] = useState(false)
+    useLayoutEffect(() => {
+      lit.set = setNow
+      found([
+        ...["Bright", "Dim"].map((title): MenuRow => ({
+          id: `lights.${title}`,
+          title,
+          chosen: title === now,
+          verb: "Use",
+          here: async () => {
+            setNow(title)
+            return `${title} now`
+          },
+        })),
+        {
+          id: "lights.night",
+          title: "All night",
+          on,
+          here: async () => {
+            lit.turned(!on)
+            setOn(!on)
+            return on ? "Off at night" : "On all night"
+          },
+        },
+      ])
+    }, [found, now, on])
+    return null
+  },
+}
+const chosen = () =>
+  document.querySelector("[role=option][aria-selected=true]")?.textContent
+
+const told = vi.hoisted(() => vi.fn())
+vi.mock("@banda/ui/components/sonner", async (real) => ({
+  ...(await real<typeof import("@banda/ui/components/sonner")>()),
+  toast: { error: told },
+}))
 vi.mock("../registry", async (real) => ({
   ...(await real<typeof import("../registry")>()),
   get sources() {
@@ -97,6 +193,7 @@ beforeEach(() => {
   shut.mockClear()
   asked.mockReset().mockImplementation(waits)
   added.mockClear()
+  sent.mockReset().mockResolvedValue()
   Object.assign(drawn, { lamps: 0, bulbs: 0 })
   root = createRoot(document.body.appendChild(document.createElement("div")))
 })
@@ -122,10 +219,10 @@ const show = (opening: Opening | null) =>
     )
   )
 const field = () => document.querySelector<HTMLInputElement>("[role=combobox]")!
-const press = (key: string, on = field()) =>
+const press = (key: string, on = field(), more: KeyboardEventInit = {}) =>
   act(async () => {
     on.dispatchEvent(
-      new KeyboardEvent("keydown", { key, code: key, bubbles: true })
+      new KeyboardEvent("keydown", { key, code: key, bubbles: true, ...more })
     )
   })
 const type = (words: string, on = field()) =>
@@ -184,6 +281,24 @@ test("→ looks inside from the end of the words, ← comes back; Esc clears the
   expect(shut).not.toHaveBeenCalled()
   await press("Escape")
   expect(shut).toHaveBeenCalledOnce()
+})
+
+test("→ looks into what an act of the row leads to, where Enter does something else", async () => {
+  lampRows.push({
+    id: "lamps.desk",
+    title: "Desk",
+    run: () => ran("desk"),
+    acts: [{ title: "Look inside", inside: bulbs }],
+  })
+  await show(openingAt())
+  await type("desk")
+  await press("ArrowRight")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("ArrowLeft")
+  await type("desk")
+  await press("Enter")
+  expect(ran).toHaveBeenCalledExactlyOnceWith("desk")
+  lampRows.pop()
 })
 
 test("opened at a source alone, the field says what it searches", async () => {
@@ -389,4 +504,406 @@ test("it is drawn only while the menu is open, and what it leads to only inside 
   expect(drawn).toEqual({ lamps: 0, bulbs: 0 })
   await show(openingAt())
   expect(drawn).toEqual({ lamps: 1, bulbs: 0 })
+})
+
+test("a Question's answer is sent only once moved to or its number pressed; then the menu steps back and says it", async () => {
+  await show({ ...openingAt(), path: asks })
+  expect(document.body.textContent).toContain("Merge it?")
+  expect(field().placeholder).toBe("Find an answer")
+  expect(chosen()).toBeUndefined()
+  await press("Enter")
+  await press("Enter")
+  expect(sent).not.toHaveBeenCalled()
+  await press("2")
+  expect(chosen()).toBe("2No")
+  expect(field().value).toBe("")
+  expect(sent).not.toHaveBeenCalled()
+  await press("ArrowUp")
+  expect(chosen()).toBe("1Yes")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("Yes")
+  expect(status()).toBe("Answered: Yes")
+  expect(document.body.textContent).not.toContain("Merge it?")
+  expect(field().placeholder).toBe("Search or do anything")
+})
+
+test("where own words answer, a number is written: alone it chooses, and with more it is those words", async () => {
+  await show({
+    ...openingAt(),
+    path: [{ kind: "inside", id: "open", source: open }],
+  })
+  await type("2")
+  expect(chosen()).toBe("2No")
+  await press("ArrowUp")
+  expect(chosen()).toBe("1Yes")
+  await type("")
+  expect(chosen()).toBeUndefined()
+  await type("2 ")
+  expect(chosen()).toBe("2No")
+  await type("2 days")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("2 days")
+})
+
+test("Enter held down sends once, and does nothing where the menu went back to", async () => {
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  await press("Enter", field(), { repeat: true })
+  expect(sent).toHaveBeenCalledOnce()
+  expect(ran).not.toHaveBeenCalled()
+  expect(status()).toBe("Answered: Yes")
+})
+
+test("an answer on its way is sent once, and one refused keeps the Question", async () => {
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledOnce()
+  await act(async () => refuse(new Error("no")))
+  expect(status()).toBeTruthy()
+  expect(document.body.textContent).toContain("Merge it?")
+})
+
+test("an answer that lands after the Person stepped back takes them no further", async () => {
+  let land!: () => void
+  sent.mockImplementation(() => new Promise((done) => (land = done)))
+  const path = [
+    { kind: "inside", id: "bulbs", source: bulbs } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await act(async () => land())
+  expect(rows()).toEqual(["Warm", "Cold"])
+})
+
+test("an act of the same name on another row is not taken for the first pressed twice", async () => {
+  let land!: () => void
+  sent.mockImplementationOnce(() => new Promise((done) => (land = done)))
+  const path = [
+    { kind: "inside", id: "bulbs", source: bulbs } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  const other = [{ ...answer("Yes"), id: "other", byHand: undefined }]
+  lampRows.push(...(other as MenuRow[]))
+  await press("Backspace")
+  await type("yes")
+  await press("Enter")
+  expect(status()).toBe("“Yes” is still on its way")
+  await act(async () => land())
+  lampRows.pop()
+})
+
+test("a row that waits for a key waits on, though an act before it ends meanwhile", async () => {
+  let land!: () => void
+  const slowly = () =>
+    new Promise<string>((done) => (land = () => done("Done")))
+  lampRows.push({ id: "lamps.slow", title: "Slowly", here: slowly })
+  await show(openingAt())
+  await type("slowly")
+  await press("Enter")
+  await type("")
+  await type("lam")
+  await press("Enter")
+  await press("Tab")
+  await press(
+    "Enter",
+    document.querySelector<HTMLInputElement>("[aria-label='Search actions']")!
+  )
+  expect(field().placeholder).toBe("Press a key")
+  await act(async () => land())
+  expect(field().placeholder).toBe("Press a key")
+  lampRows.pop()
+})
+
+test("an answer refused after a step back is told by its name; another act meanwhile says what it waits for", async () => {
+  told.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  const path = [
+    { kind: "inside", id: "lamps", source: lamps } as const,
+    ...asks,
+  ]
+  await show({ ...openingAt(), path })
+  await press("1")
+  await press("Enter")
+  await press("Backspace")
+  await press("Tab")
+  await press("ArrowDown")
+  await press("Enter")
+  expect(status()).toBe("“Yes” is still on its way")
+  await act(async () => refuse(new Error("no")))
+  expect(told).toHaveBeenCalledOnce()
+  expect(status()).toBeUndefined()
+})
+
+/** One whose words are kept, with a list a pick leads back into it from. */
+const draft = (color: string): Source => {
+  const colors = (): Source => {
+    const into = (title: string): MenuRow => ({
+      id: `draft.${title}`,
+      title,
+      inside: draft(title),
+    })
+    const picks = [into("Red"), into("Blue")]
+    return {
+      id: "draft.colors",
+      label: "Colors",
+      sift: Infinity,
+      Find: function Find({ found }: FindProps) {
+        useLayoutEffect(() => found(picks), [found])
+        return null
+      },
+    }
+  }
+  return {
+    id: "draft",
+    label: "Draft",
+    words: "",
+    Find: function Find({ found }: FindProps) {
+      useLayoutEffect(() => {
+        const row = { id: "draft.color", title: `Color ${color}` }
+        found([{ ...row, inside: colors() }], false, { typed: true })
+      }, [found])
+      return null
+    },
+  }
+}
+
+test("words a source keeps are there after a list, and go along on the way back; a pick changes what led to it", async () => {
+  lampRows.push({ id: "draft", title: "Paint", inside: draft("Red") })
+  await show(openingAt())
+  await type("paint")
+  await press("Enter")
+  await type("fix it")
+  await press("Enter")
+  expect(field().value).toBe("")
+  await type("blue")
+  await press("Enter")
+  expect(rows()).toEqual(["Color Blue"])
+  expect(field().value).toBe("fix it")
+  await type("fix it now ")
+  await press("Enter")
+  await press("Backspace")
+  expect(field().value).toBe("fix it now ")
+  // One step from the root, though it was gone into twice.
+  await press("Escape")
+  expect(field().placeholder).toBe("Search or do anything")
+  expect(field().value).toBe("fix it now ")
+  lampRows.pop()
+})
+
+test("words typed while others are sent stay, and Enter on them says what they wait for", async () => {
+  let land!: () => void
+  sent.mockImplementationOnce(() => new Promise((done) => (land = done)))
+  const path = [{ kind: "inside", id: "open", source: open } as const]
+  await show({ ...openingAt(), path })
+  await type("run the tests")
+  await press("Enter")
+  await type("then push")
+  await press("Enter")
+  expect(sent).toHaveBeenCalledExactlyOnceWith("run the tests")
+  expect(status()).toBe("“run the tests” is still on its way")
+  await act(async () => land())
+  expect(field().value).toBe("then push")
+  expect(status()).toBe("Answered: run the tests")
+})
+
+test("words refused once others stand in the field are kept, and why is said there", async () => {
+  unsent.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementationOnce(() => new Promise((_, no) => (refuse = no)))
+  const path = [{ kind: "inside", id: "open", source: open } as const]
+  await show({ ...openingAt(), path })
+  await type("run the tests")
+  await press("Enter")
+  await type("then push")
+  await act(async () => refuse(new Error("no")))
+  expect(unsent).toHaveBeenCalledOnce()
+  expect(field().value).toBe("then push")
+})
+
+test("a key held down takes no step in or out", async () => {
+  await show(openingAt())
+  await type("lamp")
+  const end = field().value.length
+  field().setSelectionRange(end, end)
+  await press("ArrowRight", field(), { repeat: true })
+  expect(field().value).toBe("lamp")
+  await press("ArrowRight")
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("Backspace", field(), { repeat: true })
+  expect(rows()).toEqual(["Warm", "Cold"])
+  await press("Backspace")
+  expect(rows()).not.toEqual(["Warm", "Cold"])
+})
+
+test("a key taken late ends its own wait and no other", async () => {
+  let land!: () => void
+  const waits = (name: string, take: () => Promise<string>): MenuRow => ({
+    id: `lamps.${name}`,
+    title: name,
+    takes: { asks: `Press a key for ${name}`, take },
+  })
+  const second = vi.fn(async () => "Second")
+  const slowly = () =>
+    new Promise<string>((done) => (land = () => done("First")))
+  const added = [waits("Onekey", slowly), waits("Twokey", second)]
+  lampRows.push(...added)
+  await show(openingAt())
+  await type("onekey")
+  await press("Enter")
+  await press("F7")
+  await press("Escape")
+  await type("twokey")
+  await press("Enter")
+  expect(field().placeholder).toBe("Press a key for Twokey")
+  await press("F8")
+  expect(second).not.toHaveBeenCalled()
+  expect(status()).toBe("“Onekey” is still on its way")
+  await act(async () => land())
+  expect(field().placeholder).toBe("Press a key for Twokey")
+  await press("F8")
+  expect(second).toHaveBeenCalledOnce()
+  lampRows.splice(-added.length)
+})
+
+test("a press on what stands over the rows leaves the keys to the field", async () => {
+  await show({ ...openingAt(), path: asks })
+  const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true })
+  const title = [...document.querySelectorAll("p, h3, div")].findLast(
+    ({ textContent }) => textContent === "Merge it?"
+  )!
+  title.dispatchEvent(press)
+  expect(press.defaultPrevented).toBe(true)
+})
+
+test("the second click of a double click on the foot does nothing", async () => {
+  await show(openingAt())
+  await type("lam")
+  const foot = () =>
+    [...document.querySelectorAll("button")].find((one) =>
+      one.textContent?.startsWith("Open")
+    )!
+  const click = (detail: number) =>
+    act(async () => {
+      foot().dispatchEvent(new MouseEvent("click", { detail, bubbles: true }))
+    })
+  await click(2)
+  expect(rows()).toEqual(["LampWarm now"])
+  await click(1)
+  expect(rows()).toEqual(["Warm", "Cold"])
+})
+
+test("the second click of a double click answers nothing", async () => {
+  await show({ ...openingAt(), path: asks })
+  const click = (detail: number) =>
+    act(async () => {
+      document
+        .querySelector("[role=option]")!
+        .dispatchEvent(new MouseEvent("click", { detail, bubbles: true }))
+    })
+  await click(2)
+  expect(sent).not.toHaveBeenCalled()
+  await click(1)
+  expect(sent).toHaveBeenCalledExactlyOnceWith("Yes")
+})
+
+test("Enter that takes what an input method offers sends nothing", async () => {
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter", field(), { isComposing: true })
+  expect(sent).not.toHaveBeenCalled()
+})
+
+test("an answer refused once the menu is shut is told in a toast", async () => {
+  told.mockClear()
+  let refuse!: (error: Error) => void
+  sent.mockImplementation(() => new Promise((_, no) => (refuse = no)))
+  unsent.mockClear()
+  await show({ ...openingAt(), path: asks })
+  await press("1")
+  await press("Enter")
+  await act(async () => refuse(new Error("no")))
+  // Refused there, the field has the words still.
+  expect(unsent).not.toHaveBeenCalled()
+  await press("Enter")
+  await show(null)
+  await vi.waitFor(() =>
+    expect(document.querySelector("[role=combobox]")).toBeNull()
+  )
+  await act(async () => refuse(new Error("no")))
+  expect(told).toHaveBeenCalledOnce()
+  expect(unsent).toHaveBeenCalledOnce()
+})
+
+const within = [{ kind: "inside", id: "lights", source: lights } as const]
+
+test("a row turned in place stays where it is, though it counts as chosen", async () => {
+  await show({ ...openingAt(), path: within })
+  await type("i")
+  const before = rows()
+  await press("ArrowDown")
+  await press("Enter")
+  expect(rows()).toEqual(before)
+})
+
+test("looked into, the one in force is chosen till another is picked or words are typed; one set in place leaves the menu there", async () => {
+  await show({ ...openingAt(), path: within })
+  expect(chosen()).toBe("Dim")
+  // Set elsewhere meanwhile, it follows.
+  await act(async () => lit.set("Bright"))
+  expect(chosen()).toBe("Bright")
+  await press("ArrowDown")
+  await press("Enter")
+  expect(status()).toBe("Dim now")
+  expect(chosen()).toBe("Dim")
+  expect(shut).not.toHaveBeenCalled()
+  // Words choose the nearest, whichever is in force.
+  await type("br")
+  expect(chosen()).toBe("Bright")
+})
+
+test("rows that change under a pointer at rest choose nothing", async () => {
+  await show({ ...openingAt(), path: within })
+  const over = (movementY: number) =>
+    act(async () => {
+      document
+        .querySelector("[role=option]")!
+        .dispatchEvent(
+          new MouseEvent("mousemove", { bubbles: true, movementY })
+        )
+    })
+  await over(0)
+  expect(chosen()).toBe("Dim")
+  await over(4)
+  expect(chosen()).toBe("Bright")
+})
+
+test("a switch says how it stands and what Enter does, and is turned in place, by a click on it too", async () => {
+  await show({ ...openingAt(), path: within })
+  await press("ArrowUp")
+  await press("ArrowUp")
+  expect(chosen()).toBe("All nightOff")
+  expect(document.body.textContent).toContain("Turn on")
+  await press("Enter")
+  expect(lit.turned).toHaveBeenLastCalledWith(true)
+  expect(chosen()).toBe("All nightOn")
+  expect(status()).toBe("On all night")
+  expect(document.body.textContent).toContain("Turn off")
+  const row = document.querySelector<HTMLElement>("[aria-selected=true]")!
+  await act(async () => row.click())
+  expect(lit.turned).toHaveBeenLastCalledWith(false)
+  expect(shut).not.toHaveBeenCalled()
 })

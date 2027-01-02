@@ -14,7 +14,7 @@ import {
 } from "@banda/ui/components/select"
 import { RowFrame } from "@banda/ui/components/setting-row"
 import { useMinute } from "@banda/ui/hooks/use-now"
-import { useRef, useState } from "react"
+import { useCallback, useRef, useState } from "react"
 import {
   AWAKE_UNTIL,
   type ByHand,
@@ -28,14 +28,18 @@ import { withRefused } from "./machine-settings"
 /** Until when this machine is kept awake by hand at `now`, as its file
  * says (`setting`, as the look reads it), or as the Person last picked
  * (`picked`) until the file is heard again: the look heard again says the
- * file afresh. The row here and the cup on the Bar keep it so. */
+ * file afresh. The row here, the cup on the Bar and
+ * the Banda menu's switch keep it so. */
 export function useByHand(setting: Setting | undefined, now: number) {
   const [picked, setPicked] = useState<{ to: unknown; by: ByHand }>()
   const said =
     picked && picked.to === setting ? byHandValue(picked.by) : setting?.value
   return {
     by: byHandOf(said, now),
-    picked: (by: ByHand) => setPicked({ to: setting, by }),
+    picked: useCallback(
+      (by: ByHand) => setPicked({ to: setting, by }),
+      [setting]
+    ),
   }
 }
 

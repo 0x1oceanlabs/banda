@@ -6,8 +6,7 @@
  */
 import type { AwakeWhy } from "@banda/contract/machines"
 import { agentsWork } from "@banda/core"
-import { HOUR, wakes } from "@banda/ui/lib/words"
-import { dayAt } from "../calls/later-time"
+import { dayAt, HOUR, wakes } from "@banda/ui/lib/words"
 
 /** Its key in `machine.toml`. */
 export const AWAKE_UNTIL = "awake-until"

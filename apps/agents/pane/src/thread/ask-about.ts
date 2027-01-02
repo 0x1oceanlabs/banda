@@ -2,7 +2,8 @@
  * "Ask Claude about it" (ADR 0103, decision 25): a sub-agent's Pane asks
  * its Thread's to start a message about it, in this window. The Thread's
  * Pane takes the ask as it draws its composer, which puts the sub-agent's
- * chip first; one not taken yet gives way to the next. The Crew Pane's
+ * chip first; one not taken yet gives way to the next, but
+ * a ready message is put after one that waits. The Crew Pane's
  * Ask Claude to go on asks the same way, with a ready message (decision
  * 26). A selection sent to a side chat uses its own composer's Quote.
  */
@@ -34,10 +35,18 @@ export function askAbout(project: string, thread: string, label: string) {
   tell()
 }
 
+/** The ready message `text` after one that `waits` still; the same one pressed
+ * again is one message. */
+export function draftAfter(waits: Ask | undefined, text: string): Ask {
+  const before = waits && "draft" in waits ? waits.draft : text
+  return { draft: before === text ? text : `${before}\n${text}` }
+}
+
 /** Asks Thread `thread` of `project` to put the ready message `text` in
- * its composer, after what is written there. */
+ * its composer, after what is written there and any message that waits. */
 export function draftIn(project: string, thread: string, text: string) {
-  asked.set(keyOf(project, thread), { draft: text })
+  const key = keyOf(project, thread)
+  asked.set(key, draftAfter(asked.get(key), text))
   tell()
 }
 

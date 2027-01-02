@@ -10,6 +10,7 @@
  * out where a Thread stands, only where it goes in its place. Pure, with
  * no DOM and no React; its tests go through `sidebarOf`.
  */
+import { dayAt } from "@banda/ui/lib/words"
 import type { ProjectSummary } from "@banda/contract"
 import { loudest, type MarkState } from "@banda/ui/lib/mark-state"
 import { atOf, lookOf, ownArc, STAND_WORDS, type Stand } from "@banda/ui/status"
@@ -30,7 +31,6 @@ import {
 } from "./groups"
 import { sectionFolded, sectionKey, type Section } from "./sections"
 import type { Settings } from "./settings"
-import { dayAt } from "../../calls/later-time"
 import { folderGone } from "@banda/ui/lib/projects"
 
 /** The tabs at the sidebar's top, in their order, as `1`–`4` pick them. */

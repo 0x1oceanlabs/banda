@@ -22,10 +22,12 @@ import type { Key } from "@banda/ui/lib/keys"
 import { folderGone } from "@banda/ui/lib/projects"
 import type {
   FindProps,
+  Led,
   MenuAct,
   MenuDoes,
   MenuRow,
   Source,
+  WindowApi,
 } from "@banda/ui/module"
 import type { Listed, Lists } from "@banda/ui/pane"
 import {
@@ -44,7 +46,8 @@ import {
 } from "lucide-react"
 import { useLayoutEffect, useMemo } from "react"
 import { useLaterClock, useLists } from "../calls/stores"
-import { LOCATE, locateRoute } from "../menu"
+import { locateRoute } from "../menu"
+import { leadsTo } from "../registry"
 import { projectSays, useInbox } from "../sidebar"
 import { useMenuProjects } from "../titles/ThreadMenu"
 import { offeredOf } from "./items"
@@ -173,6 +176,7 @@ function callingRow(call: Inbox["projects"][number]): MenuRow {
 }
 
 function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
+  const led = ledFrom(project, task)
   return {
     id: `thread:${project}:${task.id}`,
     title: task.title,
@@ -184,20 +188,46 @@ function taskRow(project: ProjectId, task: Listed, at: TasksAt): MenuRow {
         <TaskWhere task={task} project={project} at={at} />
       ),
     aside: <TaskStand task={task} now={at.now} />,
-    // A pick goes as the sidebar's does.
-    run: (window) => window.run("pane.pick", { project, pane: task.pane }),
-    acts: () => taskActs(project, task, at),
+    // A pick goes as the sidebar's does; one that asks is answered here.
+    ...(led && !led.beside
+      ? { inside: led.inside }
+      : {
+          run: (window: WindowApi) =>
+            window.run("pane.pick", { project, pane: task.pane }),
+        }),
+    acts: () => taskActs(project, task, at, led),
   }
 }
 
-function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
+/** Where it leads, as its App says; what is looked into there has it as it
+ * stands meanwhile. */
+function ledFrom(project: ProjectId, task: Listed): Led | undefined {
+  const led = leadsTo(task, project)
+  if (!led) return undefined
+  const { Find } = led.inside
+  const Live = (props: FindProps) => {
+    const tasks = useLists()[project]
+    const now = tasks?.find(({ id }) => id === task.id)
+    return <Find {...props} of={now ?? task} />
+  }
+  return { ...led, inside: { ...led.inside, Find: Live } }
+}
+
+function taskActs(
+  project: ProjectId,
+  task: Listed,
+  at: TasksAt,
+  led?: Led
+): MenuAct[] {
   const { projects, now, windows } = at
   const args = { project, pane: task.pane }
   const known = projects.find((one) => one.id === project)
+  const first = led && !led.beside
   return [
+    ...(first ? [{ ...led, key: OPEN }] : []),
     {
       title: "Open",
-      key: OPEN,
+      key: first ? undefined : OPEN,
       icon: <ArrowRightIcon />,
       run: (window) => window.run("pane.pick", args),
     },
@@ -208,6 +238,7 @@ function taskActs(project: ProjectId, task: Listed, at: TasksAt): MenuAct[] {
       run: (window) =>
         window.run(windows ? "pane.pop-out" : "pane.beside", args),
     },
+    ...(led?.beside ? [led] : []),
     // Its App's item actions and the sidebar list's (ADR 0087, decision
     // 12), each run by its id.
     ...offeredOf(task, { project: known, now }, "menu").map(
@@ -358,7 +389,8 @@ export const projectRows = (projects: readonly ProjectSummary[]): MenuRow[] =>
       return {
         ...row,
         id: locateRoute(project.id),
-        aside: `Folder missing · ${LOCATE}`,
+        aside: "Folder missing",
+        verb: "Locate…",
       }
     return {
       ...row,

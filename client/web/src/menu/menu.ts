@@ -102,14 +102,33 @@ export function chipsOf(path: readonly Branch[]): string[] {
   return names.filter((name, at) => name !== names[at - 1])
 }
 
+/** The words the source gone into keeps (`Source.words`). */
+function keptIn(path: readonly Branch[]): string | undefined {
+  const inside = path.at(-1)
+  return inside?.kind === "inside" ? inside.source.words : undefined
+}
+
+/** What the field holds as the menu goes into `path`. */
+export const startsWith = (path: readonly Branch[]) =>
+  keptIn(path) ?? wordsIn(path)
+
+/** Whether Esc clears `words` first: words a source keeps go back with it. */
+export const clears = (path: readonly Branch[], words: string) =>
+  keptIn(path) === undefined && words !== wordsIn(path)
+
 /** Where ⌫ on an empty field goes: the branch above, its field as it is
- * there, or as Add Project's steps say (`wordsBack`). */
-export function back(path: readonly Branch[]): {
-  path: Branch[]
-  words: string
-} {
+ * there, or as Add Project's steps say (`wordsBack`); the `words` a source
+ * keeps go along. */
+export function back(
+  path: readonly Branch[],
+  words = ""
+): { path: Branch[]; words: string } {
   const left = path.slice(0, -1)
-  return { path: left, words: wordsBack(path.at(-1), left) }
+  if (keptIn(path) !== undefined) return { path: left, words }
+  return {
+    path: left,
+    words: keptIn(left) ?? wordsBack(path.at(-1), left),
+  }
 }
 
 /** "Add Project" as a row leads to it, while the menu has its steps
@@ -137,6 +156,38 @@ export function branchInto(
     ? { kind: "locate", id: locateRoute(gone.id), project: gone }
     : { kind: "inside", id, source }
 }
+
+/** `path`, where `words` are typed, with `branch` gone into: in place of the
+ * same source where it is on the way there, as what was picked in a list
+ * changes what led to it. A source that keeps its words has them there, and
+ * its anew too. */
+export function goneInto(
+  path: readonly Branch[],
+  branch: Branch,
+  words: string
+): Branch[] {
+  if (branch.kind !== "inside") return [...path, branch]
+  const same = path.findIndex(
+    (one) => one.kind === "inside" && one.source.id === branch.source.id
+  )
+  if (same >= 0) {
+    const kept = keptIn(path.slice(0, same + 1))
+    return [
+      ...path.slice(0, same),
+      kept === undefined ? branch : keeping(branch, kept),
+    ]
+  }
+  const last = path.at(-1)
+  return last?.kind === "inside" && last.source.words !== undefined
+    ? [...path.slice(0, -1), keeping(last, words), branch]
+    : [...path, branch]
+}
+
+/** `branch`, its source with these words in its field. */
+const keeping = (branch: Inside, words: string): Inside => ({
+  ...branch,
+  source: { ...branch.source, words },
+})
 
 /** The route of "Locate folder" for a missing Project. */
 export function locateRoute(project: ProjectId): string {
@@ -169,7 +220,7 @@ export function openingAt(at?: RowSource): Opening {
 }
 
 /** The menu at its root, inside `path`. */
-function openingInside(path: Branch[], words = wordsIn(path)): Opening {
+function openingInside(path: Branch[], words = startsWith(path)): Opening {
   return { ...openingAt(), path, words }
 }
 
@@ -402,6 +453,8 @@ export function verbOf(row: Choice, acts: readonly Act[]): string {
   if (row.kind === "restore") return "Cancel"
   if (row.kind === "adding")
     return "name" in row.how ? "Create" : "locate" in row.how ? "Locate" : "Add"
+  if (row.kind === "found" && row.row.on !== undefined)
+    return row.row.on ? "Turn off" : "Turn on"
   const own = row.kind === "found" ? row.row.verb : undefined
   const act = acts.find(({ key }) => key && sameKey(key, OPEN))
   return own ?? act?.title ?? "Open"
@@ -424,11 +477,17 @@ export function actsOf(row: Choice): Act[] {
   }))
 }
 
-function foundRow(
-  row: MenuRow,
-  of?: string
-): Extract<Choice, { kind: "found" }> {
-  return { kind: "found", id: row.id, row, ...(of && { of }) }
+type FoundRow = Extract<Choice, { kind: "found" }>
+const kept = new WeakMap<MenuRow, FoundRow>()
+
+/** `row` as the menu lists it: the same one while its source says the same,
+ * so the next letter draws it no second time. */
+function foundRow(row: MenuRow, of?: string): FoundRow {
+  const before = kept.get(row)
+  if (before && before.of === of) return before
+  const now: FoundRow = { kind: "found", id: row.id, row, ...(of && { of }) }
+  kept.set(row, now)
+  return now
 }
 
 function actsIn({ acts = [] }: MenuRow): readonly MenuAct[] {

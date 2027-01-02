@@ -25,7 +25,8 @@ PR.
   thing while the menu stays (`here`, `takes` for a key); one a Project is
   (`Source.project`) has every source look in it. The Tasks' and the
   Projects' are in `window/sources.tsx`, the machines' in
-  `machines/source.tsx`, the theme's in `theme/source.tsx`, the sidebar's
+  `machines/source.tsx`, what one sees inside a machine in
+  `machines/look-in.tsx`, the theme's in `theme/source.tsx`, the sidebar's
   layouts in `sidebar/list/ViewMenu.tsx`. The actions and the key sheet,
   where Alt+K opens the menu, are in `actions/source.tsx`; `menu/rank.ts`
   alone ranks. `BandaMenu.tsx` has the field, the keys and the way back,

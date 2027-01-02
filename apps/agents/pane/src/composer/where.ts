@@ -74,6 +74,15 @@ export type ProjectOffer = {
   twin: boolean
 }
 
+/** What tells an offer apart: its folder, and the machine it goes to. */
+export const offerDetail = (
+  { project, on, twin }: ProjectOffer,
+  nameOf: (group: Group) => { name: string }
+) =>
+  [twin && project.folder, on && `on ${nameOf(on).name}`]
+    .filter(Boolean)
+    .join(" \u00b7 ")
+
 /** A machine it may start on, the one it is on too. */
 export type MachineOffer = {
   group: Group

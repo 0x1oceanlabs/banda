@@ -3,7 +3,7 @@
  * what the picker's field takes, and the presets, named as T3 Code names
  * them. Pure, so plain tests cover it.
  */
-import { DAY, HOUR, MINUTE } from "@banda/ui/lib/words"
+import { DAY, dayAt, HOUR, MINUTE } from "@banda/ui/lib/words"
 
 /** The longest a Later lasts: a year, as the engine takes it
  * (`platform/look/engine/src/later.rs`). */
@@ -38,14 +38,6 @@ const WEEKDAYS: Readonly<Record<string, number>> = {
 const TODAY = new Set(["today", "сегодня"])
 const TOMORROW = new Set(["tomorrow", "tmr", "завтра"])
 const WEEK = new Set(["next week", "week", "через неделю", "неделя", "неделю"])
-
-/** The day `days` after `now`'s, at `hour:minute`, by the local clock. */
-export function dayAt(now: number, days: number, hour: number, minute: number) {
-  const at = new Date(now)
-  at.setDate(at.getDate() + days)
-  at.setHours(hour, minute, 0, 0)
-  return at.getTime()
-}
 
 /** `9`, `9:30`, `18.30`: the hour and minute, or none. */
 function timeOf(text: string): [number, number] | undefined {

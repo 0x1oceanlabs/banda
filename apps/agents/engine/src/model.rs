@@ -652,6 +652,11 @@ pub struct Asking {
     #[ts(optional)]
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asker: Option<String>,
+    /// The side chat it stands in, where one asks: it is read there, as it
+    /// is in no page of its Task's (ADR 0209).
+    #[ts(optional)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub side: Option<ThreadId>,
     /// The message it asks to let in, from an Agent of a Project its
     /// Person has not trusted (ADR 0166, decision 3): its Task's title and
     /// its words, on one line. The card says it under the word Held.

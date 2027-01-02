@@ -15,6 +15,7 @@ import {
   type AnyPaneKind,
   defineModule,
   type ItemAction,
+  type Led,
   type Module,
   type Previewer,
   type Scope,
@@ -27,6 +28,7 @@ import {
   type Draft,
   type Inboxed,
   type Label,
+  type Listed,
   type PaneState,
   paneOf,
   type Watch,
@@ -217,12 +219,23 @@ export function slotsOf(engineModules: readonly string[]): Fillers {
   return fillers as Fillers
 }
 
+/** The module that lists Items of Pane kind `kind`, by its first word. */
+const listerOf = (kind: string) => {
+  const id = kind.split(".", 1)[0]
+  return all.find((module) => module.id === id)
+}
+
 /** The item actions of the module that lists Items of Pane kind `kind`,
  * found by the kind's first word (ADR 0022, decision 5; ADR 0087,
  * decision 12), in its order. */
 export function itemsOf(kind: string): readonly ItemAction[] {
-  const id = kind.split(".", 1)[0]
-  return all.find((module) => module.id === id)?.items ?? []
+  return listerOf(kind)?.items ?? []
+}
+
+/** Where `item` of `project` leads in the Banda menu, as its App says
+ * (`Module.leads`). */
+export function leadsTo(item: Listed, project: ProjectId): Led | undefined {
+  return listerOf(item.pane.kind)?.leads?.(item, project)
 }
 
 /** Each module's actions and item actions, by id, with their module. */

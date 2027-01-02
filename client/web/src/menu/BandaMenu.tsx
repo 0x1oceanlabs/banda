@@ -28,7 +28,14 @@ import {
   useHereNamed,
   useHosts,
 } from "@banda/core/react"
-import type { MenuAt, MenuDoes, MenuRow, Source } from "@banda/ui/module"
+import type {
+  Did,
+  MenuAt,
+  MenuDoes,
+  MenuRow,
+  Over,
+  Source,
+} from "@banda/ui/module"
 import {
   ChevronLeftIcon,
   FileIcon,
@@ -42,7 +49,9 @@ import {
   back,
   type Branch,
   branchInto,
+  goneInto,
   chipsOf,
+  clears,
   type Choice,
   isBranch,
   isOwn,
@@ -52,15 +61,15 @@ import {
   type Opening,
   type Own,
   type Sources,
+  startsWith,
   verbOf,
 } from "./menu"
-import { chosenAt, FIRST, isByHand, type Picked, ranked } from "./rank"
+import { chosenAt, FIRST, isByHand, type Picked, placeOf, ranked } from "./rank"
 import {
   type Adding,
   machinesOn,
   type On,
   onIn,
-  wordsIn,
   isPathField,
   restarted,
   lookedAt,
@@ -70,15 +79,19 @@ import {
 } from "./add"
 import { restoreLine, restorePlaceholder, useRestore } from "./restore"
 import { useActAt } from "./act-at"
+import { type Act, useDoes } from "./does"
 import { ActList } from "./ActList"
+import { Finder, type Heard } from "./Finder"
 import { type Enter, Foot, keepFocus } from "./Foot"
-import { Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
+import { Head } from "./Head"
+import { bare, moved, onlyOnce } from "./press"
+import { Asked, Isolated, PHRASE_FORM, PhraseField, RowView } from "./rows"
 import { PATH_PLACEHOLDER, useBrowsed, usePickFolder } from "./browse"
-import { opened, useOpened, weightOf } from "./opened"
+import { opened, openedNow, weightOf } from "./opened"
 import { THIS_MACHINE } from "../machines/words"
 import { notNow } from "@banda/ui/lib/not-now"
-import { Came, Waits } from "../trust/TrustCard"
-import { ASK, ASK_ABOUT, askedOf, CAME_WITH_WORDS } from "../trust/trust"
+import { Came } from "../trust/TrustCard"
+import { askedOf, CAME_WITH_WORDS } from "../trust/trust"
 import { useKeyOf } from "@banda/ui/hooks/use-key-of"
 
 /**
@@ -153,7 +166,7 @@ export const BandaMenu = memo(function BandaMenu({
   const copy = useHere(paneCopyOf)
   const hosts = useContext(HostsContext)
   const at: MenuAt = useMemo(() => {
-    const where = looking.entered ?? project
+    const where = looking.entered ?? inside?.on ?? project
     let session = engine
     try {
       session = hosts.sessionOf(where, undefined, { drawn: true })
@@ -164,7 +177,7 @@ export const BandaMenu = memo(function BandaMenu({
     }
     // Beside a Pane in a Copy, its Project's files are the Copy's (ADR
     // 0145, decision 10); a Project gone into is its own folder.
-    const inCopy = looking.entered === undefined ? copy : undefined
+    const inCopy = looking.entered || inside?.on ? undefined : copy
     return {
       engine: session,
       project: where,
@@ -184,7 +197,11 @@ export const BandaMenu = memo(function BandaMenu({
   const hear = useCallback((id: string, said?: Heard) => {
     setHeard((heard) => {
       const { [id]: before, ...others } = heard
-      if (before?.rows === said?.rows && before?.asking === said?.asking)
+      if (
+        before?.rows === said?.rows &&
+        before?.asking === said?.asking &&
+        before?.over === said?.over
+      )
         return heard
       return said ? { ...heard, [id]: said } : others
     })
@@ -241,17 +258,12 @@ export const BandaMenu = memo(function BandaMenu({
               projects={projects}
               found={found}
               asking={asking}
+              over={inside && heard[inside.id]?.over}
               onLooking={setLooking}
               escapeRef={escapeRef}
-              onChoose={(row) => {
-                onClose()
-                onChoose(row)
-              }}
-              onAdded={(project, host, restored) => {
-                onClose()
-                onAdded(project, host, restored)
-              }}
-              onCancel={onClose}
+              onClose={onClose}
+              onChoose={onChoose}
+              onAdded={onAdded}
             />
           )}
         </DialogContent>
@@ -300,30 +312,6 @@ function addsOn(
   ])
 }
 
-/** One source, finding for the menu; what it found leaves with it. */
-function Finder({
-  source,
-  words,
-  at,
-  hear,
-}: {
-  source: Source
-  words: string
-  at: MenuAt
-  hear: (id: string, said?: Heard) => void
-}) {
-  const { id, Find } = source
-  const found = useCallback(
-    (rows: readonly MenuRow[], asking = false) => hear(id, { rows, asking }),
-    [hear, id]
-  )
-  useEffect(() => () => hear(id), [hear, id])
-  return <Find words={words} at={at} found={found} />
-}
-
-/** What a source said last, as `FindProps.found` takes it. */
-type Heard = { rows: readonly MenuRow[]; asking: boolean }
-
 /** The Project the Person is in, as Here says it. */
 const projectOf = (here: Here) => here.project
 /** The Copy the Pane in focus works in, where it is of the Project here. */
@@ -336,18 +324,20 @@ type Looking = { words: string; entered?: ProjectId; inside?: Source }
 
 const NOWHERE: Looking = { words: "" }
 
-/** The menu while it is open: it starts where it is opened, each time. */
-function Menu({
+/** The menu while it is open: it starts where it is opened, each time.
+ * Kept while a letter only goes on to the sources. */
+const Menu = memo(function Menu({
   engine,
   opening,
   projects,
   found,
   asking,
+  over: says,
   onLooking,
   escapeRef,
+  onClose,
   onChoose,
   onAdded,
-  onCancel,
 }: {
   engine: Engine
   opening: Opening
@@ -356,12 +346,13 @@ function Menu({
   found: readonly Found[]
   /** Whether a source still waits for its answer. */
   asking: boolean
+  /** What the source gone into says over its rows (`FindProps.found`). */
+  over?: Over
   onLooking: (looking: Looking) => void
+  onClose: () => void
   escapeRef: React.RefObject<() => boolean>
   onChoose: (row: Exclude<Choice, Branch | Own>) => void
   onAdded: (project: ProjectSummary, host?: string, restored?: boolean) => void
-  /** Closes it, having done nothing. */
-  onCancel: () => void
 }) {
   const hosts = useHosts()
   const kept = useContext(HostsContext)
@@ -371,7 +362,8 @@ function Menu({
   const starts = answerOf("new.task@1")?.id
   const keyOf = useKeyOf()
   const ask = starts === undefined ? undefined : keyOf(starts)
-  const uses = useOpened()
+  // As it opened: a row turned in place stays under the pointer.
+  const [uses] = useState(openedNow)
   const [now] = useState(Date.now)
   const [words, setWords] = useState(opening.words)
   const [path, setPath] = useState<Branch[]>(opening.path)
@@ -380,6 +372,8 @@ function Menu({
   const inside = path.at(-1) ?? opening.start
   const into = inside?.kind === "inside" ? inside.source : undefined
   const entered = into?.project
+  const over = into && says
+  const theirs = into?.numbered || over?.typed
   // Before the paint, so no row is drawn for the words before.
   const only = entered ? undefined : into
   useLayoutEffect(
@@ -430,7 +424,7 @@ function Menu({
   const [acting, setActing] = useState<Acting>()
   // The row that waits for a key, what the last thing done here did, and
   // why a row does nothing now.
-  const [taking, setTaking] = useState<MenuDoes["takes"]>()
+  const [taking, setTaking] = useState<MenuDoes["takes"] & { act: Act }>()
   const [did, setDid] = useState<string>()
   const [unable, setUnable] = useState<string>()
   useEffect(() => {
@@ -446,7 +440,11 @@ function Menu({
   // Those below the ones in view are worked out as they come into it: the
   // key sheet has some 150. One in view would be drawn a frame late so.
   const below = useMemo(() => new Set(rows.slice(IN_VIEW)), [rows])
-  const active = chosenAt(rows, spot)
+  // A number alone in the field chooses its row, till another is picked.
+  const place =
+    into?.numbered && over?.typed && spot === FIRST ? placeOf(rows, query) : -1
+  const numberedAt = rows[place] && { index: place, id: rows[place].id }
+  const active = chosenAt(rows, numberedAt ?? spot, query)
   const current = rows[active]
   // Tab's list keeps the row it was opened on, though what the sources find
   // may take that row out of the list meanwhile.
@@ -465,11 +463,11 @@ function Menu({
       document
         .getElementById(optionId(current))
         ?.scrollIntoView({ block: "nearest" })
-  }, [current])
+  }, [current, active])
 
   // What was said of the step before goes with it. A step that is refused
   // says so after, as a restore's.
-  const restart = (next: Branch[], typed = wordsIn(next)) => {
+  const restart = (next: Branch[], typed = startsWith(next)) => {
     quiet()
     setPath(next)
     setWords(typed)
@@ -477,15 +475,12 @@ function Menu({
     setActing(undefined)
     setTaking(undefined)
   }
-  // Does what a row does here, and says what it did; refused, a row that
-  // waits for a key waits for another.
-  const { problem: refused, act: tell, clear: untell } = useAct()
-  const doHere = async (what: () => Promise<string>) => {
+  // Does what a row does here, and says what it did.
+  const { problem: refused, does, clear: untell } = useDoes(path, words)
+  const doHere = async (what: () => Promise<string | Did>, act: Act) => {
     quiet()
-    const did = await tell(what)
-    if (did === undefined) return
-    setTaking(undefined)
-    setDid(did)
+    const did = await does(what, act, () => goBack())
+    if (did !== undefined) setDid(did)
   }
   // A Project added here opens its new Thread, as the menu closes; what the
   // engine refused shows, and the field stays as it was. A folder on disk,
@@ -545,6 +540,7 @@ function Menu({
         ),
         project,
       ])
+    onClose()
     onAdded(project, host, restored)
   }
   const file = useRestore(there, path, restart, (project, notYet) =>
@@ -594,10 +590,14 @@ function Menu({
       case "backup":
         return open(row.path)
       case "restore":
-        if (!row.how) return onCancel()
+        if (!row.how) return onClose()
         if (!busy) void file.advance(row.how)
         return
     }
+  }
+  const leave = (row: Parameters<typeof onChoose>[0]) => {
+    onClose()
+    onChoose(row)
   }
   // A branch opens in the menu, and the menu does its own rows; any other
   // row runs. Each counts for the order next time, but a folder or a Project
@@ -610,34 +610,45 @@ function Menu({
       inside: into,
       here,
       takes,
-    }: Partial<MenuDoes> = row.kind === "found" ? row.row : {}
-    if (into) restart([...path, branchInto(into, row.id, projects)])
+      title = "",
+      unsent,
+    }: Partial<MenuRow> = row.kind === "found" ? row.row : {}
+    const act = { id: row.id, name: title, unsent }
+    if (into) restart(goneInto(path, branchInto(into, row.id, projects), words))
     else if (isBranch(row)) restart([...path, row])
     else if (isOwn(row)) own(row)
     else if (here) {
       setActing(undefined)
-      void doHere(here)
+      void doHere(here, act)
     } else if (takes) {
       setActing(undefined)
       quiet()
-      setTaking(takes)
-    } else onChoose(row)
-    if (!isOwn(row)) opened(row.id)
+      setTaking({ ...takes, act })
+    } else leave(row)
+    // What a step back leaves behind, as an answer, comes no second time.
+    if (!isOwn(row) && !theirs) opened(row.id)
   }
 
-  // The key pressed while a row waits for one, unless the desktop's.
+  // The key pressed while a row waits for one, unless the desktop's. Taken,
+  // it ends that wait alone; refused, the row waits for another.
   const take = (
     event: React.KeyboardEvent,
-    { take }: NonNullable<typeof taking>
+    waits: NonNullable<typeof taking>
   ) => {
     event.preventDefault()
     if (event.key === "Escape") return
     const key = keyToBind(event)
-    if (key) void doHere(() => take(key))
+    if (!key) return
+    const bind = async () => {
+      const did = await waits.take(key)
+      setTaking((now) => (now === waits ? undefined : now))
+      return did
+    }
+    void doHere(bind, waits.act)
   }
 
   const goBack = () => {
-    const went = back(path)
+    const went = back(path, words)
     restart(went.path, went.words)
   }
   useEffect(() => {
@@ -645,7 +656,7 @@ function Menu({
       if (taking) letKeyGo()
       else if (acting) setActing(undefined)
       // A path of its own, so what this step asked for is let go.
-      else if (words !== wordsIn(path)) restart([...path])
+      else if (clears(path, words)) restart([...path])
       else if (path.length > opening.path.length) goBack()
       else return false
       return true
@@ -659,6 +670,8 @@ function Menu({
     setActing({ row: current, words: "", at: 0 })
   }
   const onKeyDown = (event: React.KeyboardEvent) => {
+    // Its Enter takes what an input method offers, and no row.
+    if (event.nativeEvent.isComposing) return
     if (taking) return take(event, taking)
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     // The arrows and Enter work in the act list while it is open.
@@ -681,13 +694,21 @@ function Menu({
     }
     if (acting && event.key !== "Enter") return
     // → looks into the row chosen, from the end of the words; ← comes back
-    // out of an empty field.
-    const into = current?.kind === "found" && current.row.inside
-    if (into && matches(event, RIGHT)) {
-      const { selectionStart, value } = field.current ?? {}
-      if (selectionStart !== value?.length) return
+    // out of an empty field. A key held down takes no step.
+    const leads = [current, ...acts.map(({ row }) => row)].find(
+      (row) => row?.kind === "found" && row.row.inside
+    )
+    if (leads && !event.repeat && matches(event, RIGHT)) {
+      if (field.current?.selectionStart !== words.length) return
       event.preventDefault()
-      return choose(current)
+      return choose(leads)
+    }
+    if (into?.numbered && !over?.typed && words === "" && bare(event)) {
+      const place = placeOf(rows, event.key)
+      if (rows[place]) {
+        event.preventDefault()
+        return pick(place)
+      }
     }
     const page = { PageDown: 1, PageUp: -1 }[event.key]
     const text = read.current?.querySelector("[data-slot=scroll-area-viewport]")
@@ -698,21 +719,25 @@ function Menu({
     if (
       (event.key === "Backspace" || matches(event, LEFT)) &&
       words === "" &&
-      path.length > 0
+      path.length > 0 &&
+      !event.repeat
     ) {
       event.preventDefault()
       return goBack()
     }
-    const asking = ask !== undefined && matches(event, ask)
+    // Words that a source takes are for it alone.
+    const asking = ask !== undefined && !theirs && matches(event, ask)
     if (event.key !== "Enter" && !asking) return
     event.preventDefault()
+    // Held down, it does what the first press did and nothing after it.
+    if (event.repeat) return
     if (acting) return fitting[actAt] && choose(fitting[actAt].row)
     // New Thread's key starts a Thread with the words, whatever row is
     // chosen; another Enter does the row's act with that key, as
     // Shift+Enter opens a Thread beside.
     if (asking) {
       if (query)
-        onChoose({
+        leave({
           kind: "ask",
           id: "ask",
           words: query,
@@ -758,7 +783,10 @@ function Menu({
           : undefined
   const name = chipsOf(path).at(-1)
   return (
-    <div className="relative flex h-132 max-h-[76vh] flex-col">
+    <div
+      className="relative flex h-132 max-h-[76vh] flex-col"
+      onClickCapture={onlyOnce}
+    >
       <div
         className={cn(
           "flex min-h-16 shrink-0 items-center gap-3 border-b px-5",
@@ -809,7 +837,8 @@ function Menu({
                 taking?.asks,
                 inside,
                 onIn(path),
-                machines.length > 0
+                machines.length > 0,
+                over?.placeholder
               )
             }
             aria-label="Search"
@@ -834,13 +863,7 @@ function Menu({
           )}
         </div>
       )}
-      {asked && (
-        <div className="flex flex-col gap-1 px-5 pt-4">
-          <h3 className="text-ui font-medium">{ASK}</h3>
-          <p className="mb-1 text-meta text-muted-foreground">{ASK_ABOUT}</p>
-          <Waits waits={asked.waits} />
-        </div>
-      )}
+      {asked && <Asked waits={asked.waits} />}
       {came && (
         <div
           ref={read}
@@ -852,6 +875,7 @@ function Menu({
           <Came words={came} />
         </div>
       )}
+      <Head>{over?.head}</Head>
       <SuggestionList
         id="banda-menu-list"
         aria-label="Banda menu"
@@ -885,8 +909,9 @@ function Menu({
                   "group/row min-h-11 gap-3 px-3 py-0",
                   below.has(row) && "[content-visibility:auto]"
                 )}
-                onMouseMove={() =>
+                onMouseMove={(event) =>
                   row !== current &&
+                  moved(event) &&
                   !acting &&
                   !isByHand(row) &&
                   pick(rows.indexOf(row))
@@ -935,7 +960,7 @@ function Menu({
       />
     </div>
   )
-}
+})
 
 /** The acts of `row` looked for by `words`, and the place of the one
  * chosen. */
@@ -955,7 +980,8 @@ function placeholderOf(
   asked: string | undefined,
   inside: Branch | undefined,
   on: On | undefined,
-  asksWhere: boolean
+  asksWhere: boolean,
+  over?: string
 ): string {
   if (asked) return asked
   if (inside?.kind === "source" && inside.source === "new")
@@ -967,7 +993,7 @@ function placeholderOf(
   }
   if (inside?.kind === "add" && !inside.on && asksWhere) return "Where?"
   if (inside?.kind === "inside")
-    return inside.source.placeholder ?? `Search ${inside.source.label}`
+    return over ?? inside.source.placeholder ?? `Search ${inside.source.label}`
   return inside ? "Search…" : "Search or do anything"
 }
 

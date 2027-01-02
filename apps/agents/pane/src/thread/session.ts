@@ -63,6 +63,7 @@ import {
   held,
   modelsOf,
   pickedIn,
+  sameThere,
 } from "./drafted"
 import { askStartsOn, useAgentsTold, useStartsOn } from "./starts-on"
 import { useWhenRead } from "./when-read"
@@ -82,6 +83,7 @@ import { actionsFor, tellBack, whenBackTitle } from "./WhenBack"
 import { putBack, starts, useDraftKey } from "../composer/drafts"
 import { ownWord } from "../composer/slash"
 import { asked, declined } from "./asks"
+import { wroteTo } from "./wrote-to"
 import { sendSaying } from "./say-no"
 import {
   destinationOf,
@@ -347,11 +349,7 @@ export function useThreadSession({
   // The account chosen on another machine, found on this one.
   const { wanted } = args
   const same =
-    thread === null && wanted
-      ? offered.find(
-          (one) => one.name === wanted.name && one.harness === wanted.harness
-        )?.id
-      : undefined
+    thread === null && wanted ? sameThere(offered, wanted)?.id : undefined
   useEffect(() => {
     if (same !== undefined)
       update({ ...args, harness: same, wanted: undefined })
@@ -640,6 +638,7 @@ export function useThreadSession({
     const sent = told
       ? await run().catch((error: unknown) => void told(problem(error, what)))
       : await sending.act(named(what, run))
+    if (sent) wroteTo.put(thread ?? sent.task, true)
     if (sent && thread && discussion.discusses)
       discussed(project, thread, discussion.discusses, sent.turn)
     if (sent && thread === null) {
@@ -706,6 +705,7 @@ export function useThreadSession({
     const command = newId()
     const target = destinationOf(project, thread)
     const discussion = discussing(project, thread, state?.sideOf)
+    wroteTo.put(thread, true)
     const queuedHere = queued.add(
       {
         call: {

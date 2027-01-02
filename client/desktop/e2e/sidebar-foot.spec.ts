@@ -151,12 +151,54 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
     /^Themes…\s*Banda/,
   ])
   await shots(window, "s9c-theme")
+  // The one in force is chosen, so an Enter too many changes nothing. The
+  // pictures left the window light.
+  const inForce = (name: RegExp) =>
+    expect(banda.getByRole("option", { name })).toHaveAttribute(
+      "aria-selected",
+      "true"
+    )
+  await inForce(/^Light/)
   await banda.getByRole("option", { name: /^Dark/ }).click()
-  await expect(banda).toBeHidden()
+  await expect(banda.getByRole("status")).toHaveText("Dark now")
   await expect(html).toHaveClass(/dark/)
   await expect
     .poll(() => readFileSync(file, "utf8"))
     .toMatch(/^mode = "dark"$/m)
+
+  // Gone into again by the keys, with the pointer at rest on another.
+  await banda.getByRole("option", { name: /^Light/ }).hover()
+  await page.keyboard.press("Escape")
+  await page.keyboard.type("theme")
+  await page.keyboard.press("Enter")
+  await inForce(/^Dark/)
+
+  // The menu stayed, for the next to be tried; Esc goes back, then shuts it.
+  const shut = async () => {
+    await expect(async () => {
+      await page.keyboard.press("Escape")
+      await expect(banda).toBeHidden({ timeout: 500 })
+    }).toPass()
+  }
+  await shut()
+
+  // This machine kept awake: a switch, turned where it stands.
+  await openMenu()
+  const awake = actions.getByRole("option", { name: /^Keep .+ awake/ })
+  await expect(awake).toHaveText(/Off$/)
+  await shots(window, "s9c-awake")
+  await awake.click()
+  await expect(awake).toHaveText(/On$/)
+  const machine = join(window.dir, "config/machine.toml")
+  await expect
+    .poll(() => readFileSync(machine, "utf8"))
+    .toMatch(/^awake-until = "turned-off"$/m)
+  await awake.click()
+  await expect(awake).toHaveText(/Off$/)
+  await expect
+    .poll(() => readFileSync(machine, "utf8"))
+    .not.toMatch(/^awake-until/m)
+  await shut()
 
   // Themes…: this device's first, the default, which a look.toml with no
   // theme takes; then Banda's own pairs, by the names the menu gives them
@@ -175,15 +217,14 @@ test("the foot keeps the gear and the view; the bar's logo shows and hides the s
   await expect(options.nth(2)).toHaveText(/^Banda macOS/)
   await shots(window, "s9c-themes")
   await banda.getByRole("option", { name: /^Banda macOS/ }).click()
-  await expect(banda).toBeHidden()
   await expect
     .poll(() => readFileSync(file, "utf8"))
     .toMatch(/^theme = "macos"$/m)
+  await shut()
 
   // And back to this device's.
   await themes()
   await banda.getByRole("option", { name: /^This device's/ }).click()
-  await expect(banda).toBeHidden()
   await expect
     .poll(() => readFileSync(file, "utf8"))
     .toMatch(/^theme = "platform"$/m)

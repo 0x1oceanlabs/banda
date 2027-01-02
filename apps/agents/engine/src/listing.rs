@@ -194,7 +194,11 @@ pub fn asking(sql: &Connection, thread: ThreadId) -> Result<Vec<Asking>, Error> 
     for side in store::sides::beside(sql, thread)? {
         for (question, _) in store::asking_rows(sql, side)? {
             let asker = Some(store::sides::TITLE.to_owned());
-            asking.push(Asking { asker, ..question });
+            asking.push(Asking {
+                asker,
+                side: Some(side),
+                ..question
+            });
         }
     }
     Ok(asking)

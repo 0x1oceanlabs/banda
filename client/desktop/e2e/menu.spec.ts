@@ -1,13 +1,16 @@
 import { join } from "node:path"
-import { expect, test } from "@playwright/test"
+import { expect, type Locator, test } from "@playwright/test"
 import {
   addWork,
+  agentRuns,
   bandaMenu,
+  call,
   draftTask,
   openNew,
   placeOf,
   read,
   startWindow,
+  tasksOf,
   type Window,
   terminalTile,
   ownTile,
@@ -336,4 +339,200 @@ test("with no Pane in focus, the window's keys work as the Banda menu fades", as
   await expect(overview).toBeFocused()
   await expect(fading).toHaveCount(1)
   await letGo()
+})
+
+/** Enter on the Task that asks, once the menu has heard that it does. */
+const looksIn = async (menu: Locator) => {
+  await expect(menu.getByRole("button", { name: /^Answer/ })).toBeVisible()
+  await menu.page().keyboard.press("Enter")
+}
+
+test("an Agent's question is answered in the Banda menu, and Enter alone answers nothing", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("choose a colour")
+  await composer.press("Enter")
+  const question = thread.getByRole("group", { name: "Which colour?" })
+  await expect(question).toBeVisible()
+
+  const menu = await bandaMenu(page)
+  const field = menu.getByRole("combobox", { name: "Search" })
+  const answers = menu.getByRole("option")
+  // The Task that asks leads the menu: Enter looks into its question.
+  await expect(answers.first()).toContainText("choose a colour")
+  await looksIn(menu)
+  const asked = menu.getByRole("heading", { name: "Which colour?" })
+  await expect(asked).toBeVisible()
+  await expect(answers).toHaveCount(2)
+  await expect(menu.getByRole("option", { selected: true })).toHaveCount(0)
+  await page.keyboard.press("Enter")
+  await expect(answers).toHaveCount(2)
+  await expect(menu.getByRole("status")).toHaveCount(0)
+  // Its number chooses, and sends nothing.
+  await page.keyboard.press("2")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Blue"
+  )
+  await expect(field).toHaveValue("2")
+  await expect(asked).toBeVisible()
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toHaveText("Answered: Blue")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+  await expect(thread.getByText("You chose Blue.")).toBeVisible()
+
+  // In the Person's own words too.
+  await composer.fill("choose once more")
+  await composer.press("Enter")
+  await expect(question.last()).toBeVisible()
+  await bandaMenu(page)
+  await looksIn(menu)
+  await expect(answers).toHaveCount(2)
+  // A number they start with is not lost, and answers nothing.
+  await page.keyboard.type("2")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Blue"
+  )
+  await page.keyboard.type(" greens")
+  await expect(answers).toHaveText(/2 greens/)
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toHaveText("Answered: 2 greens")
+  await page.keyboard.press("Escape")
+  await expect(thread.getByText("You chose 2 greens.")).toBeVisible()
+})
+
+test("a Question answered elsewhere while the Banda menu shows it says so, and is answered no more", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect.poll(() => tasksOf(window)[0]?.latest?.state).toBe("done")
+  const task = tasksOf(window)[0]!.id
+  call(window, "agents.ask", {
+    task,
+    title: "Merge the last sizes?",
+    about: "Checks passed. No key got slower.",
+    choices: [{ name: "Merge both", pick: true }, { name: "Not yet" }],
+  })
+  await expect(thread.getByText("Merge the last sizes?").last()).toBeVisible()
+
+  const menu = await bandaMenu(page)
+  const answers = menu.getByRole("option")
+  await looksIn(menu)
+  await expect(menu.getByText("No key got slower.")).toBeVisible()
+  await expect(answers).toHaveCount(2)
+  await expect(answers.first()).toContainText("Recommended")
+  await page.keyboard.press("1")
+  const item = tasksOf(window)[0]!.asking![0]!.item
+  call(window, "agents.answer", { item, choice: "decline" })
+  await expect(menu.getByText("Skipped")).toBeVisible()
+  await expect(answers).toHaveText(["Open the Task"])
+})
+
+test("words typed in the Banda menu go to the Person's Arc, which it names; with no Arc it offers none", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { composer } = await draftTask(window)
+  await composer.fill("hello")
+  await composer.press("Enter")
+  await expect.poll(() => tasksOf(window)[0]?.latest?.state).toBe("done")
+  const task = tasksOf(window)[0]!.id
+  let menu = await bandaMenu(page)
+  await page.keyboard.type("how is the release")
+  const uses = menu.getByRole("group", { name: "Use these words" })
+  await expect(uses.getByRole("option").first()).toContainText("New Task")
+  await expect(menu.getByRole("option", { name: /^Ask / })).toHaveCount(0)
+  await page.keyboard.press("Escape")
+  await page.keyboard.press("Escape")
+  await expect(menu).toBeHidden()
+
+  call(window, "agents.rename", { thread: task, title: "Banda ARC" })
+  call(window, "agents.make_arc", { task, arc: true })
+  menu = await bandaMenu(page)
+  await page.keyboard.type("how is the release")
+  const row = uses.getByRole("option", { name: /^Ask Banda ARC/ })
+  await expect(row).toBeVisible()
+  // New Task stays the first of them, so Enter does what it did.
+  await expect(uses.getByRole("option").first()).toContainText("New Task")
+  await page.keyboard.press("ArrowDown")
+  await expect(row).toHaveAttribute("aria-selected", "true")
+  await page.keyboard.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect(page.getByText("Sent to Banda ARC")).toBeVisible()
+  await expect(page.getByText("how is the release").first()).toBeVisible()
+  expect(tasksOf(window)).toHaveLength(1)
+})
+
+test("a Task at work is looked into from the Banda menu: its Plan, Stop, and words written to it", async () => {
+  window = await startWindow()
+  const { page } = window
+  const { thread, composer } = await draftTask(window)
+  await composer.fill("sort the list and wait")
+  await composer.press("Enter")
+  await expect(thread.getByText("Waiting.")).toBeVisible()
+  const steps = [
+    { text: "Read the list", state: "done" },
+    { text: "Sort it", state: "in_progress" },
+  ]
+  const kept = await agentRuns(
+    window,
+    ...["call", "agents.plan", "--params", JSON.stringify({ steps })]
+  )
+  expect(kept.code, kept.stderr).toBe(0)
+
+  const menu = await bandaMenu(page)
+  const options = menu.getByRole("option")
+  await expect(options.first()).toContainText("sort the list")
+  await page.keyboard.press("ArrowRight")
+  await expect(options).toHaveCount(3)
+  await expect(options.first()).toHaveText("Open the Task")
+  await expect(menu.getByText("Sort it")).toBeVisible()
+  await expect(menu.getByText(/^Working/)).toBeVisible()
+  await page.keyboard.press("ArrowDown")
+  await expect(menu.getByRole("option", { selected: true })).toContainText(
+    "Stop"
+  )
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toHaveText("Stopped")
+  await expect(options.first()).toContainText("sort the list")
+  await page.keyboard.press("ArrowRight")
+  await expect(options.first()).toHaveText("Open the Task")
+  await page.keyboard.type("2 by name")
+  await expect(options).toHaveText(["“2 by name”"])
+  await page.keyboard.press("Enter")
+  await expect(menu.getByRole("status")).toContainText("Sent to")
+  await page.keyboard.press("Escape")
+  await expect(thread.getByText("2 by name").first()).toBeVisible()
+})
+
+test("a new Task is looked into from the words typed: where it starts is picked, and Enter starts it (ADR 0233)", async () => {
+  window = await startWindow()
+  const { page } = window
+  await addWork(window)
+  const menu = await bandaMenu(page)
+  const options = menu.getByRole("option")
+  const search = menu.getByRole("combobox", { name: "Search" })
+  await search.fill("sort the list")
+  await expect(options.first()).toContainText("New Task")
+  await page.keyboard.press("ArrowRight")
+  await expect(options.first()).toContainText("“sort the list”")
+  await expect(search).toHaveValue("sort the list")
+  const project = options.filter({
+    has: page.getByText("Project", { exact: true }),
+  })
+  await project.click()
+  await expect(search).toHaveValue("")
+  await options.filter({ hasText: "No Project" }).click()
+  await expect(project).toContainText("No Project")
+  await project.click()
+  await options.filter({ hasText: "Work" }).click()
+  await expect(project).toContainText("Work")
+  await expect(search).toHaveValue("sort the list")
+  await page.keyboard.press("Enter")
+  await expect(menu).toBeHidden()
+  await expect
+    .poll(() => JSON.stringify(tasksOf(window)))
+    .toContain("sort the list")
 })

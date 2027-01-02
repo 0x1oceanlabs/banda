@@ -11,6 +11,7 @@ import { expect, test } from "@playwright/test"
 import { type Arc, newArc, put, withArc } from "./arc"
 import {
   addWork,
+  bandaMenu,
   draftTask,
   GLASS,
   git,
@@ -99,6 +100,58 @@ test("in the new window, with another machine, the sidebar's foot has the machin
     page
       .getByRole("region", { name: "Settings", exact: true })
       .locator('[data-key="arc"]')
+  ).toBeVisible()
+})
+
+test("a machine is looked into from the Banda menu: what is known of it, this one kept awake there, and its settings (ADR 0233)", async () => {
+  test.setTimeout(240_000)
+  arc = newArc()
+  stopArc = await arc.start()
+  window = await withArc(arc, {
+    files: { "config/machine.toml": 'name = "mac"\nicon = "laptop"\n' },
+  })
+  const { page } = window
+  await sized(window, 1440)
+  await expect(
+    sidebarOf(page).getByRole("button", { name: /^Machines: / })
+  ).toHaveAccessibleName("Machines: mac, this; arc, live", { timeout: 60_000 })
+
+  // A Task in front: over an unsent New, Settings shut at once (#4575).
+  const work = join(arc.code.here, "Work")
+  put(work, { "README.md": "sample" })
+  window.banda("project", "add", work)
+  await send(window, "hello")
+  await lineOf(page, "hello").click()
+
+  const menu = await bandaMenu(page)
+  const options = menu.getByRole("option")
+  const search = menu.getByRole("combobox", { name: "Search" })
+  const into = async (name: string) => {
+    await search.fill(name)
+    await options.filter({ hasText: new RegExp(`^${name}.*Machine$`) }).click()
+    await expect(options.last()).toHaveText(`Settings of ${name}`)
+    await expect(menu.getByText(/^No Tasks at work/)).toBeVisible()
+  }
+
+  // This machine has the switch; the other is kept awake on it alone.
+  await into("mac")
+  const awake = menu.getByRole("option", { name: "Keep mac awake" })
+  await expect(awake).toBeVisible()
+  await search.fill("settings")
+  await expect(options).toHaveText(["Settings of mac"])
+  await search.fill("")
+  await shoot(window, "inside")
+  await page.keyboard.press("Backspace")
+  await into("arc")
+  await expect(awake).toHaveCount(0)
+
+  await options.last().click()
+  await expect(menu).toHaveCount(0)
+  await expect(
+    page
+      .getByRole("region", { name: "Settings", exact: true })
+      .locator('[data-key="arc"]')
+      .getByRole("button", { expanded: true })
   ).toBeVisible()
 })
 
