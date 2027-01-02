@@ -273,7 +273,7 @@ impl Connection {
                 ));
             }
             let fork = acp::ForkSessionRequest::new(earlier.session.clone(), folder)
-                .additional_directories(roots.to_vec())
+                .additional_directories(self.extra_roots(roots))
                 .mcp_servers(given.servers)
                 .system_prompt(given.prompt)
                 .meta(forked_at(given.meta, message));
@@ -290,7 +290,7 @@ impl Connection {
             return Ok((Session::new(self, session), Opened::Continued));
         }
         let new = acp::NewSessionRequest::new(folder)
-            .additional_directories(roots.to_vec())
+            .additional_directories(self.extra_roots(roots))
             .mcp_servers(given.servers)
             .system_prompt(given.prompt)
             .meta(given.meta);
@@ -304,6 +304,16 @@ impl Connection {
             folder,
             (earlier.is_some(), false),
         ))
+    }
+
+    /// Extra roots the Harness accepts as a session opens: none when it
+    /// did not declare `sessionCapabilities.additionalDirectories`.
+    fn extra_roots(&self, roots: &[PathBuf]) -> Vec<PathBuf> {
+        if self.agreed.roots {
+            roots.to_vec()
+        } else {
+            Vec::new()
+        }
     }
 
     /// Asks the Harness for a session, `doing` that in plain words if it
@@ -322,6 +332,12 @@ impl Connection {
                 {
                     return too_old(self.process.name(), minimum, &error);
                 }
+                tracing::info!(
+                    %error,
+                    doing,
+                    harness = %self.process.harness(),
+                    "the Harness could not open a session"
+                );
                 failed(self.process.name(), &error, false)
             }),
             Err(_) => Err(Ending::failed(
@@ -375,7 +391,7 @@ impl Connection {
     ) -> Option<Vec<acp::SessionConfigOption>> {
         let answer = if self.agreed.resumes {
             let resume = acp::ResumeSessionRequest::new(session.clone(), folder)
-                .additional_directories(roots.to_vec())
+                .additional_directories(self.extra_roots(roots))
                 .mcp_servers(given.servers.clone())
                 .system_prompt(given.prompt.clone())
                 .meta(given.meta.clone());
@@ -385,7 +401,7 @@ impl Connection {
                 .map(|a| a.map(|r| r.config_options))
         } else if self.agreed.loads {
             let load = acp::LoadSessionRequest::new(session.clone(), folder)
-                .additional_directories(roots.to_vec())
+                .additional_directories(self.extra_roots(roots))
                 .mcp_servers(given.servers.clone())
                 .system_prompt(given.prompt.clone())
                 .meta(given.meta.clone());

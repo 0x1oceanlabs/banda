@@ -168,7 +168,8 @@
 //! With `FAKE_AGENT_MCP` naming a file it writes there the MCP servers a
 //! new session was given, as JSON, so a test can start them as a Harness
 //! would. With `FAKE_AGENT_ROOTS` naming a file it writes there the extra
-//! roots (`additionalDirectories`) a new session was given, as JSON. With
+//! roots (`additionalDirectories`) a new session was given, as JSON, which it
+//! advertises and accepts unless `FAKE_AGENT_NO_ROOTS` is set. With
 //! `FAKE_AGENT_SHELLS` naming a file it writes there, as JSON, what the
 //! shell of the last session it opened (new, forked, resumed or loaded)
 //! would be handed for `banda`: `process`, `BANDA_TOKEN` and

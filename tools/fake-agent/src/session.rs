@@ -9,11 +9,12 @@ use agent_client_protocol::schema::v1::{
     ForkSessionRequest, ForkSessionResponse, Implementation, InitializeRequest, InitializeResponse,
     LoadSessionRequest, LoadSessionResponse, LogoutCapabilities, NewSessionRequest,
     NewSessionResponse, PromptCapabilities, RequestPermissionOutcome, RequestPermissionRequest,
-    ResumeSessionRequest, ResumeSessionResponse, SessionCapabilities, SessionCloseCapabilities,
-    SessionConfigOption, SessionConfigOptionCategory, SessionConfigOptionValue,
-    SessionConfigSelectOption, SessionForkCapabilities, SessionId, SessionNotification,
-    SessionResumeCapabilities, SessionSystemPromptCapabilities, SessionUpdate,
-    SetSessionConfigOptionRequest, SetSessionConfigOptionResponse, TextContent,
+    ResumeSessionRequest, ResumeSessionResponse, SessionAdditionalDirectoriesCapabilities,
+    SessionCapabilities, SessionCloseCapabilities, SessionConfigOption,
+    SessionConfigOptionCategory, SessionConfigOptionValue, SessionConfigSelectOption,
+    SessionForkCapabilities, SessionId, SessionNotification, SessionResumeCapabilities,
+    SessionSystemPromptCapabilities, SessionUpdate, SetSessionConfigOptionRequest,
+    SetSessionConfigOptionResponse, TextContent,
 };
 use agent_client_protocol::{Client, ConnectionTo, Error, Responder};
 use serde::{Deserialize, Serialize};
@@ -411,12 +412,14 @@ pub(crate) async fn initialize(
     let steers = std::env::var_os("FAKE_AGENT_NO_STEERING").is_none();
     let resumes = std::env::var_os("FAKE_AGENT_NO_RESUME").is_none();
     let forks = std::env::var_os("FAKE_AGENT_NO_FORK").is_none();
+    let roots = std::env::var_os("FAKE_AGENT_NO_ROOTS").is_none();
     let meta = json!({ "steering": { "supported": steers } });
     let mut capabilities = AgentCapabilities::new()
         .prompt_capabilities(PromptCapabilities::new().image(images))
         .load_session(true)
         .session_capabilities(
             SessionCapabilities::new()
+                .additional_directories(roots.then(SessionAdditionalDirectoriesCapabilities::new))
                 .resume(resumes.then(SessionResumeCapabilities::new))
                 .fork(forks.then(SessionForkCapabilities::new))
                 .close(SessionCloseCapabilities::new())
@@ -460,6 +463,13 @@ pub(crate) async fn initialize(
     }
 }
 
+fn refuses_roots(roots: &[std::path::PathBuf]) -> Option<Error> {
+    (std::env::var_os("FAKE_AGENT_NO_ROOTS").is_some() && !roots.is_empty()).then(|| {
+        Error::invalid_params()
+            .data("additionalDirectories is not supported: a session works only in its cwd")
+    })
+}
+
 pub(crate) async fn new_session(
     fake: Fake,
     request: NewSessionRequest,
@@ -470,6 +480,9 @@ pub(crate) async fn new_session(
     // Harness for its own commands.
     if !request.mcp_servers.is_empty() {
         tell_test("FAKE_AGENT_MCP", || json!(request.mcp_servers));
+    }
+    if let Some(error) = refuses_roots(&request.additional_directories) {
+        return responder.respond_with_error(error);
     }
     tell_test("FAKE_AGENT_ROOTS", || json!(request.additional_directories));
     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
@@ -489,6 +502,9 @@ pub(crate) async fn fork_session(
     responder: Responder<ForkSessionResponse>,
     cx: ConnectionTo<Client>,
 ) -> Result<(), Error> {
+    if let Some(error) = refuses_roots(&request.additional_directories) {
+        return responder.respond_with_error(error);
+    }
     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
     let id = fake.new_session();
     // A fork works in the folder it is opened in, as a new
@@ -529,6 +545,9 @@ pub(crate) async fn resume_session(
     if forgets() {
         return responder.respond_with_error(Error::resource_not_found(None));
     }
+    if let Some(error) = refuses_roots(&request.additional_directories) {
+        return responder.respond_with_error(error);
+    }
     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
     fake.at_folder(request.session_id.clone(), request.cwd.clone());
     crew::asked(&request.session_id, request.meta.as_ref());
@@ -545,6 +564,9 @@ pub(crate) async fn load_session(
 ) -> Result<(), Error> {
     if forgets() {
         return responder.respond_with_error(Error::resource_not_found(None));
+    }
+    if let Some(error) = refuses_roots(&request.additional_directories) {
+        return responder.respond_with_error(error);
     }
     banda::tell_shells(request.meta.as_ref(), request.system_prompt.as_ref());
     crew::asked(&request.session_id, request.meta.as_ref());

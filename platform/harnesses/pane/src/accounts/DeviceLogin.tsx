@@ -65,7 +65,7 @@ export function DeviceLogin({
       </div>
       <Button
         className="h-auto min-h-8 whitespace-normal"
-        title={outsideHint(link)}
+        title={outsideHint(hidden ? link.replaceAll(code, "••••-••••") : link)}
         onClick={() => openOutside(link)}
       >
         <span className="min-w-0 [overflow-wrap:anywhere]">

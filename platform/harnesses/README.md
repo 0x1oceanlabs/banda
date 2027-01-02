@@ -31,7 +31,8 @@ PR.
   6): `platform/harnesses/engine/src/kinds.rs` has a row for Claude Code,
   Codex, Antigravity CLI (`agy acp`, with `agy usage --json` limits and
   `agy login --status` sign-in status), OpenCode (`opencode acp`) and Grok Build (`grok agent stdio`,
-  device login, no limits reader). Grok reports its sign-in at startup.
+  device login, no limits reader; its internal `cached_token` auth method
+  is omitted from sign-in ways). Grok reports its sign-in at startup.
   A status check replaces its idle account process so it sees a sign-in
   or sign-out in another terminal. An active login and Task processes
   stay in place (#5599). The row gives each Harness's
