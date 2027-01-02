@@ -188,14 +188,16 @@ async fn limits(kernel: &Kernel, owner: PersonId, read: bool) -> Value {
     call.await.unwrap()
 }
 
-/// The limits once every Harness's read was kept since `since`.
+/// The limits once every Harness's read was kept since `since`: Claude
+/// Code's account of an API key has none.
 async fn read_since(kernel: &Kernel, owner: PersonId, since: i64) -> Value {
     for _ in 0..500 {
         let now = limits(kernel, owner, false).await;
         let all = now["limits"].as_array().unwrap();
         let kept = |limits: &Value| {
+            let never = limits["kind"] == "claude" && limits["unlimited"] == true;
             let read = limits["read_at"].as_i64();
-            read.max(limits["failed"]["at"].as_i64()) > Some(since)
+            never || read.max(limits["failed"]["at"].as_i64()) > Some(since)
         };
         if all.iter().all(kept) {
             return now;
@@ -297,7 +299,7 @@ async fn each_harnesss_limits_read_on_the_host_with_no_window_and_a_failed_read_
     assert_eq!(claude["windows"][0]["used"], 12.5);
     assert!(claude["failed"]["why"].as_str().unwrap().contains("wait"));
 
-    // Billed by the token: it always has room, whatever its read finds.
+    // Billed by its key: it always has room.
     let path = root.path().join("harnesses.toml");
     let text = std::fs::read_to_string(&path).unwrap();
     let api = "\n[[harness]]\nid = \"api\"\nof = \"claude\"\nkind = \"api\"\n";
@@ -920,7 +922,8 @@ async fn two_organizations_of_one_account_stand_apart_and_so_does_a_sign_in_that
 }
 
 /// An API key's account may run in a folder where a plan is signed in: it is
-/// billed by its key, so it shares no limits of the plan's.
+/// billed by its key, so the plan's limits are not its. It is not asked for
+/// them, warned of them or out by them.
 #[tokio::test]
 async fn an_api_keys_account_is_not_the_subscription_its_folder_is_signed_in_to() {
     let anthropic = Anthropic::start().await;
@@ -929,9 +932,21 @@ async fn an_api_keys_account_is_not_the_subscription_its_folder_is_signed_in_to(
     let home = root.path().join("home");
     folder("plan", "token-one", "acc-1").write(&home);
     let entries = claude_in("plan", &home) + &claude_in("api", &home) + "kind = \"api\"\n";
-    let (said, _) = read_of(root.path(), &entries, ["plan", "api"], &anthropic).await;
-    let apart = [listed("plan", &[], &[100.0]), listed("api", &[], &[100.0])];
+    let (said, starts, warned) = warned_of(
+        PersonId::new(),
+        root.path(),
+        &entries,
+        ["api", "plan"],
+        &anthropic,
+    )
+    .await;
+    let apart = [listed("plan", &[], &[100.0]), listed("api", &[], &[])];
     assert_eq!(said, apart);
+    assert_eq!(
+        (&starts["id"], &starts["out"]),
+        (&json!("api"), &Value::Null)
+    );
+    assert_eq!((anthropic.asked().len(), warned), (1, 1));
 }
 
 /// A sign-in may name no organization: two of one account are then one
@@ -1218,12 +1233,16 @@ async fn codexs_homes_are_joined_only_where_its_app_server_confirms_the_address(
     ] {
         entries += &codex_in(root.path(), id, workspace, says);
     }
+    // Codex says itself what it runs on, so a key's entry is read too.
+    entries += &codex_in(root.path(), "keyed", "space-1", "p@example.com");
+    entries += "kind = \"api\"\n";
     let (said, _) = read_of(root.path(), &entries, ["mine", "team"], &anthropic).await;
     let apart = [
         listed("mine", &["again"], &[5.0]),
         listed("team", &[], &[5.0]),
         listed("other", &[], &[5.0]),
         listed("silent", &[], &[5.0]),
+        listed("keyed", &[], &[5.0]),
     ];
     assert_eq!(said, apart);
 }
