@@ -2,12 +2,14 @@
 //! scopes where the kernel has them.
 
 mod launch;
+mod pid;
 mod plan;
 mod probe;
 mod sys;
 
 use crate::{Probe, Sealed, Spec};
-use launch::{Exec, Failed};
+use launch::Failed;
+use pid::Exec;
 use rustix::fd::{AsRawFd, OwnedFd};
 use std::ffi::OsString;
 use std::io::{self, Read};
@@ -173,13 +175,13 @@ pub fn launch(
         })?;
         let exec = Exec::new(program, spec.cwd.as_deref())?;
         let fenced = launch::setup(&spec)?;
-        Ok(launch::start(exec, fenced.starter, &mut status))
+        Ok(pid::start(exec, fenced.starter, &mut status))
     };
     let failed = match std::panic::catch_unwind(AssertUnwindSafe(fenced)) {
         Ok(Ok(failed) | Err(failed)) => failed,
         Err(_) => Failed::setup("the launcher stopped on a fault of its own"),
     };
-    launch::tell(status.as_ref(), &failed);
+    pid::tell(status.as_ref(), &failed);
     ExitCode::from(crate::UNSET)
 }
 

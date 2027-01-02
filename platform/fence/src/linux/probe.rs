@@ -1,7 +1,8 @@
 //! `banda fence --probe`: the fence set up for real over a spec, checked
 //! from inside, and a program run behind it.
 
-use super::launch::{self, Exec, Failed, UNSET};
+use super::launch::{self, Failed};
+use super::pid::{self, Exec, UNSET};
 use super::sys::{self, Forked};
 use crate::{Layer, Probe, Spec, Why};
 use rustix::fd::OwnedFd;
@@ -100,7 +101,7 @@ fn probing(spec: &Spec, program: &[OsString], report: OwnedFd) -> ! {
     let ready = sys::close_all_but(Some(&report))
         .map_err(|error| Failed::setup(format!("closing what the probe is not given: {error}")))
         .and_then(|()| {
-            launch::quiet();
+            pid::quiet();
             let exec = Exec::new(program, None)?;
             let fenced = launch::setup(spec)?;
             launch::verify(&fenced)?;
@@ -115,7 +116,7 @@ fn probing(spec: &Spec, program: &[OsString], report: OwnedFd) -> ! {
     };
     say(&report, &Said::Held(layers));
     let mut report = Some(report);
-    let failed = launch::start(exec, starter, &mut report);
-    launch::tell(report.as_ref(), &failed);
+    let failed = pid::start(exec, starter, &mut report);
+    pid::tell(report.as_ref(), &failed);
     std::process::exit(UNSET)
 }

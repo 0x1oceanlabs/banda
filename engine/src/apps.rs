@@ -2291,7 +2291,6 @@ mod tests {
         ("apps/agents/engine/src/transcript.rs", 1100),
         ("kernel/src/project.rs", 1800),
         ("kernel/src/projects.rs", 1500),
-        ("platform/fence/src/linux/launch.rs", 1050),
         ("platform/network/engine/src/lib.rs", 2000),
     ];
 
