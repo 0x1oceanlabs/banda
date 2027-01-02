@@ -24,19 +24,18 @@
 //! receiver stages the files until they land. Both folders go as the
 //! move ends. [`pieces::sweep`] takes leftovers after a day.
 
+mod arrival;
 mod departs;
 mod hashed;
 mod known;
 mod protocol;
 
 use crate::acp::Evidence;
-use crate::effects::Arrived;
-use crate::handoff;
 use crate::images::blocking;
 use crate::kept;
 use crate::live::{Hold, Live};
 use crate::memory;
-use crate::model::{Item, Moved, ThreadId};
+use crate::model::ThreadId;
 use crate::moving::came;
 use crate::moving::rows::{Came, ImageRow, ThreadRows};
 use crate::notices::NOTICE;
@@ -44,11 +43,13 @@ use crate::rules::to_project::{may_go_to, notice, notice_across};
 use crate::starters::wrote;
 use crate::store;
 use crate::to_project::{self, Files, Leaving, hold};
+pub use arrival::brought;
+pub(crate) use arrival::handed;
+use arrival::{Pending, Sessions, arrival, previous};
 use banda_harnesses::{Harness, Harnesses, claude_sessions};
 use banda_kernel::{Call, Code, Error, ModuleProject, Participant, ProjectId, Refusal, Tx};
 use banda_system::host::pieces;
-pub use departs::leave;
-use departs::unowned;
+pub use departs::{give_back, leave};
 use hashed::Hashed;
 pub use known::Moves;
 pub(crate) use protocol::moves;
@@ -63,7 +64,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read};
 use std::path::{Component, Path, PathBuf};
@@ -311,50 +312,6 @@ struct Landing<'a> {
     landed: Sessions,
 }
 
-type Sessions = HashMap<String, HashSet<String>>;
-
-/// A fresh landing needs an empty place for every member. A retry
-/// leaves the entire group and all its files alone. Its session choices
-/// are the ones made on the first landing, including any failed import.
-fn previous(
-    sql: &Connection,
-    id: Uuid,
-    members: &[ThreadId],
-    copy: Option<&str>,
-) -> Result<Option<Sessions>, Error> {
-    came::may_land(sql, id)?;
-    let task = members[0];
-    let sides = &members[1..];
-    if store::thread(sql, task)?.is_some() {
-        to_project::same_sides(sql, task, sides.iter().copied())?;
-        let mut landed = Sessions::new();
-        for &member in members {
-            if let Some(e) = store::evidence::<Evidence>(sql, member)? {
-                landed
-                    .entry(e.harness().to_owned())
-                    .or_default()
-                    .insert(e.session().to_owned());
-            }
-        }
-        return Ok(Some(landed));
-    }
-    to_project::same_sides(sql, task, std::iter::empty())?;
-    for &side in sides {
-        if store::thread(sql, side)?.is_some() {
-            return Err(Refusal::conflict("A side chat is in this Project already.").into());
-        }
-    }
-    if let Some(name) = copy
-        && store::threads_in_copy(sql, name)? > 0
-    {
-        return Err(Refusal::conflict(
-            "Another Task works in that Copy here: the Task that comes gets one of its own.",
-        )
-        .into());
-    }
-    Ok(None)
-}
-
 /// One tab as it will be written, after the whole group checks out.
 struct Ready {
     thread: ThreadId,
@@ -488,7 +445,7 @@ impl Ready {
         if retry {
             // Compare the handoff the next turn is still owed as well.
             if let Some(pending) = pending {
-                let arrived = arrival(tx.sql(), thread, &rows, pending)?;
+                let arrived = arrival(tx.sql(), thread, rows.own("arrival"), pending)?;
                 rows = rows.with_own("arrival", store::json(&arrived)?);
             }
             // The version before may have written the copy; refused below,
@@ -504,20 +461,11 @@ impl Ready {
         }
         let rows = to_project::arrive(tx, author, thread, (&rows, &images), home, said, message)?;
         if let Some(pending) = pending {
-            let arrived = arrival(tx.sql(), thread, &rows, pending)?;
+            let arrived = arrival(tx.sql(), thread, rows.own("arrival"), pending)?;
             store::set_arrival(tx.sql(), thread, Some(&arrived))?;
         }
         Ok(thread)
     }
-}
-
-/// What a Thread from another machine goes on with here, written with
-/// its rows: the account it came from and the one it runs on now, and the
-/// Harness whose history it is handed, when its session stayed there.
-struct Pending {
-    from: String,
-    to: String,
-    hand: Option<String>,
 }
 
 /// `rows`, a Thread's that ran on `ran` on another machine, as it goes on
@@ -572,73 +520,6 @@ fn settled(
             hand: hand.then(|| ran.name.clone()),
         });
     (rows, pending)
-}
-
-/// What `pending` says a Thread's next turn starts with: its
-/// history, when it is handed any, and its divider.
-fn arrival(
-    sql: &Connection,
-    thread: ThreadId,
-    rows: &ThreadRows,
-    pending: Pending,
-) -> Result<Arrived, Error> {
-    // A switch before the first prompt changes the selected account,
-    // but leaves the handoff addressed to the previous one.
-    if pending.hand.is_none()
-        && let Some(owed) = rows.own("arrival")
-    {
-        let mut owed: Arrived = serde_json::from_str(owed)?;
-        if pending.from == pending.to && owed.divider.1 == pending.to {
-            return Ok(owed);
-        }
-        // A session can travel again before a turn runs. The last reply
-        // still belongs to the original account, including when a side
-        // chat forks it here. A round trip needs no account divider.
-        if !owed.shown && owed.divider.1 == pending.from && owed.divider.2 == Moved::Same {
-            owed.divider.1 = pending.to;
-            owed.shown = owed.divider.0 == owed.divider.1;
-            return Ok(owed);
-        }
-        if owed.history.is_some() {
-            return Ok(Arrived {
-                shown: false,
-                history: owed.history,
-                divider: (pending.from, pending.to, owed.divider.2),
-            });
-        }
-    }
-    let items = match pending.hand {
-        Some(_) => store::ended_items(sql, thread, None)?,
-        None => Vec::new(),
-    };
-    let between = (pending.from, pending.to);
-    Ok(handed(thread, between, pending.hand.as_deref(), &items))
-}
-
-/// What `thread`'s next turn starts with as it comes `from` one entry `to`
-/// another, or to the same: the history in its `items`, where the one named
-/// in `hand` had its session.
-pub(crate) fn handed(
-    thread: ThreadId,
-    (from, to): (String, String),
-    hand: Option<&str>,
-    items: &[Item],
-) -> Arrived {
-    let history = hand.and_then(|name| handoff::handoff(thread, name, items));
-    let how = match (hand, &history) {
-        (None, _) => Moved::Same,
-        (Some(_), history) => Moved::Handoff {
-            handed: history
-                .as_ref()
-                .map(|h| h.handed.clone())
-                .unwrap_or_default(),
-        },
-    };
-    Arrived {
-        shown: false,
-        history: history.map(|h| h.text),
-        divider: (from, to, how),
-    }
 }
 
 /// Unpacks the artefact carried here as move `id` into this Project: the
@@ -815,80 +696,18 @@ pub async fn keeps(call: &Call) -> Result<Keeps, Refusal> {
     })
 }
 
-/// The Thread move `id` brought into this Project, while that is kept
-/// ([`came`]).
-pub async fn brought(call: &Call, id: &str) -> Result<ThreadId, Refusal> {
-    person_only(call)?;
-    let id = named(id)?;
-    let came = call.project().read(move |sql| came::of(sql, id));
-    came.await?.ok_or_else(no_move)
-}
-
-/// Takes the copy move `id` wrote here back out, as the Thread stayed
-/// where it was: only while the copy is as it came, so nothing done with
-/// it here since is lost. A copy that is gone leaves nothing to do, and one
-/// that has not landed yet lands no more; one held meanwhile is asked for
-/// again.
-pub async fn give_back(live: &Live, call: &Call, OneMove { id }: OneMove) -> Result<(), Refusal> {
-    person_only(call)?;
-    let here = call.project();
-    let (author, id) = (call.participant(), named(&id)?);
-    let found = here
-        .write(move |tx| {
-            let Some(thread) = came::give_back(tx, id)? else {
-                return Ok(None);
-            };
-            Ok(came::kept(tx.sql(), id)?.map(|came| (thread, came)))
-        })
-        .await?;
-    let Some((thread, came)) = found else {
-        return Ok(());
-    };
-    let (from, mut original, earlier) = match came {
-        Came::Together {
-            from,
-            machine,
-            members,
-        } => ((from, machine), members, None),
-        Came::Earlier { from, rows, words } => ((from, None), vec![(thread, rows)], Some(words)),
-    };
-    let members: Vec<_> = original.iter().map(|(id, _)| *id).collect();
-    let _held =
-        hold(live, &members).map_err(|held| Refusal::new(Code::Busy, held.refused().message))?;
-    let gone = members.clone();
-    let given = call
-        .command(move |tx| {
-            // A later move replaces this landing, even if its rows match.
-            if came::of(tx.sql(), id)? != Some(thread) {
-                return Ok(None);
-            }
-            // Older landings kept their rows before the arrival notice
-            // and any message. Reconstruct the checked copy first.
-            if let Some(words) = earlier {
-                let went_on = "The Task went on here since it came, so its copy stays.";
-                original[0].1 = ThreadRows::read(tx.sql(), thread)?
-                    .filter(|there| there.came_with(&original[0].1, words))
-                    .ok_or_else(|| Refusal::conflict(went_on))?;
-            }
-            let copy = original[0].1.own("copy").map(str::to_owned);
-            crate::waits::tasks_gone(tx, author, &gone, "left this Project")?;
-            to_project::leave_together(tx, author, thread, original, from)?;
-            Ok(Some(unowned(tx.sql(), copy)?))
-        })
-        .await?;
-    let Some(copy) = given else {
-        return Ok(());
-    };
-    for member in members {
-        live.forget_thread(here.id(), member).await;
-    }
-    // The Copy made for it here goes with it.
-    if let Some(name) = copy
-        && let Err(refusal) = here.remove_copy(&name, true).await
-    {
-        tracing::warn!(%refusal, "the Copy made for a Task that stayed where it was stays");
-    }
-    Ok(())
+/// Reconstructs an older landing's rows before `give_back` checks and
+/// removes them.
+fn checked_earlier(
+    sql: &Connection,
+    thread: ThreadId,
+    before: &ThreadRows,
+    words: bool,
+) -> Result<ThreadRows, Error> {
+    let went_on = "The Task went on here since it came, so its copy stays.";
+    ThreadRows::read(sql, thread)?
+        .filter(|there| there.came_with(before, words))
+        .ok_or_else(|| Refusal::conflict(went_on).into())
 }
 
 /// The folder `id` of its own beneath [`moves`], made.
