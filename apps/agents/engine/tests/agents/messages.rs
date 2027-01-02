@@ -87,6 +87,36 @@ async fn a_session_may_read_the_files_kept_for_its_messages() {
     assert_eq!(given, [project_data(root.path()).join("files")]);
 }
 
+/// A Harness that does not advertise `sessionCapabilities.additionalDirectories`,
+/// as Grok Build does not, opens and resumes its session without extra roots so
+/// it does not reject the request.
+#[test]
+fn a_harness_without_additional_directories_gets_no_extra_roots() {
+    let root = tempfile::tempdir().unwrap();
+    let roots = root.path().join("roots.json");
+    let make = || {
+        Agents::new(harnesses_with(&[
+            ("FAKE_AGENT_NO_ROOTS", "1"),
+            ("FAKE_AGENT_ROOTS", roots.to_str().unwrap()),
+        ]))
+    };
+    across_a_restart(
+        root.path(),
+        make,
+        async |world| {
+            let opened = ask_session(world, None).await;
+            let given: Vec<PathBuf> =
+                serde_json::from_slice(&std::fs::read(&roots).unwrap()).unwrap();
+            assert!(given.is_empty(), "{given:?}");
+            opened
+        },
+        async |world, (thread, (session, _))| {
+            let (_, (again, _)) = ask_session(world, Some(&thread)).await;
+            assert_eq!(session, again, "resumes the Task's session without roots");
+        },
+    );
+}
+
 #[tokio::test]
 async fn a_message_gets_the_agents_reply() {
     let root = tempfile::tempdir().unwrap();

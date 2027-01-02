@@ -39,7 +39,7 @@ export function devicePrompt({ text, links }: ReturnType<typeof loginOutput>) {
   for (const line of lines) {
     if (!line) continue
     const label =
-      /^(?:\d+[.)]\s*)?(?:enter (?:this |the )?)?(?:one[- ]time|device|verification|user) code\b(?:\s*\([^)]*\))?\s*:?\s*/i.exec(
+      /^(?:\d+[.)]\s*)?(?:(?:then\s+)?enter\s+(?:(?:this|the)\s+)?)?(?:one[- ]time|device|verification|user)\s+code\b(?:\s*\([^)]*\))?\s*:?\s*|^(?:\d+[.)]\s*)?(?:(?:then\s+)?enter|confirm)\s+(?:this|the)\s+code(?:\s+in\s+your\s+browser)?\s*:\s*/i.exec(
         line
       )
     const value = label ? line.slice(label[0].length) : line
@@ -51,13 +51,22 @@ export function devicePrompt({ text, links }: ReturnType<typeof loginOutput>) {
     afterLabel = !!label && !value
   }
   const [code] = codes
-  if (
-    codes.length !== 1 ||
-    !code ||
-    link.includes(code) ||
-    !lines.some((line) => line.endsWith(link))
-  )
+  if (codes.length !== 1 || !code || !lines.some((line) => line.endsWith(link)))
     return
+  // RFC 8628 verification_uri_complete carries only an unencoded `user_code`.
+  const bare = new URL(link)
+  const userCodes = bare.searchParams.getAll("user_code")
+  if (userCodes.length > 0) {
+    const raw = bare.search.slice(1).split("&")
+    if (
+      userCodes.length !== 1 ||
+      userCodes[0] !== code ||
+      !raw.includes(`user_code=${code}`)
+    )
+      return
+    bare.searchParams.delete("user_code")
+  }
+  if (bare.toString().includes(code)) return
   return { code, link, host: url.host }
 }
 

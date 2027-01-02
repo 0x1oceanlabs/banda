@@ -992,7 +992,9 @@ A Task's list entry carries its Plan mode separately from its Plan steps
 - **A session belongs to its Thread.** The Thread keeps the Harness's
   session ID as evidence. A Thread whose process went resumes its session,
   or loads it; when the Harness can do neither, the Thread starts a new one
-  and says so.
+  and says so. Extra workspace roots (`additionalDirectories`, ADR 0026)
+  are sent on session open, resume, load and fork only when the Harness
+  advertises `sessionCapabilities.additionalDirectories`.
 - **A turn runs until its Harness ends it or a Person stops it.** Starting
   a Harness and opening a session have time limits; a turn has none. A turn
   the Harness cancels when no Person asked fails, so nobody reads a stop

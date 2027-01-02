@@ -108,6 +108,9 @@ struct Agreed {
     /// It takes a system prompt as a session opens, appended to its own
     /// (`sessionCapabilities.systemPrompt`, ADR 0165).
     prompts: bool,
+    /// It takes extra workspace roots as a session opens
+    /// (`sessionCapabilities.additionalDirectories`).
+    roots: bool,
 }
 
 /// A Thread's session open in a Harness process, and the pass it was
@@ -737,6 +740,10 @@ fn agreed(answer: &acp::InitializeResponse) -> Agreed {
         forks: capabilities.session_capabilities.fork.is_some(),
         closes: capabilities.session_capabilities.close.is_some(),
         prompts: capabilities.session_capabilities.system_prompt.is_some(),
+        roots: capabilities
+            .session_capabilities
+            .additional_directories
+            .is_some(),
         steers: steering
             .and_then(|steering| steering.get("supported"))
             .and_then(serde_json::Value::as_bool)

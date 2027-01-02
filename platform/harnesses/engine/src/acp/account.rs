@@ -90,6 +90,13 @@ pub(super) fn ways(harness: &Harness, methods: Vec<acp::AuthMethod>) -> Vec<Sign
     methods
         .into_iter()
         .filter_map(|method| {
+            // Grok lists `cached_token` when a token is already on disk; it is
+            // not a sign-in flow to offer the Person.
+            if crate::kinds::Kind::of(harness) == Some(crate::kinds::Kind::Grok)
+                && method.id().0.as_ref() == "cached_token"
+            {
+                return None;
+            }
             let terminal = match &method {
                 acp::AuthMethod::Terminal(way) => Some(harness.program(&way.args, &way.env)),
                 acp::AuthMethod::Agent(_) => None,
@@ -221,9 +228,12 @@ fn only_grok_reports_a_default_auth_method() {
 fn grok_signs_in_with_its_cli_without_the_server_arguments() {
     let list = crate::list::known();
     let grok = list.iter().find(|h| h.id == "grok").unwrap();
+    let cached = acp::AuthMethod::Agent(acp::AuthMethodAgent::new("cached_token", "cached_token"));
     let method = acp::AuthMethod::Agent(acp::AuthMethodAgent::new("grok.com", "Grok"));
-    let way = ways(grok, vec![method]).pop().unwrap();
-    let program = way.terminal.unwrap();
+    let found = ways(grok, vec![cached, method]);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0].id, "grok.com");
+    let program = found[0].terminal.as_ref().unwrap();
     assert_eq!(program.program, "grok");
     assert_eq!(program.args, ["login", "--device-auth"]);
 }
