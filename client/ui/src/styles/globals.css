@@ -919,46 +919,80 @@ a[data-file][data-kind="text"] {
   text-indent: -2.5rem;
 }
 
-/* A reply's table (ADR 0193, decision 1; `markdown-table.tsx`): a block,
-   on its plain fill with no edge, its head small and grey, a rule under
-   each row but the last (#5714, rule 2). Its box shows its head and about
-   ten rows of one line, and scrolls inside; Expand all rows lifts that.
-   The head and the first column stay as it scrolls. */
-[data-table-box] {
-  --table-rows: 10;
-  overflow: auto;
-  border: 0;
+/* A reply's table (ADR 0193, decisions 2 and 5; #5915;
+   `markdown-table.tsx`): a block, on its plain fill with no edge, its head
+   small and grey, a rule under each row but the last (#5714, rule 2). Its
+   cells wrap to the talk's width, and only one of many columns scrolls, in
+   its box, whose edges fade (`scroll-fade-x`). The fill is the block's, so
+   what fades is words alone. */
+[data-table-block] {
+  overflow: hidden;
   border-radius: var(--card-radius);
   background: var(--block);
 }
-[data-table-box]:not([data-all]) {
-  max-height: calc(
-    (var(--table-rows) + 1) * (0.75rem + var(--ui-leading) + 1px)
-  );
+/* Its acts stand over its head's end, under the pointer or with the focus in
+   them, and a name they cover fades whole meanwhile. For a finger they
+   stand over the table, always, and cover nothing. */
+@media not (pointer: coarse) {
+  [data-table-acts] {
+    opacity: 0;
+    transition: opacity var(--dur-fast);
+  }
+  [data-table]:hover > [data-table-acts],
+  [data-table-acts]:focus-within {
+    opacity: 1;
+  }
+  [data-table] tr:first-child > * {
+    transition: -webkit-text-fill-color var(--dur-fast);
+  }
+  :is([data-table]:hover, [data-table-acts]:focus-within ~ [data-table-block])
+    [data-covered] {
+    -webkit-text-fill-color: transparent;
+    /* A word written as code has a fill, a link its line. */
+    > * {
+      opacity: 0;
+    }
+  }
+}
+/* Its scrollbar has a strip of its own under the last row, and shows only
+   while the table is under the pointer. */
+[data-table]:not(:hover) [data-table-box]::-webkit-scrollbar-thumb {
+  background: transparent;
+}
+[data-table-box]::-webkit-scrollbar-track {
+  margin-inline: 0.75rem;
 }
 [data-table-box] > table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
 }
+[data-streamdown="table-header"] {
+  background: none;
+}
 [data-streamdown="table-header-cell"],
 [data-streamdown="table-cell"] {
-  padding: 0.375rem 0.75rem;
+  /* With its room: about as wide as the longest short cell
+     (`markdown-table.tsx`, `SHORT`). */
+  min-width: 12ch;
+  padding: 0.5rem 0.75rem;
   border-bottom: 1px solid var(--border);
   font-size: var(--ui-size);
   line-height: var(--ui-leading);
   text-align: left;
-  white-space: nowrap;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: normal;
 }
-[data-streamdown="table-row"]:last-child > [data-streamdown="table-cell"] {
-  border-bottom: 0;
+/* A word too long for a column, as a path, breaks; no other does. */
+[data-breaks] {
+  min-width: 16ch;
+  overflow-wrap: anywhere;
+}
+[data-table-box] a {
+  overflow-wrap: inherit;
 }
 [data-streamdown="table-header-cell"] {
-  position: sticky;
-  top: 0;
-  z-index: var(--z-index-raised);
-  padding-block: 0.5rem;
-  background: var(--block);
   color: var(--muted-foreground);
   font-size: var(--meta-size);
   line-height: var(--meta-leading);
@@ -967,21 +1001,34 @@ a[data-file][data-kind="text"] {
 :is(
   [data-streamdown="table-header-cell"],
   [data-streamdown="table-cell"]
-):first-child {
-  position: sticky;
-  left: 0;
-  background: var(--block);
+)[data-short] {
+  min-width: 0;
+  white-space: nowrap;
 }
-[data-streamdown="table-header-cell"]:first-child {
-  z-index: var(--z-index-float);
-  background: var(--block);
+:is(
+  [data-streamdown="table-header-cell"],
+  [data-streamdown="table-cell"]
+)[data-number] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+/* Ten rows, as `markCells` marks them. The rest are collapsed, not gone: they
+   count for the columns' widths, so showing them moves no column. */
+[data-table-box]:not([data-all], [data-find-open]) [data-past] {
+  visibility: collapse;
+}
+[data-streamdown="table-row"]:last-child > [data-streamdown="table-cell"],
+[data-table-box]:not([data-all], [data-find-open])
+  [data-tenth]
+  > [data-streamdown="table-cell"] {
+  border-bottom: 0;
 }
 
 /* In a Question's words (#5716) a table has no fill of its own, only its
    lines, and its text starts and ends on the card's; a picture has its
    buttons over it, under the pointer or with the focus. A finger has no
    pointer to call them: there they are always seen. */
-[data-asks] [data-table-box] {
+[data-asks] [data-table-block] {
   border-radius: 0;
   background: none;
 }

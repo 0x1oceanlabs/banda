@@ -1,11 +1,13 @@
 import {
   createContext,
+  isValidElement,
   useContext,
   type ComponentProps,
   type MouseEvent,
   type ReactNode,
 } from "react"
 import { asUrl } from "../lib/as-url"
+import { namesPlace } from "../lib/bare-refs"
 import { linkPath } from "../lib/file-links"
 import { linkHint, outsideClick } from "../lib/links"
 import { HoverCard, HoverCardContent, HoverCardTrigger } from "./hover-card"
@@ -86,6 +88,14 @@ export function MarkdownRef({ children }: { children?: ReactNode }) {
   )
 }
 
+/** The words `node` draws. */
+function wordsOf(node: ReactNode): string {
+  if (Array.isArray(node)) return node.map(wordsOf).join("")
+  if (isValidElement<{ children?: ReactNode }>(node))
+    return wordsOf(node.props.children)
+  return typeof node === "string" || typeof node === "number" ? `${node}` : ""
+}
+
 export function MarkdownLink({
   href,
   children,
@@ -118,6 +128,9 @@ export function MarkdownLink({
       </MarkdownFileLink>
     )
   const bare = typeof children === "string" && children === href
+  // Where the words say it already, as `PR #63`, its site says nothing.
+  const site =
+    url && !bare && named === undefined && !namesPlace(wordsOf(children), url)
   const follow = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!open || !url || !href) return
     event.preventDefault()
@@ -149,7 +162,7 @@ export function MarkdownLink({
       >
         {children}
       </span>
-      {url && !bare && named === undefined && (
+      {site && (
         <span className="ml-1 text-meta font-normal text-muted-foreground select-none">
           ({url.host})
         </span>

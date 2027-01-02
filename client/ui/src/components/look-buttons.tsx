@@ -76,6 +76,10 @@ function blocksBeside(from: HTMLElement) {
 
 const shown = (block: HTMLElement) => block.checkVisibility?.() ?? true
 
+/** An act of a block of a reply is muted, and takes the text's colour
+ * under the pointer alone, as the ghost button does (#5915). */
+export const BLOCK_ACT = "text-muted-foreground"
+
 /**
  * The two ways a block of a reply opens larger (ADR 0193): Quick Look,
  * over the desk, and Open as Pane, kept beside. A table, a diagram, a
@@ -95,6 +99,7 @@ export function LookButtons({
         data-quick-look=""
         variant="ghost"
         size="icon-xs"
+        className={BLOCK_ACT}
         aria-label="Quick Look"
         title="Quick Look · Space"
         onClick={(event) => {
@@ -108,6 +113,7 @@ export function LookButtons({
         <Button
           variant="ghost"
           size="icon-xs"
+          className={BLOCK_ACT}
           aria-label="Open as Pane"
           title="Open as Pane"
           onClick={() => open(true)}

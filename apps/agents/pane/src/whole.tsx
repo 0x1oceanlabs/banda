@@ -35,6 +35,7 @@ export function Whole({
   project,
   run,
   device,
+  kept = NOTHING_KEPT,
 }: {
   previewer: Previewer
   name: string
@@ -46,6 +47,8 @@ export function Whole({
   peek: boolean
   engine: Engine
   project: ProjectId
+  /** How its view stands, as one that kept it. */
+  kept?: PreviewProps["kept"]
 } & Pick<PaneProps<unknown>, "run" | "device">) {
   const theme = useDark() ? "dark" : "light"
   // Through the window's action, the Person's alone, which hands the
@@ -92,7 +95,7 @@ export function Whole({
           signal,
           engine,
           project,
-          kept: NOTHING_KEPT,
+          kept,
           keep: ignore,
           keeps: false,
         })}

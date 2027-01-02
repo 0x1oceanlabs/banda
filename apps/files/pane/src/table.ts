@@ -7,6 +7,8 @@
  * are read again and parsed. Pure, so plain tests cover it.
  */
 
+import { isNumber, valueOf } from "@banda/ui/lib/number-columns"
+
 const QUOTE = 0x22
 const LF = 0x0a
 const CR = 0x0d
@@ -224,24 +226,6 @@ export function widthsOf(
   return widths
 }
 
-/** A number as a table's cell may write it: `-1,200.5`, `3e8`, `12%`. */
-const NUMBER = /^[-+]?(?=\.?\d)\d[\d,_]*(\.\d*)?([eE][-+]?\d+)?%?$|^[-+]?\.\d+$/
-
-/** Which columns hold numbers: every cell past the header that holds
- * something is one. They are drawn on the right. */
-export function numericColumns(
-  rows: readonly (readonly string[])[]
-): boolean[] {
-  const columns = Math.max(0, ...rows.map((row) => row.length))
-  return Array.from({ length: columns }, (_, column) => {
-    const cells = rows
-      .slice(1)
-      .map((row) => row[column]?.trim() ?? "")
-      .filter(Boolean)
-    return cells.length > 0 && cells.every((cell) => NUMBER.test(cell))
-  })
-}
-
 /** How a table's rows are shown sorted: by `column`, upward, or `down`.
  * A view's state, kept with its Pane: the file is never rewritten. */
 export type Sort = { column: number; down: boolean }
@@ -273,8 +257,8 @@ export function sortedRows(rows: readonly string[][], sort: Sort): string[][] {
   if (header === undefined) return []
   const keyed = body.map((row) => {
     const cell = row[sort.column]?.trim() ?? ""
-    const number = NUMBER.test(cell)
-    return { row, cell, number, value: number ? numberOf(cell) : 0 }
+    const number = isNumber(cell)
+    return { row, cell, number, value: number ? valueOf(cell) : 0 }
   })
   const way = sort.down ? -1 : 1
   keyed.sort((a, b) => {
@@ -284,9 +268,4 @@ export function sortedRows(rows: readonly string[][], sort: Sort): string[][] {
     return by * way
   })
   return [header, ...keyed.map(({ row }) => row)]
-}
-
-/** A number cell's value: `-1,200.5` is -1200.5, `12%` is 12. */
-function numberOf(cell: string): number {
-  return Number(cell.replace(/[,_%]/g, ""))
 }

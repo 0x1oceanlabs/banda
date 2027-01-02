@@ -116,9 +116,13 @@ function TablePane({
       project={project}
       run={run}
       device={device}
+      kept={WHOLE_CELLS}
     />
   )
 }
+
+/** Its cells' words show whole (#5915). */
+const WHOLE_CELLS = { wholeCells: true }
 
 const NEVER = new AbortController().signal
 

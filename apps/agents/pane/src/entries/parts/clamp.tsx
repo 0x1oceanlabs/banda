@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import { Button } from "@banda/ui/components/button"
 import { cn } from "@banda/ui/lib/utils"
 
@@ -7,18 +7,27 @@ import { cn } from "@banda/ui/lib/utils"
  * the count of 8 lines did, and one fold hides more than a line. */
 export const MESSAGE = "max-h-[calc(var(--prose-leading)*9+1.25rem)]"
 
-/** Lift the height limit for the current Find result only. A message
- * the Person opened by hand has no clamp, so stays open afterwards. */
+/** What holds words back until they are asked for: long text, and a longer
+ * table, which may stand in one. */
+const FOLDS = ["[data-clamped]", "[data-table-box]"]
+
+/** Opens what folds the result it is given, and folds it again at the
+ * next. What the Person opened by hand stays open. */
+export function revealer() {
+  let open: Element[] = []
+  return (hit?: Range) => {
+    const at = hit?.startContainer.parentElement
+    const next = FOLDS.flatMap((fold) => at?.closest(fold) ?? [])
+    for (const one of open)
+      if (!next.includes(one)) one.removeAttribute("data-find-open")
+    for (const one of next) one.setAttribute("data-find-open", "")
+    open = next
+  }
+}
+
+/** One Find's {@link revealer}, which leaves all folded as it goes. */
 export function useRevealMatch() {
-  const open = useRef<Element | null>(null)
-  const show = useCallback((hit?: Range) => {
-    const next =
-      hit?.startContainer.parentElement?.closest("[data-clamped]") ?? null
-    if (open.current === next) return
-    open.current?.removeAttribute("data-find-open")
-    next?.setAttribute("data-find-open", "")
-    open.current = next
-  }, [])
+  const [show] = useState(revealer)
   useEffect(() => () => show(), [show])
   return show
 }

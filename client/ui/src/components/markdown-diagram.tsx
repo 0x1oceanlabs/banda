@@ -18,7 +18,7 @@ import { useIsCodeFenceIncomplete } from "streamdown"
 import type { JsonValue, ProjectId } from "@banda/contract"
 import { useDiagramLook } from "../lib/diagram-look"
 import { CopyButton } from "./copy-button"
-import { LookButtons } from "./look-buttons"
+import { BLOCK_ACT, LookButtons } from "./look-buttons"
 
 /** The longest source a diagram opens larger with: Mermaid's own bound
  * (`maxTextSize`), past which it draws nothing. */
@@ -92,7 +92,7 @@ export function MarkdownDiagram({
     <div className="my-2 flex min-w-0 flex-col gap-0.5">
       <div className="flex justify-end gap-0.5">
         {shows && <LookButtons open={(keep) => shows(source, keep)} />}
-        <CopyButton label="Copy diagram" text={source} />
+        <CopyButton label="Copy diagram" text={source} className={BLOCK_ACT} />
       </div>
       {children}
     </div>

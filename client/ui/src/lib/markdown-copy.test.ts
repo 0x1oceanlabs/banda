@@ -19,7 +19,7 @@ and <span data-written="docs/gone.md">a gone file</span>.</p>
 <blockquote><p>quoted line</p></blockquote>
 <div><div><button aria-label="Copy table"><svg></svg></button></div>
 <div data-table-box=""><table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table></div>
-<div class="select-none"><span>12 rows · 2 columns</span><button aria-expanded="false">Expand all rows</button></div></div>
+<button>Show all 12 rows</button></div>
 <div data-language="ts" data-streamdown="code-block"><div data-streamdown="code-block-header"><span>ts</span></div>
 <div><div data-streamdown="code-block-actions"><button aria-label="Copy Code"><svg></svg></button></div></div>
 <div data-streamdown="code-block-body"><pre class="language-ts"><code><span class="block"><span>const</span><span> a = 1</span></span><span class="block"><span>const b = 2</span></span></code></pre></div></div>

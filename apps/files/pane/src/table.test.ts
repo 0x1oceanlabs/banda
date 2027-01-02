@@ -1,7 +1,6 @@
 import { expect, test } from "vitest"
 import {
   delimiterWord,
-  numericColumns,
   parseRows,
   RowStarts,
   shownCell,
@@ -87,7 +86,7 @@ test("past its most rows it stops, and the last row kept ends where it stopped",
   expect(starts.end(1)).toBe(4)
 })
 
-test("a column is as wide as its widest cell, within bounds, and one of numbers is told", () => {
+test("a column is as wide as its widest cell, within bounds", () => {
   const rows = [
     ["id", "name", "price"],
     ["1", "a very long name indeed", "1,200.50"],
@@ -96,8 +95,6 @@ test("a column is as wide as its widest cell, within bounds, and one of numbers 
   ]
   const measure = (text: string) => text.length * 10
   expect(widthsOf(rows, measure, 30, 200)).toEqual([30, 200, 80])
-  expect(numericColumns(rows)).toEqual([true, false, true])
-  expect(numericColumns([["a"], ["1.2.3"]])).toEqual([false])
   expect(shownCell("two\r\nlines")).toBe("two ↵ lines")
 })
 

@@ -42,3 +42,29 @@ export function textRefs(text: string): Array<{ start: number; text: string }> {
   }
   return found
 }
+
+/** Where a pull request or an issue is on GitHub: whose, and its number. */
+const PLACE = /^\/([^/]+)\/([^/]+)\/(?:pull|issues)\/(\d+)\/?$/
+/** A number in a link's words, with the repository before it, if any. */
+const NAMED = /((?:[\w.-]+\/)?[\w.-]+)?#(\d+)(?![\w-])/g
+/** What reads as an address or a path. */
+const ADDRESS = /[\w-]\.[a-z]{2,}|\/|:/i
+
+/** Whether a link's `words` name the pull request or the issue `url`
+ * leads to, as `PR #63` or `owner/repo#63`: its number, no other, no
+ * other repository, and nothing else that reads as an address (#5915). */
+export function namesPlace(words: string, url: URL): boolean {
+  if (url.protocol !== "https:" || url.host !== "github.com") return false
+  const place = PLACE.exec(url.pathname)
+  if (!place) return false
+  const [named, ...others] = words.matchAll(NAMED)
+  if (!named || others.length > 0) return false
+  const [, owner, repo, number] = place
+  const whose = named[1]?.toLowerCase()
+  return (
+    named[2] === number &&
+    (whose === undefined ||
+      [repo, `${owner}/${repo}`].some((one) => one.toLowerCase() === whose)) &&
+    !ADDRESS.test(words.replace(named[0], ""))
+  )
+}
