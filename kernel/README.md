@@ -1026,7 +1026,7 @@ in the same PR, and `kernel/tests/architecture.rs` checks that it has one.
 | `running.rs` | What runs in a Project now: its modules, and the facts the installed Apps among them publish, changed at once |
 | `scopes.rs` | The scopes: the machine's and each Project's, and where a module's method runs |
 | `sign.rs` | A Project's sign: picked, found in its folder, or letters (ADR 0070) |
-| `store.rs` | A Project's SQLite with one writer; `store/` holds what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |
+| `store.rs` | A Project's SQLite with one writer; `store/` holds command receipts (`store/receipts.rs`), schema migrations (`store/migrations.rs`), what runs once its connections close, the fence of a Project handed on, a module turned off in it, and the copy kept before an update's steps |
 | `tables.rs` | Each module reaches only its own tables, by a SQLite authorizer |
 | `window.rs` | The road from a module to the window, for the window's work (ADR 0029) |
 | `working.rs` | How many Turns run on this host, so the engine keeps its machine awake (ADR 0097) |
